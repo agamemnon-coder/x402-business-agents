@@ -128,9 +128,10 @@ describe("the build group's page pictures and headers", () => {
     const py = read("sdk/python/purser_client/__init__.py");
     for (const m of [...SHOWN.py.list, SHOWN.py.propose, SHOWN.py.read]) expect({ m, def: py.includes(`    def ${m}(`) }).toEqual({ m, def: true });
     for (const s of SHOWN.statuses) expect(PROPOSAL_STATUSES).toContain(s);
-    // No method approves, in either client.
-    expect(Object.getOwnPropertyNames(Purser.prototype).filter((n) => /approv/i.test(n))).toEqual([]);
-    expect(py.match(/def \w*approv\w*\(/gi)).toBeNull();
+    // No method approves, in either client: the one with the word in its name reads the log of approvals.
+    expect(Object.getOwnPropertyNames(Purser.prototype).filter((n) => /approv/i.test(n))).toEqual(["getApprovalLog"]);
+    expect(OPERATIONS.getApprovalLog).toEqual(["GET", "/v1/engine/approval-log"]);
+    expect(py.match(/def \w*approv\w*\(/gi)).toEqual(["def get_approval_log("]);
   });
 
   it("every badge's link and every jump link lands on a file or a heading", () => {

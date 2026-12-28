@@ -1,7 +1,9 @@
 ---
 slug: cfo-passkey-signature-ai-payment
 lang: en
-description: How a CFO approves a payment an AI agent proposed, with a passkey (Face ID) over SHA-256 of the exact terms, and why one changed cent afterwards means nothing is paid. With Purser's code.
+published: 2026-12-21
+updated: 2026-12-21
+description: The CFO signs the exact payment with Face ID or another passkey. One cent changed afterwards means nothing is paid. How it works, with the code.
 ---
 
 # How does a CFO approve an AI payment with a passkey?

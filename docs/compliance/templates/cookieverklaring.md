@@ -6,7 +6,7 @@
 
 **Geen trackingcookies, geen advertenties, geen cookiebanner: de paar cookies die Purser plaatst zijn strikt noodzakelijk voor een inlog die u zelf start, bezoekers worden zonder cookies geteld, en uw browser bewaart uw instellingen op uw eigen apparaat.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Trackingcookies: geen](https://img.shields.io/badge/trackingcookies-geen-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-het-kort)&nbsp;[![English](https://img.shields.io/badge/English-cookie_statement-007f78?style=flat-square&labelColor=0b1c2c)](cookie-statement.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Trackingcookies: geen](../../assets/badges/trackingcookies-geen-007f78.svg)](#1-in-het-kort)&nbsp;[![English](../../assets/badges/English-cookie_statement-007f78.svg)](cookie-statement.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027, and when a cookie is added | No | At `/nl/cookies`, always |
+| The maintainer | 1.1 | 27 December 2026 | 21 June 2027, and when a cookie is added | No | At `/nl/cookies`, always |
 
 > [!IMPORTANT]
 > **Geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse tekst van
@@ -44,9 +44,9 @@ Deze cookies zijn strikt noodzakelijk voor een dienst waar u om vroeg, dus er is
 
 ## 3. Bezoekers tellen zonder cookies
 
-Als het aanstaat, telt Cloudflare Web Analytics de bezoeken aan de openbare pagina's. Het plaatst geen cookie en
-bewaart niets in uw browser; Purser ziet alleen aantallen. De [privacyverklaring](https://purseragent.com/privacy) zegt
-precies wat er wordt verstuurd.
+De site telt zelf hoe vaak twee pagina's worden geopend, Start en Probeer je facturen: de naam van de pagina en de dag, en
+niets over u. Er wordt geen cookie geplaatst en op geen enkele pagina draait een script van een ander bedrijf. Met de
+schakelaar op deze pagina zegt u nee. Een browser die Global Privacy Control of Do Not Track meestuurt, telt niet mee.
 
 ## 4. Wat uw browser bewaart
 

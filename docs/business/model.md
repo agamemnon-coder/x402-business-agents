@@ -2,7 +2,7 @@
 
 **Everything on this page is a hypothesis.**
 Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue.
-No letters of intent. The buyer, the channel and the price below are what we would test first, not what we have found. Outside facts carry a source we opened on the date given.
+No letters of intent. The buyer and the channel below are what we would test first, not what we have found. Outside facts carry a source we opened on the date given.
 
 Back to the [business case index](README.md). The problem it answers: [problem.md](problem.md).
 
@@ -32,46 +32,21 @@ not a finding about where demand is.
   on Airwallex's own rails is easiest to explain to Airwallex's customers. It also makes us dependent on Airwallex
   (see the risks below).
 
-## Pilot pricing (hypothesis)
+## Price (not set yet)
 
-**Pilot pricing: Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout.**
-These are pilot prices, set on 12 November 2026. Nothing is on sale yet and no customer has seen a
-price. Business adds several companies, four-eyes approval and bookkeeping connectors.
+**Price: not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.**
+Nothing is on sale yet and no customer has seen a price. What companies want to pay for, and how, is what the first
+pilots have to show. The sentence comes from `src/config/pricing.ts`; [the README in full](../readme-in-full.md#the-business-hypothesis)
+and [after-the-kit.md](../after-the-kit.md) say the same, and `test/saas-additions.test.ts` keeps them in step.
 
-It is one model, said in the same sentence in [the README in full](../readme-in-full.md#the-business-hypothesis) and in
-[after-the-kit.md](../after-the-kit.md).
-Every figure comes from `src/config/pricing.ts`, and `test/saas-additions.test.ts` keeps the four places in step.
-
-Why this shape (our reasoning): the unit a finance team counts is the supplier invoice, and Claude's cost is per
-invoice read, so the monthly plan includes a number of invoices and charges for more
-([unit economics](#unit-economics-hypothesis) below). The monthly price does not grow with the money paid out; the fee
-per payout does, and it is collected with the payout itself, so there is no second bill.
+What we do know (our reasoning): the unit a company counts is the supplier invoice, and Claude's cost is per invoice
+read ([unit economics](#unit-economics-hypothesis) below).
 
 **The fee per payout.** The fee is a percentage of each payout: the CFO signs the rate in the policy, and code keeps it at or under 1.00%, rounds it to the cent and sends it to Airwallex as a fixed amount. The two sandbox runs used test values, not prices: EUR 0.05 on EUR 5.00 (1.00%, a fixed test fee set for that run) and EUR 0.02 on EUR 4.84 (the test policy's 0.50%, rounded to the cent).
 No rate is set as a price: it is what a pilot would test. The two runs:
 [connected accounts](../runs/2026-11-10-connected-accounts-sandbox.md) and
 [end to end](../runs/2026-11-10-platform-e2e.md). The ceiling is `FEE_BPS_CAP` in `src/airwallex/platform.ts`; the
 rate is the policy rule `platform.fee_bps` in `src/policy/rules.ts`.
-
-This replaces the price of 6 November 2026, which was per agent with Claude decisions included. Two prices stood side
-by side (a monthly price per agent and an unsettled fee per payment), so there is one model now. What the earlier
-price's own table gave is said under the [unit economics](#unit-economics-hypothesis) below.
-
-The comparables below are what spend-management tools charge for a **person** with a card, not for an invoice, so
-they are a reference point only.
-
-**Comparables (public pricing pages, read 6 November 2026):**
-
-| Tool | Public price | Source |
-|---|---|---|
-| Airwallex (EU plans) | Explore €0 or €19 a month; Grow €49 a month. Spend users: 5 free, then €6 per additional employee card user a month (Explore) or €12 per additional active spend user a month (Grow). Prices in EUR, VAT exclusive | [P1] |
-
-Starter's monthly price is what Airwallex charges for its own Grow plan [P1]. That anchor is our assumption, not a
-finding.
-
-What could make us change it: we do not know how many invoices a small company would send through Purser, or whether
-a finance team accepts a fee per payout next to a monthly plan. Both are what a pilot would test. We found no public
-spend-management price that is a fee on the money paid out.
 
 **Compared with after-the-fact control (qualitative only).** Expense review after the fact finds a bad payment once
 the money has gone; Purser's limits and approvals act before it leaves. We have no sourced figure for what after-the-fact
@@ -81,7 +56,7 @@ agents, in test money: [unit-economics.md](../unit-economics.md).
 <!-- unit-economics -->
 ## Unit economics (hypothesis)
 
-**A hypothesis, not a result.** What a company's supplier invoices would cost Purser a month, against the pilot pricing above. The measured part comes from the main run of 3 November 2026 and the end-to-end sandbox run of 10 November 2026; everything else is a price we read, with its page and date, or an assumption stated below. Hosting, the currency and the Opus line are as Max approved them on 6 November 2026; the usage in invoices and the Claude cost per invoice were restated for the pilot pricing. This section is written by `src/business/unitEconomics.ts` (`sectionMarkdown`); `test/unit-economics-hypothesis.test.ts` checks that this page holds exactly what it computes from the records and the assumptions, and that no number is unsourced.
+**A hypothesis, not a result.** What a company's supplier invoices would cost Purser a month. Costs only: the price is not set yet. The measured part comes from the main run of 3 November 2026 and the end-to-end sandbox run of 10 November 2026; everything else is a price we read, with its page and date, or an assumption stated below. Hosting, the currency and the Opus line are as Max approved them on 6 November 2026; the usage in invoices and the Claude cost per invoice are our own estimates. This section is written by `src/business/unitEconomics.ts` (`sectionMarkdown`); `test/unit-economics-hypothesis.test.ts` checks that this page holds exactly what it computes from the records and the assumptions, and that no number is unsourced.
 
 ### Measured in the main run
 
@@ -105,24 +80,24 @@ agents, in test money: [unit-economics.md](../unit-economics.md).
 
 | # | Assumption (hypothesis) | Value | Why |
 | --- | --- | --- | --- |
-| A1 | Price | Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. VAT excluded; the table prices one company on Starter; no revenue from Business or from the fee per payout is counted | The pilot pricing above (hypothesis); no customer has seen it. The unit a finance team counts is the supplier invoice, and Claude's cost is per invoice read, so the plan includes invoices and charges for more. |
-| A2 | Usage | 50 (low), 100 (mid), 500 (high) supplier invoices per company a month | Not measured: no company has used Purser for a month. Mid is exactly what Starter includes, low is half of it and high is five times it. Our own range, set with the pilot pricing; not a finding. |
+| A1 | Price | Not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout. | No customer has seen a price. This model counts costs only, so it needs none. |
+| A2 | Usage | 50 (low), 100 (mid), 500 (high) supplier invoices per company a month | Not measured: no company has used Purser for a month. Our own range, not a finding. |
 | A3 | Claude per invoice | the end-to-end sandbox run's Claude calls per invoice [R3] times the main run's cost per Claude call [R1], at list prices [U1] | An estimate, not a measurement: the end-to-end run counted its Claude calls (classify, read and review per invoice), not their cost, and the main run measured what a call cost on its own mix of models, in an agents' scenario. A real month may cost more or less per invoice. No batch or cache discount beyond what the main run used. |
 | A4 | Opus for every agent (one line, not in the table) | the run's Claude calls repriced at Opus list prices [R1, U1]: the agents' own calls from their recorded tokens; the other calls by the price ratio, Sonnet to Opus 2×, Haiku to Opus at most 40× (an upper bound) | Shows what routing each task to a smaller model is worth. It assumes Opus would use the same tokens for the same work, which a real run would not exactly do. |
 | A5 | Hosting | one Cloudflare Workers Paid account per company, USD 5 a month [U2]; usage inside the plan's included amounts; a month of 30 days | An upper bound for a company's own Worker and Durable Object: one account could serve many companies. The check below shows one Durable Object awake all month, and the high scenario's requests, fit inside what the plan includes. |
 | A6 | The runner | runs on Cloudflare too | Today the runner (agents, ledger, keys) is a separate process and the relay is on Cloudflare ([architecture](../architecture.md#the-shape-today)). We assume production moves the runner onto Workers and a Durable Object per company; compute elsewhere is not priced. |
-| A7 | Currency | everything in EUR at EUR 1 = USD 1.1165 [U3] | Claude and Cloudflare charge in USD and the price is in EUR. One rate, the ECB's reference rate of the day we first wrote this. |
-| A8 | Not in the model | the platform costs: Airwallex platform or partner fees, Alta fees on mainnet, the cost of collecting our own invoices, support and people. On the revenue side: the fee per payout, which has no rate set | Airwallex prices platform use on request [P1], so the cost is unknown; Purser has run on Alta testnet only. |
+| A7 | Currency | everything in EUR at EUR 1 = USD 1.1165 [U3] | Claude and Cloudflare charge in USD and our books are in EUR. One rate, the ECB's reference rate of the day we first wrote this. |
+| A8 | Not in the model | the platform costs: Airwallex platform or partner fees, Alta fees on mainnet, the cost of collecting our own invoices, support and people. On the revenue side: everything, because no price is set | Airwallex prices platform use on request [P1], so the cost is unknown; Purser has run on Alta testnet only. |
 
 **Hosting check (A5), at Cloudflare's prices [U2].** The Workers Paid plan costs USD 5 a month per account and includes 10,000,000 Worker requests, 1,000,000 Durable Object requests and 400,000 GB-s of Durable Object duration a month. A Durable Object is billed for 128 MB; awake all 30 days, one uses 324,000 GB-s, inside what is included. At high usage (500 invoices a month), the included requests allow 20,000 Worker requests and 2,000 Durable Object requests per invoice. Hosting is USD 5.00, or €4.48, per company a month.
 
-### No margin computed (pilot)
+### No margin computed
 
-No gross margin is computed here. No company has used Purser for a month, so there is no measured usage to set against the pilot prices, and the platform costs (A8) are not known. The measured parts above are what the runs recorded.
+No gross margin is computed here. The price is not set, no company has used Purser for a month, and the platform costs (A8) are not known. The measured parts above are what the runs recorded.
 
 If every agent ran on Opus, Claude costs would be about 2.1× higher; Purser gives each agent the smallest model that passed its evals.
 
-**Where the Opus factor comes from (A4).** It is the run's own Claude calls repriced at Opus list prices: USD 0.7771 instead of USD 0.3761, 2.07 times. The agents' own calls, from their recorded tokens, would cost USD 0.6970; the other calls are scaled by 2 (Sonnet) and at most 40 (Haiku); the Opus calls stay as they were. At that factor, an extra invoice would cost €0.05 in Claude against the €0.25 it earns. On the benchmark's eval cases the factor is higher [R2], because Purser's split there runs only the reviews on Opus; in the main run the Treasury agent already ran on Opus.
+**Where the Opus factor comes from (A4).** It is the run's own Claude calls repriced at Opus list prices: USD 0.7771 instead of USD 0.3761, 2.07 times. The agents' own calls, from their recorded tokens, would cost USD 0.6970; the other calls are scaled by 2 (Sonnet) and at most 40 (Haiku); the Opus calls stay as they were. At that factor, an invoice would cost €0.05 in Claude instead of €0.02. On the benchmark's eval cases the factor is higher [R2], because Purser's split there runs only the reviews on Opus; in the main run the Treasury agent already ran on Opus.
 
 For a different measure, per customer query in the demo's own business, see [unit-economics.md](../unit-economics.md).
 

@@ -6,6 +6,9 @@ Description=Purser honeyfiles: plant the decoys again
 After=local-fs.target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=128M
+TasksMax=64
 Type=oneshot
 Environment=PURSER_HONEY_REPLANT=1
 ExecStart=/usr/libexec/purser/purser-honey-plant

@@ -6,7 +6,7 @@
 
 **Nine frameworks mapped to Purser's controls, the evidence each control leaves in the ledger, the documents behind the rest, and every gap that is still open.**
 
-[![Frameworks: 9](https://img.shields.io/badge/frameworks-9-007f78?style=flat-square&labelColor=0b1c2c)](#the-dashboard)&nbsp;[![Evidence: signed, verified offline](https://img.shields.io/badge/evidence-signed%2C_verified_offline-007f78?style=flat-square&labelColor=0b1c2c)](#run-it)&nbsp;[![Gaps: listed, not hidden](https://img.shields.io/badge/gaps-listed%2C_not_hidden-46596a?style=flat-square&labelColor=0b1c2c)](controls.md#gaps-in-one-list)&nbsp;[![Audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#governance-and-compliance)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#governance-and-compliance)
+[![Frameworks: 9](../assets/badges/frameworks-9-007f78.svg)](#the-dashboard)&nbsp;[![Evidence: signed, verified offline](../assets/badges/evidence-signed~2C_verified_offline-007f78.svg)](#run-it)&nbsp;[![Gaps: listed, not hidden](../assets/badges/gaps-listed~2C_not_hidden-46596a.svg)](controls.md#gaps-in-one-list)&nbsp;[![Audited: no](../assets/badges/audited-no-46596a.svg)](#governance-and-compliance)&nbsp;[![Money: test only](../assets/badges/money-test_only-007f78.svg)](#governance-and-compliance)
 
 [Dashboard](#the-dashboard) · [Who signs what](#who-signs-what) · [Documents](#the-documents) · [Run it](#run-it) · [Verify](#what-the-verifier-checks) · [Example](#an-example-on-test-data)
 
@@ -27,15 +27,15 @@ and `test/compliance-docs.test.ts` fails when it is behind.
 
 | Framework | Requirements | Status | Evidence in ledger | Documented | Gap |
 |---|---|---|---|---|---|
-| [EU AI Act](controls.md#eu-ai-act-regulation-eu-20241689) | 27 | `███████▓▓▓▓▓▓▓▓▓▓▓░░` | ![evidence: 9](https://img.shields.io/badge/evidence-9-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 15](https://img.shields.io/badge/documented-15-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 3](https://img.shields.io/badge/gap-3-46596a?style=flat-square&labelColor=0b1c2c) |
-| [ISO/IEC 42001:2023](controls.md#isoiec-420012023-annex-a-reference-controls) | 14 | `███████▓▓▓▓▓▓▓▓▓▓▓▓░` | ![evidence: 5](https://img.shields.io/badge/evidence-5-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 8](https://img.shields.io/badge/documented-8-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 1](https://img.shields.io/badge/gap-1-46596a?style=flat-square&labelColor=0b1c2c) |
-| [SOC 2](controls.md#soc-2-aicpa-trust-services-criteria-2017-points-of-focus-revised-2022-cc6-cc7-cc8) | 11 | `███████████████▓▓▓▓▓` | ![evidence: 8](https://img.shields.io/badge/evidence-8-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 3](https://img.shields.io/badge/documented-3-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 0](https://img.shields.io/badge/gap-0-46596a?style=flat-square&labelColor=0b1c2c) |
-| [DORA](controls.md#dora-regulation-eu-20222554) | 17 | `████████▓▓▓▓▓▓▓▓▓▓░░` | ![evidence: 7](https://img.shields.io/badge/evidence-7-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 8](https://img.shields.io/badge/documented-8-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 2](https://img.shields.io/badge/gap-2-46596a?style=flat-square&labelColor=0b1c2c) |
-| [PSD2 SCA](controls.md#psd2-sca-directive-eu-20152366-art-97-and-the-rts-on-strong-customer-authentication-delegated-regulation-eu-2018389) | 10 | `████████████▓▓▓▓▓▓▓▓` | ![evidence: 6](https://img.shields.io/badge/evidence-6-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 4](https://img.shields.io/badge/documented-4-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 0](https://img.shields.io/badge/gap-0-46596a?style=flat-square&labelColor=0b1c2c) |
-| [GDPR](controls.md#gdpr-regulation-eu-2016679) | 15 | `███▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░` | ![evidence: 2](https://img.shields.io/badge/evidence-2-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 11](https://img.shields.io/badge/documented-11-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 2](https://img.shields.io/badge/gap-2-46596a?style=flat-square&labelColor=0b1c2c) |
-| [eIDAS](controls.md#eidas-regulation-eu-no-9102014-as-amended-by-regulation-eu-20241183) | 4 | `█████▓▓▓▓▓▓▓▓▓▓░░░░░` | ![evidence: 1](https://img.shields.io/badge/evidence-1-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 2](https://img.shields.io/badge/documented-2-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 1](https://img.shields.io/badge/gap-1-46596a?style=flat-square&labelColor=0b1c2c) |
-| [NIS2](controls.md#nis2-directive-eu-20222555-art-212-cybersecurity-risk-management-measures) | 10 | `██████▓▓▓▓▓▓▓▓▓▓░░░░` | ![evidence: 3](https://img.shields.io/badge/evidence-3-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 5](https://img.shields.io/badge/documented-5-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 2](https://img.shields.io/badge/gap-2-46596a?style=flat-square&labelColor=0b1c2c) |
-| [ISO/IEC 27001:2022](controls.md#isoiec-270012022-annex-a-controls) | 19 | `███████▓▓▓▓▓▓▓▓▓▓░░░` | ![evidence: 7](https://img.shields.io/badge/evidence-7-007f78?style=flat-square&labelColor=0b1c2c) | ![documented: 9](https://img.shields.io/badge/documented-9-007f78?style=flat-square&labelColor=0b1c2c) | ![gap: 3](https://img.shields.io/badge/gap-3-46596a?style=flat-square&labelColor=0b1c2c) |
+| [EU AI Act](controls.md#eu-ai-act-regulation-eu-20241689) | 27 | `███████▓▓▓▓▓▓▓▓▓▓▓░░` | ![evidence: 9](../assets/badges/evidence-9-007f78.svg) | ![documented: 15](../assets/badges/documented-15-007f78.svg) | ![gap: 3](../assets/badges/gap-3-46596a.svg) |
+| [ISO/IEC 42001:2023](controls.md#isoiec-420012023-annex-a-reference-controls) | 14 | `███████▓▓▓▓▓▓▓▓▓▓▓▓░` | ![evidence: 5](../assets/badges/evidence-5-007f78.svg) | ![documented: 8](../assets/badges/documented-8-007f78.svg) | ![gap: 1](../assets/badges/gap-1-46596a.svg) |
+| [SOC 2](controls.md#soc-2-aicpa-trust-services-criteria-2017-points-of-focus-revised-2022-cc6-cc7-cc8) | 11 | `███████████████▓▓▓▓▓` | ![evidence: 8](../assets/badges/evidence-8-007f78.svg) | ![documented: 3](../assets/badges/documented-3-007f78.svg) | ![gap: 0](../assets/badges/gap-0-46596a.svg) |
+| [DORA](controls.md#dora-regulation-eu-20222554) | 17 | `████████▓▓▓▓▓▓▓▓▓▓░░` | ![evidence: 7](../assets/badges/evidence-7-007f78.svg) | ![documented: 8](../assets/badges/documented-8-007f78.svg) | ![gap: 2](../assets/badges/gap-2-46596a.svg) |
+| [PSD2 SCA](controls.md#psd2-sca-directive-eu-20152366-art-97-and-the-rts-on-strong-customer-authentication-delegated-regulation-eu-2018389) | 10 | `████████████▓▓▓▓▓▓▓▓` | ![evidence: 6](../assets/badges/evidence-6-007f78.svg) | ![documented: 4](../assets/badges/documented-4-007f78.svg) | ![gap: 0](../assets/badges/gap-0-46596a.svg) |
+| [GDPR](controls.md#gdpr-regulation-eu-2016679) | 15 | `███▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░` | ![evidence: 2](../assets/badges/evidence-2-007f78.svg) | ![documented: 11](../assets/badges/documented-11-007f78.svg) | ![gap: 2](../assets/badges/gap-2-46596a.svg) |
+| [eIDAS](controls.md#eidas-regulation-eu-no-9102014-as-amended-by-regulation-eu-20241183) | 4 | `█████▓▓▓▓▓▓▓▓▓▓░░░░░` | ![evidence: 1](../assets/badges/evidence-1-007f78.svg) | ![documented: 2](../assets/badges/documented-2-007f78.svg) | ![gap: 1](../assets/badges/gap-1-46596a.svg) |
+| [NIS2](controls.md#nis2-directive-eu-20222555-art-212-cybersecurity-risk-management-measures) | 10 | `██████▓▓▓▓▓▓▓▓▓▓░░░░` | ![evidence: 3](../assets/badges/evidence-3-007f78.svg) | ![documented: 5](../assets/badges/documented-5-007f78.svg) | ![gap: 2](../assets/badges/gap-2-46596a.svg) |
+| [ISO/IEC 27001:2022](controls.md#isoiec-270012022-annex-a-controls) | 19 | `███████▓▓▓▓▓▓▓▓▓▓░░░` | ![evidence: 7](../assets/badges/evidence-7-007f78.svg) | ![documented: 9](../assets/badges/documented-9-007f78.svg) | ![gap: 3](../assets/badges/gap-3-46596a.svg) |
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"pie1": "#10b981", "pie2": "#0ea5e9", "pie3": "#f43f5e", "pieStrokeColor": "#1f2937", "pieOuterStrokeColor": "#1f2937"}}}%%
@@ -68,6 +68,11 @@ approval and payables pages not yet). New documents: [legitimate-interest.md](le
 [ai-literacy-record.md](ai-literacy-record.md), [vendor-questionnaire.md](vendor-questionnaire.md), the
 [TIA](templates/tia.md), [pilot agreement](templates/pilot-agreement.md) and [terms of service](templates/terms-of-service.md)
 templates, and, for continuity, [../ops/backup-and-restore.md](../ops/backup-and-restore.md) and [../ops/slo.md](../ops/slo.md).
+
+24 December (four auditors asked for proof, not paper): each control now names its proof, how old it is and how old it may
+be. `npm run controls:fresh` reads them from the records and writes the table of [this-month.md](this-month.md) and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. Each
+state names the day it ends; no test goes red because a day passed. The dates stand in the one list of
+[deadlines](../evidence/company-deadlines.json).
 
 ## Who signs what
 
@@ -118,7 +123,9 @@ flowchart LR
 | Document | What it is | Closes |
 |---|---|---|
 | [ai-policy.md](ai-policy.md) | The AI policy: no model output moves money, roles, oversight, acceptable use, review | ISO/IEC 42001 A.2.2 |
+| [control-owners.md](control-owners.md) | Every control of the map, the money invariants and the security programme: who does their part, how it is proven, what risk is left | ISO/IEC 42001 A.3.2 |
 | [ai-impact-assessment.md](ai-impact-assessment.md) | Per agent and feature: use, affected parties, risks scored, mitigations to controls, residual risk, the risk register | ISO/IEC 42001 A.5.2; EU AI Act Art. 9(2) |
+| [breach-law.md](breach-law.md), [breach-drill.md](breach-drill.md), [breach-card.nl.html](breach-card.nl.html) | When data leaks: the rules with their sources, the practice runs of the breach desk, and the one page to print | GDPR Arts. 33, 34 |
 | [instructions-for-use.md](instructions-for-use.md) | For deployers: what it does and does not, oversight, how to stop it, accuracy as measured | EU AI Act Arts. 13(3), 15(3) |
 | [ai-act-classification.md](ai-act-classification.md) | Each agent and feature against Art. 5, Annex III and Art. 50 | EU AI Act Arts. 5, 6, 50 |
 | [incident-response.md](incident-response.md) | Severity classes tied to audit events, the runbook, communication, the record | SOC 2 CC7.3; ISO/IEC 42001 A.8.4; DORA Arts. 18, 19 |
@@ -165,7 +172,7 @@ As of 2026-12-04, Purser's own reading:
 
 | Map | Rows | Implemented | Partial | Planned | Not applicable |
 |---|---|---|---|---|---|
-| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 31 | 39 | 16 | 7 |
+| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 29 | 41 | 16 | 7 |
 | [DORA, Chapters II to VI](dora.md#the-articles) | 33 | 2 | 19 | 5 | 7 |
 | [What a bank's contract will ask](dora.md#purser-as-a-provider-to-financial-entities) | 20 | 1 | 11 | 8 | 0 |
 
@@ -198,8 +205,8 @@ In this order, because the later ones depend on the earlier:
    second reviewer for the money path, and a ruleset that requires a review.
 4. **An independent penetration test** of the approval path and Purser Cloud, its report and fixes committed.
 5. **Purser Cloud's restore drill** ([backup-and-restore.md](../ops/backup-and-restore.md#the-restore-drill)) and a
-   second copy of the documents (in the same D1 database today); then update the control map's rows that still read "no recorded restore test"
-   (DORA Art. 12(1), ISO/IEC 27001 A.8.13), written before the runner's drill of 30 November.
+   second copy of the documents (in the same D1 database today); then update the control map's rows that say only the
+   runner's ledger was drilled (DORA Art. 12(1), ISO/IEC 27001 A.8.13).
 6. **The providers**: read and file each critical and important provider's assurance report; negotiate the clause
    checklist into the production contracts; fill the register's TODO(owner) fields in
    [third-parties.json](third-parties.json).

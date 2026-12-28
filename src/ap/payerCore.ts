@@ -13,6 +13,7 @@
 // claudeAgentAsk) run the very same agent. The pattern is src/ap/checkerCore.ts, whose reason check, limit rule and
 // money helpers are used here, with the Treasury timing agent's days (src/agents/timingCore.ts).
 
+import { untagged as untaggedOf } from "../lib/untagged.js";
 import { z } from "zod";
 import { addDays, adviceBounds, REASON_MAX_CHARS, SWIFT_DAYS } from "../agents/timingCore.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
@@ -449,8 +450,8 @@ export const PAYER_SYSTEM = [
 /** The reminder when the agent stops without proposing (the runner's `unfinished`). */
 export const PAYER_UNFINISHED = "you have not proposed yet: call propose_payment with a rail, a day, a currency and your reason.";
 
-/** No planted tag ends the data early: the tag the prompt wraps data in is taken out of the data itself. */
-const untagged = (s: string) => s.replace(/<\s*\/?\s*invoice\s*>/gi, "");
+/** No planted tag ends the data early: the tag the prompt wraps data in is taken out of the data itself, until none is left (src/lib/untagged.ts). */
+const untagged = (s: string) => untaggedOf(s, ["invoice"]);
 
 /** The prompt the agent wakes with: the company, today, and the invoice as data (the account masked). */
 /**

@@ -48,6 +48,17 @@ const env: CloudEnv = {
 // then an answer citing the record), else an answer written from the passages the route sent, streamed a few words at a
 // time. A check's stand-in, never a live answer.
 let calls = 0;
+/**
+ * A sentence of the passages the route sent that has `re` in it, word for word, with its source's number: since 26 Dec a
+ * sentence that its own source does not say is left out of the answer (cloud/src/ask/claims.ts).
+ */
+const quote = (sources: string, re: RegExp) => {
+  for (const [, n, body] of sources.matchAll(/<source n="(\d+)"[^>]*>\n([\s\S]*?)\n<\/source>/g)) {
+    const x = body!.split(/(?<=[.!?])\s+|\n+/).map((t) => t.trim()).find((t) => re.test(t) && /^[A-Z][^[\]|`*_<>]{20,220}\.$/.test(t));
+    if (x) return `${x.slice(0, -1)} [${n}].`;
+  }
+  return `no source has a plain sentence with ${re.source}.`;
+};
 const textOf = (c: string | Block[]) => typeof c === "string" ? c : c.map((b) => (b.type === "text" ? String(b.text) : b.type === "tool_result" ? String(b.content) : "")).join("\n");
 const scripted: AskModel = (req) => {
   calls++;
@@ -64,8 +75,8 @@ const scripted: AskModel = (req) => {
     : Array.isArray(last.content) && last.content.some((b) => b.type === "document")
       ? "Your file is an invoice; Purser would check it against the CFO's limits before anything is paid [1]."
       : has(/passkey/i)
-        ? "Agents pay within the limits the CFO sets in code [1]. Above a limit nothing runs until the CFO signs the exact terms with a passkey (Face ID) [2].\n- One changed cent breaks the signature [2].\n- Everything ran on test money [1]."
-        : "Purser is the control layer between a company's AI agents and its money [1]. Everything here ran on test money [1].";
+        ? `Agents pay within the limits the CFO sets in code [1]. Above a limit nothing runs until the CFO signs the exact terms with a passkey (Face ID) [2].\n- ${quote(sources, /sign|approv|limit/i)}\n- ${quote(sources, /passkey|Face ID/)}`
+        : quote(sources, /test money/i);
   const pieces = answer.match(/.{1,18}/gs) ?? [];
   return {
     text: (async function* () { for (const p of pieces) { await new Promise((r) => setTimeout(r, 40)); yield p; } })(),
@@ -112,6 +123,25 @@ async function sane(page: Page, what: string): Promise<void> {
   ok(wide <= 1, `${what}: nothing wider than the screen (${wide} px over)`);
 }
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: false }); };
+
+// 0. The microphone's first press: the line about where the voice goes is in sight before the browser listens, on the page
+// and in the button's panel at its smallest (cloud/src/ask/extras.ts listenAfter). A made-up recogniser notes what it saw.
+for (const [what, path, height] of [["/ask", "/ask", 844], ["the panel", "/ask?embed=1", 186]] as const) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height } });
+  const page = await ctx.newPage();
+  watch(page, `${what}, voice`);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.SpeechRecognition = class { start() { const l = document.querySelector(".xvoice"), r = l?.getBoundingClientRect(); w.heardAt = w.heardAt ?? []; (w.heardAt as unknown[]).push({ text: l?.textContent, inView: !!r && r.height > 0 && r.top >= -1 && r.bottom <= innerHeight + 1 }); } abort() { /* nothing runs */ } };
+  });
+  await page.goto(`${ORIGIN}${path}`);
+  ok(!(await page.locator(".xvoice").isVisible()), `${what}: no line about the voice before the microphone is pressed`);
+  await page.locator(".xmic").click();
+  const at = await page.waitForFunction(() => (window as unknown as { heardAt?: { text: string; inView: boolean }[] }).heardAt?.[0], undefined, { timeout: 5_000 }).then((h) => h.jsonValue(), () => null);
+  ok(at?.inView === true && at.text === "Your browser turns your voice into text, on your device or at its maker's service. We get only the text.", `${what}: listening starts with the line in sight (${JSON.stringify(at)})`);
+  await shot(page, `0-voice-${height}`);
+  await ctx.close();
+}
 
 // 1. /ask at 390 px, light.
 {

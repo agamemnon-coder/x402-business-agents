@@ -6,7 +6,7 @@
 //
 // What it is, and what it is not:
 //   - The browser turns speech into text (the Web Speech API; on this device where the browser can, processLocally;
-//     otherwise the browser's own speech service: the orb's label says so to a screen reader and on hover). Purser
+//     otherwise the browser's own speech service: a line above the orb says so before it can be tapped). Purser
 //     receives the text only, never audio, and sends it to POST /v1/talk with the signed-in person's session: the same
 //     fixed grammar as a typed message, parsed with zod (src/headless/terms.ts). A transcript is untrusted text.
 //   - Voice never approves. "Approve" or "pay" said aloud makes, at most, an ask the CFO then signs with Face ID over the
@@ -20,13 +20,17 @@
 // The page allows the microphone for its own origin only (cloud/src/console.ts PAGE_HEADERS: microphone=(self)); the
 // browser still asks the person first.
 
+import { EXTRAS_WORDS } from "./ask/extras.js";
+
 const WORDS = {
   en: {
+    voiceLine: EXTRAS_WORDS.en.voiceLine,
     fab: "Talk to Purser", orb: "Tap and speak. Your browser turns speech into text, on this device when it can, otherwise with its own speech service; Purser receives the text only. Voice can ask and read; only your Face ID approves. Purser's code writes every answer, and the voice you hear is your browser's synthetic voice, not a person.",
     byModel: "Understood with an AI model: ", first: "Purser's code answers. The voice is synthetic, not a person.",
     typed: "Ask Purser", signin: "Sign in first.", failed: "Purser could not answer. Try again.",
   },
   nl: {
+    voiceLine: EXTRAS_WORDS.nl.voiceLine,
     fab: "Praat met Purser", orb: "Tik en spreek. Je browser maakt tekst van je stem, op dit apparaat als dat kan, anders met zijn eigen spraakdienst; Purser krijgt alleen de tekst. Met je stem kun je vragen en lezen; alleen jouw Face ID keurt goed. De code van Purser schrijft elk antwoord, en de stem die je hoort is de synthetische stem van je browser, geen mens.",
     byModel: "Begrepen met een AI-model: ", first: "De code van Purser antwoordt. De stem is synthetisch, geen mens.",
     typed: "Vraag het Purser", signin: "Log eerst in.", failed: "Purser kon niet antwoorden. Probeer het opnieuw.",
@@ -41,6 +45,7 @@ export const VOICE_CSS = `
 #pvoice[hidden],#pvoice-fab[hidden]{display:none}
 #pvoice .pv-orb{display:block;width:220px;height:220px;max-width:100%;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 #pvoice canvas{display:block;width:100%;height:100%}
+#pvoice .pv-line{margin:0;text-align:center;color:#c3ced3;font-size:12.5px;line-height:1.45}
 #pvoice .pv-cap{margin:0;min-height:1.45em;max-width:100%;text-align:center;color:#e2eaec;font-size:13.5px;overflow-wrap:anywhere}
 #pvoice .pv-cap:empty{visibility:hidden}
 #pvoice .pv-heard{color:#8d97ab;font-style:italic}
@@ -56,20 +61,20 @@ const VW = ${JSON.stringify(WORDS)}[document.documentElement.lang === 'nl' ? 'nl
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const STILL = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const mk = (tag, cls, kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of [].concat(kids || [])) if (k != null) e.append(k); return e; };
-// The microphone, drawn with DOM calls (no markup string: the console runs under Trusted Types).
+${/* The microphone, drawn with DOM calls (no markup string: the console runs under Trusted Types). */""}
 const micIcon = () => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', '22'], ['height', '22'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) s.setAttribute(k, v);
   const r = document.createElementNS(NS, 'rect'); for (const [k, v] of [['x', '9'], ['y', '2'], ['width', '6'], ['height', '12'], ['rx', '3']]) r.setAttribute(k, v); s.append(r);
   for (const d of ['M5 10a7 7 0 0 0 14 0', 'M12 17v5']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); } return s; };
 if (!document.getElementById('pvoice-fab')) {
   const fab = mk('button'); fab.type = 'button'; fab.id = 'pvoice-fab'; fab.setAttribute('aria-label', VW.fab); fab.title = VW.fab; fab.setAttribute('aria-expanded', 'false'); fab.setAttribute('aria-controls', 'pvoice');
   fab.append(micIcon());
-  // The orb: dots on a turning sphere, Purser's agents' look. State: idle, listening, thinking, speaking.
+  ${/* The orb: dots on a turning sphere, Purser's agents' look. State: idle, listening, thinking, speaking. */""}
   const canvas = mk('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const orb = mk('button', 'pv-orb', canvas); orb.type = 'button'; orb.setAttribute('aria-label', VW.orb); orb.title = VW.orb;
   const cap = mk('p', 'pv-cap'); cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite'); cap.textContent = VW.first;
   const input = mk('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = VW.typed; input.setAttribute('aria-label', VW.typed);
   const form = mk('form', '', input);
-  const panel = mk('div', '', [SR ? orb : null, cap, SR ? null : form]);
+  const panel = mk('div', '', [SR ? mk('p', 'pv-line', VW.voiceLine) : null, SR ? orb : null, cap, SR ? null : form]);
   panel.id = 'pvoice'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', VW.fab);
   document.body.append(panel, fab);
   let state = 'idle', raf = 0;
@@ -94,7 +99,7 @@ if (!document.getElementById('pvoice-fab')) {
   };
   const set = (st) => { state = st; fab.classList.toggle('on', st === 'listening'); if (STILL || panel.hidden) { cancelAnimationFrame(raf); draw(0); } };
   const show = (heard, said) => { cap.replaceChildren(...[heard ? mk('span', 'pv-heard', '“' + heard + '” ') : null, said || null].filter(Boolean)); };
-  const say = (text) => { if (!window.speechSynthesis || !text) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
+  const say = (text) => { if (!window.speechSynthesis) { set('idle'); return; } const v = text && pickVoice(speechSynthesis.getVoices(), 'en'); if (!v) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.voice = v; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
   async function talk(message) {
     const m = String(message || '').trim().slice(0, 500); if (!m) { set('idle'); return; }
     if (!S || !S.token) { show(m, VW.signin); set('idle'); return; }
@@ -118,12 +123,12 @@ if (!document.getElementById('pvoice-fab')) {
   });
   const open = (on) => { panel.hidden = !on; fab.setAttribute('aria-expanded', String(on)); if (on) { set('idle'); if (!STILL) raf = requestAnimationFrame(draw); (SR ? orb : input).focus({ focusVisible: false }); } else { stop(); set('idle'); cancelAnimationFrame(raf); } };
   fab.addEventListener('click', () => open(panel.hidden));
-  // Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in").
-  // In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing.
+  ${/* Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in"). */""}
+  ${/* In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing. */""}
   const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById('top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
   sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); setTimeout(sync, 0);
-  // Signing in sets body.signed-in after the hash moves: follow the class itself.
+  ${/* Signing in sets body.signed-in after the hash moves: follow the class itself. */""}
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { open(false); fab.focus(); } });
 }

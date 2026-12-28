@@ -280,7 +280,7 @@ describe("the sealer", () => {
     const place = { table: "pilot_extra", column: "phone", ref: "PR-AAAAAAAAA1" } as const;
     const v = (await s.sealText(PHONE, place))!;
     expect(await s.openText(v, place)).toBe(PHONE);
-    const bad = v.slice(0, -2) + (v.endsWith("A") ? "B" : "A") + v.slice(-1);
+    const bad = v.slice(0, -2) + (v.at(-2) === "A" ? "B" : "A") + v.slice(-1);
     await expect(s.openText(bad, place)).rejects.toThrow(SealRefused);
     await expect(s.openText(v, { ...place, ref: "PR-AAAAAAAAA2" })).rejects.toThrow(SealRefused);
     expect(await s.sealText(PHONE, place)).not.toBe(v);

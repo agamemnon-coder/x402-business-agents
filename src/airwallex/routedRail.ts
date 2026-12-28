@@ -14,10 +14,12 @@
 // payment whose Airwallex call fails stays failed, with its reason; a new plan may go to the simulated bank, labelled.
 
 import { frozenBeforeSend } from "../lib/platformFreeze.js";
-import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
+import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AirwallexAmbiguous, AirwallexError } from "./client.js";
+import { UNPROVEN_PREFIX } from "./gatewayProof.js";
+import { GatewayRefused } from "./gatewayRules.js";
 import type { OutsidePayouts } from "../payouts/outside.js";
 
 export type Bank = "airwallex" | "simulated";
@@ -98,14 +100,17 @@ export const refusedOutright = (e: unknown): boolean =>
   e instanceof AirwallexError && e.status >= 400 && e.status < 500 && !(e.code && DUPLICATE_CODES.has(e.code))
   && !(e.code === "invalid_argument" && e.path.endsWith("/fx/conversions/create"));
 
+const unprovenBeforeSend = (e: unknown): boolean => e instanceof GatewayRefused && e.reason.startsWith(UNPROVEN_PREFIX);
+
 /**
- * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway): nothing was
+ * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway), or the gateway's
+ * own refusal of the signed terms (25 December 2026, worker/src/awxProof.ts): nothing was
  * sent, so it is HeldBeforeCreate, and the executor closes a first send's row instead of leaving it under way (review 1.5).
  * A resend after an ambiguous answer keeps its row SUBMITTING whatever it is told (the executors decide that).
  */
 async function heldIfFrozen<T>(run: () => Promise<T>): Promise<T> {
   try { return await run(); } catch (e) {
-    if (frozenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
+    if (frozenBeforeSend(e) || unprovenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
     throw e;
   }
 }
@@ -217,9 +222,10 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     try {
       return await fn();
     } catch (e) {
-      // Held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the batch
-      // path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted.
-      if (refusedOutright(e) || (e instanceof HeldBeforeCreate && fresh)) await this.guard.release(key);
+      // Refused, or held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the
+      // batch path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted, and
+      // the record that it went to Airwallex, whatever the bank answers to the retry.
+      if (fresh && (refusedOutright(e) || e instanceof HeldBeforeCreate)) await this.guard.release(key);
       throw e;
     }
   }
@@ -298,6 +304,14 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     this.payeeMade(made.id, bank, bank === "airwallex" ? await this.simTwin(b) : null);
     return made;
   }
+  /** The payee as the bank of this payout has it (the one pay() sends to: its own id there, or its twin), under the signed id. */
+  async readPayee(beneficiaryId: string, requestId?: string): Promise<PayeeRead> {
+    const bank = (requestId ? this.routes.get(`req:${requestId}`)?.bank : undefined) ?? this.ctx.bank;
+    const id = this.payeeAt(bank, beneficiaryId);
+    const read = await (await this.on(bank)).readPayee(id);
+    if (read.id !== id) throw new Error("the bank answered another payee");
+    return { ...read, id: beneficiaryId };
+  }
   private async simTwin(b: NewPayoutBeneficiary): Promise<string> {
     return (await this.sim.findPayoutBeneficiary(b) ?? await this.sim.createPayoutBeneficiary(b)).id;
   }
@@ -330,8 +344,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const send = async () => { await this.halt("transfer", requestId, bank); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
-    // The signed payee, as the ledger knows it, whichever bank's id paid it.
-    return { ...tr, beneficiaryId: tr.beneficiaryId == null ? tr.beneficiaryId : beneficiaryId };
+    // The payee just sent, under the id the ledger signed; any other the bank answers stays as it is, so the executor sees it.
+    return tr.beneficiaryId === payee ? { ...tr, beneficiaryId } : tr;
   }
   async findTransferByRequestId(requestId: string): Promise<Transfer | undefined> {
     return this.found(requestId, (r) => r.findTransferByRequestId(requestId));
@@ -399,6 +413,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       payingAccount: b.payingAccount ?? null,
       createBatch: async (a) => { await open(); await guard.sendable(); return b.createBatch(a); },
       findBatchByRequestId: async (id) => { await open(); return b.findBatchByRequestId(id); },
+      listBatches: async () => { await open(); return b.listBatches(); },
       getBatch: async (id) => { await open(); return b.getBatch(id); },
       addItems: async (id: string, items: BatchItemIn[]): Promise<AwxBatch> => {
         await open();
@@ -422,7 +437,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
         try {
           return await b.addItems(id, items);
         } catch (e) {
-          if (refusedOutright(e)) for (const i of items) await guard.release(i.requestId);
+          if (refusedOutright(e)) for (const k of fresh) await guard.release(k);
           throw e;
         }
       },

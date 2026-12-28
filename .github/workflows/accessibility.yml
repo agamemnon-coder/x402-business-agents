@@ -1,7 +1,8 @@
 # Accessibility (30 November): axe-core on the site's main pages, served locally as the guest-pages check serves them
 # (scripts/a11y-axe.ts: the judge's server and a local relay with /try), in Chromium at 390 px light and 1440 px dark.
 # The job fails on any violation axe rates serious or critical (WCAG 2.0 to 2.2, A and AA, and axe's best practices);
-# moderate and minor ones are in the report. axe-core arrives pinned by version and SHA-512 (scripts/a11y-axe-fetch.sh);
+# moderate and minor ones are in the report. Then the pages people meet first, the portal and the approval page among them,
+# by keyboard, at 320 px, at 200% and by day and by night (test/browser/wcag-aa.check.ts): there anything found fails. axe-core arrives pinned by version and SHA-512 (scripts/a11y-axe-fetch.sh);
 # it is not a dependency of the repository. Nightly, on demand, and on a pull request that changes the pages.
 # What it checks and the latest run: docs/evidence/accessibility-axe.md.
 name: accessibility
@@ -12,6 +13,10 @@ on:
     paths:
       - "src/redesign/**"
       - "src/ui/**"
+      - "cloud/src/console*.ts"
+      - "cloud/src/approveView.ts"
+      - "test/browser/wcag-aa.check.ts"
+      - "test/browser/support/wcag.ts"
       - "scripts/a11y-axe.ts"
       - "scripts/a11y-axe-fetch.sh"
       - ".github/workflows/accessibility.yml"
@@ -47,6 +52,9 @@ jobs:
         run: scripts/a11y-axe-fetch.sh "$RUNNER_TEMP/axe"
       - name: axe on the main pages
         run: npx tsx scripts/a11y-axe.ts --axe "$RUNNER_TEMP/axe/axe.min.js" --out "$RUNNER_TEMP/axe-report"
+      - name: The pages people meet first, by keyboard, at 320 px and at 200%, light and dark
+        if: ${{ !cancelled() }}
+        run: npx tsx test/browser/wcag-aa.check.ts "$RUNNER_TEMP/axe/axe.min.js"
       - name: Report into the job summary
         if: always()
         run: if [ -f "$RUNNER_TEMP/axe-report/axe.md" ]; then cat "$RUNNER_TEMP/axe-report/axe.md" >> "$GITHUB_STEP_SUMMARY"; fi

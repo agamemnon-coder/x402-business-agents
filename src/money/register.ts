@@ -15,7 +15,8 @@
 //   amount_mismatch      the booking's bank lines differ from the amount, or something is booked although nothing moved
 //   not_applicable       nothing moved and nothing is booked
 
-import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
+import { bookedSql, cardMoneyBack, cardMoneyWords } from "../policy/cardMoney.js";
+import { billOfPayout } from "../ap/bill.js";
 import { apInvoices } from "../ap/store.js";
 import { bankAccountFor } from "../config/gl.js";
 import type { DB } from "../db/open.js";
@@ -66,9 +67,8 @@ export function transactionRegister(db: DB): Register {
   const approvalOf = db.prepare("SELECT p.proposal_id, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.approved_sha256 = p.terms_sha256 WHERE p.terms_sha256 = ?");
   const approvalById = db.prepare("SELECT p.proposal_id, p.terms_sha256, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.proposal_id = ?");
 
-  // The payables inbox's invoices, by their payment-ledger number.
-  const inbox = new Map<string, { id: string; invoice_no: string; vendor: string; doc: string }>();
-  if (has(db, "ap_invoices")) for (const i of apInvoices(db)) inbox.set(ledgerInvoiceNo(i.invoice_no, i.vendor), { id: i.id, invoice_no: i.invoice_no, vendor: i.vendor, doc: `/api/payables/invoices/${i.id}/document` });
+  // The payables inbox's invoice each payout was signed for.
+  const billOf = has(db, "ap_invoices") ? billOfPayout(db, apInvoices(db)) : () => undefined;
 
   // Airwallex transfers: supplier and Kit 11 invoice payouts, with the fee Airwallex charged.
   for (const t of db.prepare(`SELECT t.request_id, t.transfer_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_actual, t.status, t.failure_reason, t.approval_sha256, t.updated_at,
@@ -76,7 +76,7 @@ export function transactionRegister(db: DB): Register {
     { request_id: string; transfer_id: string | null; invoice_no: string; amount: string; currency: string; method: string | null; fee_actual: string | null; status: string; failure_reason: string | null; approval_sha256: string; updated_at: string; vendor: string | null; iban_last4: string | null }[]) {
     const moved = t.status === "SENT" || t.status === "PAID";
     const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(t.fee_actual ?? "");
-    const ap = inbox.get(t.invoice_no);
+    const ap = billOf(t);
     const feeSame = fee && fee[1] === t.currency ? toCents(fee[2]!) : 0;
     drafts.push({
       id: `transfer:${t.request_id}`, at: t.updated_at, direction: "out",
@@ -86,7 +86,7 @@ export function transactionRegister(db: DB): Register {
       amount: t.amount, currency: t.currency, eur_equivalent: t.currency === "EUR" ? t.amount : null,
       fee: fee ? { amount: fee[2]!, currency: fee[1]! } : null, moved, status: t.status,
       status_words: (TRANSFER_WORDS[t.status] ?? words(t.status)) + (t.failure_reason && !moved ? `: ${t.failure_reason}` : ""),
-      invoice: { ap_id: ap?.id ?? null, supplier_no: ap?.invoice_no ?? t.invoice_no, vendor: ap?.vendor ?? t.vendor ?? "", document: ap?.doc ?? null },
+      invoice: { ap_id: ap?.id ?? null, supplier_no: ap?.invoice_no ?? t.invoice_no, vendor: ap?.vendor ?? t.vendor ?? "", document: ap ? `/api/payables/invoices/${ap.id}/document` : null },
       approval: { required: true, authority: "the CFO's approval of the exact terms", proposal_id: null, terms_sha256: t.approval_sha256, sha: t.approval_sha256 },
       proof: t.transfer_id, book: { prefix: `transfer|${t.request_id}|`, expectCents: -(toCents(t.amount) + feeSame) },
     });
@@ -132,17 +132,28 @@ export function transactionRegister(db: DB): Register {
 
   // Airwallex cards: charges, and the declines Airwallex itself made (never counted as money moved).
   if (has(db, "card_transactions")) {
-    for (const c of db.prepare("SELECT transaction_id, card_id, agent, merchant, amount_cents, currency, status, approved, failure_reason, purpose, occurred_at FROM card_transactions ORDER BY occurred_at, transaction_id").all() as
-      { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; purpose: string | null; occurred_at: string }[]) {
+    for (const c of db.prepare(`SELECT transaction_id, card_id, agent, merchant, amount_cents, ${bookedSql(db)} AS booked_cents, currency, status, approved, failure_reason, purpose, occurred_at FROM card_transactions ORDER BY occurred_at, transaction_id`).all() as
+      { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; booked_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; purpose: string | null; occurred_at: string }[]) {
       const moved = c.approved === 1;
       drafts.push({
         id: `card:${c.transaction_id}`, at: c.occurred_at, direction: "out", rail: "airwallex_card", description: c.purpose ?? `Card: ${c.merchant}`,
-        counterparty: c.merchant, counterparty_account: null, amount: fromCents(c.amount_cents), currency: c.currency, eur_equivalent: c.currency === "EUR" ? fromCents(c.amount_cents) : null,
-        fee: null, moved, status: c.status, status_words: moved ? "paid" : `declined by Airwallex${c.failure_reason ? `: ${c.failure_reason}` : ""}`, invoice: null,
+        counterparty: c.merchant, counterparty_account: null, amount: fromCents(moved ? c.booked_cents : c.amount_cents), currency: c.currency, eur_equivalent: c.currency === "EUR" ? fromCents(moved ? c.booked_cents : c.amount_cents) : null,
+        fee: null, moved, status: c.status, status_words: cardMoneyWords(db, c.transaction_id) ?? (moved ? "paid" : `declined by Airwallex${c.failure_reason ? `: ${c.failure_reason}` : ""}`), invoice: null,
         approval: { required: false, authority: `the ${c.agent} agent's card limits, set by the CFO's policy`, proposal_id: null, terms_sha256: null, sha: null },
-        proof: c.transaction_id, book: { prefix: `card|${c.card_id}|${c.occurred_at}|${c.amount_cents}|`, expectCents: moved ? -c.amount_cents : 0 },
+        proof: c.transaction_id, book: { prefix: `card|${c.card_id}|${c.occurred_at}|${c.amount_cents}|`, expectCents: moved ? -c.booked_cents : 0 },
       });
     }
+  }
+  // Money a card payment gave back: each its own line (src/policy/cardMoney.ts), never a charge undone.
+  for (const c of cardMoneyBack(db)) {
+    const amount = fromCents(Math.abs(c.cents));
+    drafts.push({
+      id: `card_back:${c.event_id}`, at: c.occurred_at, direction: c.cents > 0 ? "in" : "out", rail: "airwallex_card", description: `Card: ${c.merchant}`,
+      counterparty: c.merchant, counterparty_account: null, amount, currency: c.currency, eur_equivalent: c.currency === "EUR" ? amount : null,
+      fee: null, moved: true, status: c.kind.toUpperCase(), status_words: c.words, invoice: null,
+      approval: { required: false, authority: "money back on a card payment: Airwallex's own record", proposal_id: null, terms_sha256: null, sha: null },
+      proof: c.transaction_id, book: { prefix: `card_money_back|${c.event_id}|`, expectCents: c.cents },
+    });
   }
 
   // Airwallex Airi: an agent's purchase with a single-use card credential.

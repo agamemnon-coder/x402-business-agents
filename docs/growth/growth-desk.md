@@ -6,7 +6,7 @@
 
 **Small agents behind the owner's private inbox that help find, write to and follow up with companies that might want a pilot. They draft. The owner reads, copies and sends.**
 
-[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Agents: off until switched on](https://img.shields.io/badge/agents-off_until_switched_on-46596a?style=flat-square&labelColor=0b1c2c)](#switching-the-agents-on)
+[![Money: test only](../assets/badges/money-test_only-46596a.svg)](#what-it-never-does)&nbsp;[![Sent: by hand](../assets/badges/sent-by_hand-007f78.svg)](#what-it-never-does)&nbsp;[![Agents: off until switched on](../assets/badges/agents-off_until_switched_on-46596a.svg)](#switching-the-agents-on)
 
 [15 minutes](#15-minutes-a-day) · [The agents](#what-each-agent-does) · [The profile](#the-ideal-customer-profile) · [Never](#what-it-never-does) · [The data](#where-the-data-lives) · [The seal key](#before-you-start-the-seal-key) · [Switching on](#switching-the-agents-on) · [Tests](#tests)
 
@@ -27,8 +27,8 @@ holds are the ones in [marketing-outreach.md](../compliance/marketing-outreach.m
 3. **Send what is ready (3 minutes).** Open the draft, read it, change what you want, *Keep my changes*, *Copy*, send it
    from your own mail or LinkedIn, then *I sent this*. A draft that breaks a rule says which one and has no Copy.
 4. **Check one or two companies (5 minutes).** Name and website, *Check*. Read what the agent found, with the words it
-   found it in. Look up the legal form at kvk.nl, open their contact page, fill in the address and where it stands, *Keep*,
-   *Write the message*.
+   found it in. Look up the legal form at kvk.nl, fill in the address, the page where they
+   ask for offers and the words with which they ask, *Keep*, *Write the message*. No such words: do not e-mail them.
 5. **Stop (1 minute).** When somebody asks to stop, tap *They said stop* the same day. It is one tap and cannot be undone.
 
 On **Monday**, also tap *Make them* under *This week's posts*: one LinkedIn post, one article outline, one idea for an
@@ -70,6 +70,9 @@ fit* or *No fit*.
 - **It never sends or posts.** No e-mail, no LinkedIn message, no post. There is no such code.
 - **It never collects addresses.** You type the one address you found. It reads one page at a time, on your tap, after the
   site's robots.txt, and never a social network. It never guesses an address.
+- **It never writes a first e-mail without consent**, also to a B.V. Copy the words with which their own page asks for
+  offers, or say when and how they invited contact. An info@ address alone is refused. The code looks for a sentence that
+  asks for offers; it does not understand one, so read it yourself.
 - **It never writes to a person who did not ask.** An eenmanszaak, vof or maatschap, and an address like `jan@`, are
   refused until you say when and how they invited contact.
 - **It never writes after a stop**, and never more than two follow-ups.

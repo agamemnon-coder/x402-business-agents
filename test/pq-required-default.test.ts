@@ -215,7 +215,7 @@ describe("an existing company (made before the default) with a post-quantum key:
     const out = await processAssertion(c.db, item("assertion", { proposal_id: "P-0002", terms_sha256: hash, credential: hw }, "P-0002"), t0);
     expect(out).toMatchObject({ status: "approved" });
     const leg = c.db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").get() as Parameters<typeof recordPqAssertion>[1]["leg"];
-    recordPqAssertion(c.db, { proposalId: "P-0002", termsSha256: hash, leg, pq: cent, counter: 0 }, t0);
+    recordPqAssertion(c.db, { proposalId: "P-0002", termsSha256: hash, leg, pq: cent, counter: leg.counter + 1 }, t0);
     expect(() => beginExecution(c.db, "P-0002", undefined, RUN_AT)).toThrow(/does not verify over the exact terms/);
     expect(status(c.db, "P-0002")).toBe("APPROVED");
   });
@@ -316,6 +316,30 @@ describe("a writer of the database keeps nothing off (money-path review of X-PLA
     expect(await processAssertion(c.db, item("assertion", { proposal_id: "P-0001", terms_sha256: hash, credential: hw }, "P-0001"), t0)).toMatchObject({ status: "approved" });
     expect(() => beginExecution(c.db, "P-0001", undefined, RUN_AT)).toThrow(/no post-quantum signature of the key bound to passkey/);
     expect(status(c.db, "P-0001")).toBe("APPROVED");
+  });
+
+  it("the CFO's own old \"off\", since taken back, written into the log a second time: ES256 alone is still refused at the guard; a new signed \"off\" lifts it", async () => {
+    const c = await company(REAL);
+    const leg = new SoftLeg();
+    await bind(c, leg);
+    const off = await signedChange(c, PQ_REQUIRED_KEY, "off", leg);
+    if (!off.approved) throw new Error("the CFO's change did not run");
+    expect(await signedChange(c, PQ_REQUIRED_KEY, "on")).toMatchObject({ approved: true });
+    expect(pqRequired(c.db)).toBe(true);
+    // Everything the first change left behind, copied: its audit row, word for word, and the settings row.
+    audit(c.db, "human", "policy.changed", PQ_REQUIRED_KEY, { key: PQ_REQUIRED_KEY, label: "x", from: "on", to: "off", proposal_id: off.proposalId }, at(30));
+    c.db.prepare("UPDATE settings SET value = 'off' WHERE key = ?").run(PQ_REQUIRED_KEY);
+    expect(policyChangeRecords(c.db, PQ_REQUIRED_KEY).map((r) => [r.to, r.signed])).toEqual([["off", true], ["on", true], ["off", false]]);
+    const hash = propose(c.db, "P-0060");
+    const hw = c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter });
+    expect(await approve(c, "P-0060", hash, { hw })).toMatchObject({ status: "refused", message: expect.stringMatching(/the post-quantum one is missing/) });
+    expect(await processAssertion(c.db, item("assertion", { proposal_id: "P-0060", terms_sha256: hash, credential: hw }, "P-0060"), t0)).toMatchObject({ status: "approved" });
+    expect(() => beginExecution(c.db, "P-0060", undefined, RUN_AT)).toThrow(/no post-quantum signature of the key bound to passkey/);
+    expect(status(c.db, "P-0060")).toBe("APPROVED");
+    // The CFO's own new change, signed with both keys, still switches it off.
+    c.db.prepare("UPDATE settings SET value = 'on' WHERE key = ?").run(PQ_REQUIRED_KEY);
+    expect(await signedChange(c, PQ_REQUIRED_KEY, "off", leg)).toMatchObject({ approved: true });
+    expect(beginExecution(c.db, "P-0060", undefined, RUN_AT)).toEqual(refundTerms("P-0060", "0.60"));
   });
 
   it("a forged demo-labelled \"off\" row does not make a real company's ledger the demo's: its first passkey still switches the requirement on", async () => {

@@ -10,7 +10,7 @@ import { execute } from "../src/executors/index.js";
 import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
 import { LINK_PATH, LINK_SCHEME, LinkError, linkIdentityFromSeed, linkTransport, openResponse, pinOf as linkPin, sealRequest, type LinkIdentity, type LinkPin } from "../src/notary/link.js";
 import { handler, type Answer } from "../notary/src/http.js";
-import { linkKemFromSeed, openLinkRequest, sealLinkResponse, type LinkKem } from "../notary/src/link.js";
+import { linkKemFromSeed, openLinkRequest, parsePurserPin, sealLinkResponse, type LinkKem } from "../notary/src/link.js";
 import { notaryWorld, pinOf, URLS, type InProcessNotary, type NotaryName } from "./support/notaryWorld.js";
 
 afterEach(() => setCryptoOverride(null));
@@ -141,6 +141,30 @@ describe("what the link refuses", () => {
     expect(L.ln.N1.handle("POST", LINK_PATH, forged.wire, "x")).toMatchObject({ status: 400, body: { code: "link_unknown_sender" } });
     const old = sealRequest(L.purser, L.ln.N1.pin, "/v1/notarize", "{}", new Date(Date.now() - 10 * 60_000));
     expect(L.ln.N1.handle("POST", LINK_PATH, old.wire, "x")).toMatchObject({ status: 409, body: { code: "link_stale" } });
+  });
+
+  it("Purser's link seed changes with an overlap: a notary that pins both answers either, one that pins one refuses the other", async () => {
+    const L = await linkedWorld(), next = purserIdentity(), n = L.w.notaries.N1;
+    const [a, b] = [purserPinForNotary(L.purser), purserPinForNotary(next)];
+    const ask = (pin: string, me: LinkIdentity) => handler(n.deps, { log: () => undefined, link: { kem: L.ln.N1.kem, purser: parsePurserPin(pin), required: true } })("POST", LINK_PATH, sealRequest(me, L.ln.N1.pin, "/v1/notarize", "{}").wire, "x");
+    for (const me of [L.purser, next]) expect(ask(JSON.stringify([a, b]), me).status).toBe(200);
+    expect(ask(JSON.stringify([a, b]), purserIdentity())).toMatchObject({ status: 400, body: { code: "link_unknown_sender" } });
+    expect(ask(JSON.stringify(b), L.purser)).toMatchObject({ status: 400, body: { code: "link_unknown_sender" } });
+    for (const bad of [[a], [a, a], [a, { ...b, key_id: a.key_id }], [a, null], null]) expect(() => parsePurserPin(JSON.stringify(bad))).toThrow();
+  });
+
+  it("a notary's link key changes with an overlap: Purser asks the next pin only when the first is gone, and nothing goes in plaintext", async () => {
+    const L = await linkedWorld(), old = L.ln.N1.pin, sent: string[] = [];
+    const renewed = linked(L.w.notaries.N1, L.purser);
+    const via = (n: ReturnType<typeof linked>, pin: LinkPin) => linkTransport(async (url, body) => { sent.push(url); return n.transport(url, body); }, L.purser, () => pin)(`${URLS.N1}/v1/notarize`, "{}");
+    const both: LinkPin = { ...old, next: renewed.pin };
+    expect((await via(L.ln.N1, both)).status).toBeGreaterThanOrEqual(400); // the notary's own answer to an empty ask, sealed
+    expect(sent).toHaveLength(1);
+    expect((await via(renewed, both)).status).toBeGreaterThanOrEqual(400);
+    expect(sent).toHaveLength(3);
+    expect(sent.every((u) => u.endsWith(LINK_PATH))).toBe(true);
+    await expect(via(renewed, old)).rejects.toThrow(/HTTP 400/);
+    await expect(via(linked(L.w.notaries.N1, L.purser), both)).rejects.toThrow(/HTTP 400/);
   });
 
   it("the link carries the notary's three routes only (notarize, enrol, the bank-key release), and a required link refuses each in plaintext", async () => {

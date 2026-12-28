@@ -7,6 +7,7 @@
 // Off unless the cloud is given a platform rail (CloudEnv.awxPlatform); no call has been made to Airwallex for this yet.
 
 import { ACCOUNT_ID, BINDING_TTL_MS, BINDING_VERSION, statusFromAccount, statusFromWebhook, type AccountBinding, type PlatformRail, type PlatformStatus } from "../../src/airwallex/platform.js";
+import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
 
@@ -16,6 +17,8 @@ export interface AwxPlatformEnv {
   template: string;
   /** The secret Airwallex signs the platform's webhooks with. */
   webhookSecret: string;
+  /** The next one while it is being replaced (P04-022): an event signed with either is taken. */
+  webhookSecretNext?: string;
   /**
    * Purser's platform signing key (Ed25519, PKCS#8, base64): it signs each company's binding to its own connected
    * account, which the runner checks with the public half before it plans or pays (red team 6). A secret of the Worker.
@@ -194,11 +197,12 @@ export async function receiveAccountEvent(sql: Sql, p: AwxPlatformEnv, headers: 
   const ts = headers.get("x-timestamp") ?? "";
   const sig = (headers.get("x-signature") ?? "").toLowerCase();
   const at = Number(ts);
-  if (!/^\d{10,16}$/.test(ts) || !(Math.abs(now.getTime() - at) <= HOOK_TOLERANCE_MS) || !/^[0-9a-f]{64}$/.test(sig) || !sameHex(sig, await hmacHex(p.webhookSecret, ts + text))) {
+  if (!/^\d{10,16}$/.test(ts) || !(Math.abs(now.getTime() - at) <= HOOK_TOLERANCE_MS) || !/^[0-9a-f]{64}$/.test(sig) || !(await Promise.all(secretsInForce(p.webhookSecret, p.webhookSecretNext).map(async (s) => sameHex(sig, await hmacHex(s, ts + text))))).includes(true)) {
     throw new PlatformRefused(401, "bad or missing webhook signature");
   }
   let e: Record<string, unknown>;
   try { e = JSON.parse(text) as Record<string, unknown>; } catch { return { applied: false }; }
+  if (!e || typeof e !== "object") return { applied: false }; // "null" is JSON too: no event, not an error
   // The event's name only says it is an account event; what it claims is compared with the account object, never used.
   const claimed = typeof e.name === "string" ? statusFromWebhook(e.name) : null;
   if (!claimed) return { applied: false };

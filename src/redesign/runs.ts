@@ -16,6 +16,7 @@
 
 import { soaks } from "../airwallex/soakRecords.js";
 import { BADGE_INK, badgeColour, CI_SHIELD } from "../ui/badgeLook.js";
+import { ownBadges } from "../ui/ownBadges.js";
 import { altaLabel } from "../ui/formerly.js";
 import { readFileSync } from "node:fs";
 import { AIRI_RUN_FILE, AIRI_RUN_LOG, airiRun } from "./airiRun.js";
@@ -917,6 +918,7 @@ ${FILTER_CSS}
 .runsp .rl.claude { background: var(--claude-soft); color: var(--claude); } .runsp .rl.visa { background: var(--accent-soft); color: var(--text); }
 .runsp .rt { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; font: 600 14px/1.3 var(--font); color: var(--muted); white-space: nowrap; }
 .runsp .rt.ok { color: var(--ok); }
+@media (max-width: 560px) { .runsp .rt { white-space: normal; min-width: 0; overflow-wrap: anywhere; } }
 .runsp .idc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 44px; font-size: 14px; }
 .runsp .idc .k { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .runsp .idc .v { font: 400 14px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
@@ -1137,7 +1139,7 @@ export function runsReadme(all: RunRow[] = liveRuns()): string {
   // below, and a jump row.
   const shield = (label: string, msg: string, colour: string) => `https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${encodeURIComponent(msg.replace(/-/g, "--").replace(/ /g, "_"))}-${badgeColour(colour)}?style=flat-square&labelColor=${BADGE_INK}`;
   const lastDate = lastLive(live).date;
-  return `<div align="center">
+  return ownBadges(`<div align="center">
 
 <a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
 
@@ -1188,5 +1190,5 @@ ${rehearsals.map((r) => `| ${r.date} | ${run(r)} | ${cell(whatRan(r))} | ${ids(r
 | Field | What it holds |
 |---|---|
 ${MAIN_RUN_GLOSSARY.map(([k, v]) => `| \`${k}\` | ${cell(v)} |`).join("\n")}
-`;
+`, "docs/runs/README.md");
 }

@@ -251,8 +251,8 @@ the emulator. Nothing is built for it yet; the choices above are made not to blo
 - **libcrux-ml-dsa features**: the crate is `no_std` itself. Its `std` feature only adds `tls_codec` serialisation with
   `std::io` (with `codec`); `simd128` (NEON) and `simd256` (AVX2) are CPU-specific, not std, and do not apply to
   Xtensa. The firmware uses `default-features = false` with `mldsa65` and `mldsa87`: the portable code.
-- **What is not portable as is**: Trussed's P-256 mechanism goes through `p256-cortex-m4` (Cortex-M assembly, with a
-  RustCrypto fallback elsewhere), and littlefs2 compiles C. The core is unaffected; the app crate builds for Cortex-M
+- **What is not portable as is**: Trussed's P-256 mechanism goes through `p256-cortex-m4` (Cortex-M assembly; in
+  this workspace `p256-host/` stands in its place, on RustCrypto's `p256` 0.14), and littlefs2 compiles C. The core is unaffected; the app crate builds for Cortex-M
   (checked for `thumbv8m.main-none-eabihf` and `thumbv7em-none-eabihf`); the backend, with Trussed and littlefs, is
   built for a Cortex-M33 inside the Solo 2 firmware (`thumbv8m.main-none-eabi`, targets/solo2).
 

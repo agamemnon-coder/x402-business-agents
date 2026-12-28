@@ -57,10 +57,17 @@ export function afterProlog(xml: string): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The text of the first element with this local name (any prefix), unescaped, cleaned; "" when absent. */
+/** The text of the first element with this local name (any prefix), unescaped, cleaned; "" when absent. A tag holds no "<", so a tag that never closes is left at the next one. */
 function first(xml: string, local: string): string {
-  const m = new RegExp(`<(?:[A-Za-z_][\\w.-]*:)?${local}(?:\\s[^>]*)?>([^<]{0,500})</(?:[A-Za-z_][\\w.-]*:)?${local}>`).exec(xml);
+  const m = new RegExp(`<(?:[A-Za-z_][\\w.-]*:)?${local}(?:\\s[^<>]*)?>([^<]{0,500})</(?:[A-Za-z_][\\w.-]*:)?${local}>`).exec(xml);
   return m ? clean(unescape(m[1]!), 200) : "";
+}
+/** The supplier's part of the document, from its first start tag to the first end tag after it; "" when it has none. */
+function supplierPart(xml: string): string {
+  const from = xml.search(/<(?:[\w.-]+:)?AccountingSupplierParty[\s>]/);
+  if (from < 0) return "";
+  const rest = xml.slice(from), end = rest.search(/<\/(?:[\w.-]+:)?AccountingSupplierParty>/);
+  return end < 0 ? "" : rest.slice(0, end);
 }
 function unescape(s: string): string {
   return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d{1,6});/g, (_, d: string) => String.fromCodePoint(Math.min(Number(d), 0x10ffff))).replace(/&amp;/g, "&");
@@ -81,7 +88,7 @@ export function readUbl(bytes: Uint8Array): UblInvoice {
   if (ns !== NS[kind]) throw new WorkplaceError("invalid", `the root ${kind} is not in the UBL namespace ${NS[kind]}`);
 
   let pdf: UblInvoice["pdf"] = null;
-  const objects = /<(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject(\s[^>]*)?>([^<]*)<\/(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject>/g;
+  const objects = /<(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject(\s[^<>]*)?>([^<]*)<\/(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject>/g;
   for (let m = objects.exec(xml), n = 0; m && n < 20; m = objects.exec(xml), n++) {
     const attrs = m[1] ?? "";
     if (attr(attrs, "mimeCode").toLowerCase() !== "application/pdf") continue;
@@ -93,7 +100,7 @@ export function readUbl(bytes: Uint8Array): UblInvoice {
   }
   return {
     kind, id: first(xml, "ID"), issueDate: first(xml, "IssueDate"), currency: first(xml, "DocumentCurrencyCode"),
-    supplier: (() => { const party = /<(?:[\w.-]+:)?AccountingSupplierParty[\s>][\s\S]*?<\/(?:[\w.-]+:)?AccountingSupplierParty>/.exec(xml)?.[0] ?? ""; return first(party, "RegistrationName") || first(party, "Name"); })(),
+    supplier: (() => { const party = supplierPart(xml); return first(party, "RegistrationName") || first(party, "Name"); })(),
     payable: first(xml, "PayableAmount"), collects: einvoiceDebit(xml), pdf,
   };
 }

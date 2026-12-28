@@ -1,11 +1,12 @@
 // What people do half way, in the pilot (22 Dec 2026): they reload, they have the page open twice, and they ask somebody
 // else to sign too. Three short walks on a phone, each its own company:
+//   again    back, a list that does not come, an amount with a thousand in it, and a link that was used already.
 //   reload   the invite, a payment put to her and a payment signed: reloaded, each stands where it stood.
 //   tabs     the same payment open twice: signed in one, the other says so and nothing is signed or paid twice.
 //   quick    a tap on an invoice while Home is still loading: the invoice stays on the screen.
 //   changed  a payment drawn while it would wait, that goes out at once by the time she presses: said, and pressed anew.
 //   second   a second person invited to sign: their own phone, their own passkey, who confirms the new key, and the wait.
-// Fakes only: no network, test money. Run: npx tsx test/browser/pilot-breaks.check.ts [reload|tabs|quick|changed|second ...]   (NL=1)
+// Fakes only: no network, test money. Run: npx tsx test/browser/pilot-breaks.check.ts [again|reload|tabs|quick|changed|second ...]   (NL=1)
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -109,6 +110,33 @@ async function copyKeys(from: Phone, to: Phone) {
 }
 
 const walks: Record<string, () => Promise<void>> = {
+  async again() {
+    const w = await company("bakkerij-opnieuw"), p = await w.phone();
+    await w.start(p);
+    // Back from the first page: she is in, so no log-in card and no field for a key.
+    await p.page.goBack().catch(() => undefined); await p.page.waitForSelector(".hu-steps", { timeout: 20_000 });
+    ok(await p.page.locator("#start-key, #pilot-key").count() === 0, "back from the first page: still in, and not asked for the key again");
+    // The list of invoices does not come: said so, with one button, and never "let ten come in".
+    await p.page.route("**/v1/engine/invoices", (r) => r.fulfill({ status: 503, json: { error: "away" } }));
+    await p.page.reload(); await p.page.waitForSelector("#wl-again", { timeout: 20_000 });
+    ok(await p.page.locator("#wl-get").count() === 0, "invoices that could not be read are not called none");
+    await p.page.unroute("**/v1/engine/invoices"); await p.page.click("#wl-again"); await p.page.waitForSelector(".hu-steps .now", { timeout: 20_000 }); ok(await p.page.locator("#wl-again").count() === 0, "Try again reads them");
+    // An amount as people here write it.
+    await w.go(p.page, "sandbox", "#sm-price, details:has(#sm-price)");
+    await p.page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (d.querySelector("#sm-price")) d.open = true; });
+    const form = p.page.locator("div.in, section, .card").filter({ has: p.page.locator("#sm-price") }).last();
+    await p.page.fill("#sm-price", "1.250,50"); await form.locator(".sm-ok input").first().check();
+    const filed = p.page.waitForRequest((r) => /\/v1\/sandbox\/invoices$/.test(r.url()) && r.method() === "POST", { timeout: 20_000 }); await form.locator(".btn.primary").first().click();
+    ok((JSON.parse((await filed).postData() ?? "{}") as { lines: { unit_price: string }[] }).lines[0]!.unit_price === "1250.50", "1.250,50 is one thousand two hundred and fifty, not one and a quarter");
+    await p.page.waitForTimeout(1500);
+    // The passkey made, and the same link opened again on another device: it says why, and the way in is one press.
+    if (await p.page.locator("dialog.pkdlg").count()) { await p.page.check("#privacy-ok"); await p.page.click("#pk-first"); await p.page.waitForSelector("dialog.pkdlg", { state: "detached", timeout: 30_000 }); } else await w.enter(p);
+    ok((await w.c.env.sql.first<{ language: string | null }>("SELECT language FROM users WHERE tenant_id = ? ORDER BY created_at LIMIT 1", [w.t.id]))?.language === (nl ? "nl" : "en"), "the language is the person's own from now on");
+    const q = await w.phone(); await q.page.goto(`${w.ORIGIN}/#/start?c=bakkerij-opnieuw&k=${w.t.starter}${nl ? "&l=nl" : ""}`); await q.page.check("#terms-ok"); await q.page.click("#start-go");
+    await q.page.waitForSelector("#start-login", { timeout: 20_000 }); ok(!/undefined/.test(await w.text(q.page)), "a link that was used says so"); await q.page.click("#start-login"); await q.page.waitForFunction(() => location.hash === "#/sign-in"); ok(true, "and the button under it opens the log-in page");
+    await q.page.goto(`${w.ORIGIN}/#/start`); await q.page.reload(); await q.page.waitForSelector("#start-key"); ok(/link/i.test(await q.page.locator(".note-info").first().innerText()), "the page without its key says where the key is");
+    w.close(); await p.ctx.close(); await q.ctx.close();
+  },
   async reload() {
     const w = await company("bakkerij-herlaad"), p = await w.phone();
     await w.start(p);

@@ -8,6 +8,7 @@
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { cardLimits } from "./rules.js";
+import { heldSql } from "./cardMoney.js";
 import { heldCents, spendLimits } from "./holds.js";
 import { heldPayoutCents, owedPlatformFeeCents } from "./payoutLock.js";
 
@@ -156,7 +157,7 @@ export interface CardAvailability {
 export function cardAvailability(db: DB, agent: string, now = new Date()): CardAvailability {
   const { monthlyCents } = cardLimits(db, agent);
   const month = now.toISOString().slice(0, 7);
-  const spent = (db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?").get(agent, month) as { n: number }).n;
+  const spent = (db.prepare(`SELECT COALESCE(SUM(${heldSql(db)}), 0) AS n FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?`).get(agent, month) as { n: number }).n;
   const held = heldCents(db, agent, "card");
   return { monthlyCents, spentCents: spent, heldCents: held, availableCents: monthlyCents - spent - held };
 }

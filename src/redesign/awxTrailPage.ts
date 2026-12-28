@@ -3,6 +3,7 @@
 // comes from, and each transfer's hash check recomputed from the records (src/airwallex/apiTrail.ts). No script: a
 // style-only policy. Served one level down, so its relative links are made absolute, as /agents/<id>'s are.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { apiTrail, FAMILIES, FAMILY_LABEL, type HashCheck, type Trail, type TrailCall, type TrailRun } from "../airwallex/apiTrail.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { esc, icon, page } from "./ui.js";
@@ -100,5 +101,5 @@ export function awxCallsPage(t: Trail = apiTrail()): string {
   const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), invite: DEMO_PATH,
     source: `Source: the run records in docs/runs (*airwallex*, airwallex-*.json, 2026-11-07-awx-1/) and docs/demo/airwallex-run.json, read by src/airwallex/apiTrail.ts.` });
   // Served one level down (/airwallex/calls): the page's own relative links and assets made absolute.
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }

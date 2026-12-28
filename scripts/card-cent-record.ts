@@ -1,5 +1,5 @@
 // The one-cent-over run record (15 Nov): reads Purser Cloud's GET /v1/cards/edge/latest (public: sandbox, test money, the
-// card's last four digits only) and writes docs/runs/airwallex-card-cent-<YYYY-MM-DD>.json, word for word as Airwallex
+// card's last four digits only; it serves the run RECORDED_EDGE_RUN names in cloud/src/agentCards.ts, never a company's) and writes docs/runs/airwallex-card-cent-<YYYY-MM-DD>.json, word for word as Airwallex
 // answered. Nothing is made up: with no run, or one that is not exactly L and L + 0.01 on a card whose limit is L, it
 // writes nothing and says why. /airwallex and /proof read the newest such file (src/redesign/cardCent.ts).
 //   npm run card-cent:record [-- <cloud origin>]

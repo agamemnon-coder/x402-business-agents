@@ -6,11 +6,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { Blobs, Sql } from "./store.js";
+import { SEED_BATCHES } from "./guest/seed.gen.js";
+import { APP_ICON_PNGS } from "../../src/pwa/icons.gen.js";
+import { DEMO_COMPANY_ASSET_PATH } from "./guest/seedFile.js";
 import { setLocalAssets } from "./localAssets.js";
 
 // The static assets a deploy copies into cloud/public (cloud/scripts/pdfjs.ts), read from the repository on Node.
 const LOCAL_ASSETS: Record<string, URL> = { "/assets/inter.woff2": new URL("../../src/ui/inter.woff2", import.meta.url), "/assets/mona-sans.woff2": new URL("../../src/ui/mona-sans.woff2", import.meta.url) };
-setLocalAssets((path) => { const at = LOCAL_ASSETS[path]; return at && existsSync(at) ? readFileSync(at) : null; });
+setLocalAssets((path) => { if (path === DEMO_COMPANY_ASSET_PATH) return new TextEncoder().encode(JSON.stringify(SEED_BATCHES)); const icon = path.startsWith("/assets/app-icon-") ? APP_ICON_PNGS[path.slice("/assets/".length)] : undefined; if (icon) return Buffer.from(icon, "base64"); const at = LOCAL_ASSETS[path]; return at && existsSync(at) ? readFileSync(at) : null; });
 
 export function sqliteSql(path = ":memory:"): Sql & { close(): void } {
   const db = new Database(path);

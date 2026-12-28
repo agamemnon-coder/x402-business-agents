@@ -19,9 +19,11 @@ import { sha256Hex } from "../lib/terms.js";
 import { costMicrosAtWorst, PRICES } from "./pricing.js";
 import { modelRefused, modelsFor, unexpectedModel } from "./models.js";
 import { redactSecrets } from "../lib/redact.js";
+import { minimiseForModel } from "../lib/modelMinimise.js";
 import { requestFingerprint, runningCommit } from "./fingerprint.js";
 import type { Budget } from "../engine/budget.js";
 import { worstCaseMicros } from "../engine/budget.js";
+import { promptSize } from "../lib/promptSize.js";
 import { READER_SYSTEM } from "./invoiceReading.js";
 
 export const MODELS = {
@@ -197,7 +199,7 @@ export class ClaudeReader {
    * schema constrains the answer. Falls back to `fallback()` on any failure, refusal or empty parse.
    */
   async ask<S extends z.ZodType>(
-    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; document: string; effort?: "low" | "medium" | "high" },
+    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; document: string; effort?: "low" | "medium" | "high"; /** The task is to read the account a supplier printed: kept in what is sent. Any other question sends none (src/lib/modelMinimise.ts). */ accounts?: "keep" },
     fallback: () => z.infer<S>,
   ): Promise<Read<z.infer<S>>> {
     const model = this.models[a.role] ?? MODELS[a.role];
@@ -214,11 +216,13 @@ export class ClaudeReader {
     if (refusedModel) return useFallback(refusedModel);
     // The document's own tags are taken out (src/lib/untagged.ts): it cannot end its block early. 4 Dec 2026 (AI-threat
     // hardening, OWASP LLM02): and every credential in it, or in the instruction, is redacted before it reaches a model
-    // (src/lib/redact.ts: the environment's secrets by value, keys and tokens by their form). An IBAN is kept: it is
-    // what the reader reads, and code checks it against the document's own lines.
-    const content = `${redactSecrets(a.instruction)}\n\n<document>\n${untagged(redactSecrets(a.document))}\n</document>`;
+    // (src/lib/redact.ts: the environment's secrets by value, keys and tokens by their form). 25 Dec 2026 (P12-029): and what
+    // is personal and not needed to answer (src/lib/modelMinimise.ts). An account stays only where reading it is the task;
+    // code checks the reading against the document's own lines, which are whole here.
+    const keep = a.accounts ? { accounts: a.accounts } : {}, sent = (s: string) => minimiseForModel(redactSecrets(s), keep);
+    const content = `${sent(a.instruction)}\n\n<document>\n${untagged(sent(a.document))}\n</document>`;
     // The prompt as sent: the system text, the user turn, and room for the answer's schema.
-    const go = this.before(a, model, SYSTEM.length + content.length + JSON.stringify(a.schema).length);
+    const go = this.before(a, model, promptSize(SYSTEM + content + JSON.stringify(a.schema)));
     if ("refused" in go) return useFallback(go.refused);
     const format = betaZodOutputFormat(a.schema);
     // v1.7.0 (EU AI Act Art. 12): the request's hashes and commit, in the claude.read row (src/claude/fingerprint.ts).
@@ -293,7 +297,7 @@ export class ClaudeReader {
     if (refusedModel) return useFallback(refusedModel);
     // A scan is billed by its pages (each one an image), not its bytes: at least PDF_PAGES_BOUND pages' worth is counted.
     const pdfChars = Math.max(Math.ceil(a.pdf.byteLength * 4 / 3), PDF_PAGES_BOUND * PDF_PAGE_TOKENS * 3);
-    const go = this.before(a, model, SYSTEM.length + a.instruction.length + 200 + pdfChars + JSON.stringify(a.schema).length);
+    const go = this.before(a, model, promptSize(SYSTEM + a.instruction + JSON.stringify(a.schema)) + 200 + pdfChars);
     if ("refused" in go) return useFallback(go.refused);
     const format = betaZodOutputFormat(a.schema);
     const request = { ...requestFingerprint({ model, effort: a.effort ?? "medium", maxTurns: null, maxTokens: this.maxTokens, system: SYSTEM, tools: format }), commit: runningCommit() };

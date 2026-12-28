@@ -41,6 +41,16 @@ describe("the trial in Dutch", () => {
     for (const s of refusals) expect(nlText(s), s).not.toBe(s);
   });
 
+  it("has what an upload hears when there is no room for its file (cloud/src/storageQuota.ts)", async () => {
+    const { PlatformStorageFull, reserveStorage, DEMO_STORAGE_QUOTA } = await import("../cloud/src/storageQuota.js");
+    const { ensureSchema } = await import("../cloud/src/app.js");
+    const { sqliteSql } = await import("../cloud/src/node.js");
+    const sql = sqliteSql(); await ensureSchema(sql);
+    const own = await reserveStorage(sql, "t_try_x", DEMO_STORAGE_QUOTA.bytes + 1, 1, new Date("2026-12-25T10:00:00Z"), DEMO_STORAGE_QUOTA).then(() => "", (e: Error) => e.message);
+    expect(nlText(own)).toBe("De opslag van deze proef is vol (hooguit 200 bestanden, 40 MB). Er is niets bewaard.");
+    expect(nlText(new PlatformStorageFull().message)).toMatch(/^Purser kan nu geen bestanden meer bewaren\./);
+  });
+
   // 22 Dec 2026: two sentences of the trial's server ("You signed a test copy…") reached the Dutch report in English and
   // only the browser check saw it: a sentence is found here by its shape, wherever in the file it stands. A new one that
   // has no Dutch fails; one that no visitor reads is named below.

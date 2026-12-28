@@ -4,6 +4,7 @@
 // own sentences (./pilotFive.ts, always English) into Dutch. A sentence that is not here stays as it came, never a guess.
 // A name, a number or an account is never translated. test/pilot-five-nl.test.ts holds the tables complete.
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
+import { FILE_REFUSED } from "../../../src/lib/fileRefusal.js";
 import { FINDING_WORDS, KEPT_WORDS, NEXT_WORDS } from "./pilotFive.js";
 
 export const STEPS_NL = ["Inloggen", "Je limiet", "Je facturen", "Teken er een", "Rapport"] as const;
@@ -106,7 +107,7 @@ export const COPY_NL = {
   keptHead: { legal_hold: "Je proef is gesloten. De gegevens blijven bewaard door een juridische bewaarplicht.", hold_unreadable: "Je proef is gesloten. De gegevens blijven voorlopig bewaard.", legal_hold_after_wipe: "Je proef is gesloten. Een deel van de gegevens blijft bewaard door een juridische bewaarplicht.", hold_unreadable_after_wipe: "Je proef is gesloten. Een deel van de gegevens blijft voorlopig bewaard." },
   kept: KEPT_NL,
   deleteSure: "Alles nu wissen? Je pdf's, de uitkomsten en de link naar het rapport.",
-  sandbox: "Purser. Alleen een testomgeving en testgeld.",
+  sandbox: "Purser is software, geen bank. Alleen testgeld.",
   noteCheck: "De volledige vingerafdruk staat in de woorden onder dit bewijs.",
 } as const;
 
@@ -131,18 +132,25 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   bank_details_invalid: "De bankgegevens kloppen niet",
   totals_mismatch: "De regels tellen niet op tot het totaal",
   sum_mismatch: "De regels tellen niet op tot het totaal",
-  ambiguous_total: "Er staat meer dan één totaal op de factuur",
+  ambiguous_total: "Het totaal op de factuur is niet duidelijk",
+  vat_unclear: "De btw-regel noemt andere kosten: iemand controleert of dit bedrag de btw is",
   unusual_amount: "Veel hoger dan normaal voor deze leverancier",
   unusual_for_supplier: "Ongewoon voor deze leverancier",
   possible_split: "Lijkt één rekening die in tweeën is geknipt om onder een limiet te blijven",
   credit_note: "Een creditnota: niets te betalen",
+  reminder_words: "Hij noemt een herinnering: iemand controleert of dit de factuur zelf is",
+  credit_words: "Hij noemt een creditnota: iemand controleert of dit een factuur is",
+  receipt_words: "Hij noemt een betaalbewijs of een betaling die al binnen is: iemand controleert of het hele totaal nog betaald moet worden",
   receipt: "Een bon: al betaald",
+  maybe_a_bill: "Wij denken dat dit een rekening is: iemand zegt of dat klopt",
   not_an_invoice: "Dit is geen factuur",
   no_text: "Geen leesbare tekst in de pdf",
+  not_read_in_full: "Niet alle tekst is gelezen",
   text_not_read: "Een deel van de tekst was niet te lezen",
   text_under_picture: "Er staat tekst onder een afbeelding",
   read_from_scan: "Gelezen van een scan: iemand controleert de bedragen",
   overdue: "De vervaldatum is voorbij",
+  released_file: "Iemand liet dit bestand binnen nadat de bestandscontrole het tegenhield",
   sender_unverified: "De afzender kon niet worden gecontroleerd",
   currency_not_paid: "Purser betaalt niet in deze valuta",
   account_currency: "De valuta van de rekening past er niet bij",
@@ -205,6 +213,7 @@ export const NL_TRY_EXACT: Readonly<Record<string, string>> = {
   "Due {n}": "Betalen voor {n}", "account ending {n}": "rekening eindigt op {n}",
   "Your trial takes {n} invoices. The first {m} were taken.": "Je proef is voor {n} facturen. De eerste {m} zijn ingelezen.",
   "Not read": "Niet gelezen", "Larger than 15 MB.": "Groter dan 15 MB.", "Not a PDF.": "Geen pdf.",
+  ...Object.fromEntries(Object.values(FILE_REFUSED).map((w) => [w.en, w.nl])),
   "You dropped this one already.": "Deze had je al toegevoegd.", "No invoice found in it.": "Er staat geen factuur in.",
   "Drop an invoice first.": "Voeg eerst een factuur toe.",
   "Making the test copy…": "De testkopie wordt gemaakt…",
@@ -285,6 +294,9 @@ export const NL_TRY_PATTERNS: readonly (readonly [string, string])[] = [
   ["^You already have a trial running until (\\S+)\\. Continue it, or delete it first\\.$", "Je hebt al een proef lopen tot {1}. Ga ermee verder, of wis hem eerst."],
   ["^Pick a limit from €(\\S+) to €(\\S+)\\.$", "Kies een limiet van € {1$} tot € {2$}."],
   ["^A test copy takes €(\\S+) to €(\\S+) in the sandbox\\.$", "Een testkopie kan in de testomgeving van € {1$} tot € {2$} zijn."],
+  // No room for a file (../storageQuota.ts).
+  ["^this company's file storage is full \\((\\d+) files, (\\d+) MB at most\\); nothing was stored$", "De opslag van deze proef is vol (hooguit {1} bestanden, {2} MB). Er is niets bewaard."],
+  ["^Purser cannot store more files right now; nothing was stored\\. .+$", "Purser kan nu geen bestanden meer bewaren. Er is niets bewaard. Purser heeft hier een melding van. Probeer het later opnieuw."],
   ["^Invoice (\\d+)$", "Factuur {1}"],
 ];
 

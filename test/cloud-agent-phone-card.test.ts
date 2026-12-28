@@ -48,28 +48,32 @@ describe("the card design", () => {
     // 26 Nov (the owner: "far too busy"): the model is in the details (the page's rows), not on the card.
     expect(html).not.toContain("Sonnet 5.5");
   });
-  // 21 Nov (Max: "blue with gold and the Purser logo, sleek"): one family of navy metal cards; Purser's feather is the mark
-  // until the company sets its own; an agent without a card is the same family, matte ("bare"), and says so; no chip, no
+  // 24 Dec 2026 (the owner: the white card everywhere): Purser's name stands at the top right
+  // until the company sets its own; an agent without a card gets an empty place that says so (24 Dec: never a drawn card); no chip, no
   // number, no network on it; a simulated card stays labelled: since 26 Nov (the owner: "remove SIMULATED") under the card,
   // as plain words, never as a badge on it.
-  it("draws Purser's feather until the company sets a mark, and a cardless agent as a matte card that says so", () => {
+  it("shows Purser's name until the company sets a mark, and a cardless agent as an empty place, never a card", () => {
     const base = { company: "Northwind Outdoor (demo company)", demo: true, agent: "checker", name: "Checker agent", role: "x", status: "off", model: "claude-haiku-5-5" };
     const bare = cardFaceHtml({ ...base, card: null }, cleanDesign(null));
     expect(bare).toContain('class="ac-pf"');
-    expect(bare).toMatch(/class="acard p-graphite bare/);
+    expect(bare).toMatch(/^<div class="nocard">/);
     expect(bare).toContain("No card of its own");
-    expect(bare).not.toMatch(/ac-chip|ac-net|ac-tag|••••/);
-    const own = cardFaceHtml({ ...base, card: null }, cleanDesign({ initials: "NW" }));
-    // 27 Nov (Obsidian): the company's initials take the quill's place in the medallion, in champagne.
+    expect(bare).not.toMatch(/acard|pc-chip|ac-net|ac-tag|••••/);
+    const own = cardFaceHtml({ ...base, card: { last4: "2361", currency: "EUR", per_purchase: null, per_month: null, spent_month: null, month: null } }, cleanDesign({ initials: "NW" }));
+    // The company's initials take the place of Purser's name, in ink.
     expect(own).toMatch(/<text class="ac-mark"[^>]*>NW<\/text>/);
     expect(own).not.toContain("ac-pf");
     const paid = cardFaceHtml({ ...base, agent: "support", status: "active", card: { last4: "2361", currency: "EUR", per_purchase: null, per_month: "150.00", spent_month: "38.00", month: "2026-11" } }, cleanDesign(null));
     expect(paid).not.toContain(" bare");
-    expect(paid).not.toMatch(/ac-tag|ac-chip|ac-meter|ac-model|Simulated/);
+    expect(paid).not.toMatch(/ac-tag|ac-chip|ac-meter|ac-model/);
+    // "Simulated" stands on the back and under the card, never on its face.
+    expect(paid.slice(paid.indexOf("<svg"), paid.indexOf("</svg>"))).not.toContain("Simulated");
     expect(paid).toMatch(/<text class="ac-net txt"[^>]*>VISA<\/text>/);
-    // Obsidian: the art is the page's shared shapes (CARD_ART_DEFS), used by reference; the Support agent's relief is the night sky.
-    expect(paid).toContain('<use href="#pc-rel-night"');
-    expect(paid).toContain('<use href="#pc-chip"');
+    // The art is the page's shared shapes (CARD_ART_DEFS), used by reference: the Support agent's ribbon, in its design's inks.
+    expect(paid).toContain('href="#pc-rel-night" stroke="url(#pc-i-lagoon)"');
+    // Flat paper: no chip on it, and its limit a month as the console's card says it.
+    expect(paid).not.toContain("pc-chip");
+    expect(paid).toMatch(/<text class="ac-amt"[^>]*>€150<tspan[^>]*>a month<\/tspan>/);
     const used = { last4: "2361", currency: "EUR", per_purchase: null, per_month: "150.00", spent_month: "38.00", month: "2026-11" };
     expect(cardMetaHtml({ ...base, agent: "support", status: "active", card: used })).toContain('<span class="hon">Simulated card · test money</span>');
     expect(cardMetaHtml({ ...base, demo: false, agent: "support", status: "active", card: used })).toContain('<span class="hon">Sandbox card · test money</span>');
@@ -78,7 +82,7 @@ describe("the card design", () => {
 });
 
 let c: TestCloud, t: TestTenant, seq = 0;
-beforeEach(async () => { c = testCloud(); t = await c.tenant("phonecard"); seq = 0; });
+beforeEach(async () => { c = testCloud(); t = await c.tenant("phonecard"); seq = 0; await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [t.id]); });
 afterEach(() => { c.close(); });
 const get = (path: string) => c.fetch(new URL(path, ORIGIN).href);
 const audit = (ts: string, event: string, payload: unknown, subject: string | null = null) =>
@@ -113,7 +117,12 @@ describe("the routes", () => {
     const csp = page.headers.get("content-security-policy") ?? "";
     expect(csp).toMatch(/^default-src 'none'; style-src 'nonce-[A-Za-z0-9+/=]+'; img-src data:;/);
     const html = await page.text();
-    expect(html).not.toMatch(/<script|<form|<input|<button/i);
+    // One control only: the checkbox that turns the card over. It has no name and no form, so it can send nothing.
+    const turn = html.match(/<input[^>]*>/g) ?? [];
+    expect(turn).toHaveLength(1);
+    expect(turn[0]).toMatch(/^<input class="pcard-c" type="checkbox" id="turn" aria-label="[^"]+" aria-describedby="turn-d">$/);
+    expect(html).not.toMatch(/<script|<form|<button|<select|<textarea/i);
+    expect(html).toMatch(/id="turn-d">Per purchase: €60\.00\. Per month: €150\.00\./);
     expect(html).toContain("•••• 2361");
     expect(html).toContain("Sandbox card · test money");
     expect(html).toContain('class="acard p-ember');
@@ -125,6 +134,19 @@ describe("the routes", () => {
     expect((await get(url.pathname.replace(".support.", ".treasury."))).status).toBe(404);
     c.clock.now = new Date(c.clock.now.getTime() + PHONE_LINK_DAYS * 86_400_000 + 1000);
     expect((await get(url.pathname)).status).toBe(404);
+  });
+
+  it("shows the page in the company's own language, by day and by night, with no small words", async () => {
+    await card(); await c.env.sql.run("UPDATE tenants SET language = 'nl' WHERE id = ?", [t.id]);
+    const l = await c.req("POST", "/v1/agents/support/phone-card/link", { key: t.key });
+    const html = await (await get(new URL(l.json.url as string).pathname)).text();
+    expect(html).toContain('<html lang="nl">'); expect(html).toContain("Supportagent"); expect(html).toContain("Lost klachten en terugbetalingen van klanten op.");
+    expect(html).toContain("Alleen lezen: deze pagina kan niets betalen, bevriezen of veranderen."); expect(html).toContain("Sandboxkaart · testgeld");
+    expect(html).toContain("€60,00"); expect(html).not.toMatch(/€\d+\.\d\d/);
+    expect(html).not.toMatch(/\b(Active|Per purchase|Read only|Sandbox card|This link)\b/);
+    expect(html).toContain("@media (prefers-color-scheme:dark){:root{");
+    const css = /<style[^>]*>([\s\S]*?)<\/style>/.exec(html)![1]!.split(".pc-defs")[0]!; // the page's own; the card's words grow with it
+    for (const m of css.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)) expect(Number(m[1]), m[0]).toBeGreaterThanOrEqual(16);
   });
 
   it("offer Apple Wallet on the phone's page once the owner set the pass certificate", async () => {
@@ -144,5 +166,12 @@ describe("the routes", () => {
     expect(turns[1]!.refused).toMatch(/bank details/);
     expect(String(n.json.label)).toMatch(/written in advance, not a live model call/);
     expect((await c.req("GET", "/v1/negotiation/recorded", { key: null })).status).toBe(401);
+  });
+  it("ends with its company: a link made before it was closed shows nothing any more", async () => {
+    await card();
+    const l = await c.req("POST", "/v1/agents/support/phone-card/link", { key: t.key }), path = new URL(l.json.url as string).pathname;
+    expect((await c.req("GET", path)).status).toBe(200);
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [c.clock.now.toISOString(), t.id]);
+    expect((await c.req("GET", path)).status).toBe(404);
   });
 });

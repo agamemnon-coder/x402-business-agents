@@ -28,7 +28,9 @@ export const FREE_MAIL: ReadonlySet<string> = new Set(["gmail.com", "googlemail.
 
 /** SHA-256 of the two names as screening reads them: binds a screening to exactly this company and signatory. */
 export function kybNamesSha256(company: string, signatory: string): string {
-  return createHash("sha256").update(`${normaliseName(company)}\n${normaliseName(signatory)}`).digest("hex");
+  // A name screening cannot read has no normal form: its own letters bind it, or one such name would stand for another.
+  const bound = (n: string) => normaliseName(n) || n.normalize("NFKC").trim().toLowerCase();
+  return createHash("sha256").update(`${bound(company)}\n${bound(signatory)}`).digest("hex");
 }
 
 export const KybScreening = z.object({

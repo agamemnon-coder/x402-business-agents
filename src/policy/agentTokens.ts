@@ -13,6 +13,7 @@
 // Airwallex except inside a window Purser opens (freeze by default, 19 Nov). Revoking the agent revokes its tokens at
 // once (src/policy/principals.ts); its card is frozen by the next card sync, and a closed card is closed for good.
 
+import { noteRefusedTry } from "../guard/refusedTries.js";
 import { createHash } from "node:crypto";
 import { audit, type Actor } from "../audit/log.js";
 import { secureRandomHex } from "../crypto/random.js";
@@ -139,6 +140,8 @@ export async function payWithToken(db: DB, sim: IssuingSim, token: string, p: Pu
   const c = checkToken(db, token, p, now);
   if (!c.ok) {
     audit(db, "system", "agent_token.refused", c.token?.agent ?? null, { agent: c.token?.agent ?? null, token_id: c.token?.token_id ?? null, code: c.code, why: c.why.slice(0, 200), amount: money(Math.max(0, p.amountCents | 0)), currency: p.currency.slice(0, 4), merchant: p.merchant.slice(0, 60), mcc: p.mcc.slice(0, 4), airwallex_calls: 0 }, now);
+    // Tries after the access was taken back, for the guard; not a pause, a stop or an old token: an honest agent meets those.
+    if (c.code === "TOKEN_REVOKED" || c.code === "TOKEN_UNKNOWN") noteRefusedTry(db, { agent: c.token?.agent ?? null, why: c.code === "TOKEN_REVOKED" ? "revoked" : "unknown_key" }, now);
     return { ok: false, token_id: c.token?.token_id ?? null, agent: c.token?.agent ?? null, code: c.code, why: c.why };
   }
   const { token: row, mandate } = c;

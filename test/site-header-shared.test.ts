@@ -36,10 +36,19 @@ describe("the site's header, byte for byte as before", () => {
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
     // 22 Dec 2026, in the evening: the stylesheet and the page anew: one set of easings and lengths for all movement, and only transforms move.
     // 24 Dec 2026: header, menu, nav, stylesheet comment and page anew for the one button alone: "Try the demo", to /try/full.
+    // 24 Dec 2026 (the outside check): the stylesheet and the page anew: a button's edge in forced colours, and the structured data's words on the post-quantum signature.
+    // 24 Dec 2026 (for everyone): the stylesheet and the page anew: a heading breaks a word that is wider than the screen (320 px with wide letters).
+    // 24 Dec 2026: the page anew: the footer's Product column names the questions (/faq), that one link alone.
+    // 25 Dec 2026: the page anew: the footer names the bank's check, the fraud test, the answers, about and the Dutch pages.
+    // 25 Dec 2026 (WCAG 1.4.4): the stylesheet and the page anew: the header wraps when its words are drawn twice as large, that alone.
+    // 26 Dec 2026: the page anew: the footer names "Try to rob Purser" (/rob), and /verify has a sheet of its own, outside the open look's rules. The header, the menu and the stylesheet stand.
+    // 27 Dec 2026: the page anew: the footer says "software, not a bank", has "Your data" on every page and names the privacy statement, how Purser uses AI and the disclaimer; the structured data no longer says banking. The header and the menu stand.
     // 23 Dec 2026: the page anew: the tour's "Try it" leads to the full demo, that one address alone.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
     // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,
     // not on the box; the menu and the page anew for that attribute alone.
+    // 24 Dec 2026: one door to Purser Cloud. The menu's "Purser Cloud" (the demo deployment's address) is gone, Log in stays: the
+    // header, the menu and the nav anew without that one link, and the page with the footer's links to the answers and the Dutch page.
   });
 
   it("the phone menu's scrolling box is out of the Tab order, its links in it, on every page and in Dutch", () => {
@@ -53,7 +62,6 @@ describe("the site's header, byte for byte as before", () => {
   });
 });
 
-const CLOUD = "https://purser-try.max-31b.workers.dev/";
 
 describe("the header's skip link (30 Nov, site audit)", () => {
   it("is the first focusable element of every page, and its target is the page's main", () => {
@@ -64,7 +72,7 @@ describe("the header's skip link (30 Nov, site audit)", () => {
     expect(html).toContain('<main id="main" class="x">');
     // A main with its own id keeps it.
     expect(page({ title: "T", description: "D", tab: "home", css: "", body: '<main id="own"></main>', source: "s" })).toContain('<main id="own">');
-    for (const k of ["try", "cloud", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
+    for (const k of ["try", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
     expect(CSS).toContain("a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }");
   });
 });
@@ -85,12 +93,12 @@ describe("the cloud pages carry the site's header", () => {
     expect(SITE_HEADER_LINKS.base).toBe(home);
   });
 
-  it("is the site's markup (same classes, items and words); links absolute to the site except Purser Cloud and its sign-in", () => {
-    for (const k of ["try", "cloud", null] as const) {
+  it("is the site's markup (same classes, items and words); links absolute to the site except the log-in", () => {
+    for (const k of ["try", null] as const) {
       const html = siteHeader(k);
       expect(shape(html)).toBe(shape(snap.header[String(k)]!));
       for (const h of hrefs(html)) {
-        if (h === "#main" || (h === "/" && k !== "try") || (h === CLOUD && k === "try") || h === LOGIN_URL) continue;
+        if (h === "#main" || h === LOGIN_URL) continue;
         expect(h.startsWith(`${SITE_ORIGIN}/`), h).toBe(true);
       }
     }
@@ -99,16 +107,11 @@ describe("the cloud pages carry the site's header", () => {
     expect(t).toContain(`<a class="login" href="${LOGIN_URL}">Log in</a>`);
     expect(t).toContain(`<a class="brand" href="${SITE_ORIGIN}/home"`);
     expect(t).toContain(`<a href="${SITE_ORIGIN}/proof">Proof</a>`);
-    // /try is served on the site's host too (kit11's TRY_ENGINE): Purser Cloud is absolute there, never "/".
-    expect(t).toContain(`<a href="${CLOUD}">Purser Cloud</a>`);
+    // 24 Dec 2026: Purser Cloud has one door, Log in: the menu no longer names its demo deployment beside it.
+    expect(t).not.toContain("workers.dev"); expect(t).not.toContain(">Purser Cloud<");
     expect(hrefs(t)).not.toContain("/");
     expect(t).toContain(`<a href="${SITE_ORIGIN}/security">Security</a>`);
     expect(t).not.toMatch(/\/(pricing|tour)"/);
-    const c = siteHeader("cloud");
-    expect(c).toContain('<a href="/" aria-current="page">Purser Cloud</a>');
-    expect(c.match(/aria-current/g)).toHaveLength(1);
-    // Every item of the site's menu is there, in its order.
-    expect([...c.matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([...shape(snap.header.cloud!).matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]));
     expect(moreLinks().length).toBeGreaterThan(4);
   });
 

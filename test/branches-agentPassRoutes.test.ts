@@ -12,7 +12,7 @@ import { TenantDb } from "../cloud/src/tenant.js";
 import { passportChallenge, signDelegation, signSpend, subPassportSha256, type PassportBody, type SpendRequest, type SubPassport, type SubPassportBody } from "../src/agentpass/passport.js";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { aDayOn, addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const SECRET = "agent-pass-branches-test-secret-not-a-real-one-0123456789";
 const agent = compositeSigner(new Uint8Array(32).fill(7)), sub = compositeSigner(new Uint8Array(32).fill(11));
@@ -159,12 +159,13 @@ describe("a public route's limit", () => {
 });
 
 describe("asks to the CFO", () => {
-  it("at most twenty wait for one passport: the next is refused and not kept; one decided makes room", async () => {
+  it("at most five of one agent wait: the next is refused and not kept; one decided makes room", async () => {
     const p = await issued();
-    for (let i = 0; i < 20; i++) await c.env.sql.run("INSERT INTO agent_spend_asks (tenant_id, id, passport_sha256, request_sha256, request_json, payee, amount_cents, currency, reason, status, asked_at) VALUES (?, ?, ?, ?, '{}', 'p', 1, 'EUR', 'x', ?, ?)", [t.id, `ask_${i.toString(16).padStart(32, "0")}`, p.sha256, i.toString(16).padStart(64, "0"), i % 2 ? "waiting" : "first_approved", c.clock.now.toISOString()]);
+    for (let i = 0; i < 5; i++) await c.env.sql.run("INSERT INTO agent_spend_asks (tenant_id, id, passport_sha256, request_sha256, request_json, payee, amount_cents, currency, reason, status, asked_at) VALUES (?, ?, ?, ?, ?, 'p', 1, 'EUR', 'x', ?, ?)", [t.id, `ask_${i.toString(16).padStart(32, "0")}`, p.sha256, i.toString(16).padStart(64, "0"), JSON.stringify({ passport_sha256: p.sha256 }), i % 2 ? "waiting" : "first_approved", c.clock.now.toISOString()]);
+    // Each of them asked under the passport itself: an ask whose asker is unknown or revoked takes no place.
     const over = spend(p.sha256, { amount_cents: 70_000 });
     expect((await check(p, over)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "too_many_open" });
-    expect(await count("agent_spend_asks")).toBe(20);
+    expect(await count("agent_spend_asks")).toBe(5);
     expect((await c.req("POST", `/v1/agents/asks/ask_${"0".repeat(32)}/reject`, { key: t.session })).json).toMatchObject({ status: "rejected" });
     expect((await check(p, over)).json).toMatchObject({ ask_status: "waiting" });
     expect(await count("agent_spend_nonces")).toBe(0);
@@ -190,6 +191,8 @@ describe("asks to the CFO", () => {
     expect((await c.req("GET", "/v1/agents/asks", { key: t.key })).json).toMatchObject({ asks: [{ status: "waiting" }] });
   });
   it("an ask someone else decided in the same moment is not approved: 409, and it stays as they decided", async () => {
+    // A day on: a person new here is no first approver, whoever they say they are.
+    await aDayOn(c, "northwind", t, cfo);
     const p = await issued(), first = (await check(p, spend(p.sha256, { amount_cents: 70_000 }))).json, id = first.ask_id as string;
     const x = ctx(person());
     const body = async () => {

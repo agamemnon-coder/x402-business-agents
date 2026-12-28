@@ -85,8 +85,8 @@ export class FakeAuthenticator {
     return createPublicKey(this.privateKey).export({ format: "der", type: "spki" }).toString("base64url");
   }
 
-  private flags(c: Ceremony, extra = 0): number {
-    return FLAG_UP | (c.userVerified === false ? 0 : FLAG_UV) | (this.deviceBound ? 0 : FLAG_BE | FLAG_BS) | extra;
+  private flags(c: Ceremony, extra = 0, backupEligible = !this.deviceBound): number {
+    return FLAG_UP | (c.userVerified === false ? 0 : FLAG_UV) | (backupEligible ? FLAG_BE | FLAG_BS : 0) | extra;
   }
 
   /** What navigator.credentials.create() returns, serialised as the page sends it. */
@@ -110,12 +110,15 @@ export class FakeAuthenticator {
   /**
    * What navigator.credentials.get() returns, serialised as the page sends it. With `payment`, what a browser's Secure
    * Payment Confirmation dialog returns instead (PaymentResponse.details): clientDataJSON of type "payment.get" with the
-   * payee, total and instrument the browser showed. `type` sets any other type, to test a refusal.
+   * payee, total and instrument the browser showed. `type` sets any other type, to test a refusal; so do `backupEligible`
+   * (the BE flag of this one signature, whatever the key registered with) and `clientData` (the exact bytes signed as
+   * clientDataJSON, made from the honest text).
    */
-  sign(c: Ceremony & { userHandle?: string; payment?: SpcClientPayment; type?: string }): AuthenticationResponseJSON {
-    const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c)]), u32(c.counter ?? 0)]);
+  sign(c: Ceremony & { userHandle?: string; payment?: SpcClientPayment; type?: string; backupEligible?: boolean; clientData?: (honest: string) => Uint8Array }): AuthenticationResponseJSON {
+    const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c, 0, c.backupEligible)]), u32(c.counter ?? 0)]);
     const type = c.type ?? (c.payment ? "payment.get" : "webauthn.get");
-    const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge: c.challenge, origin: c.origin, crossOrigin: false, ...(c.payment ? { payment: c.payment } : {}) }));
+    const honest = JSON.stringify({ type, challenge: c.challenge, origin: c.origin, crossOrigin: false, ...(c.payment ? { payment: c.payment } : {}) });
+    const clientDataJSON = Buffer.from(c.clientData?.(honest) ?? Buffer.from(honest));
     const signature = sign("sha256", Buffer.concat([authData, sha256(clientDataJSON)]), this.privateKey);
     return {
       id: this.credentialId, rawId: this.credentialId, type: "public-key",

@@ -2,6 +2,9 @@
 // "Deploy"). Run by the owner on their own computer with their wrangler login; it holds no secret and prints none.
 //
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
+//    And, for purser-try and purser-cloud, a commit that does not hold the one that is live (olderThanLive): they never go
+//    back. A live version that cannot be read is refused too, until a person names it: --live-commit <commit>.
+//    A live version whose health names no commit is read at Cloudflare (liveCommit): GitHub's list lacks a deploy that failed.
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
 //    secret, as npm run relay:deploy does); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
 //    purser-try and purser-cloud get their D1's pending migrations first, after its bookmark is printed. Each with the commit's short sha and the build time stamped in as Worker
@@ -33,7 +36,9 @@
 //
 // npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live), and the live
 // code against the manifest the site serves.
+// npm run deploy -- --check-first: the new version is checked at 0% before it serves anybody (checkFirstAsked, P10-021).
 // npm run deploy -- --only <purser-try|kit11|purser-cloud>: that target alone (.github/workflows/deploy.yml runs one per environment).
+// npm run deploy -- --only purser-gateway: the bank gateway in a Worker of its own, alone (GATEWAY below).
 // npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/, twice, and compare (no credentials,
 //   nothing deployed); writes <dir>/build-report.json and exits 1 when the two builds differ.
 // npm run deploy -- --prebuilt <dir>: deploy the bundles already in <dir>/<target>/, as they are.
@@ -70,8 +75,129 @@ export const TARGETS: Target[] = [
  * before cannot read them. Once every version a rollback could reach encrypts files, `forwardOnly` can go.
  */
 export const FORWARD_ONLY = "a version from before file encryption hands out an encrypted invoice as if it were the file, stores new files in plain form, and does not know a stop a person set. Go forward: repair it on main and deploy again (docs/security/owner-actions.md, \"Deploying the version that encrypts files\"; docs/runbook.md, Deploy)";
+
+/**
+ * The bank gateway in a Worker of its own (25 Dec 2026, checklist P10-008; worker/src/gatewayWorker.ts). Apart from
+ * TARGETS: no address, so no health, page or manifest to read; deployed with --only purser-gateway, after kit11 (whose
+ * memory it asks) and before a Purser Cloud that binds to it. It is checked at Cloudflare (the commit of the version that
+ * serves alone) and goes back to the version from before when that is another.
+ */
+export const GATEWAY: Target = { name: "purser-gateway", config: "worker/wrangler.gateway.jsonc", health: "", url: "", entry: "gatewayWorker.js", named: true };
+/** The secrets the gateway needs before anything may bind to it. */
+export const GATEWAY_SECRETS = ["AWX_ACT_CLIENT_ID", "AWX_ACT_API_KEY", "AWX_GATEWAY_WRITE"] as const;
+
+/** Whether --only names the gateway. */
+export const gatewayAsked = (argv: readonly string[]): boolean => argv.some((a, i) => a === `--only=${GATEWAY.name}` || (a === "--only" && argv[i + 1] === GATEWAY.name));
+/** Whether a Worker's configuration binds the gateway's own Worker (one word in cloud/wrangler*.jsonc: "service"). */
+export const bindsGateway = (config: string): boolean => new RegExp(`^[^/\\n]*"service"\\s*:\\s*"${GATEWAY.name}"`, "m").test(config);
+
+/**
+ * Why a Worker that binds the gateway may not go out yet, or null: the gateway must serve and hold its secrets first, or
+ * the engine's payments would meet a gateway without a key. `secrets`: the names wrangler lists, null when it cannot say.
+ */
+export function gatewayNotReady(t: Target, o: { config: string; serving: string | null; secrets: readonly string[] | null }): string | null {
+  if (!bindsGateway(o.config)) return null;
+  const missing = o.secrets && GATEWAY_SECRETS.filter((s) => !o.secrets!.includes(s));
+  if (o.serving && missing && !missing.length) return null;
+  const why = !o.serving ? "does not serve yet, or not as one version" : missing ? `lacks ${missing.join(", ")}` : "could not be asked which secrets it holds";
+  return `${t.name} binds ${GATEWAY.name}, which ${why}. First: npm run deploy -- --only ${GATEWAY.name}, then its secrets (docs/runbook.md, "The bank gateway in a Worker of its own")`;
+}
+/** The names in `wrangler secret list --format json`, or null when it is not that. */
+export function secretNames(json: string | null): string[] | null {
+  try {
+    const v = JSON.parse(json ?? "") as { name?: unknown }[];
+    return Array.isArray(v) ? v.flatMap((x) => (typeof x?.name === "string" ? [x.name] : [])) : null;
+  } catch { return null; }
+}
+
+export interface GatewayDeployDeps { run(steps: Step[]): void; serving(): string | null; commit(): string | null; tries: number; wait(): Promise<void> }
+/** Deploys the gateway's bundle and looks at Cloudflare which commit serves alone; another one: back to the version from before. */
+export async function deployGateway(o: { dir: string; stamp: string[]; sha: string }, d: GatewayDeployDeps): Promise<{ ok: boolean; lines: string[] }> {
+  const before = d.serving();
+  d.run(deploySteps(GATEWAY, o.dir, o.stamp));
+  let got: string | null = null;
+  for (let i = 0; i < d.tries; i++) {
+    got = d.commit();
+    if (got && got === short(o.sha)) return { ok: true, lines: [`${GATEWAY.name}: ${got} serves alone. Way back: wrangler rollback ${before ?? "<version id>"} -c ${GATEWAY.config}, or the word kit11 again in cloud/wrangler*.jsonc`] };
+    await d.wait();
+  }
+  const why = `${GATEWAY.name}: ${got ?? "no single version"} serves, not ${short(o.sha)}`;
+  if (!before) return { ok: false, lines: [why, "nothing was rolled back: no version served before this one, and nothing binds to it yet"] };
+  d.run(rollbackSteps(GATEWAY, o.sha, before));
+  return { ok: false, lines: [why, d.serving() === before ? `rolled back to ${before}` : `the rollback to ${before} is not confirmed: wrangler deployments status -c ${GATEWAY.config}`] };
+}
+
+/** A commit as a health answer or a person names it: hexadecimal only, so nothing else ever reaches git. */
+const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/** --live-commit <commit>: what a person says is live, for a live version this script cannot read. */
+export function liveCommitFlag(argv: readonly string[]): string | undefined {
+  const i = argv.findIndex((a) => a === "--live-commit" || a.startsWith("--live-commit="));
+  if (i < 0) return undefined;
+  const v = argv[i]!.startsWith("--live-commit=") ? argv[i]!.slice("--live-commit=".length) : argv[i + 1];
+  if (!v || !COMMIT.test(v)) throw new Error("--live-commit takes the commit that is live (7 to 40 hexadecimal characters)");
+  return v;
+}
+
+/** What olderThanLive asks of git: a commit's full name, or null when this clone has none like it; and whether `b` holds `a`. */
+export interface CommitGit { full(name: string): string | null; holds(b: string, a: string): boolean }
+export const commitIn = (cwd?: string): CommitGit => ({
+  full: (name) => {
+    if (!COMMIT.test(name)) return null;
+    const r = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`], { cwd, encoding: "utf8" });
+    return r.status === 0 && /^[0-9a-f]{40}$/.test(r.stdout.trim()) ? r.stdout.trim() : null;
+  },
+  holds: (b, a) => a === b || spawnSync("git", ["merge-base", "--is-ancestor", a, b], { cwd, encoding: "utf8" }).status === 0,
+});
+
+/**
+ * Why this commit may not replace what is live, or null (24 Dec 2026). A target that only goes forward takes the commit that
+ * is live, or one that holds it; an older one is a rollback by another name. `live`: the commit its health names. What was
+ * read stands whatever a person says; `named` counts only when nothing usable was read, and is held to the same rule.
+ */
+export function olderThanLive(o: { target: Target; sha: string; live: string | null; named?: string; git: CommitGit }): string | null {
+  if (!o.target.forwardOnly) return null;
+  const { name } = o.target, read = o.live ? o.git.full(o.live) : null;
+  if (!read && !o.named) {
+    return `${name}: ${o.live ? `what is live names ${JSON.stringify(o.live.slice(0, 40))}, which is no commit of this clone` : "which commit is live could not be read"}, so this may be an older version. Ask Cloudflare what it serves (${liveLookUp(o.target)}): the GIT_SHA of that version is the live commit. Not GitHub's list of deployments: one that went live and failed its check is not on it. Then name it: --live-commit <commit> (docs/runbook.md, "Deploy")`;
+  }
+  const at = read ?? o.git.full(o.named!);
+  if (!at) return `${name}: --live-commit ${o.named} is not a commit of this clone`;
+  return o.git.holds(o.sha, at) ? null : `${name} serves ${at.slice(0, 12)}, and ${o.sha.slice(0, 12)} does not hold it: ${FORWARD_ONLY}`;
+}
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
+
+/** The two commands by which a person reads the live commit at Cloudflare. */
+const liveLookUp = (t: Target) => `node ${WRANGLER} deployments status -c ${t.config}, then node ${WRANGLER} versions view <version id> -c ${t.config}`;
+
+/** The commit stamped into a Worker version (stampArgs), from `wrangler versions view <id> --json`; null when it names none. */
+export function versionCommit(json: string): string | null {
+  let v: unknown;
+  try { v = JSON.parse(json); } catch { return null; }
+  const bindings = (v as { resources?: { bindings?: unknown } } | null)?.resources?.bindings;
+  if (!Array.isArray(bindings)) return null;
+  const b = (bindings as ({ type?: unknown; name?: unknown; text?: unknown } | null)[]).find((x) => x?.type === "plain_text" && x.name === "GIT_SHA");
+  return typeof b?.text === "string" && COMMIT.test(b.text) ? b.text : null;
+}
+
+/** Where liveCommit looks: the commit the live health names, and the one stamped into the version Cloudflare serves. */
+export interface LiveCommitDeps { health(t: Target): Promise<string | null>; served(t: Target): string | null; git: CommitGit; tries: number }
+
+/**
+ * The commit that is live now, or null. The health first, a few tries: one lost answer is not a silent version. When it
+ * names none that git knows, Cloudflare's own version: a broken version may be silent, and a deploy that failed its check
+ * is live all the same.
+ */
+export async function liveCommit(t: Target, d: LiveCommitDeps): Promise<string | null> {
+  let said: string | null = null;
+  for (let i = 0; i < d.tries && !said; i++) said = await d.health(t).catch(() => null);
+  return said && d.git.full(said) ? said : d.served(t) ?? said;
+}
+
+/** One line for each Worker this run put live that failed its check and stays: which commit is live now. GitHub never hears of it. */
+export const stayedLive = (deployed: readonly Target[], failed: Readonly<Record<string, readonly string[]>>, sha: string): string[] =>
+  deployed.filter((t) => t.forwardOnly && (failed[t.name] ?? []).length > 0).map((t) => `${t.name} is live at ${sha.slice(0, 12)} although its check failed; GitHub's list of deployments does not show it. The next deploy must hold this commit; if it asks what is live, that is --live-commit ${sha.slice(0, 12)}`);
 
 /**
  * One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments; `stopped`:
@@ -87,7 +213,7 @@ export function buildSteps(t: Target, dir: string, node = process.execPath): Ste
   const out = bundlePaths(t, dir);
   const bundle: Step = { cmd: node, args: [WRANGLER, "deploy", "--dry-run", "--outdir", out.worker, "-c", t.config] };
   if (t.assets) return [{ cmd: "npm", args: ["run", "cloud:pdfjs"] }, bundle, { cmd: "copy", args: [], copy: { from: t.assets, to: out.assets } }];
-  return [{ cmd: "npm", args: ["run", "relay:pages"] }, bundle];
+  return t.name === GATEWAY.name ? [bundle] : [{ cmd: "npm", args: ["run", "relay:pages"] }, bundle];
 }
 
 /**
@@ -261,6 +387,48 @@ export function canaryDecision(o: { newVersion: readonly string[]; mixed: readon
   return o.newVersion.length === 0 && o.mixed.length === 0 ? "promote" : "abort";
 }
 
+/**
+ * --check-first (P10-021, 25 Dec 2026): the new version is checked where it will run before anybody gets it. The bundle is
+ * uploaded as a version, put beside the live one at 0% (Cloudflare's own way to test a version before it takes traffic),
+ * asked for its health through the version override header, and only when it reports the commit is it served alone at
+ * 100%. If not, the live version is put back alone: it answered every request all the while, so nothing is rolled back,
+ * and it holds for the targets that only go forward too. Then the config's crons, addresses and queues, which a version
+ * does not carry. An override that Cloudflare ignores answers with the old version, whose commit is another: a fail, never a
+ * pass. kit11 keeps the relay token it has: putting that secret deploys a version at once; a new token goes with a
+ * deploy without this flag. A new Durable Object class cannot go this way (wrangler refuses the upload). In the workflow
+ * it is the box "check_first" (PURSER_DEPLOY_CHECK_FIRST). Not yet run against the live account.
+ */
+export const checkFirstAsked = (argv: readonly string[], env: Record<string, string | undefined> = process.env): boolean => argv.includes("--check-first") || env.PURSER_DEPLOY_CHECK_FIRST === "true";
+
+/** The config's triggers (crons, custom domains, queue readers), which `wrangler versions deploy` leaves as they were. */
+export const triggersStep = (t: Target, node = process.execPath): Step => ({
+  cmd: node, args: [WRANGLER, "triggers", "deploy", "-c", t.config],
+  stopped: `${t.name} serves the new version, but its crons, addresses and queue readers may still be the old ones: run wrangler triggers deploy -c ${t.config}`,
+});
+
+export interface CheckFirstDeps { run(steps: Step[]): void; read(step: Step): string; check(t: Target, sha: string, headers: Record<string, string>): Promise<string[]> }
+
+/** Runs a deploy the way checkFirstAsked describes; `ok` false: the version from before serves, as it did the whole time. */
+export async function checkFirst(t: Target, o: { dir: string; stamp: string[]; sha: string; served?: string }, d: CheckFirstDeps): Promise<{ ok: boolean; lines: string[] }> {
+  const live = currentVersionId(d.read({ cmd: process.execPath, args: [WRANGLER, "deployments", "status", "--json", "-c", t.config] }));
+  if (!live) return { ok: false, lines: [`${t.name} is not served by exactly one version at 100%: finish or undo that first (wrangler versions deploy <version>@100% -c ${t.config}). Nothing was uploaded`] };
+  const steps = canaryUploadSteps(t, o.dir, o.stamp, process.execPath, o.served);
+  d.run(steps.slice(0, -1));
+  const next = uploadedVersionId(d.read(steps.at(-1)!));
+  if (!next) return { ok: false, lines: [`wrangler named no version id for ${t.name}: nothing new was served`] };
+  let problems: string[];
+  try {
+    d.run([splitStep(t, next, live, 0, o.sha)]);
+    problems = await d.check(t, o.sha, versionOverride(t, next));
+  } catch (e) { problems = [`${t.name}: the check stopped: ${(e as Error).message}`]; }
+  if (problems.length) {
+    d.run([canaryAbortStep(t, live, o.sha)]);
+    return { ok: false, lines: [...problems, `${t.name}: ${short(o.sha)} was never served to anybody; ${live} serves alone, as it did all along`] };
+  }
+  d.run([splitStep(t, next, live, 100, o.sha), triggersStep(t)]);
+  return { ok: true, lines: [`${t.name}: ${next} was checked at 0% and now serves alone`] };
+}
+
 /** What is missing from a bundle folder for these targets; empty when each has its script (and its assets). */
 export function bundleProblems(targets: Target[], dir: string, exists: (p: string) => boolean = existsSync): string[] {
   const out: string[] = [];
@@ -397,6 +565,10 @@ export function liveProblems(r: { status: number; headers: Headers; body: unknow
   const got = (r.body as { build?: { sha?: unknown } } | null)?.build?.sha;
   if (typeof got !== "string" || !got) out.push("the live health reports no commit (build.sha)");
   else if (got !== short(sha)) out.push(`the live health reports ${got}, not ${short(sha)}`);
+  // Purser Cloud is deployed with its e-mail binding (ALERT_EMAIL): a version that says it cannot mail lacks it, and nobody would be told of anything.
+  if (name === "purser-cloud" && (r.body as { mail?: { ok?: unknown } } | null)?.mail?.ok === false) out.push("the live health says no e-mail can be sent: the send_email binding ALERT_EMAIL or the var ALERT_EMAIL_SENDER is missing");
+  // 27 Dec 2026: a signer setting that cannot work stopped every signature, and the first to see it was a person at the button.
+  if (name === "purser-cloud" && (r.body as { integrity?: { ok?: unknown } } | null)?.integrity?.ok === false) out.push("the live health says integrity.ok false: a key the engine signs its records with is missing or cannot be used, so payments may be refused; the Worker's log line integrity_keys_unset names the setting");
   for (const h of BASELINE_HEADERS) if (!r.headers.get(h)) out.push(`the live answer lacks ${h}`);
   return out;
 }
@@ -434,10 +606,19 @@ async function healthNow(t: Target): Promise<{ status: number; sha: string | nul
   return { status: res.status, sha: typeof sha === "string" && sha ? sha : null };
 }
 
+/** What wrangler prints for a question that changes nothing, or null when it cannot say. */
+function askWrangler(args: string[]): string | null {
+  const r = spawnSync(process.execPath, [WRANGLER, ...args], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, encoding: "utf8" });
+  return r.status === 0 ? r.stdout : null;
+}
+
 /** The version alone at 100% now, or null: also when wrangler cannot say (a first deploy, a token that may not read it). */
-function servingVersion(t: Target): string | null {
-  const r = spawnSync(process.execPath, [WRANGLER, "deployments", "status", "--json", "-c", t.config], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, encoding: "utf8" });
-  return r.status === 0 ? currentVersionId(r.stdout) : null;
+const servingVersion = (t: Target): string | null => currentVersionId(askWrangler(["deployments", "status", "--json", "-c", t.config]) ?? "");
+
+/** The commit of the version alone at 100% now, or null. */
+function servingCommit(t: Target): string | null {
+  const id = servingVersion(t);
+  return id ? versionCommit(askWrangler(["versions", "view", id, "--json", "-c", t.config]) ?? "") : null;
 }
 
 /** One wrangler step whose output is read (a version id): stdout captured, stderr shown; exits on failure. */
@@ -584,7 +765,33 @@ async function checkLiveCode(record: CodeLogRecord, trust: CodeTrust): Promise<s
   return last.problems.map((p) => `${record.signed.manifest.target}: ${p}`);
 }
 
-if (process.argv[1]?.endsWith("deploy.ts")) {
+/** npm run deploy -- --only purser-gateway: the same tree, toolchain, double build and signed commit as every target. */
+async function gatewayMain(argv: string[]): Promise<void> {
+  const stop = (why: string): never => { console.error(`deploy refused: ${why}`); process.exit(2); };
+  const odd = argv.find((a) => a.startsWith("--") && a !== "--only" && !a.startsWith("--only="));
+  if (odd) stop(`${GATEWAY.name} is deployed without ${odd}`);
+  const sha = git(["rev-parse", "HEAD"]).stdout.trim(), root = process.cwd();
+  git(["fetch", "--quiet", "origin", "main"]);
+  const no = deployRefusal({ dirty: git(["status", "--porcelain"]).stdout.split("\n").filter(Boolean), sha, onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0 }) ?? toolchainRefusal(root, toolchain(root));
+  if (no) stop(no);
+  const dir = mkdtempSync(join(tmpdir(), "purser-gateway-"));
+  try {
+    const report = doubleBuild([GATEWAY], dir, sha), diffs = report.targets.flatMap((t) => t.differences), signed = await commitSignature(sha);
+    if (diffs.length) stop(`the two builds differ: ${diffs.join("; ")}`);
+    if (!signed.verified) stop(`commit ${short(sha)} is not signed (${signed.how})`);
+    const missing = bundleProblems([GATEWAY], dir);
+    if (missing.length) stop(missing.join("; "));
+    const r = await deployGateway({ dir, stamp: stampArgs(sha, new Date()), sha }, { run: runSteps, serving: () => servingVersion(GATEWAY), commit: () => servingCommit(GATEWAY), tries: 12, wait: () => new Promise((ok) => setTimeout(ok, 5000)) });
+    for (const l of r.lines) (r.ok ? console.log : console.error)(l);
+    const have = secretNames(askWrangler(["secret", "list", "--format", "json", "-c", GATEWAY.config]));
+    const left = GATEWAY_SECRETS.filter((s) => !have?.includes(s));
+    if (left.length) console.log(`still to be set by you before anything binds to it: ${left.map((s) => `node ${WRANGLER} secret put ${s} -c ${GATEWAY.config}`).join("; ")}`);
+    if (!r.ok) process.exitCode = 1;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+if (process.argv[1]?.endsWith("deploy.ts") && gatewayAsked(process.argv.slice(2))) await gatewayMain(process.argv.slice(2));
+else if (process.argv[1]?.endsWith("deploy.ts")) {
   const argv = process.argv.slice(2);
   const checkOnly = argv.includes("--check-only");
   let targets: Target[], buildOnly: string | undefined, prebuilt: string | undefined, manifestsDir: string | undefined;
@@ -598,11 +805,13 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
   const without = leftOut(argv);
   if (without) console.log(without);
-  let canary: number | null = null;
+  let canary: number | null = null, named: string | undefined;
   try {
+    named = liveCommitFlag(argv);
     canary = canaryPercent(argv);
     const no = canary === null ? [] : chosen.map(canaryRefusal).filter((x): x is string => !!x);
     if (no.length) throw new Error(no.join("; "));
+    if (canary !== null && checkFirstAsked(argv)) throw new Error("--canary and --check-first do not go together");
   } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const sha = git(["rev-parse", "HEAD"]).stdout.trim();
   const root = process.cwd();
@@ -624,6 +833,22 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
       onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0,
     });
     if (treeRefusal) { console.error(`deploy refused: ${treeRefusal}`); process.exit(2); }
+    // Never an older version of a target that only goes forward: asked now, and again right before anything of it goes live,
+    // since the build takes minutes and somebody else may deploy meanwhile.
+    const stopIfOlder = async () => {
+      if (buildOnly) return;
+      for (const t of chosen) {
+        const config = readFileSync(t.config, "utf8");
+        const no = bindsGateway(config) ? gatewayNotReady(t, { config, serving: servingVersion(GATEWAY), secrets: secretNames(askWrangler(["secret", "list", "--format", "json", "-c", GATEWAY.config])) }) : null;
+        if (no) { console.error(`deploy refused: ${no}`); process.exit(2); }
+      }
+      for (const t of chosen.filter((x) => x.forwardOnly)) {
+        const live = await liveCommit(t, { health: async (x) => (await healthNow(x)).sha, served: servingCommit, git: commitIn(), tries: 3 });
+        const older = olderThanLive({ target: t, sha, live, named, git: commitIn() });
+        if (older) { console.error(`deploy refused: ${older}`); process.exit(2); }
+      }
+    };
+    await stopIfOlder();
     // Build twice and compare (unless the bundles were built, attested and verified before), then deploy exactly that.
     const dir = resolve(prebuilt ?? buildOnly ?? mkdtempSync(join(tmpdir(), "purser-bundle-")));
     let report: BuildReport;
@@ -678,7 +903,17 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     else console.log(`gate: ${short(sha)} signed (${facts.signature.how}), built twice identically, manifests signed and in the log`);
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
-    if (canary !== null) {
+    await stopIfOlder();
+    if (checkFirstAsked(argv)) {
+      try {
+        for (const t of chosen) {
+          if (!t.forwardOnly && !argv.includes("--no-rollback")) before.set(t.name, { version: servingVersion(t), sha: (await healthNow(t).catch(() => null))?.sha ?? null });
+          const r = await checkFirst(t, { dir, stamp, sha, ...(mode === "enforced" ? { served: stageServed(t, dir, records.find((x) => x.signed.manifest.target === t.name)!) } : {}) }, { run: runSteps, read: runCaptured, check: checkLive });
+          for (const l of r.lines) (r.ok ? console.log : console.error)(`check first: ${l}`);
+          if (!r.ok) process.exit(1);
+        }
+      } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    } else if (canary !== null) {
       // As the plain deploy below: a step that throws (staging the served files, wrangler) refuses, said, exit 2.
       let ok = true;
       try {
@@ -706,7 +941,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     // Each Worker this run deployed that does not serve the new commit goes back to the version from before (P10-021), but
     // for those that only go forward.
     const o = { deployed: checkOnly ? [] : chosen, failed: Object.fromEntries(perTarget), argv };
-    for (const line of forwardOnlyFailed(o)) console.error(line);
+    for (const line of [...forwardOnlyFailed(o), ...stayedLive(o.deployed, o.failed, sha)]) console.error(line);
     for (const t of rollbackTargets(o)) {
       console.error(`rolling back: ${t.name} (docs/runbook.md, deploy step 3)`);
       console.error((await rollBack(t, sha, before.get(t.name), { run: runSteps, serving: servingVersion, health: healthNow, tries: 24, wait: () => new Promise((ok) => setTimeout(ok, 5000)) })).line);

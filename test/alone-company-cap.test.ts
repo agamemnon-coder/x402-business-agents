@@ -10,7 +10,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { approveWithinLimit, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
-import { aloneCaps, ALONE_CAP_HELD } from "../src/policy/aloneCap.js";
+import { aloneCaps, ALONE_CAP_HELD, useGatewayAloneCap } from "../src/policy/aloneCap.js";
 import { currentPolicy, loosens } from "../src/policy/rules.js";
 
 const T0 = new Date("2026-11-20T10:00:00Z");
@@ -34,6 +34,33 @@ function pay(db: DB, amount: string, at: Date, payee = `Supplier ${++n}`): { ok:
   return approveWithinLimit(db, { proposalId: id, limit: LIMIT, rule: "within the limit", agent: "treasury" }, at);
 }
 const minutes = (m: number) => new Date(T0.getTime() + m * 60_000);
+
+describe("what the bank gateway pays without a signature (worker/src/awxProof.ts)", () => {
+  const big = { currency: "EUR", amount: "5000.00" };
+  const alone = (db: DB, amount: string, at: Date) => {
+    const id = nextProposalId(db), payee = `Supplier ${++n}`;
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: "2026-12-30T11:00:00Z", amount, currency: "EUR", vendor: payee, beneficiary_name: payee, beneficiary_id: `ben-${n}`, invoice_no: `INV-${n}`, reference: `INV-${n}` } as unknown as Terms, createdBy: "treasury" }, at);
+    return approveWithinLimit(db, { proposalId: id, limit: big, rule: "within the limit", agent: "treasury" }, at);
+  };
+  const wide = () => {
+    const db = openDb(":memory:");
+    setSystemDefaultAloneLimit(db, big.amount, T0);
+    for (const [k, v] of [["approval.anomaly_first_eur", ""], ["approval.anomaly_new_payee_eur", ""], ["ap.alone_hour_eur", "90000.00"], ["ap.alone_day_eur", "90000.00"], ["ap.alone_hour_count", "50"]] as const) set(db, k, v);
+    useGatewayAloneCap(db, () => true);
+    return db;
+  };
+  it("a higher limit of the company does not pass it: the payment goes to the CFO before anything is sent", () => {
+    const db = wide();
+    expect(alone(db, "2500.00", minutes(0))).toEqual({ ok: true });
+    expect(alone(db, "2500.01", minutes(1))).toMatchObject({ ok: false, code: "cap", reason: expect.stringMatching(/no more than EUR 2500\.00 a payment through without a signature: the CFO signs it/) });
+  });
+  it("nor its day", () => {
+    const db = wide();
+    for (let k = 0; k < 4; k++) expect(alone(db, "2500.00", minutes(k * 80))).toEqual({ ok: true });
+    expect(alone(db, "0.01", minutes(400))).toMatchObject({ ok: false, code: "cap", reason: expect.stringMatching(/no more than EUR 10000\.00 a day/) });
+    expect(alone(db, "0.01", minutes(26 * 60 + 300))).toEqual({ ok: true });
+  });
+});
 
 describe("the company-wide cap on payments code approves alone", () => {
   it("is CFO policy, by default 2x the limit an hour, 3x a day and 5 bank payouts an hour; raising or removing loosens", () => {

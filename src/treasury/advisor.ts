@@ -16,6 +16,7 @@ import { createProposal, ProposalRefused, type ProposalRow } from "../policy/app
 import { halt, paused, policyValue } from "../policy/rules.js";
 import { floorCents } from "../payouts/plan.js";
 import { SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { paidElsewhereSql } from "../policy/paidOutside.js";
 import { cashForecast, type Forecast, type ForecastInput, type ForecastItem } from "./forecastCore.js";
 import { exponentProblem } from "../lib/currencyExponent.js";
 import { FX_THRESHOLD_KEY, fxAdvice, fxExposure, ratesNeeded, slippageProblem, type FxAdvice, type FxSuggestion, type IndicativeRate } from "./fxCore.js";
@@ -38,7 +39,7 @@ export const airwallexOpening = (b: Record<string, Balance>) =>
 export function forecastInput(db: DB, asOf: string, opening: { currency: string; cents: number }[], openingSource: string): ForecastInput {
   const payables: ForecastItem[] = [];
   if (has(db, "ap_invoices")) {
-    for (const r of db.prepare("SELECT id, currency, total, due_date FROM ap_invoices WHERE status NOT IN ('paid', 'rejected') ORDER BY id").all() as { id: string; currency: string; total: string; due_date: string }[]) {
+    for (const r of db.prepare(`SELECT id, currency, total, due_date FROM ap_invoices WHERE status NOT IN ('paid', 'rejected', 'blocked') AND NOT ${paidElsewhereSql(db)} ORDER BY id`).all() as { id: string; currency: string; total: string; due_date: string }[]) {
       const c = cents(r.total);
       if (c !== null && c > 0 && /^\d{4}-\d{2}-\d{2}/.test(r.due_date)) payables.push({ ref: r.id, currency: r.currency, cents: c, due_date: r.due_date.slice(0, 10) });
     }

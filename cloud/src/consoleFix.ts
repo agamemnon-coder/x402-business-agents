@@ -19,7 +19,7 @@ export const FIX_WORDS = {
     is_credit: "This is a credit note: the supplier owes you this", now: "Ending {n} now. Leave empty to keep it.", none_now: "None was read.", minus: "Type the amounts without a minus. Purser counts them as money you get back.",
     after: "Purser checks everything again and holds the invoice until an owner has compared it with the document. Another bank account also needs a call to the supplier, on a number you already had.",
     save: "Save and check again", cancel: "Cancel", saving: "Checking again", same: "You have not changed anything yet.", nothing: "nothing", yes: "yes", earlier: "differs earlier in the number",
-    was: "Read as {v}", by: "{who}, {at}", saved: "Saved and checked again. It is held until an owner has compared it with the document.",
+    was: "Read as {v}", by: "{who}, {at}", saved: "Saved and checked again. It is stopped until an owner has compared it with the document.",
     unread_still: "Purser still could not read it. Nothing was changed.", read_now: "Purser read it this time. Check it below.",
     lost: "The answer did not arrive. The page shows what Purser has now. Look before you type it again.", lost_unread: "The answer did not arrive, so it is not known whether this was saved. Reload this page before you try again.",
     ev: "Corrected what was read", ev_typed: "Typed what could not be read", ev_s: "Changed: {f}.", by_person: "Typed by a person", credits: "Credits invoice", credit_h: "Credit note",
@@ -33,7 +33,7 @@ export const FIX_WORDS = {
     is_credit: "Dit is een creditnota: je krijgt dit van de leverancier terug", now: "Eindigt nu op {n}. Laat leeg om hem te houden.", none_now: "Er is er geen gelezen.", minus: "Typ de bedragen zonder minteken. Purser telt ze als geld dat je terugkrijgt.",
     after: "Purser controleert alles opnieuw en houdt de factuur aan tot een eigenaar hem met het document heeft vergeleken. Bij een andere bankrekening moet je ook de leverancier bellen, op een nummer dat je al had.",
     save: "Bewaar en controleer opnieuw", cancel: "Annuleren", saving: "Purser controleert opnieuw", same: "Je hebt nog niets aangepast.", nothing: "niets", yes: "ja", earlier: "verschilt eerder in het nummer",
-    was: "Gelezen als {v}", by: "{who}, {at}", saved: "Bewaard en opnieuw gecontroleerd. Hij wordt aangehouden tot een eigenaar hem met het document heeft vergeleken.",
+    was: "Gelezen als {v}", by: "{who}, {at}", saved: "Bewaard en opnieuw gecontroleerd. Hij wordt tegengehouden tot een eigenaar hem met het document heeft vergeleken.",
     unread_still: "Purser kon hem nog steeds niet lezen. Er is niets veranderd.", read_now: "Purser kon hem nu wel lezen. Controleer hem hieronder.",
     lost: "Het antwoord kwam niet aan. De pagina toont wat Purser nu heeft. Kijk eerst voordat je het opnieuw typt.", lost_unread: "Het antwoord kwam niet aan, dus het is niet bekend of dit bewaard is. Laad deze pagina opnieuw voordat je het nog eens probeert.",
     ev: "Verbeterde wat gelezen was", ev_typed: "Typte in wat niet te lezen was", ev_s: "Aangepast: {f}.", by_person: "Ingetypt door een mens", credits: "Crediteert factuur", credit_h: "Creditnota",
@@ -43,52 +43,52 @@ export const FIX_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const FIX_JS = String.raw`
-// --- Correct what was read (cloud/src/consoleFix.ts) --------------------------------------------------------------------
+${/* --- Correct what was read (cloud/src/consoleFix.ts) -------------------------------------------------------------------- */""}
 const FX_W=` + json(FIX_WORDS) + String.raw`;
 const fxw=(k,v)=>{let s=FX_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-// A credit note is money owed back: its amount is a minus on every row (maI) and in every sum (inC, in cents).
+${/* A credit note is money owed back: its amount is a minus on every row (maI) and in every sum (inC, in cents). */""}
 const isCn=(i)=>!!i&&(i.doc_kind==='credit_note'||!!i.credit_note);
 const inC=(i)=>isCn(i)?-toCents(i.total):toCents(i.total);
 const maI=(i,v)=>{const x=v===undefined?i.total:v,s=ma(i.currency,x);return isCn(i)&&toCents(x)>0?'-'+s:s};
 const FX_FIELDS=['vendor','invoice_no','credits_invoice_no','issue_date','due_date','currency','subtotal','tax','total','iban','bic','reference'];
-/** An amount as the form shows it, in the page's own notation ("1234,56" in Dutch). */
+${/** An amount as the form shows it, in the page's own notation ("1234,56" in Dutch). */ ""}
 const fxAmt=(v)=>NL?String(v||'').replace('.',','):String(v||'');
-/** The fields as they stand, as the form starts with them; the account is never among them. */
+${/** The fields as they stand, as the form starts with them; the account is never among them. */ ""}
 function fxNow(i,mine){const r=mine.reading||{};return {vendor:i.vendor||'',invoice_no:i.invoice_no||'',credits_invoice_no:mine.credit_note?mine.credit_note.of:'',issue_date:i.issue_date||'',due_date:i.due_date||'',currency:i.currency||'',subtotal:fxAmt(r.subtotal),tax:fxAmt(r.tax),total:fxAmt(i.total),iban:'',bic:r.bic||'',reference:r.reference||''}}
-/** Only what a person changed: what they left alone is not sent, and stays as it was read. */
+${/** Only what a person changed: what they left alone is not sent, and stays as it was read. */ ""}
 const fxChanged=(was,typed)=>{const out={};for(const k of Object.keys(typed)){const v=String(typed[k]).trim();if(v!==String(was[k]||'').trim()&&!(k==='iban'&&!v))out[k]=v}return out};
-/** The line in "what happened": [title, sentence]. f: the event's fields (src/engine/events.ts ap.corrected). */
+${/** The line in "what happened": [title, sentence]. f: the event's fields (src/engine/events.ts ap.corrected). */ ""}
 const fixSaid=(f)=>{const ks=String((f&&f.fields)||'').split(',').filter((k)=>FX_W.en['f_'+k]);return [fxw(f&&f.typed?'ev_typed':'ev'),ks.length?fxw('ev_s',{f:ks.map((k)=>{const w=fxw('f_'+k);return /^(BIC|IBAN)/.test(w)?w:w.charAt(0).toLowerCase()+w.slice(1)}).join(', ')}):'']};
-// What a correction said, kept over the page's own redraw: shown once, on the page and in the session it belongs to.
+${/* What a correction said, kept over the page's own redraw: shown once, on the page and in the session it belongs to. */""}
 let FX_SAID=null;
 const fxVal=(f,v)=>!v?fxw('nothing'):f==='credit_note'?fxw('yes'):f==='iban'?String(v).replace('differs earlier in the number',fxw('earlier')):/_date$/.test(f)?day(v):['subtotal','tax','total'].includes(f)?amount(v):String(v);
-/** One line for each field a person changed: what it is now, and what was read. typed: nothing was read. */
+${/** One line for each field a person changed: what it is now, and what was read. typed: nothing was read. */ ""}
 const fxList=(fields,typed)=>el('ul','fx-was',fields.map((f)=>el('li','',[el('b','',fxw('f_'+f.field)+': '),el('span','',fxVal(f.field,f.now)),typed&&!f.read?null:el('span','sub',fxw('was',{v:fxVal(f.field,f.read)}))].filter(Boolean))));
 const FX_SIGNED={'supplier':'vendor','invoice number':'invoice_no','invoice date':'issue_date','due date':'due_date','currency':'currency','amount before VAT':'subtotal','VAT':'tax','total':'total','bank account':'iban','BIC':'bic','payment reference':'reference','credit note':'credit_note','invoice it credits':'credits_invoice_no'};
-/** The fields in the words of the hold (src/ap/correct.ts correctedFinding), which are what a passkey signs: every one of them, or null when any part of the text is not one. */
+${/** The fields in the words of the hold (src/ap/correct.ts correctedFinding), which are what a passkey signs: every one of them, or null when any part of the text is not one. */ ""}
 function fxSigned(s){
   const m=/^(a person changed what was read|Purser could not read this document, and a person typed what is on it): (.+?)(?: \(\d+ corrections\))?\. What was read stays beside it\. A person compares it with the document before anything is paid$/.exec(String(s||''));if(!m)return null;
   const one=/^([A-Za-z ]+): read (nothing|\u201c[^\u201c\u201d]*\u201d), now (nothing|\u201c[^\u201c\u201d]*\u201d)(?:; |$)/,v=(x)=>x==='nothing'?'':x.slice(1,-1),fields=[];let rest=m[2];
   while(rest){const x=one.exec(rest);if(!x||!Object.hasOwn(FX_SIGNED,x[1]))return null;fields.push({field:FX_SIGNED[x[1]],read:v(x[2]),now:v(x[3])});rest=rest.slice(x[0].length)}
   return {typed:m[1].startsWith('Purser'),fields}}
-/**
+${/**
  * Where the correction stands: 'card' (it is held, and what was read can be put right: beside the payment), 'quiet' (it
  * can, and nothing is wrong: one line under the invoice), 'first' (one line that says what comes first) or null. Whether
  * it can, and what comes first, is the server's answer (fix.can, fix.first), never worked out here.
- */
+ */ ""}
 function fixPlace(mine,may){const x=mine&&mine.fix;if(!x)return null;
   if(!x.can)return x.first&&may&&FX_W.en['first_'+x.first]?'first':null;
   return x.unread||['needs_review','blocked'].includes(mine.status)?may||x.unread||x.times.length?'card':null:may?'quiet':null}
-/** The line under the invoice: the way into the form, or what comes first. */
+${/** The line under the invoice: the way into the form, or what comes first. */ ""}
 function fixLine(i,mine,o){const at=fixPlace(mine,o.may);return at==='quiet'?fixCard(i,mine,{...o,quiet:true}):at==='first'?el('p','fine fx-first',fxw('first_'+mine.fix.first)):null}
-/** The card: i is the read model's invoice, mine the engine's view; o.may: this person may correct it; o.listed: the hold's own card lists the fields already; o.quiet: one line until it is opened; o.moved(): read it all again. */
+${/** The card: i is the read model's invoice, mine the engine's view; o.may: this person may correct it; o.listed: the hold's own card lists the fields already; o.quiet: one line until it is opened; o.moved(): read it all again. */ ""}
 function fixCard(i,mine,o){
   const x=mine&&mine.fix;if(fixPlace(mine,o.may)!==(o.quiet?'quiet':'card'))return null;
   const said=FX_SAID;FX_SAID=null;
   const box=el('section',o.quiet?'fix fix-quiet':'card panel fix'),at=location.hash,body=el('div','fx-b'),msg=el('div','fx-msg');box.id='fix';msg.setAttribute('role','status');
   const say=(text,tone)=>msg.replaceChildren(...(text?[note(text,tone)]:[]));
   const last=x.times[x.times.length-1];
-  // Typed from a document nobody could read: there is nothing to say it was read as.
+  ${/* Typed from a document nobody could read: there is nothing to say it was read as. */""}
   const typed=mine.read_by==='person'||i.read_by==='person';
   const head=()=>[el('h2','',fxw(x.unread?'h_unread':last?typed?'h_typed':'h_done':'h')),
     x.fields.length&&!o.listed?fxList(x.fields,typed):null,

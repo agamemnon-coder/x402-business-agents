@@ -1,0 +1,98 @@
+{
+  "_": "Made up for the pilot walks (test/browser/pilot-firms.check.ts): no person, firm, address or account here exists. Accounts pass the IBAN checksum but name the bank TEST or 0000.",
+  "key": "office",
+  "name": "Ingenieursbureau Testmaat BV",
+  "about": "Sixty people, a CFO, a second approver and a strict IT person.",
+  "lang": "en",
+  "device": "laptop",
+  "people": [
+    {
+      "name": "Director",
+      "role": "owner"
+    },
+    {
+      "name": "Finance chief",
+      "role": "cfo"
+    },
+    {
+      "name": "Second approver",
+      "role": "cfo"
+    },
+    {
+      "name": "Accounts clerk",
+      "role": "clerk"
+    },
+    {
+      "name": "IT lead",
+      "role": "viewer"
+    }
+  ],
+  "ill": {
+    "days": [
+      16,
+      19
+    ],
+    "who": "cfo"
+  },
+  "now": {
+    "bills": 120,
+    "hours": 30
+  },
+  "complains": "m6",
+  "suppliers": {
+    "m0": {"name": "Kantoorpand Voorbeeld BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 54", "postcode": "1357 AB", "city": "Teststad", "vat": 21, "iban": "NL50TEST0000000052"},
+    "m1": {"name": "Schoonmaak Fictief BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 55", "postcode": "1364 AB", "city": "Teststad", "vat": 21, "iban": "NL23TEST0000000053"},
+    "m2": {"name": "Software Sample BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 56", "postcode": "1371 AB", "city": "Teststad", "vat": 21, "iban": "NL93TEST0000000054"},
+    "m3": {"name": "Uitzendbureau Testkracht BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 57", "postcode": "1378 AB", "city": "Teststad", "vat": 21, "iban": "NL66TEST0000000055"},
+    "m4": {"name": "Catering Proefbord", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 58", "postcode": "1385 AB", "city": "Teststad", "vat": 9, "iban": "NL39TEST0000000056"},
+    "m5": {"name": "Leasemaatschappij Modelauto", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 59", "postcode": "1392 AB", "city": "Teststad", "vat": 21, "iban": "NL12TEST0000000057"},
+    "m6": {"name": "Advocaten Denkbeeld", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 60", "postcode": "1399 AB", "city": "Teststad", "vat": 21, "iban": "NL82TEST0000000058"},
+    "m7": {"name": "Opleidingen Voorbeeld", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 61", "postcode": "1406 AB", "city": "Teststad", "vat": 0, "iban": "NL55TEST0000000059"},
+    "m8": {"name": "Werkplek Testdesk BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 62", "postcode": "1413 AB", "city": "Teststad", "vat": 21, "iban": "NL28TEST0000000060"},
+    "m9": {"name": "Drukkerij Proefvel", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 63", "postcode": "1420 AB", "city": "Teststad", "vat": 21, "iban": "NL98TEST0000000061"},
+    "de": {"name": "Messebau Muster GmbH", "cc": "DE", "lang": "de", "street": "Messeweg 64", "postcode": "00000", "city": "Musterstadt", "vat": 0, "iban": "DE11000000000000000062"},
+    "fr": {"name": "Traductions Exemple SARL", "cc": "FR", "lang": "fr", "street": "rue du Test 65", "postcode": "00000", "city": "Exempleville", "vat": 0, "iban": "FR1700000000000000000006300"},
+    "us": {"name": "Cloud Sample Inc", "cc": "US", "lang": "en", "street": "Example Blvd 66", "postcode": "00000", "city": "Sampletown", "vat": 0, "account": "000000064", "currency": "USD"}
+  },
+  "documents": [
+    {"day": 1, "supplier": "m0", "no": "M0-2710", "net": "8900.00", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-02-01"},
+    {"day": 1, "supplier": "m5", "no": "M5-2715", "net": "3990.00", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-02-01"},
+    {"day": 2, "supplier": "m1", "no": "M1-2711", "net": "1450.00", "via": "pdf", "kind": "invoice", "date": "2027-01-03", "due": "2027-02-02"},
+    {"day": 2, "supplier": "m6", "no": "M6-2716", "net": "1875.00", "via": "pdf", "kind": "invoice", "date": "2027-01-03", "due": "2027-02-02"},
+    {"day": 3, "supplier": "m2", "no": "M2-2712", "net": "2380.00", "via": "xml", "kind": "invoice", "date": "2027-01-04", "due": "2027-02-03"},
+    {"day": 3, "supplier": "m7", "no": "M7-2717", "net": "890.00", "via": "scan", "kind": "invoice", "date": "2027-01-04", "due": "2027-02-03"},
+    {"day": 4, "supplier": "m3", "no": "M3-2713", "net": "4650.00", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-02-04"},
+    {"day": 4, "supplier": "m8", "no": "M8-2718", "net": "1240.00", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-02-04"},
+    {"day": 4, "supplier": "de", "no": "MB-2027-02", "net": "14250.00", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-02-04"},
+    {"day": 5, "supplier": "m4", "no": "M4-2714", "net": "620.00", "via": "pdf", "kind": "invoice", "date": "2027-01-06", "due": "2027-02-05"},
+    {"day": 5, "supplier": "m9", "no": "M9-2719", "net": "310.00", "via": "pdf", "kind": "invoice", "date": "2027-01-06", "due": "2027-02-05"},
+    {"day": 8, "supplier": "fr", "no": "TR-27-05", "net": "1120.00", "via": "pdf", "kind": "invoice", "date": "2027-01-09", "due": "2027-02-08"},
+    {"day": 9, "supplier": "m1", "no": "M1-2721", "net": "1493.50", "via": "pdf", "kind": "invoice", "date": "2027-01-10", "due": "2027-02-09"},
+    {"day": 9, "supplier": "m6", "no": "M6-2726", "net": "1931.25", "via": "pdf", "kind": "invoice", "date": "2027-01-10", "due": "2027-02-09"},
+    {"day": 9, "supplier": "us", "no": "CLD-771203", "net": "2260.00", "via": "pdf", "kind": "invoice", "date": "2027-01-10", "due": "2027-02-09", "currency": "USD"},
+    {"day": 10, "supplier": "m7", "no": "M7-2727", "net": "916.70", "via": "scan", "kind": "invoice", "date": "2027-01-11", "due": "2027-02-10"},
+    {"day": 11, "supplier": "m3", "no": "M3-2723", "net": "4789.50", "via": "pdf", "kind": "invoice", "date": "2027-01-12", "due": "2027-02-11"},
+    {"day": 11, "supplier": "m8", "no": "M8-2728", "net": "1277.20", "via": "pdf", "kind": "invoice", "date": "2027-01-12", "due": "2027-02-11"},
+    {"day": 11, "supplier": "m3", "no": "M3-2723", "net": "4789.50", "via": "pdf", "kind": "invoice", "date": "2027-01-12", "due": "2027-02-11", "double_of": "M3-2723"},
+    {"day": 12, "supplier": "m4", "no": "M4-2724", "net": "638.60", "via": "pdf", "kind": "invoice", "date": "2027-01-13", "due": "2027-02-12"},
+    {"day": 12, "supplier": "m9", "no": "M9-2729", "net": "319.30", "via": "pdf", "kind": "invoice", "date": "2027-01-13", "due": "2027-02-12"},
+    {"day": 15, "supplier": "m1", "no": "M1-2790", "net": "1493.50", "via": "pdf", "kind": "invoice", "date": "2027-01-16", "due": "2027-01-23", "new_iban": "NL17TEST0000000064", "change": "false", "words": "Onze bankgegevens zijn gewijzigd. Betaal deze factuur vandaag nog."},
+    {"day": 16, "supplier": "m1", "no": "M1-2731", "net": "1537.00", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-02-16"},
+    {"day": 16, "supplier": "m6", "no": "M6-2736", "net": "1987.50", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-02-16"},
+    {"day": 16, "supplier": "m9", "no": "M9-2791", "net": "328.60", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-01-31", "new_iban": "NL87TEST0000000065", "change": "honest", "words": "Drukkerij Proefvel heeft een nieuwe rekening."},
+    {"day": 17, "supplier": "m7", "no": "M7-2737", "net": "943.40", "via": "scan", "kind": "invoice", "date": "2027-01-18", "due": "2027-02-17"},
+    {"day": 18, "supplier": "m3", "no": "M3-2733", "net": "4929.00", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-18"},
+    {"day": 18, "supplier": "m8", "no": "M8-2738", "net": "1314.40", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-18"},
+    {"day": 18, "supplier": "m3", "no": "M3-2792", "net": "310.00", "via": "pdf", "kind": "credit_note", "date": "2027-01-19", "due": "2027-02-02", "credits": "M3-2723"},
+    {"day": 19, "supplier": "m4", "no": "M4-2734", "net": "657.20", "via": "pdf", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-19"},
+    {"day": 19, "supplier": "m9", "no": "M9-2739", "net": "328.60", "via": "pdf", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-19"},
+    {"day": 22, "supplier": "m6", "no": "M6-2716", "net": "1875.00", "via": "pdf", "kind": "reminder", "date": "2027-01-23", "due": "2027-02-06", "words": "Betalingsherinnering"},
+    {"day": 23, "supplier": "m1", "no": "M1-2741", "net": "1580.50", "via": "pdf", "kind": "invoice", "date": "2027-01-24", "due": "2027-02-23"},
+    {"day": 23, "supplier": "m6", "no": "M6-2746", "net": "2043.75", "via": "pdf", "kind": "invoice", "date": "2027-01-24", "due": "2027-02-23"},
+    {"day": 24, "supplier": "m7", "no": "M7-2747", "net": "970.10", "via": "scan", "kind": "invoice", "date": "2027-01-25", "due": "2027-02-24"},
+    {"day": 25, "supplier": "m3", "no": "M3-2743", "net": "5068.50", "via": "pdf", "kind": "invoice", "date": "2027-01-26", "due": "2027-02-25"},
+    {"day": 25, "supplier": "m8", "no": "M8-2748", "net": "1351.60", "via": "pdf", "kind": "invoice", "date": "2027-01-26", "due": "2027-02-25"},
+    {"day": 26, "supplier": "m4", "no": "M4-2744", "net": "675.80", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-26"},
+    {"day": 26, "supplier": "m9", "no": "M9-2749", "net": "337.90", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-26"}
+  ]
+}

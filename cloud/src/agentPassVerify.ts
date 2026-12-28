@@ -4,6 +4,7 @@
 // against the company's published keys and stores nothing of it. For a credential it shows each proof and whether it
 // passed (20 Dec 2026): Purser's own (Ed25519 + ML-DSA-65, required) and the standard W3C one (eddsa-jcs-2022). Everything shown is written with textContent: a
 // passport's names are the issuer's data, never markup. Its own nonce CSP: no other script, style or connection.
+import { TT_NONE_CSP } from "../../src/ui/trustedTypes.js";
 
 const nonceOf = (): string => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
 
@@ -63,5 +64,5 @@ export function verifierPage(): Response {
 <p class="foot">Checked against the company's published keys and its DID document. Nothing you paste is kept.</p>
 </main><script nonce="${nonce}">${JS}</script></body></html>`;
   return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-    "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
+    "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}` } });
 }

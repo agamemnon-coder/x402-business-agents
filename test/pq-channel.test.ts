@@ -146,6 +146,29 @@ describe("refusals change nothing: changed, replayed, reordered, misdirected", (
     expect(client.receive(w).proposal_id).toBe("P-0301");
   });
 
+  it("refuses an encapsulation X-Wing does not take as malformed, in an opening and in a message; the message's refusal is in the audit log", async () => {
+    const { db, client, sid, app } = await world();
+    /** The message with the X25519 part (the last 32 bytes) of the encapsulation at `at` set to zeros. */
+    const zeroed = (wire: string, at: (h: { kem?: { ct: string }; init?: { enc: string } }, f: (s: string) => string) => void) => {
+      const { h, c } = JSON.parse(wire) as { h: string; c: string };
+      const header = JSON.parse(Buffer.from(h, "base64url").toString()) as { kem?: { ct: string }; init?: { enc: string } };
+      at(header, (s) => { const b = Buffer.from(s, "base64url"); b.fill(0, b.length - 32); return b.toString("base64url"); });
+      return JSON.stringify({ h: Buffer.from(JSON.stringify(header)).toString("base64url"), c });
+    };
+    const opening = PqChannelClient.open(server.publicKey, app.id, (challenge) => app.sign({ challenge, rpId: RP }, { appAttest: false, counter: 0 }) as unknown as Record<string, unknown>);
+    expect(code(() => acceptChannel(db, server, zeroed(opening.wire, (h, f) => { h.init!.enc = f(h.init!.enc); }), t0))).toBe("malformed");
+    acceptChannel(db, server, opening.wire, t0); // the genuine one still opens
+
+    const t = terms("P-0302");
+    const got = client.receive(sealToApp(db, sid, request(t), t0));
+    const back = client.approve(got, app.sign({ challenge: challengeFor(got.terms_sha256), rpId: RP }) as unknown as Record<string, unknown>);
+    const before = stored(db, sid);
+    expect(code(() => openFromApp(db, sid, zeroed(back, (h, f) => { h.kem!.ct = f(h.kem!.ct); }), t0))).toBe("malformed");
+    expect(stored(db, sid)).toBe(before);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'pq_channel.refused' AND payload_json LIKE '%malformed%'").get()).toEqual({ n: 1 });
+    expect(openFromApp(db, sid, back, t0)).toMatchObject({ kind: "approval", proposal_id: "P-0302" });
+  });
+
   it("refuses a replay and a reordered message on both sides; in order, both open", async () => {
     const { db, client, sid, app } = await world();
     const w1 = sealToApp(db, sid, request(terms("P-0401")), t0);

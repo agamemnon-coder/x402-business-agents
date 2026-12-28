@@ -2,6 +2,9 @@
 // tenant and adds "tenant_id = ?" to every read, write and delete; table and column names come from a fixed allowlist,
 // and every value is a bound parameter. A route cannot name another tenant, and cannot write SQL.
 
+import { accountMarker, markerForSync, type Marker } from "./accountMarks.js";
+import { openContents, openEach, sealContent, type Opened } from "./sealedContent.js";
+import type { ContentColumn, ContentTable } from "./sealedContentColumns.js";
 import type { Sql, SqlValue } from "./store.js";
 
 const COLUMNS = {
@@ -18,7 +21,7 @@ const COLUMNS = {
   ledger_entries: ["entry_id", "posting_date", "doc_date", "description", "entry_json", "prev_hash", "entry_hash"],
   ledger_lines: ["entry_id", "line_no", "posting_date", "account", "currency", "debit_cents", "credit_cents", "vat_code", "vat_cents", "party", "doc_ref", "due_date"],
   audit_rows: ["seq", "ts", "actor", "event", "subject", "payload_json", "prev_hash", "row_hash"],
-  inbound_mail: ["id", "blob_key", "sha256", "size", "received_at", "status", "note"],
+  inbound_mail: ["id", "blob_key", "sha256", "size", "received_at", "status", "note", "filed", "left_json", "settled_at", "settled_by", "settled_as"],
   erasures: ["id", "subject", "done_at", "done_by", "detail"],
   push_log: ["id", "by_key", "at"],
   runner_health: ["id", "at", "status", "alerts_json"],
@@ -44,11 +47,14 @@ const COLUMNS = {
   pending_changes: ["id", "route", "params_json", "body", "body_mac", "confirm_challenge", "proposed_by", "proposed_by_user", "proposed_at", "expires_at", "status", "decided_by", "decided_at", "result_status"],
   key_ip_allowlist: ["id", "cidrs", "updated_at", "updated_by"],
   passkey_aaguid_policy: ["id", "aaguids", "updated_at", "updated_by"],
+  security_choices: ["id", "idle_minutes", "mail_days", "updated_at", "updated_by"],
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
   people_access: ["user_id", "deactivated_at", "deactivated_by", "last_sign_in_at", "updated_at"],
   console_pages: ["id", "non_ap", "updated_at", "updated_by"],
   supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],
+  // The company's own accounts, cost centres and VAT codes (22 Dec; ./bookCodes.ts): one kind is replaced as a whole.
+  book_codes: ["kind", "theirs", "ours", "name", "updated_at", "updated_by"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored
@@ -58,7 +64,13 @@ const COLUMNS = {
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
+  finder_answers: ["id", "scope", "kind", "answer", "currency", "basis", "cents", "claims_json", "by_user", "at"],
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
+  // What the company was shown about a data leak that touched it (24 Dec 2026, ./breach/store.ts).
+  breach_notices: ["case_id", "version", "at", "body_json"],
+  // What a company asked for at the end of its pilot, and its three answers (24 Dec; cloud/src/pilotNext.ts).
+  pilot_next: ["id", "kind", "want", "reach", "contact", "suits", "question", "by_user", "at", "handled_at", "handled_by", "reminded_at"],
+  pilot_answers: ["id", "miss", "missing", "quote_ok", "by_user", "at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],
@@ -86,12 +98,17 @@ const COLUMNS = {
   headless_email_senders: ["id", "sender_sha256", "masked", "added_by", "added_at", "removed_at"],
   headless_quarantine: ["id", "channel", "sender_sha256", "reason", "at"],
   headless_delegations: ["id", "deputy_user", "max_cents", "currency", "starts_at", "ends_at", "terms_json", "terms_sha256", "cfo_user", "credential_id", "signed_at", "revoked_at", "revoked_by"],
+  headless_delegation_proofs: ["id", "x", "y", "authenticator_data", "client_data_json", "signature", "signed_at"],
   headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
   headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
   a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
+  // The hosted engine's business events for the company's webhook, each one row before it is sent (24 Dec 2026; cloud/src/engine/events.ts).
+  engine_events: ["id", "type", "invoice_id", "data_json", "created_at", "attempts", "tried_at", "sent_at"],
+  // A supplier's agent's corrections of its own invoices (24 Dec 2026; cloud/src/a2aCorrections.ts): the old one is not proposed or approved while one is open.
+  a2a_corrections: ["id", "counterparty", "old_task_id", "old_invoice_id", "new_task_id", "reason", "created_at", "ended_at", "ended_by"],
 } as const;
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
@@ -115,7 +132,11 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
+// pilot_feedback (24 Dec 2026): what a person wrote to Purser about the pilot is not bookkeeping; it goes with their erasure.
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes", "pilot_next"]);
+
+/** Longer than an invite's redemption takes, from its being marked used to its passkey's commit. */
+const REDEEMING_MS = 5 * 60_000;
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;
@@ -151,6 +172,9 @@ function whereSql(table: Table, tenantId: string, where: Where): Stmt {
   }
   return { sql: parts.join(" AND "), params };
 }
+
+/** The passkey while a signature with `counter` may still count: its counter is lower, or both are 0 (it never counts). */
+const counterFree = (credentialId: string, counter: number): Where => ({ credential_id: credentialId, counter: counter === 0 ? 0 : { op: "<", v: counter } });
 
 /**
  * A write that lost a race: another request for the same company committed first (a primary key or a guard row the
@@ -201,6 +225,9 @@ export function readOnlySql(sql: Sql): Sql {
 /** SQLite's and D1's text for a failed constraint (PRIMARY KEY, UNIQUE, NOT NULL, CHECK). */
 const CONSTRAINT = /constraint failed/i;
 
+/** The rows one select gives at most. More is refused, never cut: a reader that needs them all pages through (upTo). */
+export const SELECT_MAX = 1000;
+
 export class TenantDb {
   constructor(private readonly sql: Sql, readonly tenantId: string) {
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) throw new Error("bad tenant id");
@@ -215,11 +242,39 @@ export class TenantDb {
     return new TenantDb(readOnlySql(this.sql), this.tenantId);
   }
 
+  /** How this company's account fingerprints are written (./accountMarks.ts); null: plain. */
+  accountMarker(write = false): Promise<Marker | null> { return accountMarker(this.sql, this.tenantId, write); }
+  markerForSync(): Promise<((v: string) => string) | null> { return markerForSync(this.sql, this.tenantId); }
+
+  /** A paper or text of this company sealed for its row, and many of one column opened, null where one does not (./sealedContent.ts). */
+  sealPaper<T extends ContentTable>(table: T, column: ContentColumn<T>, rowId: string, plain: string): Promise<string> { return sealContent(this.sql, table, column, this.tenantId, rowId, plain); }
+  openPapersEach<T extends ContentTable>(table: T, column: ContentColumn<T>, rows: { id: string; v: string }[]): Promise<Opened[]> { return openEach(this.sql, table, column, this.tenantId, rows); }
+  openPapers<T extends ContentTable>(table: T, column: ContentColumn<T>, rows: { id: string; v: string }[]): Promise<(string | null)[]> { return openContents(this.sql, table, column, this.tenantId, rows); }
+
   async select<T>(table: Table, where: Where = {}, opts: { order?: string[]; desc?: boolean; limit?: number } = {}): Promise<T[]> {
     const w = whereSql(table, this.tenantId, where);
     const order = (opts.order ?? []).map((c) => `${col(table, c)}${opts.desc ? " DESC" : ""}`);
-    const limit = opts.limit !== undefined ? ` LIMIT ${Math.max(0, Math.min(1000, Math.floor(opts.limit)))}` : "";
+    // 24 Dec 2026: this cut a larger limit to 1,000 without a word, and its callers took the part for the whole.
+    if (opts.limit !== undefined && !(opts.limit < SELECT_MAX + 1)) throw new Error(`one read gives at most ${SELECT_MAX} rows of ${table}, not ${opts.limit}: page through with upTo`);
+    const limit = opts.limit !== undefined ? ` LIMIT ${Math.max(0, Math.floor(opts.limit))}` : "";
     return this.sql.all<T>(`SELECT * FROM ${table} WHERE ${w.sql}${order.length ? ` ORDER BY ${order.join(", ")}` : ""}${limit}`, w.params);
+  }
+
+  /**
+   * The rows in order, page by page until the end or `max`; `cut` says that there were more. The last column of `order`
+   * must tell the rows apart (an id, a seq): each page starts after the last row of the one before it.
+   */
+  async upTo<T>(table: Table, where: Where, opts: { order: [string, ...string[]]; desc?: boolean; max: number }): Promise<{ rows: T[]; cut: boolean }> {
+    const w = whereSql(table, this.tenantId, where), cols = opts.order.map((c) => col(table, c));
+    const by = cols.map((c) => `${c}${opts.desc ? " DESC" : ""}`).join(", "), after = `(${cols.join(", ")}) ${opts.desc ? "<" : ">"} (${cols.map(() => "?").join(", ")})`;
+    const rows: T[] = [];
+    for (;;) {
+      const last = rows[rows.length - 1] as Record<string, SqlValue> | undefined, n = Math.min(SELECT_MAX, opts.max + 1 - rows.length);
+      const page = await this.sql.all<T>(`SELECT * FROM ${table} WHERE ${w.sql}${last ? ` AND ${after}` : ""} ORDER BY ${by} LIMIT ${n}`, [...w.params, ...(last ? cols.map((c) => last[c]!) : [])]);
+      rows.push(...page);
+      if (rows.length > opts.max) return { rows: rows.slice(0, opts.max), cut: true };
+      if (page.length < n) return { rows, cut: false };
+    }
   }
 
   async one<T>(table: Table, where: Where): Promise<T | null> {
@@ -267,6 +322,38 @@ export class TenantDb {
   }
 
   /**
+   * Counts a passkey's verified signature once (24 Dec 2026): the write decides, not the read the verifier compared with.
+   * True when this request moved the counter up (or it stays 0, for an authenticator that never counts); false when
+   * another signature moved it meanwhile or the passkey is gone, and the caller then refuses.
+   */
+  async takeCounter(credentialId: string, counter: number): Promise<boolean> {
+    return (await this.change(this.update("credentials", counterFree(credentialId, counter), { counter }))) === 1;
+  }
+
+  /**
+   * As takeCounter, with what the signature signs for in the same transaction (24 Dec 2026): both are written, or neither.
+   * False when another signature moved the counter meanwhile or the passkey is gone; any other lost race is a
+   * WriteConflict, and the counter then stands where it was, so the same signed request may be sent again.
+   */
+  async applySigned(credentialId: string, counter: number, stmts: Stmt[]): Promise<boolean> {
+    const free = counterFree(credentialId, counter), may = whereSql("credentials", this.tenantId, free);
+    // The guard's row (as notStartedGuard's) fails the whole batch when the counter is taken; it is gone when it commits.
+    const id = `s_${crypto.randomUUID()}`;
+    try {
+      await this.apply([
+        { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'passkey-counter' WHERE EXISTS (SELECT 1 FROM credentials WHERE ${may.sql})), '')`, params: [this.tenantId, id, ...may.params] },
+        this.update("credentials", free, { counter }),
+        { sql: "DELETE FROM push_log WHERE tenant_id = ? AND id = ?", params: [this.tenantId, id] },
+        ...stmts,
+      ]);
+      return true;
+    } catch (e) {
+      if (e instanceof WriteConflict && (await this.count("credentials", free)) === 0) return false;
+      throw e;
+    }
+  }
+
+  /**
    * Purser's agent spend counter (money-path review, 12 Dec): in one transaction, the request's nonce under its
    * passport, then the amount added to the passport's day and month. The tables' CHECKs are the limits: a nonce seen
    * before (primary key), or a total that would pass its limit (within_day, within_month), fails the statement and
@@ -300,11 +387,11 @@ export class TenantDb {
     return { result: "reserved", left_today_cents: Math.max(0, d.limit_cents - d.cents), left_month_cents: Math.max(0, mo.limit_cents - mo.cents) };
   }
 
-  /** A CFO-approved spend over its passport: its nonce reserved once (live passport), the totals not raised. */
+  /** A CFO-approved spend over its passport: its nonce reserved once (live passport, its ask still approved when this commits), the totals not raised. */
   async reserveAgentNonce(r: { passport_sha256: string; nonce: string; amount_cents: number; at: string; request_sha256?: string; payee?: string; currency?: string }): Promise<"reserved" | "replayed" | "revoked"> {
     const t = this.tenantId;
     try {
-      await this.sql.run("INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL)), ?, ?, ?, 'cfo_passkey')", [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null]);
+      await this.sql.run("INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL) AND EXISTS (SELECT 1 FROM agent_spend_asks WHERE tenant_id = ? AND request_sha256 = ? AND status = 'approved')), ?, ?, ?, 'cfo_passkey')", [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256, t, r.request_sha256 ?? null, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null]);
       return "reserved";
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -329,8 +416,8 @@ export class TenantDb {
     const t = this.tenantId, root = r.links[0]!.passport_sha256, subs = r.links.slice(1).map((l) => l.passport_sha256), leaf = subs[subs.length - 1]!;
     const live = `EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL) AND (SELECT COUNT(*) FROM agent_delegations WHERE tenant_id = ? AND root_sha256 = ? AND revoked_at IS NULL AND sha256 IN (${subs.map(() => "?").join(", ")})) = ?`;
     const stmts: Stmt[] = [{
-      sql: `INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE ${live}), ?, ?, ?, ?)`,
-      params: [t, leaf, r.nonce, r.amount_cents, r.at, t, root, t, root, ...subs, new Set(subs).size, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null, r.totals ? "passport" : "cfo_passkey"],
+      sql: `INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE ${live}${r.totals ? "" : " AND EXISTS (SELECT 1 FROM agent_spend_asks WHERE tenant_id = ? AND request_sha256 = ? AND status = 'approved')"}), ?, ?, ?, ?)`,
+      params: [t, leaf, r.nonce, r.amount_cents, r.at, t, root, t, root, ...subs, new Set(subs).size, ...(r.totals ? [] : [t, r.request_sha256 ?? null]), r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null, r.totals ? "passport" : "cfo_passkey"],
     }];
     if (r.totals) for (const l of r.links) {
       stmts.push({ sql: "INSERT INTO agent_spend_days (tenant_id, passport_sha256, day, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, day) DO UPDATE SET cents = agent_spend_days.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, l.passport_sha256, r.day, r.amount_cents, l.per_day_cents] });
@@ -486,6 +573,26 @@ export class TenantDb {
     return this.pushGuard(`g_${at}_${crypto.randomUUID()}`, caller, at);
   }
 
+  /** A redeemed invite's guard: nothing cancelled it between its being taken and the new passkey's commit. */
+  inviteStandsGuard(id: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: "INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'invite-stands' FROM enrolments WHERE tenant_id = ? AND id = ? AND cancelled_at IS NULL), ?)",
+      params: [t, `i_${at}_${crypto.randomUUID()}`, t, id, at],
+    };
+  }
+
+  /**
+   * Cancels the invites a person opened: the unused ones, and one being redeemed now (an outside reading, 24 Dec 2026: it
+   * is marked used before its passkey is written, and inviteStandsGuard then refuses that passkey). `but`: the invite
+   * this same write redeems.
+   */
+  cancelInvitesOf(userId: string, at: string, but = ""): Stmt[] {
+    const mine = { created_by_user: userId, cancelled_at: null, id: { op: "<>" as const, v: but } };
+    return [this.update("enrolments", { ...mine, used_at: null }, { cancelled_at: at }),
+      this.update("enrolments", { ...mine, used_at: { op: ">=", v: new Date(Date.parse(at) - REDEEMING_MS).toISOString() } }, { cancelled_at: at })];
+  }
+
   /** An owner enrolment's guard for a caller that is not a signed-in owner: no owner has a passkey when it commits. */
   noOwnerPasskeyGuard(at: string): Stmt {
     const t = this.tenantId;
@@ -551,6 +658,29 @@ export class TenantDb {
     };
   }
 
+  /** One of these CFOs still has the role, access and a passkey that signs in: those another CFO's leaving was judged on (./cfoGone.ts cfoSay). */
+  oneOfCfosGuard(at: string, ids: readonly string[]): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'cfo-signs' WHERE EXISTS (SELECT 1 FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id
+          LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id WHERE u.tenant_id = ? AND u.id IN (SELECT value FROM json_each(?)) AND u.role = 'cfo' AND u.erased_at IS NULL AND a.deactivated_at IS NULL AND c.x <> '')), ?)`,
+      params: [t, `f_${at}_${crypto.randomUUID()}`, t, JSON.stringify(ids), at],
+    };
+  }
+
+  /**
+   * The second signature's guard on an agent's ask (./agentPassRoutes.ts approveAsk): the one who signed first is still a
+   * CFO of this company with access when the second signature is written.
+   */
+  firstSignerGuard(person: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'first-signer' WHERE EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'cfo' AND u.erased_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL))), ?)`,
+      params: [t, `s_${at}_${crypto.randomUUID()}`, t, person, at],
+    };
+  }
+
   /**
    * A person change's guard (./people.ts: a deactivation, a role change), put after the change in the same batch: the
    * company still has an owner who can sign in (not erased, not deactivated, with a passkey) when it commits. Two
@@ -586,3 +716,16 @@ export class TenantDb {
 
 /** The tables and their columns, read-only (a copy: the allowlist col() checks is never handed out; test/cloud-list-caps.test.ts). */
 export const tableColumns = (): Record<string, string[]> => Object.fromEntries(Object.entries(COLUMNS).map(([t, cols]) => [t, [...cols]]));
+
+/**
+ * What a person made with their passkey and that must not outlive it (24 Dec 2026): when they leave, change role, are
+ * erased or recovered, or lose any passkey. The agent asks they signed and that let no spend through yet go back to the
+ * CFO (./agentPassRoutes.ts approveAsk; written here, so a later reactivation or a second passkey does not bring the
+ * signature back; the ask does not say which passkey signed), and their auditor's links end.
+ */
+export const signedByEnded = (db: TenantDb, userId: string, iso: string): Stmt[] => [{
+  sql: `UPDATE agent_spend_asks SET status = 'waiting', first_by = NULL, first_at = NULL, decided_at = NULL, decided_by = NULL
+    WHERE tenant_id = ? AND status IN ('first_approved', 'approved') AND (first_by = ? OR decided_by = ?)
+    AND NOT EXISTS (SELECT 1 FROM agent_spend_nonces n WHERE n.tenant_id = agent_spend_asks.tenant_id AND n.request_sha256 = agent_spend_asks.request_sha256)`,
+  params: [db.tenantId, userId, userId],
+}, db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso })];

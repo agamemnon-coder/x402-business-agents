@@ -1,11 +1,14 @@
 // The read API: everything the company's apps, its accountant and its ERP connectors ask for, as JSON. Reports are
 // computed by the same functions the runner uses (src/ledger/reports.ts), over the cloud's copy of the ledger.
 
+import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
 import { totalsOf, type TxRow } from "../../src/money/registerShape.js";
 import type { Cond, TenantDb, Where } from "./tenant.js";
 
-export class BadRequest extends Error {}
+export class BadRequest extends Error { readonly status: number = 400; }
+/** A document the malware scan refused (./engine/inboxRefusal.ts): 422, or 503 while the virus check does not answer. */
+export class FileRefused extends BadRequest { constructor(override readonly status: 422 | 503, message: string) { super(message); } }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (v: string | null, what: string): string | null => {
@@ -97,8 +100,8 @@ async function lines(db: TenantDb): Promise<PostedLine[]> {
   const all = await db.select<PostedLine & { entry_id: number }>("ledger_lines", {}, { order: ["entry_id", "line_no"] });
   // A year close's lines are marked as the runner marks them, so P&L and VAT leave them out here too.
   const entries = await db.select<{ entry_id: number; entry_json: string }>("ledger_entries", {}, { order: ["entry_id"] });
-  const closing = new Set(entries.filter((e) => isClosingKey((JSON.parse(e.entry_json) as { source_key?: string | null }).source_key)).map((e) => e.entry_id));
-  return all.map((l) => ({ ...l, closing: closing.has(l.entry_id) }));
+  const of = new Map(entries.map((e) => [e.entry_id, JSON.parse(e.entry_json) as { source_key?: string | null; reverses?: number | null }]));
+  return all.map((l) => ({ ...l, closing: isClosingKey(of.get(l.entry_id)?.source_key), reverses: of.get(l.entry_id)?.reverses ?? null }));
 }
 
 export async function report(db: TenantDb, name: string, q: URLSearchParams, now: Date = new Date()): Promise<unknown> {
@@ -134,7 +137,8 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const isCredit = (r: (typeof rows)[number]) => (JSON.parse(r.body_json) as { doc_kind?: string }).doc_kind === "credit_note";
   // Only a credit note a person accepted on the runner counts (red team round 4: an unverified one zeroed what was open).
   const accepted = (r: (typeof rows)[number]) => !!(JSON.parse(r.body_json) as { credit_accepted_at?: unknown }).credit_accepted_at;
-  const open = rows.filter((r) => !isCredit(r) && !["paid", "rejected", "blocked"].includes(r.status));
+  // Only bills are owed: a receipt or a reminder that waits for a look is under waiting (src/lib/isBill.ts).
+  const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status));
   const sum = (rs: typeof rows) => rs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.currency]: (m[r.currency] ?? 0) + cents(r.total) }), {});
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
@@ -191,6 +195,9 @@ function txWhere(q: URLSearchParams): { where: Where; to: string | null } {
 interface TxColumns { id: string; at: string; rail: string; direction: string; currency: string; moved: number; reconciliation: string }
 const columns = (r: TxColumns) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: !!r.moved, reconciliation: r.reconciliation });
 
+type TxStored = TxColumns & { sort_key: string; version: number; body_json: string };
+const txBody = (r: TxStored) => ({ ...parse(r), ...columns(r), version: r.version });
+
 /** One page, newest first: the cursor is the last row's sort key; a "to" bound is applied while the page fills. */
 export async function listTransactions(db: TenantDb, q: URLSearchParams): Promise<Page<unknown>> {
   const limit = Math.max(1, Math.min(200, Number(q.get("limit") ?? 50) || 50));
@@ -198,10 +205,10 @@ export async function listTransactions(db: TenantDb, q: URLSearchParams): Promis
   const items: { sort_key: string; body: unknown }[] = [];
   let cursor = q.get("cursor");
   for (;;) {
-    const rows = await db.select<TxColumns & { sort_key: string; version: number; body_json: string }>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
+    const rows = await db.select<TxStored>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
     for (const r of rows) {
       if (to && r.at.slice(0, 10) > to) continue;
-      items.push({ sort_key: r.sort_key, body: { ...parse(r), ...columns(r), version: r.version } });
+      items.push({ sort_key: r.sort_key, body: txBody(r) });
       if (items.length > limit) break;
     }
     if (items.length > limit || rows.length < 500) break;
@@ -219,17 +226,14 @@ export async function oneTransaction(db: TenantDb, id: string): Promise<unknown 
   return { ...parse(r), ...columns(r), version: r.version, earlier_versions: history.map((h) => ({ version: h.version, replaced_at: h.replaced_at })) };
 }
 
-/** Every row the filters let through, newest first (for the export and the summary). */
+/** Every row the filters let through, newest first (for the export and the summary): each read once, 500 at a time. */
 export async function allTransactions(db: TenantDb, q: URLSearchParams): Promise<TxRow[]> {
-  const out: TxRow[] = [];
-  const p = new URLSearchParams(q);
-  p.set("limit", "200");
-  p.delete("cursor");
-  for (;;) {
-    const page = await listTransactions(db, p);
-    out.push(...(page.items as TxRow[]));
-    if (!page.next_cursor) return out;
-    p.set("cursor", page.next_cursor);
+  const { where, to } = txWhere(q), out: TxRow[] = [];
+  for (let cursor: string | null = null; ;) {
+    const rows: TxStored[] = await db.select<TxStored>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
+    for (const r of rows) if (!to || r.at.slice(0, 10) <= to) out.push(txBody(r) as unknown as TxRow);
+    if (rows.length < 500) return out;
+    cursor = rows[rows.length - 1]!.sort_key;
   }
 }
 

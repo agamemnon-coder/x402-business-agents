@@ -5,7 +5,7 @@
 // It checks: no console or CSP errors, nothing wider than the phone, the transfer id in full, the bank's label.
 // npx tsx test/browser/awx-act.check.ts [screenshot dir]
 import { TRY_DEMO_DEFAULTS, withoutPqRequirement } from "../../src/policy/companyDefaults.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -19,6 +19,9 @@ import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { recordTestAgreement } from "../support/pilotAgreement.js";
+import { softPasskey } from "../../src/metal/softPasskey.js";
+import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
+import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import { FakePayeeNames } from "../../src/airwallex/payeeName.js";
 import type { Rails3 } from "../../src/airwallex/routedRail.js";
 import { FakeAirwallex } from "../../src/redteam/airwallex.js";
@@ -79,6 +82,14 @@ await call("POST", "/v1/company", made.json.api_key as string, { language: "en" 
 const started = new Date(), who = { tenantId: tenant, userId: owner.id };
 const bare = await sessionToken(SECRET, { ...who, role: "owner", gen: owner.session_gen }, started);
 ok((await call("GET", "/v1/engine/invoices", bare)).status === 401, "a session that is not listed is refused, its signature right or not");
+// The owner's sign-in passkey, which the browser below holds: a new supplier is checked only once it was used (26 Dec 2026).
+const pk = softPasskey(), credentialId = randomBytes(16), b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+const enrol = await call("POST", `/v1/users/${owner.id}/enrolment`, made.json.api_key as string);
+const proof = pk.assert("0x00", { challenge: signInChallengeFor(enrol.json.token as string), origin: ORIGIN, rpId: "localhost" });
+const enrolled = await call("POST", "/v1/auth/enrol", "", { privacy_notice: PRIVACY_NOTICE.version, tenant: "northwind", enrolment_id: enrol.json.enrolment_id, token: enrol.json.token, credential_id: b64u(credentialId),
+  x: b64u(Buffer.from(pk.key.qx.slice(2), "hex")), y: b64u(Buffer.from(pk.key.qy.slice(2), "hex")),
+  assertion: { authenticatorData: b64u(proof.authenticatorData), clientDataJSON: b64u(proof.clientDataJSON), signature: b64u(proof.signature) } });
+ok(enrolled.status === 201, `the owner has a sign-in passkey (${enrolled.status})`);
 const sid = await recordSession(sql, { ...who, userAgent: "check", ip: null, now: started, expiresAt: new Date(started.getTime() + 15 * 60_000) });
 const session = await sessionToken(SECRET, { ...who, role: "owner", gen: owner.session_gen, sid }, started);
 for (const key of ["unknown", "clean"]) {
@@ -99,7 +110,8 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 page.on("pageerror", (e) => errors.push(String(e)));
 const cdp = await ctx.newCDPSession(page);
 await cdp.send("WebAuthn.enable");
-await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+await cdp.send("WebAuthn.addCredential", { authenticatorId, credential: { credentialId: credentialId.toString("base64"), isResidentCredential: true, rpId: "localhost", userHandle: Buffer.from(owner.id).toString("base64"), privateKey: pk.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"), signCount: 1 } });
 await page.goto(`${ORIGIN}/#/invoices`);
 await page.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify({ token: s, exp: Date.now() + 14 * 60_000 })), session);
 
@@ -115,9 +127,9 @@ await page.fill(".awx-form input[name=how]", "Called their finance desk on the n
 await page.fill(".awx-form input[name=street]", "Havenweg 1");
 await page.fill(".awx-form input[name=city]", "Vlissingen");
 await page.fill(".awx-form input[name=postcode]", "4381 AA");
-await page.click("text=Check and file for the CFO");
-await page.waitForSelector("text=Set up approval on this device", { timeout: 20_000 });
-await page.click("text=Set up approval on this device");
+await page.click("text=Check, then ask for the signature");
+await page.waitForSelector("text=Make my passkey for signing", { timeout: 20_000 });
+await page.click("text=Make my passkey for signing");
 await page.waitForSelector("text=Approve with passkey", { timeout: 20_000 });
 await page.click("#pay >> text=Approve with passkey");
 await page.waitForTimeout(1500);
@@ -162,7 +174,9 @@ await page.goto(`${ORIGIN}/#/invoices`);
 await page.waitForSelector("text=Simulate a deposit", { timeout: 20_000 });
 await snap("console-airwallex-invoices-390.png");
 
-ok(errors.length === 0, `no console or CSP errors${errors.length ? ` (${errors.join(" | ")})` : ""}`);
+// The first answer to the supplier's check is a 403 (passkey_required), which the console turns into a passkey check: that one is expected.
+const asked403 = errors.filter((e) => /403 \(Forbidden\)/.test(e)), other = errors.filter((e) => !asked403.includes(e));
+ok(asked403.length <= 1 && other.length === 0, `no console or CSP errors besides the passkey check's own first answer${other.length || asked403.length > 1 ? ` (${errors.join(" | ")})` : ""}`);
 await browser.close();
 server.close();
 console.log(failed ? `${failed} FAILED` : "all ok");

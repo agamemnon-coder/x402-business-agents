@@ -12,6 +12,7 @@ import { PRICES } from "../claude/pricing.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
 import { aiFetch, aiRefused, aiStopped, type AiChainEnv, type AiFetchOptions, type AiStop } from "../lib/aiChain.js";
 import type { DB } from "../db/open.js";
+import { promptSize } from "../lib/promptSize.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
 export interface Budget {
@@ -60,7 +61,7 @@ export interface ClaudeAccess {
 
 /**
  * The most one call can cost, in micro-USD, rounded up: every token of max_tokens at the output price, and the prompt
- * (estimated as one token per 3 characters, more than real text takes) at the dearest input price the model has (the
+ * (one token per 3 characters, counted by ../lib/promptSize.ts, more than real text takes) at the dearest input price the model has (the
  * cache-write price, on the long-prompt tier where there is one). A model without a known price cannot be bounded:
  * Infinity, so the call is never made under a budget.
  */
@@ -94,8 +95,8 @@ export const AGENT_MAX_TOKENS = 2_000;
  */
 export const AGENT_EFFORT = "low" as const;
 
-/** Why an agent's call was not sent: its worst case did not fit what the action had left. The agent loop stops, and code decides, labelled. */
-export class ActionBudgetSpent extends Error {}
+/** Why an agent's call was not sent: its worst case did not fit what the action had left. The agent loop stops: no outage, so a person decides (src/agents/loop.ts refusedItself). */
+export class ActionBudgetSpent extends Error { readonly ofTheRequest = true; }
 /** An agent's call that was not sent because the company turned Claude off meanwhile: the agent's run ends, and code decides, labelled. */
 class CompanyOff extends Error {}
 
@@ -103,7 +104,7 @@ class CompanyOff extends Error {}
  * An agent's client within one action's budget (task A6): every call's max_tokens is held to `maxTokens`, and before it
  * is sent its worst case (worstCaseMicros, over every model that may answer it when a server-side fallback is asked for)
  * must fit what the action has left; it is then taken from the budget, as the reader does. A call that does not fit is
- * not sent: the agent's run ends unavailable and code's fallback decides, labelled. The SDK retries nothing. One kept
+ * not sent: the agent's run ends unavailable, which is no outage. The SDK retries nothing. One kept
  * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
 export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {
@@ -113,7 +114,7 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     // (accepted at effort high or below). Other models keep their adaptive thinking.
     const req = { ...params, max_tokens: Math.min(params.max_tokens, maxTokens), output_config: { ...(params.output_config ?? {}), effort },
       ...(params.model.startsWith("claude-haiku") ? { thinking: { type: "disabled" } } : {}) };
-    const chars = JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]).length;
+    const chars = promptSize(JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]));
     const models = req.fallbacks ? [req.model, ...Object.keys(PRICES)] : [req.model];
     const worst = Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars)));
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);

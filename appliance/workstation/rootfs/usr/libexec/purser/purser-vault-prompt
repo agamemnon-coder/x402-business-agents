@@ -19,17 +19,32 @@ import Gdk from "gi://Gdk?version=4.0";
 const SOCK = "/run/purser-vault-prompt/prompt.sock";
 const B64 = /^[A-Za-z0-9+/]{43}=$/, WORD = /^[a-z]{3,12}$/, ID = /^[a-z0-9][a-z0-9-]{7,39}$/, CRED = /^[A-Za-z0-9_-]{16,512}$/;
 const CSS = `
-window { background: linear-gradient(180deg, #05070d, #0a1020); color: #f3f6fc; font-family: Inter; }
-.panel { background: rgba(15,23,41,.94); border: 1px solid rgba(157,184,255,.24); border-radius: 24px; padding: 34px 40px; }
-.eyebrow { font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 3px; color: #8b95aa; }
+window { background: #08131f; color: #f2f6f7; font-family: Inter; }
+.panel { background: #0e1d2b; border: 1px solid #28405a; border-radius: 20px; padding: 34px 40px; }
+.eyebrow { font-size: 15px; font-weight: 600; color: #a9bac6; }
 .title { font-size: 30px; font-weight: 700; }
-.phrase { font-size: 22px; font-weight: 700; color: #34d399; letter-spacing: 1px; }
-.k { color: #a3aec4; font-size: 15px; } .v { font-size: 17px; font-weight: 600; }
-.hash { font-family: "JetBrains Mono"; font-size: 16px; color: #a8c6ff; }
-.touch { color: #f5b544; font-size: 16px; font-weight: 600; }
+.phrase { font-size: 22px; font-weight: 700; color: #45d3c3; }
+.k { color: #a9bac6; font-size: 16px; } .v { font-size: 18px; font-weight: 600; } .lead { font-size: 26px; font-weight: 700; }
+.hash { font-family: "JetBrains Mono"; font-size: 15px; color: #a9bac6; }
+.touch { color: #f2f6f7; background: #16324a; border-radius: 12px; padding: 14px 18px; font-size: 17px; font-weight: 600; }
 entry { font-size: 20px; min-height: 48px; }
 `;
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").slice(0, 160);
+
+/** The payment's rows as a person reads them: the same function as src/prompt.ts promptRows, held equal by a test. */
+function promptRows(proposal, fields, expires) {
+  const NAMES = { payee: "To", amount: "Amount", currency: "Currency", iban_last4: "Account ending", invoice: "Invoice", memo: "For", proposal: "Payment", expires: "Sign before" };
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const all = [...fields.map(([k, v]) => [k, v, true]), ["proposal", proposal, false], ["expires", expires, false]];
+  const first = ["payee", "amount", "currency", "iban_last4", "invoice", "memo"], at = (k, field) => (field && first.includes(k) ? first.indexOf(k) : field ? first.length : first.length + 1);
+  const value = (k, v, field) => {
+    if (field && k === "amount" && /^[1-9][0-9]{3,14}[.][0-9]{2}$/.test(v)) return v.replace(/[0-9](?=(?:[0-9]{3})+[.])/g, "$&,");
+    const d = !field && k === "expires" ? /^([0-9]{4})-(0[1-9]|1[0-2])-([0-3][0-9])T([0-9]{2}:[0-9]{2}):00(?:[.]000)?Z$/.exec(v) : null;
+    return d ? Number(d[3]) + " " + MONTHS[Number(d[2]) - 1] + " " + d[1] + ", " + d[4] + " UTC" : v;
+  };
+  return all.map((x, i) => ({ x, i })).sort((a, b) => at(a.x[0], a.x[2]) - at(b.x[0], b.x[2]) || a.i - b.i)
+    .map(({ x: [k, v, field] }) => [(field ? first.includes(k) : true) ? NAMES[k] : k, value(k, v, field)]);
+}
 
 function valid(r) {
   if (!r || typeof r !== "object" || !ID.test(r.request) || !B64.test(r.confirm_challenge) || !Array.isArray(r.phrase) || r.phrase.length !== 3 || !r.phrase.every((w) => WORD.test(w))) return false;
@@ -73,12 +88,12 @@ app.connect("activate", () => {
   const show = (r) => new Promise((resolve) => {
     const outer = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER });
     const panel = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 14, css_classes: ["panel"], width_request: 820 });
-    panel.append(new Gtk.Label({ label: "PURSER VAULT · TRUSTED SCREEN", xalign: 0, css_classes: ["eyebrow"] }));
+    panel.append(new Gtk.Label({ label: "Purser Vault, trusted screen", xalign: 0, css_classes: ["eyebrow"] }));
     panel.append(new Gtk.Label({ label: r.mode === "outward" ? clean(r.title) : r.kind === "supplier_payment" ? "Approve this payment" : r.kind === "passkey_enrolment" ? "Enrol the vault's passkey in Purser Cloud" : `Approve: ${clean(r.kind)}`, xalign: 0, css_classes: ["title"] }));
     panel.append(new Gtk.Label({ label: `Your words: ${r.phrase.join(" · ")}`, xalign: 0, css_classes: ["phrase"] }));
     const grid = new Gtk.Grid({ column_spacing: 24, row_spacing: 8 });
-    const rows = r.mode === "outward" ? r.rows : [["proposal", r.proposal_id], ...r.fields, ["expires", r.expires_at]];
-    rows.forEach(([k, v], i) => { grid.attach(new Gtk.Label({ label: clean(k), xalign: 0, css_classes: ["k"] }), 0, i, 1, 1); grid.attach(new Gtk.Label({ label: clean(v), xalign: 0, wrap: true, max_width_chars: 60, css_classes: ["v"] }), 1, i, 1, 1); });
+    const rows = r.mode === "outward" ? r.rows : promptRows(r.proposal_id, r.fields, r.expires_at);
+    rows.forEach(([k, v], i) => { grid.attach(new Gtk.Label({ label: clean(k), xalign: 0, css_classes: ["k"] }), 0, i, 1, 1); grid.attach(new Gtk.Label({ label: clean(v), xalign: 0, wrap: true, max_width_chars: 60, css_classes: r.mode !== "outward" && i < 2 && (k === "To" || k === "Amount") ? ["v", "lead"] : ["v"] }), 1, i, 1, 1); });
     panel.append(grid);
     if (r.mode !== "outward") panel.append(new Gtk.Label({ label: `Terms SHA-256, computed by the vault:\n${r.terms_sha256.match(/.{16}/g).map((g) => g.match(/.{4}/g).join(" ")).join("\n")}`, xalign: 0, css_classes: ["hash"] }));
     const pin = r.mode === "outward" ? new Gtk.PasswordEntry({ placeholder_text: "Operator PIN", show_peek_icon: false }) : null;

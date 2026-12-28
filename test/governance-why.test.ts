@@ -62,10 +62,10 @@ describe("the refusals: who may not read it gets nothing, and nothing here appro
     expect(card.hidden).toBe(false);
     expect(find(card, (n) => n.tag === "button").map(text)).toEqual(["The full file (PDF)"]);
     expect(DOSSIER_JS).not.toMatch(/method:\s*'(POST|PUT|DELETE|PATCH)'|\/approve|\/pay\b|\/reject/);
-    // The console draws it on the payment page, from the engine, beside the reasons it already gives.
+    // The console draws it on the payment page, from the engine, in the whole record at its end.
     const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
     // Asked only once a payment was made for the invoice: before it the engine has no dossier, and every page would log its 404.
-    expect(page).toContain("whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks");
+    expect(page).toContain("whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,");
     expect(page).toContain("function dossierCard(id)");
   });
 });
@@ -94,7 +94,7 @@ describe("the five lines", () => {
     const paid = structuredClone(dossier);
     paid.payment.status = "EXECUTED";
     paid.approvals = [{ decision: "APPROVED", approver: "Clara CFO", method: "passkey", at: "2026-12-05T10:12:00.000Z", approved_sha256: paid.terms.sha256, note: null, policy_version: 2, passkeys: [{ credential_id: "c1", label: "Clara's iPhone", outcome: "verified", verified_at: "2026-12-05T10:12:00.000Z", counter: 3, receipt: null }], cosigners: [] }];
-    paid.signature = { verifies: true, detail: "ok" };
+    paid.signature = { verifies: true, detail: "ok", by: "passkey", signed_in: null };
     paid.rail.transfers = [{ transfer_id: "T-1", request_id: "r", status: "PAID", amount: paid.payment.amount, currency: "EUR", method: "LOCAL", fee_actual: null, failure_reason: null, updated_at: "2026-12-05T10:13:00.000Z" }];
     const lines = load("en", async () => null).dossierLines(paid, tr("en"), ma, day);
     expect(lines[3]![1]).toBe("Clara CFO signed with Clara's iPhone, 5 Dec 2026, 10:12. The signature checks out today.");
@@ -105,7 +105,7 @@ describe("the five lines", () => {
     const l2 = load("en", async () => null).dossierLines(alone, tr("en"), ma, day);
     expect([l2[2]![1], l2[3]![1]]).toEqual(["Within the limit to pay alone (EUR 500.00).", "Nobody: within the limit, Purser's code approved it alone."]);
     // A signature that no longer checks out is said, not hidden.
-    paid.signature = { verifies: false, detail: "changed" };
+    paid.signature = { verifies: false, detail: "changed", by: null, signed_in: null };
     expect(load("en", async () => null).dossierLines(paid, tr("en"), ma, day)[3]![1]).toMatch(/does not check out today\.$/);
   });
 
@@ -143,7 +143,17 @@ describe("one true sentence per status, on a payment the engine made (review a62
     expect(m((x) => { x.payment.status = "APPROVED"; })[4]![1]).toBe("Signed; not sent to the bank yet.");
     expect(m((x) => { x.payment.status = "EXECUTING"; })[4]![1]).toBe("Being sent to the bank now; not paid yet.");
     expect(m((x) => { x.payment.status = "EXPIRED"; })[4]![1]).toBe("Expired: nobody signed in time. Nothing was paid.");
-    expect(m((x) => { x.payment.status = "FAILED"; x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "system", event: "payment.rationale", subject: "P-0001", payload: { refused: "the balance is below the floor" }, prev_hash: "", row_hash: "" }); })[4]![1]).toBe("Held: the balance is below the floor");
+    expect(m((x) => { x.payment.status = "FAILED"; x.rail.transfers = []; x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "system", event: "payment.rationale", subject: "P-0001", payload: { refused: "the balance is below the floor" }, prev_hash: "", row_hash: "" }); })[4]![1]).toBe("Held: the balance is below the floor");
+    // FAILED here while the bank has, or may have, the payment: what the bank says, never that nothing was paid (24 Dec).
+    const failed = (status: string, transfer_id: string | null, event?: string) => m((x) => {
+      x.payment.status = "FAILED"; x.rail.transfers = [{ ...x.rail.transfers[0]!, status, transfer_id } as never];
+      if (event) x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "awx-executor", event, subject: "T", payload: { reason: "another amount" }, prev_hash: "", row_hash: "" });
+    })[4]![1];
+    expect(failed("PAID", "T")).toBe(`Paid, EUR ${real.payment.amount}; the bank says PAID.`);
+    expect(failed("PROCESSING", "T")).toMatch(/at the bank.*Do not pay it by hand/);
+    expect(failed("SUBMITTING", null)).toMatch(/may have reached the bank.*Do not pay it by hand/);
+    // Flagged as not what was signed: a person checks it, and it is not called paid.
+    for (const e of ["transfer.follow_refused", "transfer.row_conflict"]) expect(failed("PAID", "T", e)).toMatch(/does not match what is on record.*A person checks it/);
     // No invoice: no checks said to have passed.
     expect(m((x) => { x.checks.invoices = []; })[1]![1]).toBe("No invoice: no invoice checks ran.");
     // Read by code, by a structured e-invoice, by nothing, by a model: each as it was.

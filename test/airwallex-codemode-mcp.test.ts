@@ -164,7 +164,8 @@ describe("/mcp/airwallex", () => {
     ] });
     expect(r.isError).toBe(false);
     const res = r.data.results as Record<string, unknown>[];
-    expect(res[0]).toMatchObject({ as: "bal", ok: true, count: 2, items: [{ currency: "EUR", available_amount: 1200.5 }, { currency: "USD", available_amount: 80 }] });
+    // No balance of the shared account: a change in it would show another company's payment.
+    expect(res[0]).toMatchObject({ as: "bal", ok: true, count: 0, items: [], note: expect.stringContaining("not given") });
     expect(res[1]).toMatchObject({ as: "paid", count: 2, sum: { field: "transfer_amount", group_by: "transfer_currency", totals: [{ group: "EUR", total: 150.25 }] } });
     expect(res[1]!.items).toBeUndefined();
     expect(res[2]).toMatchObject({ ok: true, data: { status: "PAID", "metadata.approval_sha256": "a".repeat(64) } });
@@ -172,7 +173,7 @@ describe("/mcp/airwallex", () => {
     // One login, then four GETs, all to the sandbox host.
     expect(sb.sent.map((s) => s.method)).toEqual(["POST", "GET", "GET", "GET", "GET"]);
     expect(sb.sent.every((s) => s.url.startsWith("https://api.sandbox.airwallex.com/api/v1/"))).toBe(true);
-    expect(sb.sent[2]!.url).toBe("https://api.sandbox.airwallex.com/api/v1/transfers?page_size=100");
+    expect(sb.sent[2]!.url).toBe("https://api.sandbox.airwallex.com/api/v1/transfers?page_num=0&page_size=100");
   });
 
   it("execute refuses writes, other paths, traversal and other origins, and then calls nothing", async () => {
@@ -217,9 +218,9 @@ describe("/mcp/airwallex", () => {
 describe("data from Airwallex never reaches a prototype (CodeQL, 20 Nov)", () => {
   it("groups by a value like __proto__ in a Map, and reads no inherited or prototype field", async () => {
     const items = [
-      { transfer_currency: "__proto__", transfer_amount: 5, status: "PAID" },
-      { transfer_currency: "constructor", transfer_amount: 7, status: "PAID" },
-      { transfer_currency: "EUR", transfer_amount: 1, status: "PAID" },
+      { id: T1, transfer_currency: "__proto__", transfer_amount: 5, status: "PAID" },
+      { id: T1, transfer_currency: "constructor", transfer_amount: 7, status: "PAID" },
+      { id: T1, transfer_currency: "EUR", transfer_amount: 1, status: "PAID" },
     ];
     const port = { call: async () => ({ ok: true as const, status: 200, json: { items } }) };
     const out = await runPlan(port, { calls: [

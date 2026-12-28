@@ -296,7 +296,9 @@ describe("a calm document", () => {
   // +139 on 26 Nov (Max: every Markdown file like the README): the house-style header (the bold line, the badges, the
   // jump row) and the main run's payment as a sequence diagram, drawn from "The hash the CFO signed"; no claim added
   // (5,790 as built).
+  // +72 on 25 Dec: the two look-ups before a batch or a single payout is made, and who reads the payee's account at the
+  // send (5,867 as built).
   it("is no longer than it was before the three sections came in", () => {
-    expect(DOSSIER.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(4886 + 316 + 2 + 80 + 110 + 262 + 139);
+    expect(DOSSIER.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(4886 + 316 + 2 + 80 + 110 + 262 + 139 + 72);
   });
 });

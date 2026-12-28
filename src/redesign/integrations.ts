@@ -104,21 +104,21 @@ export function worksWithHtml(href: string): string {
   return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a class="ww-a" href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map(one).join("")}</span></a></p>`;
 }
 export const WORKS_WITH_CSS = `
-.ww { display: flex; align-items: center; gap: 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
+.ww { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
 .ww-a { display: inline-block; color: var(--text); text-decoration: none; border-radius: 6px; } .ww-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 .ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ww-v { display: grid; justify-items: start; min-height: 44px; }
-.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; white-space: nowrap; opacity: 0; }
+.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; opacity: 0; }
 .ww-i:first-child { opacity: 1; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ww-i img.mono { filter: invert(1); } }
 :root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
 @media (prefers-reduced-motion: no-preference) {
   .ww-i { animation: ww-turn ${(WORKS_EACH * WORKS_WITH.length).toFixed(1)}s linear infinite both; }
-  ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - (i ? 0 : .4)).toFixed(1)}s; }`).join(" ")}
+  ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - .4).toFixed(1)}s; }`).join(" ")}
   .ww-i:first-child { opacity: 0; } .ww-a:hover .ww-i, .ww-a:focus-visible .ww-i { animation-play-state: paused; }
   /* The page's own pause: the first one stands. */ [data-still] .ww-i { animation: none; } [data-still] .ww-i:first-child { opacity: 1; }
 }
-@keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(16 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(88 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }
+@keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(12 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(97 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }
 `;
 
 export const LOGO_BAND_CSS = `

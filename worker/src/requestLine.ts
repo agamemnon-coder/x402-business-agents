@@ -11,7 +11,13 @@
 export const REQUEST_LINE_FIELDS = ["level", "event", "method", "path", "status", "ms"] as const;
 export type RequestLine = { [K in (typeof REQUEST_LINE_FIELDS)[number]]: K extends "status" | "ms" ? number : string };
 
-/** At most this many characters of a path are logged (a path is not a secret here, but a log line stays short). */
+/**
+ * A path without the secret it may carry (24 Dec 2026): a shared pilot report's link (/pilot/r/<link>, cloud/src/try/pilotFive.ts)
+ * opens the report for whoever holds it, so the line says only that one was asked for. The link's own shape goes anywhere.
+ */
+export const withoutLink = (path: string): string => path.replace(/^\/pilot\/r\/.+$/s, "/pilot/r/{link}").replace(/[A-Za-z0-9_-]{16,}\.\d{6,}\.[A-Za-z0-9_-]{16,}/g, "{link}");
+
+/** At most this many characters of a path are logged: a log line stays short. */
 export const PATH_MAX = 200;
 
 /** The line for one answered request: never the query, the fragment, a header or Cloudflare's `cf` fields. */
@@ -19,7 +25,7 @@ export function requestLine(req: Request, status: number, ms: number): RequestLi
   let path: string;
   try { path = new URL(req.url).pathname; } catch { path = "unparsed"; }
   const level = status >= 500 ? "error" : status === 401 || status === 403 || status === 429 ? "warn" : "info";
-  return { level, event: "request", method: req.method.slice(0, 10), path: path.slice(0, PATH_MAX), status, ms: Math.max(0, Math.round(ms)) };
+  return { level, event: "request", method: req.method.slice(0, 10), path: withoutLink(path).slice(0, PATH_MAX), status, ms: Math.max(0, Math.round(ms)) };
 }
 
 /** Runs `handle`, then writes its request line with `log` (console by default); a thrown error is logged as a 500, then rethrown. */

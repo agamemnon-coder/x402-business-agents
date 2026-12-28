@@ -180,7 +180,10 @@ describe("recording mode", () => {
       const tour = await (await c.fetch(`${ORIGIN}/try/full?tour=1`)).text();
       // 16 Nov (Max): the product frame and its words are /try itself (and ?v=2, ?present=0, ?present=1); the release's
       // page, negotiation included, stays at ?v=1 and with the jury tour.
-      for (const page of [on, off, v2, plain]) { expect(page).toContain("pv-side"); expect(page).toContain("How Purser works"); expect(page).toContain("The full demo"); } // 21 Nov (Max, mockup 175): one start for /try and ?v=1; the frame is what differs
+      // 24 Dec 2026 (the owner: "it needs to be clean"): the frame lives on in recording mode only. Every other address, ?v=2
+      // and ?present=0 included, is the one slip (cloud/src/try/oneSlip.ts), held by test/one-slip.test.ts.
+      expect(on).toContain("pv-side"); expect(on).toContain("How Purser works"); expect(on).toContain("The full demo"); expect(on).not.toContain("slipKit");
+      for (const page of [off, v2, plain]) { expect(page).not.toContain("pv-side"); expect(page).not.toContain("How Purser works"); expect(page).toContain('"startGo":"Pay this invoice"'); expect(page).toContain("slipKit"); }
       for (const page of [off, v2, plain]) expect(page).not.toContain("document.body.classList.add('present');");
       for (const page of [v1, tour]) { expect(page).not.toContain("pv-side"); expect(page).not.toContain("How Purser works"); }
     } finally { c.close(); }

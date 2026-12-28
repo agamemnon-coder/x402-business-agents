@@ -6,14 +6,39 @@
 // documents need none: the target says where it stands and only what continues it travels.
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { batchesFor, type CloudState } from "../cloudsync/client.js";
+import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { syncLedger } from "../ledger/feed.js";
 import { sha256Hex } from "../lib/terms.js";
+
+/** The read model is not this engine's: nothing was sent, and trying again does not mend it (cloud/src/engine/feedAlarm.ts tells the owners). */
+export class FeedRefused extends Error {}
+
+/** The last row of each of a ledger's two chains, with its hash (0 and null: none). */
+export interface LedgerHead { audit_seq: number; audit_hash: string | null; entry_id: number; entry_hash: string | null }
+const at = (db: DB, table: string, col: string, hash: string, n?: number) => (has(db, table) ? db.prepare(`SELECT ${col} AS n, ${hash} AS h FROM ${table}${n === undefined ? "" : ` WHERE ${col} = ?`} ORDER BY ${col} DESC LIMIT 1`).get(...(n === undefined ? [] : [n])) as { n: number; h: string } | undefined : undefined);
+export function ledgerHead(db: DB): LedgerHead {
+  const a = at(db, "audit_log", "seq", "row_hash"), e = at(db, "ledger_entries", "entry_id", "entry_hash");
+  return { audit_seq: a?.n ?? 0, audit_hash: a?.h ?? null, entry_id: e?.n ?? 0, entry_hash: e?.h ?? null };
+}
+/** Whether this ledger holds those two rows: it is that ledger, at that point or later. */
+export const holdsHead = (db: DB, h: LedgerHead): boolean =>
+  (h.audit_seq === 0 || at(db, "audit_log", "seq", "row_hash", h.audit_seq)?.h === h.audit_hash) && (h.entry_id === 0 || at(db, "ledger_entries", "entry_id", "entry_hash", h.entry_id)?.h === h.entry_hash);
 
 /** Where the feed goes: the cloud's read model for one company (cloud/src/engine/target.ts). */
 export interface FeedTarget {
   /** Where the read model stands: the heads of both chains and the documents it holds. */
   state(): Promise<CloudState>;
+  /**
+   * The read model is this engine's from here on: no runner's key writes these books any more. Only while it still stands
+   * where `at` found it, else it throws and nothing is claimed: a runner's first push that came between keeps the books.
+   */
+  claim?(at: CloudState): Promise<void>;
+  /**
+   * Told before anything is sent: how far this ledger has come. A ledger restored to before it no longer holds that
+   * row, so the read model is known to be the newer one (cloud/src/engine/booksRepair.ts takes nothing out of it then).
+   */
+  stands?(at: LedgerHead, holds: (h: LedgerHead) => boolean): Promise<void>;
   /** Applies one batch as a runner's push is applied; throws when the batch is refused. */
   apply(batch: Record<string, unknown>): Promise<unknown>;
 }
@@ -37,9 +62,15 @@ type Row = { id: string } & Record<string, unknown>;
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 const rowsOf = (batch: Record<string, unknown>, kind: FeedKind): unknown[] => (Array.isArray(batch[kind]) ? (batch[kind] as unknown[]) : []);
 
-/** A row's content as one hash. A supplier's updated_at is left out: batchesFor stamps it with the time of the feed. */
-function contentHash(kind: Versioned, row: Row): string {
-  const content = kind === "vendors" ? { ...row, updated_at: null } : row;
+/**
+ * A row's content as one hash. A supplier's updated_at is left out: batchesFor stamps it with the time of the feed. An
+ * account's plain SHA-256 is no part of it in a converted ledger (24 Dec 2026), its mark is: the rest of the row stands in
+ * the cloud, so a hash over all of it would give the account back to whoever holds both.
+ */
+function contentHash(db: DB, kind: Versioned, row: Row): string {
+  const body = row.body as { reading?: { account_sha256?: unknown } | null } | undefined, account = kind === "invoices" ? body?.reading?.account_sha256 : null;
+  const content = kind === "vendors" ? { ...row, updated_at: null }
+    : typeof account === "string" && account ? { ...row, body: { ...body, reading: { ...body!.reading, account_sha256: accountMark(db, account) } } } : row;
   // Through JSON first: what would not travel (an undefined field) is not part of the content.
   return sha256Hex(jcs(JSON.parse(JSON.stringify(content)) as Json));
 }
@@ -59,7 +90,11 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
   const head = (sql: string, at: number) => (db.prepare(sql).get(at) as { h: string } | undefined)?.h ?? null;
   const ours = (state.audit.seq === 0 || (has(db, "audit_log") && head("SELECT row_hash AS h FROM audit_log WHERE seq = ?", state.audit.seq) === state.audit.hash))
     && (state.ledger.entry_id === 0 || (has(db, "ledger_entries") && head("SELECT entry_hash AS h FROM ledger_entries WHERE entry_id = ?", state.ledger.entry_id) === state.ledger.hash));
-  if (!ours) throw new Error("the company's read model was not written by this engine (a runner pushes it): nothing was sent");
+  if (!ours) throw new FeedRefused("the company's read model was not written by this engine (a runner pushes it): nothing was sent");
+  // Its own rows stand there already (24 Dec 2026): claimed also when there is nothing to send. An empty read model is
+  // claimed with the first batch below, so an engine with nothing to send locks no runner out.
+  const stand = () => target.stands?.(ledgerHead(db), (h) => holdsHead(db, h));
+  if (state.audit.seq > 0 || state.ledger.entry_id > 0) { await target.claim?.(state); await stand(); }
   // The feed's own table, made here and not in the engine's schema: a ledger that is never fed has none.
   db.exec("CREATE TABLE IF NOT EXISTS cloud_feed_sent (kind TEXT, id TEXT, sha256 TEXT, PRIMARY KEY (kind, id))");
   const known = new Map<string, string>();
@@ -74,7 +109,7 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
       if (!Array.isArray(full[kind])) continue;
       const changed: Row[] = [];
       for (const row of full[kind] as Row[]) {
-        const hash = contentHash(kind, row);
+        const hash = contentHash(db, kind, row);
         if (!opts.all && known.get(`${kind}\n${row.id}`) === hash) continue;
         changed.push(row);
         hashes.push([kind, row.id, hash]);
@@ -82,6 +117,7 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
       batch[kind] = changed;
     }
     if (KINDS.every((kind) => rowsOf(batch, kind).length === 0)) continue;
+    if (out.batches === 0) { await target.claim?.(state); await stand(); }
     out.applied.push(await target.apply(batch));
     // The target took the batch: only now are its rows remembered as sent.
     db.transaction(() => { for (const [kind, id, hash] of hashes) keep.run(kind, id, hash); })();

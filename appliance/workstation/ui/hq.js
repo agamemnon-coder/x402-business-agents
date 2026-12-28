@@ -983,7 +983,7 @@
       // The only control: pause (it only takes away). Lifting a stop is the operator's, with PIN and key, in the Agents hub.
       var held = c.state === "stopped";
       var pauseBtn = held ? null : act("call.agents.pause", function () { call("agents.pause", { agent: a.id, reason: "paused from Agent HQ" }, function () { load(); }); }, { label: "Pause " + a.name });
-      panel.appendChild(h("div", { cls: "row", style: "gap:8px;margin-top:10px;flex-wrap:wrap" }, pauseBtn, ui("nav", "Show at its desk", function () { focusAgent(selected); }), ui("nav", "Open in the Agents hub", function () { go("agents"); })));
+      panel.appendChild(h("div", { cls: "row", style: "gap:8px;margin-top:10px;flex-wrap:wrap" }, pauseBtn, ui("nav", "Show at its desk", function () { focusAgent(selected); }, { cls: "btn" }), ui("nav", "Open in the Agents hub", function () { go("agents"); }, { cls: "btn" })));
       panel.appendChild(h("p", { cls: "faint", style: "margin:6px 0 0", text: held ? "Stopped. Only the operator lifts a stop, with the PIN and key, in the Agents hub." : "Pausing only takes away: nothing starts or finishes until the operator resumes it with the PIN and key." }));
     }
     function select(i, fromCanvas) {

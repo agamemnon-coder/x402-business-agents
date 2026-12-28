@@ -16,12 +16,19 @@
 //    every check that reads a document's words (injection, bank-change and pressure language, item lines, service
 //    periods) reads a Peppol invoice too.
 //
-// Not covered: the full EN 16931 and Peppol schematrons (several hundred rules, code lists of every kind), XSD
-// validation, and embedded attachments (an AdditionalDocumentReference's binary object is not opened). An Access Point
+// 5. An attached file (BG-24) is data: not opened, not read as an invoice, its link not followed, its name shown nowhere.
+//    One whose name is a path, or of a kind outside Peppol's list, refuses the document (attachedFile below).
+//
+// Not covered: the full EN 16931 and Peppol schematrons (several hundred rules, code lists of every kind). An Access Point
 // validates incoming messages against the full set before it delivers them; these checks are Purser's own, for what
 // it pays. docs/integrations/peppol.md says what receiving takes.
 
-import { debitCode } from "../policy/directDebit.js";
+import { inLines } from "./eInvoiceText.js";
+import { pastBounds } from "./textBounds.js";
+import { debitCode, directDebitClaim } from "../policy/directDebit.js";
+import { bankChangeLine } from "../policy/fraudCore.js";
+import { findInjections } from "../policy/injection.js";
+import { paidClaim } from "../policy/paidClaim.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
@@ -94,6 +101,8 @@ export interface PeppolInvoice {
   payments: PeppolPayment[];
   terms: string;
   notes: string[];
+  /** Those of the notes that stand beside an item: a meter reading or a quantity there is no sum to pay (./reading.ts askedAboveTotal). */
+  itemNotes: string[];
   orderReference: string;
   /** BG-3: the number of the invoice a credit note credits, when it names one. */
   credits?: string;
@@ -110,6 +119,10 @@ export interface PeppolResult {
   reading: ApReading;
   /** The invoice as plain text, for the checks that read words. */
   text: string;
+  /** The same without what a supplier may write at length: its notes and terms, and the words of its lines (src/ap/docText.ts). */
+  brief: string;
+  /** The text is past the bounds of what the checks read (./textBounds.ts), measured before a long line was given in shorter ones. */
+  past?: string;
   /** What the inbox files with it: each broken rule, and Purser's own payment flags, held for a person. */
   findings: Finding[];
   /** Set when a payment means code says the supplier collects it by direct debit: what says so (src/policy/directDebit.ts). */
@@ -135,6 +148,13 @@ export function looksLikeXml(bytes: Uint8Array): boolean {
 
 const SCALE = 6;
 const ONE = 10n ** BigInt(SCALE);
+/** A decimal with any number of places up to thirty, as an exact fraction: a quantity or a unit price; null when it is none. */
+function exact(s: string): { n: bigint; d: bigint } | null {
+  const m = /^\s*([+-])?(?=\.?\d)(\d{0,15})(?:\.(\d{0,30}))?\s*$/.exec(s);
+  if (!m) return null;
+  const n = BigInt(`${m[2]}${m[3] ?? ""}`);
+  return { n: m[1] === "-" ? -n : n, d: 10n ** BigInt((m[3] ?? "").length) };
+}
 /** A decimal string as an integer of millionths; null when it is not a plain decimal. */
 function micro(s: string): bigint | null {
   const m = /^\s*([+-])?(\d{1,15})(?:\.(\d{1,6}))?\s*$/.exec(s);
@@ -171,8 +191,34 @@ const C = (local: string): [string, string] => [cac, local];
 const B = (local: string): [string, string] => [cbc, local];
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
-/** Parses and checks a Peppol UBL document; throws PeppolRefused when it cannot be read as one. */
-export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
+/** UNTDID 4461 codes a transfer can answer: not defined, credit transfers (31 is what Dutch UBL has long used; 2 and 45 by ACH and home banking, 52 and 53 urgent), giros, a standing agreement, SEPA, agreed between the parties. */
+const TRANSFER_CODES: ReadonlySet<string> = new Set(["1", "2", "30", "31", "42", "45", "50", "52", "53", "56", "57", "58", "93", "94", "95", "ZZZ"]);
+const PAID_BY: Readonly<Record<string, string>> = { "10": "cash", "20": "cheque", "48": "bank card", "54": "credit card", "55": "debit card", "68": "online payment service", "97": "set off between the two companies" };
+/** UNTDID 1001 types that ask for no payment. */
+const NOT_A_BILL: Readonly<Record<string, string>> = { "130": "an invoicing data sheet", "310": "an offer", "325": "a pro forma invoice" };
+
+/** The kinds of file Peppol BIS Billing 3.0 lets an invoice carry (its MimeCode code list, read 24 December 2026). */
+const ATTACHED_KINDS: ReadonlySet<string> = new Set(["application/pdf", "image/png", "image/jpeg", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet"]);
+/** Why a file attached anywhere in the document refuses it, or null. Its content is never looked at. The extension block (UBLExtensions) holds anything and nothing in it is read. */
+function attachedFile(el: XmlElement): string | null {
+  for (const c of el.children) {
+    if (c.local === "UBLExtensions") continue;
+    if (c.ns === cbc && c.local === "EmbeddedDocumentBinaryObject") {
+      const name = (attr(c, "filename") ?? "").trim();
+      if (/[/\\]|^[A-Za-z]:(?!\s)|^\.{1,2}$/.test(name)) return `line ${c.line}: the file name of an attached file is a path, not a name`;
+      if (!ATTACHED_KINDS.has((attr(c, "mimeCode") ?? "").trim().toLowerCase())) return `line ${c.line}: an attached file is of a kind Peppol BIS 3.0 does not allow`;
+    }
+    const inner = attachedFile(c);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/**
+ * Parses and checks a Peppol UBL document; throws PeppolRefused when it cannot be read as one. `filed`: a document taken in
+ * before, read again: what its attached files are called was judged then, and never makes a filed invoice unreadable.
+ */
+export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolean } = {}): PeppolResult {
   let root: XmlElement;
   try {
     root = parseXmlStrict(bytes, LIMITS);
@@ -186,6 +232,8 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
   // ASVS V13.3.1: valid against UBL 2.1's official XSD (src/ap/xsd.ts) before any field is read.
   const xsd = validateUbl(root);
   if (xsd) throw new PeppolRefused(`not valid against the UBL 2.1 schema (XSD) at line ${xsd.line}, ${xsd.path.slice(0, 160)}: ${xsd.message}`, "xsd");
+  const attached = opts.filed ? null : attachedFile(root);
+  if (attached) throw new PeppolRefused(`not read: ${attached}`, "attachment");
 
   const v: PeppolViolation[] = [];
   const broke = (rule: string, message: string) => v.push({ rule, message });
@@ -224,12 +272,31 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
   const qtyName = isInvoice ? "InvoicedQuantity" : "CreditedQuantity";
   const lineEls = kids(root, cac, lineName);
   const lines: PeppolLine[] = lineEls.map((l) => ({
-    id: t(child(l, cbc, "ID")), name: t(at(l, C("Item"), B("Name"))), description: t(at(l, C("Item"), B("Description"))),
+    id: t(child(l, cbc, "ID")), name: t(at(l, C("Item"), B("Name"))), description: kids(at(l, C("Item")), cbc, "Description").map(t).filter(Boolean).join(" "),
     quantity: t(child(l, cbc, qtyName)), net: t(child(l, cbc, "LineExtensionAmount")),
     category: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("ID"))), percent: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("Percent"))),
   }));
   const payeeName = t(at(root, C("PayeeParty"), C("PartyName"), B("Name")));
   const credits = isCredit || typeCode === "381" ? t(at(root, C("BillingReference"), C("InvoiceDocumentReference"), B("ID"))) : "";
+  // Every note the supplier wrote, wherever it stands: "already paid" in a second PaymentTerms, in the payment
+  // instruction or in a line's note was read by no check and shown to nobody (24 Dec 2026).
+  const terms = kids(root, cac, "PaymentTerms").flatMap((x) => kids(x, cbc, "Note"));
+  const words: XmlElement[] = [], beside = new Set<XmlElement>();
+  const collect = (el: XmlElement, item = false) => {
+    for (const c of el.children) {
+      if (c.ns === cbc && (c.local === "Note" || c.local === "InstructionNote") && !terms.includes(c)) { words.push(c); if (item) beside.add(c); }
+      collect(c, item || lineEls.includes(c));
+    }
+  };
+  collect(root);
+  // 25 Dec 2026 (red team, src/redteam/billTricks.ts): the XML has places for words that no person is shown and no check
+  // read: the reason of a charge, an attachment's description, a contact's name. A sentence there that one of the screens
+  // knows (another account, already paid, a line aimed at a machine) is read as a note, and so holds the bill; so is one
+  // longer than any such place holds. An attached file's own bytes are no words.
+  const shownThere = new Set<XmlElement>([...terms, ...words]), aside: string[] = [];
+  const screen = (x: string) => { if (x.length > 20_000) aside.push(x); else if ((x.match(/\p{L}{2,}/gu) ?? []).length >= 4 && (findInjections(x).length || bankChangeLine(x) || paidClaim(x) || directDebitClaim(x)) && !aside.includes(x)) aside.push(x); };
+  const look = (el: XmlElement) => { for (const c of el.children) { if (!shownThere.has(c)) { if (!c.children.length && c.local !== "EmbeddedDocumentBinaryObject") screen(t(c)); for (const a of c.attrs) screen(a.value.trim()); } look(c); } };
+  look(root);
   const invoice: PeppolInvoice = {
     kind: isCredit || typeCode === "381" ? "credit_note" : "invoice", typeCode,
     id: t(child(root, cbc, "ID")), issueDate: t(child(root, cbc, "IssueDate")),
@@ -243,8 +310,8 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
     buyer: { name: t(at(root, C("AccountingCustomerParty"), C("Party"), C("PartyLegalEntity"), B("RegistrationName"))) },
     payee: payeeName || child(root, cac, "PayeeParty") ? { name: payeeName || t(at(root, C("PayeeParty"), C("PartyLegalEntity"), B("RegistrationName"))) } : null,
     payments,
-    terms: t(at(root, C("PaymentTerms"), B("Note"))),
-    notes: kids(root, cbc, "Note").map(t).filter(Boolean),
+    terms: terms.map(t).filter(Boolean).join("\n"),
+    notes: [...words.map(t).filter(Boolean), ...aside], itemNotes: words.filter((x) => beside.has(x)).map(t).filter(Boolean),
     orderReference: t(at(root, C("OrderReference"), B("ID"))), ...(credits ? { credits } : {}),
     lines,
     totals: {
@@ -328,14 +395,15 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
 
   // ── Each line's net amount (R120) ──
   for (const l of lineEls) {
-    const qty = micro(t(child(l, cbc, qtyName)));
-    const price = micro(t(at(l, C("Price"), B("PriceAmount"))));
+    const qty = exact(t(child(l, cbc, qtyName)));
+    const price = exact(t(at(l, C("Price"), B("PriceAmount"))));
     const baseRaw = t(at(l, C("Price"), B("BaseQuantity")));
-    const base = baseRaw ? micro(baseRaw) : ONE;
+    const base = baseRaw ? exact(baseRaw) : { n: 1n, d: 1n };
     const net = micro(t(child(l, cbc, "LineExtensionAmount")));
-    if (qty === null || price === null || !base || net === null) continue;
+    if (qty === null || price === null || !base?.n) broke("PEPPOL-EN16931-R120", `line ${t(child(l, cbc, "ID")).slice(0, 20)}: its quantity, price or base quantity is missing or not a number code can work with, so its net amount cannot be checked`);
+    if (qty === null || price === null || !base?.n || net === null) continue;
     const ac = kids(l, cac, "AllowanceCharge").map((a) => ({ charge: t(child(a, cbc, "ChargeIndicator")).toLowerCase() === "true", amount: micro(t(child(a, cbc, "Amount"))) ?? 0n }));
-    const want = round2((qty * price) / base + sum(ac.filter((a) => a.charge).map((a) => a.amount)) - sum(ac.filter((a) => !a.charge).map((a) => a.amount)));
+    const want = round2((qty.n * price.n * base.d * ONE) / (qty.d * price.d * base.n) + sum(ac.filter((a) => a.charge).map((a) => a.amount)) - sum(ac.filter((a) => !a.charge).map((a) => a.amount)));
     if (net !== want) broke("PEPPOL-EN16931-R120", `line ${t(child(l, cbc, "ID")).slice(0, 20)}: net ${money(net)} printed, ${money(want)} from quantity × price`);
   }
 
@@ -350,19 +418,35 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
 
   // ── Purser's flags for payment ──
   const findings: Finding[] = v.map((x) => ({ code: "peppol_rule", level: "review", detail: `${x.rule.startsWith("PURSER-") ? "Purser's payment rule" : "Peppol BIS 3.0 rule"} ${x.rule} broken: ${x.message}. A person checks the invoice with the supplier before anything is paid` }));
-  const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // Two names with no letter or digit in them are not the same name: they are no names.
+  const plainName = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const sameName = (a: string, b: string) => plainName(a) !== "" && plainName(a) === plainName(b);
   if (invoice.payee && !(sameName(invoice.payee.name, invoice.seller.name) || sameName(invoice.payee.name, invoice.seller.tradingName))) {
     findings.push({ code: "peppol_payee_not_seller", level: "review", detail: `the invoice names a payee, "${invoice.payee.name.slice(0, 80)}", who is not the seller (factoring or a collection agent): a person confirms with the supplier on a number on file` });
   }
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account.toUpperCase()));
   if (accounts.size > 1) findings.push({ code: "peppol_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
+  // The document's own codes against a transfer: paid another way already, or no bill at all.
+  // A card or an online service beside an account to transfer to is a choice the supplier offers, not a payment made.
+  const offersTransfer = payments.some((p) => p.account && TRANSFER_CODES.has(p.code));
+  for (const code of new Set(payments.map((p) => p.code))) {
+    if (code && (!offersTransfer || code === "97") && !TRANSFER_CODES.has(code) && debitCode(code) === null) findings.push({ code: "peppol_not_a_transfer", level: "review", detail: `payment means code ${code.slice(0, 10)}${PAID_BY[code] ? ` (${PAID_BY[code]})` : ""} in the e-invoice is not a bank transfer: it may be paid already. A person checks the ledger and the bank, and asks the supplier` });
+  }
+  if (NOT_A_BILL[typeCode]) findings.push({ code: "peppol_not_a_bill", level: "review", detail: `the e-invoice calls itself ${NOT_A_BILL[typeCode]} (type ${typeCode}), which asks for no payment: a person asks the supplier for the invoice` });
   if (invoice.kind === "invoice" && (pay ?? 0n) < 0n) findings.push({ code: "credit_note", level: "review", detail: "a negative amount due: the supplier owes this, nothing is paid; a person sets it against the next invoice" });
+
+  // 24 Dec 2026: money the invoice says is already paid, where its amount due does not take it off: a payment on account
+  // (cac:PrepaidPayment) the totals leave out. A person decides what is owed.
+  const onAccount = kids(root, cac, "PrepaidPayment").map((x) => t(child(x, cbc, "PaidAmount"))).filter((x) => x && micro(x) !== 0n);
+  const paid = onAccount.length && (onAccount.some((x) => micro(x) === null) || sum(onAccount.map(micro)) !== (micro(invoice.totals.prepaid) ?? 0n)) ? `Already paid: ${onAccount.map((x) => shown(currency, x.slice(0, 30))).join(", ")}` : "";
+  if (paid) findings.push({ code: "peppol_prepaid", level: "review", detail: `the e-invoice itself says: ${paid[0]!.toLowerCase() + paid.slice(1)}, and its amount due ${shown(currency, invoice.totals.payable)} does not take that off; a person checks with the supplier what is still owed before anything is paid` });
 
   const reading = readingOf(invoice);
   // The supplier collects it (UNTDID 4461 codes 49 and 59): kept with the document, and one of the inbox's own findings
   // (direct_debit, src/policy/debitHold.ts), so a person can release it as they can the same words on a PDF.
   const collects = payments.map((p) => debitCode(p.code)).find((x) => x !== null) ?? null;
-  return { invoice, violations: v, reading, text: renderText(invoice), findings, ...(collects ? { collects } : {}) };
+  const drawn = renderText(invoice, paid), past = pastBounds(drawn), read = inLines(drawn);
+  return { invoice, violations: v, reading, text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, notes: [], terms: "", lines: [] }, paid), findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
 }
 
 /** The fields Purser's checks take, from their UBL places. */
@@ -383,7 +467,7 @@ const group = (i: string) => i.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const shown = (cur: string, s: string) => { const f = fmt(s); if (!f) return `${cur} ${s}`; const neg = f.startsWith("-"); const [i, d] = f.replace("-", "").split("."); return `${neg ? "-" : ""}${cur} ${group(i!)}.${d}`; };
 
 /** The invoice as a supplier's document would print it, in English labels: the words every text check reads. */
-function renderText(x: PeppolInvoice): string {
+function renderText(x: PeppolInvoice, paid: string): string {
   const pay = x.payments.find((p) => p.account) ?? x.payments[0];
   const acct = pay?.account.toUpperCase() ?? "";
   return [
@@ -401,6 +485,7 @@ function renderText(x: PeppolInvoice): string {
     `Subtotal ${shown(x.currency, x.totals.taxExclusive)}`,
     `VAT ${shown(x.currency, x.totals.tax)}`,
     `Total due ${shown(x.currency, x.totals.payable)}`,
+    ...(paid ? [paid] : []),
     "",
     ...x.notes,
     ...(x.terms ? [`Payment terms: ${x.terms}`] : []),

@@ -8,12 +8,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { debitAsked, ingestDocument, ingestEmail, recheck, releaseDirectDebit, releaseFlaggedWords, type InboxDeps } from "../src/ap/inbox.js";
+import { payApInvoices } from "../src/ap/batchPay.js";
 import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, type Finding } from "../src/ap/store.js";
-import { mailText, parseEml } from "../src/ap/eml.js";
+import { mailText, parseEml } from "../src/lib/eml.js";
 import { attachedDebit, directDebitClaim } from "../src/policy/directDebit.js";
-import { latestNotice } from "../src/policy/debitHold.js";
+import { createBatch } from "../src/policy/batch.js";
+import { directDebitRefusal, directDebitWarnings, latestNotice } from "../src/policy/debitHold.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { replaceFailedPayout } from "../src/executors/replaceFailed.js";
@@ -23,6 +25,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
 import { deliverToInbox } from "../src/workplace/inbox.js";
+import { chaos } from "../src/policy/saga.js";
 import { setSetting } from "../src/world/settings.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -65,6 +68,45 @@ const status = (id: string) => (db.prepare("SELECT status FROM proposals WHERE p
 const owner = { by: "the owner", note: "the supplier stopped the collection; called them on the number on file", actor: "human" };
 const release = (id: string) => releaseDirectDebit(db, deps, id, { ...owner, notice: latestNotice(db, id) });
 const NOTICE = "Hello,\n\nThis invoice will be collected from your bank account by direct debit on 16 November.\n\nKind regards";
+
+describe("two readings of the same bill side by side, one of them with the notice", () => {
+  afterEach(() => { chaos.at = null; });
+  const seq = (event: string) => (db.prepare("SELECT MAX(seq) AS n FROM audit_log WHERE event = ?").get(event) as { n: number | null }).n ?? 0;
+
+  it("both new: the one that is filed second does not lose its notice", async () => {
+    const pdf = await pdfOf(EN);
+    const [first, second] = await Promise.all([ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" }), mail(pdf, NOTICE)]);
+    expect([first.kind, second.kind].sort()).toEqual(["duplicate_document", "invoice"]);
+    const id = (db.prepare("SELECT id FROM ap_invoices").get() as { id: string }).id;
+    expect(apInvoice(db, id)!.status).toBe("needs_review");
+    expect(debit(id)).toMatchObject({ level: "review" });
+  });
+
+  it("the second one reads a bill whose first reading had not finished, and that one stores it meanwhile", async () => {
+    const pdf = await pdfOf(EN);
+    let go: () => void = () => {}, at: () => void = () => {};
+    const waits = new Promise<void>((r) => { go = r; }), filed = new Promise<void>((r) => { at = r; });
+    chaos.at = (p) => { if (p !== "ap.ingest:filed") return; chaos.at = null; at(); return waits; };
+    const first = ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" });
+    await filed;
+    const second = mail(pdf, NOTICE);
+    // The second is past the question whether there is an invoice, and is reading the PDF.
+    while (!seq("ap.read_resumed")) await new Promise((r) => setImmediate(r));
+    go();
+    const [a, b] = await Promise.all([first, second]);
+    expect([a.kind, b.kind]).toEqual(["invoice", "duplicate_document"]);
+    expect(seq("ap.received"), "stored before the notice was known").toBeLessThan(seq("ap.direct_debit_notice"));
+    const id = (db.prepare("SELECT id FROM ap_invoices").get() as { id: string }).id;
+    expect(apInvoice(db, id)!.status).toBe("needs_review");
+    expect(debit(id)).toMatchObject({ level: "review" });
+  });
+
+  it("with an ordinary mail beside it, the bill is ready as always", async () => {
+    const pdf = await pdfOf(EN);
+    await Promise.all([ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" }), mail(pdf, "Hello,\n\nPlease find our invoice attached.")]);
+    expect(db.prepare("SELECT status FROM ap_invoices").all()).toEqual([{ status: "ready" }]);
+  });
+});
 
 describe("a bill the supplier collects itself is held for a person", () => {
   it("by the words on the bill: held, not rejected, and it says what to do", async () => {
@@ -128,6 +170,55 @@ describe("a bill the supplier collects itself is held for a person", () => {
     expect(debit(plain!.invoice.id)).toMatchObject({ level: "review", detail: expect.stringContaining("code 59") as unknown });
     expect(apInvoice(db, plain!.invoice.id)!.status).toBe("needs_review");
   });
+});
+
+describe("an e-mail of 20 PDFs written to hold the company's engine up", () => {
+  // The same PDF 20 times: opening it costs what it costs once, so what is measured is what the mail's words cost each time.
+  const PDFS = 20, pdf = Buffer.from("%PDF-1.4 x");
+  const eml = (o: { from?: string; subject?: string; body?: string }, pdfs = PDFS) => Buffer.from([`From: ${o.from ?? "Bergtex <billing@bergtex.example>"}`, `Subject: ${o.subject ?? "Invoice"}`, 'Content-Type: multipart/mixed; boundary="b1"', "", "--b1", "Content-Type: text/plain", "", o.body ?? "Our invoices.",
+    ...Array.from({ length: pdfs }, (_, n) => `--b1\r\nContent-Type: application/pdf; name="${n}.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${pdf.toString("base64")}`), "--b1--", ""].join("\r\n"), "latin1");
+  /** CPU milliseconds of one e-mail through the engine's way in, on a ledger of its own. */
+  const cpu = async (way: (of: DB) => Promise<unknown[]>, pdfs = PDFS): Promise<number> => {
+    const own = openDb(":memory:"), t = process.cpuUsage();
+    expect(await way(own)).toHaveLength(pdfs);
+    const ms = process.cpuUsage(t).user / 1_000;
+    own.close();
+    return ms;
+  };
+  const take = (raw: Buffer, pdfs = PDFS) => cpu((of) => ingestEmail(of, deps, raw, { sender_auth: "pass" }), pdfs);
+  const LONG = "a. ".repeat(500_000), WORDS = "a\n".repeat(49_900);
+  /**
+   * The words are read once for all twenty, so twenty PDFs cost about what one costs under the same words, plus what twenty
+   * cost anyway. Read again for each, they would cost twenty times that. Measured against each other, not in milliseconds:
+   * a CI machine takes two to three times as long as a laptop. The floor keeps two tiny figures from being compared.
+   */
+  const once = (one: number, plain: number): number => 3 * Math.max(one, 100) + plain;
+
+  it.each([
+    ["a From line of 1.5 MB", (n?: number) => eml({ from: `${LONG}<b@supplier.nl>` }, n)],
+    ["a Subject of 1.5 MB", (n?: number) => eml({ subject: LONG }, n)],
+    ["its words, as many as are read", (n?: number) => eml({ body: `${WORDS}\r\n--b1\r\nContent-Type: text/plain\r\n\r\n${WORDS}` }, n)],
+    ["some 14,000 addresses", (n?: number) => eml({ body: Array.from({ length: 14_000 }, (_, k) => `${k.toString(36)}@b.cc`).join(" ") }, n)],
+  ])("attack: %s: costs little more than an ordinary e-mail", async (_, build) => {
+    await take(eml({})); await take(build(1), 1);
+    const plain = await take(eml({})), one = await take(build(1), 1);
+    expect(await take(build())).toBeLessThan(once(one, plain));
+  }, 120_000);
+
+  it("attack: a message of as many words from a connected mailbox", async () => {
+    const take = (said: string, pdfs = PDFS) => cpu((of) => deliverToInbox(of, deps, Array.from({ length: pdfs }, (_, n) => ({ provider: "gmail" as const, ref: "m1", filename: `${n}.pdf`, mime: "application/pdf", bytes: pdf, meta: { from: "b@supplier.nl", subject: "Invoice" }, said }))), pdfs);
+    await take("Our invoices."); await take(WORDS + WORDS, 1);
+    const plain = await take("Our invoices."), one = await take(WORDS + WORDS, 1);
+    expect(await take(WORDS + WORDS)).toBeLessThan(once(one, plain));
+  }, 120_000);
+
+  it("a Subject that says the supplier collects still holds the bill, also under a From line of 3 MB", async () => {
+    const raw = emlWith(await pdfOf(EN), "bergtex.pdf").toString("latin1").replace("From: Accounts", `From: ${"a. ".repeat(1_000_000)}`).replace("Subject: Invoice", "Subject: This invoice will be collected by direct debit on 16 November");
+    const [out] = await ingestEmail(db, deps, Buffer.from(raw, "latin1"), { sender_auth: "pass" });
+    if (out!.kind !== "invoice") throw new Error(out!.kind);
+    expect(out!.invoice.status).toBe("needs_review");
+    expect(debit(out!.invoice.id)!.detail).toMatch(/mail/);
+  }, 60_000);
 });
 
 describe("a bill from a connected mailbox", () => {
@@ -516,23 +607,21 @@ describe("the notice stands on another copy of the bill (the review of 22 Dec, m
     expect(debitAsked(db, apInvoice(db, first)!)).toBeNull();
     const next = await add(await pdfOf(`${EN}\nA new copy.`), "next.pdf");
     db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(next);
-    const p = await file(next);
-    approve(p);
-    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    await expect(payApInvoice(db, awx, next, now)).rejects.toThrow(SAYS);
     expect(debitAsked(db, apInvoice(db, first)!)).not.toBeNull();
     await owner(first);
-    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+    expect(status(await file(next))).toBe("PENDING_APPROVAL");
   });
 
   it("a mail that says it after the copy was marked as not to be paid can be released too, and only as the notice shown", async () => {
     const { two, p } = await twice(), pdf = await pdfOf(other);
     await clerkRejects(two);
     await owner(two);
-    await mail(pdf, NOTICE);
     expect(status(p)).toBe("NEEDS_REAPPROVAL");
     await syncPayments(db, { now: () => now });
     const again = await file("AP-0001");
     approve(again);
+    await mail(pdf, NOTICE);
     expect(() => beginExecution(db, again, () => {}, now)).toThrow(SAYS);
     expect(debitAsked(db, apInvoice(db, two)!)!.notice).toMatch(/^N-[1-9]/);
     expect(() => releaseDirectDebit(db, deps, two, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: 0 })).toThrow(/another mail/);
@@ -547,5 +636,94 @@ describe("the notice stands on another copy of the bill (the review of 22 Dec, m
     await clerkRejects(id);
     await owner(id);
     expect(status(p)).toBe("NEEDS_REAPPROVAL");
+  });
+});
+
+describe("the notice stands on a copy whose supplier's name is written another way", () => {
+  const OTHER_BILL = EN.replaceAll("BTX-2026-21", "BTX-2026-40").replace("1,554.62", "500.00").replace("295.38", "95.00").replace("1,850.00", "595.00");
+  const owner = (id: string) => releaseDirectDebit(db, deps, id, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: latestNotice(db, id) });
+  const as = (text: string, name: string) => text.replaceAll("Bergtex Textil GmbH", name);
+  const known = (name: string) => db.prepare("UPDATE beneficiaries SET name = ? WHERE name = 'Bergtex Textil GmbH'").run(name);
+  /** The same number again from `name`, with the supplier's notice: never the bill that is paid. */
+  const copyFrom = async (name: string) => {
+    const id = await add(await pdfOf(as(`${DEBIT}\nA copy for your records.`, name)), "again.pdf");
+    expect(["blocked", "needs_review"]).toContain(apInvoice(db, id)!.status);
+    return id;
+  };
+  const NAMES: [paid: string, copy: string][] = [
+    ["BergTex Textil GmbH", "Bergtex Textil GMBH"], ["Bergtex Textil GmbH", "Bergtex Textil G.m.b.H."], ["Bergtex Textil GmbH", "Bergtex Textil"],
+    ["Van Dijk Techniek BV", "Van Dijk Techniek B.V."], ["Van Dijk Techniek B.V.", "Van Dijk Techniek BV"],
+  ];
+
+  it.each(NAMES)("%s is paid, the copy says %s: not filed, alone, in a batch or for the own bank, until the owner's release on that copy", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), fine = await add(await pdfOf(as(OTHER_BILL, paid)), "fine.pdf");
+    expect([one, fine].map((id) => apInvoice(db, id)!.status)).toEqual(["ready", "ready"]);
+    const two = await copyFrom(copy);
+    await expect(payApInvoice(db, awx, one, now)).rejects.toThrow(`${SAYS} Invoice ${two} says so`);
+    await expect(payApInvoice(db, awx, one, now, undefined, { from: "own_bank" })).rejects.toThrow(SAYS);
+    const batch = await payApInvoices(db, awx, [one, fine], now);
+    expect(batch.notPlanned).toEqual([{ id: one, reason: expect.stringContaining(SAYS) as string }]);
+    expect(batch.planned.map((p) => p.id)).toEqual([fine]);
+    expect(apInvoice(db, one)!.status).toBe("ready");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind <> 'payment_batch'").get()).toEqual({ n: 1 });
+    // The way out is the copy's: an owner is asked there.
+    expect(debitAsked(db, apInvoice(db, two)!)).not.toBeNull();
+    await owner(two);
+    expect(status(await file(one))).toBe("PENDING_APPROVAL");
+  });
+
+  it.each(NAMES)("%s is filed, then the copy from %s comes: no signature, no send; after the release it is signed again", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), p = await file(one);
+    const two = await copyFrom(copy);
+    // What the signing pages and the engine ask before a signature is taken (src/engine/host.ts approve).
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${two} says so`);
+    expect(directDebitWarnings(db, p)).toEqual([`${SAYS} (${two})`]);
+    approve(p);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    await expect(executeInvoicePayment(db, awx, awx, p, () => now)).rejects.toThrow(SAYS);
+    expect(awx.transfers).toHaveLength(0);
+    await owner(two);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it.each(NAMES)("%s is a line of a batch, the copy is from %s: the batch is held", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), fine = await add(await pdfOf(as(OTHER_BILL, paid)), "fine.pdf");
+    const b = createBatch(db, [await file(one), await file(fine)], "treasury", now).proposal_id;
+    expect(directDebitRefusal(db, b)).toBeNull();
+    await copyFrom(copy);
+    expect(directDebitRefusal(db, b)).toContain(SAYS);
+    approve(b);
+    expect(() => beginExecution(db, b, () => {}, now)).toThrow(SAYS);
+  });
+
+  const order = (vendor: string, invoiceNo = "BTX-2026-21") => {
+    const id = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: invoiceNo, vendor, amount: "1850.00", currency: "EUR", creditor: { name: vendor, iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } } as unknown as Terms, createdBy: "treasury" }, now);
+    approve(id);
+    return id;
+  };
+  it.each(NAMES)("a file for the own bank pays %s, the copy is from %s: held", async (paid, copy) => {
+    const id = await add(await pdfOf(as(DEBIT, copy))), p = order(paid);
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${id} says so`);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+  });
+
+  it.each(["Bergtex Textiles GmbH", "Bergtex Logistik GmbH", "Bergtext Textil GmbH", "Textil GmbH", "GmbH"])("%s is another supplier: its own bill with that number is not held", async (name) => {
+    await add(await pdfOf(DEBIT));
+    const p = order(name);
+    expect(directDebitRefusal(db, p)).toBeNull();
+    expect(directDebitWarnings(db, p)).toEqual([]);
+    expect(() => beginExecution(db, p, () => {}, now)).not.toThrow(SAYS);
+  });
+
+  it("nor is the same supplier's other bill, and one copy's release never ends another copy's notice", async () => {
+    await add(await pdfOf(as(DEBIT, "Bergtex Textil")));
+    expect(directDebitRefusal(db, order("Bergtex Textil GmbH", "BTX-2026-22"))).toBeNull();
+    const p = order("Bergtex Textil GmbH"), first = "AP-0001", second = await copyFrom("Bergtex Textil G.m.b.H.");
+    await owner(first);
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${second} says so`);
   });
 });

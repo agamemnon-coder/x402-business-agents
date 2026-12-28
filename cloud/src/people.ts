@@ -8,14 +8,15 @@
 // Deactivated: every session of the person ends at once (session_gen, and their listed sessions), every API key behind
 // them is revoked (the keys they made and the keys those made), their open invites are cancelled, and they cannot sign
 // in (./auth.ts passkeyLogin, oidcSession and fromSession read people_access) or enrol a passkey. Their passkeys stay,
-// so a reactivation lets them sign in again; their keys do not come back. A role change ends their sessions too (a
+// so a reactivation lets them sign in again; their keys do not come back, nor does their own address among the alert
+// targets (24 Dec 2026). A role change ends their sessions too (a
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { ensureSessionsTable } from "./sessions.js";
-import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /** The roles a person may hold (./auth.ts ROLES; repeated as a type to keep this module free of ./auth.ts). */
 type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
@@ -49,7 +50,7 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
-/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
+/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them, open invites, auditor's links and signed asks. */
 function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
   return [
     // Incremented in SQL at commit (as a passkey's removal does): a session signed in between a read and this write ends too.
@@ -58,7 +59,9 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-    db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    ...db.cancelInvitesOf(userId, iso),
+    // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
+    ...signedByEnded(db, userId, iso),
   ];
 }
 
@@ -74,7 +77,7 @@ async function keysBehind(db: TenantDb, userId: string): Promise<number> {
 
 const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
 /** The company's last CFO (as ./auth.ts companyHasCfo counts one) keeps the role (money-path review, 12 Dec 2026). */
-const LAST_CFO = "this is the company's last CFO: a role change would let an owner approve at once; erase them, or add another CFO who signs in first";
+const LAST_CFO = "no other CFO of this company signs yet, so this would take the CFO's say away: erase them (that waits 72 hours, and the CFO can stop it), or wait until another CFO has an approval key that works";
 export const lastCfo = (): PersonRefused => new PersonRefused(409, LAST_CFO, "last_cfo");
 
 /** Whether a person counts as a CFO for ./auth.ts companyHasCfo (role cfo, not erased, a passkey: deactivated or not). */
@@ -113,8 +116,11 @@ export async function precheckPersonChange(sql: Sql, a: { tenantId: string; user
   if (a.change !== "deactivate" && p.role === "cfo" && (await countsAsCfo(sql, a.tenantId, a.userId)) && (await cfosBesides(sql, a.tenantId, a.userId)) === 0) throw lastCfo();
 }
 
-/** Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them. */
-export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true }> {
+/**
+ * Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them.
+ * `alerts`: their own addresses among the company's alert targets (./alerts.ts targetsOfPerson), gone in the same write.
+ */
+export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date; alerts?: readonly { id: string; channel: string; to: string }[] }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true; alert_targets_removed: number }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (await isDeactivated(sql, a.tenantId, a.userId)) throw new PersonRefused(409, `${a.userId} is already deactivated`);
@@ -123,13 +129,15 @@ export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: 
   await ensureSessionsTable(sql);
   try {
     await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: iso, deactivated_by: a.by }, iso), ...endAccess(db, a.userId, iso),
+      ...(a.alerts ?? []).flatMap((t) => [db.delete("alert_targets", { id: t.id }), { sql: "DELETE FROM target_activations WHERE tenant_id = ? AND id = ?", params: [a.tenantId, `alert.${t.id}`] },
+        db.insert("security_events", { id: eventId(), at: iso, kind: "alert.target_removed", actor: a.by, detail_json: JSON.stringify({ target: t.id, channel: t.channel, to: t.to, person: a.userId }) })]),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.deactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId, role: p.role, keys_revoked: keys, self: a.userId === a.by }) }),
       db.activeOwnerRemainsGuard(iso)]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new PersonRefused(409, LAST_OWNER);
     throw e;
   }
-  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true };
+  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true, alert_targets_removed: a.alerts?.length ?? 0 };
 }
 
 /** Reactivates a person: they may sign in again with their passkeys; the keys revoked at their deactivation stay revoked. */
@@ -139,6 +147,8 @@ export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: 
   if (!(await isDeactivated(sql, a.tenantId, a.userId))) throw new PersonRefused(409, `${a.userId} is not deactivated`);
   const iso = a.now.toISOString();
   await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: null, deactivated_by: null }, iso),
+    // An auditor's link of theirs that outlasted the deactivation (one from before 24 Dec 2026) does not open again.
+    db.update("headless_auditor_links", { created_by: a.userId, revoked_at: null }, { revoked_at: iso }),
     db.insert("security_events", { id: eventId(), at: iso, kind: "person.reactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId }) })]);
   return { reactivated: a.userId };
 }
@@ -147,7 +157,7 @@ export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: 
  * Changes a person's role: their sessions end (a session names its role) and the keys behind them are revoked. Taking
  * the owner role away keeps an owner who can sign in (the guard), the caller's own role included.
  */
-export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
+export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date; /** The CFOs who sign beside this one (./cfoGone.ts cfoSay). */ signers?: readonly string[] | null }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (p.role === a.role) throw new PersonRefused(409, `${a.userId} already has the role ${a.role}`);
@@ -161,7 +171,7 @@ export async function changeRole(sql: Sql, a: { tenantId: string; userId: string
     // The role is written only if it is still the one read (two changes at once: the second finds nothing to change).
     await db.apply([db.callerGuard(a.caller, iso), db.update("users", { id: a.userId, role: p.role, erased_at: null }, { role: a.role }), ...endAccess(db, a.userId, iso),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.role_changed", actor: a.by, detail_json: JSON.stringify({ person: a.userId, from: p.role, to: a.role, keys_revoked: keys }) }),
-      ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : []), ...(cfoLeaves ? [db.cfoRemainsGuard(iso)] : [])]);
+      ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : []), ...(cfoLeaves ? [db.cfoRemainsGuard(iso)] : []), ...(cfoLeaves && a.signers ? [db.oneOfCfosGuard(iso, a.signers)] : [])]);
   } catch (e) {
     if (e instanceof WriteConflict) throw cfoLeaves ? lastCfo() : new PersonRefused(409, LAST_OWNER);
     throw e;
@@ -186,19 +196,6 @@ export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRo
     // Someone who accepted with an account reads the books already, with a passkey or not.
     status: r.erased_at ? "erased" : r.deactivated_at ? "deactivated" : Number(r.passkeys) === 0 && !r.linked ? "invited" : "active",
   }));
-}
-
-/** A CSV cell: quoted, and a leading = + - @ (a spreadsheet formula) made text, so a name never runs as one. */
-const cell = (v: string | number | null): string => {
-  const s = v === null ? "" : String(v);
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return `"${safe.replace(/"/g, '""')}"`;
-};
-
-/** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts), one person a line. */
-export function accessReviewCsv(rows: AccessRow[]): string {
-  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts"].join(",");
-  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" ")].map(cell).join(","))].join("\r\n") + "\r\n";
 }
 
 /** The people a GET /v1/users page lists, with their last sign-in, passkeys, linked accounts and whether they are deactivated. */

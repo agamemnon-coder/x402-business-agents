@@ -8,6 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { ICON_VERSION } from "../ui/brand/mark.js";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
 /** The mark's navy (docs/assets/brand/purser-mark.svg, the site's --text in light mode): the app's bar and launch screen. */
 export const APP_THEME = "#0b1220";
@@ -125,5 +126,5 @@ export function offlinePage(origin: AppOrigin): string {
 /** The offline page's CSP: its one style by hash, nothing else at all. */
 export function offlineCsp(): string {
   const hash = createHash("sha256").update(OFFLINE_STYLE, "utf8").digest("base64");
-  return `default-src 'none'; style-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  return `default-src 'none'; style-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`;
 }

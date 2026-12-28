@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
-import { PROOF_FORMAT, PROOF_REFUSAL_MEANS, proofMeans, verifyProofBundle, type ProofBundle, type ProofResult } from "../src/proof/bundle.js";
+import { PROOF_FORMAT, PROOF_REFUSAL_MEANS, PROOF_VERIFY_JS, proofMeans, verifyProofBundle, type ProofBundle, type ProofResult } from "../src/proof/bundle.js";
+import { VERIFY_PLAIN, VERIFY_STAMP, VERIFY_WHO } from "../src/proof/verifyPage.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -237,22 +238,66 @@ describe("the sample proof bundles as downloads (Max, 15 Nov: \"I don't have any
     }
   });
 
-  it("/verify offers them under the drop zone with the live demo, and /proof's verify aside links them", async () => {
+  it("/verify tries them with one press and offers them as files, and /proof's verify aside links them", async () => {
     const { VERIFY_BUNDLE_PAGE } = await import("../src/servers/dashboard.js");
-    const line = /<p class="nofile small" id="v-nofile">([\s\S]*?)<\/p>/.exec(VERIFY_BUNDLE_PAGE)?.[1] ?? "";
-    expect(line).toMatch(/^No file yet\? /);
-    expect(line).toContain('<a href="/verify/samples/try-paid.json" download="try-paid.json">Download a paid sample</a>');
-    expect(line).toContain('<a href="/verify/samples/try-refused.json" download="try-refused.json">Download the refused sample</a>');
-    // 23 Dec 2026: the live demo is the full demo, at /try/full.
-    expect(line).toContain('or make your own in <a href="/try/full">the live demo</a>: it hands you the proof file.');
-    // Right under the drop zone, and the sample buttons are still there.
-    expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeGreaterThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-drop"'));
-    expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeLessThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-paste"'));
-    expect(VERIFY_BUNDLE_PAGE).toContain('id="v-sample"');
+    // 24 Dec 2026: the paragraph "No file yet?" said the sample buttons again; the files themselves are in "What this proves".
+    const line = /<li>The same checks[\s\S]*?<\/li>/.exec(VERIFY_BUNDLE_PAGE)?.[0] ?? "";
+    expect(line).toContain('<a href="/verify/samples/try-paid.json" download="try-paid.json">a paid one</a>');
+    expect(line).toContain('<a href="/verify/samples/try-refused.json" download="try-refused.json">a refused one</a>');
+    expect(VERIFY_BUNDLE_PAGE).toContain('id="v-sample">Try a paid one<');
+    expect(VERIFY_BUNDLE_PAGE).toContain('id="v-sample-refused">Try a refused one<');
     const { verifyCalloutHtml } = await import("../src/redesign/proofRuns.js");
     expect(verifyCalloutHtml()).toContain('<a href="verify/samples/try-paid.json" download="try-paid.json">A paid sample</a>');
     expect(verifyCalloutHtml()).toContain('<a href="verify/samples/try-refused.json" download="try-refused.json">the refused sample</a>');
   }, 30_000); // a cold import of the dashboard module can pass 5 s on a loaded CI runner (20 Nov)
+});
+
+describe("/verify's sheet (24 Dec 2026, the owner: the buttons look ugly, the page misses the visuals)", () => {
+  it("one dark button, one plain, one quiet link, the engraved wave; everything else behind lines that are closed", async () => {
+    const { VERIFY_BUNDLE_PAGE } = await import("../src/servers/dashboard.js");
+    const main = /<main[\s\S]*<\/main>/.exec(VERIFY_BUNDLE_PAGE)![0], sheet = /<section class="sheet" id="v-drop">[\s\S]*?<\/section>/.exec(main)![0];
+    expect(sheet.match(/class="btn[^"]*"/g)).toEqual(['class="btn primary"', 'class="btn pick"']);
+    expect(sheet).toContain('<svg class="wave"');
+    for (const ink of ["#1f3fd6", "#7429cf", "#cc1f73", "#007f78"]) expect(sheet).toContain(ink);
+    for (const id of ["v-file", "v-sample", "v-sample-refused", "v-status", "v-verdict"]) expect(sheet, id).toContain(`id="${id}"`);
+    // Four closed lines; the checks' own words, with their hashes, are a line within the plain ones.
+    const lines = main.match(/<details[^>]*>/g)!, more = main.slice(main.indexOf('<div class="more">'));
+    expect(lines).toHaveLength(4);
+    for (const l of lines) expect(l).not.toMatch(/\sopen/);
+    for (const id of ["v-plain", "v-checks", "v-nego", "v-purser", "v-paste", "v-check", "v-means-refusal", "v-means-signed"]) expect(more, id).toContain(`id="${id}"`);
+    expect(more.indexOf('id="v-raw"')).toBeLessThan(more.indexOf('id="v-checks"'));
+    expect(more.indexOf('id="v-plain"')).toBeLessThan(more.indexOf('id="v-raw"'));
+  }, 30_000);
+  it("a file that fails, a refused payment and a file that passes each have their own stamp", async () => {
+    const { VERIFY_BUNDLE_PAGE } = await import("../src/servers/dashboard.js");
+    expect(VERIFY_BUNDLE_PAGE).toContain('(!v.ok ? "bad" : refused ? "no" : unk.length ? "part" : "ok")');
+    expect(VERIFY_BUNDLE_PAGE).toMatch(/\.vv\.bad \{ [^}]*background: #c42f08;/);
+    expect(VERIFY_BUNDLE_PAGE).toContain('v.ok ? "" : " bad"');
+    // One word each. Never "PAID": this page pins no key and sees no bank, so a file by anyone's keys would get that stamp too.
+    expect(VERIFY_STAMP).toEqual({ paid: "SIGNED", refused: "REFUSED", valid: "VALID", invalid: "NOT VALID" });
+    expect(VERIFY_BUNDLE_PAGE).not.toContain('"PAID"');
+    expect(VERIFY_BUNDLE_PAGE).toContain('!v.ok ? D.stamp.invalid : refused ? D.stamp.refused : d.outcome === "paid" ? D.stamp.paid : D.stamp.valid');
+  }, 30_000);
+  it("says every check in a plain sentence, passed and failed: no hash, no code word", () => {
+    const names = new Set([...PROOF_VERIFY_JS.matchAll(/check: "([a-z -]+)"|\badd\("([a-z -]+)"/g)].map((m) => m[1] ?? m[2]!));
+    expect(names.size).toBeGreaterThan(12);
+    for (const n of names) {
+      const w = VERIFY_PLAIN[n];
+      expect(w, n).toBeDefined();
+      expect(w![0], n).not.toBe(w![1]);
+      for (const s of w!.filter((x) => x !== undefined)) expect(s, n).not.toMatch(/hash|sha|rp ?id|client data|ES256|ML-DSA|json|terms|passkey|quantum/i);
+    }
+    for (const n of PROOF_VERIFY_JS.matchAll(/check: "([a-z -]+)", ok: false, detail: detail, unchecked: true/g)) expect(VERIFY_PLAIN[n[1]!]![2], n[1]).toMatch(/^This browser could not check/);
+  });
+  it("never says who signed: this page pins no key, so a file by anyone's keys is not called Purser's", async () => {
+    const { VERIFY_BUNDLE_PAGE } = await import("../src/servers/dashboard.js");
+    expect(VERIFY_WHO).toBe("This page cannot tell who signed.");
+    // Said beside every stamp but the one of a file that fails.
+    expect(VERIFY_BUNDLE_PAGE).toContain('(open ? "This browser could not check everything. " : "") + D.who);');
+    expect(VERIFY_PLAIN["purser signature unpinned"]![2]).toMatch(/cannot tell who signed/); expect(VERIFY_PLAIN["purser signature unpinned"]![2]).not.toMatch(/Purser/);
+    // The status line is the page's own full verdict, with what was not checked named.
+    expect(VERIFY_BUNDLE_PAGE).toContain("unk.length ? uncheckedLine(v.checks, v.purser, D.verdict) : D.verdict.count");
+  }, 30_000);
 });
 
 describe("P14-014: the verifier's input bound", () => {

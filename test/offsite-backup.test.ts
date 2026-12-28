@@ -8,7 +8,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, type Exec } from "../cloud/scripts/d1TimeTravel.js";
+import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, PAYMENT_TABLES, type Exec } from "../cloud/scripts/d1TimeTravel.js";
+import { KEY_PRINTS_TABLE } from "../cloud/src/engine/companyKeyKept.js";
+import { FILED_TABLE } from "../cloud/src/engine/filedPayouts.js";
+import { STOPS_TABLE } from "../cloud/src/engine/stopsKept.js";
+import { REVOCATIONS_TABLE } from "../cloud/src/keylog/revocations.js";
+import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { audit } from "../src/audit/log.js";
 import { run as cli } from "../src/cli/offsiteBackup.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
@@ -56,6 +61,13 @@ describe("refused", () => {
     expect(() => loadSql("ATTACH DATABASE '/tmp/x' AS x;")).toThrow(BackupRefused);
     expect(() => loadSql("CREATE TABLE t (a);\nVACUUM INTO '/tmp/y';")).toThrow(BackupRefused);
     await expect(makeBackup("d1", "purser-drill", new TextEncoder().encode("CREATE TABLE t (a);"), owner, signer, NOW)).rejects.toThrow(/not a Purser Cloud database/);
+  });
+
+  it("the two statements D1 writes itself about a table that numbers its own rows load; the same words about another table do not", () => {
+    // The shape of wrangler's export (its own dumpSql): this database has such tables, so without them no backup of it was made.
+    const db = loadSql('PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT);\nINSERT INTO "t" ("id","a") VALUES(1,replace(\'x\\ny\',\'\\n\',char(10)));\nANALYZE sqlite_schema;\nDELETE FROM sqlite_sequence;\nINSERT INTO "sqlite_sequence" ("name","seq") VALUES(\'t\',7);\n');
+    expect(db.prepare("SELECT a, (SELECT seq FROM sqlite_sequence) AS seq FROM t").get()).toEqual({ a: "x\ny", seq: 7 });
+    for (const bad of ["DELETE FROM t;", "DELETE FROM sqlite_sequence WHERE 1;", "ANALYZE t;"]) expect(() => loadSql(`CREATE TABLE t (a);\n${bad}`)).toThrow(/not one a D1 export holds/);
   });
 
   it("a backup that does not open as itself: a changed byte (even re-indexed), another key, kind or source", async () => {
@@ -237,7 +249,8 @@ function wranglerOn(first: Database.Database) {
       }
       if (a.includes("--file")) { const q = readFileSync(val("--file"), "utf8"); db.transaction(() => db.exec(q))(); return ok(); }
       const q = val("--command");
-      if (/^\s*SELECT/.test(q)) return ok(JSON.stringify([{ results: db.prepare(q).all() }]));
+      // Several reads in one command, as wrangler answers them: one result each.
+      if (/^\s*SELECT/.test(q)) return ok(JSON.stringify(q.split(/; (?=SELECT '[a-z_]+' AS kind)/).map((one) => ({ results: db.prepare(one).all() }))));
       db.exec(q);
       return ok();
     } catch (e) { return { code: 1, stdout: "", stderr: (e as Error).message }; }
@@ -318,6 +331,65 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.after[0]).toMatch(/engine_file_keys t_a/);
   });
 
+  it("what the database keeps of payments does not go back with it: the bills paid, the stops, the revoked keys and the key fingerprints of now are put back", async () => {
+    const w = wranglerOn(schema());
+    w.db().exec(`${SPEND_TABLE}; INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-old', 't_a', '2026-12-04', 'transfer', 'EUR', 100, '2026-12-04')`);
+    w.snapshot(); // the restore point: before the file, the stop, the revocation and the fingerprint, and before three of the tables
+    w.db().exec(`${FILED_TABLE}; ${STOPS_TABLE}; ${REVOCATIONS_TABLE}; ${KEY_PRINTS_TABLE};
+      INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at, made_at) VALUES ('t_a', 'r-1', '${"a".repeat(64)}', 'AP-0001', '2026-12-05T08:40:00Z', '2026-12-05T08:40:01Z');
+      INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-2', 't_a', '2026-12-05', 'transfer', 'EUR', 200, '2026-12-05');
+      INSERT INTO payment_stops (tenant_id, stop_id, stopped_at, stopped_by_id, lifted_at) VALUES ('t_a', 's-1', '2026-12-05T08:41:00Z', 'u-1', NULL);
+      INSERT INTO approval_key_revocations (tenant_id, credential_id, kind, revoked_at) VALUES ('t_a', 'cred-1', 'passkey', '2026-12-05T08:42:00Z');
+      INSERT INTO approvals_ended (tenant_id, terms_sha256, ended_at) VALUES ('t_a', '${"c".repeat(64)}', '2026-12-05T08:42:30Z');
+      INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('t_a', '${"b".repeat(64)}', '2026-12-05T08:43:00Z');`);
+    const all = () => PAYMENT_TABLES.map((t) => w.db().prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
+    const before = all(), file = keysFile();
+    const r = await restore(w.exec, { ...PROD, keysFile: file });
+    expect(all()).toEqual(before);
+    expect(before.map((x) => x.length)).toEqual([1, 2, 1, 1, 1, 1]);
+    expect(r.payments).toEqual({ file: `${file}.payments`, tables: [...PAYMENT_TABLES], put_back: true });
+    expect(statSync(`${file}.payments`).mode & 0o777).toBe(0o600);
+    // A put-back that fails is said first, with the command and what must wait for it; the companies' keys are still put back.
+    const x = wranglerOn(schema());
+    x.db().exec(FILED_TABLE);
+    x.snapshot();
+    const no = await restore(async (a) => (a.some((v) => v.endsWith(".payments")) ? { code: 1, stdout: "", stderr: "D1 is away" } : x.exec(a)), { ...PROD, keysFile: keysFile() });
+    expect(no).toMatchObject({ payments: { put_back: false }, keys: { put_back: true } });
+    expect(no.after[0]).toMatch(/PAYMENTS IS NOT PUT BACK[\s\S]*D1 is away[\s\S]*no company pay[\s\S]*--file/);
+  });
+
+  it("nobody removed since the restore point gets back in, and every session ends; a run that fails is said first, with the command (P07-023)", async () => {
+    const people = (db: Database.Database) => db.exec(`INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_a', 'a', 'A', 'x');
+      INSERT INTO users (tenant_id, id, display_name, role, created_at, session_gen) VALUES ('t_a', 'u_o', 'O', 'owner', 'x', 3), ('t_a', 'u_c', 'C', 'cfo', 'x', 1), ('t_a', 'u_x', 'X', 'viewer', 'x', 0);
+      INSERT INTO credentials (tenant_id, credential_id, user_id, x, y, created_at) VALUES ('t_a', 'pk-o', 'u_o', 'x', 'y', 'x'), ('t_a', 'pk-old', 'u_c', 'x', 'y', 'x'), ('t_a', 'pk-x', 'u_x', 'x', 'y', 'x');
+      INSERT INTO api_keys (id, tenant_id, name, scopes, secret_sha256, created_by, created_at) VALUES ('k1', 't_a', 'n', 'read', 's', 'u_o', 'x'), ('k2', 't_a', 'n', 'read', 's', 'u_o', 'x');
+      INSERT INTO sessions (id, tenant_id, user_id, created_at, expires_at, user_agent, ip) VALUES ('s1', 't_a', 'u_o', 'x', 'x', '', '')`);
+    const since = `UPDATE users SET erased_at = 'x' WHERE id = 'u_x'; DELETE FROM credentials WHERE credential_id IN ('pk-old', 'pk-x'); UPDATE api_keys SET revoked_at = 'x' WHERE id = 'k1'; UPDATE users SET session_gen = 7 WHERE id = 'u_o'`;
+    const w = wranglerOn(schema());
+    people(w.db()); w.snapshot(); w.db().exec(since);
+    const file = keysFile(), r = await restore(w.exec, { ...PROD, keysFile: file });
+    expect(r.access).toMatchObject({ file: `${file}.access`, ended_again: true });
+    const get = (q: string) => w.db().prepare(q).all();
+    expect(get("SELECT credential_id, x FROM credentials ORDER BY credential_id")).toEqual([{ credential_id: "ENDED_pk-old", x: "" }, { credential_id: "pk-o", x: "x" }]);
+    expect(get("SELECT id FROM api_keys WHERE revoked_at IS NULL")).toEqual([{ id: "k2" }]);
+    expect(get("SELECT user_id, deactivated_by FROM people_access")).toEqual([{ user_id: "u_x", deactivated_by: "restore" }]);
+    expect(get("SELECT session_gen FROM users WHERE id = 'u_o'")).toEqual([{ session_gen: 8 }]);
+    expect(get("SELECT id FROM sessions WHERE ended_at IS NULL")).toEqual([]);
+    // Ids and roles, never a key's hash or a public key.
+    expect(readFileSync(`${file}.access`, "utf8")).not.toMatch(/secret_sha256|display_name/);
+    expect(statSync(`${file}.access`).mode & 0o777).toBe(0o600);
+    const x = wranglerOn(schema());
+    people(x.db()); x.snapshot(); x.db().exec(since);
+    const no = await restore(async (a) => (a.some((v) => v.endsWith(".access")) ? { code: 1, stdout: "", stderr: "D1 is away" } : x.exec(a)), { ...PROD, keysFile: keysFile() });
+    expect(no.access!.ended_again).toBe(false);
+    expect(no.after[0]).toMatch(/MAY HAVE ACCESS AGAIN[\s\S]*D1 is away[\s\S]*platform freeze[\s\S]*--file/);
+    // Who has access cannot be read: no restore at all.
+    const y = wranglerOn(schema()), log: string[][] = [];
+    y.snapshot();
+    await expect(restore(async (a) => { log.push([...a]); return a.some((v) => v.includes("AS kind")) ? { code: 0, stdout: "{}", stderr: "" } : y.exec(a); }, { ...PROD, keysFile: keysFile() })).rejects.toThrow(/who has access now could not be read/);
+    expect(log.filter((a) => a[2] === "restore")).toEqual([]);
+  });
+
   it("where the table still has one version once (from before migration 0045), the put-back stops whole and names the data key in its way", async () => {
     const db = new Database(":memory:");
     db.exec(readFileSync("cloud/migrations/0024_tenant_deks.sql", "utf8"));
@@ -378,16 +450,50 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.after.join("\n")).toMatch(/closing, purge and personal erasure[\s\S]*own KMS key/);
   });
 
+  it("names, by id, the people erased and the companies closed since the restore point: read before, for the restore takes that record back too", async () => {
+    const w = wranglerOn(schema());
+    w.snapshot();
+    w.db().exec("INSERT INTO tenants (id, slug, name, created_at, closed_at) VALUES ('t_old', 'old', 'Old', '2026-11-01', '2026-12-01T00:00:00Z'), ('t_shut', 'shut', 'Shut', '2026-11-01', '2026-12-05T08:45:00Z'), ('t_gone', 'gone', '[purged]', '2026-09-01', '2026-11-04T00:00:00Z')");
+    w.db().exec("INSERT INTO erasures (id, tenant_id, subject, done_by, done_at, detail) VALUES ('e1', 't_a', 'u_before', 'u_x', '2026-12-04T08:00:00Z', '{}'), ('e2', 't_a', 'u_gone', 'u_x', '2026-12-05T08:50:00Z', '{}')");
+    const r = await restore(w.exec, { ...PROD, keysFile: keysFile() });
+    expect(r.repeat).toEqual({ since: "2026-12-05T08:30:00.000Z", erased: [{ company: "t_a", person: "u_gone", at: "2026-12-05T08:50:00Z" }], closed: [{ company: "t_shut", at: "2026-12-05T08:45:00Z" }], purged: ["t_gone"] });
+    expect(r.after.join("\n")).toMatch(/do each again after the restore[\s\S]*u_gone[\s\S]*t_shut[\s\S]*PURGED[\s\S]*t_gone/);
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM erasures").get()).toEqual({ n: 0 }); // why it is read before
+    // Only the purged list fails: the two lists in hand are still told.
+    const y = wranglerOn(schema());
+    y.snapshot();
+    y.db().exec("INSERT INTO erasures (id, tenant_id, subject, done_by, done_at, detail) VALUES ('e2', 't_a', 'u_gone', 'u_x', '2026-12-05T08:50:00Z', '{}')");
+    const part = await restore(async (a) => (a.some((q) => q.includes("[purged]")) ? { code: 1, stdout: "", stderr: "no" } : y.exec(a)), { ...PROD, keysFile: keysFile() });
+    expect(part.repeat).toMatchObject({ erased: [{ person: "u_gone" }], purged: null });
+    expect(part.after.join("\n")).toMatch(/u_gone[\s\S]*PURGED companies could not be read/);
+    // It cannot be read: the restore goes on, and says so rather than that there is none.
+    const x = wranglerOn(schema());
+    x.snapshot();
+    x.db().exec("DROP TABLE erasures");
+    const blind = await restore(x.exec, { ...PROD, keysFile: keysFile() });
+    expect(blind.repeat).toBeNull();
+    expect(blind.after.join("\n")).toMatch(/could not be read before the restore/);
+  });
+
+  it("shows the undo command and whom to erase again before the restore runs: a restore that fails half way loses neither", async () => {
+    const w = wranglerOn(schema()), told: string[] = [];
+    w.snapshot();
+    w.db().exec("INSERT INTO erasures (id, tenant_id, subject, done_by, done_at, detail) VALUES ('e2', 't_a', 'u_gone', 'u_x', '2026-12-05T08:50:00Z', '{}')");
+    const half = async (a: readonly string[]) => (a[1] === "time-travel" && a[2] === "restore" ? { code: 1, stdout: "", stderr: "connection lost" } : w.exec(a));
+    await expect(restore(half, { ...PROD, keysFile: keysFile(), say: (l) => { told.push(l); } })).rejects.toThrow(/restore/);
+    expect(told.join("\n")).toMatch(/UNDO: npm run cloud:time-travel -- restore --database purser-\w+ --bookmark [0-9a-f-]+[\s\S]*u_gone/);
+  });
+
   it("reads the undo bookmark first, then restores; the drill writes a marker, restores and finds it gone", async () => {
     const log: string[][] = [];
     const r = await restore(fakeExec(log), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", keysFile: keysFile(), now: NOW });
     expect(r.undo_bookmark).toBe(BM);
     // Then both payout switches written off and read back (re-review, 5 Dec).
-    // The keys to the companies' files copied before, put back after (22 Dec).
-    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
+    // The keys to the companies' files copied before, put back after (22 Dec). Who has access, asked before and after (25 Dec).
+    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
     expect(log.at(-2)).toContain("--file");
-    expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
-    expect(log[6]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
+    expect(r.after.join(" ")).toMatch(/platform freeze[\s\S]*Deploy the Worker again[\s\S]*request id[\s\S]*revocation[\s\S]*nonces/);
+    expect(log[8]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     const w = wranglerOn(new Database(":memory:"));
     const d = await drill(w.exec, "purser-drill", () => NOW);
     expect(d).toMatchObject({ database: "purser-drill", bookmark_before: BM, marker_seen_after_write: true, marker_gone_after_restore: true, key_row_put_back: true, pass: true });
@@ -461,7 +567,7 @@ describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches 
     await expect(bad.p).rejects.toThrow(PayoutsStillOn);
     await expect(bad.p).rejects.toThrow(/NOT CONFIRMED OFF/);
     // The order: read the switches, the undo bookmark, the restore, then write off and read back.
-    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : isTables(a) ? "tables" : isGap(a) ? "gap" : "read") : a[2]))).toEqual(["read", "info", "tables", "purser-try", "purser-try", "purser-try", "restore", "write-off", "read", "keys", "gap"]);
+    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : isTables(a) ? "tables" : isGap(a) ? "gap" : "read") : a[2]))).toEqual(["read", "info", "tables", "purser-try", "purser-try", "purser-try", "tables", "read", "read", "read", "restore", "write-off", "read", "tables", "keys", "gap"]);
     await expect(bad.p).rejects.toThrow(new RegExp(`keys to the companies' files were put back[\\s\\S]*UNDO[\\s\\S]*${BM}`));
     // Both failing together: the operator hears of both, with the command that puts the keys back and the bookmark that undoes it all.
     const both = await run("on", false).p.then(() => null, (e: unknown) => e as Error);

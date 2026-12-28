@@ -18,14 +18,14 @@ export const START_WORDS = {
   en: {
     pass: "Purser pilot", p1: "Closed", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Your passkey",
     pick: "Pick a week to practise", mixed: "A normal week", mixed_p: "Mostly fine, some fraud", fraud_week: "A fraud week", fraud_week_p: "Most have a trap in them", month_end: "Month end", month_end_p: "Credit notes, other currencies",
-    many: "How many", free: "Ready", held: "Held", all: "See all {n}",
+    many: "How many", free: "Ready", held: "Stopped", all: "See all {n}",
     m_inv: "Your own invoices", m_left: "Airwallex test money left", m_day: "Paid by Airwallex today", m_month: "Paid by Airwallex this month", of: "{a} of {b}", no_end: "{a}, no limit", each: "At most {each} a payment. Purser refuses anything above a limit before it asks you.",
     own: "Or use your own", own_type: "Or make one yourself", type_h: "Type an invoice", type_p: "Purser makes the PDF and checks it", up_h: "Upload a PDF", pilot: "Your pilot",
   },
   nl: {
     pass: "Purser-pilot", p1: "Gesloten", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Je passkey",
     pick: "Kies een week om te oefenen", mixed: "Een gewone week", mixed_p: "Meestal goed, soms fraude", fraud_week: "Een fraudeweek", fraud_week_p: "In de meeste zit een valstrik", month_end: "Maandeinde", month_end_p: "Creditnota's, andere valuta",
-    many: "Hoeveel", free: "Klaar", held: "Aangehouden", all: "Bekijk alle {n}",
+    many: "Hoeveel", free: "Klaar", held: "Tegengehouden", all: "Bekijk alle {n}",
     m_inv: "Je eigen facturen", m_left: "Airwallex-testgeld over", m_day: "Vandaag via Airwallex betaald", m_month: "Deze maand via Airwallex betaald", of: "{a} van {b}", no_end: "{a}, geen limiet", each: "Hoogstens {each} per betaling. Purser weigert wat boven een limiet komt, voordat het jou iets vraagt.",
     own: "Of gebruik je eigen", own_type: "Of maak er zelf een", type_h: "Typ een factuur", type_p: "Purser maakt de PDF en controleert hem", up_h: "Upload een PDF", pilot: "Je pilot",
   },
@@ -34,10 +34,10 @@ export const START_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const START_JS = String.raw`
-// --- The first two pages' parts (./consoleStart.ts) ------------------------------------------------------------------------
+${/* --- The first two pages' parts (./consoleStart.ts) ------------------------------------------------------------------------ */""}
 const GO_W=` + json(START_WORDS) + String.raw`;
 const stw=(k,v)=>{let s=GO_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** The company's pass: name(text) draws its seal, stage(1 to 3) says how far it is. The drawing is no signature. */
+${/** The company's pass: name(text) draws its seal, stage(1 to 3) says how far it is. The drawing is no signature. */ ""}
 function companyPass(){
   const slot=el('div','st-seal');slot.setAttribute('aria-hidden','true');
   const state=el('span','st-state'),name=el('p','st-name',stw('none'));
@@ -52,17 +52,17 @@ function companyPass(){
       if(!s){last=WAIT;put(WAIT,'waiting');return}
       crypto.subtle.digest('SHA-256',new TextEncoder().encode('` + COMPANY_PASS_DOMAIN + String.raw`\n'+s)).then((d)=>{if(mine!==turn)return;const x=[...new Uint8Array(d)].map((b)=>b.toString(16).padStart(2,'0')).join('');if(x===last)return;last=x;put(x,'signed')},()=>{})}};
 }
-/** One choice out of a few, as cards or as a row of buttons: a radio group; value() is the one chosen. */
+${/** One choice out of a few, as cards or as a row of buttons: a radio group; value() is the one chosen. */ ""}
 function pickOne(label,cls,opts,first){
   const g='pick-'+(++FLD),f=el('fieldset','gp '+cls,[el('legend','',label)]);
-  for(const o of opts){const i=el('input','');i.type='radio';i.name=g;i.value=o.v;i.checked=o.v===first;f.append(el('label','',[i,o.icon?el('span','gp-ic',ic(o.icon)):null,el('span','gp-w',[el('b','',o.h),o.p?el('span','',o.p):null])]))}
+  for(const o of opts){const i=el('input','');i.type='radio';i.name=g;i.value=o.v;i.checked=o.v===first;f.append(el('label','',[i,o.art||(o.icon?el('span','gp-ic',ic(o.icon)):null),el('span','gp-w',[el('b','',o.h),o.p?el('span','',o.p):null])]))}
   f.value=()=>(f.querySelector('input:checked')||{value:first}).value;return f}
-/** A limit and how much of it is used: the figures in words, the bar for the eye. set() draws it again. */
+${/** A limit and how much of it is used: the figures in words, the bar for the eye. set() draws it again. */ ""}
 function limitTile(icon,label){const v=el('b','lt-v'),bar=el('i','');const track=el('span','lt-bar',bar);track.setAttribute('aria-hidden','true');
   const box=el('div','lt',[el('span','lt-l',[ic(icon),label]),v,track]);
   return {el:box,set(words,part){v.textContent=words;const p=part==null?0:Math.max(0,Math.min(1,part));track.hidden=part==null;bar.style.width=(p>0?Math.max(2,p*100):0)+'%';box.classList.toggle('near',p>=.75&&!box.classList.contains('left'))}}}
-/** The practice invoices that came in: those to look at first, each with where it goes. */
-function cameIn(filed){
+${/** The practice invoices that came in: those to look at first, each with where it goes. */ ""}
+function filedRows(filed){
   const got=filed.filter((f)=>f.invoice),rows=[...got.filter((f)=>f.invoice.payable),...got.filter((f)=>!f.invoice.payable)];
   const row=(f)=>{const ok=f.invoice.payable,a=el('a','row-s ci',[tdMark(ok?'circle-check':'triangle-alert',ok?'':'bad'),el('div','',[el('b','',f.supplier),el('span','m',ok?f.invoice_no:heldWhy({status:f.invoice.status,findings:f.invoice.findings.map((code)=>({code}))}))]),el('span','st',stw(ok?'free':'held'))]);a.href='#/invoices/'+encodeURIComponent(f.invoice.id);return a};
   if(!rows.length)return null;
@@ -72,7 +72,7 @@ function cameIn(filed){
 `;
 
 export const START_CSS = `
-/* --- Set up your company: the pass and the form side by side (./consoleStart.ts) -------------------------------------------- */
+${/* --- Set up your company: the pass and the form side by side (./consoleStart.ts) -------------------------------------------- */ ""}
 .signed-out .auth.start, .signed-in #view .auth.start { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1fr); gap: 0; width: 100%; max-width: 980px; margin: 0; padding: 0; overflow: hidden; }
 .signed-in #view .si { justify-items: start; gap: 0; } .signed-in #view .si > :is(.si-brand, .si-foot) { display: none; }
 .st-pass { display: grid; align-items: start; align-content: center; min-width: 0; padding: 32px; background: var(--sunken); border-right: 1px solid var(--border); perspective: 1100px; }
@@ -84,6 +84,7 @@ export const START_CSS = `
 .st-card dl { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .st-card dt { font-size: 14px; color: var(--muted); } .st-card dd { margin: 0; font-size: 16px; font-weight: 640; }
 .auth .st-main { display: grid; align-content: center; gap: 16px; min-width: 0; padding: 40px; } .auth .st-main > p { margin: 0; color: var(--muted); font-size: 16px; } .auth .st-main h1 { margin: 0 !important; font-size: 34px; }
 .auth .st-main > div:empty { display: none; }
+.auth.start.given :is(ol.stepper, .stepsub, #start-key, label[for=start-key]) { display: none; } .auth.start.given .stage { gap: 20px; }
 .auth.start ol.stepper { margin: 6px 0 0; display: flex; gap: 8px; } .auth.start ol.stepper li { flex: 1 1 0; display: grid; justify-items: start; gap: 8px; padding-top: 12px; border-top: 3px solid var(--border); font-size: 14px; }
 .auth.start ol.stepper li:is(.now, .done) { border-top-color: var(--accent); } .auth.start ol.stepper li.done { color: var(--muted); } .auth.start ol.stepper li::after { content: none !important; } .auth.start ol.stepper li .n { display: none; } .auth.start ol.stepper li .sl { white-space: normal; }
 .auth.start p.stepsub { margin: 0; padding: 0; border: 0; color: var(--text); font-size: 16px; }
@@ -96,7 +97,7 @@ export const START_CSS = `
 
 .signed-in .st-pass { align-content: start; } @media (min-width: 861px) { .signed-in .st-card { position: sticky; top: 90px; } }
 
-/* --- The Sandbox: pick, make, look -------------------------------------------------------------------------------------- */
+${/* --- The Sandbox: pick, make, look -------------------------------------------------------------------------------------- */ ""}
 .signed-in #view .sb { display: grid; gap: 18px; } .signed-in #view .sb > .card { margin: 0; padding: 26px; } .sb > div:empty { display: none; } .signed-in #view .sb #practice-limit { margin: 0; } .sb h2 { margin: 0; } .sb-top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; } .signed-in #view .sb-top > .card { margin: 0; } .signed-in #view .sb-top > .card:first-child { padding: 26px; } .sb-top:has(> .wl-c[hidden]) { grid-template-columns: minmax(0, 1fr); } @media (max-width: 1100px) { .sb-top { grid-template-columns: minmax(0, 1fr); } }
 .gp { min-width: 0; margin: 0; padding: 0; border: 0; } .gp legend { padding: 0; margin: 0 0 14px; font-size: 18px; font-weight: 680; letter-spacing: -.015em; } .gp label { position: relative; cursor: pointer; margin: 0; } .gp input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .gp.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .gp.cards legend { grid-column: 1 / -1; }

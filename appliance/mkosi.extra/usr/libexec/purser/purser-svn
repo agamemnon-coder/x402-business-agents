@@ -2,53 +2,102 @@
 # SPDX-License-Identifier: MIT
 # P07-008: the security version, kept outside the mutable disk.
 #
-#   purser-svn raise   after a boot is blessed (purser-version-floor.service): the TPM's NV counter 0x1500101 rises to
-#                      this image's SECURITY_VERSION; it never goes down (a TPM counter only goes up)
-#   purser-svn check   (purser-health-check) this image's SECURITY_VERSION must not be below the counter
+#   purser-svn raise       after a boot is blessed (purser-version-floor.service): the TPM remembers this image's
+#                          SECURITY_VERSION; what it remembers only goes up
+#   purser-svn check       (purser-health-check, purser-guard) this image must not be below what the TPM remembers:
+#                          0 it is not, 1 it is, 3 the TPM did not answer (unknown, never a pass)
+#   purser-svn allows <n>  (purser-update-verify, before anything is written) the same question for a release
+#   purser-svn held        that number (0: none yet), for the workstation's update check; 3 when the TPM did not answer
+#   purser-svn gate        (purser-svn-gate.service, in the initrd, before the disk key is unsealed) an image below what
+#                          the TPM remembers says so on the splash and fails: the machine then turns off, the disk shut
 #
-# SECURITY_VERSION is a small whole number in os-release (appliance/security-version, raised by hand in a release that
-# fixes a security bug). The version floor on the state partition (purser-update-verify) still refuses an older
-# release; this counter is the part that the disk does not hold: editing or wiping /var does not lower it, so an old
-# release booted on trial is not blessed. What it does not do: an old release that was blessed before the counter rose
-# carries the old health check and does not ask the counter (it still unseals under the signed PCR 11 policy).
+# SECURITY_VERSION is a small whole number (appliance/security-version, raised by hand in a release that fixes a
+# security bug), in os-release and in the initrd's own copy. The TPM holds it in the NV index 0x1500102 of type "bits":
+# blessing version n sets bit n-1. The TPM only ever ORs such an index, so no bit is cleared by editing or wiping the
+# disk, and it starts at zero. (A counter index does not: it starts above every counter this TPM ever had, and it cannot
+# be read before it was raised once.) 64 bits: security versions 1 to 64.
+#
+# The gate is inside every signed UKI and asks the TPM of today, so an older release that was once blessed refuses to
+# open the disk as soon as a newer security version was blessed. What it does not do: root on the running system can
+# remove the index (tpm2_nvundefine); clearing the TPM removes it too, and the sealed disk key with it.
 set -euo pipefail
 OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
-INDEX=0x1500101
-MAX_STEPS=64
+SVN_FILE="${PURSER_SVN_FILE:-/usr/share/purser/security-version}"
+INDEX=0x1500102
 
-svn="$(sed -n 's/^SECURITY_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
-[[ "$svn" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "FAIL  this image has no valid SECURITY_VERSION ('${svn}')"; exit 1; }
-count() { printf '%d' "$((16#$(tpm2_nvread -C o -s 8 "$INDEX" | od -An -tx1 -v | tr -d ' \n')))"; }
+valid() { [[ "$1" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]]; }
+own() {
+    if [ "$1" = gate ]; then svn="$(tr -d ' \n' <"$SVN_FILE" 2>/dev/null || true)"; else svn="$(sed -n 's/^SECURITY_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"; fi
+    valid "$svn" || { echo "FAIL  this image has no valid SECURITY_VERSION ('${svn}')"; return 1; }
+}
+# held: the highest security version the TPM remembers (0: none yet); exit 3 when the TPM does not answer.
+held() {
+    local hex i n=0 pub
+    tpm2_nvreadpublic >/dev/null 2>&1 || return 3
+    pub="$(tpm2_nvreadpublic "$INDEX" 2>/dev/null)" || { echo 0; return 0; }
+    # Defined and never written: nothing remembered, and the TPM refuses to read it.
+    [[ "$pub" == *written* ]] || { echo 0; return 0; }
+    hex="$(tpm2_nvread -C o -s 8 "$INDEX" 2>/dev/null | od -An -tx1 -v | tr -d ' \n')"
+    [[ "$hex" =~ ^[0-9a-f]{16}$ ]] || return 3
+    for ((i = 0; i < 64; i++)); do
+        (((16#${hex:15-i/4:1} >> (i % 4)) & 1)) && n=$((i + 1))
+    done
+    echo "$n"
+}
+# compare <n> <who>: may a system with security version n run on this machine?
+compare() {
+    local n
+    n="$(held)" || { echo "UNKNOWN  the TPM did not answer"; return 3; }
+    if [ "$1" -lt "$n" ]; then
+        echo "FAIL  $2 security version $1 is below $n, which this machine's TPM holds (an older release)"
+        return 1
+    fi
+    if [ "$n" = 0 ]; then echo "ok    no security version remembered yet ($2: $1)"; else echo "ok    security version $1 (TPM: $n)"; fi
+}
 
 case "${1:-}" in
 raise)
-    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then
-        tpm2_nvdefine -C o -s 8 -a "nt=counter|ownerread|ownerwrite|no_da" "$INDEX" >/dev/null
+    own raise || exit 1
+    n="$(held)" || { echo "purser-svn: the TPM did not answer; nothing raised" >&2; exit 3; }
+    if [ "$n" -lt "$svn" ]; then
+        if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then
+            tpm2_nvdefine -C o -s 8 -a "nt=bits|ownerread|ownerwrite|no_da" "$INDEX" >/dev/null
+        fi
+        tpm2_nvsetbits -C o -i "$(printf '0x%x' "$((1 << (svn - 1)))")" "$INDEX" >/dev/null
+        # Read it back: a raise that did not take is a failure, not a line in a log.
+        n="$(held)" || n=0
+        [ "$n" -ge "$svn" ] || { echo "purser-svn: the TPM still says $n after raising to $svn" >&2; exit 1; }
     fi
-    # A newly defined counter starts at the highest value any counter on this TPM held, not at 0: count, do not assume.
-    n="$(count)"
-    steps=0
-    while [ "$n" -lt "$svn" ]; do
-        [ "$steps" -lt "$MAX_STEPS" ] || { echo "purser-svn: more than $MAX_STEPS steps to $svn; stopped" >&2; exit 1; }
-        tpm2_nvincrement -C o "$INDEX"
-        n="$(count)"
-        steps=$((steps + 1))
-    done
     echo "purser-svn: security version in the TPM is $n (this image: $svn)"
     ;;
 check)
-    # The TPM must answer at all: a TPM out of reach is unknown (exit 3), never "nothing counted".
-    tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer"; exit 3; }
-    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo "ok    no security version counted yet (this image: $svn)"; exit 0; fi
-    n="$(count)"
-    if [ "$svn" -lt "$n" ]; then
-        echo "FAIL  this image's security version $svn is below $n, which this machine's TPM holds (an older release)"
-        exit 1
-    fi
-    echo "ok    security version $svn (TPM: $n)"
+    own check || exit 1
+    compare "$svn" "this image's"
+    ;;
+allows)
+    valid "${2:-}" || { echo "FAIL  '${2:-}' is not a security version (1 to 64)"; exit 1; }
+    compare "$2" "the release's"
+    ;;
+held)
+    held || { echo "the TPM did not answer" >&2; exit 3; }
+    ;;
+gate)
+    own gate || exit 1
+    code=0
+    out="$(compare "$svn" "this image's")" || code=$?
+    echo "purser-svn: $out"
+    # No answer from the TPM: it unseals nothing either, and the recovery key is how such a machine is opened.
+    [ "$code" = 1 ] || exit 0
+    # The splash shows 96 characters of a message at most: Dutch, then English.
+    for say in "Oude versie van Purser OS, niet veilig. Zet de computer weer aan en kies de nieuwste versie." \
+        "Old version of Purser OS, not safe. Turn the computer on again and choose the newest version."; do
+        plymouth display-message --text="$say" 2>/dev/null || true
+        sleep "${PURSER_SVN_GATE_SECONDS:-12}"
+    done
+    exit 1
     ;;
 *)
-    echo "usage: purser-svn raise | check" >&2
+    echo "usage: purser-svn raise | check | allows <n> | held | gate" >&2
     exit 2
     ;;
 esac

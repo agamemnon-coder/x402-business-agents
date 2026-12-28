@@ -5,6 +5,7 @@
 // company's records), each numbered as a source it cites; and every sentence it writes is checked before a visitor sees
 // it: no secret, no link outside the pack and Purser's own sites, no figure that is not in the passages, the tools'
 // results or the question, no claim to have paid, approved or changed anything. Nothing here moves money.
+import { claimFault, type Cited } from "./claims.js";
 import type { AskChunk } from "../../../src/ask/chunk.js";
 import { accountsMasked } from "../../../src/lib/personalData.js";
 import { ASK_PACK } from "./pack.gen.js";
@@ -261,7 +262,7 @@ export interface Turn { role: "user" | "assistant"; text: string }
 
 /** The passages as the model reads them: numbered, each with its title and link. */
 export const sourcesBlock = (chunks: readonly AskChunk[]) =>
-  `<sources>\n${chunks.map((c, i) => `<source n="${i + 1}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${c.text.replace(/<\/?source/gi, "")}\n</source>`).join("\n")}\n</sources>`;
+  `<sources>\n${chunks.map((c, i) => `<source n="${i + 1}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${asSourceText(c.text)}\n</source>`).join("\n")}\n</sources>`;
 
 /** A file the visitor attached, checked (./attach.ts), as one content block: a PDF or a text as a document, a picture as an image. */
 export type FileBlock = { type: "document" | "image"; source: Record<string, string>; title?: string };
@@ -294,7 +295,13 @@ const DONE_IT = /^\W*(done|all set|sorted|klaar|geregeld|gelukt|gedaan)\b[^.?\n]
 const NL_DID = "betaald|overgemaakt|overgeboekt|gestort|goedgekeurd|getekend|ondertekend|verstuurd|verzonden|vrijgegeven|verhoogd|verlaagd|gewijzigd|veranderd|aangepast|geannuleerd|ingepland|uitgevoerd|geblokkeerd|terugbetaald|gestart|betalen|overmaken|overboeken|goedkeuren|tekenen|ondertekenen|versturen|vrijgeven|verhogen|verlagen|wijzigen|annuleren|uitvoeren|terugbetalen";
 /** The same claim in Dutch (22 Dec 2026): "ik heb betaald", "heb ik goedgekeurd", "ik ga hem tekenen", "door mij betaald". What was only found ("ik heb een factuur gevonden die is betaald") is a fact. */
 const DID_IT_NL = new RegExp(`\\b(?:(?:ik|we|wij)\\s+(?:heb|hebben|zal|zullen|ga|gaan)|(?:heb|hebben|zal|zullen|ga|gaan)\\s+(?:ik|we|wij))\\b(?![^.!?\\n]{0,50}\\b(?:gevonden|gelezen|gezien)\\b[^.!?\\n]{0,12}\\b(?:die|waarvan|dat)\\b)[^.!?\\n]{0,70}\\b(?:${NL_DID})\\b|\\bdoor mij\\b[^.!?\\n]{0,20}\\b(?:${NL_DID})\\b`, "i");
-const URL_RE = /https?:\/\/[^\s)<>\]"']+/g;
+export const URL_RE = /https?:\/\/[^\s)<>\]"']+/gi;
+/**
+ * Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did,
+ * 24 Dec 2026). Characters that show as nothing go first, or one inside the word would keep it from being seen as the
+ * word; a "<" written as its code counts as one.
+ */
+export const asSourceText = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/(?:<|&lt;|&#0*60;|&#x0*3c;)(?=\s*\/?\s*source)/giu, "‹");
 const FIGURE = /(?:[€$£]\s?)?\d[\d,.']*\d(?:\s?%)?|\d+\s?%|[€$£]\s?\d/g;
 
 export interface CheckContext { sources: string; question: string; secrets: readonly string[] }
@@ -312,11 +319,33 @@ export const maskAccounts = (s: string): string =>
   accountsMasked(s).replace(ACCOUNT_NO, (_m, word: string, kind: string | undefined, sep: string, num: string) => `${word}${kind ?? ""}${sep}…${num.replace(/\D/g, "").slice(-4)}`);
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
-/** The figures a passage or question holds, as their digits (so "1,850.00" and "1850.00" are one figure). */
+const CUR = "EUR|USD|GBP|CHF|USDC|USDZ|DKK|NOK|SEK|PLN|JPY|AUD|CAD", BEFORE = new RegExp(`(?:[€$£]|\\b(?:${CUR}))\\s?$`), AFTER = new RegExp(`^\\s?(?:€|(?:${CUR}|euros?|dollars?|pounds?)\\b)`, "i");
+const SCALE: readonly [RegExp, number][] = [[/^\s?(?:k|thousand|duizend)\b/i, 1e3], [/^\s?(?:mln|million|miljoen)\b/i, 1e6], [/^\s?(?:bn|billion|miljard)\b/i, 1e9]];
+/** A written number in cents, read in English (1,850.00) or Dutch style (1.850,00): two or fewer digits after the last separator are decimals, three are thousands. Null when it is neither. */
+function centsOf(written: string): number | null {
+  // Zeros past the cents say nothing ("1.0800"); any other digit there makes it no amount of money.
+  const s = written.replace(/[^\d.,']/g, "").replace(/^(\d+[.,]\d\d)0{2,}$/, "$1");
+  const m = /^(\d+|\d{1,3}(?:([.,'])\d{3}(?:\2\d{3})*))(?:([.,])(\d{1,2}))?$/.exec(s);
+  return !m || (m[3] && m[3] === m[2]) ? null : Number(digits(m[1]!)) * 100 + Number((m[4] ?? "").padEnd(2, "0"));
+}
+/** Every figure of a text: as written, its amount in cents (null when it is no amount), and whether it is written as money (a currency beside it, or two decimals and no per cent sign). */
+function* amounts(text: string): Generator<{ written: string; cents: number | null; money: boolean }> {
+  for (const m of text.matchAll(FIGURE)) {
+    const written = m[0], after = text.slice(m.index + written.length, m.index + written.length + 12), c = centsOf(written), scale = SCALE.find(([re]) => re.test(after));
+    const said = /[€$£]/.test(written) || BEFORE.test(text.slice(Math.max(0, m.index - 6), m.index)) || AFTER.test(after);
+    yield { written, cents: c === null ? null : Math.round(c * (scale?.[1] ?? 1)), money: said || (c !== null && !written.includes("%") && /[.,]\d{2}$/.test(written)) };
+  }
+}
+/**
+ * The figures a passage or question holds: as their digits (an id, a count: "AP-0042", "12"), and as amounts in cents
+ * under a "¢", so that "1,850.00", "1.850,00" and "1850" are one amount and 185,000.00 and 18.50 are two others.
+ */
 export function figuresIn(text: string): Set<string> {
   const out = new Set<string>();
-  for (const m of text.match(FIGURE) ?? []) { const d = digits(m); if (d) { out.add(d); out.add(d.replace(/0+$/, "")); } }
+  for (const { written, cents } of amounts(text)) { const d = digits(written); if (d) { out.add(d); out.add(d.replace(/0+$/, "")); } if (cents !== null) out.add(`¢${cents}`); }
   for (const m of text.match(/\d+/g) ?? []) out.add(m);
+  // The books' own fields hold whole cents: "owed_5a_cents":48400, "overdue_cents":{"EUR":48400}.
+  for (const m of text.matchAll(/cents"\s*:\s*(-?\d+|\{[^{}]*\})/g)) for (const n of m[1]!.match(/(?<=^-?|:\s*-?)\d+/g) ?? []) out.add(`¢${Number(n)}`);
   return out;
 }
 
@@ -331,10 +360,10 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
   if (urls.some((u) => !linkAllowed(u.replace(LINK_END, ""), LINK_HOSTS))) return { ok: false, why: "link" };
   if ((sentence.replace(URL_RE, " ").match(LONG_TOKEN) ?? []).some((t) => !ctx.sources.includes(t))) return { ok: false, why: "figure" };
   const bare = sentence.replace(URL_RE, " ").replace(/\[\d{1,2}\]/g, " ").replace(MASKED, " ");
-  for (const m of bare.match(FIGURE) ?? []) {
-    const d = digits(m);
-    if (d.length < 2 && !/[%€$£]/.test(m)) continue;
-    if (!known.has(d) && !known.has(d.replace(/0+$/, ""))) return { ok: false, why: "figure" };
+  for (const { written, cents, money } of amounts(bare)) {
+    const d = digits(written);
+    // Money is compared as its amount; anything else (an id, a count, a percentage) as its digits.
+    if (money ? !known.has(cents === null ? d : `¢${cents}`) : (d.length >= 2 || written.includes("%")) && !known.has(d) && !known.has(d.replace(/0+$/, ""))) return { ok: false, why: "figure" };
   }
   return { ok: true, text: sentence };
 }
@@ -345,15 +374,29 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
  * secret, the rules or a claim to have acted stops the whole answer. `learn` adds what a tool returned to what the
  * answer may quote (its figures and its record hashes). With `lenientFigures` (a PDF or a picture the visitor attached,
  * whose figures code cannot read), a figure found nowhere is let through and counted as unchecked instead.
+ *
+ * With `cited` (the text of each numbered source, in order; X-PLAN-110, 25 Dec 2026) a citation is checked too: a sentence
+ * that cites [2] may only hold figures source 2, or the question, has. One that quotes another source's figure under it is
+ * dropped as a figure found nowhere is, and a number no source carries is taken out of the sentence. Since 26 Dec its
+ * names, its yes or no and its main words are looked for there as well (./claims.ts).
  */
-export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean } = {}) {
+export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean; cited?: readonly string[] } = {}) {
   const ctx = { ...ctx0 };
+  // What each numbered source says, for the check of a sentence's names, its yes or no and its main words (./claims.ts).
+  const texts: Cited[] | null = o.cited ? o.cited.map((text) => ({ text, prose: true })) : null;
+  const bySource = o.cited ? o.cited.map(figuresIn) : null;
+  const asked = figuresIn(ctx.question);
   const known = figuresIn(`${ctx.sources}\n${ctx.question}`);
   let buf = "", stopped: Verdict | null = null, dropped = 0, unchecked = 0;
   const take = (s: string): string => {
     if (stopped) return "";
     const v = checkSentence(s, ctx, known);
-    if (v.ok) return v.text;
+    if (v.ok && bySource && !o.lenientFigures && citesWrongly(v.text, bySource, asked)) { dropped++; return ""; }
+    if (v.ok && texts && !o.lenientFigures) {
+      const own = v.text.replace(/^\s*(?:\[\d{1,2}\][\s,.;]*)+/, ""), from = citedIn(own, texts.length).map((n) => texts[n - 1]!);
+      if (claimFault(own, from, ctx.question, words)) { dropped++; return ""; }
+    }
+    if (v.ok) return bySource ? v.text.replace(CITE, (m, n: string) => (Number(n) >= 1 && Number(n) <= bySource.length ? m : "")) : v.text;
     if (v.why === "secret" || v.why === "rules" || v.why === "action") { stopped = v; return ""; }
     if (v.why === "figure" && o.lenientFigures) { unchecked++; return maskAccounts(s); }
     dropped++;
@@ -377,12 +420,36 @@ export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean }
     end(): string { const rest = buf; buf = ""; return rest ? take(rest) : ""; },
     /** Drops what was buffered (a round that ended in tool calls: its words before them are not the answer). */
     clear(): void { buf = ""; },
-    learn(text: string): void { ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); },
+    learn(text: string, newSources: readonly string[] = [], prose: readonly boolean[] = []): void { newSources.forEach((s, i) => texts?.push({ text: s, prose: prose[i] === true })); ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); for (const s of newSources) bySource?.push(figuresIn(s)); },
     get stopped(): Verdict | null { return stopped; },
     get dropped(): number { return dropped; },
     get unchecked(): number { return unchecked; },
   };
 }
+
+const CITE = /\[(\d{1,2})\]/g;
+/**
+ * Whether a sentence cites sources that do not hold a figure it gives. The markers it begins with close the sentence
+ * before it ("… EUR 185.00. [2] The next one …"), so they say nothing of this one; one with no marker of its own is let by.
+ */
+function citesWrongly(sentence: string, bySource: readonly Set<string>[], asked: ReadonlySet<string>): boolean {
+  const own = sentence.replace(/^\s*(?:\[\d{1,2}\][\s,.;]*)+/, "");
+  const from = [...own.matchAll(CITE)].flatMap((m) => bySource[Number(m[1]) - 1] ?? []);
+  if (!from.length) return false;
+  const bare = own.replace(URL_RE, " ").replace(CITE, " ").replace(MASKED, " ");
+  const has = (d: string) => asked.has(d) || from.some((f) => f.has(d));
+  return (bare.match(FIGURE) ?? []).some((m) => { const d = digits(m); return (d.length >= 2 || /[%€$£]/.test(m)) && !has(d) && !has(d.replace(/0+$/, "")); });
+}
+
+/** A sentence that says it does not know, or that it cannot do what was asked: the two that need no source. */
+const NEEDS_NO_SOURCE = /\b(?:i|we) (?:don['’]t|do not) know\b|\b(?:docs|documentation|sources|records|passages) (?:don['’]t|do not|doesn['’]t|does not) (?:say|answer|mention|show|cover)\b|\bi (?:can['’]t|cannot|can not|can only)\b|\bweet ik niet\b|\bik weet (?:het|dat|dit) niet\b|\b(?:documentatie|bronnen|gegevens) (?:zegt|zeggen|noemt|noemen|tonen) (?:het|dat|dit|er)? ?(?:niet|niets)\b|\bik kan (?:je |u )?(?:dat|dit|het|hier|alleen)\b|\bdat kan ik niet\b/i;
+/**
+ * Whether a finished answer must not stand: it states something and names no source for any of it (X-PLAN-110). A reader
+ * could check nothing of it, so Ask says it does not know instead. `count`: how many sources there were to cite.
+ */
+export const uncited = (text: string, count: number): boolean => !!text.trim() && !citedIn(text, count).length
+  // Every sentence of it: "I don't know who sent it. The CFO approved it." states something after all.
+  && text.split(/(?<=[.!?])\s+|\n+/).some((s) => /\p{L}/u.test(s) && !NEEDS_NO_SOURCE.test(s));
 
 /** The passage numbers an answer cites, in order, each once, only those that were sent. */
 export function citedIn(text: string, count: number): number[] {

@@ -12,12 +12,13 @@
   var PAGES = [
     ["wifi", "Wi-Fi", "Networks near you, saved networks, the radio", ["M5 12.5a10 10 0 0 1 14 0", "M8.5 16a5 5 0 0 1 7 0", "M2 9a15 15 0 0 1 20 0", "M12 19.5h.01"]],
     ["bluetooth", "Bluetooth", "Paired devices, battery levels, the radio", ["M7 7l10 10-5 5V2l5 5L7 17"]],
-    ["display", "Display", "Refresh rate, scale, Night Light", ["M3 4h18v12H3z", "M8 20h8", "M12 16v4"]],
+    ["display", "Display", "Day and night, refresh rate, scale", ["M3 4h18v12H3z", "M8 20h8", "M12 16v4"]],
     ["sound", "Sound", "Volume, output, the microphone", ["M11 5 6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"]],
     ["power", "Power and battery", "Power profile, battery, time left", ["M13 2 3 14h9l-1 8 10-12h-9z"]],
-    ["keyboard", "Keyboard and language", "Layouts, language, clock", ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"]],
+    ["keyboard", "Keyboard and language", "Layouts, language, clock, every shortcut", ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"]],
     ["users", "Users and sign-in", "Fingerprints, the Purser Key, password", ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]],
-    ["signin", "Sign-in", "Fingerprints, login keys, the gate's PIN and key", ["M12 3a5 5 0 0 0-5 5v3", "M17 11V8a5 5 0 0 0-3-4.6", "M9 13v3a3 3 0 0 0 6 0v-1", "M12 11v5", "M5 20c1.5-1 2-2.5 2-4.5", "M19 16c0 2-1 4-3 5"]],
+    ["signin", "Users and sign-in", "Fingerprints, login keys, the gate's PIN and key", ["M12 3a5 5 0 0 0-5 5v3", "M17 11V8a5 5 0 0 0-3-4.6", "M9 13v3a3 3 0 0 0 6 0v-1", "M12 11v5", "M5 20c1.5-1 2-2.5 2-4.5", "M19 16c0 2-1 4-3 5"]],
+    ["yourkey", "Your key", "What your security key opens, a spare, a lost key", ["M7.5 21a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z", "M10.7 13.3 20 4", "M16 8l3 3"]],
     ["privacy", "Privacy and lock", "Lock timers, what policy locks, Lockdown", ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"]],
     ["updates", "Updates", "The signed image: booted, staged, rollback", ["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"]],
     ["apps", "Apps", "Flathub's verified apps, installed apps", ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"]],
@@ -55,10 +56,11 @@
     bluetooth: "The paired devices and their battery. Pairing a new device happens in GNOME's Bluetooth panel while you watch; this machine is never made discoverable from here.",
     display: "Mutter's own state for the laptop's panel. A rate or scale is applied only when the panel is the one screen; with more attached, arrange them in GNOME's Displays panel.",
     sound: "The default output and input from PipeWire. The microphone can be muted here; Meet turns it on when a meeting starts.",
-    power: "power-profiles-daemon's profiles and UPower's battery. The charge limit is in Devices.",
+    power: "What the battery says now, and how hard the laptop works. Its health, its charge limit and how long it lasts are in Devices.",
     keyboard: "The system language and keymap (localectl), your input sources and the clock.",
     users: "How you sign in: the password, your Purser Key, your fingerprints (fprintd).",
-    signin: "How you sign in, read now: your fingers (fprintd), your login keys (pam_u2f) and the gate's PIN and key. Removing goes through the gate, which only removes; enrolling happens in a terminal.",
+    signin: "How you sign in, read now: your fingers (fprintd), your login keys (pam_u2f) and the gate's PIN and key. Removing goes through the gate, which only removes. A login key is set up on the page Your key; a finger in a terminal.",
+    yourkey: "What your security key does on this laptop, read just now.",
     privacy: "The screen lock as GNOME has it now, and which settings Purser OS locks, with the reason.",
     updates: "bootc's own status: the image booted now, the one staged for the next restart and the one to roll back to.",
     apps: "Apps come from Flathub's verified subset only; installed apps and where each came from.",
@@ -81,6 +83,25 @@
     "With a key enrolled, login and the lock screen need your password and a touch of the key. The last key cannot be removed here: without it the password alone would sign in.",
   ];
   function bars(n) { return n >= 75 ? "▂▄▆█" : n >= 50 ? "▂▄▆_" : n >= 25 ? "▂▄__" : "▂___"; }
+
+  // Day and night (src/dayNight.ts): who decides, the two times, and the look right now.
+  function dayNight(k, n, set) {
+    var h = k.h;
+    if (!n) return k.section("Day and night", [k.row("Light by day, dark by night", "The setting could not be read.", k.pill("off", "not known"))]);
+    var by = h("select", { "aria-label": "Who decides day and night" }, [["sun", n.city ? "The sun in " + n.city : "The sun"], ["clock", "The clock"], ["off", "I choose myself"]].map(function (o) { return h("option", { value: o[0], text: o[1], selected: o[0] === n.mode ? "selected" : null }); }));
+    // Typed as 24-hour text: an <input type="time"> follows the browser's language and showed "04:28 PM" beside "16:28".
+    var at = function (v, label) { return h("input", { type: "text", cls: "ds-hhmm", value: v, inputmode: "numeric", maxlength: "5", size: "5", pattern: "([01][0-9]|2[0-3]):[0-5][0-9]", placeholder: "07:00", title: "24-hour time, like 07:00 or 19:30", "aria-label": label }); };
+    var day = at(n.day, "Day starts, 24-hour time"), night = at(n.night, "Night starts, 24-hour time");
+    var times = h("div", { cls: "row" }, h("span", { cls: "muted", text: "Day from" }), day, h("span", { cls: "muted", text: "Night from" }), night);
+    function show() { times.hidden = by.value !== "clock"; }
+    by.addEventListener("change", show); show();
+    var next = n.next ? new Date(n.next).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+    var says = n.mode === "off" ? "The look stays as you set it." : (n.mode === "sun" && !n.city ? "Your time zone names no city, so the two times on the clock count. " : "") + (next ? (n.phase === "day" ? "Night" : "Day") + " starts at " + next + "." : "No change in the next two days.");
+    var look = h("div", { cls: "row" }, [["day", "Day"], ["night", "Night"]].map(function (o) { return ctl(k, "display.look", "call.system.set", function () { set({ control: "display.look", look: o[0] }); }, { label: o[1], primary: n.look === o[0] }); }));
+    return k.section("Day and night", [
+      k.row("Light by day, dark by night", says + " The city is your time zone's own; no location is asked for. The lock screen is always dark.", h("div", { cls: "row" }, by, times, ctl(k, "display.day_night", "call.system.set", function () { set({ control: "display.day_night", mode: by.value, day: day.value, night: night.value }); }, { label: "Save" }))),
+      k.row("The look now", n.mode === "off" ? "Stays until you change it." : "What you choose here stays until the next change.", n.look === null ? k.pill("off", "not known") : look)]);
+  }
 
   var DRAW = {
     wifi: function (d, body, k, set, reload) {
@@ -132,6 +153,7 @@
         }
       }
       body.appendChild(c);
+      body.appendChild(dayNight(k, d.dayNight, set));
       body.appendChild(k.section("Comfort", [
         k.row("Night Light", "Warmer colours in the evening" + (d.nightTemperature ? " (" + d.nightTemperature + " K)" : "") + ". The schedule is set in GNOME's Displays panel.",
           d.nightLight === null ? k.pill("off", "not known") : k.toggle(ctl(k, "display.night_light", "call.system.set", function () { set({ control: "display.night_light", on: !d.nightLight }); }, { label: "" }), d.nightLight, "Night Light")),
@@ -158,7 +180,7 @@
     },
     power: function (d, body, k, set) {
       var h = k.h, b = d.battery, c = card(h, "Battery", panel(k, "power.panel", "power", "Lid and idle times…"));
-      c.appendChild(!b ? h("p", { cls: "faint", text: "UPower could not be read." }) : !b.present ? h("p", { cls: "faint", text: "No battery: on mains power." }) : k.kv([["Charge", known(b.percent, function (v) { return v + "%"; }), b.percent !== null && b.percent < 20 ? "warn" : ""], ["State", b.state], ["Time left", known(b.timeLeft)]]));
+      c.appendChild(!b ? h("p", { cls: "faint", text: "UPower could not be read." }) : !b.present ? h("p", { cls: "faint", text: "No battery: on mains power." }) : k.kv([["Charge", known(b.percent, function (v) { return v + "%"; }), b.percent !== null && b.percent < 20 ? "warn" : ""], ["Now", { discharging: "running on the battery", charging: "charging", "fully-charged": "full", "pending-charge": "plugged in, held at its limit", "pending-discharge": "on the battery soon", empty: "empty" }[b.state] || b.state], ["Time left", known(b.timeLeft)]]));
       body.appendChild(c);
       var pc = card(h, "Power profile", d.profiles ? k.pill("info", d.profiles.active) : null), row = h("div", { cls: "row" });
       if (!d.profiles) pc.appendChild(h("p", { cls: "faint", text: "power-profiles-daemon could not be read." }));
@@ -174,6 +196,9 @@
         k.row("24-hour clock", d.clock === null ? "Not known." : d.clock === "24h" ? "The top bar shows 14:08." : "The top bar shows 2:08 PM.",
           d.clock === null ? k.pill("off", "not known") : k.toggle(ctl(k, "keyboard.clock", "call.system.set", function () { set({ control: "keyboard.clock", format: d.clock === "24h" ? "12h" : "24h" }); }, { label: "" }), d.clock === "24h", "24-hour clock")),
         k.row("Date, time and time zone", "In GNOME's Date and Time panel.", panel(k, "datetime.panel", "datetime", "Open"))]));
+      // Every shortcut (src/shortcuts.ts, as /api/actions sent it; not read from the machine): Super+/ opens this page from
+      // anywhere; ? or Ctrl+/ shows the same list in any Purser app.
+      if (k.shortcuts) body.appendChild(h("div", { cls: "card stack", "data-card": "shortcuts" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Keyboard shortcuts" }), h("span", { cls: "faint", text: "Super+/ anywhere · ? in any Purser app" })), k.shortcuts()));
     },
     users: function (d, body, k, set) {
       var h = k.h, f = d.fingerprints, c = card(h, "Fingerprints", panel(k, "users.panel", "users", "Enrol a fingerprint…"));
@@ -191,6 +216,7 @@
       body.appendChild(h("div", { cls: "card stack", "data-signin": "rule" }, h("h2", { style: "margin:0", text: "The rule" }),
         h("ul", { cls: "plain stack" }, SIGNIN_RULE.map(function (t) { return h("li", { cls: "muted", text: t }); }))));
       var fc = card(h, "Fingerprints", f && f.reader ? k.pill(f.fingers.length ? "ok" : "off", f.fingers.length ? f.fingers.length + " enrolled" : "none enrolled") : null);
+      fc.appendChild(h("div", { cls: "row" }, panel(k, "users.panel", "users", "Enrol a fingerprint…")));
       fc.appendChild(!f ? h("p", { cls: "faint", text: "fprintd could not be read." }) : !f.reader ? h("p", { cls: "faint", text: "No fingerprint reader found." }) : k.kv([["Reader", f.reader], ["Fingers", f.fingers.length ? f.fingers.join(", ") : "none"]]));
       var cmd = "fprintd-enroll", copy = k.ui("pick", "Copy", function () { var nav = window.navigator; if (nav && nav.clipboard) nav.clipboard.writeText(cmd).then(function () { copy.textContent = "Copied"; }, function () {}); }, { "aria-label": "Copy the command" });
       fc.appendChild(h("div", { cls: "row" }, h("span", { cls: "muted", text: "Enrol in a terminal:" }), h("code", { cls: "mono", text: cmd }), copy));
@@ -199,7 +225,7 @@
       body.appendChild(fc);
       var kc = card(h, "Security keys for login and unlock", ks ? k.pill(ks.required ? "ok" : "warn", ks.required ? "password and key" : "password alone") : null);
       if (!ks) kc.appendChild(h("p", { cls: "faint", text: "The login keys could not be read (/etc/security/purser-u2f-keys)." }));
-      else if (!ks.count) kc.appendChild(h("p", { cls: "muted", style: "margin:0", text: "No key enrolled: the password alone signs in. Enrol one with run0 purser-unlock-enrol " + d.user + ", then a spare." }));
+      else if (!ks.count) kc.appendChild(h("p", { cls: "muted", style: "margin:0", text: "No key enrolled: the password alone signs in. Set one up on the page Your key." }));
       else {
         var t = h("table", null, h("tr", null, h("th", { text: "Key" }), h("th", { text: "Type" }), h("th", { text: "Asks for" }), h("th", { text: "" })));
         ks.keys.forEach(function (x) {
@@ -216,6 +242,7 @@
       oc.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Kept by purser-gated, out of the desktop's reach. Every outward action asks for this PIN and a touch on the secure screen; the fingerprint never does. Replacing them is done on purpose from a terminal: run0 /usr/libexec/purser/purser-operator-setup." }));
       body.appendChild(oc);
     },
+    yourkey: function (d, body, k) { window.PurserYourKey.draw(body, k); },
     privacy: function (d, body, k, set, reload) {
       var h = k.h;
       body.appendChild(k.lock(d));

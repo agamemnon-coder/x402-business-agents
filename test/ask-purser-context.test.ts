@@ -3,6 +3,7 @@
 // secret), offers three quick actions that fit it (check invoice status, view transactions, explain a decision), and
 // hands the agent one checked line about it. In the demo company the agent may read that record; in a person's own
 // company it cannot, and says so. Read-only stays: the panel can open the page where the CFO approves with Face ID, never act.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ASK_CONTEXT_KINDS, ASK_NAV, approvalHash, contextLabel, contextLine, parseContext, quickActions, QUICK_LABELS } from "../cloud/src/ask/context.js";
 import { localRead, runAskTool } from "../cloud/src/ask/tools.js";
@@ -137,7 +138,7 @@ describe("the panel", () => {
     expect([...sugg.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(["Check invoice status", "View transactions", "Explain a decision"]);
     expect(html).toContain('<body class="embed has-ctx">');
     // Its policy is the page's own: no style attribute, no other origin.
-    expect(r.res.headers.get("content-security-policy")).toBe(askCsp(/'nonce-([^']+)'/.exec(r.res.headers.get("content-security-policy")!)![1]!));
+    expect(r.res.headers.get("content-security-policy")).toBe(`${askCsp(/'nonce-([^']+)'/.exec(r.res.headers.get("content-security-policy")!)![1]!)}; ${REPORT_TO}`);
     expect(bar + sugg).not.toMatch(/style=|on[a-z]+=/);
     for (const q of ["/ask?embed=1", "/ask?embed=1&ctx=settings&id=AP-1", "/ask"]) {
       const h = await (await c.req("GET", q)).res.text();

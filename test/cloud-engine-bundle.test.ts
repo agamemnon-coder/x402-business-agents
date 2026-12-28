@@ -18,6 +18,11 @@ const HOST = "cloud/src/engine/hostWorker.ts";
  * (cloud/src/sync.ts, through @metalntwx/metal-pay's mandates) already loaded it before there was an engine here.
  */
 const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|cloudsync|audit|policy|redteam)\/|^node_modules\/(pdfkit|unpdf|fontkit|better-sqlite3|playwright|@anthropic-ai|@simplewebauthn)\//;
+/**
+ * The policy's vocabulary, pure rules without a store (about 40 KB of source): Sentinel reads there whether a change of a
+ * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
+ */
+const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
 /** The engine's ledger. The cloud's own reports already use the ledger's pure modules (accounts, vat, reports). */
 const CLOUD_LEDGER = ["src/ledger/accounts.ts", "src/ledger/reports.ts", "src/ledger/vat.ts"];
 
@@ -64,7 +69,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   it("reaches nothing of the engine by a static import: the Worker starts without it", () => {
     const eager = [...reach(ENTRY, false)];
     expect(eager).toEqual(expect.arrayContaining(["cloud/src/worker.ts", "cloud/src/engine/object.ts", "cloud/src/engine/routes.ts"]));
-    expect(eager.filter((p) => ENGINE.test(p))).toEqual([]);
+    expect(eager.filter((p) => ENGINE.test(p)).sort()).toEqual(CLOUD_POLICY);
     expect(eager.filter((p) => p.startsWith("src/ledger/")).sort()).toEqual(CLOUD_LEDGER);
     expect(eager).not.toContain(HOST);
     expect(eager).not.toContain("cloud/src/engine/node.ts");
@@ -78,9 +83,13 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
     const eager = reach(ENTRY, false);
     const pkg = (p: string) => p.includes("node_modules/");
     const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !pkg(from) && !pkg(e.path)).map((e) => `${from} -> ${e.path}`));
-    expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`, "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"]);
+    expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`, "cloud/src/engine/object.ts -> cloud/src/engine/nightlyCopy.ts",
+      // The daily renewal of the sanctions list (24 Dec): its XML parser is loaded only when the job runs.
+      "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts",
+      // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
+      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
-    for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/schema.sql", "src/db/ledger.sql"]) expect(engine, part).toContain(part);
+    for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
     for (const pkg of ["pdfkit", "unpdf"]) expect(engine.some((p) => p.startsWith(`node_modules/${pkg}/`) || p.includes(`/node_modules/${pkg}/`)), pkg).toBe(true);
     // The Node engine and what only Node can carry never come along: the alias swaps them for a file that throws when used.
@@ -140,9 +149,15 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // Then 12 Dec (Max): the Worker runs on Cloudflare's paid plan (10 MiB compressed). Purser Cloud's post-quantum round
   // (hybrid data-key wraps, signed exports, webhooks and security checkpoints, the Post-quantum page) puts it about 12 KB
   // over 3 MiB; the gzipped budget moves to 4 MiB, a budget to notice growth by, well inside the plan's limit.
-  it("stays under 13.5 MB, and under 4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // Then 25 Dec 2026: the finished branches joined (the feed's alarm and way back, Sentinel's hour scan, the breach desk,
+  // corrections between agents): 4,279,712 bytes gzipped, about 85 KB over; the gzipped budget moves to 4.25 MiB.
+  // Then 26 Dec: four rounds of the checklist joined: 4,480,577 bytes gzipped, 24,129 over this check's limit. zod's error
+  // messages in some fifty languages, which nothing read, left the Worker (cloud/src/zodAll.ts, an alias): 4,435,345.
+  // 27 December 2026: 4.35 MiB. The pilot's own pages in two languages (the tour, the page to say what is wrong, more to try in
+  // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
+  it("stays under 13.5 MB, and under 4.35 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.35 * 1024 * 1024);
   });
 });

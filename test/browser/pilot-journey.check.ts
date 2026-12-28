@@ -72,8 +72,8 @@ try {
   let dialogs = 0;
   A.page.on("dialog", (d) => { dialogs++; void d.dismiss(); });
   await A.page.goto(`${ORIGIN}/#/platform`);
-  await A.page.fill("#pf-token", admin.key);
-  await A.page.click("text=Show the companies");
+  await A.page.click("#pf-first > summary"); await A.page.fill("#pf-token", admin.key);
+  await A.page.click("text=Log in with this key");
   await A.page.waitForSelector("#pf-pk-make", { timeout: 15_000 });
   ok(dialogs === 0, "the admin's first passkey is asked for in the page, not in a browser pop-up");
   await snap(A.page, "01-admin-passkey-card");
@@ -98,9 +98,11 @@ try {
   await A.page.waitForSelector(".pk-list li:nth-child(3)", { timeout: 60_000 });
   const pilotKeys = await A.page.locator(".pk-list code").allTextContents();
   ok(pilotKeys.length === 3 && new Set(pilotKeys).size === 3 && pilotKeys.every((k) => /^pck_/.test(k)), "one press makes three pilot keys, each its own, shown once");
+  await A.page.waitForSelector(".pk-row.off >> nth=2", { timeout: 20_000 }).catch(() => undefined);
   ok(await A.page.locator(".pk-row.off").count() === 3, "and the window shows three keys nobody used yet");
   await snap(A.page, "02k-admin-keys");
   await A.page.click("#pk-tab-companies");
+  await A.page.click("#pf-make > summary");
   const fields = A.page.locator(".card .pfin input");
   await fields.nth(0).fill("purser-test");
   await fields.nth(1).fill("Purser Test BV");
@@ -182,6 +184,8 @@ try {
   await C.page.click("#helpbtn"); await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
   await snap(C.page, "10a-desk-report");
+  // Nobody at Purser can answer a question without knowing where: the box says so before it is sent (25 Dec 2026).
+  ok(/e-mail or phone number/.test((await C.page.getAttribute("#fbx-text", "placeholder")) ?? ""), "the desk says how an answer reaches her");
   await C.page.fill("#fbx-text", "The pilot page is clear, but I missed a back button.");
   const sentNote = C.page.waitForResponse((r) => r.url().endsWith("/v1/feedback") && r.request().method() === "POST", { timeout: 15_000 });
   await C.page.click("#fbx-send");
@@ -209,7 +213,7 @@ try {
   ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
   await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
-  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
+  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Make my passkey for signing", "the first approval starts by setting up approval on this device");
   await C.page.click("#pay .btn");
   await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");

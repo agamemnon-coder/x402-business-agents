@@ -46,7 +46,7 @@ describe("scoped Airwallex keys per role", () => {
     expect(ROLE_SCOPES).toEqual({
       read: { read: ["Balances", "Deposits", "Global Accounts", "Transfers", "Beneficiaries", "Conversion", "Financial Transactions", "Bills", "Vendors", "Authorizations and Transactions", "Cards"], write: [] },
       payout: { read: ["Balances"], write: ["Transfers", "Beneficiaries", "Conversion", "Simulations"] },
-      issuing: { read: ["Authorizations and Transactions"], write: ["Cards", "Cardholders"] },
+      issuing: { read: ["Authorizations and Transactions", "Transaction Disputes"], write: ["Cards", "Cardholders"] },
       spend: { read: [], write: ["Bills", "Vendors", "Upload Files"] },
     });
     expect(resourceOf("/balances/current")).toBe("Balances");
@@ -54,6 +54,8 @@ describe("scoped Airwallex keys per role", () => {
     expect(resourceOf("/fx/quotes/create")).toBe("Conversion");
     expect(resourceOf("/issuing/cards/c1/update")).toBe("Cards");
     expect(resourceOf("/issuing/transactions")).toBe("Authorizations and Transactions");
+    expect(resourceOf("/issuing/card_transaction_events")).toBe("Authorizations and Transactions");
+    expect(resourceOf("/issuing/transaction_disputes/d-1")).toBe("Transaction Disputes");
     expect(resourceOf("/simulation/issuing/create")).toBe("Simulations");
     expect(resourceOf("/webhooks/create")).toBeNull();
   });
@@ -111,7 +113,7 @@ describe("scoped Airwallex keys per role", () => {
       return [r.balances(), r.balancesAll(), r.getTransfer("t1"), r.findTransferByRequestId("x"), r.findTransferByRequestIdStrict("x"), r.findConversionByRequestId("x"),
         any.createTransfer!({ requestId: "x", beneficiaryId: "b", amountCents: 1, currency: "EUR", reference: "r", method: "SWIFT", approvalSha256: "a".repeat(64) }),
         any.createQuote!({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: 100 }), any.currentRate!({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: 100 }),
-        any.transitionTransfer!("t1", "SENT"), any.findBeneficiaryByIban!("DE89370400440532013000")];
+        any.transitionTransfer!("t1", "SENT"), any.findBeneficiaryByIban!("DE89370400440532013000"), r.readPayee("x1")];
     });
     expect(payout.refused).toEqual([]);
     for (const c of payout.calls) expect(ROLE_CALLS.payout, c).toContain(c);

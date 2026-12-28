@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=Purser-Day
+Comment=Purser OS by day: the same app icons as Purser, on light tiles; everything else from Purser
+Inherits=Purser,Adwaita,hicolor
+Directories=scalable/apps
+
+[scalable/apps]
+Size=128
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications

@@ -17,7 +17,7 @@ server does **not** run model-written code. `execute` takes a JSON plan:
 
 ```json
 { "calls": [
-  { "as": "bal", "method": "GET", "path": "/balances/current", "select": ["currency", "available_amount"] },
+  { "as": "rate", "method": "GET", "path": "/fx/rates/current", "query": { "buy_currency": "USD", "sell_currency": "EUR" }, "select": ["currency_pair", "rate"] },
   { "as": "paid", "method": "GET", "path": "/transfers", "query": { "page_size": 100 },
     "where": [{ "field": "status", "equals": "PAID" }],
     "aggregate": { "sum": "transfer_amount", "group_by": "transfer_currency" } }
@@ -27,6 +27,13 @@ server does **not** run model-written code. `execute` takes a JSON plan:
 Each call can keep only some fields (`select`, dot paths), filter by equality (`where`), count and sum a field, optionally
 per group (`aggregate`), and cap the items (`limit`, default 50, at most 200). There are no loops, no branches and no
 call that depends on another call's answer.
+
+The sandbox account is shared by every test company, so `execute` gives only rows of Purser's own recorded runs
+(`src/airwallex/ownRecords.ts`): other rows are left out before a filter or a sum sees them, a transfer or card outside
+the records answers 404 without a call, and no balance is given (a change in it would show another company's payment).
+Airwallex is asked for the first 500 rows of a list in the same way every time; a call's filters and pages then apply to
+Purser's rows alone, so an answer never shows how many other payments there are or when they were made. Account numbers
+and IBANs in the account details are cut to their last four.
 
 ## Read only, enforced on the host
 

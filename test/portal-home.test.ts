@@ -2,6 +2,7 @@
 // company without payments has none, one company never finds another's rows, and a passkey alone never says post-quantum.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { heldCode } from "../cloud/src/portalHome.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { onSampleDay } from "./support/sampleDay.js";
@@ -11,7 +12,7 @@ import { committedSanctionsText } from "./support/sanctionsCloud.js";
 // 7 days old is refused, so on the machine's own day this file failed a week after the last list.
 onSampleDay(new Date(Date.parse((JSON.parse(committedSanctionsText()) as { built_at: string }).built_at) + 3_600_000));
 
-interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
+interface Home { half: string[]; currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
 interface Inv { id: string; vendor: string; invoice_no: string; total: string; status: string }
 let c: TestCloud, A: TestTenant, B: TestTenant, all: Inv[], paid: Inv, terms: string;
 const phone = new FakeAuthenticator("platform");
@@ -54,6 +55,16 @@ describe("GET /v1/home", () => {
     expect(h.stands, "nobody decided on it yet").toEqual({});
   });
 
+  it("names a payment one of two people signed: still waiting, for the second, and no longer once somebody decided", async () => {
+    const w = ((await get("/v1/invoices?status=waiting_cfo")).json.items as { id: string; proposal_id: string }[])[0]!, was = await home(); expect(was.half).toEqual([]);
+    const top = (await c.env.sql.all<{ n: number }>("SELECT MAX(seq) AS n FROM audit_rows WHERE tenant_id = ?", [A.id]))[0]!.n, put = (k: number, event: string) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, '2026-12-24T10:00:00.000Z', 'human', ?, ?, '{}', '0', ?)", [A.id, top + k, event, w.proposal_id, `h${k}`]);
+    try {
+      await put(1, "proposal.cosigned"); expect(await home()).toMatchObject({ half: [w.id], stands: {}, terms: was.terms });
+      expect((await home(B.session)).half, "another company's").toEqual([]);
+      await put(2, "proposal.approved"); expect(await home()).toMatchObject({ half: [], stands: { [w.id]: "signed" } });
+    } finally { await c.env.sql.run("DELETE FROM audit_rows WHERE tenant_id = ? AND seq > ?", [A.id, top]); }
+  });
+
   it("counts what the checks held, by reason, as the list shows it", async () => {
     const h = await home(), held = all.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status));
     expect(held.length).toBeGreaterThan(0);
@@ -64,6 +75,15 @@ describe("GET /v1/home", () => {
   it("a company with nothing yet has no payment and no held invoice, whatever another company did", async () => {
     const h = await home(B.session);
     expect(h).toMatchObject({ totals: { alone: 0, alone_cents: 0, signed: 0, signed_cents: 0 }, held: { total: 0, waiting: 0, paid: 0, reasons: [] }, terms: {}, paid: [] });
+  });
+
+  it("what an agent bought on its card is a payment Purser made alone, and not an invoice it paid", async () => {
+    const D = await c.tenant("card-co"), at = new Date().toISOString();
+    for (const [id, invoice] of [["t-card", null], ["t-inv", { ap_id: "AP-9" }]] as const) {
+      await c.env.sql.run("INSERT INTO transactions (tenant_id, id, sort_key, at, rail, direction, currency, moved, reconciliation, version, body_json, body_sha256) VALUES (?, ?, ?, ?, 'x', 'out', 'EUR', 1, 'x', 1, ?, ?)",
+        [D.id, id, id, at, JSON.stringify({ currency: "EUR", amount: "15.00", counterparty: "Shop", approval: { required: false }, invoice }), "0".repeat(64)]);
+    }
+    expect((await home(D.session)).weeks[7]).toMatchObject({ alone: 2, alone_cents: 3000, alone_invoices: 1 });
   });
 
   it("needs a session", async () => { expect((await c.req("GET", "/v1/home")).status).toBe(401); });
@@ -77,6 +97,18 @@ describe("GET /v1/search", () => {
     expect(new Set(hits.map((h) => h.kind))).toEqual(new Set(["invoice", "supplier", "payment"]));
     expect((await find(paid.invoice_no))[0]).toMatchObject({ kind: "invoice", id: paid.id, href: `#/invoices/${paid.id}` });
     expect((await find(paid.total)).some((h) => h.id === paid.id)).toBe(true);
+  });
+
+  it("finds an amount written as the portal and a bank statement print it, Dutch or English, with its currency", async () => {
+    const id = "AP-7001", now = new Date().toISOString();
+    const db = new TenantDb(c.env.sql, A.id);
+    await db.apply([db.insert("invoices", { id, vendor: "Amount B.V.", invoice_no: "AMT-1", due_date: "2026-12-31", currency: "EUR", total: "12500.50", status: "ready", doc_sha256: "a".repeat(64), received_at: now, updated_at: now, version: 1, body_json: "{}", body_sha256: "b".repeat(64) }), db.insert("invoices", { id: "AP-7002", vendor: "Round B.V.", invoice_no: "AMT-2", due_date: "2026-12-31", currency: "EUR", total: "31850.00", status: "ready", doc_sha256: "c".repeat(64), received_at: now, updated_at: now, version: 1, body_json: "{}", body_sha256: "d".repeat(64) })]);
+    for (const q of ["12500.50", "12500,5", "12.500,50", "12,500.50", "€ 12.500,50", "€12,500.50", "EUR 12.500,50", "eur 12,500.50", "12.500,50 EUR", "12\u00a0500,50"]) expect((await find(q)).map((h) => h.id), q).toEqual([id]);
+    for (const q of ["31850", "31.850", "31,850", "EUR 31.850"]) expect((await find(q)).map((h) => h.id), q).toEqual(["AP-7002"]);
+    // The currency named is the currency found.
+    expect(await find("USD 12,500.50")).toEqual([]);
+    // Not an amount somebody prints: read as words, and found nowhere.
+    for (const q of ["12.50,050", "1,2500.50", "12,500,50", "12.500.50", "12500.505"]) expect(await find(q), q).toEqual([]);
   });
 
   it("another company finds none of them", async () => {

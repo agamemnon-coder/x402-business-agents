@@ -35,7 +35,8 @@ describe("server.json for the official MCP Registry", () => {
     // The schema's "format": "uri" fields (not checked by the validation above, which runs without formats).
     for (const u of [entry.$schema, entry.websiteUrl, entry.repository.url]) expect(new URL(u).protocol).toBe("https:");
     expect(entry.repository).toEqual({ url: "https://github.com/agamemnon-coder/x402-business-agents", source: "github", id: expect.stringMatching(/^\d+$/) });
-    for (const u of [entry.websiteUrl, entry.remotes[0]!.url, ...entry.icons.map((i) => i.src)]) expect(new URL(u).origin).toBe("https://purser-try.max-31b.workers.dev");
+    expect(entry.websiteUrl).toBe("https://purseragent.com/docs#connect-ai"); // 24 Dec 2026: the site's own address; the server itself and its icons stay on the Worker's
+    for (const u of [entry.remotes[0]!.url, ...entry.icons.map((i) => i.src)]) expect(new URL(u).origin).toBe("https://purser-try.max-31b.workers.dev");
     expect(entry.icons.map((i) => i.mimeType)).toEqual(["image/png", "image/svg+xml"]);
     const h = entry.remotes[0]!.headers[0]!;
     // The header is built from one variable, which is secret; the value itself is never in the file.

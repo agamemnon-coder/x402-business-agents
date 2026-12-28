@@ -1,0 +1,24 @@
+# P07-015: a staged security update starts by itself at the owner's quiet hour (src/autoRestart.ts): on mains power, when
+# the laptop was locked for half an hour, never during a call or while the secure screen waits for a person. Only while
+# the owner's choice is there (run0 purser-auto-restart on <hour>); without that file this never starts.
+[Unit]
+Description=Purser: start a ready security update at the quiet hour
+ConditionPathExists=/etc/purser/auto-restart.json
+[Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-auto-restart.mjs run
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

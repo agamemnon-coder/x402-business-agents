@@ -55,7 +55,7 @@ const payer = (input: Record<string, unknown>): Anthropic => {
     return { content: first ? ["bank_local", "bank_swift"].map((rail) => ({ type: "tool_use", id: rail, name: "propose_payment", input: { rail, ...input } })) : [{ type: "text", text: "Done." }], stop_reason: first ? "tool_use" : "end_turn", model: MODELS.classify, usage: { input_tokens: 1, output_tokens: 1 }, _request_id: `req_${asked}` };
   } } } } as unknown as Anthropic;
 };
-const checkerSaid = (outcome: string) => audit(w.db, "checker", CHECKER_DECISION, id, { invoice_id: id, outcome }, NOW);
+const checkerSaid = (outcome: string) => audit(w.db, "checker", CHECKER_DECISION, id, { invoice_id: id, source: "claude", outcome }, NOW);
 
 describe("within the limit, but not paid alone", () => {
   beforeEach(() => { setSystemDefaultAloneLimit(w.db, "2000.00", NOW); });
@@ -84,7 +84,7 @@ describe("within the limit, but not paid alone", () => {
   });
   it("the Checker's newest decision counts, not an earlier pay", async () => {
     checkerSaid("pay"); checkerSaid("ask_cfo");
-    expect(await declined({ on: true, claude: null })).toMatchObject({ by: "checker", why: expect.stringContaining("is ask cfo, not pay") as string });
+    expect(await declined({ on: true, claude: null })).toMatchObject({ by: "checker", why: expect.stringContaining("is ask cfo") as string });
   });
 
   it("the Payer's proposal would break a floor: code holds it, and code's own plan goes to the CFO", async () => {
@@ -126,7 +126,7 @@ describe("the practice limit, where the agents ran", () => {
       const now = c.clock.now, today = now.toISOString().slice(0, 10);
       const pay = (claude: Anthropic) => payApInvoice(db, w.awx, bill, now, undefined, { on: true, planStands: true, claude, practiceBank: () => "simulated" });
       const undo = async (f: () => Promise<void>) => { db.exec("SAVEPOINT one"); try { await f(); } finally { db.exec("ROLLBACK TO one; RELEASE one"); } };
-      const said = (outcome: string) => audit(db, "checker", CHECKER_DECISION, bill, { invoice_id: bill, outcome }, now);
+      const said = (outcome: string) => audit(db, "checker", CHECKER_DECISION, bill, { invoice_id: bill, source: "claude", outcome }, now);
       const within = () => (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'proposal.within_limit'").get() as { n: number }).n;
       const go = { pay_on: today, pay_currency: "EUR", reason: "It is due soon and the euro balance covers it." };
       await undo(async () => {

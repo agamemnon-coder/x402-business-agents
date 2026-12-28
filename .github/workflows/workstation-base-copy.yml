@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# Purser OS base copy: keep our own copy of the Fedora image that Purser OS Workstation is built on. Fedora's registry
+# deletes each daily image of `fedora-silverblue:45` within days, so a pin on it stops working; a copy in this
+# repository's own registry (ghcr.io/agamemnon-coder/fedora-silverblue) stays. Started by hand, by the owner, on main;
+# never on a schedule, a push or a pull request.
+#
+#   plan  read-only: what Fedora serves today, every byte checked against its digest, never older than the pin
+#         (appliance/workstation/scripts/repin-base.ts --plan)
+#   copy  the linux/amd64 image, byte for byte (the digest stays the same; a version that is already there under another
+#         digest is refused), read back, then signed: a Sigstore attestation of exactly that digest by this workflow.
+#         The image build (workstation-image.yml) checks that signature before it uses the copy.
+#
+# Afterwards: the first time, make the package public (Packages, fedora-silverblue, Package settings); then
+# `npx tsx appliance/workstation/scripts/repin-base.ts --write` and a pull request with the new pin.
+name: Purser OS base copy
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: workstation-base-copy
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            quay.io:443
+            cdn01.quay.io:443
+            cdn02.quay.io:443
+            cdn03.quay.io:443
+            s3.us-east-1.amazonaws.com:443
+      - name: Started by the owner, on main
+        env:
+          WHO: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "::error title=Base copy::started on $GITHUB_REF; start it on main"; exit 1; fi
+          if [ "$WHO" != "$OWNER" ]; then echo "::error title=Base copy::only the repository's owner starts this"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: What Fedora serves today, checked
+        id: plan
+        run: |
+          npx tsx appliance/workstation/scripts/repin-base.ts --plan > "$RUNNER_TEMP/plan"
+          cat "$RUNNER_TEMP/plan"
+          cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+
+  copy:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      packages: write # push the copy (and its attestation) to this repository's package
+      id-token: write # sign the attestation (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the attestation on this repository
+    env:
+      COPY: ghcr.io/agamemnon-coder/fedora-silverblue
+      VERSION: ${{ needs.plan.outputs.version }}
+      DIGEST: ${{ needs.plan.outputs.digest }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            quay.io:443
+            cdn01.quay.io:443
+            cdn02.quay.io:443
+            cdn03.quay.io:443
+            s3.us-east-1.amazonaws.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
+      - name: The plan is one version and one digest
+        run: |
+          [[ "$VERSION" =~ ^45\.[0-9]{8}\.[0-9]{1,3}$ && "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error title=Base copy::the plan is not a version and a digest"; exit 1; }
+      - name: Sign in to this repository's registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # One login file, for skopeo and for the attestation's push below (it reads Docker's).
+          mkdir -p "$HOME/.docker"
+          echo "REGISTRY_AUTH_FILE=$HOME/.docker/config.json" >> "$GITHUB_ENV"
+          printf '%s' "$TOKEN" | skopeo login --authfile "$HOME/.docker/config.json" ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Copy the image byte for byte (the same digest), and read it back
+        run: |
+          digest_of() { skopeo inspect --raw "docker://$1" > "$RUNNER_TEMP/m" 2> "$RUNNER_TEMP/e" && sha256sum < "$RUNNER_TEMP/m" | sed 's/^/sha256:/; s/ .*//'; }
+          if there=$(digest_of "$COPY:$VERSION"); then
+            [ "$there" = "$DIGEST" ] || { echo "::error title=Base copy::$VERSION is already here as $there, and Fedora now serves $DIGEST under the same version: refused"; exit 1; }
+          elif ! grep -qiE 'manifest unknown|name unknown|not found|denied' "$RUNNER_TEMP/e"; then
+            cat "$RUNNER_TEMP/e" >&2; echo "::error title=Base copy::the registry did not say whether $VERSION is already here"; exit 1
+          fi
+          # Fedora's CDN cuts a large layer off now and then; a layer that arrived is not sent again.
+          for tag in "$VERSION" 45; do
+            ok=0
+            for i in 1 2 3 4; do
+              if skopeo copy --preserve-digests "docker://quay.io/fedora/fedora-silverblue@$DIGEST" "docker://$COPY:$tag"; then ok=1; break; fi
+              echo "::warning::copy $i of 4 to $tag failed; again in $((i * 20)) s"; sleep $((i * 20))
+            done
+            [ "$ok" = 1 ] || { echo "::error title=Base copy::Fedora's image could not be copied to $tag"; exit 1; }
+            [ "$(digest_of "$COPY:$tag")" = "$DIGEST" ] || { echo "::error title=Base copy::$COPY:$tag does not hold $DIGEST after the copy"; exit 1; }
+          done
+      - name: Sign the copy (Sigstore, this workflow, exactly this digest)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/agamemnon-coder/fedora-silverblue
+          subject-digest: ${{ needs.plan.outputs.digest }}
+          push-to-registry: true
+      - name: What is next
+        run: |
+          {
+            echo "Copied Fedora Silverblue $VERSION to \`$COPY@$DIGEST\`."
+            echo
+            echo "1. The first time only: make the package public (Packages, fedora-silverblue, Package settings, Change visibility)."
+            echo "2. \`npx tsx appliance/workstation/scripts/repin-base.ts --write\` on a branch, then a pull request."
+          } >> "$GITHUB_STEP_SUMMARY"

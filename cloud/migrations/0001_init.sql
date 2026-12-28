@@ -236,6 +236,11 @@ CREATE TABLE IF NOT EXISTS inbound_mail (
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('queued', 'done', 'refused')),
   note TEXT,
+  filed INTEGER,
+  left_json TEXT,
+  settled_at TEXT,
+  settled_by TEXT,
+  settled_as TEXT,
   PRIMARY KEY (tenant_id, id)
 );
 
@@ -830,6 +835,102 @@ CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NO
 -- The signed pilot agreement of a company (22 Dec 2026, 0051_pilot_agreement.sql; cloud/src/pilotAgreement.ts): the
 -- version of the text, the day, who signed. Without a row no invoice of the company's own is taken in.
 CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, signed_on TEXT NOT NULL, signatory_name TEXT NOT NULL, signatory_role TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, keep_until TEXT NOT NULL);
+-- The language and the SHA-256 of each text accepted with it (24 Dec 2026, 0085_agreement_texts.sql): of exactly the
+-- record with this version and recorded_at, so one that replaces it without texts never shows these.
+CREATE TABLE IF NOT EXISTS pilot_agreement_texts (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, recorded_at TEXT NOT NULL, language TEXT NOT NULL, texts_json TEXT NOT NULL);
+-- A recorded agreement that was withdrawn (24 Dec 2026): it stops new invoices of the company's own and deletes nothing.
+CREATE TABLE IF NOT EXISTS pilot_agreement_withdrawals (tenant_id TEXT NOT NULL, recorded_at TEXT NOT NULL, version TEXT NOT NULL, withdrawn_at TEXT NOT NULL, withdrawn_by TEXT NOT NULL, PRIMARY KEY (tenant_id, recorded_at));
+-- Whom Purser calls at the company when its data may have leaked (24 Dec 2026), recorded with the agreement.
+CREATE TABLE IF NOT EXISTS pilot_leak_contacts (tenant_id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL);
+-- Purser's own agreement with each subprocessor (24 Dec 2026): who, which document, its date, who read it. No company's data.
+CREATE TABLE IF NOT EXISTS subprocessor_agreements (provider TEXT NOT NULL PRIMARY KEY, counterparty TEXT NOT NULL, document TEXT NOT NULL, agreed_on TEXT NOT NULL, read_by TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, withdrawn_at TEXT, withdrawn_by TEXT);
 -- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
 -- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
 CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- What a company was shown about a data leak that touched it (24 Dec 2026, 0099_breach_desk.sql; cloud/src/breach/store.ts):
+-- one row per version, numbers and words, no personal data.
+CREATE TABLE IF NOT EXISTS breach_notices (tenant_id TEXT NOT NULL, case_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), at TEXT NOT NULL, body_json TEXT NOT NULL, PRIMARY KEY (tenant_id, case_id, version));
+-- What a person answered to a finding of the Finder (24 Dec 2026, 0089_finder_answers.sql; cloud/src/finder.ts): right, or
+-- not this one, and the euros it stood for then. No supplier's name and no invoice text: what it was about is a hash.
+CREATE TABLE IF NOT EXISTS finder_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL, kind TEXT NOT NULL, answer TEXT NOT NULL CHECK (answer IN ('right', 'wrong', 'open')), currency TEXT NOT NULL, basis TEXT CHECK (basis IN ('once', 'year')), cents INTEGER, claims_json TEXT NOT NULL, by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- headless_delegation_proofs: the CFO's passkey signature under a delegation and the public key it verifies with (24 Dec
+-- 2026, 0059_delegation_proofs.sql; cloud/src/headless/delegation.ts), so an auditor checks it without asking Purser.
+-- A delegation signed before has no row: its signature was checked when it was made, not kept. Public data only.
+CREATE TABLE IF NOT EXISTS headless_delegation_proofs (tenant_id TEXT NOT NULL, id TEXT NOT NULL, x TEXT NOT NULL, y TEXT NOT NULL, authenticator_data TEXT NOT NULL, client_data_json TEXT NOT NULL, signature TEXT NOT NULL, signed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The company's own ledger accounts, cost centres and VAT codes, each with the code of Purser's it stands for (22 Dec
+-- 2026, 0053_book_codes.sql; cloud/src/bookCodes.ts).
+CREATE TABLE IF NOT EXISTS book_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('account', 'cost_centre', 'vat')), theirs TEXT NOT NULL, ours TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, theirs, ours));
+CREATE UNIQUE INDEX IF NOT EXISTS book_codes_ours ON book_codes (tenant_id, kind, ours) WHERE ours <> '';
+-- A supplier's agent's own corrections (24 Dec 2026, 0073_a2a_corrections.sql; cloud/src/a2aCorrections.ts): which of its
+-- tasks one replaces, with which, and its reason. While a row is not ended, the old invoice is not proposed or approved.
+CREATE TABLE IF NOT EXISTS a2a_corrections (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, old_task_id TEXT NOT NULL, old_invoice_id TEXT NOT NULL, new_task_id TEXT NOT NULL, reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200), created_at TEXT NOT NULL, ended_at TEXT, ended_by TEXT, PRIMARY KEY (tenant_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS a2a_corrections_one_open ON a2a_corrections (tenant_id, old_invoice_id) WHERE ended_at IS NULL;
+-- The hosted engine's business events (24 Dec 2026, 0074_engine_events.sql; cloud/src/engine/events.ts): one row per event,
+-- written before it is sent, so a repeated feed or two workers send it once. Ids, amounts and days; no name, no account.
+CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('payment.paid', 'approval.needed', 'books.closed')), invoice_id TEXT, data_json TEXT NOT NULL, created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3), tried_at TEXT NOT NULL DEFAULT '', sent_at TEXT, PRIMARY KEY (tenant_id, id));
+-- The end of a pilot (24 Dec 2026, 0055_pilot_next.sql; cloud/src/pilotNext.ts). pilot_next: somebody of the company asked
+-- to go on or to talk, or wrote in the Pilot desk around the end (kind desk): what they want, how and when to reach them (contact is sealed), one question; handled_at once the
+-- platform's owner answered, reminded_at when they were last told that it waits. Gone the moment the company leaves (one
+-- nobody answered before Purser closed the company: when its data is deleted). pilot_answers: the three questions at the end, once.
+CREATE TABLE IF NOT EXISTS pilot_next (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('go_on', 'talk', 'desk')), want TEXT, reach TEXT NOT NULL CHECK (reach IN ('mail', 'phone')), contact TEXT NOT NULL, suits TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL, at TEXT NOT NULL, handled_at TEXT, handled_by TEXT, reminded_at TEXT, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS pilot_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), miss TEXT CHECK (miss IN ('very', 'bit', 'not')), missing TEXT NOT NULL DEFAULT '', quote_ok INTEGER NOT NULL DEFAULT 0 CHECK (quote_ok IN (0, 1)), by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The accounts' fingerprints as marks under each company's own key (24 Dec 2026, 0140_account_marks.sql;
+-- cloud/src/accountMarks.ts): which key a company's marks here were made with, and how many plain ones the daily job has
+-- left to move. Nothing is written without the Worker setting PURSER_SEAL_ACCOUNTS.
+CREATE TABLE IF NOT EXISTS account_mark_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), kid TEXT NOT NULL, plain_left INTEGER, checked_at TEXT, PRIMARY KEY (tenant_id, id));
+-- Since when a company's papers are all under its own KMS key (cloud/src/sealedFields.ts moveToCustomerKey): a readable one
+-- found after that is refused, and never encrypted as if it were the company's.
+CREATE TABLE IF NOT EXISTS paper_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), customer_key_at TEXT, PRIMARY KEY (tenant_id, id));
+-- A signed payment that was taken back (0118_approvals_ended.sql).
+CREATE TABLE IF NOT EXISTS approvals_ended (tenant_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, ended_at TEXT NOT NULL, PRIMARY KEY (tenant_id, terms_sha256));
+-- A planned change of this cloud's own sealing keys (25 Dec 2026, 0110_sealing_key_changes.sql; cloud/src/sealingChange.ts):
+-- the public ids of the two keys, when it began, how much it moved, and since when nothing here needs the old key.
+CREATE TABLE IF NOT EXISTS sealing_key_changes (setting TEXT NOT NULL CHECK (setting IN ('OAUTH_TOKEN_KEY', 'PURSER_DEK_PQ_KEY')), to_id TEXT NOT NULL, from_id TEXT NOT NULL, began_at TEXT NOT NULL, moved INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0), free_since TEXT, PRIMARY KEY (setting, to_id, from_id));
+-- How often the keys that matter were used (25 Dec 2026, 0111_key_uses.sql; cloud/src/keyUse.ts): per company, key and hour
+-- a count, for an approval key and for the key that opens the company's data keys. No person, amount or address.
+CREATE TABLE IF NOT EXISTS key_uses (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('approval', 'policy', 'agreement', 'callback', 'card', 'action', 'sealing')), key_id TEXT NOT NULL, hour TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), last_at TEXT NOT NULL, unusual TEXT, PRIMARY KEY (tenant_id, kind, key_id, hour));
+-- Two choices an owner makes for the company on its Security settings page (25 Dec 2026, cloud/src/securityChoices.ts):
+-- how soon a session nobody uses ends (idle_minutes; 0: as the role says, and never longer), and how many days an e-mail
+-- stays that brought no invoice (mail_days). One row per company, id 'main'; every query carries tenant_id.
+CREATE TABLE IF NOT EXISTS security_choices (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), idle_minutes INTEGER NOT NULL DEFAULT 0, mail_days INTEGER NOT NULL DEFAULT 30, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- Copies outside Purser Cloud when a person or a company is erased (25 Dec 2026; cloud/src/copiesElsewhere.ts): one row
+-- per place that may hold one, with who asks for it, from which day, by when, and what came of it. No name or address:
+-- `about` is 'company' or 'person:<id>', refs the numbers of messages still to delete at the message service (left) and
+-- how many there were (n). receipt: the address the answer is read at. from_on null: it starts when the company's data
+-- is deleted. Kept after the company is gone, as the proof, until a year after the last row was done.
+CREATE TABLE IF NOT EXISTS copies_elsewhere (tenant_id TEXT NOT NULL, about TEXT NOT NULL, service TEXT NOT NULL, id TEXT NOT NULL UNIQUE, receipt TEXT NOT NULL, way TEXT NOT NULL CHECK (way IN ('purser', 'itself', 'owner', 'theirs', 'nothing')), made_at TEXT NOT NULL, from_on TEXT, due_on TEXT, refs TEXT NOT NULL DEFAULT '', reminded_at TEXT, done_at TEXT, done_by TEXT, outcome TEXT CHECK (outcome IN ('erased', 'none_found', 'kept_by_law', 'period_ended')), proof TEXT, PRIMARY KEY (tenant_id, about, service));
+CREATE INDEX IF NOT EXISTS copies_elsewhere_by_receipt ON copies_elsewhere (receipt);
+-- A CFO's sign-in passkeys that an owner removed (26 Dec 2026; cloud/src/cfoStop.ts): the public half only, kept so the
+-- CFO can still say no when an owner first takes their passkey away and then their place. Such a passkey signs nothing
+-- in: it only stops, on the page /cfo-stop, their own removal and an approval key someone else just got. The row goes
+-- when the person is erased, when the company closes and with the company's purge.
+-- The public key is part of the key: whoever makes a passkey chooses its id, so no other key takes the place of one here.
+CREATE TABLE IF NOT EXISTS cfo_old_passkeys (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, user_id TEXT NOT NULL, x TEXT NOT NULL, y TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id, user_id, x, y));
+-- The kinds of approval key the FIDO Alliance reports unsafe (26 Dec 2026, cloud/src/keyModels.ts): one row for every
+-- company, id 'current'. When its list was last tried and how that went, and the last list that was read well: its number,
+-- when the next is due, and the models it stops (JSON: model id, status, name). No company's data.
+CREATE TABLE IF NOT EXISTS key_models (id TEXT PRIMARY KEY CHECK (id = 'current'), tried_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running', 'read', 'failed')), code TEXT, failing_since TEXT, read_at TEXT, list_no INTEGER, next_update TEXT, models TEXT);
+-- What was ended on a company's own runner (0150_runner_ended.sql; cloud/src/runnerEnded.ts).
+CREATE TABLE IF NOT EXISTS runner_ended (tenant_id TEXT NOT NULL, ledger TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL, received_at TEXT NOT NULL, PRIMARY KEY (tenant_id, ledger, n));
+-- The next secret of a runner's key, as its SHA-256 (0151_key_renewals.sql; cloud/src/keyRenewal.ts).
+CREATE TABLE IF NOT EXISTS key_renewals (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, secret_sha256 TEXT NOT NULL, offered_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id));
+-- What a browser refused on a page of Purser Cloud, counted (26 Dec 2026, cloud/src/browserReports.ts): the day, the rule of
+-- the content security policy and how often. No page, no address, no person.
+CREATE TABLE IF NOT EXISTS browser_reports (day TEXT NOT NULL, rule TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), PRIMARY KEY (day, rule));
+-- An emergency act of a platform admin that started at once (26 Dec 2026, cloud/src/platformActs.ts): what, why and who, and
+-- what somebody wrote within three days when they looked back on it. No company's data.
+CREATE TABLE IF NOT EXISTS platform_look_backs (id TEXT PRIMARY KEY, what TEXT NOT NULL, reason TEXT NOT NULL, by_admin TEXT NOT NULL, at TEXT NOT NULL, due_at TEXT NOT NULL, done_at TEXT, done_by TEXT, note TEXT);
+-- Which browser a payment was signed on, as a mark that says nothing by itself (cloud/src/sameBrowser.ts): two people's
+-- signatures from one browser are told to the owners. Kept 30 days.
+CREATE TABLE IF NOT EXISTS approval_browsers (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, user_id TEXT NOT NULL, mark TEXT NOT NULL, at TEXT NOT NULL, same_as TEXT, PRIMARY KEY (tenant_id, proposal_id, user_id));
+-- Where each person signs in, as coarse as a browser's name and a country, 90 days; and where a live session was signed in
+-- (cloud/src/newPlace.ts).
+CREATE TABLE IF NOT EXISTS sign_in_places (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, browser TEXT NOT NULL, country TEXT NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, first_session TEXT NOT NULL, strange INTEGER NOT NULL CHECK (strange IN (0, 1)), PRIMARY KEY (tenant_id, user_id, browser, country));
+CREATE TABLE IF NOT EXISTS session_places (session_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, browser TEXT NOT NULL, country TEXT NOT NULL, at TEXT NOT NULL);
+-- How many people, invites and keys one company may make in a day, raised for some days by the platform (26 Dec 2026,
+-- cloud/src/companyQuota.ts). Without a row the usual numbers hold.
+CREATE TABLE IF NOT EXISTS company_quotas (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), times INTEGER NOT NULL CHECK (times BETWEEN 2 AND 10), until TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- API keys bound to a program's own key pair (26 Dec 2026, RFC 9449; cloud/src/dpop.ts): the public key's thumbprint, and the
+-- hashed ids of proofs used in the last minutes, so none is used twice.
+CREATE TABLE IF NOT EXISTS api_key_bindings (tenant_id TEXT NOT NULL, key_id TEXT PRIMARY KEY, jkt TEXT NOT NULL, bound_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dpop_proofs (id TEXT PRIMARY KEY, until TEXT NOT NULL);

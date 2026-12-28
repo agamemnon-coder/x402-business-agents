@@ -31,7 +31,7 @@ describe("the Worker's bindings and its env type", () => {
     expect(cfg.vars.ENGINE_MODE).toBe("test_money");
     expect(cfg.vars.DEPLOYMENT).toBe("production");
     expect(cfg.vars).not.toHaveProperty("HANDS_ON");
-    expect(cfg.services).toEqual([{ binding: "AWX_GATEWAY", service: "kit11", entrypoint: "AwxGateway" }]);
+    expect(cfg.services).toEqual([{ binding: "AWX_GATEWAY", service: "kit11", entrypoint: "AwxGateway" }, { binding: "PILOT_INBOX", service: "kit11", entrypoint: "PilotInbox" }]);
     // No Airwallex key in this Worker or its configuration: kit11 holds the sandbox key.
     expect(readFileSync("cloud/wrangler.jsonc", "utf8")).not.toMatch(/AIRWALLEX_|AWX_ACT_API_KEY|api[_-]?key"\s*:/i);
   });

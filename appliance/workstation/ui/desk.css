@@ -162,6 +162,18 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .palette li button { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; width: 100%; padding: 9px 12px; border-radius: 10px; background: none; border: 0; cursor: pointer; text-align: left; }
 .palette li button[aria-selected="true"] { background: rgba(110, 168, 255, .14); }
 .palette .hint { color: var(--faint); font-size: 12px; }
+/* Keyboard shortcuts (? or Ctrl+/ in any app, Super+/ anywhere): the keys in a column, what they do beside them. */
+.sc-sheet { width: 880px; max-width: 94vw; max-height: 76vh; overflow: auto; border-radius: 16px; border: 1px solid var(--line2); background: rgba(12, 18, 34, .97); box-shadow: 0 40px 90px rgba(0, 0, 0, .6); padding: 18px 22px 22px; display: grid; gap: 12px; }
+.sc-sheet h2 { margin: 0; font-size: 18px; }
+.sc-sheet input { width: 100%; }
+.sc-groups { columns: 2 340px; column-gap: 28px; }
+.sc-group { break-inside: avoid; margin: 0 0 16px; }
+.sc-group h3 { margin: 0 0 6px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 650; }
+.sc-group dl { margin: 0; }
+.sc-row { display: grid; grid-template-columns: minmax(150px, auto) 1fr; gap: 12px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.sc-row dt { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; white-space: nowrap; }
+.sc-row dt .kbd { margin: 0; color: var(--ink); }
+.sc-row dd { margin: 0; color: var(--muted); font-size: 13px; }
 .dialog { width: 520px; max-width: 92vw; border-radius: 18px; border: 1px solid var(--line2); background: rgba(12, 18, 34, .98); padding: 22px 24px; box-shadow: 0 40px 90px rgba(0, 0, 0, .6); }
 .toast { position: fixed; right: 22px; bottom: 22px; max-width: 420px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(12, 18, 34, .97); box-shadow: 0 20px 50px rgba(0, 0, 0, .5); z-index: 60; font-size: 13.5px; }
 .toast.bad { border-color: rgba(248, 113, 113, .5); } .toast.ok { border-color: rgba(52, 211, 153, .45); }
@@ -946,8 +958,6 @@ body::after { opacity: .35; }
 .jr-chip { border-left: 3px solid var(--jr, #7cc4ff) !important; }
 
 /* Devices (devices.js) */
-.dv-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
-@media (max-width: 980px) { .dv-top { grid-template-columns: 1fr; } }
 .dv-usb { display: grid; gap: 6px; }
 .dv-u { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 12px; background: rgba(124,196,255,.035); border: 1px solid rgba(124,196,255,.07); }
 .dv-u > i { font-style: normal; font-size: 18px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(124,196,255,.08); color: #a9c8f0; }
@@ -958,14 +968,11 @@ body::after { opacity: .35; }
 .dv-u.risk { border-color: rgba(255,107,112,.35); background: rgba(255,107,112,.05); animation: dvrisk 2.4s ease-in-out infinite; }
 .dv-u.risk > i { background: rgba(255,107,112,.15); color: #ff8a8e; }
 @keyframes dvrisk { 50% { box-shadow: 0 0 0 3px rgba(255,107,112,.08); } }
-.dv-batwrap { display: grid; gap: 10px; }
-.dv-ring { width: 100%; height: 200px; display: block; }
 .dv-spark { width: 100%; height: 70px; display: block; border-radius: 10px; background: rgba(124,196,255,.03); }
-.dv-bat { display: grid; gap: 6px; }
-.dv-meter, .dv-bl { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px; align-items: center; font-size: 12px; color: rgba(214,226,246,.7); }
-.dv-meter i, .dv-bl i { height: 6px; border-radius: 3px; background: rgba(124,196,255,.1); overflow: hidden; }
-.dv-meter s, .dv-bl s { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2dd4bf, #7cc4ff); border-radius: 3px; transition: width .9s cubic-bezier(.2,.8,.2,1); }
-.dv-meter b, .dv-bl b { font-weight: 400; color: #edf3ff; text-align: right; font-variant-numeric: tabular-nums; }
+.dv-bl { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px; align-items: center; font-size: 12px; color: rgba(214,226,246,.7); }
+.dv-bl i { height: 6px; border-radius: 3px; background: rgba(124,196,255,.1); overflow: hidden; }
+.dv-bl s { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2dd4bf, #7cc4ff); border-radius: 3px; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.dv-bl b { font-weight: 400; color: #edf3ff; text-align: right; font-variant-numeric: tabular-nums; }
 .dv-phases { display: flex; height: 44px; border-radius: 12px; overflow: hidden; margin-bottom: 14px; gap: 2px; }
 .dv-ph { width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; color: #021022; overflow: hidden; white-space: nowrap; transition: width 1s cubic-bezier(.2,.8,.2,1); }
 .dv-ph span { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; opacity: .75; } .dv-ph b { font-size: 12.5px; font-weight: 500; }

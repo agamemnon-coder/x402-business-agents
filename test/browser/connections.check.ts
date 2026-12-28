@@ -64,7 +64,7 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   const noStatus = await page.$$eval(".connections li.cx-row", (ls) => ls.filter((li) => !li.querySelector(".cx-st")).length);
   ok(noStatus === 0, `${tag}: every row says its status on the row itself`);
   const heads = await page.$$eval(".connections h2.cx-h, .connections h3.cx-gh", (hs) => hs.map((h) => h.textContent));
-  ok(heads.join("|") === "Connected|Add a connection|Your books|Your bank|Your AI", `${tag}: Connected, then Your books, Your bank, Your AI (${heads.join(", ")})`);
+  ok(heads.join("|") === "Connected|Add a connection|Your books|Your bank|Your AI|More", `${tag}: Connected, then Your books, Your bank, Your AI, More (${heads.join(", ")})`);
   const connected = await page.$$eval(".connections .cx-on li.cx-row b", (bs) => bs.map((b) => b.textContent));
   ok(connected.join("|") === "API keys", `${tag}: Connected holds what the company made: its API key, nothing from the catalogue (${connected.join(", ")})`);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);

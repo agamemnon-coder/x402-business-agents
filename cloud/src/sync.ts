@@ -4,11 +4,15 @@
 // replaces the current one and the earlier one is kept; so are the rows of the transactions register. A document is stored under the SHA-256 of its own bytes.
 // All rows of a push are written in one transaction.
 
+import { withAccount } from "./accountMarks.js";
+import { markedWith } from "../../src/lib/accountForm.js";
 import { kindOfDocument, scanUntrusted } from "../../src/lib/fileScan.js";
+import { foreignRow, tagText } from "../../src/lib/ledgerTag.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
 import { fromB64, sha256Hex } from "./crypto.js";
+import { notTheEnginesBooks } from "./engine/feedMark.js";
 import type { Blobs } from "./store.js";
 import { WriteConflict, type Stmt, type Table, type TenantDb } from "./tenant.js";
 import { randomToken } from "./crypto.js";
@@ -38,6 +42,8 @@ const CENTS = z.number().int().min(0).max(MAX_CENTS);
 const Line = z.object({
   line_no: z.number().int().min(1).max(10_000), account: z.string().regex(/^\d{4}$/), debit_cents: CENTS, credit_cents: CENTS, currency: z.string().regex(/^[A-Z]{3,4}$/),
   cost_centre: z.string().nullable(), vat_code: z.string().nullable(), vat_cents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS).nullable(), party: z.string().nullable(), due_date: DAY.nullable(), doc_ref: z.string().nullable(), memo: z.string().nullable(),
+  // Present only on a line a person booked to the company's own account (src/ledger/core.ts OWN_CODE).
+  own_account: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,19}$/).optional(),
 }).strict();
 const JSON_TEXT = z.string().refine((s) => { try { JSON.parse(s); return true; } catch { return false; } }, "not JSON");
 
@@ -132,12 +138,13 @@ export async function syncState(db: TenantDb): Promise<{ audit: { seq: number; h
 }
 
 /** Versioned objects: same body, nothing; a new body, the old one to history and the new one in place. */
-async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoices" | "payments" | "transactions">, kind: string, rows: { id: string; body: Record<string, unknown> }[], cols: (r: never) => Record<string, string | number | null>, now: string, out: Stmt[], t: { added: number; changed: number; unchanged: number }): Promise<void> {
+async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoices" | "payments" | "transactions">, kind: string, rows: { id: string; body: Record<string, unknown> }[], cols: (r: never) => Record<string, string | number | null>, now: string, out: Stmt[], t: { added: number; changed: number; unchanged: number }, mark: ((v: string) => string) | null = null): Promise<void> {
   for (const r of rows) {
-    const bodyJson = jcs(r.body as Json);
+    const plain = jcs(r.body as Json), bodyJson = mark ? jcs(withAccount(r.body, mark) as Json) : plain;
     const sha = await sha256Hex(bodyJson);
     const cur = await db.one<{ version: number; body_json: string; body_sha256: string; updated_at?: string; at?: string }>(table, { id: r.id });
-    if (cur && cur.body_sha256 === sha) { t.unchanged += 1; continue; }
+    // Stored before the company's accounts were marked, and the same but for that: the daily job moves it, no new version.
+    if (cur && (cur.body_sha256 === sha || (mark && cur.body_sha256 === (await sha256Hex(plain))))) { t.unchanged += 1; continue; }
     const extra = cols(r as never);
     // An older version arriving after a newer one (a retried or slow push) never replaces it (red team round 4: a replay
     // set a paid invoice back to ready).
@@ -154,6 +161,19 @@ async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoic
     out.push(db.update(table, { id: r.id }, { ...extra, version: cur.version + 1, body_json: bodyJson, body_sha256: sha }));
     t.changed += 1;
   }
+}
+
+/**
+ * An invoice's body without the plain hash of the account, which a runner from before the tokens (src/ap/accountToken.ts)
+ * still sends: for a company whose accounts are not marked here (./accountMarks.ts), as nothing else can stand in its place.
+ * A mark stays: a converted engine made it.
+ */
+function withoutAccountHash(body: Record<string, unknown>): Record<string, unknown> {
+  const r = body.reading;
+  if (!r || typeof r !== "object" || Array.isArray(r) || !("account_sha256" in r) || markedWith(String((r as Record<string, unknown>).account_sha256)) !== null) return body;
+  const reading: Record<string, unknown> = { ...r };
+  delete reading.account_sha256;
+  return { ...body, reading };
 }
 
 /** Splits a pushed chain into the part the cloud already holds (it must match) and the part that continues it. */
@@ -207,6 +227,9 @@ function balances(e: LedgerEntryIn): boolean {
   return [...net.values()].every((v) => v === 0n);
 }
 
+/** Whether a push carries rows of the books (and not only the runner's own snapshots). */
+export const hasBooks = (b: SyncBatch): boolean => [b.vendors, b.invoices, b.documents, b.payments, b.transactions, b.ledger_entries, b.audit_rows].some((rows) => rows.length > 0);
+
 /**
  * Applies one push. Concurrent pushes for one company (two Worker isolates, a runner retrying while its first request
  * still runs) are safe without a lock: every row a push writes either continues a chain or replaces a version under a
@@ -218,6 +241,8 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
   const iso = now.toISOString();
   // The guard goes first: if the key is gone by commit time, nothing after it is written.
   const out: Stmt[] = who.principal ? [db.pushGuard(`p_${iso}_${randomToken(6)}`, who, iso)] : [];
+  // A key's push of books fails whole if the company's engine has claimed them by commit time (the engine names no caller).
+  if (who.principal && hasBooks(batch)) out.push(notTheEnginesBooks(db.tenantId, `n_${iso}_${randomToken(6)}`, iso));
   const res: SyncResult = { documents: tally(), vendors: tally(), invoices: tally(), payments: tally(), transactions: tally(), ledger_entries: tally(), audit_rows: tally() };
   noDuplicates(batch);
 
@@ -244,15 +269,18 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     if (!docs.has(inv.doc_sha256) && !(await db.one("documents", { sha256: inv.doc_sha256 }))) throw new SyncRefused(422, `invoice ${inv.id} names document ${inv.doc_sha256}, which the cloud does not hold; push the document with it`);
   }
   await versioned(db, "vendors", "vendor", batch.vendors, (r: SyncBatch["vendors"][number]) => ({ name: r.name, status: r.status, updated_at: r.updated_at }), iso, out, res.vendors!);
-  await versioned(db, "invoices", "invoice", batch.invoices, (r: SyncBatch["invoices"][number]) => ({
+  const mark = batch.invoices.length ? await db.markerForSync() : null;
+  await versioned(db, "invoices", "invoice", mark ? batch.invoices : batch.invoices.map((i) => ({ ...i, body: withoutAccountHash(i.body) })), (r: SyncBatch["invoices"][number]) => ({
     vendor: r.vendor, invoice_no: r.invoice_no, due_date: r.due_date, currency: r.currency, total: r.total, status: r.status, doc_sha256: r.doc_sha256, received_at: r.received_at, updated_at: r.updated_at,
-  }), iso, out, res.invoices!);
+  }), iso, out, res.invoices!, mark);
   await versioned(db, "payments", "payment", batch.payments, (r: SyncBatch["payments"][number]) => ({ invoice_id: r.invoice_id, status: r.status, updated_at: r.updated_at }), iso, out, res.payments!);
   await versioned(db, "transactions", "transaction", batch.transactions, (r: SyncBatch["transactions"][number]) => ({
     sort_key: `${r.at}|${r.id}`, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved ? 1 : 0, reconciliation: r.reconciliation,
   }), iso, out, res.transactions!);
 
-  // The audit log: append-only, continuing the cloud's chain.
+  // The audit log: append-only, continuing the cloud's chain. A row that names another company (P14-002) is refused.
+  const foreign = foreignRow(batch.audit_rows, (await sha256Hex(tagText(db.tenantId))).slice(0, 32));
+  if (foreign) throw new SyncRefused(409, `audit row ${foreign.seq}: ${foreign.reason}`, true);
   const lastAudit = (await db.select<{ seq: number; row_hash: string }>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
   const audit = await chainPart<AuditRowIn>(batch.audit_rows, (r) => r.seq, (r) => r.row_hash,
     async (seq) => (await db.one<{ row_hash: string }>("audit_rows", { seq }))?.row_hash ?? null,
@@ -293,7 +321,7 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     for (const s of stored) if (!(await db.one("documents", { sha256: s.sha }).catch(() => null))) await blobs.delete(s.key).catch(() => undefined);
     if (release) await release().catch(() => undefined);
     if (e instanceof WriteConflict) {
-      if (/push_log\.by_key/.test(e.detail)) throw new SyncRefused(409, "the key this push came with was revoked or expired while this push ran; nothing of it was written");
+      if (/push_log\.by_key/.test(e.detail)) throw new SyncRefused(409, "the key this push came with was revoked or expired while this push ran, or the company's engine took over the books; nothing of it was written");
       throw new SyncRefused(409, "another push for this company landed at the same time; nothing of this one was written: send it again (what already arrived counts as unchanged)");
     }
     throw e;

@@ -4,6 +4,7 @@
 # owner's PIN and key, off on request with no PIN (it only takes away: one press, the kill switch too; when the gate is down the kill switch
 # starts purser-radios-off.service, which polkit lets the desktop user start). No uaccess for
 # the person at the seat: a program running as the owner cannot unblock a radio by itself, nor keep one on. Readable by
-# all (0664), so the radios' state (rfkill --json) still shows. A radio turned on any other way is turned off again by
-# the guard (appliance/shell/src/guard.ts, "radio-unblocked").
+# all (0664), so the radios' state (rfkill --json) still shows. NetworkManager, which would do it as root for anyone at
+# the seat, is told not to (polkit, 52-purser-radios.rules). A radio turned on any other way is turned off again by the
+# guard at once (91-purser-radio-watch.rules; shell/src/guard.ts, "radio-unblocked").
 KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0664", TAG-="uaccess"

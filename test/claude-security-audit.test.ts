@@ -96,7 +96,7 @@ describe("the weekly AI security audit workflow", () => {
   it("runs only when both secrets are set (the model key and the sealing key); a week without an audit is a red run that says why", () => {
     expect(audit.env!.HAS_KEY).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY != '' && secrets.AI_FINDINGS_KEY != '' }}");
     expect(claude.if).toBe("env.HAS_KEY == 'true'");
-    expect(audit.steps.find((s) => s.if === "env.HAS_KEY != 'true'")!.run).toMatch(/^echo "::error title=No audit this week::KIT11_ANTHROPIC_API_KEY or AI_FINDINGS_KEY is not set.*exit 1$/);
+    expect(audit.steps.find((s) => s.if === "env.HAS_KEY != 'true'")!.run).toMatch(/^echo "::error title=No audit this week::nothing was read, nothing was spent; what this workflow needs is in docs\/ai-engineering\.md"; exit 1$/);
     const why = audit.steps.find((s) => s.run === 'node scripts/ai-refused.ts "No audit this week"')!;
     expect(why.if).toBe("failure() && steps.claude.outcome == 'failure'");
     expect(why.env).toEqual({ EXECUTION_FILE: "${{ steps.claude.outputs.execution_file }}" });

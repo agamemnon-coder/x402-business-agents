@@ -40,12 +40,14 @@ export const PILOT_CHALLENGE_PATH = "/api/pilot-challenge";
 export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
 /**
  * The pages whose views the site counts itself (21 Dec 2026): the ones where a person signs with a passkey, which carry
- * no analytics script of another host (worker/src/webAnalytics.ts NOT_COUNTED). The page's name and the UTC day, nothing
+ * no script of another host, as no page does (src/lib/pageAsMade.ts). The page's name and the UTC day, nothing
  * else: no cookie, no id, no address kept past the ten-minute rate limit.
  */
 export const PILOT_VIEW_PAGES = ["home", "pilot"] as const;
-/** The line a page adds to its own script to be counted once per load; a failure is nothing to the visitor. */
-export const pageViewJs = (page: (typeof PILOT_VIEW_PAGES)[number]): string => `try { fetch(${JSON.stringify("/api/pilot-funnel")}, { method: "POST", credentials: "omit", keepalive: true, headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ event: "view", page }))} }).catch(function () {}); } catch (e) {}`;
+/** The mark in a visitor's own browser that says: do not count my visits. Set and taken away on /cookies (src/redesign/legal.ts); never sent. */
+export const NO_COUNT_KEY = "purser.count.no";
+/** The line a page adds to its own script to be counted once per load, unless the visitor or their browser says no; a failure is nothing to the visitor. */
+export const pageViewJs = (page: (typeof PILOT_VIEW_PAGES)[number]): string => `try { if (!(navigator.globalPrivacyControl || navigator.doNotTrack === "1" || localStorage.getItem(${JSON.stringify(NO_COUNT_KEY)}))) fetch(${JSON.stringify("/api/pilot-funnel")}, { method: "POST", credentials: "omit", keepalive: true, headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ event: "view", page }))} }).catch(function () {}); } catch (e) {}`;
 /**
  * Sign-in to fill in the form (20 Dec 2026, the owner: "let people sign in with GitHub, Google and Microsoft so we have
  * their details right away"): worker/src/pilotSignin.ts. Only to prefill the name and the work e-mail; the provider's
@@ -69,17 +71,29 @@ export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
 export type PilotStatus = (typeof PILOT_STATUSES)[number];
 /** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
-/** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
-export const PILOT_SUBJECT_ACTIONS = ["export", "erase"] as const;
+/** The owner asks for the confirmation e-mail of one request once more. */
+export const PilotConfirmBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), confirm: z.literal(true) }).strict();
 /**
- * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
- * or by its reference, exactly one of the two.
+ * What became of a confirmation after the mail service took it (28 Dec 2026): its own event, brought by Purser Cloud's
+ * queue (cloud/src/mailEvents.ts). `why`: the receiving server's codes or the service's one word, never a sentence of theirs.
  */
-export const PilotSubjectBody = z.strictObject({
-  action: z.enum(PILOT_SUBJECT_ACTIONS),
-  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
-  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
-}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one");
+export const MAIL_OUTCOMES = ["delivered", "deferred", "bounced", "failed", "rejected", "complained"] as const;
+export const PilotDeliveryBody = z.object({ reference: z.string().regex(/^PR-[A-Z0-9]{10}$/), delivery: z.object({ outcome: z.enum(MAIL_OUTCOMES), why: z.string().regex(/^[A-Za-z0-9 ._-]{0,80}$/), at: z.number().int().positive() }).strict() }).strict();
+/** The confirmation's subject; {ref} is the reference. The mail's own events are known by it. */
+export const PILOT_CONFIRM_SUBJECT = "Your Purser pilot request {ref}";
+/** What the person reads about their confirmation e-mail on the page itself. */
+export const CONFIRMATION_SENT = "We have just sent a confirmation to your e-mail address. Not there? Look in your spam folder.";
+/**
+ * An address counts once its owner pressed the button in the mail (28 Dec 2026, the owner: "emails should be real, else
+ * someone can spam us with fake emails"). Until then nobody is told of the request, and after these days it is deleted.
+ */
+export const PILOT_CONFIRM_PATH = "/api/pilot-confirm", PILOT_UNCONFIRMED_DAYS = 14;
+export const CONFIRM_HEAD = "Now check your e-mail", CONFIRM_FIRST = "Press the button in our e-mail.";
+export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder.";
+export const CONFIRMATION_UNKNOWN = "We could not see in time whether the confirmation e-mail went out. Your request is safe with us: keep this reference.";
+export const CONFIRMATION_NOT_SENT = "The confirmation e-mail did not go out. Your request is safe with us: keep this reference.";
+/** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
+export const PILOT_SUBJECT_ACTIONS = ["export", "erase", "correct"] as const;
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */
@@ -89,10 +103,11 @@ export const PILOT_RETENTION_WORDS = "12 months";
 export const PILOT_LIMITS = { name: 200, email: 254, phone: 32, residence: 100, comments: 1000 } as const;
 /**
  * The honeypot (30 Nov, the owner): a field a person never sees or reaches (visually hidden, aria-hidden, out of the tab
- * order), named like one a form-filling bot fills. Filled, the request is answered exactly as a stored one would be, a
- * reference and all, but nothing is stored and nothing counts toward anyone's limits. Its value is never kept.
+ * order). Until 28 Dec 2026 it was called "website", which a browser's own form filling knows: it filled the field for
+ * people, and their requests were thrown away. Now no browser knows its name, password managers are told to leave it,
+ * and a filled one throws nothing away (worker/src/pilotDesk.ts submit). Its value is never kept.
  */
-export const HONEYPOT_FIELD = "website";
+export const HONEYPOT_FIELD = "leave_this_blank";
 export const isHoneypotFilled = (body: Record<string, unknown>): boolean => typeof body[HONEYPOT_FIELD] === "string" && (body[HONEYPOT_FIELD] as string).trim() !== "";
 /** A form's own key, so a double click or a resubmit within the window is one request (the page makes one at random). */
 export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
@@ -134,7 +149,7 @@ const PilotInvoiceBody = z.strictObject({ name: z.string().max(400), data: z.str
   });
 
 /** Every field the form sends: the five a person may fill in, the honeypot and the form's own key. Nothing else is taken. */
-export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow", "signin"] as const;
+export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow", "signin", "pass_name"] as const;
 export const UNASKED = "only the name, the work e-mail address, a phone number, where you are based and a comment are asked for";
 /** A phone number as a person writes one: an optional +, then digits with spaces, dots, dashes or brackets; 6 to 15 digits. */
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
@@ -180,10 +195,33 @@ export const PilotRequestBody = z.strictObject({
   pow: z.string().max(300).optional(),
   // The sign-in's ticket (worker/src/pilotSignin.ts): checked by the desk, never kept; only the provider's name is.
   signin: z.string().max(2000).optional(),
+  // "Show my name on the pass" was ticked (27 Dec 2026): then the pass in the confirmation mail carries it too. Never kept.
+  pass_name: z.boolean().optional(),
   // The terms' acceptance (21 Dec 2026, src/lib/legalEntity.ts TERMS_FIELD): the SHA-256 of the accepted set, sent only
   // once the terms are live; the desk checks it against the set it publishes and keeps it with the version and the time.
   [TERMS_FIELD]: z.string().max(128).optional(),
 });
+
+/**
+ * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
+ * or by its reference, exactly one of the two. A correction (Art. 16, 24 Dec 2026) names one request by its reference and
+ * the fields that were wrong, each held to the form's own rules; an optional field is taken out with null.
+ */
+export const PilotSubjectBody = z.strictObject({
+  action: z.enum(PILOT_SUBJECT_ACTIONS),
+  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
+  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
+  correct: z.strictObject({
+    name: PilotRequestBody.shape.name.optional(),
+    email: PilotRequestBody.shape.email.optional(),
+    phone: PilotRequestBody.shape.phone.nullable(),
+    residence: PilotRequestBody.shape.residence.nullable(),
+    comments: PilotRequestBody.shape.comments.nullable(),
+  }).partial().refine((c) => Object.values(c).some((v) => v !== undefined), "name at least one field").optional(),
+}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one")
+  .refine((b) => (b.action === "correct") === (b.correct !== undefined), "correct goes with the action correct, and only with it")
+  .refine((b) => b.action !== "correct" || b.reference !== undefined, "a correction names one request by its reference");
+export type PilotCorrection = NonNullable<z.infer<typeof PilotSubjectBody>["correct"]>;
 
 /**
  * The terms' acceptance (21 Dec 2026, Art. 6:234 BW): once the site's Worker has PURSER_LEGAL_ENTITY, a request is
@@ -213,21 +251,11 @@ export function checkPilotRequest(raw: unknown): PilotCheck {
  * What a messenger is told of a stored request (22 Dec 2026): that there is one, its reference and where to read it. ntfy,
  * Telegram, WhatsApp and Discord are other companies' servers, so nothing of the person goes there.
  */
+/** Where the owner reads and answers the requests: the Requests tab of Purser Cloud's own page (cloud/src/pilotAsks.ts), 28 Dec 2026; /inbox before. */
+export const PILOT_ASKS_URL = "https://app.purseragent.com/#/platform?tab=asks";
 export function pilotPing(reference: string, atIso: string): { id: string; key: string; kind: "info"; at: string; subject: string; text: string } {
-  return { id: `pilot:${reference}`, key: "pilot", kind: "info", at: atIso, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` };
+  return { id: `pilot:${reference}`, key: "pilot", kind: "info", at: atIso, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: ${PILOT_ASKS_URL}` };
 }
-/**
- * The owner's own e-mail of a stored request (10 Dec, the owner: "boom, sent to me"): its subject and its text, with what
- * the owner needs to answer. It goes to the owner's verified address only; the subject carries the reference only (it
- * may show on a locked screen).
- */
-export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
-  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : "", v.signedInWith ? `Signed in with: ${SIGNIN_LABEL[v.signedInWith]}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
-  const file = v.invoice ? `\nSample invoice: ${v.invoice.name} (${Math.max(1, Math.round(v.invoice.bytes.length / 1024))} KB), attached to the e-mail and in /inbox` : "";
-  const said = v.comments ? `\n\nTheir comment (their own words, as written):\n${v.comments}` : "";
-  return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${file}${said}` };
-}
-
 /**
  * The owner's answer to a request (15 Dec 2026, the owner: "a fast reply kit"): what /inbox's Reply opens in the mail
  * program, and what its Copy reply copies. {first}, {ref} and {place} are filled in on the page, from the request, as
@@ -237,7 +265,7 @@ export const PILOT_REPLY_SUBJECT = "Your Purser pilot request ({ref})";
 export const PILOT_REPLY_BODY = [
   "Hi {first},",
   "",
-  "Thanks for asking about the Purser Founding Partner pilot (reference {ref}).",
+  "Thanks for asking about the Purser pilot (reference {ref}).",
   "",
   "What you get: 30 days free on a sandbox company, test money only, no real payments. Purser's agents read your supplier invoices, Purser's code checks every payment, and above your limit your CFO approves the exact terms with Face ID.",
   "",

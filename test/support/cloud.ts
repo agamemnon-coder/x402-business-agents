@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { holdChallengeOf } from "../../cloud/src/holdActions.js";
 import { recordTestAgreement } from "./pilotAgreement.js";
 import { setCompanyMode } from "../../cloud/src/pilot.js";
@@ -77,7 +78,7 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
 };
 /** The databases of the test clouds not closed yet. */
 const open: Sql[] = [];
-export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string } = {}): TestCloud {
+export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string; /** The hosted engine's events (cloud/src/engine/events.ts) go out through env.outbound. */ engineEvents?: boolean; /** The engines take the list of unsafe kinds of approval key from the cloud's database (cloud/src/engine/keyModelsLoad.ts). */ keyModels?: boolean } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
   const d1 = globalThis.__cloudD1?.next();
@@ -100,7 +101,8 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ notice: { get outbound() { return env.outbound; }, get alerts() { return env.alerts; }, retryDelayMs: 0 }, sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.keyModels ? { keyModelsFromCloud: true } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+      ...(opts.engineEvents ? { told: { out: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0, origin: ORIGIN } } : {}),
       // Key transparency (cloud/src/keylog/setup.ts): each company's key log on, its owners told through the test's outbound.
       ...(opts.keyLogSecret ? { keyLog: { secret: opts.keyLogSecret, notice: { outbound: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0 } } } : {}) })));
     // Every method passes the call on, as the Worker's stub of a company's Durable Object does.
@@ -161,7 +163,14 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     async tenant(slug, opts = {}) {
       // A pilot's payments are screened against the list the cloud holds: the committed one, dated by this test's clock.
       if (opts.pilot) await seedSanctionsListOfToday(sql, clock.now);
-      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox || opts.pilot ? { sandbox: true } : {}) } });
+      const body = { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox || opts.pilot ? { sandbox: true } : {}) };
+      let r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body });
+      // The shared token ends once a named admin has a passkey: then a named admin of this helper's own, for this one call.
+      if (r.status === 401) {
+        const k = await newAdminKey({ id: "test-helper", scopes: ["tenants"], days: 1, now: clock.now }), had = env.adminKeys;
+        env.adminKeys = [had, k.entry].filter(Boolean).join(",");
+        try { r = await req("POST", "/v1/admin/tenants", { key: k.key, body }); } finally { if (had === undefined) delete env.adminKeys; else env.adminKeys = had; }
+      }
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id;
       // Its business identity check and the switch to pilot, as the route does them, whatever the committed list's age
@@ -229,6 +238,24 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
   const session = await signIn(c, slug, { pk, credential_id });
   return { id, session, passkey: { pk, credential_id } };
+}
+
+/** A day and an hour go by, and everyone signs in again: only then does each count as a person of their own (cloud/src/deciders.ts). */
+export async function aDayOn(c: TestCloud, slug: string, t: TestTenant, ...people: TestPerson[]): Promise<void> {
+  c.clock.now = new Date(c.clock.now.getTime() + 25 * 3_600_000);
+  t.session = await signIn(c, slug, t.ownerPasskey);
+  for (const p of people) p.session = await signIn(c, slug, p.passkey);
+}
+
+/** Another passkey in this person's account, made with an invite an owner started: whoever holds the invite holds the passkey. */
+export async function addPasskey(c: TestCloud, slug: string, ownerSession: string, person: string, same?: TestPerson["passkey"]): Promise<TestPerson["passkey"]> {
+  const e = await c.req("POST", `/v1/users/${person}/enrolment`, { key: ownerSession });
+  if (e.status !== 201) throw new Error(`enrolment: ${JSON.stringify(e.json)}`);
+  const { pk, credential_id } = same ?? { pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) };
+  const [x, y] = [pk.key.qx, pk.key.qy].map((v) => Buffer.from(v.slice(2), "hex").toString("base64url"));
+  const en = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
+  if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
+  return { pk, credential_id };
 }
 
 /**
@@ -321,4 +348,17 @@ export async function legacyChildKey(c: TestCloud, parentKey: string, scopes: st
 export async function listedSession(c: Pick<TestCloud, "env" | "clock">, a: { tenantId: string; userId: string; role: Role; gen?: number; via?: "oidc" }): Promise<string> {
   const sid = await recordSession(c.env.sql, { tenantId: a.tenantId, userId: a.userId, userAgent: "test", ip: null, now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 15 * 60_000) });
   return sessionToken(c.env.sessionSecret, { tenantId: a.tenantId, userId: a.userId, role: a.role, gen: a.gen ?? 0, sid, ...(a.via ? { via: a.via } : {}) }, c.clock.now);
+}
+
+/**
+ * A counter race: just before the request's own counter write (alone or in a batch), another signature by the same key (a
+ * copy of it) has counted up to 900. Answers how often it stepped in (0 or 1).
+ */
+export function usedMeanwhile(c: Pick<TestCloud, "env">, table = "credentials"): () => number {
+  const { sql } = c.env, run = sql.run.bind(sql), batch = sql.batch.bind(sql);
+  let done = 0;
+  const step = async (qs: string[]) => { if (!done && qs.some((q) => q.startsWith(`UPDATE ${table} SET counter`))) { done++; await run(`UPDATE ${table} SET counter = 900`); } };
+  sql.run = async (q, p) => { await step([q]); return run(q, p); };
+  sql.batch = async (s) => { await step(s.map((x) => x.sql)); return batch(s); };
+  return () => done;
 }

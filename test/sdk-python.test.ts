@@ -78,7 +78,8 @@ except PurserError as e:
     print(e.status, e.code)
 print([n for n in dir(Purser) if "approv" in n.lower()])
 `, { PURSER_URL: base, PURSER_API_KEY: w.readKey });
-    expect(out.stdout.trim().split("\n")).toEqual(["403 forbidden", "[]"]);
+    // The one name with the word in it reads the log of approvals (GET, 25 Dec 2026).
+    expect(out.stdout.trim().split("\n")).toEqual(["403 forbidden", "['get_approval_log']"]);
   });
 
   it("calls only operations of openapi/purser.yaml, under their operationIds", { timeout: 120_000 }, async () => {

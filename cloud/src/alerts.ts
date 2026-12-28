@@ -1,6 +1,6 @@
 // Approval alerts (13 Nov): when a payment waits for the CFO's Face ID (the approval.needed business event), Purser tells
 // the people the company chose, on the channels it chose (Settings, Alerts): WhatsApp (Twilio), e-mail (a provider
-// adapter; Resend today), Slack and Microsoft Teams (their incoming webhooks, in the message formats of
+// adapter: Cloudflare's Email Sending, or Resend; ./mailOut.ts), Slack and Microsoft Teams (their incoming webhooks, in the message formats of
 // ./connections.ts) and the company's signed webhook (./monitor.ts). Every channel sits behind one Notifier interface.
 //
 // An alert only TELLS. It carries the amount, the payee, why it waits and a link to the approval page; it carries no
@@ -14,14 +14,16 @@
 // whole value is kept only to send to (it is never returned by the API), and kept sealed (30 Nov; ./sealedFields.ts):
 // D1 holds it encrypted, bound to the company and the target's id.
 
+import { dlpJson, dlpText } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
+import { flattened, noLinks, plain } from "./alertWords.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { keepMail } from "./keepsMail.js";
 import { logEvent } from "./log.js";
 import { egressAllowed } from "./egress.js";
-import { dlpText } from "../../src/lib/dlp.js";
 import { reviewIsAi } from "../../src/lib/aiMark.js";
 import { hookUrl, MonitorRefused, notify, type Outbound } from "./monitor.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
@@ -50,6 +52,8 @@ export const MAX_ALERT_TARGETS = 10;
 export interface ApprovalAlert {
   /** The event's idempotency key: the invoice, its proposal and the moment it started to wait. */
   key: string;
+  /** The supplier's own number on the invoice; only the e-mail shows it. */
+  invoice_no?: string;
   invoice_id: string;
   proposal_id: string | null;
   amount: string;
@@ -69,6 +73,10 @@ export interface SendResult {
   status: number;
   /** Whether another attempt may succeed (no answer, 429, 5xx). */
   retryable: boolean;
+  /** The answer never came: it may have gone out all the same. Not retried, or it could arrive twice (./mailOut.ts). */
+  lost?: true;
+  /** Not sent: a day's limit was reached (./mailOut.ts). */
+  capped?: true;
   /** The provider's id for the message (Twilio's message SID, the e-mail provider's id); never a secret. */
   providerRef?: string;
 }
@@ -81,24 +89,9 @@ export interface Notifier {
 
 // --- The words -------------------------------------------------------------------------------------------------------
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-/**
- * No link of anyone else's reaches a message (final review S3): a payee's name and the reason come from an invoice, which
- * anyone can send, and a link in them would sit beside Purser's own. Web addresses, e-mail addresses and anything shaped
- * like a domain are taken out; the only link an alert carries is the approval page's.
- */
-export function noLinks(s: string): string {
-  return s.replace(/\b(?:https?|ftp):\/\/\S+/gi, "(link removed)").replace(/\bwww\.\S+/gi, "(link removed)")
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "(link removed)")
-    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b(?:\/\S*)?/gi, "(link removed)");
-}
-/** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
-// P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
-// markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
-// ntfy, WhatsApp or an inbox in them.
-const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+export { noLinks };
 
-/** The alert as plain text (WhatsApp, the e-mail's text part): five short lines. */
+/** The alert as plain text (WhatsApp, ntfy): five short lines. */
 export function alertText(a: ApprovalAlert): string {
   return [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: a payment waits for your Face ID.`,
@@ -192,7 +185,8 @@ export async function liveTargetsOf(sql: Sql, tenantId: string, now: Date): Prom
   return (await targetsOf(sql, tenantId, now)).filter((t) => t.active_from === null);
 }
 
-const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
+/** A target as Settings and the access review show it: masked, *** when it does not open here. */
+export const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
 
 export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof NewTarget>, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<{ id: string; channel: TargetChannel; target: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);
@@ -232,6 +226,29 @@ export async function removeTarget(sql: Sql, tenantId: string, id: string, by: s
   await db.apply([db.delete("alert_targets", { id }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_removed", actor: by, detail_json: JSON.stringify({ target: id, channel: row.channel, to }) })]);
   return { removed: true, was: { channel: row.channel, target: opened, to } };
+}
+
+/** A person's own alert targets, and who else hears of a payment, masked. */
+export interface TargetsOfPerson { own: { id: string; channel: TargetChannel; target: string; to: string }[]; left: { channel: string; to: string }[] }
+
+/**
+ * Who hears of payments when this person leaves (24 Dec 2026): the e-mail targets that are their own address, which go
+ * with their access (./people.ts deactivatePerson), and everything else, which an owner reads: a phone number or a chat
+ * channel names no person here, so only an owner knows whether the leaver reads it. An address another active person has
+ * too stays.
+ */
+export async function targetsOfPerson(sql: Sql, tenantId: string, userId: string, now: Date): Promise<TargetsOfPerson> {
+  const same = (v: string | null) => (v ?? "").trim().toLowerCase();
+  const people = await sql.all<{ id: string; email: string | null }>("SELECT u.id, u.email FROM users u WHERE u.tenant_id = ? AND u.erased_at IS NULL AND (u.id = ? OR NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL))", [tenantId, userId]);
+  const mail = same(people.find((p) => p.id === userId)?.email ?? null);
+  const theirs = mail !== "" && !people.some((p) => p.id !== userId && same(p.email) === mail);
+  const out: TargetsOfPerson = { own: [], left: [] };
+  for (const t of await targetsOf(sql, tenantId, now)) {
+    if (theirs && t.channel === "email" && t.target !== null && same(t.target) === mail) out.own.push({ id: t.id, channel: t.channel, target: t.target, to: maskStored(t) });
+    else out.left.push({ channel: t.channel, to: maskStored(t) });
+  }
+  for (const h of await new TenantDb(sql, tenantId).select<{ id: string }>("chat_hooks")) out.left.push({ channel: h.id, to: "the company's chat hook" });
+  return out;
 }
 
 /** The company's alert settings for its owners: targets masked, which channels this cloud can send on, the latest deliveries. */
@@ -280,7 +297,7 @@ export function twilioWhatsApp(cfg: NonNullable<AlertProviders["twilio"]>, out: 
 
 /** One WhatsApp message through Twilio's Messages API; its body is Purser's own words (an alert, or a confirmation). */
 async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound, target: string, body: string): Promise<SendResult> {
-  const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: body });
+  const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: dlpText("message", body) });
   const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages.json`, {
     method: "POST", redirect: "manual", ...timeout(),
     headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}`, "content-type": "application/x-www-form-urlencoded" },
@@ -291,10 +308,49 @@ async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbo
   return { ok, status: r.status, retryable: !ok && retryableStatus(r.status), ...(ok && typeof sid === "string" && /^[A-Z]{2}[0-9a-f]{32}$/.test(sid) ? { providerRef: sid } : {}) };
 }
 
-/** An e-mail provider: one message, with an idempotency key the provider keeps (a retry is not a second e-mail). */
+/**
+ * Deletes one message at Twilio (DELETE /2010-04-01/Accounts/{sid}/Messages/{message}.json). gone: this account does not
+ * have it (any more). kept: Twilio will not delete this one (409 while it is still under way). away: it does not answer,
+ * or not to this key, so the next message has no chance either.
+ */
+export async function twilioDelete(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound, sid: string): Promise<"deleted" | "gone" | "kept" | "away"> {
+  if (!/^[A-Z]{2}[0-9a-f]{32}$/.test(sid)) return "kept";
+  const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages/${sid}.json`, { method: "DELETE", redirect: "manual", ...timeout(), headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}` } }));
+  if (r.status === 204) return "deleted";
+  if (r.status === 404) return "gone";
+  return retryableStatus(r.status) || r.status === 401 || r.status === 403 ? "away" : "kept";
+}
+
+/**
+ * Keeps the number of a plain notice sent by WhatsApp (sendPlain), as every alert's is kept: with it the message can be
+ * deleted at Twilio once the company leaves (./copiesElsewhere.ts). Never fails what sent it.
+ */
+export async function keepNumber(sql: Sql, tenantId: string, channel: TargetChannel, target: string, r: SendResult | null, now: Date): Promise<void> {
+  if (channel !== "whatsapp" || !r?.ok || !r.providerRef) return;
+  const at = now.toISOString(), id = `ad_${randomToken(16).replace(/[^A-Za-z0-9]/g, "x")}`;
+  try {
+    await new TenantDb(sql, tenantId).apply([{ sql: "INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, attempts, http_status, provider_ref, created_at, updated_at) VALUES (?, ?, ?, '', ?, '', ?, 'sent', 1, ?, ?, ?, ?)",
+      params: [tenantId, id, `notice|${id}`, channel, maskTarget(channel, target), r.status || null, r.providerRef, at, at] }]);
+  } catch (e) { logEvent("warn", "alert.number_not_kept", { tenant: tenantId, error: e instanceof Error ? e.message : String(e) }, now); }
+}
+
+/**
+ * An e-mail provider: one message, with an idempotency key it is sent once under (a retry is not a second e-mail). ok: the
+ * service took it; whether it arrived, or bounced, is not known here.
+ */
 export interface EmailProvider {
+  /** "resend", or "cloudflare" (./mailOut.ts). */
   readonly name: string;
-  send(m: { to: string; subject: string; text: string; idempotencyKey: string }): Promise<SendResult>;
+  /** `html`: the same words set as a page (./keepsMail.ts); the text part always goes with it. */
+  send(m: { to: string; subject: string; text: string; html?: string; idempotencyKey: string;
+    /** The company it is about: its mails of a day are counted (./mailOut.ts). */
+    tenant: string;
+    /** One of the alerts to a target the company filled in, not a notice about who may do what: counted apart. */
+    alert?: true;
+    /** A notice of what starts by itself unless somebody stops it: counted apart too, so no flood of others silences it. */
+    waits?: true;
+    /** Where an answer goes, for a mail that asks for one; without it the mail promises none. */
+    replyTo?: string }): Promise<SendResult>;
 }
 
 /** Resend's API (POST https://api.resend.com/emails, bearer key, Idempotency-Key header). */
@@ -305,7 +361,7 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
       const r = await statusOf(out("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", ...timeout(),
         headers: { authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json", "idempotency-key": m.idempotencyKey },
-        body: JSON.stringify({ from: cfg.from, to: [m.to], subject: m.subject, text: m.text }),
+        body: JSON.stringify({ from: cfg.from, to: [m.to], ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...dlpJson("message", { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }) }),
       }));
       const id = (r.body as { id?: unknown } | null)?.id;
       const ok = r.status >= 200 && r.status < 300;
@@ -314,9 +370,12 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
   };
 }
 
-export function emailNotifier(p: EmailProvider): Notifier {
-  return { channel: "email", send: (to, alert, idempotencyKey) => p.send({ to, subject: alertSubject(alert), text: alertText(alert), idempotencyKey }) };
+/** The mail "a payment waits for you" (./keepsMail.ts), in the company's language: no amount, supplier or account before it is opened. */
+export function emailNotifier(p: EmailProvider, tenant: string, about: () => Promise<{ lang: "en" | "nl"; company?: string }> = async () => ({ lang: "en" })): Notifier {
+  return { channel: "email", send: async (to, a, idempotencyKey) => { const { lang, company } = await about(); return p.send({ to, tenant, alert: true, idempotencyKey, ...keepMail({ kind: "waits", ...(company ? { company } : {}), open: a.link, test_money: a.test_money, amount: a.amount, currency: a.currency, payee: a.payee, invoice: a.invoice_id, ...(a.invoice_no ? { invoice_no: a.invoice_no } : {}), due: a.due_date, why: a.why }, lang) }); } };
 }
+/** The company's name and language, for its mails; English when it does not read. */
+const aboutOf = async (sql: Sql, tenantId: string): Promise<{ lang: "en" | "nl"; company?: string }> => { const r = await sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [tenantId]).catch(() => null); return r ? { lang: r.language === "nl" ? "nl" : "en", company: r.name } : { lang: "en" }; };
 
 /** Slack's or Teams' incoming webhook, in the formats of ./connections.ts (Block Kit, an Adaptive Card). */
 export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
@@ -325,7 +384,7 @@ export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
     async send(url, alert) {
       // A target stored before the allow rule, or written past it, is never called (./egress.ts; ASVS V12.6.1).
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(chatMessage(alertEvent(alert), to)) }));
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(dlpJson("message", chatMessage(alertEvent(alert), to))) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     },
@@ -341,8 +400,8 @@ export function ntfyNotifier(out: Outbound): Notifier {
     channel: "ntfy",
     async send(url, alert) {
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const headers = { "content-type": "text/plain; charset=utf-8", title: alertSubject(alert).replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: "high", tags: "moneybag", click: alert.link };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers, body: alertText(alert) }));
+      const headers = { "content-type": "text/plain; charset=utf-8", title: dlpText("message", alertSubject(alert)).replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: "high", tags: "moneybag", click: alert.link };
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers, body: dlpText("message", alertText(alert)) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     },
@@ -373,9 +432,9 @@ export const AI_REVIEW_PREFIX = "AI review (advice only): ";
 
 /** The alert for an invoice that now waits for the CFO, from the company's own rows (the payee is the invoice's supplier). */
 export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean): Promise<ApprovalAlert | null> {
-  const inv = await db.one<{ vendor: string; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
+  const inv = await db.one<{ vendor: string; invoice_no: string | null; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
   if (!inv) return null;
-  const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown };
+  const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown; in_batch?: unknown };
   // Why it waits: the runner's own reason when it sends one, else the second sentence of its review note (what the
   // checks found), else the rule itself.
   const note = typeof body.review_note === "string" ? body.review_note : "";
@@ -384,10 +443,13 @@ export async function approvalAlertOf(db: TenantDb, data: Record<string, string>
   // the CFO's phone or inbox as AI text, so the sentence taken from it says so before it is read: AI_REVIEW_PREFIX.
   const noteWhy = fromNote && reviewIsAi(body.review_by) ? `${AI_REVIEW_PREFIX}${fromNote}` : fromNote;
   const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : noteWhy || "Purser holds this payment until the CFO approves it with Face ID.";
+  // In a batch: the batch is what is signed. The link stays the invoice's, whose page leads there: the approval page itself
+  // needs a tab that is signed in, which a link from an e-mail does not open.
+  const batch = typeof body.in_batch === "string" ? ` It is in batch ${body.in_batch}, which is signed as one.` : "";
   return {
     key: `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${inv.updated_at}`,
-    invoice_id: data.invoice_id!, proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
-    why, due_date: data.due_date ?? "", link: `${origin}/#/invoices/${encodeURIComponent(data.invoice_id!)}`, test_money: testMoney,
+    invoice_id: data.invoice_id!, ...(inv.invoice_no ? { invoice_no: inv.invoice_no } : {}), proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
+    why: `${why}${batch}`, due_date: data.due_date ?? "", link: `${origin}/#/invoices/${encodeURIComponent(data.invoice_id!)}`, test_money: testMoney,
   };
 }
 
@@ -447,18 +509,24 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   return out;
 }
 
+/** The guard's words with no link, line by line (its text has lines; ./guard.ts writes them, but a name in them may be anyone's). */
+export function guardWords(a: { subject: string; text: string }): { subject: string; text: string } {
+  const line = (s: string) => noLinks(flattened(s, /(?!)/g));
+  return { subject: line(a.subject).slice(0, 300), text: a.text.split("\n").map(line).join("\n").slice(0, 3000) };
+}
+
 /**
  * Sentinel Guard's alert (cloud/src/guard.ts): a plain message (no button, no action, no link) to each of the company's
  * live alert targets, delivered like a confirmation: idempotent per key and target, capped per hour, each delivery a
  * security event (alert.delivery, event guard.alert). It tells; undoing anything the guard did is a person's, with the passkey.
  */
-export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string }): Promise<Delivery[]> {
+export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string; /** E-mail addresses, in lower case, that get nothing: people who left the company. */ not?: ReadonlySet<string>; /** Capped in a bucket of its own: a flood of others never silences it. */ critical?: boolean }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
-  const message = { subject: noLinks(a.subject).slice(0, 300), text: noLinks(a.text).slice(0, 3000) };
-  const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
+  const message = guardWords(a);
+  const targets = (await liveTargetsOf(env.sql, env.tenantId, env.now)).filter((t) => !(t.channel === "email" && t.target !== null && a.not?.has(t.target.trim().toLowerCase())));
   const ev = { key: `guard.alert|${a.key}`, invoice_id: a.finding.slice(0, 120), event: "guard.alert" };
   const out: Delivery[] = [];
-  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `guard:${env.tenantId}`, max: ALERTS_PER_HOUR }));
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `guard${a.critical ? "-critical" : ""}:${env.tenantId}`, max: ALERTS_PER_HOUR }));
   return out;
 }
 
@@ -468,14 +536,15 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
  * payee is the agent's text, so it passes noLinks and the alert channel's data-loss rule (plain); the one link is
  * Purser's own console page for the ask. It approves nothing: only the CFO's passkey there can.
  */
-export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean }): Promise<Delivery[]> {
+export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean; memo?: string }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const link = `${env.origin}/#/passports?ask=${encodeURIComponent(a.ask_id)}`;
   const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
   const text = [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: an agent's payment is over its passport and waits for your Face ID.`,
-    `${plain(a.agent, 60)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
+    `${plain(a.agent, 130)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
     `Why: ${plain(a.why, 200)}`,
+    ...(a.memo ? [`Written by the agent, not checked by Purser: ${plain(a.memo, 200)}`] : []),
     `Review it in Purser Cloud: ${link}`,
     "This message cannot approve anything. Only your passkey (Face ID), in Purser Cloud, can.",
   ].join("\n");
@@ -493,13 +562,13 @@ export const AGENT_ASKS_PER_HOUR = 10;
  * One plain message of Purser's own (no button, no action, no link) to one target, on its channel: a removed target
  * told it was removed, a chat hook told it was replaced. Null when this cloud cannot send on that channel. Never throws.
  */
-export async function sendPlain(env: Pick<DispatchEnv, "out" | "providers">, channel: TargetChannel, target: string, m: { subject: string; text: string }, key: string): Promise<SendResult | null> {
-  const send = confirmationSender(channel, env, m);
+export async function sendPlain(env: Pick<DispatchEnv, "out" | "providers" | "tenantId">, channel: TargetChannel, target: string, m: { subject: string; text: string }, key: string): Promise<SendResult | null> {
+  const send = confirmationSender(channel, env, m, false);
   if (!send) return null;
   try { return await send(target, key); } catch { return { ok: false, status: 0, retryable: false }; }
 }
 
-function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out" | "providers">, m: { subject: string; text: string }): ((target: string, key: string) => Promise<SendResult>) | null {
+function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out" | "providers" | "tenantId">, m: { subject: string; text: string }, alert = true): ((target: string, key: string) => Promise<SendResult>) | null {
   const out = env.out;
   if (!out) return null;
   if (channel === "whatsapp") {
@@ -508,12 +577,12 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
   }
   if (channel === "email") {
     const p = env.providers?.email;
-    return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key }) : null;
+    return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key, tenant: env.tenantId, ...(alert ? { alert: true as const } : {}) }) : null;
   }
   if (channel === "ntfy") {
     return async (url) => {
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "text/plain; charset=utf-8", title: m.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200) }, body: m.text }));
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "text/plain; charset=utf-8", title: dlpText("message", m.subject).replace(/[^\x20-\x7e]/g, "?").slice(0, 200) }, body: dlpText("message", m.text) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     };
@@ -524,7 +593,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
     const body = channel === "slack" ? { text: `${m.subject}\n${m.text}` }
       : { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5",
         body: [{ type: "TextBlock", text: m.subject, weight: "Bolder", wrap: true }, ...m.text.split("\n").map((l) => ({ type: "TextBlock", text: l, wrap: true }))] } }] };
-    const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+    const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(dlpJson("message", body)) }));
     const ok = r.status >= 200 && r.status < 300;
     return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
   };
@@ -533,7 +602,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
 function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<string, string>): Notifier | null {
   if (!env.out) return null;
   if (channel === "whatsapp") return env.providers?.twilio ? twilioWhatsApp(env.providers.twilio, env.out) : null;
-  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email) : null;
+  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email, env.tenantId, () => aboutOf(env.sql, env.tenantId)) : null;
   if (channel === "slack" || channel === "teams") return chatNotifier(channel, env.out);
   if (channel === "ntfy") return ntfyNotifier(env.out);
   return webhookNotifier(env.sql, env.tenantId, data, env.now, env.out, env.retryDelayMs);
@@ -565,7 +634,7 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; inv
       if (attempts < tries && env.retryDelayMs > 0) await new Promise((r) => setTimeout(r, env.retryDelayMs * attempts));
     }
     attempts = Math.min(attempts, tries);
-    status = last.ok ? "sent" : "failed";
+    status = last.ok ? "sent" : last.capped ? "capped" : "failed";
   }
   const done = env.now.toISOString();
   await db.apply([

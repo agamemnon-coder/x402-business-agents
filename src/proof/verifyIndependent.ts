@@ -40,7 +40,7 @@ const enc = new TextEncoder();
 
 /** One check's verdict, named as the first verifier names it. */
 export interface IndependentCheck { check: string; ok: boolean; unchecked?: true }
-export interface IndependentResult { ok: boolean; checks: IndependentCheck[]; purser: "verified" | "unchecked" | "failed" | "none" }
+export interface IndependentResult { ok: boolean; checks: IndependentCheck[]; purser: "verified" | "unpinned" | "unchecked" | "failed" | "none" }
 export interface IndependentOptions {
   /** The crypto-agility switch (policy, not verification): why a suite of Purser's signature is refused, or null. */
   suiteRefusal?: (sigScheme: string) => string | null;
@@ -55,6 +55,10 @@ const shaHex = (data: Uint8Array | string): string => sha(data).toString("hex");
 /** base64url to bytes; null for a length that cannot be base64 (4n+1) or a character outside the alphabet. */
 const unb64 = (s: string): Buffer | null => (B64.test(s) && s.length % 4 !== 1 ? Buffer.from(s, "base64url") : null);
 const isPlainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+/** Client data read strictly, as Purser's own checks read it (src/lib/clientData.ts): throws on a byte-order mark and on bytes that are not UTF-8. */
+const clientJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+/** Not made inside a frame on another site: crossOrigin absent or false, nothing else (WebAuthn's client data). */
+const unframed = (cd: Record<string, unknown>): boolean => cd.crossOrigin === undefined || cd.crossOrigin === false;
 
 /** RFC 8785 for JSON values whose numbers are whole: throws on anything else. */
 function canonical(v: unknown): string {
@@ -237,7 +241,7 @@ function fileChecks(raw: unknown): IndependentCheck[] {
   add("terms hash", h !== null && h === s.terms_sha256 && b.canonical === text);
 
   // 2. The challenge is derived from that hash (scheme v1; v0, the raw hash, only in a file made before the switch).
-  const client = ((): unknown => { try { return JSON.parse(new TextDecoder().decode(cdj)); } catch { return null; } })();
+  const client = ((): unknown => { try { return clientJson(cdj); } catch { return null; } })();
   const cd = isPlainObject(client) ? client : null;
   const chBytes = cd && typeof cd.challenge === "string" ? unb64(cd.challenge) : null;
   const ch = chBytes ? chBytes.toString("hex") : null;
@@ -246,7 +250,7 @@ function fileChecks(raw: unknown): IndependentCheck[] {
   const v1 = h === null ? null : shaHex(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), Buffer.from(h, "hex")]));
   const challengeOk = ch !== null && (scheme === "v1" ? ch === v1 : scheme === undefined ? ch === v1 || (h !== null && ch === h && madeBefore) : false);
   add("challenge", challengeOk);
-  add("client data", cd !== null && cd.type === "webauthn.get" && cd.origin === s.origin && cd.crossOrigin !== true);
+  add("client data", cd !== null && cd.type === "webauthn.get" && cd.origin === s.origin && unframed(cd));
 
   // 3. The authenticator data: rpIdHash, user present and verified.
   const long = ad.length >= 37;
@@ -298,10 +302,10 @@ function pqApprovalOk(b: Record<string, unknown>): boolean {
   const text = termsCanonical(b.terms);
   if (!ad || !cdj || !sig || !cose || text === null) return false;
   let cd: unknown, key: unknown;
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
+  try { cd = clientJson(cdj); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
   if (!isPlainObject(cd) || typeof cd.challenge !== "string" || !(key instanceof Map) || key.get(1) !== 7 || ![-49, -50].includes(key.get(3) as number)) return false;
   const want = sha(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), sha(text)]));
-  return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && cd.crossOrigin !== true
+  return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && unframed(cd)
     && ad.length >= 37 && ad.subarray(0, 32).equals(sha(b.rp_id as string)) && (ad[32]! & 0b101) === 0b101
     && passkeySignatureOk(cose, sig, Buffer.concat([ad, sha(cdj)]));
 }
@@ -315,7 +319,10 @@ const SigHeader = z.object({
   pq_key_id: z.string().regex(HEX16), pq_public_key: z.string().regex(B64), sig: z.string().length(86).regex(B64), pq_sig: z.string().regex(B64),
 }).strict();
 
-/** Purser's countersignature: both halves over "purser.proof-bundle/v2\n" || SHA-256 of the canonical file. */
+/**
+ * Purser's countersignature: both halves over "purser.proof-bundle/v2\n" || SHA-256 of the canonical file. By whom is
+ * known only when the keys are pinned (trusted): without a pin the check stays unchecked, as in the first verifier.
+ */
 function purserState(b: Record<string, unknown>, o: IndependentOptions): { state: IndependentResult["purser"]; check?: IndependentCheck } {
   if (b.purser_signature === undefined) return { state: "none" };
   const fail = { state: "failed" as const, check: { check: "purser signature", ok: false } };
@@ -335,6 +342,7 @@ function purserState(b: Record<string, unknown>, o: IndependentOptions): { state
   const pq = holds(() => suite.lib.verify(Buffer.from(s.pq_sig, "base64url"), msg, pqPub, { context: enc.encode(SIG_V) }));
   if (!ed || !pq) return fail;
   if (o.trusted && (!o.trusted.includes(s.public_key) || !o.trusted.includes(s.pq_public_key))) return fail;
+  if (!o.trusted) return { state: "unpinned", check: { check: "purser signature", ok: false, unchecked: true } };
   return { state: "verified", check: { check: "purser signature", ok: true } };
 }
 
@@ -353,5 +361,5 @@ export function verifyProofBundleIndependent(bundle: unknown, o: IndependentOpti
   }
   const p = formatOk ? purserState(bundle as Record<string, unknown>, o) : { state: "none" as const };
   if (p.check) checks.push(p.check);
-  return { ok: checks.length > 0 && checks.every((c) => c.ok), checks, purser: p.state };
+  return { ok: checks.length > 0 && checks.every((c) => c.ok || c.unchecked === true), checks, purser: p.state };
 }

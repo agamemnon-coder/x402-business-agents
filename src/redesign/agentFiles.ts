@@ -9,8 +9,8 @@
 //   /agents/changelog.json     the releases (docs/releases/) and the latest merges (CHANGELOG.md)
 //   /agents/index.json         the list of them
 //
-// pricing.json is left out on purpose: the pilot is free, and the pilot prices (src/config/pricing.ts, on /one-pager)
-// are not on sale; the owner decides what to publish to agents first.
+// pricing.json is left out on purpose: the pilot is free and the price is not set (src/config/pricing.ts); the owner
+// decides what to publish to agents first.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -40,7 +40,7 @@ export function quickstartFile(site = SITE_URL, cloud = PURSER_CLOUD_URL) {
       { step: 1, what: "Read the books (demo company, read only)", how: "Add a remote MCP server", url: PURSER_CLOUD_MCP, token: DEMO_CONNECTOR_TOKEN, ask: "What needs my Face ID?" },
       { step: 2, what: "Ask before paying: would this payment pass?", how: "GET, nothing stored or paid", url: `${site}/for-agents/simulate?amount_eur=1250.00&payee=new` },
       { step: 3, what: "Propose a payment for a company", how: "POST with the company's propose-scoped API key (its owner makes one); answers 201 with the ask, its terms' SHA-256 and the CFO's signing link; executed is always false", url: `${cloud}v1/headless/asks`, body: { kind: "payment", terms: { invoice_id: "AP-0004" } } },
-      { step: 4, what: "Follow it", how: "GET until it is filed, rejected or expired", url: `${cloud}v1/headless/asks/{id}` },
+      { step: 4, what: "Follow it to paid", how: "A person at the company files the ask first; then the CFO signs. GET until payment.paid is true, or the ask is rejected or expired; payment.status_words says where it stands, and paid null means not known now, ask again. Send an Idempotency-Key with step 3: a retry then makes no second ask. Both SDKs do the waiting (waitForAsk, wait_for_ask)", url: `${cloud}v1/headless/asks/{id}` },
       { step: 5, what: "Or just talk", how: "POST a sentence; the grammar is fixed and answers in plain words (English or Dutch)", url: `${cloud}v1/talk`, body: { message: "would €1,250 to a new supplier pass?" }, examples: ["what is waiting", "pay invoice AP-0004", "brief", "stop all agents", "wat staat er klaar"] },
       { step: 6, what: "The CFO decides", how: "The CFO opens the signing link and signs SHA-256 of the exact terms with a passkey; one changed cent is refused before any transfer", url: `${cloud}app` },
     ],
@@ -108,7 +108,7 @@ export function limitationsFile(site = SITE_URL) {
       { what: "No real money", detail: "Test money only: the Airwallex sandbox and the Alta testnet. No live key, production endpoint or real account number." },
       { what: "No customer yet", detail: "No company uses Purser with real money. The pilot is free and runs on the sandbox." },
       { what: "No compliance certification", detail: "No SOC 2, ISO 27001 or PCI DSS report exists. The controls and their evidence are in the repository; no auditor has attested them." },
-      { what: "Nothing on sale yet", detail: "The pilot is free. The pilot prices on /one-pager (src/config/pricing.ts) are not on sale and no customer has paid one; there is no pricing.json until the owner decides." },
+      { what: "Nothing on sale yet", detail: "The pilot is free. No price is set for after it and no customer has paid anything; there is no pricing.json until the owner decides." },
       { what: "Not every integration is live", detail: "Rows marked 'built, not tested live' in integrations.json have no recorded live run yet." },
       { what: "An agent never approves", detail: "By design: above the CFO's limit only the CFO's passkey approves. An agent can prepare, propose and check." },
     ],
@@ -121,7 +121,7 @@ export function statusFile(site = SITE_URL) {
     ...base("status", site, ["src/ui/more.ts (PURSER_CLOUD_URL, LOGIN_URL)", "src/redesign/status.ts (/status and /status.json)"]),
     live: [
       { what: "This site", url: site },
-      { what: "The live demo at the top of the home page, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/home` },
+      { what: "The full demo, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/try/full` },
       { what: "The read-only MCP server (demo company)", url: `${site}/.well-known/mcp.json` },
       { what: "Purser Cloud for pilots: test money, no real-money rail, no customer yet", url: LOGIN_URL },
     ],
@@ -151,6 +151,6 @@ export function changelogFile(site = SITE_URL, dir = "docs/releases/") {
 export function agentFiles(site = SITE_URL): Record<AgentFile | "index", string> {
   const j = (o: unknown) => JSON.stringify(o, null, 2);
   const files = { quickstart: quickstartFile(site), capabilities: capabilitiesFile(site), integrations: integrationsFile(site), security: securityFile(site), limitations: limitationsFile(site), status: statusFile(site), changelog: changelogFile(site) };
-  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the pilot prices on /one-pager are not on sale yet" } };
+  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the price is not set yet" } };
   return { index: j(index), ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, j(v)])) } as Record<AgentFile | "index", string>;
 }

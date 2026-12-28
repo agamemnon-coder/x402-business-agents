@@ -6,7 +6,7 @@
 
 **One start page behind the owner's private inbox. Small agents look, count and draft; the owner does.**
 
-[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Acts: the owner](https://img.shields.io/badge/acts-the_owner-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Order: code](https://img.shields.io/badge/order-code-46596a?style=flat-square&labelColor=0b1c2c)](#today)
+[![Money: test only](../assets/badges/money-test_only-46596a.svg)](#what-it-never-does)&nbsp;[![Acts: the owner](../assets/badges/acts-the_owner-007f78.svg)](#what-it-never-does)&nbsp;[![Order: code](../assets/badges/order-code-46596a.svg)](#today)
 
 [Today](#today) · [Companies](#companies) · [The agents](#the-agents) · [Never](#what-it-never-does) · [What to set](#what-to-set) · [The data](#where-the-data-lives) · [Tests](#tests)
 

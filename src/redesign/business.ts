@@ -20,14 +20,14 @@
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
 import { AWARD_LINE, PRESS_PATH } from "./awards.js";
-import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
+import { CONFIRM_ASKED, CONFIRM_FIRST, CONFIRM_HEAD, CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
 import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
-import { DEMO_LABEL, DEMO_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
+import { DEMO_LABEL, DEMO_PATH, LOGIN_URL } from "../ui/more.js";
 import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
 import { BUSINESS_DOCS, NOT_PROVEN_YET, WHY_COMPANY } from "../config/brand.js";
 import { TRY_URL, esc, icon, page } from "./ui.js";
@@ -42,12 +42,13 @@ export const PILOT_CONTACT_LABEL = "Privacy";
 /** The one-line position (Max, 21 Nov), said word for word wherever Purser is positioned. */
 export const POSITION = "Purser is the CFO control plane for AI-initiated business payments: it checks the supplier, enforces the mandate, binds approval to the exact payment, and reconciles the result.";
 /**
- * The 30-Day Founding Partner Pilot (Max, 21 Nov): an early-access design-partner programme, not a permanent free offer
+ * The 30-day pilot (21 Nov 2026; its first name called the pilot company a partner, dropped on 24 Dec 2026: Purser claims
+ * no partnership with any company): early access, not a permanent free offer
  * and not a discount; what follows it is agreed with each company (10 Dec: no prices on these pages). Sandbox and test money
  * until the go-live requirements (docs/go-live.md) are met; no production payments are promised before that.
  */
-export const FOUNDING_NAME = "30-Day Founding Partner Pilot";
-export const FOUNDING_CTA = "Become a Founding Partner";
+export const FOUNDING_NAME = "30-day pilot";
+export const FOUNDING_CTA = "Book a pilot";
 // Review, 21 Nov: no scarcity or hype ("limited availability", "shape the future"): what the pilot is, plainly.
 export const FOUNDING_TEXT = "Get 30 days of guided access to Purser: your agents do the routine payments, and a person approves every critical one.";
 export const GO_LIVE_DOC = "docs/go-live.md";
@@ -65,7 +66,7 @@ export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope
 export const FIRST_TARGET = "Our first target group: EU companies of 20 to 200 employees using Airwallex, paying suppliers and software in several currencies, with a CFO, a fractional CFO or an accountant.";
 export const FIRST_TARGET_NOTE = "A starting point, not a proven market segment. Other companies can still register interest.";
 /** Purser Cloud's first run for a new company, with the starter key. */
-export const CLOUD_SETUP_URL = `${PURSER_CLOUD_URL}#/start`;
+export const CLOUD_SETUP_URL = `${LOGIN_URL}#/start`;
 /** What the hands-on demo takes. */
 export const TRY_TAG = "2 minutes, and your test company is deleted after 24 hours";
 /** The headline (15 Dec 2026, the owner: shorter, and honest: the agents pay within the CFO's limits only). */
@@ -75,8 +76,6 @@ export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoi
 /** The form on this page: a pilot, 30 days under a written agreement; a person answers. The trial is /pilot's. */
 export const PILOT_BOOK = "Book a pilot";
 export const END_HEAD = "Start with one workflow";
-/** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
-export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 
 /** What changes for the company, each with where it is shown. */
 export const OUTCOMES: readonly { icon: string; title: string; line: string; href: string; label: string }[] = [
@@ -113,7 +112,7 @@ export function faqs(): Faq[] {
     { id: "moat", q: "What is the moat if the code is open source?", a: "The code is MIT: anyone may run it. What a company would pay for is the hosted service: the rails kept current with Airwallex and Alta, the CFO's policy, passkeys and audit log operated for it, and support. A hypothesis, not tested with customers.", links: [[repoHref("docs/business/model.md"), "The business model"]] },
     { id: "tools", q: "Why not an existing spend or AP tool?", a: "They control a person with a card, or review an invoice after it is paid. Purser sits before the payment for an AI agent: code holds the agent's limit, and above it the CFO signs the exact terms, which the rail then carries.", links: [["proof", "The proof"]] },
     { id: "airwallex", q: "Why isn't this just Airwallex?", a: "Purser runs on Airwallex and uses its own controls. It adds what sits on top for agents: one CFO policy across Airwallex and Alta, a passkey over the exact terms before the API call, and a hash-chained audit log.", links: [["airwallex", "Airwallex"]] },
-    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: it takes ${TRY_TAG}. A Founding Partner pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
+    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: it takes ${TRY_TAG}. A pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
   ];
 }
 
@@ -164,7 +163,7 @@ export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
 export const PILOT_MORE = "Add details";
 /** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
 export const PILOT_SENDING = "Sending…";
-export const PILOT_MISSING = "Please fill in the fields marked in red.";
+export const PILOT_MISSING = "Please fill in: {fields}.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
 /** Said under the sign-in buttons (21 Dec 2026, the owner): a sign-in is the request, so the person knows before clicking. */
@@ -182,18 +181,18 @@ export const PILOT_TERMS_TICK = "Tick the box to accept the terms, then send you
 export const PILOT_JS = `(function () {
   var PATH = ${JSON.stringify(PILOT_REQUEST_PATH)};
   var pop = document.getElementById("pilot");
-  // A link to #pilot (the site's "Contact") opens the form at once.
+  ${/* A link to #pilot (the site's "Contact") opens the form at once. */""}
   if (pop && pop.showPopover) {
     var hash = function () { if (location.hash === "#pilot" && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (e) {} } };
     hash(); window.addEventListener("hashchange", hash);
   }
   var form = document.getElementById("pilot-form");
   if (!form) return;
-  // The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person.
+  ${/* The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person. */""}
   var told = {};
   function tell(ev) { if (told[ev]) return; told[ev] = true; try { fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) }).catch(function () {}); } catch (e) {} }
-  // The bot check (15 Dec 2026, worker/src/pilotPow.ts): a challenge fetched when the form opens, solved in small steps
-  // while the person types; its answer goes with the request. Off on the server, the challenge is null and nothing runs.
+  ${/* The bot check (15 Dec 2026, worker/src/pilotPow.ts): a challenge fetched when the form opens, solved in small steps */""}
+  ${/* while the person types; its answer goes with the request. Off on the server, the challenge is null and nothing runs. */""}
   var work = null;
   function zero(d) { var z = 0; for (var i = 0; i < d.length; i++) { if (d[i] === 0) { z += 8; continue; } return z + Math.clz32(d[i]) - 24; } return z; }
   function solve() {
@@ -223,21 +222,21 @@ export const PILOT_JS = `(function () {
   var busy = false, done = false;
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
-  // What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the
-  // request's states. Events on the form only, words and the reference only; nothing of them leaves the page.
+  ${/* What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the */""}
+  ${/* request's states. Events on the form only, words and the reference only; nothing of them leaves the page. */""}
   function emit(n, d) { try { if (form.dispatchEvent && typeof CustomEvent === "function") form.dispatchEvent(new CustomEvent(n, { detail: d })); } catch (x) {} }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
-  // The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the
-  // request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes.
+  ${/* The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the */""}
+  ${/* request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes. */""}
   var terms = form.elements.namedItem(${JSON.stringify(TERMS_FIELD)});
-  // Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only
-  // those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with
-  // the request so the desk can note the provider. Nothing else of the account reaches the page.
+  ${/* Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only */""}
+  ${/* those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with */""}
+  ${/* the request so the desk can note the provider. Nothing else of the account reaches the page. */""}
   var sso = document.getElementById("pilot-sso"), PROVIDERS = ${JSON.stringify(SIGNIN_PROVIDERS)}, LABELS = ${JSON.stringify(SIGNIN_LABEL)};
-  // The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and
-  // the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when
-  // the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it
-  // (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send.
+  ${/* The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and */""}
+  ${/* the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when */""}
+  ${/* the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it */""}
+  ${/* (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send. */""}
   var MARK = "purser.pilot-signin";
   function mark(p) { try { sessionStorage.setItem(MARK, p + " " + Date.now()); } catch (x) {} }
   function marked(p) {
@@ -246,8 +245,8 @@ export const PILOT_JS = `(function () {
     var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
     return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
   }
-  // 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab
-  // only, read once; the fields filled where empty, nothing sent.
+  ${/* 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab */""}
+  ${/* only, read once; the fields filled where empty, nothing sent. */""}
   (function () {
     var p = null;
     try { p = JSON.parse(sessionStorage.getItem("purser.pilot-prefill") || "null"); sessionStorage.removeItem("purser.pilot-prefill"); } catch (x) { p = null; }
@@ -274,10 +273,10 @@ export const PILOT_JS = `(function () {
         if (who) who.hidden = false;
         any = false; tell("start"); solve();
         if (pop && pop.showPopover && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (x) {} }
-        // A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the
-        // fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the
-        // person finishes the form as before.
-        // Only for the sign-in this tab started (the marker above): one another site opened only fills the fields.
+        ${/* A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the */""}
+        ${/* fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the */""}
+        ${/* person finishes the form as before. */""}
+        ${/* Only for the sign-in this tab started (the marker above): one another site opened only fills the fields. */""}
         if (marked(me.provider) && form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
         else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
@@ -285,8 +284,8 @@ export const PILOT_JS = `(function () {
       emit("pilot:providers", { any: any });
     }).catch(function () {});
   }
-  // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
-  // chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB.
+  ${/* The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the */""}
+  ${/* chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB. */""}
   var drop = document.getElementById("pilot-drop"), inv = form.elements.namedItem("invoice"), pick = document.getElementById("pilot-pick");
   function showFile() {
     var x = inv && inv.files && inv.files[0];
@@ -304,23 +303,34 @@ export const PILOT_JS = `(function () {
     var fx = document.getElementById("pilot-fx");
     if (fx) fx.addEventListener("click", function () { inv.value = ""; showFile(); });
   }
-  // The comment's count (15 Dec 2026), as text.
+  ${/* The comment's count (15 Dec 2026), as text. */""}
   var note = form.elements.namedItem("comments"), count = document.getElementById("pilot-count");
   if (note && count) note.addEventListener("input", function () { count.textContent = Array.from(note.value).length + " / " + note.maxLength; });
+  form.addEventListener("input", function (e) { var f = e.target; if (f && f.validity && f.validity.valid && f.getAttribute("aria-invalid")) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); } });
+  ${/* While the form is open over the page, nothing behind it takes the focus or is read; closing it gives the page back. */""}
+  if (pop && pop.addEventListener) pop.addEventListener("toggle", function (e) {
+    pop.setAttribute("aria-modal", String(e.newState === "open"));
+    for (var n = pop; n && n !== document.body; n = n.parentElement) Array.prototype.forEach.call(n.parentElement.children, function (x) { if (x !== n && !/^(SCRIPT|STYLE)$/.test(x.tagName)) x.inert = e.newState === "open"; });
+  });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     if (busy || done) return;
     form.classList.add("tried");
-    if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
+    ${/* What is missing is named, and tied to its field: a colour alone tells nothing to who can't see it (24 Dec 2026). */""}
+    if (!form.reportValidity()) {
+      var wrong = Array.prototype.filter.call(form.elements || [], function (f) { return f.willValidate && !f.validity.valid; });
+      wrong.forEach(function (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "pilot-status"); });
+      say(${JSON.stringify(PILOT_MISSING)}.replace("{fields}", wrong.map(function (f) { var l = f.labels && f.labels[0]; return ((l && l.querySelector("span")) || l || { textContent: f.name }).textContent.trim(); }).join(", ")), "bad"); return;
+    }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait"); emit("pilot:state", { state: "sending" });
-    // Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays.
+    ${/* Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays. */""}
     function failed(x) {
       busy = false; if (btn) btn.disabled = false;
       var why = x === "offline" ? "offline" : x && x.s === 429 ? "toomany" : "failed";
       say(why === "toomany" ? ${JSON.stringify(PILOT_TOO_MANY)} : why === "offline" ? ${JSON.stringify(PILOT_OFFLINE)} : ${JSON.stringify(PILOT_FAILED)}, "bad");
       emit("pilot:state", { state: why });
     }
-    // The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB.
+    ${/* The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB. */""}
     function file() {
       var f = form.elements.namedItem("invoice"), x = f && f.files && f.files[0];
       if (!x) return Promise.resolve(null);
@@ -334,24 +344,28 @@ export const PILOT_JS = `(function () {
     }
     var sendFile = null;
     function send(pow, again) {
-    var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
+    var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), pass_name: !!(document.getElementById("pp-show") || {}).checked, ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
     if (terms) sent[${JSON.stringify(TERMS_FIELD)}] = terms.checked ? terms.value : "";
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, s: r.status, b: b }; }, function () { return { ok: false, s: r.status, b: null }; }); })
       .then(function (x) {
-        // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
+        ${/* The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more. */""}
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed({ s: x.s }); return; }
-        // 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now.
+        ${/* 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now. */""}
         var again2 = x.s === 200;
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(again2 ? ${JSON.stringify(PILOT_ALREADY)} : x.b.message, "ok");
         emit("pilot:state", { state: again2 ? "already" : "sent", reference: x.b.reference });
         if (pop) pop.classList.add("sent");
-        // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
+        ${/* The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference. */""}
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
         var fh = document.getElementById("pilot-done-h");
         if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
-        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); }
+        ${/* The address counts once its owner pressed the button in the mail: then that is the one thing this screen says first. */""}
+        if (x.b.confirm_address && fin) { if (fh) fh.textContent = ${JSON.stringify(CONFIRM_HEAD)}; fin.classList.add("ask"); var li = document.createElement("li"), ol = fin.querySelector("ol"); li.textContent = ${JSON.stringify(CONFIRM_FIRST)}; if (ol) ol.insertBefore(li, ol.firstChild); }
+        var fmail = document.getElementById("pilot-done-mail");
+        if (fmail && "confirmation_sent" in x.b) { fmail.textContent = x.b.confirm_address ? ${JSON.stringify(CONFIRM_ASKED)} : x.b.confirmation_sent ? ${JSON.stringify(CONFIRMATION_SENT)} : x.b.confirmation_sent === null ? ${JSON.stringify(CONFIRMATION_UNKNOWN)} : ${JSON.stringify(CONFIRMATION_NOT_SENT)}; fmail.hidden = false; }
+        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); if (fh && fh.focus) { fh.tabIndex = -1; fh.focus(); } }
       }, function () { failed("offline"); });
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
@@ -457,7 +471,7 @@ ${partHtml(TEAM)}
 ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
 ${proofPart()}
 ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
-<div class="bzr" id="pilot" popover>
+<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">
 ${pilotPassHtml(PILOT_NEXT)}
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
@@ -476,13 +490,13 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 </div></details>
 <input type="hidden" name="idempotency_key" value="">
 <input type="hidden" name="signin" value="">
-<div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
+<div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" value=""></div>
 ${legalRegion("consent")}
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}</button><p><span id="pilot-keep">${esc(PILOT_FORM_NOTE)}</span> <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
 <div class="pr-done" id="pilot-done" hidden>
-<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p>
+<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p><p class="pr-done-copy" id="pilot-done-mail" hidden></p>
 <ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <div class="pr-done-act"><a class="btn primary" href="${DEMO_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
 </section>
@@ -491,8 +505,8 @@ ${legalRegion("consent")}
 <section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   return page({
     title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${PASS_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
-    description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
-    og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
+    description: `A free 30-day pilot for companies: AI agents pay routine invoices within your limit, your CFO signs the rest with Face ID. Test money only.`,
+    og: { title: `Free ${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
   });
 }
@@ -580,7 +594,7 @@ export function onePagerPage(): string {
       <section><h2>${esc("Who it is for")}</h2><p>${esc(`${FIRST_TARGET} ${FIRST_TARGET_NOTE} Accounting firms: an accountant reads each client's books and cannot pay.`)}</p></section>
       <section><h2>${esc("Your data and your bank")}</h2><p>${esc(faqs().find((f) => f.id === "data")!.a)} ${esc("Your money stays in your own Airwallex account; Purser is never in the flow of funds.")}</p></section>
     </div>
-    <section><h2>${esc(`${FOUNDING_CTA}: the ${FOUNDING_NAME}`)}</h2><p>${esc(`${FOUNDING_TEXT} Free for 30 days, for selected businesses. ${FOUNDING_POINTS.join(" ")} Pricing after the pilot is agreed with each company; nothing is billed.`)}</p><ol class="s">${PILOT_STEPS.map((s) => `<li><b>${esc(s.title)}</b><br>${esc(s.line)}</li>`).join("")}</ol></section>
+    <section><h2>${esc(FOUNDING_CTA)}</h2><p>${esc(`${FOUNDING_TEXT} Free for 30 days, for selected businesses. ${FOUNDING_POINTS.join(" ")} Pricing after the pilot is agreed with each company; nothing is billed.`)}</p><ol class="s">${PILOT_STEPS.map((s) => `<li><b>${esc(s.title)}</b><br>${esc(s.line)}</li>`).join("")}</ol></section>
     <footer class="sf"><span>${esc(`${FOUNDING_CTA}:`)} <a href="${esc(`${SITE_URL}/${CONTACT_HREF}`)}">${esc(`${host}/${CONTACT_HREF}`)}</a></span><span>${esc("Try it:")} <a href="${esc(`${SITE_URL}${TRY_URL}`)}">${esc(`${host}${TRY_URL}`)}</a></span><span>${esc("Purser Cloud:")} <a href="${esc(CLOUD_SETUP_URL)}" target="_blank" rel="noopener">${esc(STARTER_KEY_LABEL)}</a></span></footer>
     <small class="n">${esc("Test money only: sandboxes and testnet. No customers, pilots or revenue yet. Built on Airwallex; no partnership or endorsement is claimed. Every figure links to its record on the site.")}</small>
   </article>
@@ -588,7 +602,7 @@ export function onePagerPage(): string {
 </div></main>`;
   return page({
     title: "One-pager", path: "/one-pager", tab: "business", css: `${BUSINESS_CSS}\n${ONE_CSS}`, body, js: PRINT_JS, stage: false,
-    description: "Purser on one page: AI agents that pay suppliers and buy software, with the CFO approving the exact terms with Face ID. What makes it different, what changes, the proof and the free pilot. Print it or save it as a PDF.",
+    description: "Purser on one page: AI agents pay suppliers, the CFO signs above the limit. What changes, the proof and the free pilot. Print it or save it as a PDF.",
     source: "Source: the run records behind the proof tiles and the difference, cloud/wrangler.jsonc and docs/cloud.md.",
     real: ["Test money only: sandboxes and testnet. No customers, pilots or revenue yet.", "The first target customer and the accounting-firm channel are hypotheses."],
   });

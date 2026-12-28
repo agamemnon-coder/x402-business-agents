@@ -2,12 +2,14 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
-import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
+import { PLATE_BODY, PLATE_FILE, PLATE_SERVED, PLATE_SRI } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
+import { faqPage } from "../redesign/faqPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -26,7 +28,7 @@ import { filmTimeline } from "../film/script.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
-import type { NextFunction, Request, Response } from "express";
+import type { Response } from "express";
 import type { DB } from "../db/open.js";
 import { buildSnapshot } from "../dashboard/snapshot.js";
 import { treasuryView } from "../treasury/view.js";
@@ -48,6 +50,7 @@ import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
 import { tryVerifyPage } from "../try/verify.js";
 import { verifyBundlePage } from "../proof/verifyPage.js";
+import { ROB_PATH, robPage } from "../redesign/rob.js";
 import { adminKeyPage } from "../ops/adminKeyPage.js";
 import { inboxPage } from "../ops/inboxPage.js";
 import { PROOF_SAMPLES } from "../proof/bundle.js";
@@ -72,12 +75,17 @@ import { buildLiveTimeline } from "../live/timeline.js";
 import { health, prometheus } from "../ops/health.js";
 import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
-import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { TT_CSP, TT_NONE_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { localBaseline, localEnd } from "./localHeaders.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
-import { pressPage } from "../redesign/press.js";
+import { PRESS_PICTURES, pressPage } from "../redesign/press.js";
+import { bankCheckPage } from "../redesign/bankCheck.js";
+import { fraudTestPage } from "../redesign/fraudTest.js";
+import { aboutPage } from "../redesign/about.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
-import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
+import { LEGAL_ROUTES, fillLegal, legalEntityProblem, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
+import { answerPathOf } from "../lib/answerPaths.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
@@ -132,7 +140,7 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
   // The seal of Home's live demo, in relief, and the pen (22 Dec 2026, src/ui/plate.ts), with its stills (npx tsx scripts/plate-stills.ts).
   [PLATE_FILE]: { type: "text/javascript; charset=utf-8", body: PLATE_BODY },
-  ...Object.fromEntries(PLATE_STILLS.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
+  ...Object.fromEntries(PLATE_SERVED.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
   // The four scenes of "Built on" (22 Dec 2026, src/ui/railScenes.ts): the script, by its hash, and each scene's still picture
   // per theme (npx tsx scripts/rail-stills.ts).
   [RAILS_FILE]: { type: "text/javascript; charset=utf-8", body: RAILS_BODY },
@@ -155,6 +163,8 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   "built-with.png": { type: "image/png", body: readFileSync(new URL("../../docs/assets/logos/built-with.png", import.meta.url)) },
   // Home's hero walkthrough (src/redesign/walk.ts): the hands-on demo's own screens, captured by test/browser/try.check.ts.
   ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`try-walk-${n}.webp`, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/try-walk/walk-${n}.webp`, import.meta.url)) }])),
+  // /press's four pictures, small (24 Dec 2026): copies at 960 x 600 of the files the page links (src/redesign/press.ts).
+  ...Object.fromEntries(PRESS_PICTURES.map(({ thumb }) => [thumb, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/press/${thumb.slice("press-".length)}`, import.meta.url)) }])),
   // Purser's own mark and its link preview (src/ui/brand/), for every public page's favicon and Open Graph image.
   // 13 Nov (owner): every icon is the header's mark (src/ui/brand/mark.ts), the same bytes Purser Cloud serves.
   "favicon.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/brand/favicon.svg", import.meta.url)) },
@@ -189,11 +199,14 @@ const inlineHash = (page: string, tag: "script" | "style") => {
   if (!m) throw new Error(`the page has no inline ${tag}`);
   return `'sha256-${createHash("sha256").update(m[1]!, "utf8").digest("base64")}'`;
 };
+/** Trusted Types for a page with a script: the one default policy where that script makes it, else no policy at all, so
+ *  the name is never left free for another script to take. */
+const ttFor = (page: string) => (page.includes("trustedTypes.createPolicy('default'") ? TT_CSP : TT_NONE_CSP);
 /** `app`: the page may be installed (src/pwa/): its manifest and its service worker, from this origin only. */
 const cspFor = (page: string, app = false) => [
   "default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "connect-src 'self'",
   "font-src 'self'", "img-src 'self'", ...(app ? ["manifest-src 'self'", "worker-src 'self'"] : []), "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-  TT_CSP,
+  ttFor(page),
 ].join("; ");
 
 /** "30 October": a recording's day, in words (UTC), the same on every device. */
@@ -325,7 +338,7 @@ const METAL_FILE = new URL("../../docs/demo/metal.json", import.meta.url);
 const metalData = () => JSON.parse(readFileSync(METAL_FILE, "utf8")) as { dispute: DisputeCase | null };
 // The partner pages (src/redesign/partners.ts): short, picture first, the details folded; no script (but /airwallex's one,
 // below), so a style-only policy.
-const styleOnlyCsp = (page: string) => ["default-src 'none'", `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+const styleOnlyCsp = (page: string) => ["default-src 'none'", `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP].join("; ");
 export const METAL_PAGE = withSeo(metalPage(), "/alta");
 /** /metal's inspector on a local server (this dashboard, the judge's): the record's read of 12 November, no chain call. */
 const METAL_DESK = localInspector(inspectorRecord().recorded);
@@ -359,7 +372,7 @@ export const CLAUDE_PAGE = withSeo(claudePage(), "/claude");
 // /airwallex has one inline script (OPEN_TARGET_JS: a link into its cards' fold opens it), hashed like its style. Since
 // 15 Nov it also reads the agents' cards live from this origin (GET /api/awx/agent-cards, src/redesign/cardCent.ts), so
 // its policy allows requests to the site itself only (connect-src 'self'), as /metal's and /status's do.
-const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_CSP].join("; ");
+const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", ttFor(page)].join("; ");
 export const VISA_CSP = withRails(styleAndScriptCsp(VISA_PAGE));
 export const AIRWALLEX_CSP = withRails(cspFor(AIRWALLEX_PAGE));
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
@@ -403,9 +416,29 @@ export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-
 /** /connections (22 Dec 2026): every connection with how far it is, from Purser Cloud's own list (src/redesign/connectionsPage.ts). */
 export const CONNECTIONS_PAGE = withSeo(connectionsPage(), "/connections");
 export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
+
+/** /faq and /nl/faq (24 Dec 2026): what people ask before they use Purser, from the one file of questions (src/redesign/faqPage.ts). */
+export const FAQ_PAGE = withSeo(faqPage("en"), "/faq");
+export const FAQ_CSP = styleAndScriptCsp(FAQ_PAGE);
+export const FAQ_NL_PAGE = withSeo(faqPage("nl"), "/nl/faq");
+export const FAQ_NL_CSP = styleAndScriptCsp(FAQ_NL_PAGE);
+/** /nl/pers (24 Dec 2026): /press in Dutch, without the founder's name. */
+export const NL_PRESS_PAGE = withSeo(pressPage("nl"), "/nl/pers");
+export const NL_PRESS_CSP = styleAndScriptCsp(NL_PRESS_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
+/** /bank-check (24 Dec 2026): the bank's own check, by hand, in the browser; it can send nothing (connect-src 'none'). */
+export const BANK_CHECK_PAGE = withSeo(bankCheckPage(), "/bank-check");
+export const BANK_CHECK_CSP = cspFor(BANK_CHECK_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+/** /fraud-test (24 Dec 2026): the sixteen blind rounds with their mistakes, from docs/evals/series.json. */
+export const FRAUD_TEST_PAGE = withSeo(fraudTestPage(), "/fraud-test");
+export const FRAUD_TEST_CSP = styleAndScriptCsp(FRAUD_TEST_PAGE);
+/** /about and /nl/over-ons (24 Dec 2026): who makes Purser and why (src/redesign/about.ts); no script. */
+export const ABOUT_PAGE = withSeo(aboutPage("en"), "/about");
+export const ABOUT_CSP = styleOnlyCsp(ABOUT_PAGE);
+export const ABOUT_NL_PAGE = withSeo(aboutPage("nl"), "/nl/over-ons");
+export const ABOUT_NL_CSP = styleOnlyCsp(ABOUT_NL_PAGE);
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
 export const TRUST_PAGE = withSeo(trustPage(), "/trust");
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
@@ -421,8 +454,8 @@ export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
 export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
-/** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
-export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
+/** /answers, /nl/antwoorden and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
+export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, answerPathOf(k)))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
 export const FOR_AGENTS_PAGE = withSeo(forAgentsPage(), "/for-agents");
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
@@ -453,7 +486,7 @@ export const RUNS_CSP = styleAndScriptCsp(RUNS_PAGE);
 export const AGENT_PAGES: Record<string, string> = Object.fromEntries(Object.entries(agentPages()).map(([id, html]) => [id, withSeo(html, `/agents/${id}`)]));
 export const AGENT_CSPS: Record<string, string> = Object.fromEntries(Object.entries(AGENT_PAGES).map(([id, html]) => [id, styleOnlyCsp(html)]));
 /** The clean 404, for any address that is not a page; its links and assets absolute, since it answers at any depth. */
-export const NOT_FOUND_PAGE = notFoundPage().replace(/(href|src)="(?!https?:|#|\/|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+export const NOT_FOUND_PAGE = absoluteLinks(notFoundPage());
 export const NOT_FOUND_CSP = styleOnlyCsp(NOT_FOUND_PAGE);
 /** The public pages of the redesign (src/redesign/): Home, Watch and Proof, from the recorded agent run. */
 export const HOME_PAGE = withSeo(homePage(), "/home");
@@ -478,6 +511,9 @@ export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Obje
 export const VERIFY_BUNDLE_PAGE = withSeo(verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) }), "/verify");
 // worker-src 'self': the ML-DSA check runs in the site's own worker (src/proof/verifyPage.ts VERIFY_PQ_JS).
 export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
+/** /rob, "Try to rob Purser" (24 Dec 2026): the checks run in the page's own Worker, and the page may open no connection. */
+export const ROB_PAGE = withSeo(robPage(), ROB_PATH);
+export const ROB_CSP = cspFor(ROB_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
 // /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
 export const ADMIN_KEY_PAGE = adminKeyPage();
@@ -494,7 +530,7 @@ export const FILM_WATCH_PAGE = withSeo(filmWatchPage(), "/watch");
 export const FILM_WATCH_CSP = filmWatchCsp(FILM_WATCH_PAGE, filmId(WATCH_VIDEO.id) !== null, cspFor, styleOnlyCsp);
 export const PROOF_CSP = cspFor(PROOF_PAGE);
 /** Old addresses of pages folded into the four tabs: they redirect, so no link a juror has ends in a 404. */
-/** 21 Nov (Max): /pricing (gone since 13 Nov) lands on /business, the 30-Day Founding Partner Pilot. */
+/** 21 Nov (Max): /pricing (gone since 13 Nov) lands on /business, the 30-day pilot. */
 // Max, 21 Nov: keep the 302. Since 22 Nov /business is only the pilot's sign-up (the plans are on /one-pager, from
 // src/config/pricing.ts), so /pricing lands on /business itself, no anchor.
 export const PRICING_HOME = "/business";
@@ -505,7 +541,9 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
 // /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
 // read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
-export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
+// 24 Dec 2026: /contact and /faq, which people type and assistants guess, go to the part that answers them; /about is a
+// page of its own (src/redesign/about.ts), and its other likely addresses lead to it.
+export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/about-us": "/about", "/over-ons": "/nl/over-ons" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
 /** The evidence report the seller sends for the recorded case: no script at all, only its own style. */
@@ -518,7 +556,7 @@ export const METAL_REPORT = (() => {
   return c ? withMeta(disputeReportHtml(c).replace(/(<\/h1>)/, `$1\n<p><strong>${SIMULATED_CUSTOMER}</strong></p>\n<p>${TESTNET_NOTE}</p>`)) : null;
 })();
 export const METAL_REPORT_CSP = METAL_REPORT ? [
-  "default-src 'none'", `style-src ${inlineHash(METAL_REPORT, "style")}`, "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "default-src 'none'", `style-src ${inlineHash(METAL_REPORT, "style")}`, "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP,
 ].join("; ") : "";
 
 /** The public demo page (K5 replay) plays a recorded run; no request, no key, nothing live. */
@@ -545,6 +583,7 @@ export interface DashboardOptions {
 export function dashboardApp(db: DB, opts: DashboardOptions) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(localBaseline);
   app.disable("etag");
 
   // The ledger shows payments and addresses: answer loopback hosts only (DNS rebinding).
@@ -554,9 +593,6 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
       res.status(403).type("text/plain").send("forbidden host");
       return;
     }
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Cache-Control", "no-store");
     next();
   });
 
@@ -663,11 +699,28 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", PRESS_CSP);
     res.type("html").send(PRESS_PAGE);
   });
+  app.get("/bank-check", (_req, res) => {
+    res.setHeader("Content-Security-Policy", BANK_CHECK_CSP);
+    res.type("html").send(BANK_CHECK_PAGE);
+  });
+  app.get("/nl/pers", (_req, res) => {
+    res.setHeader("Content-Security-Policy", NL_PRESS_CSP);
+    res.type("html").send(NL_PRESS_PAGE);
+  });
+  app.get("/fraud-test", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FRAUD_TEST_CSP);
+    res.type("html").send(FRAUD_TEST_PAGE);
+  });
+  for (const [path, html, csp] of [["/about", ABOUT_PAGE, ABOUT_CSP], ["/nl/over-ons", ABOUT_NL_PAGE, ABOUT_NL_CSP]] as const) app.get(path, (_req, res) => {
+    res.setHeader("Content-Security-Policy", csp);
+    res.type("html").send(html);
+  });
   app.get("/trust", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRUST_CSP);
     res.type("html").send(TRUST_PAGE);
   });
-  const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY);
+  const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY), refused = legalEntityProblem(process.env.PURSER_LEGAL_ENTITY);
+  if (refused) console.warn(refused);
   for (const { path, key } of LEGAL_ROUTES.filter((r) => legalRouteFor(r.path, !!entity))) {
     const entry = LEGAL_PAGES[key]!;
     app.get(path, (_req, res) => {
@@ -680,7 +733,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(NL_PAGE);
   });
   for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
-    app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {
+    app.get(answerPathOf(key), (_req, res) => {
       res.setHeader("Content-Security-Policy", entry.csp);
       res.type("html").send(entry.page);
     });
@@ -692,6 +745,14 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/connections", (_req, res) => {
     res.setHeader("Content-Security-Policy", CONNECTIONS_CSP);
     res.type("html").send(CONNECTIONS_PAGE);
+  });
+  app.get("/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_CSP);
+    res.type("html").send(FAQ_PAGE);
+  });
+  app.get("/nl/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_NL_CSP);
+    res.type("html").send(FAQ_NL_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);
@@ -789,9 +850,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.redirect(302, `${opts.approvalsUrl.replace(/\/$/, "")}/#${id}`);
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(500).type("text/plain").send(`error: ${err.message}`);
-  });
+  localEnd(app);
 
   return app;
 }

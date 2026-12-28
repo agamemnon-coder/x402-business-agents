@@ -15,6 +15,7 @@ import { filmId } from "../config/film.js";
 import { WALKTHROUGH, chapters, narration, resolveCut, total, type Placed } from "../film/cuts.js";
 import { ALTA, LABELS, runsSeen, type RunShown } from "../film/key.js";
 import { filmStills, stillAsset } from "../film/stills.js";
+import { altaWords } from "../ui/formerly.js";
 import { esc, icon, page, TRY_URL } from "./ui.js";
 
 const EMBED = "https://www.youtube-nocookie.com";
@@ -110,11 +111,11 @@ export function filmWatchPage(o: { id?: string | null; runs?: RunShown[] } = {})
 <section class="hero"><div class="wrap">
   <h1>Purser, the demo in ${len}</h1>
   <div class="player" id="player"${id ? ` data-id="${id}"` : ""}>${poster}</div>
-  <ul class="labels" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>
+  <ul class="labels" tabindex="0" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>
   <p class="about">The video in the hackathon submission, the same one Home, /proof and the README link. Also on YouTube: <a href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${esc(PROMO_LINK)}&nbsp;↗</a>.</p>
 </div></section>
 <div class="wrap">
-  <section class="sec" aria-labelledby="h-runs"><h2 id="h-runs">The runs behind it, each with its record</h2><ul class="runs">${runs.map((r) => `<li><a href="${esc(r.href)}" target="_blank" rel="noopener"><span class="rl">${icon("circle-check", 16)}${esc(r.rail)}<time>${esc(r.day)}</time></span><span class="tx">${esc(r.text)}</span><span class="go">The record ↗<span class="vh"> (GitHub, opens in a new tab)</span></span></a></li>`).join("")}</ul></section>
+  <section class="sec" aria-labelledby="h-runs"><h2 id="h-runs">The runs behind it, each with its record</h2><ul class="runs">${runs.map((r) => `<li><a href="${esc(r.href)}" target="_blank" rel="noopener"><span class="rl">${icon("circle-check", 16)}${esc(r.rail)}<time>${esc(r.day)}</time></span><span class="tx">${esc(altaWords(r.text))}</span><span class="go">The record ↗<span class="vh"> (GitHub, opens in a new tab)</span></span></a></li>`).join("")}</ul></section>
   <p class="fnext"><a class="btn primary nextstep" href="${TRY_URL}" data-next="try">${icon("scan-face", 18)}Now try it yourself</a></p>
 </div>
 </main>`;

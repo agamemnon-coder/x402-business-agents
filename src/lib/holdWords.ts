@@ -31,6 +31,24 @@ export function releaseWords(id: string, other: string): HoldWords {
   };
 }
 
+/** Throwing away a file for the own bank that was never uploaded: what is signed is that file, by its SHA-256. */
+export function throwFileWords(proposal: string, downloads: number): HoldWords {
+  const en = downloads === 0 ? "It was never downloaded." : `It was downloaded ${downloads === 1 ? "once" : `${downloads} times`}.`;
+  const nl = downloads === 0 ? "Het is nooit gedownload." : `Het is ${downloads === 1 ? "één keer" : `${downloads} keer`} gedownload.`;
+  return {
+    en: `You record that the payment file of ${proposal} was never uploaded to your bank, and never will be. ${en} If it was uploaded, paying the bill again pays it twice. Purser never hands this file out again. The bill can then be paid with a new signature. Purser pays nothing now, and every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `Je legt vast dat het betaalbestand van ${proposal} nooit bij je bank is geüpload, en dat dit ook niet meer gebeurt. ${nl} Is het wel geüpload, dan betaal je de factuur dubbel als je hem opnieuw betaalt. Purser geeft dit bestand nooit meer. De factuur kan daarna met een nieuwe handtekening betaald worden. Purser betaalt nu niets, en elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
+/** Closing a difference with the bank alone, where nobody else can sign: what is signed is what the two say. */
+export function closeDifferenceWords(ref: string): HoldWords {
+  return {
+    en: `You close the difference about ${ref} on your own, because nobody else can sign here. The record says so. No money moves and no booking changes. Confirm with your passkey (Face ID); then it is closed.`,
+    nl: `Je sluit het verschil over ${ref} alleen af, omdat hier niemand anders kan tekenen. Dat staat dan ook in de vastlegging. Er gaat geen geld heen of weer en er verandert geen boeking. Bevestig met je passkey (Face ID); dan is het afgesloten.`,
+  };
+}
+
 /** Setting the company's own account for bank files, by its last four digits. */
 export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
   return {
@@ -55,19 +73,35 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
     };
 }
 
-/** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
-export function clearHoldWords(id: string, reasons: number): HoldWords {
+/** The bank has nothing of a file that may never be handed out again: the bill is given back. */
+export function giveBackWords(proposal: string, maybe = false): HoldWords {
+  // An unnamed line of this amount on the statement (src/payouts/unmatchedLines.ts): said before the passkey, never decided on.
+  const en = maybe ? "Your bank's statement shows a payment of this amount without Purser's reference: it may be this one. " : "";
+  const nl = maybe ? "Je bankafschrift toont een betaling van dit bedrag zonder kenmerk van Purser: dat kan deze zijn. " : "";
   return {
-    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: the payment still needs its own signature. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
-    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat maakt alleen een einde aan het vasthouden: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer vastgehouden. Bevestig met je passkey (Face ID).`,
+    en: `${en}You record that your bank has nothing of the file for ${proposal}, after you asked them. That file is never handed out again, and the bill can be paid with a new signature. If someone still uploads the old file, or your bank has it after all, the bill is paid twice. Every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `${nl}Je legt vast dat je bank niets heeft van het bestand voor ${proposal}, nadat je het ze vroeg. Dat bestand wordt nooit meer gegeven, en de factuur kan met een nieuwe handtekening betaald worden. Uploadt iemand het oude bestand nog, of heeft je bank het toch, dan wordt de factuur dubbel betaald. Elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
+/** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
+export function clearHoldWords(id: string, reasons: number, ownBill = false): HoldWords {
+  // A sandbox company's own bill (24 Dec 2026): Purser never pays it, so no signature of its payment is spoken of.
+  const en = ownBill ? "Purser never pays this one: you do, at your own bank" : "the payment still needs its own signature";
+  const nl = ownBill ? "Purser betaalt deze nooit: dat doe je bij je eigen bank" : "de betaling vraagt nog steeds haar eigen handtekening";
+  return {
+    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: ${en}. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
+    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat maakt alleen een einde aan het vasthouden: ${nl}. Komt er iets nieuws bij op deze factuur, dan wordt hij weer vastgehouden. Bevestig met je passkey (Face ID).`,
   };
 }
 
 /** Paying a bill yourself that its supplier says it collects (22 Dec 2026). */
-export function releaseDebitWords(id: string): HoldWords {
+export function releaseDebitWords(id: string, ownBill = false): HoldWords {
+  const en = ownBill ? "Purser never pays this one: you do, at your own bank" : "A signature from before this is asked again, and the payment still needs its own signature";
+  const nl = ownBill ? "Purser betaalt deze nooit: dat doe je bij je eigen bank" : "Een handtekening van hiervoor wordt opnieuw gevraagd, en de betaling vraagt nog haar eigen handtekening";
   return {
-    en: `The supplier of ${id} says it takes this money from your account itself. You record that you pay it yourself after all. If the supplier also collects it, it is paid twice. A signature from before this is asked again, and the payment still needs its own signature. Confirm with your passkey (Face ID).`,
-    nl: `De leverancier van ${id} zegt dat hij dit bedrag zelf van je rekening afschrijft. Je legt vast dat je het toch zelf betaalt. Schrijft de leverancier het ook af, dan is het dubbel betaald. Een handtekening van hiervoor wordt opnieuw gevraagd, en de betaling vraagt nog haar eigen handtekening. Bevestig met je passkey (Face ID).`,
+    en: `The supplier of ${id} says it takes this money from your account itself. You record that you pay it yourself after all. If the supplier also collects it, it is paid twice. ${en}. Confirm with your passkey (Face ID).`,
+    nl: `De leverancier van ${id} zegt dat hij dit bedrag zelf van je rekening afschrijft. Je legt vast dat je het toch zelf betaalt. Schrijft de leverancier het ook af, dan is het dubbel betaald. ${nl}. Bevestig met je passkey (Face ID).`,
   };
 }
 

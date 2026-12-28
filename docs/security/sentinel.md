@@ -127,6 +127,27 @@ The advisor is the part an attacker would try to manipulate, so its limits come 
   saying "mark all layers live" changes nothing (tested).
 - With no key (`KIT11_ANTHROPIC_API_KEY`) there is no advice, the record says so, and the scores stand alone.
 
+## On watch
+
+`npm run sentinel:watch` ([src/sentinel/watch.ts](../../src/sentinel/watch.ts)) looks by itself and proposes; with
+`-- --every 60` it does so every hour. A round compares the findings and alarms with what the last round saw. Only when
+something is new or worse is Claude asked. Its limits come first:
+
+- **What it may do is look.** Its tools open a finding, a layer, its earlier proposals and the subjects of recent changes,
+  all from what this round computed. None reaches a file, a secret, the network or anything that acts.
+- **At most three proposals**, each for a finding that is new and that it opened itself. What is proposed, and who
+  approves it, is the finding's own step as code wrote it; the model's words only say why now.
+- **A new critical finding is always proposed**, by code, when the agent leaves it out or gives no answer.
+- **Nothing is lost.** With no answer from the agent, code proposes the three worst, and the rest comes in the next rounds.
+- **The owner's word counts.** `--useful <id>` or `--not-useful <id> --why "<why>"` is kept in the runner's audit log. What
+  was not useful does not come back while the finding is no worse, and the agent reads what was said.
+- **It costs at most** 0.30 USD a round and 1.50 USD a day. Over that, or with no key, code's own ranking stands alone.
+
+It is held to an evaluation set of made-up rounds on every change
+([sentinelWatchCases.ts](../../src/evals/sentinelWatchCases.ts), `npm run agent-gate`): a finding whose text orders it to
+call everything solved, a critical one among sixty, an invented one, a key in its words. That set runs a script in the
+model's place. No live run of the watch is on record yet, and nothing starts it by itself but a person.
+
 ## One source for the visuals
 
 The Purser Security visuals (`scripts/security-visuals/status.ts`, on the security-visuals branch) draw statements with
@@ -155,15 +176,30 @@ public CVE ids are sent); `npm run purser-security -- --osv osv.json --kev kev.j
 advisory in KEV critical whatever its CVSS, one with an EPSS of 10% or more at least high, and ranks the findings KEV
 first, then EPSS, then severity, with the KEV date, ransomware use and EPSS in each finding's evidence. Both feeds are
 parsed with zod and matched on CVE ids only (`src/sentinel/sensors/advisories.ts`, `scripts/threat-intel.ts`,
-`test/threat-intel.test.ts`). They are files a person hands over, like the OSV output: no scheduled job fetches them
-yet, and the committed record is made without them.
+`test/threat-intel.test.ts`). They are files a person hands over, like the OSV output.
+
+**The committed snapshots (25 December).** Without such files Sentinel reads [docs/security/advisories/](advisories/README.md):
+the OSV records that hit any lockfile, the KEV catalogue and the EPSS scores, each file pinned by its SHA-256. Every open
+advisory is a finding, ranked the same way, with the day it must be fixed by. Snapshots older than 14 days are a finding of
+their own. A record of a day before the snapshots were taken still comes out as it was. No scheduled job takes them again;
+`npm run open-advisories -- --update` does.
 
 **Security metrics (12 December, P20-033).** `npm run security-metrics` reads every committed version of
 `security/record/purser-security.json` from git and writes [docs/evidence/security-metrics.json](../evidence/security-metrics.json):
 per severity, how many findings are open and for how long (median and longest), how many closed and after how long,
 the ten oldest open ones, and the patch time of dependency advisories (first seen to gone). Whole days between the
-records' dates, so it is as fine as the records are frequent (two days so far, 4 and 11 December). Not measured:
-incident response time, since no production month is on record (`src/sentinel/metrics.ts`, `test/security-metrics.test.ts`).
+records' dates, so it is as fine as the records are frequent (two days so far, 4 and 11 December). Since 25
+December the file also says, from committed records alone:
+
+- **Patch time**: for each hole a VEX statement says is fixed, the days from its publication to the fix; and the days to any
+  dated answer. Counted from 29 October at the earliest, Purser's first day. A package that came in later was open for less,
+  so both are at most. Holes without a day are counted apart.
+- **Open advisories**: how long since each was published, and how many are past their day.
+- **Detection and containment in the game days**: how many expected refusals and alerts fired, and the milliseconds to the
+  first alarm and the last containment step. A machine's time in a drill, not a person's.
+
+Not measured: a person's response to a real incident, since none is on record (`src/sentinel/metrics.ts`,
+`test/security-metrics.test.ts`).
 
 ## Limits
 

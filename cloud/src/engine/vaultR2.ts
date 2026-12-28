@@ -27,7 +27,8 @@ function segmentKey(segment: string): string {
 /** The key of a vault path under the company's prefix. */
 export const vaultKey = (tenantId: string, path: string): string => `t/${tenantId}/vault/${path.split("/").map(segmentKey).join("/")}`;
 
-export function blobVault(blobs: Blobs, tenantId: string): VaultSink {
+/** `accepted`: throws unless this engine may write for the company (./companyKeyKept.ts), asked before every write. */
+export function blobVault(blobs: Blobs, tenantId: string, accepted?: () => Promise<void>): VaultSink {
   if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) throw new Error("a vault is one company's: a well-formed company id is needed");
   const key = (path: string) => vaultKey(tenantId, path);
   const read = async (path: string) => { const b = await blobs.get(key(path)); return b ? Buffer.from(b.buffer, b.byteOffset, b.byteLength) : null; };
@@ -35,12 +36,13 @@ export function blobVault(blobs: Blobs, tenantId: string): VaultSink {
     name: "cloud",
     stat: async (path) => { const b = await blobs.get(key(path)); return b ? { sha256: sha256(b), bytes: b.byteLength } : null; },
     create: async (path, bytes, hash, mime) => {
+      await accepted?.();
       if (sha256(bytes) !== hash) throw new Error(`${path}: the bytes do not match their hash`);
       if (blobs.has ? await blobs.has(key(path)) : (await blobs.get(key(path))) !== null) throw new Error(`${path} is already in the vault`);
       await blobs.put(key(path), bytes, { sha256: hash, mime: mime ?? "application/pdf" });
     },
     readIndex: async (path) => { const b = await blobs.get(key(path)); return b ? new TextDecoder().decode(b) : null; },
-    writeIndex: async (path, text) => { await blobs.put(key(path), new TextEncoder().encode(text), { mime: "application/json" }); },
+    writeIndex: async (path, text) => { await accepted?.(); await blobs.put(key(path), new TextEncoder().encode(text), { mime: "application/json" }); },
     read,
   };
 }

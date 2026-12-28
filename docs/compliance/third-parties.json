@@ -64,12 +64,12 @@
     {
       "id": "anthropic",
       "name": "Anthropic (Claude API)",
-      "service": "Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser",
-      "functions": ["Reads invoices into typed data (checked by code)", "The agents propose; they never approve or hold a key", "Ask Purser answers from the docs, read-only"],
+      "service": "Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser, sorting security findings",
+      "functions": ["Reads invoices into typed data (checked by code)", "The agents propose; they never approve or hold a key", "Ask Purser answers from the docs, read-only", "Sorts and explains Sentinel Guard's security findings; code alone acts on them"],
       "criticality": "important",
       "hosts": ["api.anthropic.com"],
       "data_shared": [
-        { "level": "Restricted", "what": "Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser" }
+        { "level": "Restricted", "what": "Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser, the security findings Sentinel Guard has it sort (the supplier, payment, agent or passkey they are about, never invoice text)" }
       ],
       "location": "United States (docs/privacy/data-inventory.md)",
       "contract": "none: a developer API key on Anthropic's standard terms",
@@ -98,7 +98,7 @@
       "open_questions": [
         { "topic": "data retention and zero data retention (ZDR)", "status": "to confirm by owner", "question": "For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)?", "why": "Invoices carry supplier names, bank details and amounts (Restricted); the DPIA, the record of processing and the transfer assessment need the retention period. The repository records no agreement on it: a developer API key on Anthropic's standard terms." }
       ],
-      "code": ["src/claude/", "cloud/src/ask/model.ts", "src/lib/anthropicBase.ts"]
+      "code": ["src/claude/", "cloud/src/ask/model.ts", "src/guard/triage.ts", "src/lib/anthropicBase.ts"]
     },
     {
       "id": "aws-bedrock",
@@ -109,7 +109,7 @@
       "hosts": [],
       "configured_hosts": "bedrock-runtime.<AI_BEDROCK_REGION>.amazonaws.com, only when AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the secret AWS_BEARER_TOKEN_BEDROCK are all set",
       "data_shared": [
-        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser)" }
+        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser, security findings to sort)" }
       ],
       "location": "The AWS region the owner sets (AI_BEDROCK_REGION); configured on no deployment as of 21 Dec 2026",
       "contract": "none: off unless the owner configures it, on AWS's standard terms",
@@ -139,14 +139,13 @@
       "id": "cloudflare",
       "name": "Cloudflare",
       "service": "Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud",
-      "functions": ["Serves the phone's approval pages and relays signed approvals to the runner", "Hosts Purser Cloud and its data", "E-mails Purser's owner each stored pilot request (opt-in, PILOT_EMAIL_TO, a verified destination address)", "Counts the public site's page views with Web Analytics, only when the owner sets WEB_ANALYTICS_TOKEN: no cookie, nothing kept by Purser (worker/src/webAnalytics.ts)", "Relays Purser's Claude API calls to Anthropic through the owner's AI Gateway (purser-anthropic: logging off, cache off, 60 requests a minute), only when the owner sets ANTHROPIC_GATEWAY_URL (src/lib/anthropicBase.ts); unset, Claude is called at api.anthropic.com"],
+      "functions": ["Serves the phone's approval pages and relays signed approvals to the runner", "Hosts Purser Cloud and its data", "Sends Purser Cloud's own e-mail to a company's people (a payment that waits, notices to its owners and CFO, the monthly report) through Email Sending, from notices@purseragent.com; Resend instead when its two settings are there (cloud/src/mailOut.ts)", "E-mails Purser's owner that a pilot request came in: its reference and a link, nothing of the person (opt-in, PILOT_EMAIL_TO, a verified destination address)", "Relays Purser's Claude API calls to Anthropic through the owner's AI Gateway (purser-anthropic: logging off, cache off, 60 requests a minute), only when the owner sets ANTHROPIC_GATEWAY_URL (src/lib/anthropicBase.ts); unset, Claude is called at api.anthropic.com"],
       "criticality": "critical",
-      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com", "cloudflare-dns.com", "static.cloudflareinsights.com", "cloudflareinsights.com", "gateway.ai.cloudflare.com"],
+      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com", "cloudflare-dns.com", "gateway.ai.cloudflare.com"],
       "data_shared": [
         { "level": "Restricted", "what": "Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs)" },
         { "level": "Secret", "what": "Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear)" },
         { "level": "Public", "what": "The DNS names the domain check looks up (Purser's own domains), over DNS over HTTPS (cloudflare-dns.com)" },
-        { "level": "Internal", "what": "Only when WEB_ANALYTICS_TOKEN is set: each view of a counted public page, sent by the visitor's browser (the page's address and the referrer without query or fragment, the browser's user agent and load timings, and the network address the request comes from, as with every request Cloudflare serves); no cookie, no browser storage, nothing kept by Purser" },
         { "level": "Restricted", "what": "Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare" }
       ],
       "location": "Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md)",
@@ -319,6 +318,21 @@
       "code": ["cloud/src/oidc.ts"]
     },
     {
+      "id": "mozilla",
+      "name": "Mozilla (push messages to Firefox)",
+      "service": "The push service of the Firefox browser",
+      "functions": ["Tells an approver's own Firefox that something waits for their Face ID (opt-in)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "updates.push.services.mozilla.com, only when a person at the company switches on push messages in Firefox: the browser names the address, and only the push services in cloud/src/headless/push.ts are taken",
+      "data_shared": [{ "level": "Restricted", "what": "The browser's own push address, and a message sealed to that browser that says how many payments wait: no amount, no supplier, no link" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: the browser's own push service, used without an account",
+      "substitutes": "Another browser, or e-mail, WhatsApp, Slack or Teams alerts",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/headless/push.ts"]
+    },
+    {
       "id": "slack",
       "name": "Slack",
       "service": "Incoming webhooks to the company's own channel",
@@ -392,7 +406,7 @@
       "id": "resend",
       "name": "Resend",
       "service": "E-mail delivery",
-      "functions": ["Approval alerts by e-mail (opt-in)"],
+      "functions": ["Approval alerts by e-mail (opt-in), and Purser Cloud's other e-mail to a company's people: only when the owner sets RESEND_API_KEY and ALERT_EMAIL_FROM, else Cloudflare carries it"],
       "criticality": "optional",
       "hosts": ["api.resend.com"],
       "data_shared": [{ "level": "Restricted", "what": "An approval alert's e-mail address and message (amount, payee, link)" }],
@@ -505,6 +519,36 @@
       "code": ["src/crypto/kek/gcpKmsKek.ts", "src/crypto/signer/gcpKms.ts"]
     },
     {
+      "id": "aws-kms",
+      "name": "AWS KMS (a company's own key)",
+      "service": "A company's own AWS KMS key, in the company's own AWS account: Purser Cloud's key-encryption key for that company's secrets (BYOK/HYOK), or a signing key that never leaves AWS KMS",
+      "functions": ["Wraps and unwraps the company's data keys (kms:Encrypt and kms:Decrypt)", "Signs with a key that stays in AWS KMS (kms:Sign)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "kms.<region>.amazonaws.com, the region of the company's own key, only when the company sets one",
+      "data_shared": [{ "level": "Secret", "what": "A company's 32-byte data key, sent to be wrapped by the company's own key, with the tenant id and purpose as its encryption context" }, { "level": "Internal", "what": "A message or digest to sign; the public key read back" }],
+      "location": "The region of the company's own key, in the company's own AWS account",
+      "contract": "none: the company's own AWS account; Purser holds no contract",
+      "substitutes": "The company's Google Cloud KMS key, or Purser's own key (the default)",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/crypto/kek/awsKmsKek.ts", "src/crypto/signer/awsKms.ts"]
+    },
+    {
+      "id": "evidence-store",
+      "name": "The company's own file store (its outside copy)",
+      "service": "An S3-compatible bucket the company chooses and keeps outside Purser's account (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and the like)",
+      "functions": ["Keeps a copy of the company's signed audit checkpoints and security events that Purser can add to and never change (opt-in)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "The company's own endpoint, set by an owner",
+      "data_shared": [{ "level": "Restricted", "what": "The company's security events (ids of people, what changed and when) and the signed checkpoints of its audit log; no invoice" }],
+      "location": "Where the company put its bucket",
+      "contract": "none: the company's own account at the store it chose; Purser holds no contract",
+      "substitutes": "No outside copy (the default), or the signed webhook",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/evidenceSink.ts"]
+    },
+    {
       "id": "crt-sh",
       "name": "crt.sh (Sectigo)",
       "service": "A public search of the CT logs (RFC 9162): every publicly trusted TLS key issued for a domain is logged there",
@@ -519,6 +563,22 @@
       "substitutes": "Another CT log monitor, or the logs' own APIs",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts", "src/company/watchReads.ts"]
+    },
+    {
+      "id": "cert-spotter",
+      "name": "Cert Spotter (SSLMate)",
+      "service": "A public search of the CT logs (RFC 9162), asked when crt.sh gives no list",
+      "functions": ["Lists the certificates issued for Purser's domains when crt.sh does not answer, so the daily watch still looks at them (npm run ct-watch)"],
+      "criticality": "optional",
+      "hosts": ["api.certspotter.com"],
+      "data_shared": [
+        { "level": "Public", "what": "Purser's own domain names; no company or personal data" }
+      ],
+      "location": "SSLMate's public service",
+      "contract": "none: a public service, used without an account",
+      "substitutes": "Another CT log monitor, or the logs' own APIs",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/ops/ctWatch.ts"]
     },
     {
       "id": "verisign-rdap",
@@ -600,7 +660,7 @@
       "id": "eu-sanctions-list",
       "name": "European Commission (EU consolidated financial sanctions list)",
       "service": "The official consolidated list of persons, groups and entities subject to EU financial sanctions, published as a public file",
-      "functions": ["Supplies the list Purser screens every payee and pilot company against: the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; payments read the committed dataset, never the publisher"],
+      "functions": ["Supplies the list Purser screens every payee and pilot company against: Purser Cloud fetches it once a day, checks it and stores it (cloud/src/sanctionsRenewal.ts); for a runner, and for a new deployment, the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; a payment reads the stored list, never the publisher"],
       "criticality": "important",
       "hosts": ["webgate.ec.europa.eu"],
       "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; names are screened locally, no company or personal data is sent" }],
@@ -609,7 +669,7 @@
       "substitutes": "The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it",
       "exit_plan": "exit-plans.md#eu-sanctions-list",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts", "cloud/src/sanctionsFetch.ts"]
     },
     {
       "id": "un-sanctions-list",
@@ -624,6 +684,38 @@
       "substitutes": "The EU list, which carries the UN's designations into EU law, or a commercial screening provider",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+    },
+    {
+      "id": "fido-metadata",
+      "name": "FIDO Alliance (Metadata Service)",
+      "service": "The public, signed list of authenticator models and their status, which says when a kind of security key is revoked or compromised",
+      "functions": ["Read once a day, by the runner while an approval key in use names its model, and by Purser Cloud for all companies at once (cloud/src/keyModels.ts, which keeps only the models reported unsafe), so a key of a model reported unsafe stops for new approvals"],
+      "criticality": "optional",
+      "hosts": ["mds3.fidoalliance.org", "mds.fidoalliance.org"],
+      "data_shared": [
+        { "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company, key or personal data is sent" }
+      ],
+      "location": "The FIDO Alliance's public servers",
+      "contract": "none: a public file, downloaded without an account, on the FIDO Alliance's metadata terms",
+      "substitutes": "The same file fetched by hand (npm run mds:refresh -- --blob) for a runner; without it the last list stays in force and every other key keeps working",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/passkey/mdsWhere.ts", "src/passkey/mdsFeed.ts", "src/passkey/mds.ts", "src/cli/mdsRefresh.ts", "cloud/src/keyModelsFetch.ts"]
+    },
+    {
+      "id": "globalsign-crl",
+      "name": "GlobalSign (revocation lists)",
+      "service": "The public lists of withdrawn signing keys behind the FIDO Alliance's list",
+      "functions": ["Read with the FIDO Alliance's list, so a list signed with a withdrawn key is refused"],
+      "criticality": "optional",
+      "hosts": ["crl.globalsign.com"],
+      "data_shared": [
+        { "level": "Public", "what": "Nothing of Purser's: plain downloads of public lists; no company or personal data is sent" }
+      ],
+      "location": "GlobalSign's public servers",
+      "contract": "none: public files, downloaded without an account",
+      "substitutes": "The same files fetched by hand (npm run mds:refresh -- --crl)",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/passkey/mdsWhere.ts", "src/passkey/mdsFeed.ts", "cloud/src/keyModelsFetch.ts"]
     },
     {
       "id": "ofac-sdn-list",

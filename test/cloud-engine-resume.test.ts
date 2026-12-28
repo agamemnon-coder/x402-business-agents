@@ -167,7 +167,8 @@ describe("the engine's resume (src/engine/host.ts resume)", () => {
     after.bank.createTransfer = async (t) => { asked.push(`create:${t.requestId}`); return create(t); };
 
     expect((await after.host.resume()).resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
-    expect(asked).toEqual([`find:${row.request_id}`, `create:${row.request_id}`]);
+    // Its own id first; then whether a later attempt of the bill is there (a restored ledger); then one create, last.
+    expect([asked[0], asked.at(-1), asked.filter((x) => x.startsWith("create:")).length]).toEqual([`find:${row.request_id}`, `create:${row.request_id}`, 1]);
     expect(after.bank.transfers).toHaveLength(1);
     expect(ledger.prepare("SELECT status FROM transfers").all()).toEqual([{ status: "PAID" }]);
     expect(await after.host.resume()).toMatchObject({ resumed: [], stuck: [] });

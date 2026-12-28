@@ -45,6 +45,7 @@ import { logEvent } from "./log.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { SealError, sealedKeyId, type SealKeyring } from "./sealed.js";
 import { FieldKeyMissing, fieldKeyring, reportUnopenable } from "./sealedFields.js";
+import { PAPER_SEAL_STATE_TABLE } from "./sealedContentColumns.js";
 import { sqlBlobs } from "./blobsSql.js";
 import { r2Blobs, type Blobs, type R2Like, type Sql } from "./store.js";
 import { activeDekId, dekIdOf, foreignSealingKeys, openUnderDek, raiseSealingKeyMismatch, SealingKeyAway, sealUnderDek } from "./tenantDek.js";
@@ -56,10 +57,12 @@ const enc = new TextEncoder();
 export const SEALED_FILES_TABLE = "CREATE TABLE IF NOT EXISTS sealed_files (tenant_id TEXT NOT NULL, blob_key TEXT NOT NULL, fid TEXT NOT NULL, wrapped TEXT NOT NULL, bytes INTEGER NOT NULL CHECK (bytes >= 0), live INTEGER NOT NULL DEFAULT 0 CHECK (live IN (0, 1)), sealed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, blob_key, fid))";
 export const FILE_SEAL_STATE_TABLE = "CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_key_wrong INTEGER, engine_checked_at TEXT, job_lease TEXT, PRIMARY KEY (tenant_id, id))";
 export const ENGINE_FILE_KEYS_TABLE = "CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
+/** Which key a company's marked accounts here were made with, and how many the daily job has left (./accountMarks.ts). Also in cloud/migrations/0140_account_marks.sql. */
+export const ACCOUNT_MARK_STATE_TABLE = "CREATE TABLE IF NOT EXISTS account_mark_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), kid TEXT NOT NULL, plain_left INTEGER, checked_at TEXT, PRIMARY KEY (tenant_id, id))";
 /** The tables of this scheme, made on first use for a database from before them. */
-export const fileSealTables = oncePerDb([SEALED_FILES_TABLE, FILE_SEAL_STATE_TABLE, ENGINE_FILE_KEYS_TABLE]);
+export const fileSealTables = oncePerDb([SEALED_FILES_TABLE, FILE_SEAL_STATE_TABLE, ENGINE_FILE_KEYS_TABLE, ACCOUNT_MARK_STATE_TABLE, PAPER_SEAL_STATE_TABLE]);
 /** What the purge deletes first, with the company's 'documents' data keys: from then on no copy of its files opens. */
-export const FILE_KEY_TABLES = ["sealed_files", "engine_file_keys", "file_seal_state"] as const;
+export const FILE_KEY_TABLES = ["sealed_files", "engine_file_keys", "file_seal_state", "account_mark_state", "paper_seal_state"] as const;
 
 /** An encrypted file that does not open here: its bytes are never answered, so no new payment is made from it. The company's security events name it. */
 export class FileUnopenable extends SealError {
@@ -71,7 +74,11 @@ export class FileKeyAway extends FileUnopenable {
   override readonly code: string = "file_key_unavailable";
   constructor(message: string) { super(message); this.name = "FileKeyAway"; }
 }
-/** Whether what failed is only a key being away (this cloud's own, or the company's own KMS key), not what it opens. */
+/**
+ * Whether what failed is a key that all the company's files need and that is away (this cloud's own, or the company's own
+ * KMS key), not what it opens: the daily job then leaves the company for the next run. Narrower than ./sealedFields.ts
+ * keyIsAway, which papers and exports use: one data key that does not unwrap must not keep the other files waiting.
+ */
 export const isKeyAway = (e: unknown): boolean => e instanceof SealingKeyAway || e instanceof CustomerKeyUnavailable || e instanceof FieldKeyMissing || e instanceof FileKeyAway;
 /** A plain file where only an encrypted one may stand. */
 export class FileDowngrade extends FileUnopenable {

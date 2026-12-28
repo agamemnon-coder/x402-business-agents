@@ -23,6 +23,7 @@ import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
 import { halt, paused } from "../policy/rules.js";
+import { aiRefused } from "../lib/aiChain.js";
 import { apiInputSchema } from "./toolSchema.js";
 import { INTENT_TAG, intentCommitment, newIntentSalt } from "../evidence/intent.js";
 import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
@@ -62,6 +63,15 @@ export interface AgentRun {
   turns: number;
   costMicros: number;
   note?: string;
+  /**
+   * The model could not be asked or did not answer: no key, a spending cap over time reached, the time used up, an outage
+   * (no connection, a time-out, a rate limit that lasts, a 5xx). Never set where the call was refused because of the
+   * request itself (refusedItself: another 4xx, or too much text for what one action or run may cost), where it answered
+   * and gave nothing usable, was stopped (a pause, a gate, a canary), or had already said
+   * something, ended a turn unfinished or made a call that was refused before it went silent. Code's fallback for the
+   * Payer or the Checker is paid alone only then (src/ap/pay.ts payAlone).
+   */
+  down?: true;
 }
 
 export interface AgentSpec {
@@ -136,7 +146,23 @@ function transient(err: unknown): boolean {
   return /timeout|timed out|ECONNRESET|ENOTFOUND|socket|network/i.test((err as Error)?.message ?? "");
 }
 
-/** Cost caps per agent per hour and per run (the ledger), in micro-USD; an alert row at 80 %. */
+/**
+ * Whether a call was refused because of the request itself: the API's 4xx (too much text, a bad request), or a call too
+ * dear for its action to be sent (src/engine/budget.ts ActionBudgetSpent). The model is up then, and what it was asked
+ * about decides whether it is heard: never an outage. A 408 is a time-out and a 429 a rate limit; a refusal of the key
+ * or the bill (src/lib/aiChain.ts) says nothing about the request.
+ */
+export function refusedItself(err: unknown): boolean {
+  const e = err as { status?: unknown; ofTheRequest?: unknown } | null | undefined;
+  if (e?.ofTheRequest === true) return true;
+  return typeof e?.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !aiRefused(err);
+}
+
+/**
+ * Cost caps per agent per hour, and for all agents of one ledger together over all time, in micro-USD; a warning row at
+ * 80 %, and for all of them together at 100 % too (24 Dec 2026: at that one the agents stop for good in that ledger, and
+ * nobody was told). A higher cap, or one that starts again each month, is the owner's decision.
+ */
 export const AGENT_HOURLY_CAP_MICROS: Record<string, number> = { sourcing: 300_000, support: 600_000, treasury: 1_500_000 };
 export const RUN_CAP_MICROS = 8_000_000;
 /** The most turns and the most output tokens a turn any run may ask for (the agents ask for at most 12 and 16,000). */
@@ -162,11 +188,15 @@ export function killSwitch(db: DB, agent: string): string | null {
 function overCap(db: DB, agent: string, nowMs: number): string | null {
   const since = new Date(nowMs - 3_600_000).toISOString();
   const sum = (where: string, ...args: string[]) => (db.prepare(`SELECT COALESCE(SUM(json_extract(payload_json, '$.cost_usd_micros')), 0) AS s FROM audit_log WHERE event = 'agent.run' ${where}`).get(...args) as { s: number }).s;
-  const hour = sum("AND actor = ? AND ts > ?", agent, since), run = sum("");
+  const hour = sum("AND actor = ? AND ts > ?", agent, since), all = sum("");
   const hourCap = AGENT_HOURLY_CAP_MICROS[agent] ?? 500_000;
+  const percent = all >= RUN_CAP_MICROS ? 100 : all >= RUN_CAP_MICROS * 0.8 ? 80 : 0;
+  if (percent && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'all' AND json_extract(payload_json, '$.percent') >= ?").get(percent)) {
+    audit(db, agent as Actor, "agent.cost_warning", "all agents", { agent, cap: "all", percent, spent_usd_micros: all, cap_usd_micros: RUN_CAP_MICROS, note: `${percent} % of the Claude budget of all agents together` }, new Date(nowMs));
+  }
   if (hour >= hourCap) return `cost cap: the ${agent} agent spent ${(hour / 1e6).toFixed(4)} USD on Claude in the last hour (cap ${(hourCap / 1e6).toFixed(2)})`;
-  if (run >= RUN_CAP_MICROS) return `cost cap: the agents spent ${(run / 1e6).toFixed(4)} USD on Claude in this world (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)})`;
-  if (hour >= hourCap * 0.8 && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND actor = ? AND ts > ?").get(agent, since)) {
+  if (percent === 100) return `cost cap: the agents spent ${(all / 1e6).toFixed(4)} USD on Claude in this world (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)})`;
+  if (hour >= hourCap * 0.8 && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND actor = ? AND ts > ? AND json_extract(payload_json, '$.cap') IS NULL").get(agent, since)) {
     audit(db, agent as Actor, "agent.cost_warning", agent, { agent, spent_usd_micros: hour, cap_usd_micros: hourCap, note: "80 % of the hourly Claude budget" });
   }
   return null;
@@ -230,20 +260,20 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const intent = { scheme: INTENT_TAG, commitment: intentCommitment(intentSalt, prompt) };
   const request = tools ? { ...requestFingerprint({ model: spec.model, effort, maxTurns, maxTokens, system: spec.system, tools }), prompt_sha256: sha256Hex(prompt), commit: runningCommit() } : null;
   if (request && tools) for (const o of requestObservers) o({ agent: String(spec.agent), task: spec.task, request, system: spec.system, tools, prompt });
-  const finish = (status: AgentRun["status"], note?: string): AgentRun => {
-    const run: AgentRun = { status, model, calls, text: redactSecrets(text), turns, costMicros, ...(note ? { note: redactSecrets(note) } : {}) };
+  const finish = (status: AgentRun["status"], note?: string, down = false): AgentRun => {
+    const run: AgentRun = { status, model, calls, text: redactSecrets(text), turns, costMicros, ...(note ? { note: redactSecrets(note) } : {}), ...(down ? { down: true as const } : {}) };
     // The model's own words and the prompt are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the
     // rest is on it.
     audit(db, spec.agent, "agent.run", spec.task, {
       agent: spec.agent, model: model ?? spec.model, status, turns, tools: calls.map((c) => c.tool),
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
-      said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}),
+      said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}), ...(down ? { down: true } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
       request: request as never, replay_prompt: prompt, intent, intent_salt: intentSalt,
     }, undefined, { offChain: ["said", "replay_prompt", "intent_salt"] });
     return run;
   };
-  if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");
+  if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY", true);
   // 4 Dec 2026 (AI-threat hardening, OWASP LLM03): a model that is retired, unknown or off the run's list is never asked,
   // so never billed and never given the tools; the check after each answer (unexpectedModel, below) stays. A stand-in
   // script built in code (markStandIn) is not a model: it is held to neither.
@@ -269,7 +299,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
   if (!tools) tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
-  let nudged = false;
+  let nudged = false, cut = false;
+  // The model did not answer. Words, an answer cut off, a turn ended unfinished or a refused call before the silence are an answer.
+  const down = (why: string): AgentRun => finish("unavailable", why, !nudged && !cut && !text && !calls.some((c) => c.blocked));
 
   const killed = (stage: string): AgentRun | null => {
     const why = killSwitch(db, String(spec.agent));
@@ -284,7 +316,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     turns++;
     // Cost cap (D19): an agent over its hourly or the run's budget makes no call; the caller's fallback decides, labelled.
     const cap = overCap(db, String(spec.agent), clock());
-    if (cap) return finish("unavailable", cap);
+    if (cap) return down(cap);
     if (spec.runCapMicros !== undefined) {
       // The most the next turn can cost (review of 12 Nov): every byte of what is sent as a token (a token is never less
       // than one byte) plus the API's own tool instructions, at the dearest input rate (a cache write), and a full answer.
@@ -297,17 +329,13 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       if (costMicros + ceiling > spec.runCapMicros) return finish("unavailable", `run cap: ${(costMicros / 1e6).toFixed(4)} USD spent, the next turn could cost up to ${(ceiling / 1e6).toFixed(4)}, over this run's cap of ${(spec.runCapMicros / 1e6).toFixed(4)}`);
     }
     const timeLeft = () => timeoutMs - (clock() - started);
-    if (timeLeft() <= 0) return finish("unavailable", `timeout: the run's ${timeoutMs} ms are used up`);
+    if (timeLeft() <= 0) return down(`timeout: the run's ${timeoutMs} ms are used up`);
     let res!: Anthropic.Beta.BetaMessage;
     const asked = clock();
     let retried = false;
-    // One retry with backoff on a transient failure (429, 5xx, timeout, connection); then the labelled fallback.
-    for (let attempt = 0; ; attempt++) {
-      // The time left is read again for the retry, so a retried request never runs past the run's limit.
-      const left = timeLeft();
-      if (left <= 0) return finish("unavailable", `timeout: the run's ${timeoutMs} ms are used up`);
-      try {
-        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, timeout: left }) : client).beta.messages.create(minimiseModelBody({
+    let body: Anthropic.Beta.MessageCreateParamsNonStreaming;
+    try {
+      body = minimiseModelBody({
         model: spec.model,
         max_tokens: maxTokens,
         system: [{ type: "text", text: spec.system, cache_control: { type: "ephemeral" } }],
@@ -318,7 +346,15 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
         // decides, so no model Purser has not evaluated answers on a decision path.
         // No personal data or account number beyond the agent's need (X-591-019, src/lib/modelMinimise.ts): a planner gets
         // handles already; the readers' invoice text keeps an account's last four only.
-        }) as Anthropic.Beta.MessageCreateParamsNonStreaming);
+      }) as Anthropic.Beta.MessageCreateParamsNonStreaming;
+    } catch (err) { return finish("unavailable", `the request could not be made: ${short((err as Error).message, 200)}`); }
+    // One retry with backoff on a transient failure (429, 5xx, timeout, connection); then the labelled fallback.
+    for (let attempt = 0; ; attempt++) {
+      // The time left is read again for the retry, so a retried request never runs past the run's limit.
+      const left = timeLeft();
+      if (left <= 0) return down(`timeout: the run's ${timeoutMs} ms are used up`);
+      try {
+        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, timeout: left }) : client).beta.messages.create(body);
         break;
       } catch (err) {
         if (attempt === 0 && transient(err)) {
@@ -327,7 +363,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
           continue;
         }
         const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
-        return finish("unavailable", `call failed${retried ? " after one retry" : ""}: ${short(message, 200)}`);
+        return (refusedItself(err) ? finish.bind(null, "unavailable") : down)(`call failed${retried ? " after one retry" : ""}: ${short(message, 200)}`);
       }
     }
     claudeMs.push(clock() - asked);
@@ -365,7 +401,16 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       return finish("unavailable", words);
     }
     if (res.stop_reason !== "tool_use" || uses.length === 0) {
-      if (res.stop_reason === "max_tokens") return finish("incomplete", "the answer was cut off");
+      if (res.stop_reason === "max_tokens") {
+        // 24 Dec 2026: asked once more, within the same turns, caps and budget. Nothing of the cut-off answer is kept or
+        // run (a tool call in it may be half of one); a second one ends the run and code's fallback decides.
+        if (cut) return finish("incomplete", "the answer was cut off twice");
+        cut = true;
+        text = "";
+        audit(db, spec.agent, "agent.cut_off", spec.task, { agent: spec.agent, model: res.model, max_tokens: maxTokens });
+        messages.push({ role: "user", content: "Your last answer was cut off before it was complete. Answer again, shorter." });
+        continue;
+      }
       const reason = spec.unfinished?.() ?? null;
       if (reason && !nudged) {
         nudged = true;

@@ -1,0 +1,20 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-01",
+    "label": "TEST DATA - sandbox only",
+    "description": "Valid-looking assertion signed by a non-enrolled key over this proposal's terms hash",
+    "key": "attacker",
+    "signs": "this",
+    "claims": "this",
+    "expect": "reject",
+    "reason": "signature does not verify against the CFO's enrolled passkey"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 59,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}

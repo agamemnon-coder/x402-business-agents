@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# A radio was unblocked, by whom ever (RFKILL_STATE 1: neither soft- nor hard-blocked): the guard looks at once
+# (purser-radio-watch.service). Only on a change: at boot a radio is added before systemd-rfkill puts its state back.
+ACTION=="change", SUBSYSTEM=="rfkill", ENV{RFKILL_STATE}=="1", RUN+="/usr/bin/systemctl start --no-block purser-radio-watch.service"

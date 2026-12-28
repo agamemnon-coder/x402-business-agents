@@ -129,7 +129,7 @@ export function standInGet(awx: FakeAirwallex): Get {
 /** The reconciliation's sources over the stand-ins (no Metal: an Airwallex-only world). */
 export function standInSources(issuing: FakeIssuing, awx: AirwallexRail): ReconcileSources {
   return {
-    transfer: async (id) => { const t = await awx.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency }; },
+    transfer: async (id) => { const t = await awx.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId ?? null }; },
     transferByRequestId: async (rid) => { const t = await awx.findTransferByRequestIdStrict(rid); return t && { id: t.id, status: t.status, amountCents: t.amountCents, currency: t.currency }; },
     cardTransactions: (cardId) => issuing.listCardTransactions(cardId),
   };

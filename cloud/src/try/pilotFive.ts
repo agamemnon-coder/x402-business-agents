@@ -28,7 +28,7 @@
 // Every query names the company (invariant 4). Words from invoices are data: decisions here come from finding codes.
 import { z } from "zod";
 import { bump, sessionToken } from "../auth.js";
-import { randomToken, sameString, sha256Hex } from "../crypto.js";
+import { keyOnce, randomToken, sameString, sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import type { EngineKit, EngineRoute } from "../engine/routes.js";
 import { DEFAULT_PLACEMENT, type Placement } from "../engine/placement.js";
@@ -84,19 +84,26 @@ export const FINDING_WORDS: Record<string, string> = {
   bank_details_invalid: "The bank details don't pass their check",
   totals_mismatch: "The lines don't add up to the total",
   sum_mismatch: "The lines don't add up to the total",
-  ambiguous_total: "More than one total on the invoice",
+  ambiguous_total: "The total on the invoice isn't clear",
+  vat_unclear: "The VAT line names a fee: a person checks that this amount is the VAT",
   unusual_amount: "Much higher than this supplier's usual",
   unusual_for_supplier: "Unusual for this supplier",
   possible_split: "Looks like one bill split in two to stay under a limit",
   credit_note: "A credit note: nothing to pay",
+  reminder_words: "It mentions a reminder: a person checks that this is the invoice itself",
+  credit_words: "It mentions a credit note: a person checks that this is an invoice",
+  receipt_words: "It mentions a receipt or a payment that came in: a person checks that all of the total is still to be paid",
   corrected: "A person changed what was read: it's compared with the document first",
   receipt: "A receipt: already paid",
+  maybe_a_bill: "We think this is a bill: a person says if it is",
   not_an_invoice: "This isn't an invoice",
   no_text: "No readable text in the PDF",
+  not_read_in_full: "Not all of its text was read",
   text_not_read: "Part of the text couldn't be read",
   text_under_picture: "Text sits under a picture",
   read_from_scan: "Read from a scan: a person checks the figures",
   overdue: "The due date has passed",
+  released_file: "A person let this file in after the file check stopped it",
   sender_unverified: "The sender couldn't be verified",
   currency_not_paid: "Purser doesn't pay this currency",
   account_currency: "The account's currency doesn't match",
@@ -140,7 +147,7 @@ const LEVEL_RANK: Record<string, number> = { block: 0, review: 1, wait: 2, warn:
 /** What Purser would do with one of the visitor's own invoices, and why, from its status and finding codes only. */
 export function verdictOf(inv: InvoiceView, limitCents: number): { verdict: Verdict; why: string; code: string | null } {
   const limitWords = euro(limitCents);
-  const within = inv.alone_limit ? inv.alone_limit.within : (toCents(inv.total) ?? Infinity) <= limitCents;
+  const within = inv.alone_limit ? inv.alone_limit.within : inv.currency === "EUR" && (toCents(inv.total) ?? Infinity) <= limitCents;
   const afterOnFile = within ? `Once it's on file, Purser would pay invoices like this itself (under your ${limitWords} limit)` : `Once it's on file, it would wait for your signature (above your ${limitWords} limit)`;
   const holdWhy = (code: string | null) => (code === "new_supplier" ? `First invoice from this supplier. ${afterOnFile}` : wordsOf(code));
   // A supplier Purser has not seen is the one hold every first trial meets (a real company's suppliers are on file before
@@ -471,8 +478,7 @@ async function shareKey(secret: string): Promise<CryptoKey> {
   const had = shareKeys.get(secret);
   if (had) return had;
   const base = await crypto.subtle.importKey("raw", enc.encode(secret.trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const raw = await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"));
-  const k = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  const k = await keyOnce(new Uint8Array(await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"))), { name: "HMAC", hash: "SHA-256" }, ["sign", "verify"]);
   shareKeys.set(secret, k);
   return k;
 }

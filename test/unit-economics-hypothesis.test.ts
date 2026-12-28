@@ -1,22 +1,20 @@
-// Max's last round, item 5.2: "Unit economics (hypothesis)". What a company's supplier invoices cost Purser a month
-// against the pilot pricing (src/config/pricing.ts, 12 November: one model, a monthly plan by invoices plus a small fee
-// per payout; it replaced the price per agent with Claude decisions included, 6 November), from the main run's record
-// (docs/demo/main-run.json), the end-to-end sandbox run's record and a short list of stated assumptions, each with its
-// source. docs/business/model.md's section is exactly what src/business/unitEconomics.ts writes, and the deck's
-// business slide says the same numbers; every number there is a measured value, a sourced price, a stated assumption
-// or a result; the price is the same sentence everywhere. Breaks when a number drifts, loses its source, or a surface
-// says another price.
+// Max's last round, item 5.2: "Unit economics (hypothesis)". What a company's supplier invoices cost Purser a month, from
+// the main run's record (docs/demo/main-run.json), the end-to-end sandbox run's record and a short list of stated
+// assumptions, each with its source. Costs only: no price is set (src/config/pricing.ts, the owner, 27 December 2026).
+// docs/business/model.md's section is exactly what src/business/unitEconomics.ts writes, and the deck's business slide
+// says the same numbers; every number there is a measured value, a sourced price, a stated assumption or a result.
+// Breaks when a number drifts, loses its source, or a surface says a price.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PRICE_LINE, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
-import { PRICING, PRICING_LABEL, PRICING_LINE } from "../src/config/pricing.js";
+import { PRICING_LABEL, PRICING_LINE } from "../src/config/pricing.js";
 import { PRICES, callCostMicros } from "../src/claude/pricing.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { payments, split } from "../src/redesign/run.js";
 import { buildPages } from "../src/relay/assets.js";
 import {
-  ASSUMPTIONS, E2E_RECORD, EARLIER, INPUTS, SECTION_END, SECTION_START, SOURCES, allowedNumbers, assumptionsTable, e2eInvoiceCalls, earlierLine, invoiceLine, measuredTable, opusLine,
-  paymentsLine, priceFromInputs, scenarioTable, sectionMarkdown, sourcesList, unitEconomics,
+  ASSUMPTIONS, E2E_RECORD, INPUTS, SECTION_END, SECTION_START, SOURCES, allowedNumbers, assumptionsTable, e2eInvoiceCalls, invoiceLine, measuredTable, opusLine,
+  paymentsLine, sectionMarkdown, sourcesList, unitEconomics,
 } from "../src/business/unitEconomics.js";
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
@@ -129,49 +127,22 @@ describe("measured, from the main run's record", () => {
 });
 
 describe("the calculation", () => {
-  it("takes the price from the pilot pricing's own module, never typed again: Starter, its invoices, the price per extra invoice, Business", () => {
-    expect([INPUTS.basePlanEur.value, INPUTS.includedInvoices.value, INPUTS.extraInvoiceEur.value, INPUTS.businessFromEur.value])
-      .toEqual([PRICING.starter.monthlyCents / 100, PRICING.starter.invoicesIncluded, PRICING.starter.extraInvoiceCents / 100, PRICING.business.fromMonthlyCents / 100]);
-    // The usage range hangs on what Starter includes: half of it, exactly it, five times it.
-    expect([INPUTS.usageLow.value, INPUTS.usageMid.value, INPUTS.usageHigh.value]).toEqual([PRICING.starter.invoicesIncluded / 2, PRICING.starter.invoicesIncluded, PRICING.starter.invoicesIncluded * 5]);
-  });
-
-  it("prices one company on Starter (€49 with 100 invoices, €0.25 per extra one) and costs Claude per invoice + hosting, in EUR", () => {
+  it("costs Claude per invoice plus hosting, in EUR, at 50, 100 and 500 invoices a month", () => {
     const fx = INPUTS.usdPerEur.value;
     for (const s of ue.scenarios) {
-      expect(s.extraInvoices).toBe(Math.max(0, s.invoices - INPUTS.includedInvoices.value));
-      expect(s.priceEur).toBe(INPUTS.basePlanEur.value + s.extraInvoices * INPUTS.extraInvoiceEur.value);
       const usd = (s.invoices * ue.measured.microsPerInvoice + INPUTS.workersPlanUsd.value * 1e6) / 1e6;
       expect(s.costEur).toBeCloseTo(usd / fx, 10);
-      expect(s.margin).toBeCloseTo((s.priceEur - s.costEur) / s.priceEur, 10);
     }
+    expect(ue.scenarios.map((s) => [s.usage, s.invoices, s.costEurText])).toEqual([["low", 50, "€5.71"], ["mid", 100, "€6.95"], ["high", 500, "€16.82"]]);
+    expect(ue.invoice.claudeEur).toBeLessThan(ue.invoice.opusClaudeEur);
   });
 
-  it("gives low, mid and high usage, all positive on this estimate, lowest at the 100 invoices Starter includes", () => {
-    expect(ue.scenarios.map((s) => [s.usage, s.invoices, s.extraInvoices, s.priceEurText, s.costEurText, s.marginText])).toEqual([
-      ["low", 50, 0, "€49.00", "€5.71", "88%"], ["mid", 100, 0, "€49.00", "€6.95", "86%"], ["high", 500, 400, "€149.00", "€16.82", "89%"],
-    ]);
-    expect(Math.min(...ue.scenarios.map((s) => s.margin))).toBe(ue.scenarios.find((s) => s.usage === "mid")!.margin);
-    expect(ue.extraInvoice.claudeEur).toBeLessThan(ue.extraInvoice.priceEur);
-    expect(ue.extraInvoice.opusClaudeEur).toBeLessThan(ue.extraInvoice.priceEur);
-  });
-
-  it("says what the margin leaves out (the platform costs, the fee per payout) and what the replaced price's own table gave", () => {
-    // Not in the model: said in the assumptions, under the margin and on the slide. The margin is not the real margin.
-    expect(ASSUMPTIONS.find((a) => a.id === "A8")!.value).toMatch(/^the platform costs: Airwallex platform or partner fees/);
-    expect(DECK_TEXT).toContain("Gross margin, before platform costs");
-    expect(DECK_TEXT).toContain("Not counted: Airwallex's platform fees, people, the fee per payout.");
-    // The price before 12 November, at the usage it included, computed again here from the same record: 48%. It is
-    // said once, as what that price's own table gave, and nothing hides it.
-    const fx = INPUTS.usdPerEur.value;
-    const cost = (EARLIER.includedDecisions * ue.measured.allInMicrosPerDecision + INPUTS.workersPlanUsd.value * 1e6) / 1e6 / fx;
-    expect(Math.round((EARLIER.baseEur - cost) / EARLIER.baseEur * 100)).toBe(48);
-    expect(ue.earlier.margin).toBeCloseTo((EARLIER.baseEur - cost) / EARLIER.baseEur, 10);
-    expect(earlierLine()).toBe("The price before 12 November 2026 was per agent, with 1,500 Claude decisions included in €49 a company a month; at exactly that usage its own table gave a gross margin of 48%, because it sold Claude decisions close to what they cost. The pilot pricing replaces it and sells the supplier invoice instead.");
-    // 12 Nov (the owner): no margin in the doc, so the replaced price's figure is not in it either.
-    expect(SECTION).not.toContain(earlierLine());
-    expect(SECTION).toContain("No gross margin is computed here.");
-    expect(DECK_TEXT).not.toContain("48%");
+  it("says what it leaves out: the platform costs and all revenue; no margin, because no price is set", () => {
+    expect(ASSUMPTIONS.find((a) => a.id === "A1")!.value).toBe(`Not${PRICING_LINE.slice(3)}`);
+    expect(ASSUMPTIONS.find((a) => a.id === "A8")!.value).toMatch(/^the platform costs: Airwallex platform or partner fees.*On the revenue side: everything, because no price is set$/);
+    expect(SECTION).toContain("No gross margin is computed here. The price is not set");
+    expect(DECK_TEXT).toContain("Not counted: Airwallex's platform fees, people, and any revenue.");
+    expect(SECTION + DECK_TEXT).not.toMatch(/margin of|\d%? (?:gross )?margin|Price per company/i);
   });
 
   it("checks the hosting assumption against the plan's included usage: one Durable Object awake all month fits", () => {
@@ -183,7 +154,7 @@ describe("the calculation", () => {
   });
 });
 
-describe("the price, word for word everywhere (Max, 6 Nov; one model since the panel's review of 12 Nov)", () => {
+describe("no price anywhere (the owner, 27 Dec 2026)", () => {
   /** Every Markdown, TypeScript and HTML file under docs/ and src/ (records aside), the README, the built Home and the deck. */
   function surfaces(): [string, string][] {
     const out: [string, string][] = [];
@@ -199,30 +170,23 @@ describe("the price, word for word everywhere (Max, 6 Nov; one model since the p
     return out;
   }
 
-  it("is the pilot pricing's one sentence, built from its own module and from the model's inputs alike", () => {
-    expect(PRICE_LINE).toBe("Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout.");
+  it("is one sentence with no figure, from its own module", () => {
     expect(PRICE_LINE).toBe(PRICING_LINE);
-    expect(priceFromInputs()).toBe(PRICE_LINE);
-    expect(WHY_COMPANY.find((l) => l.label === PRICING_LABEL)!.text).toBe(`${PRICE_LINE} A hypothesis.`);
+    expect(PRICE_LINE).not.toMatch(/[€$\d]/);
+    expect(WHY_COMPANY.find((l) => l.label === PRICING_LABEL)!.text).toBe(PRICE_LINE);
   });
 
-  it("every price statement is that sentence, and the earlier prices are gone", () => {
+  it("no doc, module or page says a price of Purser's, today's or an earlier one; the places that speak of it say the sentence", () => {
+    // Whole amounts only: an example invoice of EUR 495.00 or €49.99 is no price of ours.
+    const ours = /(?:€ ?|EUR )(?:49|249)(?![\d.,]\d|\d)|€0\.25 each|Starter €|Business from €|per extra agent|€3 per extra|including 5 agents/;
     const seen = new Set<string>();
-    // The earlier price, per agent with Claude decisions included (6 November), and the one before it. "EUR 49" as a
-    // whole amount only (19 Nov: eval v5's invoice of EUR 495.00 is no price).
-    const earlier = /€49 per company|per extra agent|€3 per extra|EUR 49(?![\d.,])|EUR 10 (?:a month )?for each extra agent|including 5 agents|€10 a month for each extra agent|five agents included|with agents included/;
     for (const [name, raw] of surfaces()) {
-      // The release notes are a dated log of what each release said, and the sentence is built in two modules.
+      // The release notes are a dated log of what each release said.
       if (name === "docs/submission/release-notes.md") continue;
       const t = raw.replace(/\s*\n\s*/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-      for (const m of t.matchAll(/Starter €49|then €0\.25 each|Business from €249/g)) {
-        const at = t.lastIndexOf("Starter €49", m.index);
-        expect({ name, same: at >= 0 && t.slice(at, at + PRICE_LINE.length) === PRICE_LINE && m.index < at + PRICE_LINE.length }).toEqual({ name, same: true });
-        seen.add(name);
-      }
-      expect({ name, earlier: earlier.exec(t)?.[0] ?? null }).toEqual({ name, earlier: null });
+      expect({ name, price: ours.exec(t)?.[0] ?? null }).toEqual({ name, price: null });
+      if (t.includes(PRICE_LINE)) seen.add(name);
     }
-    // 13 Dec 2026: the README's business section is docs/readme-in-full.md (under docs/, so read above), which it links.
     for (const name of ["docs/readme-in-full.md", "docs/submission/README.md", "docs/business/model.md", "docs/after-the-kit.md", "docs/submission/qa.md", "docs/claims.md", "proof", "deck"]) expect({ name, said: seen.has(name) }).toEqual({ name, said: true });
   });
 });
@@ -269,7 +233,6 @@ describe("docs/business/model.md", () => {
     expect(SECTION).toContain("## Unit economics (hypothesis)");
     expect(SECTION).toContain(assumptionsTable());
     expect(SECTION).toContain(measuredTable());
-    expect(SECTION).not.toContain(scenarioTable());
     expect(SECTION).toContain(sourcesList());
     expect(SECTION.match(/hypothesis/gi)!.length).toBeGreaterThanOrEqual(3);
     // The Opus line sits right under the outcome table (Max, 6 Nov).
@@ -277,7 +240,6 @@ describe("docs/business/model.md", () => {
   });
 
   it("says the outcome in one currency (EUR), with the rate, its date and its source", () => {
-    expect(scenarioTable()).not.toMatch(/USD|\$/);
     expect(DECK_SLIDE.slice(DECK_SLIDE.indexOf("<table"), DECK_SLIDE.indexOf("</table>"))).not.toMatch(/USD|\$/);
     expect(SECTION).toContain("EUR 1 = USD 1.1165");
     expect(SECTION).toContain("6 November 2026");
@@ -298,14 +260,14 @@ describe("docs/business/model.md", () => {
 });
 
 describe("the deck's business slide", () => {
-  it("is \"Unit economics (hypothesis)\", merged into the business slide, with the not-validated note and the price", () => {
+  it("is \"Unit economics (hypothesis)\", merged into the business slide, with the not-validated note and that no price is set", () => {
     expect(DECK_SLIDE).toContain("<h1>Unit economics (hypothesis)</h1>");
     expect(DECK_TEXT).toContain(WHY_COMPANY_NOTE);
     expect(DECK_TEXT).toContain(PRICE_LINE);
   });
 
   it("shows the same numbers as model.md, the Opus line and the payments sentence", () => {
-    for (const s of ue.scenarios) for (const v of [s.priceEurText, s.costEurText, s.marginText, `${s.usage === "low" ? "Low" : s.usage === "mid" ? "Mid" : "High"}: ${s.invoices.toLocaleString("en-GB")}`]) expect({ v, on: DECK_TEXT.includes(v) }).toEqual({ v, on: true });
+    for (const s of ue.scenarios) for (const v of [s.claudeEurText, s.hostingEurText, s.costEurText, `${s.usage === "low" ? "Low" : s.usage === "mid" ? "Mid" : "High"}: ${s.invoices.toLocaleString("en-GB")}`]) expect({ v, on: DECK_TEXT.includes(v) }).toEqual({ v, on: true });
     expect(DECK_TEXT).toContain(opusLine());
     expect(DECK_TEXT).toContain(invoiceLine());
     expect(DECK_TEXT).toContain(`USD ${ue.measured.perInvoiceUsd}`);

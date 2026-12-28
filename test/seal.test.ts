@@ -110,3 +110,22 @@ describe("the module keeps to itself", () => {
     expect(other).toContain(own.replaceAll("'", "&#39;")); expect(other).not.toContain(NOTE_CHECK); expect(other).toContain(NOTE_SANDBOX);
   });
 });
+
+describe("its inks", () => {
+  const src = /const inks = (.*);$/m.exec(SEAL_JS)![1]!;
+  const inks = (theme: string | undefined, night: boolean) => (new Function("document", "matchMedia", "DARK", "LIGHT", `return ${src}`) as (...a: unknown[]) => (el?: unknown) => string)({ documentElement: { dataset: { theme } } }, () => ({ matches: night }), "dark", "light");
+  const under = (theme: string) => ({ closest: (q: string) => (q === "[data-theme]" ? { dataset: { theme } } : null) }), bare = { closest: () => null };
+  it("follow the nearest ground: a seal on a night band of a day page is drawn in night inks", () => {
+    expect([inks("light", false)(under("dark")), inks("dark", true)(under("light"))]).toEqual(["dark", "light"]);
+  });
+  it("follow the page, then the system, where nothing nearer says so", () => {
+    expect([inks("dark", false)(bare), inks("light", true)(bare), inks(undefined, true)(bare), inks(undefined, false)(), inks("dark", false)()]).toEqual(["dark", "light", "dark", "light", "dark"]);
+  });
+  it("reach the drawing with the element it is drawn in", () => {
+    expect(SEAL_JS.match(/\bI = inks\((\w*)\)/g)).toEqual(["I = inks(el)", "I = inks(el)", "I = inks()"]);
+  });
+  it("write the note's serial number in ink: red is only for refused", () => {
+    expect(S.noteSvg(NOTE)).not.toMatch(/#c42f08|#ff7a52/i);
+    expect(SEAL_JS).not.toContain("serial");
+  });
+});

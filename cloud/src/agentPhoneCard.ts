@@ -13,10 +13,13 @@
 // The view shows the agent's name, the card's last four (never more), its limits, what it spent and its status. It has no
 // script, no form and no way to act: it pays, freezes and changes nothing. Every value is escaped.
 
-import { CARD_ART_CSS, CARD_ART_DEFS, CARD_PRESETS, cardSvg, cleanDesign, EMPTY_DESIGN, modelShort, styleOf, type CardDesign, type CardPreset } from "./agentCardArt.js";
+import { CARD_ART_CSS, CARD_ART_DEFS, CARD_LIVE_CSS, cardBackHtml, CARD_PRESETS, cardSvg, cleanDesign, EMPTY_DESIGN, modelShort, styleOf, type CardDesign, type CardPreset, noCardHtml, turnCardHtml } from "./agentCardArt.js";
 import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 import { recordedNegotiation } from "../../src/negotiate/negotiate.js";
+import { FAMILY } from "../../src/ui/family.js";
 import { agentsOf } from "./consoleData.js";
+import { AGENT_NAMES_NL } from "./consoleNl.js";
+import { REGISTRY_WORDS } from "./consoleRegistry.js";
 import { hmacB64u, sameString } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { qrSvg } from "./qr.js";
@@ -57,18 +60,20 @@ export async function saveDesign(sql: Sql, tenantId: string, by: string, body: u
 
 // ---- What the phone shows ----
 
-interface AgentRec { id: string; name: string; role: string; status: string; models: string[]; card: { last4: string; currency: string; per_purchase: string | null; per_month: string | null; spent_month: string | null; month: string | null } | null }
+interface AgentRec { id: string; name: string; role: string; status: string; models: string[]; card: { last4: string; currency: string; per_purchase: string | null; per_month: string | null; spent_month: string | null; month: string | null; pays_for?: string | null } | null }
 export interface PhoneCardData {
   company: string; demo: boolean; agent: string; name: string; role: string; status: string; model: string | null;
   card: AgentRec["card"];
+  /** The company's own language is Dutch; absent: English. */
+  nl?: boolean;
 }
 
 export async function phoneCardData(sql: Sql, tenantId: string, agent: string): Promise<PhoneCardData | null> {
-  const company = await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [tenantId]);
+  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
   const a = ((await agentsOf(new TenantDb(sql, tenantId))).agents as AgentRec[]).find((x) => x.id === agent);
   if (!company || !a) return null;
   const roster = ROSTER.find((r) => r.id === agent);
-  return { company: company.name, demo: isDemoTenant(tenantId), agent, name: a.name, role: a.role, status: a.status, model: roster?.model ?? a.models[0] ?? null, card: a.card };
+  return { company: company.name, demo: isDemoTenant(tenantId), agent, name: a.name, role: a.role, status: a.status, model: roster?.model ?? a.models[0] ?? null, card: a.card, nl: company.language === "nl" };
 }
 
 /** The design the console showed, from the link's query: each part checked, anything else dropped. */
@@ -106,69 +111,88 @@ export async function phoneCardLinkOpen(sessionSecret: string, token: string, no
 // ---- The page ----
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const money = (cur: string, v: string | null) => (v === null ? "—" : `${cur === "EUR" ? "€" : `${esc(cur)} `}${esc(Number(v).toFixed(2))}`);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthName = (m: string) => (/^\d{4}-\d{2}$/.test(m) ? `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : m);
-const STATUS: Record<string, string> = { active: "Active", paused: "Paused", revoked: "Revoked" };
+/** An amount as the company's language writes it: €60.00, in Dutch €60,00. */
+const plain = (d: PhoneCardData, cur: string, v: string | null) => (v === null ? "—" : `${cur === "EUR" ? "€" : `${cur} `}${d.nl ? Number(v).toFixed(2).replace(".", ",") : Number(v).toFixed(2)}`);
+/** The page's words, in the company's language (26 Dec 2026). */
+const WORDS = {
+  en: { months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], active: "Active", paused: "Paused", revoked: "Revoked", none: "No card of its own", per: "Per purchase", month: "Per month", may: "May pay for",
+    a_month: "a month", turn: "{who}, {co}: card ending {n}, {st}. Turn the card over", sim: "Simulated card · test money", box: "Sandbox card · test money", spent: "Spent in {m}", spent0: "Spent", of: "{a} of {b}", card: "Card", via: "{n}, Visa through Airwallex", pays: "None: this agent pays nothing on a card",
+    model: "AI model", code: "Code only", wal: "Add to Apple Wallet", wal0: "Apple Wallet: this agent has no card to carry", wal1: "Apple Wallet: waiting for the pass certificate", demo: "Demo company · made-up data · test money", test: "Purser · test money · Airwallex sandbox",
+    read: "Read only: this page cannot pay, freeze or change anything. The CFO acts in Purser Cloud, with Face ID.", until: "This link works until {d}, {t} UTC.", made: "How this page is made" },
+  nl: { months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"], active: "Actief", paused: "Gepauzeerd", revoked: "Ingetrokken", none: "Geen eigen kaart", per: "Per aankoop", month: "Per maand", may: "Mag betalen",
+    a_month: "per maand", turn: "{who}, {co}: kaart eindigt op {n}, {st}. Draai de kaart om", sim: "Gesimuleerde kaart · testgeld", box: "Sandboxkaart · testgeld", spent: "Uitgegeven in {m}", spent0: "Uitgegeven", of: "{a} van {b}", card: "Kaart", via: "{n}, Visa via Airwallex", pays: "Geen: deze agent betaalt niets met een kaart",
+    model: "AI-model", code: "Alleen code", wal: "Zet in Apple Wallet", wal0: "Apple Wallet: deze agent heeft geen kaart", wal1: "Apple Wallet: wacht op het pascertificaat", demo: "Demobedrijf · verzonnen gegevens · testgeld", test: "Purser · testgeld · Airwallex-sandbox",
+    read: "Alleen lezen: deze pagina kan niets betalen, bevriezen of veranderen. De CFO doet dat in Purser Cloud, met Face ID.", until: "Deze link werkt tot {d}, {t} UTC.", made: "Hoe deze pagina is gemaakt" },
+} as const;
+const wordsOf = (d: PhoneCardData) => WORDS[d.nl ? "nl" : "en"];
+const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_m, k: string) => v[k] ?? "");
+const nameOf = (d: PhoneCardData) => (d.nl && AGENT_NAMES_NL[d.agent]) || d.name;
+const statusOf = (d: PhoneCardData) => ({ active: wordsOf(d).active, paused: wordsOf(d).paused, revoked: wordsOf(d).revoked } as Record<string, string>)[d.status] ?? d.status;
+/** Its job in one sentence, as the Agents page says it; for another agent, its role in the records. */
+const jobOf = (d: PhoneCardData) => (REGISTRY_WORDS[d.nl ? "nl" : "en"].jobs as Record<string, string>)[d.agent] ?? d.role;
 
 /** The card's face as markup: the same classes the console draws with (CARD_ART_CSS); every value escaped. 26 Nov (the
  * owner: "far too busy"): on the card only the name, one mark, the last four and the network; the rest is under it. */
 export function cardFaceHtml(d: PhoneCardData, design: CardDesign): string {
-  const preset = styleOf(design, d.agent);
   const c = d.card;
-  // 27 Nov (Obsidian): the art is a few <use> of the page's shared shapes (CARD_ART_DEFS); Purser's quill in the medallion
-  // until the company sets its own initials or logo.
-  return `<div class="acard p-${preset}${c && c.last4 ? "" : " bare"}${d.status !== "active" ? " frozen" : ""}" role="img" aria-label="${esc(`${d.name}, ${d.company}: ${c ? `card ending ${c.last4}` : "no card"}, ${STATUS[d.status] ?? d.status}`)}">`
-    + cardSvg({ agent: d.agent, name: d.name, last4: c && c.last4 ? c.last4 : null, logo: design.logo, initials: design.initials }, esc) + `<span class="ac-shine"></span></div>`;
+  // No card, no picture of one: an empty place in a card's shape.
+  if (!c || !c.last4) return noCardHtml(wordsOf(d).none, esc);
+  const w = wordsOf(d), name = nameOf(d), frozen = d.status !== "active";
+  const facts: [string, string][] = [...(c.per_purchase ? [[w.per, plain(d, c.currency, c.per_purchase)] as [string, string]] : []), ...(c.per_month ? [[w.month, plain(d, c.currency, c.per_month)] as [string, string]] : []), ...(c.pays_for ? [[w.may, c.pays_for] as [string, string]] : [])];
+  // The art is a few <use> of the page's shared shapes (CARD_ART_DEFS); Purser's name stands at the top right until the
+  // company sets its own initials or logo. It turns over without a script (turnCardHtml).
+  const front = `<span class="acard p-${styleOf(design, d.agent)}${frozen ? " frozen" : ""}">${cardSvg({ agent: d.agent, name, last4: c.last4, logo: design.logo, initials: design.initials, frozen, style: styleOf(design, d.agent), month: c.per_month ? { amount: plain(d, c.currency, c.per_month).replace(/[.,]00$/, ""), words: w.a_month } : null }, esc)}</span>`;
+  return turnCardHtml({ id: "turn", front, back: cardBackHtml(name, facts, honest(d), esc), label: fill(w.turn, { who: name, co: d.company, n: c.last4, st: statusOf(d) }), facts }, esc);
 }
+const honest = (d: PhoneCardData): string => (d.demo ? wordsOf(d).sim : wordsOf(d).box);
 
-/** Under the card, in small muted words: its status and honesty label, then its month on a thin meter. */
+/** Under the card: whether it works, and that it is test money. What it spent stands in the lines under that. */
 export function cardMetaHtml(d: PhoneCardData): string {
-  const c = d.card;
-  const spent = c && c.per_month && c.spent_month !== null ? Number(c.spent_month) : null;
-  const cap = c && c.per_month ? Number(c.per_month) : 0;
-  const pct = spent !== null && cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-  const honest = c ? `<span class="hon">${d.demo ? "Simulated card · test money" : "Sandbox card · test money"}</span>` : "";
-  const month = spent !== null && c ? `<p class="mt"><span><b>${money(c.currency, c.spent_month)}</b> of ${money(c.currency, c.per_month)} this month</span><span class="ac-bar${spent >= cap ? " full" : ""}"><span class="w${Math.round(pct)}"></span></span></p>` : "";
-  return `<div class="meta"><p class="st"><i class="${esc(d.status.replace(/[^a-z]/g, ""))}"></i><span>${esc(STATUS[d.status] ?? d.status)}</span>${honest}</p>${month}</div>`;
+  return `<p class="st"><i class="${esc(d.status.replace(/[^a-z]/g, ""))}"></i><b>${esc(statusOf(d))}</b>${d.card ? `<span class="hon">${honest(d)}</span>` : ""}</p>`;
 }
 
-/** The meter's width as a class: the page's style allows no inline style attribute. */
-const WIDTHS = Array.from({ length: 101 }, (_, i) => `.ac-bar > span.w${i}{width:${i}%}`).join("");
+const DAY = FAMILY.light, NIGHT = FAMILY.dark;
+const tones = (x: typeof DAY | typeof NIGHT) => `--ground:${x.ground};--ink:${x.ink};--soft:${x.soft};--line:${x.line};--teal:${x.teal};--link:${x.tealText};--on:${x.on};--red:${x.red}`;
+/** 26 Dec 2026: the look of the Agents page, by day and by night: the card, a sentence, a few lines. No small grey words. */
+const PAGE_CSS = `:root{color-scheme:light dark;${tones(DAY)}}@media (prefers-color-scheme:dark){:root{${tones(NIGHT)}}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--ground);color:var(--ink);font:16px/1.45 "Mona Sans",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 36px}
+main{max-width:420px;margin:0 auto}p{margin:0}h1{margin:0;font-size:22px;line-height:1.25;letter-spacing:-.02em}.band{margin:4px 0 22px}
+.st{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:22px 0 0}.st i{width:8px;height:8px;border-radius:50%;background:var(--red)}.st i.active{background:var(--teal)}.st .hon::before{content:"·";margin-right:10px}
+.job{margin:10px 0 22px;font-size:24px;line-height:1.2;font-weight:660;letter-spacing:-.025em;text-wrap:balance}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:4px 16px;padding:13px 0;border-top:1px solid var(--line)}.row b{font-weight:600}.row span{overflow-wrap:anywhere}.rows{border-bottom:1px solid var(--line)}
+.wal{display:block;margin:26px 0 0;padding:15px 20px;border-radius:12px;background:var(--ink);color:var(--on);font-size:17px;font-weight:640;text-align:center;text-decoration:none}.wal.off{padding:0;background:none;color:inherit;font-size:16px;font-weight:400;text-align:left}
+.fine{margin-top:16px}a{color:var(--link);text-underline-offset:3px}`;
 
 export function phoneCardPage(nonce: string, d: PhoneCardData, design: CardDesign, o: { expires_at: string; wallet: string | null; walletConfigured: boolean }): string {
-  const c = d.card;
+  const c = d.card, w = wordsOf(d), name = nameOf(d);
   const brand = design.color ? `.acard{--brand:${design.color}}` : "";
-  const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+  const row = (k: string, v: string) => `<div class="row"><b>${k}</b><span>${esc(v)}</span></div>`;
+  const month = c?.month && /^\d{4}-\d{2}$/.test(c.month) ? `${w.months[Number(c.month.slice(5, 7)) - 1]} ${c.month.slice(0, 4)}` : null;
   const rows = [
-    c ? row("Card", `•••• ${esc(c.last4)} · Visa · Airwallex`) : row("Card", "None: this agent pays nothing on a card"),
-    c && c.per_purchase ? row("Per purchase", money(c.currency, c.per_purchase)) : "",
-    c && c.per_month ? row(`Spent${c.month ? ` in ${esc(monthName(c.month))}` : ""}`, `${money(c.currency, c.spent_month)} of ${money(c.currency, c.per_month)}`) : "",
-    row("Role", esc(d.role)),
-    row("Model", d.model ? esc(modelShort(d.model)) : "Code only"),
-    row("Status", esc(STATUS[d.status] ?? d.status)),
+    c && c.per_purchase ? row(w.per, plain(d, c.currency, c.per_purchase)) : "",
+    c && c.per_month && c.spent_month === null ? row(w.month, plain(d, c.currency, c.per_month)) : "",
+    c && c.per_month && c.spent_month !== null ? row(month ? fill(w.spent, { m: month }) : w.spent0, fill(w.of, { a: plain(d, c.currency, c.spent_month), b: plain(d, c.currency, c.per_month) })) : "",
+    row(w.card, c ? fill(w.via, { n: `•••• ${c.last4}` }) : w.pays),
+    row(w.model, d.model ? modelShort(d.model) : w.code),
   ].join("");
-  const wallet = o.wallet ? `<a class="wal" href="${esc(o.wallet)}">Add to Apple Wallet</a>` : `<p class="wal off" aria-disabled="true">Apple Wallet: ${o.walletConfigured ? "this agent has no card to carry" : "waiting for the pass certificate"}</p>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0b1020"><title>${esc(d.name)} · ${esc(d.company)} · Purser</title>
+  const wallet = o.wallet ? `<a class="wal" href="${esc(o.wallet)}">${w.wal}</a>` : `<p class="wal off">${o.walletConfigured ? w.wal0 : w.wal1}.</p>`;
+  const until = `${Number(o.expires_at.slice(8, 10))} ${w.months[Number(o.expires_at.slice(5, 7)) - 1]} ${o.expires_at.slice(0, 4)}`;
+  return `<!doctype html><html lang="${d.nl ? "nl" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="${DAY.ground}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${NIGHT.ground}" media="(prefers-color-scheme: dark)"><title>${esc(name)} · ${esc(d.company)} · Purser</title>
 <style nonce="${nonce}">
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0b1020;color:#e5e7eb;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 28px}
-main{max-width:440px;margin:0 auto;display:grid;gap:16px}.band{font-size:12px;font-weight:650;color:#fde68a;background:rgba(253,230,138,.1);border:1px solid rgba(253,230,138,.25);border-radius:10px;padding:7px 10px}
-h1{font-size:13px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:#9ca3af;margin:0}.rows{display:grid;gap:0;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:4px 14px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)}.row:last-child{border-bottom:0}.row span{color:#9ca3af}.row b{font-weight:600;text-align:right;overflow-wrap:anywhere}
-.wal{display:block;text-align:center;padding:12px;border-radius:12px;background:#000;color:#fff;font-weight:650;text-decoration:none;border:1px solid #333;margin:0}.wal.off{background:transparent;color:#9ca3af;border-style:dashed;font-weight:550}
-.fine{font-size:12.5px;color:#9ca3af;margin:0}.meta{display:grid;gap:6px;margin:-4px 2px 0;font-size:12.5px;color:#9ca3af}.meta p{margin:0}.st{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}.st i{width:6px;height:6px;border-radius:50%;background:#94a3b8}.st i.active{background:#4ade80}.st span:not(.hon){color:#e5e7eb;font-weight:550}.st .hon::before{content:"·";margin-right:8px}.mt{display:grid;gap:5px}.mt b{color:#e5e7eb;font-weight:600}.meta .ac-bar{display:block;height:2px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}.meta .ac-bar>span{display:block;height:100%;background:linear-gradient(90deg,#a97b25,#d9b768)}.meta .ac-bar.full>span{background:#fca5a5}a{color:#3fd0bf}
-${CARD_ART_CSS}${WIDTHS}${brand}
+${PAGE_CSS}
+${CARD_ART_CSS}${CARD_LIVE_CSS}${brand}
 </style></head><body><main>
-<p class="band">${d.demo ? "Demo company · made-up data · test money" : "Purser · test money · Airwallex sandbox"}</p>
 <h1>${esc(d.company)}</h1>
+<p class="band">${d.demo ? w.demo : w.test}</p>
 ${CARD_ART_DEFS}
 ${cardFaceHtml(d, design)}
 ${cardMetaHtml(d)}
+<p class="job">${esc(jobOf(d))}</p>
 <div class="rows">${rows}</div>
 ${wallet}
-<p class="fine">Read only: this page cannot pay, freeze or change anything. The CFO acts in Purser Cloud, with Face ID. This link works until ${esc(o.expires_at.slice(0, 16).replace("T", " "))} UTC.</p>
-<p class="fine"><a href="${esc(REPO_BLOB)}cloud/src/agentPhoneCard.ts" rel="noopener noreferrer">How this page is made</a></p>
+<p class="fine">${w.read} ${fill(w.until, { d: until, t: o.expires_at.slice(11, 16) })}</p>
+<p class="fine"><a href="${esc(REPO_BLOB)}cloud/src/agentPhoneCard.ts" rel="noopener noreferrer">${w.made}</a></p>
 </main></body></html>`;
 }
 

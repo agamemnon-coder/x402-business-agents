@@ -104,7 +104,7 @@ describe("through the routes", () => {
     expect((await c.req("GET", `/v1/engine/supplier-contacts/${id}/export`, { key: B.session })).status).toBe(404);
     const ex = await c.req("GET", `/v1/engine/supplier-contacts/${id}/export`, { key: cfo.session });
     expect(ex.status).toBe(200);
-    expect(ex.json.contact_person).toMatchObject({ contacts: [{ contact_id: id, value: "anna@zeeland.test" }], callbacks: [] });
+    expect(ex.json.contact_person).toMatchObject({ contacts: [{ contact_id: id, value: "anna@zeeland.test" }], callbacks: [], found_in: [], not_found: expect.stringMatching(/^Not found in the text Purser can read\..*look yourself/) });
     expect((await c.req("POST", `/v1/engine/supplier-contacts/${id}/erase`, { key: A.key, body: {} })).status).toBe(403);
     expect((await c.req("POST", `/v1/engine/supplier-contacts/${id}/erase`, { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: {} })).status).toBe(403);
     const bare = await c.req("POST", `/v1/engine/supplier-contacts/${id}/erase`, { key: A.session, body: {} });
@@ -124,7 +124,7 @@ describe("through the routes", () => {
     expect((await c.req("DELETE", `/v1/admin/tenants/${A.id}/legal-hold`, { key: ADMIN_TOKEN })).status).toBeLessThan(300);
     const er = await erase();
     expect(er.status, JSON.stringify(er.json)).toBe(200);
-    expect(er.json).toMatchObject({ erased: [id], found_in: [], found_stopped: false, not_opened: [], stays: expect.any(Array) });
+    expect(er.json).toMatchObject({ erased: [id], found_in: [], not_found: expect.stringMatching(/^Not found in the text Purser can read\..*look yourself/), found_stopped: false, not_opened: [], stays: expect.any(Array) });
     expect(((await c.req("GET", `/v1/engine/supplier-contacts/${id}/export`, { key: cfo.session })).json.contact_person as { contacts: { value: string }[] }).contacts[0]!.value).toBe("[erased]");
     const ev = (await c.req("GET", "/v1/security/events", { key: A.session })).json.items as { kind: string }[];
     expect(ev.map((e) => e.kind)).toContain("supplier_contact.erased");

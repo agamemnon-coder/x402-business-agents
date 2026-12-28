@@ -23,10 +23,13 @@ for t in "${targets[@]}"; do
   cp -R "corpus/$t/." "$work/corpus/" 2>/dev/null || true
   echo "== $t: ${SECONDS_PER}s"
   # Per input: 10 s before libFuzzer calls it a hang; 2 GB of memory. Jazzer.js's bug detectors (command injection,
-  # path traversal, prototype pollution) stay on.
+  # path traversal, prototype pollution) stay on. cloud-routes gets 4 GB: loading the instrumented bundle of the whole
+  # Worker takes 3.0 GB before the first request (26 Dec 2026; the same target in a plain loop stays at 0.25 GB over
+  # 3,000 requests), so a leak still has 1 GB to show itself.
+  limit=2048; [ "$t" = cloud-routes ] && limit=4096
   node node_modules/@jazzer.js/core/dist/cli.js ".out/$t.cjs" "$work/corpus" \
     --timeout 10000 \
-    -- -max_total_time="$SECONDS_PER" -artifact_prefix="$work/" -rss_limit_mb=2048 -print_final_stats=1 \
+    -- -max_total_time="$SECONDS_PER" -artifact_prefix="$work/" -rss_limit_mb=$limit -print_final_stats=1 \
     > "$work/log.txt" 2>&1
   code=$?
   grep -a -E '^#[0-9]+.*(DONE|INITED)|stat::number_of_executed_units|stat::new_units_added|cov: ' "$work/log.txt" | tail -3

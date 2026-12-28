@@ -1,145 +1,150 @@
 -------------------------- MODULE PurserKeyLifecycle --------------------------
-\* The approval key's whole life, with compromise and emergency recovery, as its own state machine (P19-015;
+\* The approval keys' whole life, with theft and emergency recovery, as its own state machine (P19-015;
 \* docs/evidence/formal-model.md). PurserKeyRotation.tla models who may enrol, endorse and revoke against a quantum
-\* forger; this model adds what happens around a theft: the key's states none -> cooling -> active -> revoked, an
-\* attacker who STEALS a key (both legs: the device itself), the owner told of every new key (cloud/src/ownerNotice.ts),
-\* the cooling-off before a new key approves (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS, 72 hours), revocation, and
-\* the emergency recovery by platform admins when the owner has lost every key (test/engine-key-life.test.ts: "the
-\* account was recovered by two platform admins"). The rules modelled:
-\*   - the first key is enrolled through the owner's out-of-band window (the attacker cannot confirm it);
-\*   - a new key is added only under an active key (whoever holds it: a thief too), and waits a cooling-off before it
-\*     approves;
-\*   - the owner is told of every new key and, while it holds an active key, revokes a key it did not make before that
-\*     key's cooling-off ends (the OwnerWatching assumption; ApprovalExp-style config KeyLifeExp_owner_not_watching
-\*     drops it and TLC shows why it is needed);
-\*   - a revoked key approves nothing and never comes back;
-\*   - emergency recovery needs Quorum distinct platform admins; the attacker controls the admins in AttackerAdmins
-\*     (fewer than Quorum). It revokes every key and adds one fresh key, which cools off like any other.
-\* This is a model of the protocol, not of the code: no conformance vectors tie it to the code yet.
-\* Each Bug* constant removes one rule; its config (formal/KeyLifeBug_*.cfg) must make TLC report the named violation
-\* (scripts/formal.sh).
-EXTENDS Naturals, FiniteSets
+\* forger; this model is about a thief who takes a DEVICE: both legs of the key, and the owner has it no more. The rules,
+\* most of them the operators of KeyLifeGuard.tla, which are tied to the engine by vectors:
+\*   - the company's first key comes through the owner's own window, and approves at once;
+\*   - a later key comes in on the signature of a key past its cooling-off (whoever holds it: a thief too, for the person
+\*     whose device it took), or, when every key was revoked, as a restart; it waits 72 hours before it approves;
+\*   - every owner is told of a new key (cloud/src/ownerNotice.ts). While it cools off, another person of the company stops
+\*     it, or its own person does with another key past its cooling-off (OwnersWatch: someone who can, does);
+\*   - a key past its cooling-off is stopped only by its own person, who keeps another one;
+\*   - emergency recovery: Quorum distinct platform admins (cloud/src/recovery.ts) revoke every key of one person and let
+\*     one new key in, which cools off; the attacker controls the admins in AttackerAdmins, fewer than Quorum.
+\* Each Bug* constant removes one rule; its config (formal/KeyLifeBug_*.cfg) must make TLC report the named violation,
+\* and each KeyLifeExp_* config drops an assumption (scripts/formal.sh).
+EXTENDS KeyLifeGuard, FiniteSets
 
 CONSTANTS Keys,             \* the key slots
+          People,           \* the people who hold approval keys
           Admins,           \* the platform admins who may recover an account
           AttackerAdmins,   \* the admins the attacker controls (a subset of Admins)
           Quorum,           \* how many distinct admins a recovery needs
-          OwnerWatching,    \* the owner acts on the notice of a key it did not make, within the cooling-off
+          MaxStolen,        \* how many devices the thief takes
+          OwnersWatch,      \* whoever may stop a thief's key does, within its cooling-off
           BugNoCooling,     \* a new key approves before its cooling-off ends
           BugNoRevokeCheck, \* an approval accepted from a revoked key
           BugUnrevoke,      \* a revoked key may be made active again
-          BugOneAdmin       \* a recovery by one admin
+          BugOneAdmin,      \* a recovery by one admin
+          BugRecoveryKeepsOld,  \* a recovery leaves the person's earlier keys as they were
+          BugRemoveLast         \* a person removes the last key they can approve with
 
 ASSUME AttackerAdmins \subseteq Admins /\ Quorum \in 1..Cardinality(Admins)
 
-VARIABLES status,      \* key -> "none" | "cooling" | "active" | "revoked"
-          origin,      \* key -> "none" | "owner" | "attacker": who made it
-          holder,      \* key -> the parties that hold its private key (the owner's device, or a thief too)
+VARIABLES state,       \* key -> "none" | "cooling" | "active" | "revoked"
+          whose,       \* key -> the person it is filed under ("nobody" while it does not exist)
+          maker,       \* key -> "none" | "owner" | "thief": who made it
+          stolen,      \* the keys whose device the thief took: their owners cannot use them
           revokedUsed, \* an approval was accepted from a revoked key
-          attackerMade \* an approval was accepted from a key the attacker made
+          thiefMade,   \* an approval was accepted from a key the thief made
+          afterRecovery, \* an approval was accepted from a key stolen before its person's recovery
+          recovered    \* the stolen keys of people recovered since
 
-vars == <<status, origin, holder, revokedUsed, attackerMade>>
-Parties == {"owner", "attacker"}
-Live == {k \in Keys : status[k] \in {"cooling", "active"}}
-Active == {k \in Keys : status[k] = "active"}
-Bootstrapped == \E k \in Keys : status[k] # "none"
-OwnerHoldsActive == \E j \in Active : "owner" \in holder[j]
+vars == <<state, whose, maker, stolen, revokedUsed, thiefMade, afterRecovery, recovered>>
+KeysIn(s) == {k \in Keys : state[k] \in s}
+Best == IF KeysIn({"active"}) # {} THEN "active" ELSE IF KeysIn({"cooling"}) # {} THEN "cooling"
+        ELSE IF KeysIn({"revoked"}) # {} THEN "revoked" ELSE "none"
+HeldBy(k) == IF maker[k] = "thief" \/ k \in stolen THEN "thief" ELSE "owner"
+\* Another key of p's own hands, past its cooling-off, beside k.
+Trusted(p, k) == \E j \in Keys \ {k} : whose[j] = p /\ state[j] = "active" /\ HeldBy(j) = "owner"
 
-Init == /\ status = [k \in Keys |-> "none"]
-        /\ origin = [k \in Keys |-> "none"]
-        /\ holder = [k \in Keys |-> {}]
-        /\ revokedUsed = FALSE
-        /\ attackerMade = FALSE
+Init == /\ state = [k \in Keys |-> "none"] /\ whose = [k \in Keys |-> "nobody"] /\ maker = [k \in Keys |-> "none"]
+        /\ stolen = {} /\ recovered = {}
+        /\ revokedUsed = FALSE /\ thiefMade = FALSE /\ afterRecovery = FALSE
+Ghosts == <<revokedUsed, thiefMade, afterRecovery>>
 
-\* The first key, through the owner's out-of-band window.
-Enrol(k) ==
-  /\ ~Bootstrapped
-  /\ status' = [status EXCEPT ![k] = "active"]
-  /\ origin' = [origin EXCEPT ![k] = "owner"]
-  /\ holder' = [holder EXCEPT ![k] = {"owner"}]
-  /\ UNCHANGED <<revokedUsed, attackerMade>>
+NewKey(k, p, who, how) ==
+  /\ how # "refused"
+  /\ state' = [state EXCEPT ![k] = IF CoolsOff(how) THEN "cooling" ELSE "active"]
+  /\ whose' = [whose EXCEPT ![k] = p] /\ maker' = [maker EXCEPT ![k] = who]
 
-\* A theft: the attacker now holds a live key too (the owner still has its device).
+\* The company's first key, and a restart when every key was revoked: a signed-in person, never the thief.
+Enrol(k, p) ==
+  /\ state[k] = "none" /\ Best \in {"none", "revoked"}
+  /\ NewKey(k, p, "owner", EnrolHow(Best, "none"))
+  /\ UNCHANGED <<stolen, recovered, Ghosts>>
+
+\* A new key on key j's signature: any person's while its owner holds j; the thief's, for the person it robbed.
+Endorse(k, j, p) ==
+  /\ state[k] = "none" /\ state[j] \in {"active", "cooling"}
+  /\ HeldBy(j) = "thief" => whose[j] = p
+  /\ NewKey(k, p, HeldBy(j), EnrolHow(state[j], "endorsed"))
+  /\ UNCHANGED <<stolen, recovered, Ghosts>>
+
 Steal(k) ==
-  /\ k \in Live
-  /\ "attacker" \notin holder[k]
-  /\ holder' = [holder EXCEPT ![k] = @ \cup {"attacker"}]
-  /\ UNCHANGED <<status, origin, revokedUsed, attackerMade>>
+  /\ state[k] \in {"cooling", "active"} /\ HeldBy(k) = "owner" /\ Cardinality(stolen) < MaxStolen
+  /\ stolen' = stolen \cup {k}
+  /\ UNCHANGED <<state, whose, maker, recovered, Ghosts>>
 
-\* A new key, under an active key its signer holds; it cools off first.
-Add(k, j, who) ==
-  /\ status[k] = "none"
-  /\ status[j] = "active"
-  /\ who \in holder[j]
-  /\ status' = [status EXCEPT ![k] = "cooling"]
-  /\ origin' = [origin EXCEPT ![k] = who]
-  /\ holder' = [holder EXCEPT ![k] = {who}]
-  /\ UNCHANGED <<revokedUsed, attackerMade>>
+\* Who, among the company's own people, may stop k now: another person's veto, or its own person with another key.
+SomeoneCanStop(k) == \E p \in People : MayStop("veto", state[k], p = whose[k], FALSE) \/ MayStop("own", state[k], p = whose[k], Trusted(p, k))
 
-\* The cooling-off ends. A watching owner who still holds an active key has revoked a key it did not make by then.
+\* The cooling-off ends. Someone who watches and may stop a key the thief made has done so by then.
 Mature(k) ==
-  /\ status[k] = "cooling"
-  /\ ~(OwnerWatching /\ origin[k] = "attacker" /\ OwnerHoldsActive)
-  /\ status' = [status EXCEPT ![k] = "active"]
-  /\ UNCHANGED <<origin, holder, revokedUsed, attackerMade>>
+  /\ state[k] = "cooling"
+  /\ ~(OwnersWatch /\ HeldBy(k) = "thief" /\ SomeoneCanStop(k))
+  /\ state' = [state EXCEPT ![k] = "active"]
+  /\ UNCHANGED <<whose, maker, stolen, recovered, Ghosts>>
 
-\* A revocation, signed by an active key its signer holds; never the last active key (recovery is the way back).
-Revoke(k, j, who) ==
-  /\ k \in Live
-  /\ status[j] = "active"
-  /\ who \in holder[j]
-  /\ Cardinality(Active \ {k}) >= 1
-  /\ status' = [status EXCEPT ![k] = "revoked"]
-  /\ UNCHANGED <<origin, holder, revokedUsed, attackerMade>>
+Veto(k, p) ==
+  /\ MayStop("veto", state[k], p = whose[k], FALSE)
+  /\ state' = [state EXCEPT ![k] = "revoked"]
+  /\ UNCHANGED <<whose, maker, stolen, recovered, Ghosts>>
+\* A person removes a key of their own, keeping another (the thief may do it in the name of whoever it robbed).
+Remove(k) ==
+  /\ k \in KeysIn({"cooling", "active"})
+  /\ BugRemoveLast \/ MayStop("own", state[k], TRUE, \E j \in Keys \ {k} : whose[j] = whose[k] /\ state[j] = "active")
+  /\ state' = [state EXCEPT ![k] = "revoked"]
+  /\ UNCHANGED <<whose, maker, stolen, recovered, Ghosts>>
 
-\* Emergency recovery: Quorum distinct admins (the attacker's own only if it controls that many) revoke every key and
-\* add one fresh key for whoever asked, which cools off.
-Recover(k, who, S) ==
-  /\ Bootstrapped
-  /\ status[k] = "none"
-  /\ S \subseteq Admins
-  /\ (Cardinality(S) >= Quorum \/ (BugOneAdmin /\ Cardinality(S) >= 1))
-  /\ (who = "owner" => S \cap AttackerAdmins = {})
-  /\ (who = "attacker" => S \subseteq AttackerAdmins)
-  /\ status' = [x \in Keys |-> IF x = k THEN "cooling" ELSE IF status[x] \in {"cooling", "active"} THEN "revoked" ELSE status[x]]
-  /\ origin' = [origin EXCEPT ![k] = who]
-  /\ holder' = [holder EXCEPT ![k] = {who}]
-  /\ UNCHANGED <<revokedUsed, attackerMade>>
+\* Emergency recovery of person p: every key of theirs revoked, one new one in.
+Recover(k, p, who, S) ==
+  /\ state[k] = "none" /\ \E j \in Keys : whose[j] = p
+  /\ Cardinality(S) >= Quorum \/ (BugOneAdmin /\ Cardinality(S) >= 1)
+  /\ who = "owner" => S \cap AttackerAdmins = {}
+  /\ who = "thief" => S \subseteq AttackerAdmins
+  /\ state' = [x \in Keys |-> IF x = k THEN "cooling"
+                              ELSE IF whose[x] = p /\ state[x] # "none" /\ ~BugRecoveryKeepsOld THEN "revoked" ELSE state[x]]
+  /\ whose' = [whose EXCEPT ![k] = p] /\ maker' = [maker EXCEPT ![k] = who]
+  /\ recovered' = recovered \cup {x \in stolen : whose[x] = p}
+  /\ UNCHANGED <<stolen, Ghosts>>
 
 \* Only with BugUnrevoke: a revoked key back to active.
 Unrevoke(k) ==
-  /\ BugUnrevoke
-  /\ status[k] = "revoked"
-  /\ status' = [status EXCEPT ![k] = "active"]
-  /\ UNCHANGED <<origin, holder, revokedUsed, attackerMade>>
+  /\ BugUnrevoke /\ state[k] = "revoked"
+  /\ state' = [state EXCEPT ![k] = "active"]
+  /\ UNCHANGED <<whose, maker, stolen, recovered, Ghosts>>
 
-\* An approval signed by key k, by a party that holds it, reaches the guard.
-Approve(k, who) ==
-  /\ who \in holder[k]
-  /\ \/ status[k] = "active"
-     \/ BugNoCooling /\ status[k] = "cooling"
-     \/ BugNoRevokeCheck /\ status[k] = "revoked"
-  /\ revokedUsed' = (revokedUsed \/ status[k] = "revoked")
-  /\ attackerMade' = (attackerMade \/ origin[k] = "attacker")
-  /\ UNCHANGED <<status, origin, holder>>
+\* An approval signed by key k, by whoever holds it, reaches the guard.
+Approve(k) ==
+  /\ \/ MayApprove(state[k])
+     \/ BugNoCooling /\ state[k] = "cooling"
+     \/ BugNoRevokeCheck /\ state[k] = "revoked"
+  /\ revokedUsed' = (revokedUsed \/ state[k] = "revoked")
+  /\ thiefMade' = (thiefMade \/ maker[k] = "thief")
+  /\ afterRecovery' = (afterRecovery \/ k \in recovered)
+  /\ UNCHANGED <<state, whose, maker, stolen, recovered>>
 
-Next == \/ \E k \in Keys : Enrol(k) \/ Steal(k) \/ Mature(k) \/ Unrevoke(k)
-        \/ \E k, j \in Keys, who \in Parties : Add(k, j, who) \/ Revoke(k, j, who)
-        \/ \E k \in Keys, who \in Parties, S \in SUBSET Admins : Recover(k, who, S)
-        \/ \E k \in Keys, who \in Parties : Approve(k, who)
+Next == \/ \E k \in Keys : Steal(k) \/ Mature(k) \/ Remove(k) \/ Unrevoke(k) \/ Approve(k)
+        \/ \E k \in Keys, p \in People : Enrol(k, p) \/ Veto(k, p) \/ \E j \in Keys \ {k} : Endorse(k, j, p)
+        \/ \E k \in Keys, p \in People, who \in {"owner", "thief"}, S \in SUBSET Admins : Recover(k, p, who, S)
 
 Spec == Init /\ [][Next]_vars
 
-TypeOK == /\ status \in [Keys -> {"none", "cooling", "active", "revoked"}]
-          /\ origin \in [Keys -> {"none", "owner", "attacker"}]
-          /\ holder \in [Keys -> SUBSET Parties]
-          /\ revokedUsed \in BOOLEAN /\ attackerMade \in BOOLEAN
+TypeOK == /\ state \in [Keys -> {"none", "cooling", "active", "revoked"}] /\ whose \in [Keys -> People \cup {"nobody"}]
+          /\ maker \in [Keys -> {"none", "owner", "thief"}] /\ stolen \subseteq Keys /\ recovered \subseteq stolen
+          /\ revokedUsed \in BOOLEAN /\ thiefMade \in BOOLEAN /\ afterRecovery \in BOOLEAN
 
 \* A stolen key stops at its revocation: no approval is ever taken from a revoked key.
 NoRevokedApproval == ~revokedUsed
-\* A thief can use the key it stole until it is revoked, but never mints a key of its own that approves: not by
-\* endorsing one with the stolen key, and not by an emergency recovery.
-NoAttackerKeyApproves == ~attackerMade
+\* A thief can use the key it stole until it is revoked, but never mints a key of its own that approves: not by endorsing
+\* one with the stolen key, and not by an emergency recovery.
+NoThiefKeyApproves == ~thiefMade
+\* The recovery of a person ends the theft: what was stolen from them approves nothing afterwards.
+RecoveryEndsTheft == ~afterRecovery
 \* A revoked key stays revoked.
-RevokedStaysRevoked == [][\A k \in Keys : status[k] = "revoked" => status'[k] = "revoked"]_vars
+RevokedStaysRevoked == [][\A k \in Keys : state[k] = "revoked" => state'[k] = "revoked"]_vars
+\* Removing a key never leaves its person without one that approves; only a veto or a recovery does.
+NobodyLocksThemselvesOut == [][\A k \in Keys : (Remove(k) /\ state[k] = "active") =>
+                                \E j \in Keys : whose[j] = whose[k] /\ state'[j] = "active"]_vars
 =============================================================================

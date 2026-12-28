@@ -9,7 +9,7 @@
 // elements only through el() and sets text as text; its words are its own, in English and Dutch.
 
 export const PARTNER_VIEW_JS = String.raw`
-// --- T:0 at every payment, and the agents' tokens --------------------------------------------------------------------
+${/* --- T:0 at every payment, and the agents' tokens -------------------------------------------------------------------- */""}
 const PR_W={en:{
   tok_h:'Payment token',tok_sub:'The agent pays with this token, never with its card number. It works only within the mandate below, made from your limits; revoking the agent revokes it.',
   tok_none:'No payment token.',active:'Active',revoked:'Revoked',bound:'Bound to card',mandate:'Mandate',a_purchase:'a purchase',a_month:'a month',mcc:'merchant category',until:'until',
@@ -37,7 +37,7 @@ let PR_CACHE=null;
 async function partnerData(){if(PR_CACHE)return PR_CACHE;PR_CACHE=api('/v1/partner-rails').catch((e)=>{PR_CACHE=null;if(e instanceof Expired)throw e;return null});return PR_CACHE}
 function prLabel(P){return el('span','rlabel',P.label)}
 function prLinks(P){return P.record?el('p','links',[ext(P.record,pw('record')),' ',ext(P.story,pw('story'))]):null}
-// One agent's token, as a block on its card.
+${/* One agent's token, as a block on its card. */""}
 function partnerTokenBlock(P,agentId){
   const toks=(P.tokens||[]).filter((x)=>x.agent===agentId);
   const pays=(P.t0&&P.t0.bookings||[]).filter((b)=>b.agent===agentId);
@@ -47,24 +47,24 @@ function partnerTokenBlock(P,agentId){
     const on=x.status==='active';
     kids.push(el('p','sub',pw('tok_sub')),el('div','prtok'+(on?'':' off'),[
       el('div','prtk',[el('code','mono',x.token_id+' ··'+x.token_last4),el('span','ast '+(on?'active':'revoked'),[ic(on?'circle-check':'ban'),' '+pw(on?'active':'revoked')])]),
-      el('p','',pw('bound')+' •••• '+x.card_last4+' · '+pw('mandate')+': '+cur(x.currency)+gap(x.currency)+(x.per_purchase||'—')+' '+pw('a_purchase')+', '+(x.per_month||'—')+' '+pw('a_month')+(x.mccs.length?', '+pw('mcc')+' '+x.mccs.join(', '):'')+(x.expires_at?', '+pw('until')+' '+day(x.expires_at):'')),
+      el('p','',pw('bound')+' •••• '+x.card_last4+' · '+pw('mandate')+': '+(x.per_purchase?ma(x.currency,x.per_purchase):'—')+' '+pw('a_purchase')+', '+(x.per_month?ma(x.currency,x.per_month):'—')+' '+pw('a_month')+(x.mccs.length?', '+pw('mcc')+' '+x.mccs.join(', '):'')+(x.expires_at?', '+pw('until')+' '+day(x.expires_at):'')),
       el('p','fine mono',pw('mhash')+' '+prShort(x.mandate_sha256)),
-      x.events.length?el('ul','outs prev',x.events.map((e)=>el('li','',[el('span','obadge '+(e.kind==='used'?'ok':'bad'),[ic(e.kind==='used'?'circle-check':'ban'),pw(e.kind)]),el('span','otext',[[e.merchant,e.amount?cur(x.currency)+gap(x.currency)+e.amount:null].filter(Boolean).join(' · ')||'',e.kind==='refused'?el('small','sub',' '+e.outcome):null,e.t0_id?el('small','sub mono',' · '+pw('t0ref')+' '+e.t0_id):null])]))):el('p','sub',pw('none_yet'))]));
+      x.events.length?el('ul','outs prev',x.events.map((e)=>el('li','',[el('span','obadge '+(e.kind==='used'?'ok':'bad'),[ic(e.kind==='used'?'circle-check':'ban'),pw(e.kind)]),el('span','otext',[[e.merchant,e.amount?ma(x.currency,e.amount):null].filter(Boolean).join(' · ')||'',e.kind==='refused'?el('small','sub',' '+e.outcome):null,e.t0_id?el('small','sub mono',' · '+pw('t0ref')+' '+e.t0_id):null])]))):el('p','sub',pw('none_yet'))]));
   }
-  // Payments of this agent's that no token paid (a transfer, Alta): each with its T:0 reference.
+  ${/* Payments of this agent's that no token paid (a transfer, Alta): each with its T:0 reference. */""}
   const other=pays.filter((b)=>!toks.some((x)=>x.events.some((e)=>e.t0_id===b.t0_id)));
-  if(other.length)kids.push(el('ul','outs prev',other.map((b)=>el('li','',[el('span','obadge ok',[ic('landmark'),prRail(b.rail)]),el('span','otext',[cur(b.currency)+gap(b.currency)+b.amount+(b.counterparty?' · '+b.counterparty:''),el('small','sub mono',' · '+pw('t0ref')+' '+b.t0_id+' · GL '+b.gl_account+(b.cost_centre?' '+b.cost_centre:''))])]))));
+  if(other.length)kids.push(el('ul','outs prev',other.map((b)=>el('li','',[el('span','obadge ok',[ic('landmark'),prRail(b.rail)]),el('span','otext',[ma(b.currency,b.amount)+(b.counterparty?' · '+b.counterparty:''),el('small','sub mono',' · '+pw('t0ref')+' '+b.t0_id+' · GL '+b.gl_account+(b.cost_centre?' '+b.cost_centre:''))])]))));
   kids.push(prLinks(P));
   return el('div','lcard prblock',kids.filter(Boolean));
 }
-// The hook on the Books page: the "Booked in T:0" card, after the page's own cards.
+${/* The hook on the Books page: the "Booked in T:0" card, after the page's own cards. */""}
 async function partnerBooks(host){
   const P=await partnerData();if(!P||!host.isConnected)return;
   const B=(P.t0&&P.t0.bookings)||[];if(!B.length)return;
-  // One block per payment (not a wide table: the T:0 reference must be in view on a phone too).
+  ${/* One block per payment (not a wide table: the T:0 reference must be in view on a phone too). */""}
   const kv=(k,v,cls)=>el('span','prkv',[el('small','',k),el('b',cls||'',v)]);
   const tbl=el('ul','plain prpays',B.map((b)=>el('li','',[
-    el('div','prph',[el('span','',b.what||b.counterparty||b.payment_id),el('b','num',cur(b.currency)+gap(b.currency)+b.amount)]),
+    el('div','prph',[el('span','',b.what||b.counterparty||b.payment_id),el('b','num',ma(b.currency,b.amount))]),
     el('div','prkvs',[kv(pw('t0'),b.t0_id,'mono'),kv(pw('rail'),prRail(b.rail)),kv(pw('glcc'),b.gl_account+(b.cost_centre?' · '+b.cost_centre:''),'mono'),kv(pw('agent'),b.agent||'—'),
       kv(pw('terms'),prShort(b.terms_sha256),'mono'),kv(pw('after'),b.ms_after_settled===null||b.ms_after_settled===undefined?'—':(b.ms_after_settled/1000).toFixed(1)+' s','num')])])));
   const R=P.t0.reconcile;

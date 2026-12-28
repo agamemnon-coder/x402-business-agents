@@ -26,7 +26,7 @@ export const PILOT_FACTS: readonly { id: string; en: string; nl: string; record:
   { id: "ends", record: "cloud/src/pilotWindow.ts", proof: "everything stays readable: invoices, payments, the books, the audit trail, the report",
     en: "After that day Purser takes in nothing new, and everything stays readable.", nl: "Na die dag neemt Purser niets nieuws aan, en blijft alles leesbaar." },
   { id: "closes", record: "docs/pilot/sandbox.md", proof: "Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more",
-    en: "If we do not extend it, Purser closes your company 14 days later and deletes its books 30 days after that.", nl: "Verlengen we niet, dan sluit Purser uw bedrijf 14 dagen later en verwijdert het 30 dagen daarna de boeken." },
+    en: "If we do not extend it, Purser closes your company 14 days later and deletes its books 30 days after that. If you ask to go on, it first waits for our answer, at most 60 days longer.", nl: "Verlengen we niet, dan sluit Purser uw bedrijf 14 dagen later en verwijdert het 30 dagen daarna de boeken. Vraagt u om verder te gaan, dan wacht het eerst op ons antwoord, hoogstens 60 dagen langer." },
   { id: "progress", record: "docs/pilot/onboarding-checklist.md", proof: "The answer gives kinds and counts only, never who.",
     en: "Your Onboarding progress page in Purser shows which steps are done.", nl: "De pagina Onboarding progress in Purser laat zien welke stappen klaar zijn." },
 ];

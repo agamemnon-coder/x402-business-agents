@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
-import { proposePolicyChange } from "../src/executors/policyChange.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processRegistration } from "../src/passkey/process.js";
@@ -71,11 +71,11 @@ describe("a batch, checked before it is approved", () => {
 
 describe("a card raise", () => {
   const KEY = "card.sourcing.per_tx";
-  /** A raise to 60.00 proposed and approved by typed prefix, recorded as executed. */
+  /** A raise to 60.00 proposed and approved by typed prefix, and run. */
   function raised(db: DB): string {
     const p = proposePolicyChange(db, { changes: [{ key: KEY, to: "60.00" }], reason: "test" }, "human", NOW);
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, NOW);
-    audit(db, "human", "policy.changed", KEY, { proposal_id: p.proposal_id, key: KEY, from: "30.00", to: "60.00" }, NOW);
+    executePolicyChange(db, p.proposal_id, NOW);
     return p.proposal_id;
   }
 

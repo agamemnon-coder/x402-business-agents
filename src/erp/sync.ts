@@ -33,6 +33,8 @@ export interface SyncItem {
   object: CanonicalObject;
   /** Why this object cannot be sent as it is (an invoice whose stored PDF is gone); one already sent is left alone. */
   blocked?: string;
+  /** The UTC day a payment or journal entry was dated until 24 Dec 2026, where that is not its day in the Netherlands (src/lib/businessDay.ts). */
+  sentDay?: string;
 }
 export type SyncOutcome = "pushed" | "found_existing" | "unchanged" | "waiting" | "needs_correction" | "needs_review" | "failed" | "invalid" | "corrected";
 export interface SyncResult { kind: ObjectKind; id: string; outcome: SyncOutcome; externalId?: string; detail?: string }
@@ -151,9 +153,11 @@ const UNSURE = "correction:unsure";
 
 /**
  * True when `row` was sent under the hash of before 12 November 2026, which held whether the invoice's PDF went along,
- * and nothing else changed since: the same invoice, whatever files this machine holds now.
+ * and nothing else changed since: the same invoice, whatever files this machine holds now. Or when a payment or a
+ * journal entry was sent dated the UTC day (until 24 Dec 2026), and differs in nothing else.
  */
 function sentUnderEarlierHash(row: SyncRow, item: SyncItem): boolean {
+  if (item.sentDay && row.pushed_hash) return contentHash(item.kind, { ...item.object, date: item.sentDay } as Payment | JournalEntry) === row.pushed_hash;
   if (item.kind !== "invoice" || !row.pushed_hash) return false;
   let sent: { fileName: string } | null = null;
   try { sent = (JSON.parse(row.pushed_json ?? "{}") as { pdf?: { fileName: string } | null }).pdf ?? null; } catch { /* a row with no record of what was sent */ }

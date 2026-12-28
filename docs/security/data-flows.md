@@ -29,12 +29,9 @@ flowchart LR
 
 ## Public site
 
-The site's Worker (`kit11`, purseragent.com) serves the pages. Only when the owner sets `WEB_ANALYTICS_TOKEN`, each
-public page also loads Cloudflare Web Analytics' beacon, which reports the page view straight to Cloudflare: the
-address and referrer without query or fragment, the user agent and load timings; no cookie, no browser storage. Never
-on a page where a person signs with a passkey (Home, `/pilot`, the full demo), the CFO's dashboard, the phone pages,
-`/inbox`, `/verify` or `/pilot-scope`; each counted page's CSP names the two
-hosts and nothing else (the Worker's `webAnalytics.ts`; [worker/README.md](../../worker/README.md#cloudflare-web-analytics)).
+The site's Worker (`kit11`, purseragent.com) serves the pages. No page loads a script of another company, and each leaves
+the Worker marked `no-transform`, so that Cloudflare adds none on the way
+([src/lib/pageAsMade.ts](../../src/lib/pageAsMade.ts)). Home and `/pilot` count their own views: the page's name and the day.
 
 ```mermaid
 flowchart LR
@@ -43,10 +40,9 @@ flowchart LR
   end
   subgraph CF["Cloudflare"]
     K[kit11 Worker: the pages, the relay, the pilot desk]
-    WA[Web Analytics: counts only, when the token is set]
   end
   V -->|GET the page| K
-  V -.->|beacon: page view, no cookie| WA
+  V -.->|Home and /pilot: opened, no cookie| K
 ```
 
 ## Security

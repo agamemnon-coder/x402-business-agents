@@ -15,6 +15,7 @@ import type { Actor } from "../audit/log.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { Tools } from "../claude/tools.js";
 import { audit } from "../audit/log.js";
+import { noteRefusedTry } from "../guard/refusedTries.js";
 import { authorize, keyMatches, TOOL_REFUSED } from "../policy/principals.js";
 import { IDENTITY_META, verifyAgentIdentity, type IdentityMode } from "../policy/agentIdentity.js";
 import { registerHeadlessTools } from "./headlessTools.js";
@@ -62,6 +63,9 @@ export function agentApiServer(db: DB, id: ExternalAgentId, sim: IssuingSim | nu
     if (!v.ok) return { denied: `${v.code}: ${v.why}; stop and tell your user` };
     const denied = keyMatches(db, id, key) ? authorize(db, id, { tool }) : `principal_key_invalid: this is not ${id}'s current key (it was rotated, or none was given); stop and tell your user; never ask anyone for a key`;
     if (denied) audit(db, "system", TOOL_REFUSED, id, { agent: id, tool, via: "agent API (MCP)", reason: denied.slice(0, 300) });
+    // Tries after its access was taken back, for the guard (src/guard/refusedTries.ts).
+    const why = denied?.startsWith("principal_revoked") ? "revoked" : denied?.startsWith("principal_key_invalid") ? "unknown_key" : null;
+    if (why) noteRefusedTry(db, { agent: id, why }, new Date());
     return { denied, ...(v.key_id ? { keyId: v.key_id } : {}) };
   };
   const server = new McpServer({ name: "purser-agent-api", version: "1.0.0" }, {

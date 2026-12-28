@@ -29,45 +29,45 @@ for f in "${files[@]}"; do
   case "$f" in
     *.css)
       css=$((css + 1))
-      # GNOME's accent, in Purser blue (#6ea8ff) with navy type on it (#05070d): St reads these keywords at run time
+      # GNOME's accent, in Purser teal (#3fd0bf) with navy type on it (#07121d): St reads these keywords at run time
       # from the accent-color setting, so they are replaced here, in the theme itself (the fg keyword first).
-      sed -i -e 's/-st-accent-fg-color/#05070d/g' -e 's/-st-accent-color/#6ea8ff/g' "$out"
-      printf '\n/* Purser OS: the login background */\n#lockDialogGroup { background: #05070d url("file://%s"); background-size: cover; background-position: center; }\n' "$img" >> "$out"
-      # The login itself in the Purser palette: the user card and the password field as navy glass, one blue accent.
+      sed -i -e 's/-st-accent-fg-color/#07121d/g' -e 's/-st-accent-color/#3fd0bf/g' "$out"
+      printf '\n/* Purser OS: the login background */\n#lockDialogGroup { background: #07121d url("file://%s"); background-size: cover; background-position: center; }\n' "$img" >> "$out"
+      # The login itself in the Purser palette: the user card and the password field as night glass, one blue accent.
       cat >> "$out" <<'CSS'
 /* Purser OS: the login dialog */
-.login-dialog .user-widget-label, .login-dialog .login-dialog-username { color: #f3f6fc; font-weight: 700; }
+.login-dialog .user-widget-label, .login-dialog .login-dialog-username { color: #eef4f6; font-weight: 700; }
 .login-dialog .login-dialog-user-list-item { border-radius: 16px; }
-.login-dialog .login-dialog-user-list-item:hover, .login-dialog .login-dialog-user-list-item:focus { background-color: rgba(110, 168, 255, 0.16); }
-.login-dialog .login-dialog-prompt-entry { background-color: rgba(18, 26, 46, 0.92); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 14px; caret-color: #6ea8ff; }
-.login-dialog .login-dialog-prompt-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; }
-.login-dialog .login-dialog-button.default, .login-dialog .login-dialog-button:default { background-color: #6ea8ff; color: #05070d; font-weight: 700; border-radius: 14px; }
-.login-dialog .login-dialog-not-listed-label, .login-dialog .login-dialog-not-listed-button { color: #a3aec4; }
-.login-dialog .login-dialog-message-warning { color: #f5b544; }
-.login-dialog .login-dialog-message-hint { color: #a3aec4; }
-.login-dialog .login-dialog-banner { color: #a3aec4; font-weight: 600; letter-spacing: 0.02em; }
-.login-dialog .login-dialog-user-list-item:logged-in .user-icon { border-color: #6ea8ff; }
-.login-dialog .user-widget .user-icon, .unlock-dialog .user-widget .user-icon { background-color: rgba(110, 168, 255, 0.16); color: #6ea8ff; }
-.login-dialog .login-dialog-auth-list-item { background-color: rgba(18, 26, 46, 0.86); color: #f3f6fc; border-radius: 14px; }
-.login-dialog .login-dialog-auth-list-item:hover, .login-dialog .login-dialog-auth-list-item:focus { background-color: rgba(110, 168, 255, 0.20); }
-.login-dialog .login-dialog-button.a11y-button, .login-dialog .login-dialog-button.cancel-button, .login-dialog .login-dialog-button.switch-user-button, .login-dialog .login-dialog-button.login-dialog-session-list-button { background-color: rgba(18, 26, 46, 0.86); color: #f3f6fc; }
-.login-dialog .login-dialog-button.a11y-button:hover, .login-dialog .login-dialog-button.cancel-button:hover, .login-dialog .login-dialog-button.switch-user-button:hover, .login-dialog .login-dialog-button.login-dialog-session-list-button:hover { background-color: rgba(110, 168, 255, 0.22); }
+.login-dialog .login-dialog-user-list-item:hover, .login-dialog .login-dialog-user-list-item:focus { background-color: rgba(63, 208, 191, 0.16); }
+.login-dialog .login-dialog-prompt-entry { background-color: rgba(11, 24, 38, 0.92); color: #eef4f6; border: 1px solid rgba(165, 184, 197, 0.18); border-radius: 14px; caret-color: #3fd0bf; }
+.login-dialog .login-dialog-prompt-entry:focus { border-color: #3fd0bf; box-shadow: inset 0 0 0 1px #3fd0bf; }
+.login-dialog .login-dialog-button.default, .login-dialog .login-dialog-button:default { background-color: #3fd0bf; color: #07121d; font-weight: 700; border-radius: 14px; }
+.login-dialog .login-dialog-not-listed-label, .login-dialog .login-dialog-not-listed-button { color: #a5b8c5; }
+.login-dialog .login-dialog-message-warning { color: #eef4f6; }
+.login-dialog .login-dialog-message-hint { color: #a5b8c5; }
+.login-dialog .login-dialog-banner { color: #a5b8c5; font-weight: 600; letter-spacing: 0.02em; }
+.login-dialog .login-dialog-user-list-item:logged-in .user-icon { border-color: #3fd0bf; }
+.login-dialog .user-widget .user-icon, .unlock-dialog .user-widget .user-icon { background-color: rgba(63, 208, 191, 0.16); color: #3fd0bf; }
+.login-dialog .login-dialog-auth-list-item { background-color: rgba(11, 24, 38, 0.86); color: #eef4f6; border-radius: 14px; }
+.login-dialog .login-dialog-auth-list-item:hover, .login-dialog .login-dialog-auth-list-item:focus { background-color: rgba(63, 208, 191, 0.20); }
+.login-dialog .login-dialog-button.a11y-button, .login-dialog .login-dialog-button.cancel-button, .login-dialog .login-dialog-button.switch-user-button, .login-dialog .login-dialog-button.login-dialog-session-list-button { background-color: rgba(11, 24, 38, 0.86); color: #eef4f6; }
+.login-dialog .login-dialog-button.a11y-button:hover, .login-dialog .login-dialog-button.cancel-button:hover, .login-dialog .login-dialog-button.switch-user-button:hover, .login-dialog .login-dialog-button.login-dialog-session-list-button:hover { background-color: rgba(63, 208, 191, 0.22); }
 /* Purser OS: the lock screen, the same type as the login */
-.unlock-dialog-clock { color: #f3f6fc; }
-.unlock-dialog-clock .unlock-dialog-clock-time { font-family: "Inter", sans-serif; font-size: 84pt; font-weight: 700; letter-spacing: -0.035em; color: #f3f6fc; font-feature-settings: "tnum"; text-shadow: 0 2px 24px rgba(5, 7, 13, 0.65); }
-.unlock-dialog-clock .unlock-dialog-clock-date { font-family: "Inter", sans-serif; font-size: 15pt; font-weight: 600; letter-spacing: 0.08em; color: #a3aec4; }
-.unlock-dialog-clock .unlock-dialog-clock-hint { color: #a3aec4; background-color: rgba(10, 16, 32, 0.72); border-radius: 999px; }
-.unlock-dialog .login-dialog-prompt-entry { background-color: rgba(18, 26, 46, 0.92); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 14px; caret-color: #6ea8ff; }
-.unlock-dialog .login-dialog-prompt-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; }
-.unlock-dialog-notifications-container .message, .unlock-dialog-notifications-container .unlock-dialog-notification-source { background-color: rgba(10, 16, 32, 0.72); color: #f3f6fc; border-radius: 18px; }
+.unlock-dialog-clock { color: #eef4f6; }
+.unlock-dialog-clock .unlock-dialog-clock-time { font-family: "Mona Sans", "Inter", sans-serif; font-size: 84pt; font-weight: 700; letter-spacing: -0.035em; color: #eef4f6; font-feature-settings: "tnum"; text-shadow: 0 2px 24px rgba(7, 18, 29, 0.65); }
+.unlock-dialog-clock .unlock-dialog-clock-date { font-family: "Mona Sans", "Inter", sans-serif; font-size: 15pt; font-weight: 600; letter-spacing: 0.08em; color: #a5b8c5; }
+.unlock-dialog-clock .unlock-dialog-clock-hint { color: #a5b8c5; background-color: rgba(11, 24, 38, 0.72); border-radius: 999px; }
+.unlock-dialog .login-dialog-prompt-entry { background-color: rgba(11, 24, 38, 0.92); color: #eef4f6; border: 1px solid rgba(165, 184, 197, 0.18); border-radius: 14px; caret-color: #3fd0bf; }
+.unlock-dialog .login-dialog-prompt-entry:focus { border-color: #3fd0bf; box-shadow: inset 0 0 0 1px #3fd0bf; }
+.unlock-dialog-notifications-container .message, .unlock-dialog-notifications-container .unlock-dialog-notification-source { background-color: rgba(11, 24, 38, 0.72); color: #eef4f6; border-radius: 18px; }
 /* Purser OS: the bar and Quick Settings on the login and lock screens */
 #panel.login-screen, #panel.unlock-screen { background-color: transparent; }
-#panel.login-screen .panel-button, #panel.unlock-screen .panel-button { color: #f3f6fc; border-radius: 10px; }
-#panel.login-screen .panel-button:hover, #panel.unlock-screen .panel-button:hover, #panel.login-screen .panel-button:checked, #panel.unlock-screen .panel-button:checked { background-color: rgba(110, 168, 255, 0.18); }
+#panel.login-screen .panel-button, #panel.unlock-screen .panel-button { color: #eef4f6; border-radius: 10px; }
+#panel.login-screen .panel-button:hover, #panel.unlock-screen .panel-button:hover, #panel.login-screen .panel-button:checked, #panel.unlock-screen .panel-button:checked { background-color: rgba(63, 208, 191, 0.18); }
 #panel.login-screen .clock-display, #panel.unlock-screen .clock-display { font-feature-settings: "tnum"; font-weight: 600; }
-.quick-settings { background-color: rgba(10, 16, 32, 0.97); color: #f3f6fc; border-radius: 26px; }
-.quick-toggle { background-color: rgba(24, 34, 58, 0.95); color: #f3f6fc; border-radius: 16px; }
-.quick-toggle:checked { background-color: #6ea8ff; color: #05070d; }
+.quick-settings { background-color: rgba(11, 24, 38, 0.97); color: #eef4f6; border-radius: 26px; }
+.quick-toggle { background-color: rgba(19, 37, 54, 0.95); color: #eef4f6; border-radius: 16px; }
+.quick-toggle:checked { background-color: #3fd0bf; color: #07121d; }
 CSS
       ;;
   esac

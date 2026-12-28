@@ -1,7 +1,9 @@
 ---
 slug: ai-agent-spending-limits
 lang: en
-description: How to give an AI agent a spending limit that holds: limits in code, on the card and on chain, layers that do not trust each other, and the CFO's passkey above them. With Purser's code and run records.
+published: 2026-12-21
+updated: 2026-12-21
+description: A limit an agent cannot raise must live outside the agent: in code, on the card, on chain, and with the CFO's passkey above it.
 ---
 
 # How do spending limits for AI agents work?

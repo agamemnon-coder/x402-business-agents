@@ -18,7 +18,7 @@
 
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { KekError, UNAVAILABLE, type Kek, type KekContext, type KekErrorCode } from "../../src/crypto/kek/kek.js";
-import { fromB64, toB64u } from "./crypto.js";
+import { fromB64, keyOnce, toB64u } from "./crypto.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 
 /** The crypto-agility switch (kind sealed-format): v3 off the list seals and opens nothing (fail closed). */
@@ -118,7 +118,7 @@ function kmsFailed(e: unknown, what: string): EnvelopeError {
 }
 
 async function importDek(raw: Uint8Array): Promise<CryptoKey> {
-  try { return await crypto.subtle.importKey("raw", new Uint8Array(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); } finally { raw.fill(0); }
+  return keyOnce(raw as Uint8Array<ArrayBuffer>, { name: "AES-GCM" }, ["encrypt", "decrypt"]);
 }
 
 /** Seals `plain` under a fresh data key from the company's KMS: v3.<kref>.<wrapped>.<iv>.<ct>. */

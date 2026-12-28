@@ -105,6 +105,30 @@ From [`verified/guard-core/kani-record.json`](../../verified/guard-core/kani-rec
 
 Every check Kani generates counts: the property assertions, and the arithmetic overflow, bounds, unwinding and pointer checks of the code and the harness. A harness was run more than once when the shared machine's memory ran out under it (CBMC killed by the session's cgroup, not refuted); the record keeps the last complete run of each.
 
+## The Purser Key's core, bounded proofs (P19-017)
+
+Since 26 December Kani also runs over the code that decides to sign inside the
+[Purser Key](../../hardware/purser-key/firmware/README.md): the same Rust that goes into the firmware, not a model of it
+(`hardware/purser-key/firmware/purser-key-core/src/proofs/`). Five harnesses:
+
+| Harness | What it holds, and for which inputs |
+| --- | --- |
+| `no_signature_without_the_button` | A confirmation exists exactly when the panel showed this request, the person was verified and pressed, and the screen was up long enough; what may be signed is what was drawn. Every hash, every action |
+| `only_the_challenge_of_the_drawn_hash` | A text is taken for the challenge exactly when it is the one of the hash made from what is drawn, never for another hash. Every pair of hashes, every text of up to 44 bytes |
+| `the_counter_never_goes_back` | Each value given is above every one before it, and written before it is used. Every state, five uses in a row, a power cut at any write |
+| `the_pin_limit_holds` | A try is written off before the PIN is compared; only the right PIN gives tries back. Every state, every PIN, a power cut at any write |
+| `a_length_never_reads_past_the_end` | The head of an item and as many bytes as it says are read within the input, or refused. Any place in every input of up to 12 bytes, every length up to 2^64 |
+
+Six planted faults, each one control taken away under Kani only, make their proof fail. `bash
+hardware/purser-key/firmware/kani.sh` runs both and writes
+[`kani-record.json`](../../hardware/purser-key/firmware/kani-record.json); `test/purser-key-proofs.test.ts` holds the
+record to the source it was made from, so a change of the core asks for a new run.
+
+Outside these proofs: the two readers as a whole (they call themselves for what is in a list, and the proof needed more
+memory than this machine has). Every input of up to 3 bytes is tried on both instead (`every_short_input`, in the core's own
+tests), which is a test, not a proof. Also outside: the signature algorithms, the panel, the chip, its storage and the
+bootloader. Nothing here ran on a chip.
+
 ## A finding: the emergency stop was held by the secure-time gate
 
 Property 5 failed on a faithful port of `beginExecution` as it stood: with `time.secure_required` on and no fresh
@@ -193,15 +217,15 @@ npm run guard-core:wasm                 # rebuild the WebAssembly, then re-pin G
 npx vitest run test/verified-guard-core.test.ts test/formal-approval-conformance.test.ts test/secure-clock.test.ts
 ```
 
-**Rebuilding it (X-PLAN-055, 12 December 2026).** `npm run guard-core:wasm` already remaps the repository's and the
-registry's paths. On one Linux machine it was built three times: in two directories of different path lengths, and with
-`-j1` and `-j2`; all three gave the same file, SHA-256 `d654fd1e3928847d43cf239235855660b7680d223cfdf201232d7790620315f9`,
-so the build does not depend on where the repository sits or on parallelism. The committed file (pinned
-`80fd9445…`, built on another machine with the same rustc, `2d8144b7…`, and the same sources) has the same size and the
-same embedded paths, and differs in 19,245 bytes from the first section on: a difference between machines, not paths.
-What differs is not found yet (a global Cargo configuration on the building machine is the first suspect: RUSTFLAGS in
-the script override `build.rustflags`, not a configured linker); the committed file is kept, and the binary-artifacts
-workflow does not claim it until a second machine, or GitHub's runner, gives this machine's file.
+**Rebuilding it (X-PLAN-055, 26 December 2026).** The committed file is what `npm run guard-core:wasm` builds from this
+source, whatever machine builds it: SHA-256 `23492666612b5414ad9e3765e810d650b809c33be7a47a206a17ca195d1ba69a`. Built
+twice from two folders, with two Cargo homes, one of them with a personal configuration that asks for other flags: the
+same file. What made earlier builds differ: Cargo names a crate outside the package it builds by its absolute path, and
+that name decides the order of the functions. The script now copies the three crates into one folder, where every name is
+relative, remaps the registry's and the Rust library's paths, and sets the profile and the linker itself. The lock file
+was brought in line with `verified/guard-core/Cargo.toml` (sha2 0.11.3), so the file is built with the SHA-256 crate the
+core names. `binary-artifacts.yml` builds it again on GitHub's machine on every change to it and every week, and fails on
+one different byte.
 
 ## What this does not prove
 

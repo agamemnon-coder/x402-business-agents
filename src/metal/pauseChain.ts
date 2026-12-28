@@ -3,10 +3,10 @@
 // is refused on chain. Resume: Metal cannot replace a revoked mandate, so a fresh credential is bound with the revoked
 // one's cap and payees (read back from the chain, never chosen here) and what was left of its budget: the agent's
 // lifetime limit on chain stays what the CFO approved. Both are idempotent: a revoke with nothing bound, or a resume with a mandate already bound,
-// reports what the chain has and changes nothing.
+// reports what the chain has and changes nothing. A resume whose answer was lost is read back (look), never guessed.
 
 import { existsSync } from "node:fs";
-import { latestRevoked, resumeExpiresIn, type PauseChain } from "../policy/pause.js";
+import { latestRevoked, NothingAsked, resumeExpiresIn, type PauseChain } from "../policy/pause.js";
 import { keyPath, metalAgent } from "./agentCli.js";
 import { credentialFiles, loadCredentialFile, type LoadedMandate, type MandateAgent } from "./mandate.js";
 import { readMandateState } from "@metalntwx/metal-pay/mandates";
@@ -14,8 +14,13 @@ import { publicClient } from "./chain.js";
 
 const OWNER = "owner-business.key.json";
 
-async function states(agent: MandateAgent): Promise<{ m: LoadedMandate; bound: boolean; revoked: boolean; boundBlock: bigint }[]> {
-  const out: { m: LoadedMandate; bound: boolean; revoked: boolean; boundBlock: bigint }[] = [];
+/** The file name of a credential a resume made (LivePauseChain.fresh). */
+const RESUMED = /\.resume-[^/]*\.credential\.json$/;
+
+interface State { m: LoadedMandate; bound: boolean; revoked: boolean; boundBlock: bigint }
+
+async function states(agent: MandateAgent): Promise<State[]> {
+  const out: State[] = [];
   for (const path of credentialFiles(agent)) {
     const m = loadCredentialFile(agent, path);
     const s = await readMandateState(publicClient(), m.principal, m.reference);
@@ -56,30 +61,57 @@ export class LivePauseChain implements PauseChain {
   }
 
   async resume(agent: string): Promise<{ tx: string | null; credential_hash: string; spent_before?: string; budget?: string; bound?: boolean }> {
-    const all = await states(agent as MandateAgent);
+    const nothingAsked = (e: unknown): never => { throw new NothingAsked((e as Error).message); };
+    const all = await states(agent as MandateAgent).catch(nothingAsked);
     const live = all.filter((x) => x.bound && !x.revoked);
     // One bound already: either an earlier try of this resume bound it (a resume credential), or the pause's revoke
     // never happened and the old one is still live (nothing was re-granted; review of 4.2).
-    if (live.length === 1) return { tx: null, credential_hash: live[0]!.m.credentialHash, bound: /\.resume-[^/]*\.credential\.json$/.test(live[0]!.m.credentialPath) };
+    if (live.length === 1) return { tx: null, credential_hash: live[0]!.m.credentialHash, bound: RESUMED.test(live[0]!.m.credentialPath) };
     if (live.length > 1) throw new Error(`${agent}: ${live.length} mandates bound; expected one`);
+    let f: { out: string; hash: string; spent: string; left: string };
+    try { f = this.fresh(agent, all); } catch (e) { return nothingAsked(e); }
+    // From here the chain is asked: an answer that does not come leaves open whether it is bound (look).
+    const r = metalAgent(["mandate", "bind", "--credential", f.out, "--key", keyPath(OWNER)]);
+    return { tx: r.fields.get("transaction")?.[0] ?? null, credential_hash: f.hash, spent_before: f.spent, budget: f.left };
+  }
+
+  /** What a resume whose answer was lost left on the chain (read only): its mandate, and what the paused one had spent. */
+  async look(agent: string): Promise<{ credential_hash: string; spent_before: string; budget: string } | null> {
+    const all = await states(agent as MandateAgent);
+    const live = all.filter((x) => x.bound && !x.revoked);
+    if (live.length === 0) return null;
+    if (live.length > 1) throw new Error(`${agent}: ${live.length} mandates bound; expected one`);
+    const m = live[0]!.m;
+    if (!RESUMED.test(m.credentialPath)) throw new Error(`${agent}: the mandate bound on chain is not one a resume bound`);
+    const { spent, left } = this.paused(agent, all);
+    return { credential_hash: m.credentialHash, spent_before: spent, budget: left };
+  }
+
+  /** The mandate the pause revoked, as the chain states it: its fields, what it had spent, and what is left of its budget. */
+  private paused(agent: string, all: State[]) {
     const hash = this.pausedHash(agent);
     const old = all.find((x) => x.bound && x.revoked && hash !== null && x.m.credentialHash.toLowerCase() === hash.toLowerCase())?.m;
     if (!old) throw new Error(`${agent}: the mandate the pause revoked (${hash ?? "none recorded"}) is not among its revoked credentials`);
+    const { fields } = metalAgent(["mandate", "status", "--credential", old.credentialPath]);
+    const budget = amount(fields.get("budget")?.[0], "budget");
+    const spent = amount(fields.get("spent")?.[0], "spent");
+    const leftCents = Math.round(Number(budget) * 100) - Math.round(Number(spent) * 100);
+    return { old, fields, budget, spent, leftCents, left: (leftCents / 100).toFixed(2) };
+  }
+
+  /** The fresh credential's file, made when an earlier try did not: the paused mandate's limits and what is left of its budget. */
+  private fresh(agent: string, all: State[]): { out: string; hash: string; spent: string; left: string } {
     // Metal will not replace a revoked mandate (testnet, 31 October: "already revoked; bind the new credential"), and a
     // fresh binding starts with nothing spent. So the fresh one keeps the cap and gets only what was left of the budget:
     // what the agent may spend over its life stays exactly what the CFO approved.
-    const st = metalAgent(["mandate", "status", "--credential", old.credentialPath]);
-    const principal = st.fields.get("principal")?.[0];
-    const payees = (st.fields.get("payee") ?? []).map((p) => { const [address, ...name] = p.split(" "); return `${address},${name.join(" ")}`; });
+    const { old, fields, budget, spent, leftCents, left } = this.paused(agent, all);
+    const principal = fields.get("principal")?.[0];
+    const payees = (fields.get("payee") ?? []).map((p) => { const [address, ...name] = p.split(" "); return `${address},${name.join(" ")}`; });
     if (!principal || payees.length === 0) throw new Error(`${agent}: cannot read the revoked mandate's principal and payees from the chain`);
-    const cap = amount(st.fields.get("per-payment-cap")?.[0], "cap");
+    const cap = amount(fields.get("per-payment-cap")?.[0], "cap");
     // The fresh mandate ends when the revoked one would have ended; an expired one is not revived (review of 4.2).
-    const expiresIn = resumeExpiresIn(Number(/^(\d+)/.exec(st.fields.get("expiry")?.[0] ?? "")?.[1] ?? NaN));
-    const budget = amount(st.fields.get("budget")?.[0], "budget");
-    const spent = amount(st.fields.get("spent")?.[0], "spent");
-    const leftCents = Math.round(Number(budget) * 100) - Math.round(Number(spent) * 100);
+    const expiresIn = resumeExpiresIn(Number(/^(\d+)/.exec(fields.get("expiry")?.[0] ?? "")?.[1] ?? NaN));
     if (leftCents <= 0) throw new Error(`${agent}: nothing left of its ${budget} budget (spent ${spent}); there is nothing to resume`);
-    const left = (leftCents / 100).toFixed(2);
     const out = keyPath(`${agent}.${this.proposalTag(agent)}.credential.json`);
     if (!existsSync(out)) {
       metalAgent([
@@ -89,8 +121,6 @@ export class LivePauseChain implements PauseChain {
         "--key", keyPath(OWNER), "--out", out,
       ]);
     }
-    const next = loadCredentialFile(agent as MandateAgent, out);
-    const r = metalAgent(["mandate", "bind", "--credential", out, "--key", keyPath(OWNER)]);
-    return { tx: r.fields.get("transaction")?.[0] ?? null, credential_hash: next.credentialHash, spent_before: spent, budget: left };
+    return { out, hash: loadCredentialFile(agent as MandateAgent, out).credentialHash, spent, left };
   }
 }

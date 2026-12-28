@@ -4,7 +4,7 @@
 // Each is refused in words or recorded as failed; what is not signed and within the caps never reaches Airwallex.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AwxCardsDesk } from "../worker/src/awxCards.js";
-import { FREEZE_MANY_MAX, type CardsAnswer, type CardsPort } from "../src/airwallex/cardGate.js";
+import type { CardsAnswer, CardsPort } from "../src/airwallex/cardGate.js";
 import { CARDS_PER_COMPANY, WRITES_PER_DAY, WRITES_PER_DAY_ALL } from "../cloud/src/agentCards.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { addPerson, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -66,9 +66,9 @@ describe("before anything is signed", () => {
     delete c.env.awxCards;
     await c.env.sql.run("DELETE FROM card_reads");
     const v = (await c.req("GET", "/v1/cards", { key: t.session })).json as unknown as { on: boolean; can_act: boolean; agents: { agent: string; live: boolean; reason: string; card: { status: string; per_tx_cents: number } | null }[] };
-    expect(v).toMatchObject({ on: false, can_act: false });
+    expect(v).toMatchObject({ on: false, can_act: false, why: "this deployment has no card gateway" });
     expect(v.agents.find((a) => a.agent === "sourcing")).toMatchObject({ live: false, reason: "this deployment has no card gateway", card: { status: "ACTIVE", per_tx_cents: 3000 } });
-    expect(v.agents.find((a) => a.agent === "support")).toMatchObject({ live: false, card: null, reason: "this deployment has no card gateway" });
+    expect(v.agents.find((a) => a.agent === "support")).toMatchObject({ live: false, card: null });
     const before = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM card_actions");
     expect((await ask("freeze")).status).toBe(409);
     expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM card_actions")).toEqual(before);
@@ -89,23 +89,22 @@ describe("before anything is signed", () => {
   });
 
   it("a company at its most cards gets no other", async () => {
-    await c.req("GET", "/v1/cards", { key: t.session });
-    for (let i = 0; i < CARDS_PER_COMPANY; i++) await c.env.sql.run("INSERT INTO agent_cards (tenant_id, agent, card_id, status, created_at, updated_at, action_sha256) VALUES (?, ?, ?, 'ACTIVE', 'x', 'x', 'x')", [t.id, `before_${i}`, `card_before_${i}`]);
+    // Each made by a signed action of this company: a row without one gives it no card.
+    await asked("issue");
+    await c.env.sql.run("DELETE FROM card_actions");
+    await sentToday(t.id, CARDS_PER_COMPANY);
+    await c.env.sql.run("UPDATE card_actions SET kind = 'issue' WHERE tenant_id = ?", [t.id]);
+    for (let i = 0; i < CARDS_PER_COMPANY; i++) await c.env.sql.run("INSERT INTO agent_cards (tenant_id, agent, card_id, status, created_at, updated_at, action_sha256) VALUES (?, ?, ?, 'ACTIVE', 'x', 'x', ?)", [t.id, `before_${i}`, `card_before_${i}`, `${t.id}_${i}`]);
     const r = await ask("issue");
     expect(r.status).toBe(409);
     expect(r.json.error).toBe(`at most ${CARDS_PER_COMPANY} live cards a company`);
   });
 
-  it("freezing older cards needs the sandbox's list: refused with its reason, or when it does not answer", async () => {
-    for (const [answer, why] of [
-      [async () => ({ ok: false, code: "airwallex", reason: "the sandbox refused the call" }) as CardsAnswer, "the sandbox refused the call"],
-      [async () => { throw new Error("socket closed at 10.0.0.1"); }, "the card gateway did not answer"],
-    ] as const) {
-      gateway = answer;
-      const r = await ask("tidy");
-      expect(r.status).toBe(503);
-      expect(r.json.error).toBe(why);
-    }
+  it("the older test cards at the shared account are no company's: freezing them is refused before the gateway is asked", async () => {
+    const r = await ask("tidy");
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatch(/not your company's to freeze/);
+    expect(asks).toEqual([]);
     expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM card_actions")).toEqual({ n: 0 });
   });
 });
@@ -165,35 +164,6 @@ describe("at the signature", () => {
 });
 
 describe("an answer that is not what was asked for", () => {
-  /** Older active cards of the sourcing agent beside its live one. */
-  const older = (n: number) => { for (let i = 0; i < n; i++) s.seed({ nick_name: "sourcing agent: market data", card_status: "ACTIVE", per: 57, month: 100, created_at: "2026-10-29T15:53:00.000+0000", last4: String(1000 + i) }); };
-  const live = () => s.seed({ nick_name: "sourcing agent: warehouse and data software", card_status: "ACTIVE", per: 30, month: 100, created_at: "2026-11-02T10:00:00.000+0000", last4: "5550" });
-
-  it("freezing several cards that stops early is recorded as failed: which were frozen, and why the rest were not reached", async () => {
-    live(); older(3);
-    const a = await asked("tidy");
-    gateway = async (q) => (q.op === "freeze_many"
-      ? { ok: true, op: "freeze_many", frozen: [{ card_id_last4: q.card_ids[0]!.slice(-4), ok: true, reason: null }, { card_id_last4: q.card_ids[1]!.slice(-4), ok: false, reason: "card writes are off" }] } as CardsAnswer
-      : desk.ask(q));
-    const r = (await sign(a)).json as { status: string; reason: string; frozen: { status: string | null; reason: string | null }[] };
-    expect(r).toMatchObject({ status: "failed", reason: "not every older card was frozen" });
-    expect(r.frozen.map((f) => [f.status, f.reason])).toEqual([["INACTIVE", null], [null, "card writes are off"], [null, "not reached: card writes are off"]]);
-    expect(await statusOf(a)).toBe("failed");
-  });
-
-  it("a gateway that fails on the second call ends the loop there: no further call is made", async () => {
-    live(); older(2 * FREEZE_MANY_MAX + 1);
-    const a = await asked("tidy");
-    let calls = 0;
-    gateway = async (q) => { if (q.op === "freeze_many" && ++calls === 2) throw new Error("connection reset"); return desk.ask(q); };
-    const r = (await sign(a)).json as { status: string; frozen: { status: string | null; reason: string | null }[] };
-    expect(calls).toBe(2);
-    expect(r.status).toBe("failed");
-    expect(r.frozen).toHaveLength(2 * FREEZE_MANY_MAX + 1);
-    expect(r.frozen.filter((f) => f.status === "INACTIVE")).toHaveLength(FREEZE_MANY_MAX);
-    expect(r.frozen.at(-1)!.reason).toBe("not reached: the card gateway did not answer");
-  });
-
   it("an edge test answered with something else is failed, and no run record is kept", async () => {
     await act("issue");
     const a = await asked("edge");

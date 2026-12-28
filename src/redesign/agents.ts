@@ -4,6 +4,7 @@
 // (docs/demo/main-run.json) and its trace companion (docs/demo/main-run-trace.json); nothing is typed in.
 // test/runs-page.test.ts holds the figures to the records.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { quotedNote } from "../ui/formerly.js";
 import { AGENT_DISPLAY, KIT11_JOBS } from "../config/brand.js";
 import { EXPLORER_TX } from "../metal/network.js";
@@ -161,7 +162,7 @@ ${v.payments.length ? `<ul class="pays">${shownPays.map(pay).join("")}</ul>${mor
     source: "Source: docs/demo/main-run.json and docs/demo/main-run-trace.json (the main run, 3 Nov).",
   });
   // Served one level down (/agents/<id>): the page's own relative links and assets made absolute.
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }
 
 export function agentPages(): Record<string, string> {

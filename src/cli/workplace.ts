@@ -12,6 +12,7 @@
 import { closedThrough } from "../ledger/core.js";
 import { apJournal, payablesSink } from "../ap/books.js";
 import type { InboxDeps } from "../ap/inbox.js";
+import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { fileTokenStore } from "../erp/auth.js";
@@ -52,6 +53,7 @@ async function poll(source: string | undefined): Promise<PollResult> {
 
 async function main(): Promise<void> {
   if (cmd === "poll") {
+    isolatePdfs();
     const polled = await poll(what);
     const db = openDb();
     const deps: InboxDeps = { dir: env.KIT11_AP_DIR ?? "data/ap", reader: new ClaudeReader(db), sink: payablesSink() };

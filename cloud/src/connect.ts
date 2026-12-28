@@ -11,12 +11,13 @@
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
 // per provider the owner registered); no token is ever logged, returned to a person, exported or restored.
 
+import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
-import { sha256Hex } from "./crypto.js";
+import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
-import { aadOf, SealError, sealKeyring, type SealKeyring } from "./sealed.js";
+import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
 import { openPlatform, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyUnavailable, openForTenant, sealForTenant } from "./tenantKeys.js";
 import type { Sql } from "./store.js";
@@ -26,12 +27,17 @@ export interface ConnectEnv {
   tokenKey: string;
   /** During a rotation, the key before it (OAUTH_TOKEN_KEY_PREVIOUS): it only opens (./sealed.ts). */
   tokenKeyPrevious?: string;
+  /** The next key of a planned change and its id (OAUTH_TOKEN_KEY_NEXT, OAUTH_TOKEN_KEY_NEXT_ID; ./sealed.ts plannedKeyring). */
+  tokenKeyNext?: string;
+  tokenKeyNextId?: string;
   /** Purser's OAuth application per provider (client id, secret, redirect URI), as the owner registered it. */
   clients: Partial<Record<OAuthProviderName, OAuthClient>>;
   /** How the cloud reaches the providers' token endpoints (the Worker's fetch; a fake in tests). */
   fetch: typeof fetch;
   /** The secret Airwallex signs partner webhooks with (partner_connection.disconnected); absent: that route answers 404. */
   airwallexWebhookSecret?: string;
+  /** The next one while it is being replaced at Airwallex (P04-022): an event signed with either is taken. */
+  airwallexWebhookSecretNext?: string;
 }
 
 export class ConnectRefused extends Error {
@@ -74,7 +80,7 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
 }
 
 /** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts); the KEK of the data keys. */
-const ringOf = (env: ConnectEnv): Promise<SealKeyring> => sealKeyring(env.tokenKey, env.tokenKeyPrevious ?? null);
+const ringOf = (env: ConnectEnv): Promise<SealKeyring> => plannedKeyring({ current: env.tokenKey, previous: env.tokenKeyPrevious ?? null, next: env.tokenKeyNext ?? null, nextId: env.tokenKeyNextId ?? null }).then((k) => k.ring);
 /**
  * Sealed under the company's own key when it has one (./tenantKeys.ts, v3), else under the company's data key for
  * OAuth tokens, wrapped by the current key (./tenantDek.ts, v4). The company's key refusing (revoked, access removed),
@@ -326,13 +332,11 @@ export async function receivePartnerEvent(sql: Sql, env: ConnectEnv, headers: He
   const sig = (headers.get("x-signature") ?? "").toLowerCase();
   const at = Number(ts);
   const good = /^\d{10,16}$/.test(ts) && Math.abs(now.getTime() - at) <= 5 * 60_000 && /^[0-9a-f]{64}$/.test(sig);
-  const want = good ? await hmacHex(env.airwallexWebhookSecret, ts + text) : "";
-  let same = good && want.length === sig.length;
-  if (same) { let d = 0; for (let i = 0; i < sig.length; i++) d |= sig.charCodeAt(i) ^ want.charCodeAt(i); same = d === 0; }
-  if (!same) throw new ConnectRefused(401, "bad or missing webhook signature");
+  const held = good ? await Promise.all(secretsInForce(env.airwallexWebhookSecret, env.airwallexWebhookSecretNext).map(async (s) => sameString(sig, await hmacHex(s, ts + text)))) : [];
+  if (!held.includes(true)) throw new ConnectRefused(401, "bad or missing webhook signature");
   let e: { name?: unknown; data?: { account_ids?: unknown } };
   try { e = JSON.parse(text) as typeof e; } catch { return { ended: 0 }; }
-  if (e.name !== "partner_connection.disconnected" || !Array.isArray(e.data?.account_ids)) return { ended: 0 };
+  if (e?.name !== "partner_connection.disconnected" || !Array.isArray(e.data?.account_ids)) return { ended: 0 };
   let ended = 0;
   for (const id of e.data.account_ids.slice(0, 100)) {
     if (typeof id !== "string" || !ACCOUNT_ID.test(id)) continue;

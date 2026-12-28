@@ -27,6 +27,11 @@ company's policy works from `data.json` as well as from the input, and that the 
 Changing one comparison in the Rego (`>` to `>=` at the limit to pay alone, `<` to `<=` at a floor, 3,651 days late
 allowed instead of 3,650, `>=` to `>` on the count per day) fails it.
 
+A second test asks the same question, may this payment go out without the CFO's signature, of the engine, this policy, the
+API and the bank gateway, on 104 payments a formal model prints ([formal-model.md](evidence/formal-model.md#one-policy-enforced-twice-and-asked-four-ways-25-december-2026),
+[`test/formal-policy-conformance.test.ts`](../test/formal-policy-conformance.test.ts)). Where the bank is reached through
+the gateway, its own ceiling for a payment without a signature comes on top of the limit: that is not in the Rego.
+
 ## What it decides
 
 `data.purser.policy.decision` returns `{"outcome": ..., "reason": ...}`, the outcome one of `pay` (runs without a

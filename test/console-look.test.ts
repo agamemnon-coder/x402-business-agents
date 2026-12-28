@@ -23,6 +23,32 @@ describe("the colours", () => {
     // A chart's series need 3:1 against the card they are drawn on (WCAG 1.4.11).
     for (const s of [p.ser1, p.ser2]) expect(contrast(s, p.surface), `${theme} ${s}`).toBeGreaterThanOrEqual(3);
   });
+  it.each(["light", "dark"] as const)("draw the edge of a field and of a switch at 3 to 1 on every ground, and the fields use it (WCAG 1.4.11, %s)", (theme) => {
+    const p = PALETTE[theme];
+    for (const ground of [p.bg, p.surface, p.sunken]) expect(contrast(p.edge, ground), `${theme} edge on ${ground}`).toBeGreaterThanOrEqual(3);
+    // The line between two rows is not one a person has to see to use something: it would not do for a field.
+    expect(contrast(p.border, p.surface)).toBeLessThan(3);
+    expect(CONSOLE_LOOK).toMatch(/:is\(input:not\([^{]*select, textarea\) \{[^}]*border: 1px solid var\(--edge\)/);
+    expect(style).toMatch(/input\.set-sw \{[^}]*background: var\(--edge\)/);
+  });
+  it("Home: the white sheet's focus ring is the day's in both themes, and Sign on a line is never in the colour of its ground", () => {
+    const sheet = /\.td-sheet \{[^}]*--accent: (#[0-9a-f]{6});/.exec(CONSOLE_LOOK)!;
+    expect(contrast(sheet[1]!, "#ffffff")).toBeGreaterThanOrEqual(3);
+    // .btn.sign takes the ground's colour as its ink with !important: this line has to say its own just as loudly (25 Dec 2026).
+    expect(CONSOLE_LOOK).toMatch(/\.td-list \.td-do \.btn \{[^}]*background: none !important;[^}]*color: var\(--accent\) !important/);
+  });
+  it("an invoice opened on a phone or a tablet held upright, then turned: the payment is back beside the document, on the right", () => {
+    // On a narrow screen the payment stands first in the page (consoleUi.ts); on a wide one its column has to come second.
+    const wide = style.indexOf(".split.inv > .stack { order: 1; }"), narrow = style.indexOf("@media (max-width: 980px) { .split.inv > .stack { order: -1; } }");
+    expect(wide).toBeGreaterThan(0); expect(narrow).toBeGreaterThan(wide);
+  });
+  it("a document longer than its box keeps its height, and the box takes the keys that scroll it (WCAG 2.1.1)", () => {
+    // Pressed to the box's height, the rest of it could be read with a mouse only: Tab goes past the drawing itself.
+    expect(style).toMatch(/\.pdfframe \{[^}]*flex: none/); expect(html).toContain("f.tabIndex=-1"); expect(html).toContain("if(box.scrollHeight>box.clientHeight){box.tabIndex=0;");
+  });
+  it("an amount in the list of invoices is never cut to fit its column", () => {
+    expect(CONSOLE_LOOK).toMatch(/\.card\.list \.row \{ grid-template-columns: [^;]*92px minmax\(104px, auto\) 132px/);
+  });
   it("are the same names by day and by night", () => {
     expect(Object.keys(PALETTE.dark).sort()).toEqual(Object.keys(PALETTE.light).sort());
   });
@@ -41,7 +67,7 @@ describe("red", () => {
     expect(style.split(CONSOLE_LOOK.trim().slice(0, 200))[0]).not.toMatch(/--refused|#c42d08|#ff7a52/i);
   });
   it("every status an invoice can have: blocked and rejected are red, no other", () => {
-    expect(Object.keys(statuses)).toHaveLength(8);
+    expect(Object.keys(statuses)).toHaveLength(9);
     for (const [s, icon] of Object.entries(statuses)) {
       expect(icon, s).toBeTruthy();
       expect(REFUSED.some((r) => r.includes(`.st.${s}`) || r.includes(`.s-${s} `)), s).toBe(s === "blocked" || s === "rejected");
@@ -72,12 +98,19 @@ describe("one scale, no decoration", () => {
     expect(flatten(".qr { background: #ffffff; color: #111111; }")).toContain("#ffffff");
     expect(flatten(".box { background: #ffffff; }")).toContain("var(--surface)");
   });
+  it("the page stays visible behind every window that opens over it: its dimming is never a solid ground", () => {
+    expect(flatten("dialog.x::backdrop { background: rgba(10,14,25,.45); }")).toContain("rgba(10,14,25,.45)");
+    // The film of the first minute (dialog#opening) is the whole screen itself.
+    const dims = [...style.matchAll(/([^{}]*)::backdrop\s*\{([^}]*)\}/g)].filter((m) => !/#opening/.test(m[1]!)).map((m) => m[2]!).filter((b) => /background/.test(b));
+    expect(dims.length).toBeGreaterThan(1);
+    for (const b of dims) expect(b).toMatch(/rgba\([^)]*,\s*0?\.\d+\)/);
+  });
   it("is on the page: no small capitals, no gradient and no shadow outside the drawings, and the look comes last", () => {
     expect(style).not.toMatch(/text-transform:\s*uppercase/);
     expect(style.indexOf(CONSOLE_LOOK.trim().slice(0, 200))).toBeGreaterThan(style.length / 3);
     expect(CONSOLE_LOOK).not.toMatch(/linear-gradient|radial-gradient/);
-    // A shadow only under what floats: the two menus, and the signed note.
-    expect([...CONSOLE_LOOK.matchAll(/([^{}]+)\{[^{}]*box-shadow: 0/g)].map((m) => m[1]!.trim())).toEqual([".tmenu", ".co-menu", ".purser-note"]);
+    // A shadow only under what floats: the two menus, the signed note, and the one card a person has to act on.
+    expect([...CONSOLE_LOOK.matchAll(/([^{}]+)\{[^{}]*box-shadow: 0/g)].map((m) => m[1]!.trim())).toEqual([".tmenu", ".co-menu", ".purser-note", ".lift"]);
   });
   it("moves nothing for a person who asked for less motion", () => {
     expect(CONSOLE_LOOK).toContain("@media (prefers-reduced-motion: reduce) { *, *::before");

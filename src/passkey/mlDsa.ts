@@ -94,7 +94,8 @@ function ml(): Lib | null {
   try {
     const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
     const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => Lib } | undefined;
-    if (mod?.createRequire && typeof import.meta.url === "string") lib = mod.createRequire(import.meta.url)("@noble/post-quantum/ml-dsa.js");
+    const { url } = import.meta as { url?: unknown }; // the site Worker's types know no import.meta.url (./worker/tsconfig.json)
+    if (mod?.createRequire && typeof url === "string") lib = mod.createRequire(url)("@noble/post-quantum/ml-dsa.js");
   } catch { /* not installed, or no require here (a Worker): loadPasskeyMlDsa() is the way */ }
   return lib;
 }

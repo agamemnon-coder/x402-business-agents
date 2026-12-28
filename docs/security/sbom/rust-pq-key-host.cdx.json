@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "b7ae15b449469e7a35f06ebe4650570430d7ee0205a2e86de7a820ab299d4b60"
+    "value": "fc5289d5633ee95941a0957190689dec5ada85d94f6ada00359c988c30cec3b7"
    }
   ]
  },
@@ -526,14 +526,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/getrandom@0.4.3",
+   "bom-ref": "pkg:cargo/getrandom@0.4.4",
    "name": "getrandom",
-   "version": "0.4.3",
-   "purl": "pkg:cargo/getrandom@0.4.3",
+   "version": "0.4.4",
+   "purl": "pkg:cargo/getrandom@0.4.4",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+     "content": "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
     }
    ],
    "externalReferences": [
@@ -1337,14 +1337,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/r-efi@6.0.0",
+   "bom-ref": "pkg:cargo/r-efi@7.2.0",
    "name": "r-efi",
-   "version": "6.0.0",
-   "purl": "pkg:cargo/r-efi@6.0.0",
+   "version": "7.2.0",
+   "purl": "pkg:cargo/r-efi@7.2.0",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+     "content": "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
     }
    ],
    "externalReferences": [
@@ -2170,11 +2170,11 @@
    ]
   },
   {
-   "ref": "pkg:cargo/getrandom@0.4.3",
+   "ref": "pkg:cargo/getrandom@0.4.4",
    "dependsOn": [
     "pkg:cargo/cfg-if@1.0.5",
     "pkg:cargo/libc@0.2.191",
-    "pkg:cargo/r-efi@6.0.0",
+    "pkg:cargo/r-efi@7.2.0",
     "pkg:cargo/rand_core@0.10.1"
    ]
   },
@@ -2458,7 +2458,7 @@
    "ref": "pkg:cargo/purser-pq-key-host@0.1.0",
    "dependsOn": [
     "pkg:cargo/base64@0.23.1",
-    "pkg:cargo/getrandom@0.4.3",
+    "pkg:cargo/getrandom@0.4.4",
     "pkg:cargo/libc@0.2.191",
     "pkg:cargo/libcrux-ml-dsa@0.0.13",
     "pkg:cargo/serde@1.0.230",
@@ -2475,14 +2475,14 @@
    ]
   },
   {
-   "ref": "pkg:cargo/r-efi@6.0.0",
+   "ref": "pkg:cargo/r-efi@7.2.0",
    "dependsOn": []
   },
   {
    "ref": "pkg:cargo/rand@0.10.4",
    "dependsOn": [
     "pkg:cargo/chacha20@0.10.2",
-    "pkg:cargo/getrandom@0.4.3",
+    "pkg:cargo/getrandom@0.4.4",
     "pkg:cargo/rand_core@0.10.1"
    ]
   },
@@ -2617,7 +2617,7 @@
    "dependsOn": [
     "pkg:cargo/bitfield@0.19.5",
     "pkg:cargo/enumflags2@0.7.12",
-    "pkg:cargo/getrandom@0.4.3",
+    "pkg:cargo/getrandom@0.4.4",
     "pkg:cargo/hostname-validator@1.1.1",
     "pkg:cargo/log@0.4.35",
     "pkg:cargo/mbox@0.7.1",
@@ -2650,7 +2650,7 @@
   {
    "ref": "pkg:cargo/uuid@1.29.3",
    "dependsOn": [
-    "pkg:cargo/getrandom@0.4.3",
+    "pkg:cargo/getrandom@0.4.4",
     "pkg:cargo/js-sys@0.3.107",
     "pkg:cargo/wasm-bindgen@0.2.130"
    ]
@@ -2710,5 +2710,5 @@
    "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:5cb005e4-ee5d-8ae7-a5d3-ec5f067408e5"
+ "serialNumber": "urn:uuid:3fc94ee4-c5a4-8c89-9d0f-af08f67bce79"
 }

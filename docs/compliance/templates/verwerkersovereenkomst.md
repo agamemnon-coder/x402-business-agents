@@ -6,7 +6,7 @@
 
 **De Nederlandse tekst van de verwerkersovereenkomst (art. 28 AVG) tussen een onderneming die Purser Cloud gebruikt (de verwerkingsverantwoordelijke) en Purser (de verwerker): instructies, beveiliging, subverwerkers, datalekken binnen 48 uur, rechten van betrokkenen, audits, doorgifte en verwijdering.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![AVG art. 28](https://img.shields.io/badge/AVG-art._28-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)&nbsp;[![English](https://img.shields.io/badge/English-data_processing_agreement-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![AVG art. 28](../../assets/badges/AVG-art._28-007f78.svg)](dpa.md)&nbsp;[![English](../../assets/badges/English-data_processing_agreement-007f78.svg)](dpa.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.1 | 21 December 2026 | 26 May 2027, with the English text | No | With nobody |
+| The maintainer | 1.3 | 25 December 2026 | 26 May 2027, with the English text | No | With nobody |
 
 > [!IMPORTANT]
 > **Testgeld / sandbox. Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).**
@@ -55,8 +55,8 @@ overeenkomst loopt, en daarna zolang artikel 9 dat vraagt.
 ## 4. Geheimhouding
 
 De verwerker laat alleen mensen die het voor de dienst nodig hebben de persoonsgegevens verwerken, en pas nadat zij
-contractueel of wettelijk tot geheimhouding zijn verplicht. Vandaag heeft één persoon, de eigenaar en beheerder, het
-beheertoken van het platform (alleen de SHA-256 ervan wordt bewaard); niemand anders heeft toegang tot de gegevens van
+contractueel of wettelijk tot geheimhouding zijn verplicht. Vandaag heeft één persoon, de eigenaar en beheerder, een
+beheersleutel op naam die na hoogstens 90 dagen stopt (alleen de SHA-256 ervan wordt bewaard); niemand anders heeft toegang tot de gegevens van
 de verwerkingsverantwoordelijke.
 
 ## 5. Beveiliging
@@ -86,8 +86,8 @@ van tevoren in te lichten.
 ## 7. Rechten van betrokkenen
 
 De verwerker helpt de verwerkingsverantwoordelijke verzoeken te beantwoorden van mensen die hun rechten uitoefenen
-(art. 12 tot en met 22 AVG), met de routes van Purser Cloud die de Engelse tekst noemt: inzage via `GET /v1/me` en de
-export van de onderneming, rectificatie via `/v1/me` (bankgegevens van een leverancier alleen via de procedure voor gewijzigde bankgegevens), verwijdering via `POST /v1/users/{id}/erase` (de administratie
+(art. 12 tot en met 22 AVG), met de routes van Purser Cloud die de Engelse tekst noemt: inzage via `GET /v1/me/data` en de
+export van de onderneming, rectificatie via `POST /v1/me/name` of door een eigenaar via `POST /v1/users/{id}/profile` (bankgegevens van een leverancier alleen via de procedure voor gewijzigde bankgegevens), verwijdering via `POST /v1/users/{id}/erase` (de administratie
 blijft bewaard, art. 17 lid 3 sub b AVG), en overdraagbaarheid via de export in JSON en CSV. Een verzoek dat de
 verwerker rechtstreeks bereikt, geeft hij binnen **{{dsr_forward}}** door aan de verwerkingsverantwoordelijke; hij
 beantwoordt het niet zelf.
@@ -141,7 +141,7 @@ die de verwerker zelf verplicht de gegevens te bewaren. *Counsel: open. Bevestig
 
 De verwerker geeft persoonsgegevens alleen door buiten de EER op instructie van de verwerkingsverantwoordelijke en
 alleen volgens hoofdstuk V van de AVG. Per subverwerker staat in [transfers.md](../transfers.md) waar de gegevens heen
-gaan en welk mechanisme nodig zou zijn. **Vandaag is er geen in werking of vastgelegd**; Anthropic, Resend en Twilio
+gaan en welk mechanisme nodig zou zijn. **Vandaag is er geen bevestigd voor het account van Purser; bij vier aanbieders noemen hun eigen voorwaarden er een**; Anthropic, Resend en Twilio
 zitten in de Verenigde Staten. Voordat persoonsgegevens naar een subverwerker buiten de EER gaan, regelt de verwerker
 een mechanisme (bijvoorbeeld het EU-VS Data Privacy Framework als de ontvanger eraan deelneemt, of de
 modelcontractbepalingen) en legt hij het vast. *Counsel: open. Per subverwerker het mechanisme kiezen en bijvoegen.*

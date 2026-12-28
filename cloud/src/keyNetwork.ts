@@ -125,6 +125,9 @@ export async function keyAllowlist(sql: Sql, tenantId: string): Promise<{ cidrs:
   return { cidrs: cidrs as string[], updated_at: r.updated_at, updated_by: r.updated_by };
 }
 
+/** A range as the list keeps it. */
+export const normalRange = (cidr: string): string => parseRange(cidr).text;
+
 /** Sets (or, with [], clears) the list; every range is checked first and stored in its normal form. */
 export async function setKeyAllowlist(sql: Sql, tenantId: string, cidrs: string[], by: string, now: Date): Promise<{ cidrs: string[] }> {
   const ranges = [...new Set(cidrs.map((c) => parseRange(c).text))];

@@ -2,6 +2,7 @@
 // workstation image. Built here with small windows, so a credential lands across a read boundary, inside a gzipped
 // layer inside an image tar: it is found once, at its path, never printed; a clean image has no finding; a broken or
 // too-deep archive is a finding, never a pass. Credential-shaped values are assembled at run time.
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,11 +93,44 @@ describe("what the stream cannot open is never a pass", () => {
     const big = await scanStream("bundle.zip", reads(z, 100), { ...SMALL, maxInMemory: 64 });
     expect(big.map((x) => x.kind)).toEqual(["unscannable: a zip of more than 64 bytes cannot be read as a stream"]);
   });
-  it("xz, bzip2, 7-Zip and LZ4 are unscannable findings, at the top or inside an image", async () => {
+  describe("bzip2, as an SELinux module's files are packed (27 Dec 2026: they stopped every publish of Purser OS)", () => {
+    const pack = (text: string | Buffer) => { const r = spawnSync("bzip2", ["-c"], { input: text }); expect(r.status, String(r.stderr)).toBe(0); return r.stdout; };
+    const KEY = ["AK", "IA", "Q".repeat(16)].join("");
+    const kinds = async (b: Buffer, size = 700) => (await scanStream("m.cil", reads(b, size), SMALL)).map((x) => x.kind);
+
+    it("a key in it is found, also inside an archive, and the finding does not carry it", async () => {
+      const found = await scanStream("image.tar", reads(tar({ "etc/selinux/x/cil": pack(`(allow a b)\nKEY=${KEY}\n`) }), 900), SMALL);
+      expect(found.map((x) => [x.where, x.kind])).toEqual([["image.tar!/etc/selinux/x/cil", "AWS access key id"]]);
+      expect(JSON.stringify(found)).not.toContain(KEY);
+    });
+    it("a broken one, a cut one and bytes behind its end are findings", async () => {
+      const whole = pack(Array.from({ length: 5000 }, (_, i) => `(allow a${i * 7919} b)`).join("\n")), broken = Buffer.from(whole);
+      broken.fill(0x55, 40, 80);
+      expect(await kinds(broken)).toEqual([expect.stringMatching(/^unscannable: bzip2-compressed/)]);
+      expect(await kinds(whole.subarray(0, whole.length - 20))).toEqual([expect.stringMatching(/^unscannable: bzip2-compressed/)]);
+      expect(await kinds(Buffer.concat([whole, Buffer.from(`KEY=${KEY}`)]))).toEqual([expect.stringMatching(/^unscannable: bzip2-compressed.*trailing garbage/)]);
+    });
+    it("a large broken one does not hold up the archive around it", async () => {
+      const big = Buffer.concat([Buffer.from("BZh9"), Buffer.alloc(3_000_000, 7)]);
+      const found = await scanStream("image.tar", reads(tar({ "a.bz2": big, "z.env": `KEY=${KEY}` }), 65_536), SMALL);
+      expect(found.map((x) => x.where)).toEqual(["image.tar!/a.bz2", "image.tar!/z.env"]);
+    }, 20_000);
+    it("one packed too deep is a finding", async () => {
+      let b: Buffer = Buffer.from("x".repeat(600));
+      for (let n = 0; n < 6; n++) b = pack(b);
+      expect(await kinds(b)).toEqual([expect.stringMatching(/^unscannable: nested deeper than/)]);
+    });
+    it("an ordinary one is no finding", async () => {
+      expect(await kinds(pack("(block purserws)\n".repeat(20_000)))).toEqual([]);
+    });
+  });
+
+  it("xz, 7-Zip and LZ4 are unscannable findings, at the top or inside an image", async () => {
     const xz = Buffer.concat([Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), Buffer.alloc(600, 1)]);
     const bz = Buffer.concat([Buffer.from("BZh9"), Buffer.alloc(600, 2)]);
     expect((await scanStream("disk.img.xz", reads(xz, 64), SMALL)).map((x) => x.kind)).toEqual(["unscannable: xz-compressed: not opened by the scan"]);
-    expect((await scanStream("x.bz2", reads(bz, 64), SMALL)).map((x) => x.kind)).toEqual(["unscannable: bzip2-compressed: not opened by the scan"]);
+    // bzip2 is opened, so what is no bzip2 behind its first bytes is a broken one.
+    expect((await scanStream("x.bz2", reads(bz, 64), SMALL)).map((x) => x.kind)).toEqual([expect.stringMatching(/^unscannable: bzip2-compressed, and bzip2 refused it/)]);
     const image = tar({ "usr/lib/modules/x.ko.xz": xz });
     expect((await scanStream("image.tar", reads(image, 1000), SMALL)).map((x) => `${x.where}: ${x.kind}`)).toEqual(["image.tar!/usr/lib/modules/x.ko.xz: unscannable: xz-compressed: not opened by the scan"]);
   });

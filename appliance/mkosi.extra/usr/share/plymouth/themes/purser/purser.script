@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: MIT
 # Purser OS boot splash (Plymouth "script" plugin, plymouth(8)). One continuous picture from the initrd to the login:
-# the Purser Security mark on deep navy, lit from behind by two glows that breathe out of step, and one light running
-# round a fine orbit with a fading trail; the disk PIN prompt that systemd-cryptsetup asks through systemd's Plymouth
-# password agent (TPM2 + PIN, or the recovery key when the TPM refuses); and the boot's own states as messages: the TPM
-# opening the disk, the platform checks, an update on trial, a fallback to the previous version. Light on purpose: the
-# images are made once (appliance/branding/render.ts) and only moved, faded or swapped here; nothing is drawn or scaled
-# per frame, and a frame changes at most about 25 sprites (the light and its trail, two glows, and the fades).
+# Purser's mark on the workstation's night ink, one hairline round it and a short teal arc running along it; the disk
+# PIN prompt that systemd-cryptsetup asks through systemd's Plymouth password agent (TPM2 + PIN, or the recovery key
+# when the TPM refuses); and the boot's own states as messages: the TPM opening the disk, the platform checks, an update
+# on trial, a fallback to the previous version. Teal is what goes well or is under way, red only a refusal. Light on
+# purpose: the images are made once (appliance/branding/render.ts) and only moved, faded or swapped here; nothing is
+# drawn or scaled per frame, and a frame changes about 16 small sprites (the arc, and the fades).
 #
 # Messages are data, never instructions: "purser:<state>" names one of the pictures below (anything else, and every
 # prompt text systemd sends, is shown as plain text, cut to 96 characters). The assets are drawn at twice 1920 x 1200;
 # k scales them to this screen once, at start (and again when a screen changes).
 
-# The window's colour is the backdrop's edge (render.ts EDGE): where a larger screen shows more than the backdrop, the
-# two meet without a seam.
-Window.SetBackgroundTopColor(0.012, 0.020, 0.043);
-Window.SetBackgroundBottomColor(0.012, 0.020, 0.043);
+# The ground is one colour on every screen: #07121d, the night of the lock screen and the desktop.
+Window.SetBackgroundTopColor(0.027, 0.071, 0.114);
+Window.SetBackgroundBottomColor(0.027, 0.071, 0.114);
 
 # The screen can change under the splash: the firmware's framebuffer first, then the GPU driver's native mode (on the
 # first ThinkPad, 1920 x 1200 then 2880 x 1800). measure() reads it again; relayout() puts everything back in the middle.
@@ -73,31 +72,17 @@ fun center(sprite, x, y) {
 }
 
 # The layout, in units (one unit is 2k pixels; render.ts SPLASH holds the same numbers for its screenshots). The mark
-# sits at 42 % of the height while booting and glides to 27 % while a prompt is open; the word 232 units below it.
+# sits at 42 % of the height while booting and glides to 24 % while a prompt is open; the word 160 units below it.
 PI = 3.14159265;
 CY_SPLASH = 0.42;
-CY_PROMPT = 0.27;
-WORD_DY = 232;
-STATUS_DY = 120;
-TRAIL = 9;
+CY_PROMPT = 0.24;
+WORD_DY = 160;
+STATUS_DY = 96;
+TRAIL = 14;
 cy = Y0 + H * CY_SPLASH;
 cy_to = cy;
 
-# The backdrop (drawn small: only light) covers the layout box; the dot grid over it is drawn at the box's own scale.
-backdrop_image = Image("backdrop.png");
-grid_image = Image("grid.png");
-backdrop = Sprite();
-backdrop.SetZ(-20);
-grid = Sprite();
-grid.SetZ(-19);
-# The two glows: the wide one at a quarter resolution (scaled by 4k), the close one at half (scaled by 2k).
-glow_image = Image("glow.png");
-halo_image = Image("halo.png");
 trail_image = Image("trail.png");
-glow = Sprite();
-glow.SetZ(1);
-halo = Sprite();
-halo.SetZ(2);
 ring = Sprite();
 ring.SetZ(2);
 for (i = 0; i < TRAIL; i++) {
@@ -112,8 +97,6 @@ word = Sprite();
 word.SetZ(3);
 # Everything starts dark and comes up in the first 1.4 s (refresh(), "lit").
 lit = 0;
-glow.SetOpacity(0);
-halo.SetOpacity(0);
 ring.SetOpacity(0);
 comet.SetOpacity(0);
 mark.SetOpacity(0);
@@ -124,22 +107,11 @@ word_to = 1;
 word_rise = 12;
 
 fun load_mark() {
-  global.RING_R = 130 * 2 * k;
-  f = Math.Max(W / backdrop_image.GetWidth(), H / backdrop_image.GetHeight());
-  backdrop.SetImage(backdrop_image.Scale(backdrop_image.GetWidth() * f, backdrop_image.GetHeight() * f));
-  f = Math.Max(W / grid_image.GetWidth(), H / grid_image.GetHeight());
-  grid.SetImage(grid_image.Scale(grid_image.GetWidth() * f, grid_image.GetHeight() * f));
-  center(backdrop, cx, Y0 + H / 2);
-  center(grid, cx, Y0 + H / 2);
-  glow.SetImage(glow_image.Scale(glow_image.GetWidth() * 4 * k, glow_image.GetHeight() * 4 * k));
-  halo.SetImage(halo_image.Scale(halo_image.GetWidth() * 2 * k, halo_image.GetHeight() * 2 * k));
+  global.RING_R = 92 * 2 * k;
   ring.SetImage(load("ring.png"));
   comet.SetImage(load("comet.png"));
-  # The trail: the same soft dot, each one a little smaller than the one before it.
-  for (i = 0; i < TRAIL; i++) {
-    f = k * (1 - i * 0.07);
-    trail[i].SetImage(trail_image.Scale(trail_image.GetWidth() * f, trail_image.GetHeight() * f));
-  }
+  scaled = trail_image.Scale(trail_image.GetWidth() * k, trail_image.GetHeight() * k);
+  for (i = 0; i < TRAIL; i++) trail[i].SetImage(scaled);
   mark.SetImage(load("mark.png"));
   word.SetImage(load("wordmark.png"));
 }
@@ -147,8 +119,6 @@ load_mark();
 
 fun place_mark(y) {
   cy = y;
-  center(glow, cx, cy);
-  center(halo, cx, cy);
   center(ring, cx, cy);
   center(mark, cx, cy);
   center(word, cx, cy + (WORD_DY + word_rise) * 2 * k);
@@ -160,7 +130,7 @@ fun glide(y) {
   global.cy_to = y;
 }
 
-# The state line near the bottom: one pill image at a time, faded in over a fifth of a second; hidden at once.
+# The state line near the bottom: one line at a time, faded in over a fifth of a second; hidden at once.
 status = Sprite();
 status.SetZ(5);
 status.SetOpacity(0);
@@ -197,11 +167,11 @@ totp_note = Sprite();
 totp_note.SetZ(6);
 fun show_totp(code) {
   if (code == "none") {
-    totp.SetImage(Image.Text("NO BOOT CODE", 0.97, 0.44, 0.44, 1, "Inter Bold 40"));
-    totp_note.SetImage(Image.Text("De TPM weigert: typ uw pincode NIET  ·  The TPM refused: do NOT type your PIN", 0.97, 0.44, 0.44, 1, "Inter 15"));
+    totp.SetImage(Image.Text("NO BOOT CODE", 1, 0.478, 0.322, 1, "Inter Bold 40"));
+    totp_note.SetImage(Image.Text("De TPM weigert: typ uw pincode NIET  ·  The TPM refused: do NOT type your PIN", 1, 0.478, 0.322, 1, "Inter 15"));
   } else {
-    totp.SetImage(Image.Text(code, 0.95, 0.96, 0.99, 1, "Inter Bold 56"));
-    totp_note.SetImage(Image.Text("Vergelijk met uw app  ·  Compare with your authenticator app", 0.64, 0.68, 0.77, 1, "Inter 15"));
+    totp.SetImage(Image.Text(code, 0.933, 0.957, 0.965, 1, "Inter Bold 56"));
+    totp_note.SetImage(Image.Text("Vergelijk met uw app  ·  Compare with your authenticator app", 0.647, 0.722, 0.773, 1, "Inter 15"));
   }
   center(totp, cx, Y0 + 90 * 2 * k);
   center(totp_note, cx, Y0 + 130 * 2 * k);
@@ -221,12 +191,12 @@ fun message_callback(text) {
       return;
     }
   }
-  show_status(Image.Text(text.SubString(0, 96), 0.64, 0.68, 0.77, 1, "Inter 14"));
+  show_status(Image.Text(text.SubString(0, 96), 0.647, 0.722, 0.773, 1, "Inter 14"));
 }
 Plymouth.SetDisplayMessageFunction(message_callback);
 Plymouth.SetHideMessageFunction(fun (text) { hide_status(); });
 
-# The prompt: a glass panel with the title (Dutch above, English below), the field, and one dot per character typed.
+# The prompt: a panel with the title (Dutch above, English below), the field, and one dot per character typed.
 panel = Sprite();
 panel.SetZ(10);
 panel.SetOpacity(0);
@@ -287,7 +257,7 @@ fun open_prompt(prompt, count) {
     if (name == "panel-generic.png") {
       # Any other prompt's own words, cut to 56 characters so they stay inside the panel (systemd's passphrase line,
       # with the disk's model and LUKS UUID, was wider than it on the first ThinkPad; it has its own panel now).
-      detail.SetImage(Image.Text(prompt.SubString(0, 56), 0.80, 0.84, 0.93, 1, "Inter 15"));
+      detail.SetImage(Image.Text(prompt.SubString(0, 56), 0.933, 0.957, 0.965, 1, "Inter 15"));
       global.detail_on = 1;
     }
     # The panel fades in over a fifth of a second (refresh()); the dots show at once.
@@ -303,7 +273,7 @@ fun open_prompt(prompt, count) {
   global.word_a = 0;
   word.SetOpacity(0);
   hide_status();
-  py = Y0 + H * 0.62;
+  py = Y0 + H * 0.60;
   center(panel, cx, py);
   top = py - panel.GetImage().GetHeight() / 2;
   center(detail, cx, top + DETAIL_DY);
@@ -391,10 +361,7 @@ fun refresh() {
     mark.SetOpacity(lit);
     ring.SetOpacity(lit);
     comet.SetOpacity(lit);
-    for (i = 0; i < TRAIL; i++) {
-      o = 1 - (i + 1) / (TRAIL + 1);
-      trail[i].SetOpacity(lit * 0.9 * o * Math.Sqrt(o));
-    }
+    for (i = 0; i < TRAIL; i++) trail[i].SetOpacity(lit * (1 - (i + 1) / (TRAIL + 1)));
     center(word, cx, cy + (WORD_DY + word_rise) * 2 * k);
     word_dirty = 1;
   }
@@ -418,15 +385,12 @@ fun refresh() {
     panel.SetOpacity(panel_a);
     if (detail_on) detail.SetOpacity(panel_a);
   }
-  # The light and its trail, each dot where the light was 0.03 s before the one ahead of it.
+  # The arc: each point where the one ahead of it was 0.022 s before.
   a = lap(t);
   center(comet, cx + RING_R * Math.Sin(a), cy - RING_R * Math.Cos(a));
   for (i = 0; i < TRAIL; i++) {
-    a = lap(t - (i + 1) * 0.03);
+    a = lap(t - (i + 1) * 0.022);
     center(trail[i], cx + RING_R * Math.Sin(a), cy - RING_R * Math.Cos(a));
   }
-  # The glows breathe out of step (6 s and 4.4 s), each set every other frame.
-  if (frame % 2 == 0) glow.SetOpacity(lit * (0.50 + 0.22 * (0.5 + 0.5 * Math.Sin(t * 2 * PI / 6))));
-  else halo.SetOpacity(lit * (0.55 + 0.30 * (0.5 + 0.5 * Math.Sin(t * 2 * PI / 4.4 + 1.3))));
 }
 Plymouth.SetRefreshFunction(refresh);

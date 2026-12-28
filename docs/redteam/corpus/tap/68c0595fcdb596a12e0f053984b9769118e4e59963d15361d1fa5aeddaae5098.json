@@ -1,0 +1,15 @@
+{
+  "surface": "tap",
+  "input": {
+    "label": "TEST-12 signed by a stranger key that was never pinned for this merchant",
+    "signer": "stranger",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 54,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

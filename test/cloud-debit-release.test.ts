@@ -185,6 +185,25 @@ describe("a bill the supplier collects, released by an owner", { timeout: 60_000
     expect((await read(two.id)).debit_hold).toBeUndefined();
   });
 
+  it("the other copy writes the supplier's name another way: the one waiting takes no signature, the one not filed yet is not filed", async () => {
+    const other = (text: string) => text.replaceAll("Bergtex Textil GmbH", "BergTex Textil G.m.b.H.");
+    const { inv: one } = await upload(bill("BTX-D-08", 408));
+    expect((await pay(one.id)).status).toBeLessThan(300);
+    const { inv: two } = await upload(other(bill("BTX-D-08", 408, COLLECTS)));
+    const waiting = await read(one.id);
+    expect(waiting).toMatchObject({ status: "waiting_cfo", debit_hold: { of: two.id }, proposal: { supplier_collects: true } });
+    const no = await sign(waiting.proposal!);
+    expect([no.status, no.json.code, String(no.json.error)]).toEqual([409, "supplier_collects", expect.stringContaining(`Invoice ${two.id} says so`)]);
+    expect((await read(one.id)).status).toBe("waiting_cfo");
+    const { inv: three } = await upload(bill("BTX-D-09", 409)), { inv: four } = await upload(other(bill("BTX-D-09", 409, COLLECTS)));
+    const refused = await pay(three.id);
+    expect([refused.status, JSON.stringify(refused.json)]).toEqual([409, expect.stringContaining(`Invoice ${four.id} says so`)]);
+    expect((await read(three.id)).proposal).toBeNull();
+    const ok = await release(four.id, "N-0", await prove(four.id, "N-0"));
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect((await pay(three.id)).status).toBeLessThan(300);
+  });
+
   it("no key may call it, and it takes no five-minute step-up", () => {
     const route = "POST /v1/engine/invoices/{id}/release-debit";
     expect(SESSION_ONLY_ROUTES.has(route) && BOUND_ACTION_ROUTES.has(route)).toBe(true);

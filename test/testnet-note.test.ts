@@ -20,7 +20,8 @@ describe("the testnet note", () => {
 
   it("is on every page that links an Alta testnet transaction or account, once", () => {
     const linked = pages.filter(([, h]) => LINK.test(h));
-    expect(linked.length).toBeGreaterThan(8);
+    // Eight since 24 Dec 2026: Home links the refusal's own row on /alta, not the testnet's explorer, which no longer returns it.
+    expect(linked.length).toBeGreaterThanOrEqual(8);
     for (const [k, h] of linked) expect({ k, n: words(h).split(TESTNET_NOTE).length - 1 }).toEqual({ k, n: 1 });
   });
 

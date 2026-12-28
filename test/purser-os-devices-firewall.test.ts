@@ -25,7 +25,7 @@ describe("Devices", () => {
   });
   it("reads systemd-analyze blame and time", () => {
     expect(parseBlame("5.120s NetworkManager-wait-online.service\n 812ms purser-guard.service\n1min 2.5s fwupd-refresh.service\ngarbage")).toEqual([{ unit: "fwupd-refresh.service", ms: 62500 }, { unit: "NetworkManager-wait-online.service", ms: 5120 }, { unit: "purser-guard.service", ms: 812 }]);
-    expect(parseBootTime("Startup finished in 3.112s (firmware) + 1.201s (loader) + 1.5s (kernel) + 4.022s (initrd) + 10.2s (userspace) = 20.035s\ngraphical.target reached after 9.9s in userspace.")).toEqual({ phases: [{ phase: "firmware", ms: 3112 }, { phase: "loader", ms: 1201 }, { phase: "kernel", ms: 1500 }, { phase: "initrd", ms: 4022 }, { phase: "userspace", ms: 10200 }], totalMs: 20035 });
+    expect(parseBootTime("Startup finished in 3.112s (firmware) + 1.201s (loader) + 1.5s (kernel) + 4.022s (initrd) + 10.2s (userspace) = 20.035s\ngraphical.target reached after 9.9s in userspace.")).toEqual({ phases: [{ phase: "firmware", ms: 3112 }, { phase: "loader", ms: 1201 }, { phase: "kernel", ms: 1500 }, { phase: "initrd", ms: 4022 }, { phase: "userspace", ms: 10200 }], totalMs: 20035, graphicalMs: 9900 });
   });
   it("the sample says it is a sample", () => { expect(sampleDevices(0).sample).toBe(true); });
 });

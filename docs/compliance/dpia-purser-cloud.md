@@ -6,7 +6,7 @@
 
 **The data protection impact assessment (GDPR Art. 35) for Purser Cloud: the companies' books in one multi-tenant store, passkeys, alert channels, the transfers to the United States and the public chain. A draft for an adviser's review.**
 
-[![Draft](https://img.shields.io/badge/status-draft-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 35](https://img.shields.io/badge/GDPR-Art._35-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md)&nbsp;[![Reviewed by an adviser: no](https://img.shields.io/badge/reviewed_by_an_adviser-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Draft](../assets/badges/status-draft-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 35](../assets/badges/GDPR-Art._35-007f78.svg)](gdpr.md)&nbsp;[![Reviewed by an adviser: no](../assets/badges/reviewed_by_an_adviser-no-46596a.svg)](#document-control)&nbsp;[![Not legal advice](../assets/badges/legal_advice-no-46596a.svg)](#document-control)
 
 [Is one required](#is-one-required) · [Description](#description) · [Necessity](#necessity-and-proportionality) · [Risks](#risks-and-measures) · [Public chain](#the-public-chain) · [Actions](#action-plan) · [Sign-off](#consultation-and-sign-off)
 
@@ -48,7 +48,7 @@ exhaustive; the assessment below is the maintainer's reading, for the adviser to
 | 12 | Location data | No: a network address is cut to its network and used against abuse only |
 | 13 | Communication data (large-scale or systematic processing of communications, metadata included) | **Possibly, at scale.** E-mails that bring invoices are stored as received (`inbound_mail`), sender included |
 | 14 | Internet of things | No |
-| 15 | Profiling | No: no evaluation of a person |
+| 15 | Profiling | For security only, since 25 December 2026: Sentinel Guard counts how a person normally acts (days per hour, country, kind of act, class of the highest amount) to see a stolen session. No evaluation of a person's work, no decision about them ([assessment](legitimate-interest.md#r6)) |
 | 16 | Observing and influencing behaviour | No |
 | 17 | Biometric data to identify a person | **No.** A passkey's biometric check (Face ID, a fingerprint) happens on the person's own device; Purser receives a public key and a signature, never biometric data |
 
@@ -72,7 +72,7 @@ flowchart LR
   end
   S -->|"passkey sign-in<br/>and approvals"| PC
   R -->|"push: books,<br/>audit chain"| PC
-  PC -->|"alerts: amount,<br/>payee, link"| AL["Resend, Twilio (US),<br/>Slack, Teams, push"]
+  PC -->|"alerts: amount,<br/>payee, link"| AL["Cloudflare or Resend,<br/>Twilio (US), Slack,<br/>Teams, push"]
   PC -->|"invoice text,<br/>questions"| AN["Anthropic (US)"]
   R -->|"addresses, amounts,<br/>hashes"| CH["Alta public testnet<br/>(every node)"]
 ```
@@ -81,7 +81,7 @@ flowchart LR
 |---|---|
 | **Multi-tenant books** | One D1 database for every company (the demo and the trial have their own, [where-data-is-processed.md](../privacy/where-data-is-processed.md)); each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in the same database under the company's prefix, while there is no R2 bucket ([cloud/src/blobsSql.ts](../../cloud/src/blobsSql.ts)) |
 | **Passkeys** | Sign-in and payment approvals: the public key, its counter, signatures over the SHA-256 of the exact terms, a label (often the person's name) |
-| **Alert channels** | When a payment waits: e-mail (Resend), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
+| **Alert channels** | When a payment waits: e-mail (Cloudflare's Email Sending, or Resend where its key is set), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
 | **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): what their own terms name is recorded (22 December 2026), not confirmed for Purser's accounts ([transfers.md](transfers.md)) |
 | **The public chain** | Agent payments on Alta's public testnet: addresses, amounts and hashes, copied to every node, never erasable |
 | **People** | The companies' staff; suppliers and customers who are sole traders, and their contacts; people named as alert targets; for Purser's own activities, visitors and people who write to Purser |
@@ -112,7 +112,7 @@ In a production deployment (`DEPLOYMENT=production`) none of the demo's made-up 
 | Question | Answer |
 |---|---|
 | Lawful basis | Per activity in the [record](gdpr.md#record-of-processing-activities-art-30); the (f) activities weighed in [legitimate-interest.md](legitimate-interest.md) |
-| Purpose limitation | The books serve bookkeeping and payment approval only; no analytics, no profiling, no sale or sharing beyond the listed subprocessors |
+| Purpose limitation | The books serve bookkeeping and payment approval only; no analytics, no profiling except the counts of how a person normally acts (row 15), for security, no sale or sharing beyond the listed subprocessors |
 | Minimisation | Network addresses cut to their network; Purser asks for no card number and shows only the last four digits of its agents' cards (a supplier's document is stored and read as it was sent, with whatever is printed on it); a supplier's bank account shown by its last four where the full number is not needed; the audit log names an inbox sender by domain; an approval alert carries nothing that approves |
 | Accuracy | A supplier's bank details change only through the payee-change procedure (a check outside the system and the CFO's approval) |
 | Storage limitation | Personal data around the books minimised at once on erasure or offboarding; after a company leaves, its books deleted 30 days after its export, or archived seven years only on its instruction ([retention](../privacy/retention.md)) |

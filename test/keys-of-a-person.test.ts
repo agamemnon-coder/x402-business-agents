@@ -518,6 +518,7 @@ describe("a company from before 22 December: whose a security key is was known b
     await securityKey(w, old, CARLA);
     later(w, 60);
     await w.host.forgetPasskey("u_carla", why === "recovery" ? { why, enrolledBefore: w.clock.now.toISOString() } : { why });
+    if (why !== "recovery") await w.host.admitPasskey("u_carla"); // reactivated
     asOldCodeLeftIt(w, old);
     later(w, 60);
     await enrol(w, face(), CARLA);

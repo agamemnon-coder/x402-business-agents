@@ -92,6 +92,20 @@ lockfiles) and `GHSA-3924-r96c-gp9w` (minimatch, the TAP proxy's lockfile). What
 - **`GHSA-rfgr-cjwv-66j6` / `CVE-2026-137201` (semver 7.8.5 -> 7.8.6)** in `test/interop/tap-ref-cdn-proxy.package-lock.json`, `fixed`:
   the dev-only copy under nodemon (`^7.5.3`), never installed by the tap-interop job (`--omit=dev`).
 
+## The advisories of 25 December 2026
+
+The first look with [the committed snapshots](../advisories/README.md) found four that no statement named, or that could be closed:
+
+- **`RUSTSEC-2026-0387` (crypto-bigint) in the Purser Key firmware: fixed.** Trussed's P-256 calls `p256-cortex-m4`, whose newest
+  release brings crypto-bigint 0.2.5 for every machine that is not a Cortex-M4. The workspace now puts its own small crate
+  there (`hardware/purser-key/firmware/p256-host/`, `[patch.crates-io]`): the same calls on `p256` 0.14 and crypto-bigint 0.7.12.
+  21 old crates left the lockfile with it. The Solo 2 build has its own workspace and keeps the Cortex-M assembly.
+- **The same in `mpctls/` stays `affected`**: TLSNotary still asks for `p256` and `k256` 0.13. Its day to be fixed by, 22 November,
+  has passed; `docs/security/advisories/waiting.json` says why, and that a person reads it again by 5 March 2027.
+- **`GHSA-6746-99mh-37fc` and `GHSA-26pv-57r2-4g6r` (axios)**: raised to 1.22.0 in `integrations/n8n/` (a development dependency,
+  by an override); still 1.12.2 in the TAP reference's proxy, as with its other axios advisories.
+- **`GHSA-5fhc-4v76-7q52` (wcmatch 12.0.3 -> 13.0.2)** in `.semgrep/requirements.txt`, `fixed`: Semgrep's install in CI.
+
 ## The process
 
 1. CI runs OSV-Scanner daily, on every pull request that changes a lockfile, and on demand (`.github/workflows/osv-scanner.yml`). Results go to code scanning (categories `osv-product` and `osv-tooling`).

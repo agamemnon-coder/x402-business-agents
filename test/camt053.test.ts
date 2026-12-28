@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { CAMT053_MAX_BYTES, Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
-import { clearOwnBankCheck, fileReadRefusal, fileWarning, openFlags, ownBankState } from "../src/payouts/ownBank.js";
+import { clearOwnBankCheck, fileReadRefusal, fileWarning, givesBack, openFlags, ownBankState, partPaidCents } from "../src/payouts/ownBank.js";
 import type { BankAnswer } from "../src/lib/ownBankWords.js";
 import { firstPossibleDay, importBankStatement, RECON_FLAGS, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
 import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN, STRANGER_IBAN, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
@@ -504,6 +504,39 @@ describe("after an owner's answer, and without the bank's EndToEndId (22 Decembe
     imported(two.db, fill(DEBIT, { E2E: two.e2e, ...OLD }));
     for (const a of ["not_paid", "paid"] as const) expect(answer(two.db, two.proposalId, a).ok).toBe(true);
     expect(imported(two.db, fill(DEBIT, { E2E: two.e2e, ...REAL }), at).lines[0]!.outcome).toBe("duplicate_booking");
+  });
+
+  it("booked in part: whatever an owner answers, the file never pays the whole on top of it; only the bank's own return ends that (P13-034)", async () => {
+    const { db, e2e, proposalId } = await filed();
+    const part = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "5.00" }));
+    expect(part.lines[0]).toMatchObject({ outcome: "amount_mismatch", credit_debit: "DBIT" });
+    expect(part.lines[0]!.detail).toMatch(/booked in part\. Purser pays neither the rest nor the whole again by itself/);
+    expect(partPaidCents(db, proposalId)).toBe(500);
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "check" });
+    expect(ownBankState(db, proposalId)).not.toHaveProperty("reopens");
+    expect(answer(db, proposalId, "not_paid")).toMatchObject({ ok: true, state: { state: "unpaid" } });
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/booked part of this payment \(EUR 5\.00\): the file is not handed out again/);
+    expect(givesBack(db, proposalId)).toBe(false);
+    // The whole amount after that part is a second booking, loudly, although an owner answered about the first.
+    const whole = imported(db, fill(DEBIT, { E2E: e2e, ...REAL }), new Date(LATER.getTime() + 60_000));
+    expect(whole.lines[0]).toMatchObject({ outcome: "duplicate_booking" });
+    // Another payment: the part comes back in full, and then "did not pay" opens the file again.
+    const two = await filed();
+    imported(two.db, fill(DEBIT, { E2E: two.e2e, AMOUNT: "5.00" }));
+    imported(two.db, fill(RETURN, { E2E: two.e2e, AMOUNT: "4.99", REF: "REF-B1", MSG_ID: "M-B1" }));
+    expect(partPaidCents(two.db, two.proposalId)).toBe(1);
+    expect(ownBankState(two.db, two.proposalId)).not.toHaveProperty("reopens");
+    const three = await filed();
+    imported(three.db, fill(DEBIT, { E2E: three.e2e, AMOUNT: "5.00" }));
+    imported(three.db, fill(RETURN, { E2E: three.e2e, AMOUNT: "5.00", REF: "REF-B2", MSG_ID: "M-B2" }));
+    expect(partPaidCents(three.db, three.proposalId)).toBe(0);
+    expect(answer(three.db, three.proposalId, "not_paid")).toMatchObject({ ok: true, state: { state: "filed", reopened: true } });
+    expect(fileReadRefusal(three.db, three.proposalId, LATER)).toBeNull();
+    // The bank takes that return back (a debit that reverses it): the part is gone after all, whatever is answered.
+    imported(three.db, fill(DEBIT, { E2E: three.e2e, AMOUNT: "5.00", REF: "REF-B3", MSG_ID: "M-B3" }).replace("<CdtDbtInd>DBIT</CdtDbtInd>\n        <Sts>", "<CdtDbtInd>DBIT</CdtDbtInd>\n        <RvslInd>true</RvslInd>\n        <Sts>"));
+    expect(partPaidCents(three.db, three.proposalId)).toBe(500);
+    answer(three.db, three.proposalId, "not_paid");
+    expect(fileReadRefusal(three.db, three.proposalId, LATER)).toMatch(/booked part of this payment/);
   });
 
   it("booked, then a flagged return an owner says was not paid: it no longer reads booked, and the file stays closed", async () => {

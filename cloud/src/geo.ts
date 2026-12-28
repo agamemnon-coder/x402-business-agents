@@ -20,10 +20,10 @@ export const ASK_FAQ: readonly (readonly [string, string])[] = [
 
 const APP = { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web", url: SITE_ORIGIN };
 
-/** /ask's head: canonical, preview, llms.txt and its JSON-LD; the panel: noindex only. */
-export function askGeoHead(origin: string, embed: boolean, nonce = ""): string {
+/** /ask's head: its one canonical address (the site's, though three hosts answer /ask), preview, llms.txt and its JSON-LD; the panel: noindex only. */
+export function askGeoHead(embed: boolean, nonce = ""): string {
   if (embed) return '<meta name="robots" content="noindex">';
-  const url = `${origin}/ask`;
+  const url = `${SITE_ORIGIN}/ask`;
   const description = "Ask Purser about agentic payments and a demo company's books: read only, with sources; voice, charts and PDF. It never approves or pays.";
   return [
     `<link rel="canonical" href="${url}">`,

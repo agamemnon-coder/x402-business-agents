@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Install Purser's SELinux module in the image's targeted store and set enforcing (mkosi post-installation, in the image).
+# Install Purser's SELinux module (compiled by mkosi.build.selinux.chroot) in the image's targeted store and set
+# enforcing (mkosi post-installation, in the image). A module that does not link into the policy stops the build.
 set -euo pipefail
-"$SRCDIR/purser/appliance/hardening/selinux/build-selinux.sh"
+semodule -N -s targeted -X 300 -i /usr/share/selinux/packages/purser.pp
 sed -i 's/^SELINUX=.*/SELINUX=enforcing/; s/^SELINUXTYPE=.*/SELINUXTYPE=targeted/' /etc/selinux/config
 grep -qx 'SELINUX=enforcing' /etc/selinux/config

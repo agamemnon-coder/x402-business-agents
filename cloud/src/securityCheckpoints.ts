@@ -16,6 +16,10 @@
 //                   older one verifies under the key it names and is bound to the newest by the `prev` hashes the
 //                   newest's own signature covers: no key of this cloud ever signs after a checkpoint it did not
 //                   verify (below), so an older key in the chain is one this cloud used before a rotation.
+//   hand-over       since the ML-DSA half can have a secret of its own (26 Dec, ./pqSigning.ts): the next run after it is
+//                   set makes one checkpoint more, signed by the key the chain is under, whose `rotate_to` names the new
+//                   key. From the first such checkpoint on, a chain is only ever under the key it was last handed to:
+//                   any other key's checkpoint is refused (not_handed_over), the one before included.
 //   no laundering   before it extends the chain, the job verifies the whole of it; a chain or event that does not
 //                   verify is never signed over: the run is refused, logged (security_checkpoint_refused), a tamper
 //                   alarm in the platform's log and a security event of the company. A first checkpoint is made only
@@ -38,10 +42,10 @@
 import { createHash } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { oncePerDb } from "./oncePerDb.js";
-import { COMPOSITE_SCHEME, publicOf, verifyComposite, type CompositeKey } from "../../src/crypto/compositeSig.js";
+import { COMPOSITE_SCHEME, isCompositeKey, publicOf, verifyComposite, type CompositeKey, type CompositeSigner } from "../../src/crypto/compositeSig.js";
 import { logEvent } from "./log.js";
-import { cloudPqReady, companySigner, companyVerifyKeys } from "./pqSigning.js";
-import { recordSecurityEvent } from "./securityLog.js";
+import { cloudPqReady, companySigner, companyVerifyKeys, pqApart, signerBefore } from "./pqSigning.js";
+import { recordFinding } from "./securityLog.js";
 import type { Sql } from "./store.js";
 
 export const SECURITY_CHECKPOINT_SCHEMA = "purser.security-events-checkpoint/v1";
@@ -56,6 +60,8 @@ export const SECURITY_CHECKPOINTS_TABLE = "CREATE TABLE IF NOT EXISTS security_c
 export interface Statement {
   schema: typeof SECURITY_CHECKPOINT_SCHEMA; tenant_id: string; n: number; prev: string | null; events: number; head: string; at: string;
   sig_scheme: typeof COMPOSITE_SCHEME; signer: CompositeKey;
+  /** The key this chain is under from the next checkpoint on. */
+  rotate_to?: CompositeKey;
 }
 interface Row { n: number; id: string; at: string; events: number; head: string; statement: string; sig_ed25519: string; sig_ml_dsa_65: string; key_id: string }
 interface EventRow { id: string; at: string; kind: string; actor: string; detail_json: string }
@@ -98,7 +104,7 @@ export type MakeOutcome = { made: true; n: number; id: string; events: number } 
 /** The refusal of a run: an error line, a tamper alarm in the platform's log, a security event of the company (once a day). Never throws. */
 async function refuseRun(sql: Sql, tenantId: string, problem: { n: number; code: string; why: string }, now: Date): Promise<void> {
   logEvent("error", "security_checkpoint_refused", { tenant: tenantId, n: problem.n, code: problem.code });
-  await recordSecurityEvent(sql, { kind: "tamper.alarm", tenant: tenantId, actor: "purser", detail: { what: "security_checkpoint_refused", n: problem.n, code: problem.code } }, now);
+  await recordFinding(sql, { tenant: tenantId, what: "security_checkpoint_refused", key: { n: problem.n, code: problem.code }, event: { kind: "tamper.alarm", tenant: tenantId, actor: "purser", detail: { what: "security_checkpoint_refused", n: problem.n, code: problem.code } } }, now);
   try {
     await sql.run("INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [tenantId, `se_cp_refused_${now.toISOString().slice(0, 10)}`.replace(/[^A-Za-z0-9_]/g, "x"), now.toISOString(), "security.checkpoint_refused", "purser",
       JSON.stringify({ n: problem.n, code: problem.code, what: "the company's security events or their signed checkpoints were changed: no checkpoint is signed over them until this is looked into" })]);
@@ -129,14 +135,27 @@ export async function makeSecurityCheckpoint(sql: Sql, tenantId: string, now: Da
   if ((last?.n ?? null) !== (checked?.n ?? null) || (last && checked && (last.id !== checked.id || last.head !== checked.head))) {
     return { made: false, reason: "raced" };
   }
+  // The chain is under another of this cloud's keys: that one hands it over first (a chain never handed over goes on as before).
+  const under = v.under && v.under.key_id !== signer.key_id && (pqApart() || v.handed) ? signerBefore(tenantId, "securityCheckpoint", v.under.key_id) : null;
   const next = await extend(sql, tenantId, checked ? { events: checked.events, head: checked.head } : { events: 0, head: GENESIS });
+  if (under) {
+    const over = await write(sql, tenantId, last, next, under, now, signer);
+    if (!over.made) return over;
+    const then = await makeSecurityCheckpoint(sql, tenantId, now, o);
+    return then.made || then.reason === "refused" ? then : over;
+  }
   // New events other than the record of the last checkpoint itself (which the next one covers, whenever it comes).
   const fresh = next.others > 0;
   const old = !last || now.getTime() - Date.parse(last.at) >= SECURITY_CHECKPOINT_EVERY_MS;
   if (!o.force && !fresh && !(old && next.events > 0)) return { made: false, reason: "not_due" };
+  return write(sql, tenantId, last, next, signer, now);
+}
+
+/** Signs and stores the next checkpoint. `to`: it hands the chain over to that key. */
+async function write(sql: Sql, tenantId: string, last: Row | null, next: { events: number; head: string }, signer: CompositeSigner, now: Date, to?: CompositeKey): Promise<MakeOutcome> {
   const st: Statement = {
     schema: SECURITY_CHECKPOINT_SCHEMA, tenant_id: tenantId, n: (last?.n ?? 0) + 1, prev: last?.id ?? null, events: next.events, head: next.head, at: now.toISOString(),
-    sig_scheme: COMPOSITE_SCHEME, signer: publicOf(signer),
+    sig_scheme: COMPOSITE_SCHEME, signer: publicOf(signer), ...(to ? { rotate_to: publicOf(to) } : {}),
   };
   const bytes = statementBytes(st);
   const id = createHash("sha256").update(bytes).digest("hex");
@@ -147,7 +166,7 @@ export async function makeSecurityCheckpoint(sql: Sql, tenantId: string, now: Da
   if (r.changes !== 1) return { made: false, reason: "raced" };
   // A copy outside the database: the evidence sink and the signed webhook get it as a security event.
   await sql.run("INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
-    [tenantId, `se_cp_${st.n}_${id.slice(0, 16)}`, st.at, CHECKPOINT_EVENT, "purser", JSON.stringify({ n: st.n, id, events: st.events, head: st.head, key_id: signer.key_id })]);
+    [tenantId, `se_cp_${st.n}_${id.slice(0, 16)}`, st.at, CHECKPOINT_EVENT, "purser", JSON.stringify({ n: st.n, id, events: st.events, head: st.head, key_id: signer.key_id, ...(to ? { rotate_to: to.key_id } : {}) })]);
   return { made: true, n: st.n, id, events: st.events };
 }
 
@@ -158,6 +177,9 @@ export interface CheckpointVerdict {
   state: "ok" | "none" | "no_key" | "refused";
   checkpoints: number;
   latest: { n: number; id: string; head: string; at: string; events: number; key_id: string; sig_scheme: string } | null;
+  /** The key the chain is under now, and whether it was ever handed over by a checkpoint. */
+  under?: CompositeKey;
+  handed?: boolean;
   /** Events written after the newest checkpoint: not yet covered by a signature. */
   uncovered: number;
   /** The first refusal: which checkpoint and why (a code and words). */
@@ -189,7 +211,7 @@ export async function verifySecurityCheckpoints(sql: Sql, tenantId: string): Pro
     return { ok: own.length > 0 && total === 0, state: own.length ? "none" : "no_key", checkpoints: 0, latest: null, uncovered: total };
   }
   let prev: { id: string | null; events: number; head: string; n: number } = { id: null, events: 0, head: GENESIS, n: 0 };
-  let latest: CheckpointVerdict["latest"] = null;
+  let latest: CheckpointVerdict["latest"] = null, under: CompositeKey | null = null;
   for (const r of rows) {
     let st: Statement;
     try { st = JSON.parse(r.statement) as Statement; } catch { return refuse(r, "unreadable", `checkpoint ${r.n} is not JSON`, latest); }
@@ -201,6 +223,9 @@ export async function verifySecurityCheckpoints(sql: Sql, tenantId: string): Pro
     if (st.n !== prev.n + 1 || st.prev !== prev.id) return refuse(r, "chain", `checkpoint ${r.n} does not link to checkpoint ${prev.n} (one was removed, replaced or slipped in)`, latest);
     const c = verifyComposite("securityCheckpoint", bytes, st.signer, { ed25519: r.sig_ed25519, ml_dsa_65: r.sig_ml_dsa_65 });
     if (!c.ok) return refuse(r, c.code, `checkpoint ${r.n}: ${c.why}`, latest);
+    if (under && (under.ed25519 !== st.signer.ed25519 || under.ml_dsa_65 !== st.signer.ml_dsa_65)) return refuse(r, "not_handed_over", `checkpoint ${r.n} is signed by key ${st.signer.key_id}, but the chain was handed over to ${under.key_id}`, latest);
+    if (st.rotate_to !== undefined && !isCompositeKey(st.rotate_to)) return refuse(r, "unreadable", `checkpoint ${r.n} hands over to what is no key`, latest);
+    under = st.rotate_to ?? under;
     if (!Number.isSafeInteger(st.events) || st.events < prev.events) return refuse(r, "events", `checkpoint ${r.n} covers fewer events than the one before`, latest);
     const h = await extend(sql, tenantId, { events: prev.events, head: prev.head }, st.events);
     if (h.events !== st.events) return refuse(r, "events_missing", `checkpoint ${r.n} covers ${st.events} events, but only ${h.events} are stored: events were deleted`, latest);
@@ -215,8 +240,9 @@ export async function verifySecurityCheckpoints(sql: Sql, tenantId: string): Pro
     if (!r || r.id !== id) return refuse({ n }, "checkpoint_missing", `checkpoint ${n} was made with id ${id.slice(0, 16)} (its security event says so), but ${r ? "another is stored in its place" : "it is no longer stored"}`, latest);
   }
   if (!own.length) return { ok: false, state: "no_key", checkpoints: rows.length, latest, uncovered: Math.max(0, total - prev.events) };
-  if (!isOwn(lastSt.signer)) return refuse(last, "not_own_key", `the newest checkpoint is signed by key ${lastSt.signer.key_id}, not by this cloud's key for the company (${own.map((k) => k.key_id).join(" or ")})`, latest);
-  return { ok: true, state: "ok", checkpoints: rows.length, latest, uncovered: Math.max(0, total - prev.events) };
+  const stands = under ?? lastSt.signer;
+  if (!isOwn(stands)) return refuse(last, "not_own_key", `the newest checkpoint ${under ? "is under" : "is signed by"} key ${stands.key_id}, not by this cloud's key for the company (${own.map((k) => k.key_id).join(" or ")})`, latest);
+  return { ok: true, state: "ok", checkpoints: rows.length, latest, under: stands, handed: under !== null, uncovered: Math.max(0, total - prev.events) };
 }
 
 /** The daily job: a checkpoint for every company with events since its last one, or none in a day. Never throws. */

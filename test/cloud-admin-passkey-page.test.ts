@@ -23,6 +23,9 @@ describe("the admin passkey page", () => {
     expect(html).toContain("'purser/signin/v1'");
     expect(html).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|innerHTML|on(click|load)=/);
     expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
+    // Every deployment serves this page: an unknown key is said of the address it is on, never of a Worker by name.
+    expect(html).toContain("the ADMIN_KEYS secret of the deployment at '+location.host+'");
+    expect(html).not.toMatch(/purser-(cloud|try)/);
   });
 
   // 11 Dec 2026 (the owner on an iPhone: "not found"): the address with a trailing slash serves the same page; nothing

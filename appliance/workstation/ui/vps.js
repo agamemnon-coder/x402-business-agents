@@ -30,12 +30,13 @@
           s.status === "running" ? act("call.vps.power", function () { power(s, "restart"); }, { label: "Restart" }) : act("call.vps.power", function () { power(s, "start"); }, { label: "Start" }),
           s.status === "running" ? act("call.vps.power", function () { power(s, "shutdown"); }, { label: "Shut down" }) : null,
           s.windows ? act("call.vps.rdp", function () { rdp(s); }, { label: "Remote desktop (.rdp)" }) : null,
+          s.windows ? act("call.vps.rdp", function () { rdp(s, { clipboard: true }); }, { label: "Remote desktop, sharing my clipboard" }) : null,
           ui("pick", "Snapshots", function () { details(s); })));
       list.appendChild(c);
     }
     function spec(k2, v) { return h("div", null, h("span", { cls: "faint", text: k2 }), h("b", { text: v })); }
     function power(s, action) { call("vps.power", { instance: s.id, action: action }, function () { setTimeout(load, 1500); }); }
-    function rdp(s) { call("vps.rdp", { instance: s.id }, function (r) { if (!r || !r.ok) return; var url = URL.createObjectURL(new Blob([r.data.content], { type: "application/x-rdp" })), a = h("a", { href: url, download: r.data.filename }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000); }); }
+    function rdp(s, share) { call("vps.rdp", share ? { instance: s.id, share: share } : { instance: s.id }, function (r) { if (!r || !r.ok) return; var url = URL.createObjectURL(new Blob([r.data.content], { type: "application/x-rdp" })), a = h("a", { href: url, download: r.data.filename }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000); }); }
     function details(s) {
       side.textContent = "";
       side.appendChild(h("h2", { text: s.name }));
@@ -49,7 +50,22 @@
         if (!r.data.length) snaps.appendChild(h("li", { cls: "faint", text: "No snapshot yet." }));
         r.data.forEach(function (x) { snaps.appendChild(h("li", null, h("b", { text: x.name }), h("span", { cls: "faint", text: " · " + (x.created || "").slice(0, 10) + (x.autoDelete ? " · deleted " + x.autoDelete.slice(0, 10) : "") }))); });
       });
-      side.appendChild(h("p", { cls: "faint", text: "Remote desktop: the file holds the address and the user only; Windows asks for the password. Keep RDP behind Contabo's firewall or a VPN." }));
+      if (s.windows) door(s);
+      side.appendChild(h("p", { cls: "faint", text: "Remote desktop: the file holds the address and the user only; Windows asks for the password. Keep it open to your own address only." }));
+    }
+    /** Who may reach the remote desktop, how to come back, and only then the button that narrows it to one address. */
+    function door(s) {
+      var part = h("div", { cls: "stack" }); side.appendChild(h("h3", { text: "Who may reach the remote desktop" })); side.appendChild(part);
+      call("vps.door", { instance: s.id }, function (r) {
+        part.textContent = "";
+        if (!r || !r.ok) { part.appendChild(h("p", { text: (r && r.message) || "Not read" })); return; }
+        var d = r.data, addr = h("input", { cls: "bp-select", placeholder: "Your address, such as 203.0.113.7", "aria-label": "Your internet address", autocomplete: "off" });
+        part.appendChild(h("p", { text: d.open_to.length ? "Now: " + d.open_to.join("; ") + "." : "Now: nobody." }));
+        part.appendChild(h("p", { text: d.back }));
+        part.appendChild(h("div", { cls: "row" }, addr, act("call.vps.rdp_only", function () {
+          call("vps.rdp_only", { instance: s.id, firewall: d.firewall, before: d.before, address: addr.value.trim() }, function (x) { if (x && x.ok) setTimeout(function () { details(s); }, 800); });
+        }, { label: "Only from this address" }) || h("span")));
+      });
     }
     /** Not connected yet: the four values from Contabo's Customer Control Panel, sealed to the TPM in one credential. */
     function connect(why) {

@@ -18,12 +18,12 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
-  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
-  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "reference_wrong", "corrected"] },
-  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "direct_debit"] },
+  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "reminder_words", "credit_words", "receipt_words", "no_text", "not_read_in_full", "read_from_scan"] },
+  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "vat_unclear", "reference_wrong", "corrected"] },
+  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "ksef_part_paid", "ksef_settlement", "peppol_prepaid", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
-  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear"] },
-  { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text"] },
+  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear", "earlier_account_unread"] },
+  { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text", "released_file"] },
   { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["unusual_amount"] },
   { key: "route", title: "A currency and country Purser pays", codes: ["currency_not_paid", "country_not_paid", "payment_not_planned"] },
   { key: "due", title: "Not past its due date", codes: ["overdue"] },
@@ -148,12 +148,14 @@ export function actionsFor(inv: { status: ApStatus; currency: string; findings: 
     : inv.status === "needs_vendor" ? no("a new supplier is verified and approved first", "needs_vendor")
     : inv.status === "waiting_cfo" ? no("filed already: it waits for the CFO's Face ID on the phone", "filed")
     : inv.status === "paid" ? no("paid", "paid")
+    : inv.status === "paid_elsewhere" ? no("a person said it was already paid another way; Purser does not pay it", "paid_elsewhere")
     : inv.status === "rejected" ? no("rejected", "rejected")
     : reasons ? no(reasons, "findings", { codes: blocking.map((f) => f.code).join(",") }) : no(word(inv.status), "status", { status: inv.status });
   const supplier_request = inv.status === "needs_vendor" ? yes : no("only for an invoice that waits for a new supplier", "only_needs_vendor");
   const reject = ["blocked", "needs_review", "needs_vendor", "ready"].includes(inv.status) ? yes
     : inv.status === "waiting_cfo" ? no("it waits for the CFO: approve or reject it on the phone", "waits_cfo")
-    : inv.status === "paid" ? no("paid", "paid") : no("rejected already", "rejected_already");
+    : inv.status === "paid" ? no("paid", "paid")
+    : inv.status === "paid_elsewhere" ? no("already paid another way: open it again first", "paid_elsewhere") : no("rejected already", "rejected_already");
   return { pay, supplier_request, reject };
 }
 

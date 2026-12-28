@@ -6,6 +6,7 @@
 // acted); a file the visitor attaches is checked in code, sent to Claude and kept nowhere; the address limits, the day's
 // questions, the kill switches and the Claude budget hold, and each answer is settled at its cost; nothing of a question
 // is stored. Without Claude, the docs answer, or code reads the demo company's records, labelled.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { askPackChunks, askPackFile, ASK_SOURCES } from "../src/ask/pack.js";
@@ -26,6 +27,7 @@ import { ACTIVITIES } from "../src/compliance/gdpr.js";
 import { ASK_TOOL_NAMES } from "../cloud/src/ask/tools.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { ORIGIN, testCloud, type TestCloud } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 let c: TestCloud;
 const asked: AskRequest[] = [];
@@ -249,16 +251,32 @@ describe("POST /v1/ask", () => {
   });
 
   it("checks figures against the passages: a figure the docs hold passes, an invented one does not", () => {
-    const ctx = { sources: "Starter €49 a month (100 invoices, then €0.25 each); EUR 1,850.00 signed.", question: "", secrets: [] };
-    expect(checkSentence("Starter is €49 a month [1].", ctx).ok).toBe(true);
+    const ctx = { sources: "Plan A costs €31 a month (100 bills, then €0.40 each); EUR 1,850.00 signed.", question: "", secrets: [] };
+    expect(checkSentence("Plan A is €31 a month [1].", ctx).ok).toBe(true);
     expect(checkSentence("You sign EUR 1850.00 with a passkey.", ctx).ok).toBe(true);
-    expect(checkSentence("Starter is €39 a month.", ctx)).toEqual({ ok: false, why: "figure" });
+    expect(checkSentence("Plan A is €39 a month.", ctx)).toEqual({ ok: false, why: "figure" });
     expect(checkSentence("Purser grew 300% last quarter.", ctx)).toEqual({ ok: false, why: "figure" });
     // Streaming: a sentence is released whole, never cut inside a figure.
     const g = sentenceGate(ctx);
-    expect(g.push("It costs €49")).toBe("");
-    expect(g.push(".00 a month. Next")).toBe("It costs €49.00 a month. ");
+    expect(g.push("It costs €31")).toBe("");
+    expect(g.push(".00 a month. Next")).toBe("It costs €31.00 a month. ");
     expect(g.end()).toBe("Next");
+  });
+
+  it("an amount is the same amount, not the same digits: ten or a hundred times off is stopped, in English and Dutch style", () => {
+    const ctx = { sources: "Bergtex Textil GmbH: EUR 1,850.00 open; Zeeland Logistiek: EUR 484.00.", question: "", secrets: [] };
+    const of = (s: string, c = ctx) => checkSentence(s, c);
+    for (const s of ["EUR 185,000.00", "EUR 18.50", "EUR 18,500", "EUR 185", "€ 18.500", "€ 18,50", "18,50 euro", "185.000,00", "EUR 1,860.00", "EUR 18.5k", "EUR 1.85 million", "EUR 4,840", "EUR 48.40"]) expect(of(`You owe Bergtex ${s}.`), s).toEqual({ ok: false, why: "figure" });
+    for (const s of ["EUR 1,850.00", "€ 1.850,00", "1.850,00", "1850", "EUR 1850", "€1.850", "€\u00a01.850,00", "1850.00 euro", "EUR 1'850.00", "EUR 484", "EUR 1.85k"]) expect(of(`You owe ${s}.`), s).toMatchObject({ ok: true });
+    // The books hold amounts in whole cents; a record's own number, count, percentage or rate stays what it was.
+    const books = { sources: '{"owed_5a_cents":48400,"overdue_cents":{"EUR":185000},"rate":"1.0800","items":12,"cap":"€1.2 million"} AP-0042, 21%', question: "and 300?", secrets: [] };
+    for (const s of ["You owe EUR 484.00", "EUR 1,850.00 is overdue", "The rate is 1.08", "12 invoices, AP-0042, 21%", "At most €1,200,000", "EUR 300 it is"]) expect(of(`${s}.`, books), s).toMatchObject({ ok: true });
+    for (const s of ["You owe EUR 4.84", "EUR 18,500.00 is overdue", "At most €12 million", "The rate is 10.80"]) expect(of(`${s}.`, books), s).toEqual({ ok: false, why: "figure" });
+    // As it streams, and with what a tool returned on the way.
+    const g = sentenceGate({ sources: "", question: "", secrets: [] });
+    g.learn(ctx.sources);
+    expect(g.push("You owe Bergtex EUR 185,000.00. You owe Zeeland EUR 484.00. You owe Zeeland EUR 48.40. ") + g.end()).toBe("You owe Zeeland EUR 484.00. ");
+    expect(g.dropped).toBe(2);
   });
 
   it("says it doesn't know when the docs hold nothing on the question, without asking the model", async () => {
@@ -566,7 +584,7 @@ describe("the page and its button", () => {
       expect(r.status).toBe(200);
       const csp = r.headers.get("content-security-policy")!;
       const n = /'nonce-([^']+)'/.exec(csp)![1]!;
-      expect(csp).toBe(askCsp(n));
+      expect(csp).toBe(`${askCsp(n)}; ${REPORT_TO}`);
       expect(csp).toContain("frame-ancestors 'self'");
       expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
       const html = await r.text();
@@ -645,10 +663,12 @@ describe("the page and its button", () => {
     expect(r.headers.get("content-type")).toMatch(/javascript/);
     expect(await r.text()).toBe(ASK_BUTTON_JS);
     expect(ASK_BUTTON_JS).toContain("aria-haspopup");
-    const consoleHtml = await (await c.fetch(`${ORIGIN}/`)).text();
-    // On the console the button is part of its one script, under its nonce: no second script, no src.
-    expect(consoleHtml).toContain(`${ASK_BUTTON_JS}</script>`);
-    expect(consoleHtml).not.toMatch(/<script[^>]*\bsrc=/);
+    // On the console the button is part of the shell's one script, without its comments (cloud/src/parts/page.ts).
+    const { document, parts } = await portalWhole((path) => c.fetch(`${ORIGIN}${path}`));
+    const shell = [...parts].find(([path]) => path.includes("/shell-en."))![1], lines = ASK_BUTTON_JS.split("\n").filter((l) => l.trim().length > 30 && !l.includes("//") && !l.includes("/*"));
+    expect(lines.length).toBeGreaterThan(5);
+    for (const l of lines) expect(shell.includes(l), l).toBe(true);
+    expect(document).not.toMatch(/<script[^>]*\bsrc=/);
     expect(isTryEngineRequest("GET", "/ask")).toBe(true);
     expect(isTryEngineRequest("GET", "/ask/button.js")).toBe(true);
     expect(isTryEngineRequest("POST", "/v1/ask")).toBe(true);

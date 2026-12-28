@@ -7,7 +7,7 @@
 import { formerlyMetal } from "./formerly.js";
 import { CORE_SENTENCE, HERO } from "../config/brand.js";
 import { ICON_VERSION } from "./brand/mark.js";
-import { SITE_URL } from "./siteUrl.js";
+import { OG_FILE, SITE_URL } from "./siteUrl.js";
 
 /** The hosted site (src/ui/siteUrl.ts, a module without imports for the site's Worker). */
 export { SITE_URL };
@@ -21,7 +21,7 @@ export { SITE_URL };
  * operations for AI agents.", the Built on Airwallex badge on a white pill and a quiet "Test money only"; og-1121.png; og-1128.png is the same card in the blue of 28 Nov.
  * 21 Dec 2026 (the second design): og-1221.png, the site's paper, its line and the engraving of its notes.
  */
-export const OG_FILE = "og-1221.png";
+export { OG_FILE };
 export const OG_IMAGE = `${SITE_URL}/assets/${OG_FILE}`;
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 /** Every page's preview says the same (the owner, 13 Nov: a long, page-by-page description looked messy in a chat). */

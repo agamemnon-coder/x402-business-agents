@@ -6,7 +6,7 @@
 
 **Every release since v1.5.0 passes slsa-verifier (v1.6.1 and v1.7.0, built by hand, for main at a pinned commit), and its source tarball rebuilds from the tag byte for byte; both are checked again every night.**
 
-[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-007f78?style=flat-square&labelColor=0b1c2c)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)&nbsp;[![Bill of materials: CycloneDX, in the release](https://img.shields.io/badge/SBOM-CycloneDX_%C2%B7_in_the_release-007f78?style=flat-square&labelColor=0b1c2c)](#the-bill-of-materials)
+[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](../assets/badges/reproducible_build-source_tarball~2C_byte_for_byte-007f78.svg)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)&nbsp;[![Bill of materials: CycloneDX, in the release](../assets/badges/SBOM-CycloneDX_~C2~B7_in_the_release-007f78.svg)](#the-bill-of-materials)
 
 [SLSA Build L3](#slsa-build-level-3) · [Reproducible build](#reproducible-build) · [The bill of materials](#the-bill-of-materials) · [Every night](#every-night) · [Run it yourself](#run-it-yourself) · [Verify a release](README.md#verify-a-release)
 
@@ -187,6 +187,30 @@ Workstation's is written by every `workstation-image` run from the built image's
 (`appliance/workstation/scripts/sbom.ts`) and attested to the pushed image's digest at a publish
 (`gh attestation verify oci://ghcr.io/agamemnon-coder/purser-os-workstation:<tag> --owner agamemnon-coder`;
 `test/purser-os-image-sbom.test.ts`). Not covered yet: a release step that attaches the workspace files (release.yml, the owner's).
+
+The Purser OS Workstation image (`.github/workflows/workstation-image.yml`) goes out only with a bill of its own: the
+publish job refuses a bill that is missing, or that names another version, another commit or too few packages. Before that,
+every layer of the saved image is read for keys and tokens (`npm run secret-scan:artifacts -- --image`,
+`src/ops/imageSecrets.ts`): the base's layers and files exactly as Fedora ships them (by the hash in the image's rpm
+database) are counted; any other finding in our layers stops the run, named by its path and never by its value, and so
+does a part the scan could not open. The publish job pushes only the file whose SHA-256 was scanned.
+
+## The report and the signed test result
+
+From the first release after 26 December 2026 each release carries `x402-business-agents-<tag>.report.json`: the commit, the
+machine and tools it was built with, the tools its lock file fixes, every required check with its run on exactly that
+commit, and the SHA-256 of every file the release had when the report was made (the signed statement about it and the SLSA provenance come after). `…tests.json` is GitHub's own answer about those checks, as the
+release gate read it, and `…tests.intoto.jsonl` the same result signed for the archive and the report (an in-toto test-result
+statement, Sigstore). In a clone, with the release's files in one folder:
+
+```sh
+npm run release:report -- x402-business-agents-<tag>.report.json --repo .
+gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --predicate-type https://in-toto.io/attestation/test-result/v0.1
+```
+
+The first refuses a file, a check, a commit, a Node version or a tool that is not the one named
+([test/release-report.test.ts](../../test/release-report.test.ts)). That a person reviewed the release is not claimed, and
+the report says so.
 
 ## Post-quantum signature (SLH-DSA)
 

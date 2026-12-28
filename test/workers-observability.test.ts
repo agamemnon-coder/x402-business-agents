@@ -19,7 +19,7 @@ import { testCloud } from "./support/cloud.js";
 import { stripJsonComments } from "./support/wranglerConfig.js";
 import { PATH_MAX, REQUEST_LINE_FIELDS, requestLine, withRequestLine, type RequestLine } from "../worker/src/requestLine.js";
 
-const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc"];
+const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "worker/wrangler.gateway.jsonc"];
 /** Every deployed Worker: no invocation logs (full URLs, headers, the visitor's location). */
 const NO_URL_LOGS = new Set(CONFIGS);
 
@@ -81,7 +81,7 @@ describe("the site Worker's own request line: no query, no header, no location (
 
   it("wraps every request the Worker answers, and is the Worker's only request line", () => {
     const index = readFileSync("worker/src/index.ts", "utf8");
-    expect(index).toMatch(/fetch\(req, env\): Promise<Response> \{\s*return withRequestLine\(req, \(\) => siteFetch\(req, env\)\);/);
+    expect(index).toMatch(/fetch\(req, env\): Promise<Response> \{\s*return withRequestLine\(req, async \(\) => pageAsMade\(req, withSiteBaseline\(await siteFetch\(req, env\)\)\)\);/);
     // The line reads the URL's path only: never request.cf, a header or the query.
     const src = readFileSync("worker/src/requestLine.ts", "utf8").replace(/\/\/.*$/gm, "");
     expect(src).not.toMatch(/\.cf\b|headers|searchParams|\.search\b|\.hash\b/);

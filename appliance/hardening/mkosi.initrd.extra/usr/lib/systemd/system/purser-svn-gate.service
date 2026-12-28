@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# P07-008, in the initrd: before the disk key is unsealed, this image's security version must not be below the one the
+# TPM remembers (purser-svn gate). When it is, the machine turns off with the disk shut: an older signed release that was
+# once good does not open the disk after a newer security version was blessed.
+[Unit]
+Description=Purser OS: no older security version opens the disk
+DefaultDependencies=no
+# As systemd-cryptsetup@ itself: a stop of this unit at the switch to the real system would stop the open disk with it.
+IgnoreOnIsolate=yes
+ConditionPathExists=/etc/initrd-release
+After=plymouth-start.service tpm2.target
+Wants=tpm2.target
+Before=cryptsetup-pre.target
+Conflicts=shutdown.target
+Before=shutdown.target
+FailureAction=poweroff-force
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-svn gate
+TimeoutStartSec=90

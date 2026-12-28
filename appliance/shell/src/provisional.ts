@@ -38,7 +38,8 @@ export const WINDOW = 1;
 /** What needs the hardware key itself: wiping keys, installing firmware or an image, a duress PIN set or cleared,
  *  restoring or applying a whole settings set, and sealing a secret. Refused while provisional, whatever code is given. */
 export const KEY_ONLY: ReadonlySet<string> = new Set(["factory_reset", "firmware.install", "duress.set", "duress.clear", "update.install", "backup.restore", "bundle.apply", "secret.set"]);
-export const keyOnly = (subject: Record<string, unknown>): boolean => typeof subject.action === "string" && KEY_ONLY.has(subject.action);
+/** Turning automatic security updates on allows installs, as update.install does: the hardware key itself, too. */
+export const keyOnly = (subject: Record<string, unknown>): boolean => (typeof subject.action === "string" && KEY_ONLY.has(subject.action)) || (subject.setting === "updates.auto_security" && subject.to === true);
 
 export type SecondFactor = "key" | "provisional" | "none";
 /** Amber in the security panel while provisional; the text the shell shows. */

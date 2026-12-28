@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# P07-015: one pass of the automatic security updates (appliance/hardening/src/autoUpdate.ts): install a verified
+# security update into the inactive slot, or restart into it when nobody is here and within the owner's hours. It only
+# starts purser-update-install@ (which verifies everything again) or a restart; it never writes an image itself.
+[Unit]
+Description=Purser OS: automatic security updates (when the owner turned them on)
+ConditionPathExists=/var/lib/purser/firstboot.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-hardening auto-update
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/purser-hardening /var/lib/purser/update
+StateDirectory=purser/update
+RuntimeDirectory=purser-hardening
+RuntimeDirectoryPreserve=yes
+MemoryMax=256M
+TasksMax=32

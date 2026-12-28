@@ -57,7 +57,7 @@ describe("the Cloudflare error pages", () => {
       const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]!);
       expect(styles).toHaveLength(1);
       const hash = createHash("sha256").update(styles[0]!).digest("base64");
-      expect(r.headers.get("content-security-policy")).toBe(`default-src 'none'; style-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+      expect(r.headers.get("content-security-policy")).toBe(`default-src 'none'; style-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`);
       expect(styles[0]).toContain("prefers-color-scheme:dark");
     }
   });

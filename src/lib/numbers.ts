@@ -18,6 +18,8 @@
 //         seats or SKUs is a whole number, so "2.500 SKUs" is 2,500 (and the cost cap then decides).
 //   6. The field: a count must come out whole ("2,5 checks" is refused); money must fit in cents ("0.045" is refused,
 //      not rounded; "0.0400" is 0.04 exactly).
+//   7. What stands against the number counts: a word of scale after it ("250k", "€45 million", "45 grand") or a digit of
+//      another script beside it ("4５") makes it a different number, so it is refused, never read as the part before.
 // Invoices are stricter (`invoice`): a decimal part is exactly two digits, and a space may group thousands.
 
 export type NumberField = "count" | "money";
@@ -130,12 +132,26 @@ export function decimalMarkOf(raw: string): DecimalMark | null {
   return "bad" in shape ? null : shape.mark;
 }
 
+/** A word of scale after a number: "250k", "€45 million", "45 grand" (rule 7). */
+const SCALE_AFTER = /^(?:\s?(?:k|mln|mio|mrd|bn|tsd|thousands?|millions?|billions?|hundreds?|grand|mille|mil|duizend|miljoen|miljard|honderd|tausend|millionen|milliarden)|(?:m|b))(?![\p{L}\p{N}])/iu;
+const CURRENCY_NEXT = /^\s?(?:€|\$|eur(?:os?)?|usdz?|dollars?)(?![A-Za-z])/i;
+
+/** Why the number at this place is not the number it looks like (rule 7), or null. */
+export function changedBeside(text: string, t: Pick<NumberToken, "raw" | "index" | "end">): string | null {
+  const after = text.slice(t.end);
+  const scale = SCALE_AFTER.exec(after) ?? SCALE_AFTER.exec(after.replace(CURRENCY_NEXT, ""));
+  if (scale) return `${t.raw} is followed by "${scale[0].trim()}", so it is not ${t.raw}. Write the whole number in digits`;
+  if (/\p{N}$/u.test(text.slice(0, t.index)) || /^\p{N}/u.test(after)) return `${t.raw} stands against a digit of another kind. Write the whole number in the digits 0 to 9`;
+  return null;
+}
+
 /** Each number of a text read as `field`, in the context of the whole text (rule 5b looks at the other numbers). */
 export function readAllIn(text: string, field: NumberField): (NumberToken & { reading: NumberReading })[] {
   const tokens = numberTokens(text);
   return tokens.map((t, i) => {
     const elsewhere = new Set(tokens.filter((_, j) => j !== i).map((o) => decimalMarkOf(o.raw)).filter((m): m is DecimalMark => m !== null));
-    return { ...t, reading: readNumber(t.raw, field, { decimalMarksElsewhere: elsewhere, currency: t.currency !== null }) };
+    const changed = changedBeside(text, t);
+    return { ...t, reading: changed ? { ok: false, why: changed } : readNumber(t.raw, field, { decimalMarksElsewhere: elsewhere, currency: t.currency !== null }) };
   });
 }
 

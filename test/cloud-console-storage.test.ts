@@ -35,9 +35,11 @@ describe("the console's browser storage", () => {
     expect(js).toMatch(/sessionStorage\.setItem\(AWL_OV_KEY,/);
     expect(js).toMatch(/sessionStorage\.getItem\(AWL_OV_KEY\)/);
     // The only things in localStorage: the language, the company's short name and (26 Nov) whether the sidebar is
-    // collapsed (no figure, no token).
+    // collapsed (no figure, no token); and (26 Dec) a random mark of this browser, sent only with a signature
+    // (cloud/src/sameBrowser.ts): it says nothing by itself and opens nothing;
+    // and (27 Dec) how the pages look: light or dark, the size of the words (cloud/src/consoleReading.ts).
     const keys = [...js.matchAll(/localStorage\.setItem\('([^']+)'/g)].map((m) => m[1]);
-    expect(new Set(keys)).toEqual(new Set(["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb"]));
+    expect(new Set(keys)).toEqual(new Set(["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.browser", "purser.look"]));
   });
 
   it("removes the session and the overview at sign-out, and an older page's localStorage copy on load", () => {

@@ -12,14 +12,13 @@
 // /one-pager; /business is the headline, one line and a form of two fields, name and work e-mail.
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
-import { PRICING_LEAD } from "../src/redesign/pricing.js";
+import { PRICING, PRICING_LINE } from "../src/config/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
 import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, PILOT_NEXT, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, PILOT_BOOK, RAILS_ROW, TRY_TAG } from "../src/redesign/business.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_RUN, BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, PILOT_BOOK, RAILS_ROW, TRY_TAG } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -38,14 +37,17 @@ const main = (html: string) => /<main[\s\S]*<\/main>/.exec(html)![0];
  * what it sends, what it shows. `answer` is the Worker's answer (or a thrown error) for each call.
  */
 function browserForm(fields: Record<string, string>, answer: (n: number) => Promise<{ ok: boolean; json: () => Promise<unknown> }>) {
-  const els: Record<string, { value: string }> = Object.fromEntries(["name", "email", "idempotency_key", "website"].map((n) => [n, { value: fields[n] ?? "" }]));
+  const els: Record<string, { value: string }> = Object.fromEntries(["name", "email", "idempotency_key", "leave_this_blank"].map((n) => [n, { value: fields[n] ?? "" }]));
   const listeners: Record<string, ((e: { preventDefault(): void }) => void)[]> = {};
   const st = { textContent: "", className: "", hidden: true };
   const btn = { disabled: false };
   const attrs: Record<string, string> = {};
   let valid = true;
+  // The one field the browser finds wrong while `valid` is off.
+  const wrong: Record<string, string> = {};
+  const mail = { name: "email", willValidate: true, validity: { get valid() { return valid; } }, labels: [{ querySelector: () => ({ textContent: "Work e-mail" }) }], setAttribute: (k: string, v: string) => { wrong[k] = v; } };
   const form = {
-    elements: { namedItem: (n: string) => els[n] ?? null },
+    elements: { namedItem: (n: string) => els[n] ?? null, length: 1, 0: mail },
     querySelector: () => btn, classList: { add: () => undefined }, reportValidity: () => valid,
     addEventListener: (t: string, f: (e: { preventDefault(): void }) => void) => { (listeners[t] ??= []).push(f); },
     setAttribute: (k: string, v: string) => { attrs[k] = v; },
@@ -63,7 +65,7 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, attrs, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, wrong, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -80,9 +82,11 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_PAGE).toMatch(/property="og:description" content="Invoices on autopilot/);
     expect(head).toMatch(/<button class="btn primary"[^>]*popovertarget="pilot"/);
     expect(head).toContain(`href="${DEMO_PATH}"`);
-    expect(m).toMatch(/<div class="bzr" id="pilot" popover>/);
+    expect(m).toMatch(/<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">/);
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
-    expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
+    // 24 Dec 2026: what the page offers, short enough for a search result (it was cut off after the question).
+    const about = /<meta name="description" content="([^"]*)"/.exec(BUSINESS_PAGE)![1]!;
+    expect(about).toMatch(/^A free 30-day pilot for companies: .*Test money only\.$/); expect(about.length).toBeLessThanOrEqual(165);
     // 2 Dec (site audit): the pilot's line says the key is a sandbox company's, test money.
     expect(text(BUSINESS_PAGE)).toContain(PILOT_CARD_LINE);
     expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");
@@ -103,7 +107,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toMatch(/<input name="phone" type="tel"[^>]*maxlength="32"/);
     expect(form).toMatch(/<textarea name="comments" rows="3" maxlength="1000"/);
     expect(form).not.toMatch(/<select|name="company"|name="message"|name="role"|name="size"/);
-    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "signin", "website"]);
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "signin", "leave_this_blank"]);
     // 20 Dec 2026 (the owner: "a tight screen, as little text as possible"): name and work email in sight; the phone, the
     // place, the comment and the sample invoice folded behind one "Add details (optional)".
     const fold = /<details class="pr-more">[\s\S]*?<\/details>/.exec(form)![0];
@@ -114,7 +118,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toContain('<input type="hidden" name="signin" value="">');
     expect(form).toContain('<input name="invoice" type="file" accept="application/pdf,.pdf">');
     // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
-    expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
+    expect(form).toContain('<div class="hp" aria-hidden="true"><input name="leave_this_blank" type="text" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" value=""></div>');
     expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
     expect(form).toContain('<input type="hidden" name="idempotency_key" value="">');
     expect(form).not.toMatch(/type="radio"|<select/);
@@ -171,7 +175,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", website: "", idempotency_key: key, pow: "" });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", pass_name: false, leave_this_blank: "", idempotency_key: key, pow: "" });
     // The sample invoice goes only when a file is chosen (15 Dec 2026).
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual(PILOT_FORM_FIELDS.filter((k) => k !== "invoice").sort());
     await f.settle();
@@ -206,7 +210,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     const f = browserForm({ name: "Ada", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
     f.setValid(false);
     f.fire("submit");
-    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING]);
+    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING.replace("{fields}", "Work e-mail")]);
+    // Named, and tied to its field: never told by a colour alone.
+    expect(f.wrong).toEqual({ "aria-invalid": "true", "aria-describedby": "pilot-status" });
     f.setValid(true);
     f.fire("submit");
     await f.settle();
@@ -253,9 +259,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
     // 22 Dec 2026: the site's one footer here too, its first words this page's honesty line (a short one of its own before).
     expect(BUSINESS_PAGE).toContain(`<footer class="foot"><div class="wrap"><div class="frow"><span>${BUSINESS_HONEST}</span>`);
-    // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
+    // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; 27 Dec 2026: then "Your data" with the privacy statement, and the commit's slot.
     const foot = BUSINESS_PAGE.slice(BUSINESS_PAGE.indexOf('<footer class="foot">'));
-    for (const l of ['href="/business#pilot">Contact</a>', 'href="/privacy">Privacy</a>', 'href="/legal">Legal</a>', "<!--purser:commit-->"]) expect(foot).toContain(l);
+    for (const l of ['href="/business#pilot">Contact</a>', '<details class="real" id="your-data"><summary>Your data</summary>', 'href="/privacy-statement">Privacy statement</a>', 'href="/legal">Legal</a>', "<!--purser:commit-->"]) expect(foot).toContain(l);
     expect(CONTACT_HREF).toBe("business#pilot");
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
@@ -296,18 +302,18 @@ describe("what the pages claim", () => {
   // 10 Dec (the owner: "The companies page already gives the prices: remove that"): no price on either page, in what a
   // reader sees, in the page's description and data attributes, or in the "What does it cost?" answer.
   it("names no price on /business or /one-pager: no €, no plan's name or fee, no price list; the pilot is free", () => {
-    const { starter, business, platformFee } = PRICING;
+    const { platformFee } = PRICING;
     for (const [name, html] of [["business", BUSINESS_PAGE], ["onePager", ONE_PAGER_PAGE]] as const) {
       const t = text(html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, "")); // 22 Dec 2026: the site's footer, one on every page
       // 13 Dec 2026: "a month-end review" (the business case's problem, src/config/brand.ts WHY_COMPANY) is no price.
       const found = [/€|\bEUR\s?\d+(?:[.,]\d+)?\s*(?:a|per)\s*month/i, /\ba month\b(?!-)|\/mo\b|per month|monthly/i, /\bprices?\b|\bpricing\b(?! after the pilot is agreed)/i, /\bplans?\b(?! to)/i, /\bcapped at \d+%|fee per payout|FEE_BPS_CAP/i]
         .map((re) => re.exec(t)?.[0] ?? null).filter((x) => x !== null);
       expect({ name, found }).toEqual({ name, found: [] });
-      for (const s of [euro(starter.monthlyCents), euro(starter.extraInvoiceCents), euro(business.fromMonthlyCents), `${starter.name} `, `${business.name} from`, platformFee.name, PRICING_LINE, PRICING_LEAD]) expect({ name, s, in: html.includes(s) }).toEqual({ name, s, in: false });
+      for (const s of ["€49", "€0.25", "€249", "Starter ", "Business from", platformFee.name, PRICING_LINE]) expect({ name, s, in: html.includes(s) }).toEqual({ name, s, in: false });
       expect(html).not.toMatch(/class="bz-(plans|price)\b|data-rec="src\/config\/pricing\.ts"/);
     }
     const cost = faqs().find((f) => f.id === "cost")!;
-    expect(cost.a).toBe("The 30-Day Founding Partner Pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
+    expect(cost.a).toBe("The 30-day pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
     expect(cost.a.replace(FOUNDING_NAME, "")).not.toMatch(/€|\d/);
     expect(cost.links).toEqual([["business#pilot", "The pilot"]]);
     expect(text(main(ONE_PAGER_PAGE))).toContain("Pricing after the pilot is agreed with each company; nothing is billed.");
@@ -367,7 +373,8 @@ describe("what the pages claim", () => {
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));
     expect(t).toContain(FOUNDING_TEXT);
-    expect(t).toContain(FOUNDING_NAME);
+    // 24 Dec 2026: "Book a pilot", as on the button; the text under it names the 30 days.
+    expect(t).toContain("Book a pilot"); expect(FOUNDING_TEXT).toContain("30 days");
     expect(t).toContain(POSITION);
     expect(FIRST_TARGET).toMatch(/^Our first target group: EU companies of 20 to 200 employees using Airwallex/);
     expect(t).toContain(FIRST_TARGET_NOTE);

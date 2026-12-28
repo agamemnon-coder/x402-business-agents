@@ -59,11 +59,14 @@ async function approvals(engine: EngineApi | null): Promise<PqRow> {
     const on = pq === "on";
     // Switched on is not yet in force: a company's approvals need the second leg from its first post-quantum key.
     const enforced = on && st.require_hybrid?.enforced === true;
+    // The large payments' own rule (src/policy/pqLarge.ts), in force where the requirement on every approval is off.
+    const large = !on ? st.require_hybrid?.large_above ?? null : null;
     return {
-      id: "approvals", state: !keys ? "off" : enforced ? "hybrid" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
-      now: !keys ? `No approval passkey is enrolled yet; the post-quantum leg is ${on ? "required" : "off"} in Security settings (${PQ_REQUIRED_KEY}).`
+      id: "approvals", state: !keys ? "off" : enforced ? "hybrid" : large ? "partial" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
+      now: !keys ? `No approval passkey is enrolled yet; the post-quantum leg is ${on ? "required" : "off"} in Security settings.`
         : on && !enforced ? `Approvals are signed with the passkey's ES256 alone for now: the post-quantum leg is on, in force from the company's first post-quantum key; none is bound yet. ${keys} approval key${keys === 1 ? "" : "s"}.`
         : on ? `Every approval above the limit needs the CFO's passkey (ES256) and a post-quantum ML-DSA-87 leg over the same terms_sha256; ${keys} approval key${keys === 1 ? "" : "s"}.`
+          : large ? `Payments above EUR ${large} need the CFO's passkey (ES256) and a post-quantum ML-DSA-87 leg over the same terms_sha256; the others the passkey's ES256 alone (${PQ_REQUIRED_KEY} is off in Security settings); ${keys} approval key${keys === 1 ? "" : "s"}.`
           : `Approvals are signed with the passkey's ES256 alone: the post-quantum leg is off in Security settings (${PQ_REQUIRED_KEY}); ${keys} approval key${keys === 1 ? "" : "s"}.`,
     };
   } catch {
@@ -103,7 +106,7 @@ async function dataKeys(sql: Sql, db: TenantDb, tenantId: string): Promise<PqRow
 async function exportsRow(db: TenantDb): Promise<PqRow> {
   const ev = await db.select<{ at: string; detail_json: string }>("security_events", { kind: "export.staged" }, { order: ["at"], desc: true, limit: 1 });
   const ready = cloudPqReady();
-  if (!ev[0]) return { id: "exports", state: ready ? "hybrid" : "classical", count: 0, from: "security_events (export.staged)", now: ready ? "No export yet. Each export's manifest will be signed Ed25519 + ML-DSA-65 (npm run verify-cloud-export)." : "No export yet, and this cloud has no signing secret: an export's manifest would be unsigned." };
+  if (!ev[0]) return { id: "exports", state: ready ? "hybrid" : "off", count: 0, from: "security_events (export.staged)", now: ready ? "No export yet. Each export's manifest will be signed Ed25519 + ML-DSA-65 (npm run verify-cloud-export)." : "No export yet, and this cloud has no signing secret: an export's manifest would be unsigned." };
   let d: z.infer<typeof ExportDetail>;
   try { d = ExportDetail.parse(JSON.parse(ev[0].detail_json)); } catch { d = {}; }
   const hybrid = d.sig_scheme === "ed25519+ml-dsa-65";
@@ -132,7 +135,7 @@ async function auditCheckpoints(sql: Sql, engine: EngineApi | null, tenantId: st
   if (!engine) return { id: "audit_checkpoints", state: "off", from: "the company's engine", now: "This cloud runs no engine: the runner signs the audit checkpoints (Ed25519 + ML-DSA-65)." };
   try {
     const cp = (await engine.status()).audit_checkpoints;
-    if (!cp || cp.state === "off" || cp.state === "broken") return { id: "audit_checkpoints", state: cp?.state === "broken" ? "broken" : "off", from: "the engine's audit checkpoints", now: cp?.words ?? "The engine reports no audit checkpoints." };
+    if (!cp || cp.state === "off" || cp.state === "broken") return { id: "audit_checkpoints", state: cp?.state === "broken" ? "broken" : "off", from: "the engine's audit checkpoints", now: cp?.state === "broken" ? cp.words : "The audit log has no signed checkpoints here yet." };
     const hybrid = cp.sig_scheme === "ed25519+ml-dsa-65" || cp.sig_scheme === "ed25519+ml-dsa-87";
     return {
       id: "audit_checkpoints", state: cp.state === "mismatch" ? "broken" : hybrid ? "hybrid" : "classical", key_id: cp.key_id, since: cp.latest?.ts ?? null, count: cp.latest?.n ?? 0,
@@ -171,7 +174,7 @@ export function pqRoutes<C extends PqCtx>(kit: PqKit): PqRoute<C>[] {
   return [
     { method: "GET", path: "/v1/pq", summary: "What is post-quantum for the company, from its own records: sign-in passkeys, approval signatures and their post-quantum leg, the runner's sync channel, the data keys' wrapping, the export manifests' signatures, the webhooks' signatures, the engine's audit checkpoints and the security-event checkpoints; each { id, state (hybrid, partial, classical, off or broken), now, from, count?, since?, key_id? }, and the counts per state. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await pqStatus(c.env.sql, c.db!, c.caller!.tenantId, c.env.engine?.(c.caller!.tenantId) ?? null, c.now)) },
-    { method: "GET", path: "/v1/pq/keys", summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the old secret during its rotation (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS), else null. Public keys only.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/pq/keys", summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the keys before (during a rotation, and once the ML-DSA half has a secret of its own), else null; hand_over: since that second secret, the key before's signed statement that names the new one, for export_manifest and security_checkpoint, else null. Public keys only.", need: "read", run: async (c) =>
       kit.json(200, { ...companyPublicKeys(c.caller!.tenantId), webhook_header: WEBHOOK_PQ_HEADER, contexts: { export_manifest: COMPOSITE_CONTEXT.exportManifest, security_checkpoint: COMPOSITE_CONTEXT.securityCheckpoint, webhook: COMPOSITE_CONTEXT.webhook } }) },
   ];
 }

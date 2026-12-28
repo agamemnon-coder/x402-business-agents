@@ -106,6 +106,16 @@ describe("taking a line out of a batch is refused, and the batch stays waiting",
     expect(row(lines[0]!).status).toBe("PENDING_APPROVAL");
   });
 
+  it("signed by a passkey revoked while its signature was being checked (24 Dec 2026)", async () => {
+    const { batch, lines } = await twoInBatch();
+    const auth = await enrol();
+    const under = processAssertion(db, removal(auth, batch.proposal_id, batch.terms_sha256, lines[0]!), now);
+    db.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    expect(await under).toMatchObject({ status: "refused", message: expect.stringMatching(/revoked/) });
+    expect(row(batch.proposal_id).status).toBe("PENDING_APPROVAL");
+    expect(batchLinesOf(db, batch.proposal_id)).toHaveLength(2);
+  });
+
   it("signed by a passkey that was revoked", async () => {
     const { batch, lines } = await twoInBatch();
     const auth = await enrol();

@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS ledger_lines (
   due_date TEXT,
   doc_ref TEXT,
   memo TEXT,
+  -- The company's own ledger account for this line, in its bookkeeping package, when a person booked it there
+  -- (src/ap/changeBooking.ts). Added 22 December: null on every line before, and then left out of the entry's hash.
+  own_account TEXT,
   PRIMARY KEY (entry_id, line_no),
   CHECK (debit_cents >= 0 AND credit_cents >= 0 AND (debit_cents = 0) <> (credit_cents = 0))
 );

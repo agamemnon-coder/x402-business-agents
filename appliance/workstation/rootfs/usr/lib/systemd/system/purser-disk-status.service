@@ -1,6 +1,9 @@
 [Unit]
 Description=Purser: which keys open the disk (lists the key slots, changes nothing; for Welcome)
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-disk-status
 ProtectSystem=full

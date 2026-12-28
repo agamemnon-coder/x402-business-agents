@@ -20,7 +20,7 @@ export interface ClientDataExpectation {
 export function parseClientData(raw: Uint8Array): ClientData {
   let v: unknown;
   try {
-    v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    v = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw));
   } catch {
     throw new PqWebAuthnError("bad-client-data", "clientDataJSON is not UTF-8 JSON");
   }

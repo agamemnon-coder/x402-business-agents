@@ -7,7 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { KYB_JS, KYB_WORDS } from "../cloud/src/consoleKyb.js";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
+import { TRACE_JS } from "../cloud/src/consoleTrace.js";
 import { PAYMENT_JS, PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
@@ -17,37 +19,46 @@ import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { ORIGIN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) };
 
 describe("which keys sign, in the engine's own state", () => {
   const { payKeysOf, payState } = runInNewContext(
-    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({payKeysOf,payState})`,
-    en) as { payKeysOf(e: object | null): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
+    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({payKeysOf,payState})`,
+    en) as { payKeysOf(e: object | null, big?: object): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
   const key = (kind: string, cooling_until: string | null = null) => ({ kind, cooling_until });
-  const keys = (e: object | null) => { const r = payKeysOf(e); return r && { ...r }; };
+  const keys = (e: object | null, big?: object) => { const r = payKeysOf(e, big); return r && { ...r }; };
   it("says nothing before there is an approval key, and never that the post-quantum key is on when it is not", () => {
     expect(keys(null)).toBeNull();
     expect(keys({ my_passkeys: [] })).toBeNull();
     expect(keys({ my_passkeys: [key("p256")] })).toEqual({ k: "one", off: true });
     expect(keys({ my_passkeys: [key("p256")], require_hybrid: { enforced: true } })).toEqual({ k: "need", off: true });
   });
+  it("a large payment offers the second key to who has none, and says so when the company asks for it", () => {
+    const one = { my_passkeys: [key("p256")] };
+    expect(keys(one, { above: "10000.00", required: false })).toEqual({ k: "large", off: true, above: "10000.00" });
+    expect(keys(one, { above: "10000.00", required: true })).toEqual({ k: "need_large", off: true, above: "10000.00" });
+    expect(keys({ my_passkeys: [key("hybrid")] }, { above: "10000.00", required: true })).toEqual({ k: "both" });
+  });
   it("one of two devices with the key is not both, and a key still cooling off does not count beside one that signs", () => {
     expect(keys({ my_passkeys: [key("hybrid"), key("p256")] })).toEqual({ k: "some", n: 1, m: 2 });
     expect(keys({ my_passkeys: [key("p256"), key("hybrid", "2026-12-23T00:00:00Z")] })).toEqual({ k: "one", off: true });
     expect(keys({ my_passkeys: [key("hybrid")] })).toEqual({ k: "both" });
+    // Nor does one of a kind reported unsafe: it signs nothing here.
+    expect(keys({ my_passkeys: [{ ...key("hybrid"), model_stopped: { model: "Bad Key 5", status: "REVOKED" } }, key("p256")] })).toEqual({ k: "one", off: true });
   });
   it("an invoice held as a possible copy never reads as one that only waits for a signature", () => {
-    const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] };
-    expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Held until you decide/);
-    expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Held/);
+    const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] };
+    expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Stopped until you decide/);
+    expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Stopped/);
     // Signed and not gone through (22 Dec 2026): never "waits for a signature".
-    for (const [state, w] of [["not_started", /did not leave/], ["expired", /has passed/], ["unknown", /has not answered/]] as const) expect(payState(i, { status: "FAILED", again: { state } })).toMatch(w);
+    for (const [state, w] of [["not_started", /did not leave/], ["expired", /has passed/], ["unknown", /^Unknown\. Look at the bank/]] as const) expect(payState(i, { status: "FAILED", again: { state } })).toMatch(w);
   });
 });
 
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
-  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS}`;
+  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS}`;
   type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; message?: string; people?: { passkey: string | null; security_key: boolean; passkeys?: string[]; message?: string }[] } };
   const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords, keyIds, signedByMe } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords,keyIds,signedByMe})`, { ...en }) as {
     keyIds(p: object, eng: object | null): string[]; signedByMe(p: P, ids: string[]): boolean;
@@ -154,7 +165,7 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
 });
 
 describe("where a payment ran, from its own record", () => {
-  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
+  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
   const i = { id: "AP-1", status: "paid", currency: "EUR", total: "1.00", findings: [], paid_at: "2026-12-21T10:00:00Z" };
   it("names the bank of that payment whether Airwallex is on now or not, and none when the record has none", () => {
     for (const on of [true, false]) {
@@ -170,7 +181,7 @@ describe("where a payment ran, from its own record", () => {
 
 describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)", () => {
   it("keeps the account's ending in one piece, and changes no word of the line", () => {
-    const { whole } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({whole})`, { ...en, el: (_: string, cls: string, x: string) => ({ cls, x }) }) as { whole(s: string): string | (string | { cls: string; x: string })[] };
+    const { whole } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({whole})`, { ...en, el: (_: string, cls: string, x: string) => ({ cls, x }) }) as { whole(s: string): string | (string | { cls: string; x: string })[] };
     const parts = (s: string) => { const r = whole(s); return typeof r === "string" ? { all: r, kept: null } : { all: r.map((x) => (typeof x === "string" ? x : x.x)).join(""), kept: r.filter((x) => typeof x !== "string").map((x) => (x as { x: string }).x) }; };
     for (const [line, kept] of [["Bergtex Textil GmbH, IBAN …3000", "IBAN …3000"], ["Bergtex Textil GmbH, IBAN ...3000", "IBAN ...3000"], ["Bergtex Textil GmbH (…3000), new", "…3000),"], ["Bergtex Textil GmbH, account ending 3000", "ending 3000"], ["Bergtex Textil GmbH, rekening eindigt op 3000", "eindigt op 3000"]] as const)
       expect(parts(line), line).toEqual({ all: line, kept: [kept] });
@@ -180,7 +191,7 @@ describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)"
   it("brings the reader to the terms, then to the card's own button, and never presses it: no prompt opens from the bar", () => {
     const did: string[] = [], nodes: N[] = [];
     const el = (_: string, __: string, x: unknown) => { const n: N = { textContent: typeof x === "string" ? x : "", setAttribute: () => undefined }; nodes.push(n); return n; };
-    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
+    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
     const card = { scrollIntoView: () => did.push("terms") };
     const button = { disabled: false, closest: () => card, scrollIntoView: () => did.push("button"), focus: () => did.push("focus"), click: () => did.push("click"), onclick: () => did.push("click") };
     signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);
@@ -278,8 +289,11 @@ describe("what the pages read", () => {
     expect((await c.req("GET", "/v1/me", { key: s })).json.frozen).toBeNull();
   });
   it("the console's page takes no script or style from elsewhere and carries none of the deployment's secrets", async () => {
-    const html = await (await c.fetch(`${ORIGIN}/`)).text();
-    expect(html).not.toMatch(/<script[^>]*\ssrc=|<link[^>]*rel="?stylesheet|@import|url\(["']?(https?:)?\/\//i);
+    // The document and every file it names (test/support/portalWhole.ts holds each to the document's SHA-384).
+    const { document, whole: html } = await portalWhole((path) => c.fetch(`${ORIGIN}${path}`));
+    expect(document).not.toMatch(/<script[^>]*\ssrc=/i);
+    for (const m of document.matchAll(/<link[^>]*rel="?stylesheet[^>]*>/gi)) expect(m[0]).toMatch(/ href="\/assets\/portal\/[^"/]+" /);
+    expect(html).not.toMatch(/@import|url\(["']?(https?:)?\/\//i);
     const secrets = Object.entries(c.env as unknown as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && v.length >= 12 && !["origin", "rpId", "mailDomain"].includes(k)) as [string, string][];
     expect(secrets.length).toBeGreaterThan(0);
     for (const [k, v] of secrets) expect(html.includes(v), k).toBe(false);

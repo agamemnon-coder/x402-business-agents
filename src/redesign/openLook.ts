@@ -4,12 +4,12 @@
 
 /** The outer boxes that become open parts. What sits inside one (a chip, a node of a drawing, a code block) keeps its soft ground. */
 const BOX = ".card, .sk-card, .bk-card, .bk-doc, .ewall.pq, .pstage, .ps-list, .ps-panel, .parch, .prisk, .pchart, .wcase, .cichk, .prl, .box";
-const PAGES = "main:is(.sk, .pp, .sp, .proofp, .runsp, .film, .vfy)";
+const PAGES = "main:is(.sk, .pp, .sp, .proofp, .runsp, .film)";
 
 export const OPEN_CSS = `
 /* The open look (src/redesign/openLook.ts). */
 ${PAGES} .wrap { max-width: 1320px; }
-${PAGES} :is(.sk-hero, .pxh) { padding: 72px 0 40px; } ${PAGES}:is(.runsp, .vfy) { padding-top: 56px; } .runsp h1 { margin-bottom: 40px; } .vfy .intro, .vfy .box { max-width: 900px; } .vfy .intro .lead { margin-top: 18px; }
+${PAGES} :is(.sk-hero, .pxh) { padding: 72px 0 40px; } ${PAGES}.runsp { padding-top: 56px; } .runsp h1 { margin-bottom: 40px; }
 ${PAGES} h1 { font-size: clamp(42px, 5.6vw, 76px); }
 ${PAGES} .sk-hero .sk-lead { font-size: 21px; line-height: 1.45; max-width: 30em; }
 ${PAGES} .sk-head h2, ${PAGES} :is(.tr-sec, .pp-sec) > h2 { font-size: clamp(32px, 3.6vw, 48px); line-height: 1; margin: 0 0 8px; }
@@ -21,7 +21,7 @@ ${PAGES} .sk-card { padding: 18px 0 14px; } ${PAGES} .sk-card h3 { font-size: 19
 ${PAGES} :is(.sk-ic, .tr-qs h3 .i) { display: none; }
 ${PAGES} .sk-dg { padding: 26px 0; } ${PAGES} .sk-d .nb { fill: none; } ${PAGES} .sk-d .t-key .nb { fill: var(--raise); }
 ${PAGES} a.sk-card:hover :is(h3, b) { text-decoration: underline; text-underline-offset: 3px; }
-${PAGES} .pp-list { gap: 0; } ${PAGES} .pp-list li { padding: 14px 0; } ${PAGES} .tr-open { padding: 18px 0 18px 20px; font-size: 17px; }
+${PAGES} .pp-list { gap: 0; } ${PAGES} .pp-list li { padding: 14px 0; } ${PAGES} :is(.tr-open, .lg-open), ${PAGES} :is(.tr-open, .lg-open).sk-card { padding: 18px 0 18px 20px; } ${PAGES} .tr-open { font-size: 17px; }
 ${PAGES} .pp-quote + .pp-quote { margin-top: 10px; } ${PAGES} .pp-quote p { font-size: 21px; line-height: 1.4; }
 /* Figures: a number, its words and where it came from, under a rule; nothing to frame. */
 ${PAGES} :is(.ew-t > a, .pstats a, .ptiles a, .scale a, .bk-kpi a, .gtee li, .runs a, .sumc a) { border: 0 !important; border-top: 1px solid var(--line) !important; border-radius: 0 !important; background: none !important; padding-left: 0 !important; padding-right: 0 !important; }

@@ -93,7 +93,7 @@ screen('did',{heading:DIDC.heading,draw(box){
   const next=el('div','did-step did-acts',[link(D.cloud,DIDURL.cloud,true),link(D.runs,DIDURL.runs,true),link(D.safe,DIDURL.safe,true)]);next.style.setProperty('--i','3');
   box.append(el('p','did-label',D.label),filed,booked,matched,next,main.node);
   const invs=api('GET','/v1/engine/invoices').then((r)=>{const items=r.status===200&&Array.isArray(r.json.items)?r.json.items:[];return {items,i:items.find((x)=>x&&x.id===invId)||null}});
-  // 1 Filed: the original invoice's folder and name in the archive.
+${/* 1 Filed: the original invoice's folder and name in the archive. */""}
   Promise.all([invs,api('GET','/v1/engine/vault')]).then(([v,r])=>{
     if(S.screen!=='did')return;
     const fs=v.i&&r.status===200&&Array.isArray(r.json.files)?booksKit.filesOf(v.i,r.json.files,v.items):null;
@@ -101,7 +101,7 @@ screen('did',{heading:DIDC.heading,draw(box){
     filed.replaceChildren(head('file-check',D.filed),f?el('p','did-file',[el('span','did-folder mono',[icon('file-lock-2',16),didKit.folderOf(f.path)]),el('span','did-doc mono',[icon('file-text',16),booksKit.fileName(f.path)])]):not());
     filed.classList.add('in');
   });
-  // 2 Booked and 3 Matched: the read model's own rows for this invoice.
+${/* 2 Booked and 3 Matched: the read model's own rows for this invoice. */""}
   Promise.all([invs,everyPage('/v1/payments'),everyPage('/v1/transactions'),everyPage('/v1/ledger/entries')]).then(([v,ps,txs,es])=>{
     if(S.screen!=='did')return;
     const p=v.i&&ps.items?booksKit.paymentOf(v.i,ps.items,txs.items||[]):null;
@@ -112,7 +112,7 @@ screen('did',{heading:DIDC.heading,draw(box){
       for(const e of didKit.lines(mine,DIDACC)){
         const h=el('td','en',(e.kind==='invoice'?D.invoice:D.payment)+' · '+e.description);h.colSpan=3;tb.append(el('tr','',[h]));
         for(const l of e.lines){const role=l.role?D.roles[l.role]:l.name;
-          // Right-aligned tabular amounts; on a phone each line stacks with its side named (the try page's CSS, table.lines).
+${/* Right-aligned tabular amounts; on a phone each line stacks with its side named (the try page's CSS, table.lines). */""}
           const amt=(c,side)=>{const d=el('td','r');if(c)d.append(el('span','side',side+' '),booksKit.money(l.currency,booksKit.fromCents(c)));else d.className='r none';return d};
           tb.append(el('tr',l.role==='vat'?'vatl':'',[el('td','acct',[el('span','mono',l.account),' ',el('span','role',role)]),amt(l.debit,D.dr),amt(l.credit,D.cr)]))}}
       const ok=didKit.even(mine);

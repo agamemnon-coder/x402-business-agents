@@ -30,38 +30,43 @@
 //                                       the supplier corrected its name or account): asks you to type its last four back
 // npm run payables -- quarantine [delete|keep <Q-id> --by <name> --note "<why>"]
 //                                       the files the malware scan refused, kept apart (never filed or read): list them,
-//                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts); none is released
+//                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts)
+// npm run payables -- quarantine let-in <Q-id> --note "<why>" [--at <time> --signed <file.json>]
+//                                       one that only could not be checked in full: first without --signed, which prints
+//                                       what a passkey enrolled here signs over its SHA-256 (src/ap/letInSigned.ts), then
+//                                       with it. Its invoice is held all the same; a file with a virus is never let in
+// npm run payables -- quarantine carry-on <AP-id> --note "<how you checked it>" [--at <time> --signed <file.json>]
+//                                       ends the hold of a bill whose file was let in: first without --signed, which prints
+//                                       what holds it and what a passkey enrolled here signs, then with it. Its payment
+//                                       still needs the CFO's own signature
 // npm run payables -- export journal|invoices [--out <file>]
 // Test money only: the Airwallex sandbox. Every payment and every new supplier needs the CFO's Face ID.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { basename } from "node:path";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
-import { PDF_MAX_MS, PURSER_OS_MARKER, usePdfReader } from "../ap/pdfText.js";
-import { DISPVM_READ_MS, purserOsPdfReader } from "../ap/pdfTextPurserOs.js";
-import { processPdfReader } from "../ap/pdfTextProcess.js";
+import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
 import { clearPossibleDuplicate, debitAsked, ingestDocument, recheck, releaseCloneMatch, releaseDirectDebit, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
 import { namingInvoices, payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
 import { holdsNaming } from "../policy/cloneHold.js";
+import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
-import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
+import { checkThenProposePayeeAdd, openedAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
 import { scanFolder } from "../ap/watch.js";
 import { decideQuarantined, purgeQuarantine, quarantinedFiles } from "../ap/fileQuarantine.js";
+import { carryOnSigned, carryOnToSign, letFileInSigned, letInEnds, letInToSign, signLine } from "../ap/letInSigned.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { payablesApp } from "../servers/payables.js";
 import { fileIntoLocalVault } from "../vault/build.js";
 
-// Each of these readers stops its own read at its time; pdfText waits a little longer, so that its reason is the one told.
-// Purser OS (P06-022): this process reads invoices, so a PDF is read in the DisposableVM, never parsed here.
-if (existsSync(PURSER_OS_MARKER)) usePdfReader(purserOsPdfReader(), DISPVM_READ_MS + 5_000);
-// P11-026: elsewhere, PURSER_PDF_READER=process reads each PDF in its own locked-down process (src/ap/pdfTextProcess.ts).
-else if (process.env.PURSER_PDF_READER === "process") usePdfReader(processPdfReader(), PDF_MAX_MS + 2_000);
+// P11-026: a PDF is read in a disposable virtual machine (Purser OS) or a locked-down process, never in this one.
+isolatePdfs();
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -69,6 +74,8 @@ const db = openDb();
 const dir = process.env.KIT11_AP_DIR ?? "data/ap";
 const deps: InboxDeps = { dir, reader: new ClaudeReader(db), sink: payablesSink() };
 
+/** How the hold of a file that was let in ended. */
+const ENDED = { no: "still held", carried_on: "a person looked and carried on", paid: "paid", rejected: "rejected", gone: "its bill is gone" } as const;
 const line = (r: IngestResult): string => r.kind === "invoice"
   ? `${r.invoice.id}  ${r.invoice.status.replace(/_/g, " ").padEnd(13)} ${r.invoice.vendor} ${r.invoice.invoice_no} ${r.invoice.currency} ${r.invoice.total}`
   : r.kind === "duplicate_document" ? `already filed (${r.invoice_id ?? r.sha256.slice(0, 12)})` : r.results.map(line).join("\n") || "an e-mail with no PDF attached";
@@ -133,7 +140,8 @@ async function main(): Promise<void> {
     // With Airwallex keys: payouts are followed up there and a paid one's Purser fee taken (src/payouts/follow.ts).
     const awx = await airwallexFromEnv();
     // KIT11_REPLACE_FAILED_PAYOUT=on: a payout Airwallex failed for good is replaced once (src/executors/replaceFailed.ts).
-    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail) : null;
+    if (awx) loadRunnerSealKey(); // a replacement goes out only on a passkey this runner enrolled (src/passkey/seal.ts)
+    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail, process.env, await (await import("../executors/index.js")).batchesFor(undefined)) : null;
     const paid = await syncPayments(db, { ...deps, ...(awx ? { rail: awx.rail } : {}), ...(replaceFailed ? { replaceFailed } : {}) });
     const checked = await recheck(db, deps);
     for (const x of [...paid, ...checked]) console.log(`${x.id}  ${x.status.replace(/_/g, " ")}`);
@@ -142,9 +150,9 @@ async function main(): Promise<void> {
     const r = requestPayeeAddForInvoice(db, args[1] ?? "", "human");
     console.log(`${r.add_id}: ${r.vendor}, account ending ${r.iban.slice(-4)}. Now call the supplier on a number from your own records, then: npm run payables -- supplier-verify ${r.add_id} --by ... --how ... --street ... --city ... --postcode ...`);
   } else if (cmd === "supplier-verify") {
-    const add = db.prepare("SELECT vendor, iban, details_json FROM payee_adds WHERE add_id = ?").get(args[1] ?? "") as { vendor: string; iban: string; details_json: string | null } | undefined;
+    const add = db.prepare("SELECT add_id, vendor, iban, details_json FROM payee_adds WHERE add_id = ?").get(args[1] ?? "") as { add_id: string; vendor: string; iban: string; details_json: string | null } | undefined;
     if (!add) throw new Error(`no supplier request ${args[1]}`);
-    const want = readBackOf(add);
+    const want = readBackOf(openedAdd(db, add));
     if (want.length !== 4) throw new Error(`${args[1]} holds no account number to read back; a person checks it`);
     await typedBack(`Type the last four characters of the ${add.iban ? "IBAN" : "account number"} you checked with ${add.vendor}: `, want);
     const r = recordPayeeAddVerification(db, args[1] ?? "", {
@@ -210,7 +218,25 @@ async function main(): Promise<void> {
     console.log(`${row.check_id}  ${row.result.replace(/_/g, " ")}${row.matched_name ? ` (the bank holds "${row.matched_name}")` : ""}`);
   } else if (cmd === "quarantine") {
     const sub = args[1];
-    if (sub === "delete" || sub === "keep") {
+    if (sub === "let-in" || sub === "carry-on") {
+      const letIn = sub === "let-in", id = args[2] ?? "", note = flag("--note") ?? "", signed = flag("--signed");
+      if (!signed) {
+        const on = letIn ? null : carryOnToSign(db, { id, note }, new Date()), s = on ?? letInToSign(db, { id, note }, new Date());
+        for (const r of on?.reasons ?? []) console.log(`${id}: ${r.detail}`);
+        console.log(`${JSON.stringify(s.statement, null, 2)}\nSHA-256 of it: ${s.statement_sha256}\n`);
+        const keys = db.prepare("SELECT DISTINCT rp_id, origin FROM passkeys WHERE status = 'ACTIVE'").all() as { rp_id: string; origin: string }[];
+        if (!keys.length) throw new Error("no passkey is enrolled here: nobody can sign this");
+        for (const k of keys) console.log(`On ${k.origin}, in the browser's console, sign it with this line (it copies the answer):\n\n${signLine(s.challenge, k.rp_id)}\n`);
+        console.log(`Save the answer in a file, then within 15 minutes, with the same --note:\n  npm run payables -- quarantine ${sub} ${id} --note "..." --at ${s.at} --signed <file.json>`);
+      } else {
+        loadRunnerSealKey(); // only a passkey this runner enrolled signs (src/passkey/seal.ts)
+        const given = { id, note, at: flag("--at") ?? "", response: JSON.parse(readFileSync(signed, "utf8")) as unknown };
+        if (letIn) {
+          console.log(line(await letFileInSigned(db, deps, given, new Date())));
+          console.log("held: compare the supplier, the account and the amount, then: npm run payables -- quarantine carry-on <AP-id>, or reject <AP-id>");
+        } else { const next = await carryOnSigned(db, deps, given, new Date()); console.log(`${next.id}  ${next.status.replace(/_/g, " ")}; its payment needs the CFO's own signature`); }
+      }
+    } else if (sub === "delete" || sub === "keep") {
       const q = decideQuarantined(db, dir, args[2] ?? "", { decision: sub, by: flag("--by") ?? "", note: flag("--note") ?? "" }, new Date());
       console.log(`${q.id}  ${q.status.toLowerCase()}${q.status === "KEPT" ? ` until ${q.purge_after.slice(0, 10)}` : ""}`);
     } else {
@@ -219,7 +245,7 @@ async function main(): Promise<void> {
       const rows = quarantinedFiles(db);
       if (!rows.length) console.log("nothing in quarantine");
       // The name and sender are text anyone could write: printed as JSON strings, never as they are.
-      for (const q of rows) console.log(`${q.id}  ${q.status.padEnd(7)} ${q.received_at.slice(0, 16)}  ${JSON.stringify(q.filename)} from ${JSON.stringify(q.sender ?? q.source)}: ${q.finding}${q.purged_at ? " (bytes purged)" : ""}`);
+      for (const q of rows) console.log(`${q.id}  ${q.status.padEnd(7)} ${q.received_at.slice(0, 16)}  ${JSON.stringify(q.filename)} from ${JSON.stringify(q.sender ?? q.source)}: ${q.finding}${q.status === "RELEASED" ? ` (${q.invoice_id ?? "no bill"}: ${ENDED[letInEnds(db, q).by ?? "no"]})` : q.purged_at ? " (bytes purged)" : ""}`);
     }
   } else if (cmd === "export") {
     const what = args[1] ?? "journal";

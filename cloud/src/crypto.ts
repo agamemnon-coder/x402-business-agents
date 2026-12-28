@@ -34,6 +34,15 @@ export function sameString(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * Key bytes into a WebCrypto key that never gives them back, and the bytes wiped, whatever happens (X-PLAN-005). For bytes
+ * the caller made or decoded itself and needs no more. What is left is the key the engine holds, and any string it came from:
+ * a string cannot be wiped in a Worker.
+ */
+export async function keyOnce(raw: Uint8Array<ArrayBuffer>, algorithm: Parameters<SubtleCrypto["importKey"]>[2], usages: KeyUsage[]): Promise<CryptoKey> {
+  try { return await crypto.subtle.importKey("raw", raw, algorithm, false, usages); } finally { raw.fill(0); }
+}
+
 async function hmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }

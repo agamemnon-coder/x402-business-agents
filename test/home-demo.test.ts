@@ -12,16 +12,17 @@ import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { vic3Run } from "../src/redesign/vic3Run.js";
 import { MOTION_JS } from "../src/ui/sealMotion.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
-import { NOT_COUNTED, signsWithPasskey } from "../worker/src/webAnalytics.js";
 
-const BASE = "https://purseragent.com", TOKEN = "ab".repeat(16), pages = buildPages() as unknown as Pages;
-const get = async (path: string) => { const r = pageResponse(new Request(`${BASE}${path}`), pages, { webAnalyticsToken: TOKEN })!; return { status: r.status, csp: r.headers.get("content-security-policy") ?? "", html: await r.text() }; };
+const BASE = "https://purseragent.com", pages = buildPages() as unknown as Pages;
+const get = async (path: string) => { const r = pageResponse(new Request(`${BASE}${path}`), pages)!; return { status: r.status, csp: r.headers.get("content-security-policy") ?? "", html: await r.text() }; };
 const home = await get("/home"), text = home.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** A page whose script asks for a passkey. */
+const signsWithPasskey = (html: string): boolean => /navigator\.credentials\b/.test(html);
 const scripts = (html: string) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
 
 describe("Home, and a page where someone signs, load no third party's script", () => {
-  it.each(["/", "/home"])("%s: its own scripts only, even with web analytics on", async (path) => {
-    const p = await get(path); expect(p.status).toBe(200); expect(NOT_COUNTED.has(path)).toBe(true); expect(signsWithPasskey(p.html)).toBe(false); // 23 Dec 2026: nobody signs on Home
+  it.each(["/", "/home"])("%s: its own scripts only", async (path) => {
+    const p = await get(path); expect(p.status).toBe(200); expect(signsWithPasskey(p.html)).toBe(false); // 23 Dec 2026: nobody signs on Home
     for (const s of scripts(p.html)) expect(s).toMatch(/^\/assets\/[a-z-]+\.js\?v=[0-9a-f]{12}$/);
     expect(p.html).not.toContain("cloudflareinsights"); expect(p.csp).not.toMatch(/cloudflareinsights|https?:|\*|unsafe|strict-dynamic/);
     expect(/connect-src ([^;]+)/.exec(p.csp)![1]).toBe("'self'"); expect(p.csp).toContain("require-trusted-types-for 'script'");

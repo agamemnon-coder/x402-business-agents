@@ -20,7 +20,7 @@ const viaHeader = (l: Link) => c.req("GET", relative(l.url), { headers: { [l.hea
 
 describe("staged-export links", () => {
   it("give a program a URL with nothing secret in it and the signature for a header", async () => {
-    const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+    const s = await c.req("POST", "/v1/export/staged", { key: t.key });
     expect(s.status).toBe(201);
     const link = s.json.manifest_link as Link;
     expect(link.header).toBe("x-purser-export-link");
@@ -34,7 +34,7 @@ describe("staged-export links", () => {
   });
 
   it("are good once: the same link again, by header or by query, is refused", async () => {
-    const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+    const s = await c.req("POST", "/v1/export/staged", { key: t.key });
     const link = s.json.manifest_link as Link;
     expect((await viaHeader(link)).status).toBe(200);
     const again = await viaHeader(link);
@@ -55,7 +55,7 @@ describe("staged-export links", () => {
   });
 
   it("refuse a URL with no signature at all, and a header signature moved to another part", async () => {
-    const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+    const s = await c.req("POST", "/v1/export/staged", { key: t.key });
     const link = s.json.manifest_link as Link;
     expect((await c.req("GET", relative(link.url))).status).toBe(403);
     expect((await c.req("GET", relative(link.url).replace("/manifest", "/users-0"), { headers: { [link.header]: link.value } })).status).toBe(403);
@@ -64,7 +64,7 @@ describe("staged-export links", () => {
   it("leave no signature in the request log or the security log", async () => {
     const lines: string[] = [];
     vi.spyOn(console, "log").mockImplementation((l: unknown) => { lines.push(String(l)); });
-    const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+    const s = await c.req("POST", "/v1/export/staged", { key: t.key });
     const sig = /sig=([^&]+)/.exec(s.json.manifest_url as string)![1]!;
     expect((await c.req("GET", relative(s.json.manifest_url as string))).status).toBe(200);
     expect(lines.join("\n")).not.toContain(sig);

@@ -1,0 +1,1383 @@
+{
+"firm": "Tandheelkundig Centrum Waterlinde B.V.",
+"about": "Dental practice group, 31 people, two branches (Houten and Culemborg). Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "d-001",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.104\n1 januari 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand januari          1.240,00\n\nSubtotaal     1.240,00\nBTW (21%)     260,40\nTotaal EUR    1.500,40\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-002",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 250498   |   31 dec. 2025\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken december 2025\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-12   1024   pat. 40129   Zirkonium kroon              €  148,00\n06-12   1027   pat. 40153   Zirkonium kroon              €  148,00\n09-12   1030   pat. 40184   Knarsplaat hard/zacht        €   86,50\n12-12   1033   pat. 40222   Zirkonium kroon              €  148,00\n15-12   1036   pat. 40267   Zirkonium kroon              €  148,00\n18-12   1039   pat. 40290   Knarsplaat hard/zacht        €   86,50\n21-12   1042   pat. 40320   Zirkonium kroon              €  148,00\n24-12   1045   pat. 40357   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 8\nTotaal                                                      € 1.061,00\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.061,00\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-003",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nHUURNOTA H26-0071   d.d. 29-12-2025\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-01-2026 tot en met 31-03-2026\nKwartaalbetaling vooraf volgens huurovereenkomst.\n\nHuur praktijkruimte          3 x 3.150,00 = 9.450,00\nVoorschot servicekosten      3 x 285,00 = 855,00\nBelast met 21% btw over 10.305,00 = 2.164,05\nTotaal 12.469,05 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-004",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202601-0387                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-01-2026        Vervaldatum: 15-01-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-01-2026 - 31-01-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nVragen over deze factuur? Mail de klantenservice.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-005",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 610000\ncontract L5-20871\nlocatie Tandheelkundig Centrum Waterlinde B.V., Houten\ndatum 2/1/2026\n\nAbonnementen 1 jan - 31 mrt 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-006",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 610001\ncontract L5-20872\nlocatie Tandheelkundig Centrum Waterlinde B.V., Culemborg\ndatum 2/1/2026\n\nAbonnementen 1 jan - 31 mrt 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-007",
+"kind": "invoice",
+"received": "2026-01-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3300\nDatum            03-01-2026\nInzamelperiode   12/2025\n\n5 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 118,75\n10 x Naaldcontainer 2 liter à € 6,10 = € 61,00\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 217,25\n21% btw € 45,62\nTOTAAL € 262,87\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-008",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 1.057,77\n                                                 Wordt afgeschreven rond 19 januari 2026\nNotanummer 8800412300   Notadatum 5 januari 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 december 2025 t/m 31 december 2025\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      4120 kWh              € 0,1312          € 540,54\nEnergiebelasting              4120 kWh              € 0,0608          € 250,50\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 874,19\nBtw 21%                                                               € 183,58\nTotaal inclusief btw                                                  € 1.057,77\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-009",
+"kind": "invoice",
+"received": "2026-01-08",
+"status": "paid",
+"text": "Nimbus Kluis B.V. - veilige opslag buiten de deur\nFactuur NK30288, 7 jan. 2026\nAfnemer Tandheelkundig Centrum Waterlinde B.V.\n\n1e kwartaal 2026\nExterne back-up server TCW-SRV1, 500 GB\n€ 39,00 per maand, 3 maanden                      € 117,00\nbtw 21%                                           € 24,57\ntotaal                                            € 141,57\nIBAN NL00TEST0000000112"
+},
+{
+"id": "d-010",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "Varenveer Plantenverhuur\nFactuur 7730 van 08-01-2026\nAan Tandheelkundig Centrum Waterlinde B.V.\nHuur en verzorging 14 plantenbakken, jan-feb-mrt 2026\n14 bakken à 16,50 per kwartaal\nBedrag    231,00\nBTW 21%   48,51\nTotaal    279,51\nBetaling op NL00TEST0000000120 binnen 14 dagen"
+},
+{
+"id": "d-011",
+"kind": "invoice",
+"received": "2026-01-13",
+"status": "paid",
+"text": "Bastijnwolk\nInvoice / Factuur DB-70411          Date / Datum 2026-01-12\nBill to: Tandheelkundig Centrum Waterlinde B.V.\n\nService period 2026-01-01 / 2026-03-31\nPlan                               Host        Months    Price     Amount\nOnline Back-up Zakelijk 500 GB     TCW-SRV1         3    54,50     163,50\n\nSubtotal 163,50   VAT 21% 34,34   Total EUR 197,84\nCollected by direct debit. NL00TEST0000000113"
+},
+{
+"id": "d-012",
+"kind": "invoice",
+"received": "2026-01-13",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-2214\nFactuurdatum 12-01-2026      Debiteur 70415      Uw order: web-6653\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n\nGoederenbedrag                                     EUR   784,90\nBtw 21% over 784,90                           EUR   164,83\nFactuurtotaal                                      EUR   949,73\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-013",
+"kind": "invoice",
+"received": "2026-01-20",
+"status": "paid",
+"text": "webstudio klaverblad\nfactuur WK-0911 / 19 januari 2026 / voor Tandheelkundig Centrum Waterlinde B.V.\n\nDomeinnamen (3 stuks), jaar 2026\nbedrag 54,00 + btw 21% 11,34 = € 65,34\n\nDe domeinnamen zijn op 15 januari 2026 met een jaar verlengd.\nbank: NL00TEST0000000119"
+},
+{
+"id": "d-014",
+"kind": "invoice",
+"received": "2026-01-21",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 77120 | geleverd 20-01-2026\nFactuur BH26037\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 19-02-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-015",
+"kind": "invoice",
+"received": "2026-01-27",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 443,34\nwaarvan btw 21%   € 76,94\nnetto             € 366,40\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50186\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 27-01-2026\nPeriode 1 (29-12-2025 t/m 25-01-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  240  Behandelhanddoek            0,42    100,80\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-016",
+"kind": "invoice",
+"received": "2026-01-28",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/1405\nDatum       27-01-2026\n\nGewerkte uren\nWeek 3/2026  urenbrief UB-2207\n   functie tandartsassistente      24,00 uur x 41,75 = 1.002,00\nWeek 4/2026  urenbrief UB-2219\n   functie tandartsassistente      16,00 uur x 41,75 = 668,00\n\nTotaal uren 40,00\nBedrag excl. btw   1.670,00\nBtw 21,00 %        350,70\nBedrag incl. btw   2.020,70\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-017",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202602-0387                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-02-2026        Vervaldatum: 15-02-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-02-2026 - 28-02-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nVragen over deze factuur? Mail de klantenservice.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-018",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.135\n1 februari 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand februari          1.240,00\n\nSubtotaal     1.240,00\nBTW (21%)     260,40\nTotaal EUR    1.500,40\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-019",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260517   |   31 jan. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken januari 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-01   1048   pat. 40375   Zirkonium kroon              €  148,00\n06-01   1052   pat. 40400   Zirkonium kroon              €  148,00\n09-01   1057   pat. 40432   Zirkonium kroon              €  148,00\n12-01   1063   pat. 40471   Frameprothese CoCr           €  412,00\n15-01   1066   pat. 40488   Reparatie gebitsprothese     €   54,00\n18-01   1070   pat. 40512   Zirkonium kroon              €  148,00\n21-01   1075   pat. 40543   Zirkonium kroon              €  148,00\n24-01   1081   pat. 40581   Knarsplaat hard/zacht        €   86,50\n27-01   1084   pat. 40626   Zirkonium kroon              €  148,00\n27-01   1088   pat. 40649   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 10\nTotaal                                                      € 1.588,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.588,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-020",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3388\nDatum            03-02-2026\nInzamelperiode   01/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-021",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 1.163,74\n                                                 Wordt afgeschreven rond 19 februari 2026\nNotanummer 8800413013   Notadatum 5 februari 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 januari 2026 t/m 31 januari 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      4380 kWh              € 0,1398          € 612,32\nEnergiebelasting              4380 kWh              € 0,0608          € 266,30\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 961,77\nBtw 21%                                                               € 201,97\nTotaal inclusief btw                                                  € 1.163,74\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-022",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-2391\nFactuurdatum 10-02-2026      Debiteur 70415      Uw order: web-7184\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     50     6,40     320,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n30412  Composiet A2 spuit 4 g                           8    31,40     251,20\n\nGoederenbedrag                                     EUR   907,60\nBtw 21% over 907,60                           EUR   190,60\nFactuurtotaal                                      EUR   1.098,20\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-023",
+"kind": "invoice",
+"received": "2026-02-17",
+"status": "paid",
+"text": "Cijferhuis Rivierenland Accountants\n\nDECLARATIE 2026100\n16 februari 2026\nCliënt: Tandheelkundig Centrum Waterlinde B.V. (cliëntnummer 1183)\n\nSamenstellen jaarrekening 2025 en aangifte vennootschapsbelasting,\nvaste prijs € 5.800,00 in vier termijnen\n\nTermijn 1 van 4                                  €  1.450,00\nOmzetbelasting 21%                             €    304,50\n                                               -----------\nVerschuldigd                                   €  1.754,50\n\nGelieve te voldoen binnen 14 dagen op NL00TEST0000000114"
+},
+{
+"id": "d-024",
+"kind": "invoice",
+"received": "2026-02-17",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2602-1846\nDatum: 16-02-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n16 februari t/m 28 februari 2026 (13 van 28 dagen)      19,50\nBTW 21 pct                         4,10\nTOTAAL                             23,60\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-025",
+"kind": "invoice",
+"received": "2026-02-19",
+"status": "paid",
+"text": "Röntgentechniek Vallei\nOnderhoud en keuring van tandheelkundige röntgenapparatuur\n\nFACTUUR R-3106                    Culemborg, 17 februari 2026\nTandheelkundig Centrum Waterlinde B.V.\nWerkbon 5521 - jaarlijkse keuring, beide vestigingen\nAantal         Omschrijving                                        Tarief     Bedrag\n     6 st    Stralingskeuring intraorale toestellen             118,00     708,00\n     1 st    Voorrijkosten                                       65,00      65,00\n                                                    Totaal excl. btw   773,00\n                                                    Btw 21%            162,33\n                                                    Totaal incl. btw   935,33\nRekening NL00TEST0000000109, betaling 30 dagen netto"
+},
+{
+"id": "d-026",
+"kind": "invoice",
+"received": "2026-02-24",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 448,43\nwaarvan btw 21%   € 77,83\nnetto             € 370,60\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50252\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 24-02-2026\nPeriode 2 (26-01-2026 t/m 22-02-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  250  Behandelhanddoek            0,42    105,00\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-027",
+"kind": "credit_note",
+"received": "2026-02-25",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nCREDITNOTA DV26-C0118\nDatum 24-02-2026      Debiteur 70415\nBetreft: factuur DV26-2391, spuiten met breuk ontvangen en retour genomen\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n30412  Composiet A2 spuit 4 g                            -6    31,40    -188,40\n\nGoederenbedrag                                     EUR   -188,40\nBtw 21%                                            EUR   -39,56\nTotaal credit                                      EUR   -227,96\nDit bedrag brengen wij in mindering op een volgende factuur."
+},
+{
+"id": "d-028",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202603-0387                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-03-2026        Vervaldatum: 15-03-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-03-2026 - 31-03-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-029",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.166\n1 maart 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand maart          1.240,00\n\nSubtotaal     1.240,00\nBTW (21%)     260,40\nTotaal EUR    1.500,40\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-030",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260533   |   28 feb. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken februari 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-02   1091   pat. 40668   Zirkonium kroon              €  148,00\n06-02   1096   pat. 40694   Zirkonium kroon              €  148,00\n09-02   1099   pat. 40727   Knarsplaat hard/zacht        €   86,50\n12-02   1104   pat. 40767   Reparatie gebitsprothese     €   54,00\n15-02   1107   pat. 40785   Zirkonium kroon              €  148,00\n18-02   1112   pat. 40810   Zirkonium kroon              €  148,00\n21-02   1115   pat. 40842   Knarsplaat hard/zacht        €   86,50\n24-02   1120   pat. 40881   Knarsplaat hard/zacht        €   86,50\n27-02   1123   pat. 40898   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 9\nTotaal                                                      € 1.053,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.053,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-031",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2603-1846\nDatum: 01-03-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 maart t/m 31 maart 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-032",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/1638\nDatum       03-03-2026\n\nGewerkte uren\nWeek 9/2026  urenbrief UB-2354\n   functie tandartsassistente      32,00 uur x 41,75 = 1.336,00\n\nTotaal uren 32,00\nBedrag excl. btw   1.336,00\nBtw 21,00 %        280,56\nBedrag incl. btw   1.616,56\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-033",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3478\nDatum            03-03-2026\nInzamelperiode   02/2026\n\n5 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 118,75\n10 x Naaldcontainer 2 liter à € 6,10 = € 61,00\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 217,25\n21% btw € 45,62\nTOTAAL € 262,87\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-034",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 991,49\n                                                 Wordt afgeschreven rond 19 maart 2026\nNotanummer 8800413726   Notadatum 5 maart 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 februari 2026 t/m 28 februari 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3910 kWh              € 0,1275          € 498,53\nEnergiebelasting              3910 kWh              € 0,0608          € 237,73\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 819,41\nBtw 21%                                                               € 172,08\nTotaal inclusief btw                                                  € 991,49\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-035",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "UNITAS DENTAL EQUIPMENT\nVerkoop en installatie behandelunits\n\nVerkoopfactuur VF11842\nDatum: 5 maart 2026\nGeleverd aan: Tandheelkundig Centrum Waterlinde B.V.\n\nBehandelstoel-bekleding, set incl. montage\n     2 stuks    € 615,00    € 1.230,00\n\nTotaal exclusief BTW   € 1.230,00\nBTW 21%                € 258,30\nTotaal inclusief BTW   € 1.488,30\n\nBetaling binnen 30 dagen. Bij betaling binnen 8 dagen mag u 2% van het totaal aftrekken.\nNL00TEST0000000115"
+},
+{
+"id": "d-036",
+"kind": "invoice",
+"received": "2026-03-12",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-2588\nFactuurdatum 11-03-2026      Debiteur 70415      Uw order: web-7775\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n\nGoederenbedrag                                     EUR   784,90\nBtw 21% over 784,90                           EUR   164,83\nFactuurtotaal                                      EUR   949,73\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-037",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/1871\nDatum       12-03-2026\n\nGewerkte uren\nWeek 10/2026  urenbrief UB-2371\n   functie tandartsassistente      24,00 uur x 41,75 = 1.002,00\n\nTotaal uren 24,00\nBedrag excl. btw   1.002,00\nBtw 21,00 %        210,42\nBedrag incl. btw   1.212,42\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-038",
+"kind": "invoice",
+"received": "2026-03-18",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 77471 | geleverd 17-03-2026\nFactuur BH26455\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 16-04-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-039",
+"kind": "invoice",
+"received": "2026-03-24",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 438,75\nwaarvan btw 21%   € 76,15\nnetto             € 362,60\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50318\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 24-03-2026\nPeriode 3 (23-02-2026 t/m 22-03-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  240  Behandelhanddoek            0,42    100,80\n   96  Werkjas gestreken           1,85    177,60\n   36  Vlakmop                     0,95     34,20\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-040",
+"kind": "invoice",
+"received": "2026-03-26",
+"status": "paid",
+"text": "Drukkerij Inktwaard          factuurnummer 26-0214\n24 mrt. 2026\nOpdrachtgever: Tandheelkundig Centrum Waterlinde B.V.\n\nAfsprakenkaartjes, per 1.000                  230,00   (5 x 46,00)\nBriefpapier, per 1.000                        125,00   (2 x 62,50)\nNettobedrag 355,00\n21% BTW 74,55\nEindbedrag € 429,55\n\nBetaling binnen 30 dagen.\nRekening: NL00TEST0000000118"
+},
+{
+"id": "d-041",
+"kind": "invoice",
+"received": "2026-03-28",
+"status": "paid",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nHUURNOTA H26-0188   d.d. 27-03-2026\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-04-2026 tot en met 30-06-2026\nKwartaalbetaling vooraf volgens huurovereenkomst.\n\nHuur praktijkruimte          3 x 3.150,00 = 9.450,00\nVoorschot servicekosten      3 x 285,00 = 855,00\nBelast met 21% btw over 10.305,00 = 2.164,05\nTotaal 12.469,05 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-042",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2604-1846\nDatum: 01-04-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 april t/m 30 april 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-043",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.197\n1 april 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand april          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-044",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260551   |   31 mrt. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken maart 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-03   1126   pat. 40918   Zirkonium kroon              €  148,00\n06-03   1132   pat. 40945   Zirkonium kroon              €  148,00\n09-03   1137   pat. 40979   Knarsplaat hard/zacht        €   86,50\n12-03   1141   pat. 41020   Zirkonium kroon              €  148,00\n15-03   1144   pat. 41039   Zirkonium kroon              €  148,00\n18-03   1150   pat. 41065   Knarsplaat hard/zacht        €   86,50\n21-03   1155   pat. 41098   Zirkonium kroon              €  148,00\n24-03   1159   pat. 41138   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 8\nTotaal                                                      € 1.061,00\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.061,00\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-045",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202604-0387                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-04-2026        Vervaldatum: 15-04-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-04-2026 - 30-04-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-046",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 614127\ncontract L5-20871\nlocatie Tandheelkundig Centrum Waterlinde B.V., Houten\ndatum 2/4/2026\n\nAbonnementen 1 apr - 30 jun 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-047",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 614128\ncontract L5-20872\nlocatie Tandheelkundig Centrum Waterlinde B.V., Culemborg\ndatum 2/4/2026\n\nAbonnementen 1 apr - 30 jun 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-048",
+"kind": "invoice",
+"received": "2026-04-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3570\nDatum            03-04-2026\nInzamelperiode   03/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-049",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 874,47\n                                                 Wordt afgeschreven rond 19 april 2026\nNotanummer 8800414439   Notadatum 5 april 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 maart 2026 t/m 31 maart 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3640 kWh              € 0,1149          € 418,24\nEnergiebelasting              3640 kWh              € 0,0608          € 221,31\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 722,70\nBtw 21%                                                               € 151,77\nTotaal inclusief btw                                                  € 874,47\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-050",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "Nimbus Kluis B.V. - veilige opslag buiten de deur\nFactuur NK30805, 7 apr. 2026\nAfnemer Tandheelkundig Centrum Waterlinde B.V.\n\n2e kwartaal 2026\nExterne back-up server TCW-SRV1, 500 GB\n€ 39,00 per maand, 3 maanden                      € 117,00\nbtw 21%                                           € 24,57\ntotaal                                            € 141,57\nIBAN NL00TEST0000000112"
+},
+{
+"id": "d-051",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Varenveer Plantenverhuur\nFactuur 7794 van 08-04-2026\nAan Tandheelkundig Centrum Waterlinde B.V.\nHuur en verzorging 14 plantenbakken, apr-mei-jun 2026\n14 bakken à 16,50 per kwartaal\nBedrag    231,00\nBTW 21%   48,51\nTotaal    279,51\nBetaling op NL00TEST0000000120 binnen 14 dagen"
+},
+{
+"id": "d-052",
+"kind": "invoice",
+"received": "2026-04-13",
+"status": "paid",
+"text": "Bastijnwolk\nInvoice / Factuur DB-71313          Date / Datum 2026-04-12\nBill to: Tandheelkundig Centrum Waterlinde B.V.\n\nService period 2026-04-01 / 2026-06-30\nPlan                               Host        Months    Price     Amount\nOnline Back-up Zakelijk 500 GB     TCW-SRV1         3    54,50     163,50\n\nSubtotal 163,50   VAT 21% 34,34   Total EUR 197,84\nCollected by direct debit. NL00TEST0000000113"
+},
+{
+"id": "d-053",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-2760\nFactuurdatum 14-04-2026      Debiteur 70415      Uw order: web-8291\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,90     106,80\n40077  Desinfectiedoekjes navulling 200 st             24     7,35     176,40\n\nGoederenbedrag                                     EUR   905,20\nBtw 21% over 905,20                           EUR   190,09\nFactuurtotaal                                      EUR   1.095,29\nAf: creditnota DV26-C0118 d.d. 24-02-2026          EUR   -227,96\nPer saldo te voldoen                               EUR   867,33\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-054",
+"kind": "invoice",
+"received": "2026-04-16",
+"status": "paid",
+"text": "Cijferhuis Rivierenland Accountants\n\nDECLARATIE 2026157\n15 april 2026\nCliënt: Tandheelkundig Centrum Waterlinde B.V. (cliëntnummer 1183)\n\nSamenstellen jaarrekening 2025 en aangifte vennootschapsbelasting,\nvaste prijs € 5.800,00 in vier termijnen\n\nTermijn 2 van 4                                  €  1.450,00\nOmzetbelasting 21%                             €    304,50\n                                               -----------\nVerschuldigd                                   €  1.754,50\n\nGelieve te voldoen binnen 14 dagen op NL00TEST0000000114"
+},
+{
+"id": "d-055",
+"kind": "invoice",
+"received": "2026-04-21",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 453,51\nwaarvan btw 21%   € 78,71\nnetto             € 374,80\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50384\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 21-04-2026\nPeriode 4 (23-03-2026 t/m 19-04-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  260  Behandelhanddoek            0,42    109,20\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-056",
+"kind": "invoice",
+"received": "2026-04-30",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/2104\nDatum       29-04-2026\n\nGewerkte uren\nWeek 17/2026  urenbrief UB-2502\n   functie tandartsassistente      16,00 uur x 41,75 = 668,00\n\nTotaal uren 16,00\nBedrag excl. btw   668,00\nBtw 21,00 %        140,28\nBedrag incl. btw   808,28\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-057",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202605-0388                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-05-2026        Vervaldatum: 15-05-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-05-2026 - 31-05-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-058",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.228\n1 mei 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand mei          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-059",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260570   |   30 apr. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken april 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-04   1162   pat. 41159   Zirkonium kroon              €  148,00\n06-04   1165   pat. 41187   Zirkonium kroon              €  148,00\n09-04   1168   pat. 41222   Zirkonium kroon              €  148,00\n27-04   1171   pat. 41264   Frameprothese CoCr           €  412,00\n15-04   1174   pat. 41284   Reparatie gebitsprothese     €   54,00\n18-04   1177   pat. 41311   Zirkonium kroon              €  148,00\n21-04   1180   pat. 41345   Zirkonium kroon              €  148,00\n24-04   1183   pat. 41386   Knarsplaat hard/zacht        €   86,50\n27-04   1186   pat. 41405   Zirkonium kroon              €  148,00\n27-04   1189   pat. 41431   Zirkonium kroon              €  148,00\n27-04   1192   pat. 41464   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 11\nTotaal                                                      € 1.736,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.736,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-060",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2605-1846\nDatum: 01-05-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 mei t/m 31 mei 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-061",
+"kind": "invoice",
+"received": "2026-05-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3651\nDatum            03-05-2026\nInzamelperiode   04/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-062",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 735,92\n                                                 Wordt afgeschreven rond 19 mei 2026\nNotanummer 8800415152   Notadatum 5 mei 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 april 2026 t/m 30 april 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3105 kWh              € 0,1083          € 336,27\nEnergiebelasting              3105 kWh              € 0,0608          € 188,78\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 608,20\nBtw 21%                                                               € 127,72\nTotaal inclusief btw                                                  € 735,92\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-063",
+"kind": "invoice",
+"received": "2026-05-13",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-2953\nFactuurdatum 12-05-2026      Debiteur 70415      Uw order: web-8870\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     50     6,40     320,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,90     106,80\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n30412  Composiet A2 spuit 4 g                           6    31,40     188,40\n\nGoederenbedrag                                     EUR   917,70\nBtw 21% over 917,70                           EUR   192,72\nFactuurtotaal                                      EUR   1.110,42\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-064",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 447,94\nwaarvan btw 21%   € 77,74\nnetto             € 370,20\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50450\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 19-05-2026\nPeriode 5 (20-04-2026 t/m 17-05-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  240  Behandelhanddoek            0,42    100,80\n   96  Werkjas gestreken           1,85    177,60\n   44  Vlakmop                     0,95     41,80\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-065",
+"kind": "invoice",
+"received": "2026-05-20",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 77822 | geleverd 19-05-2026\nFactuur BH26873\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 18-06-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-066",
+"kind": "invoice",
+"received": "2026-05-23",
+"status": "paid",
+"text": "Röntgentechniek Vallei\nOnderhoud en keuring van tandheelkundige röntgenapparatuur\n\nFACTUUR R-3188                    Culemborg, 21 mei 2026\nTandheelkundig Centrum Waterlinde B.V.\nWerkbon 5604 - storing sensor behandelkamer 3\nAantal         Omschrijving                                        Tarief     Bedrag\n   5,5 uur   Werkuren monteur, uur                               95,00     522,50\n     1 st    Sensorhouder met kabel                             462,00     462,00\n     1 st    Voorrijkosten                                       65,00      65,00\n                                                    Totaal excl. btw   1.049,50\n                                                    Btw 21%            220,40\n                                                    Totaal incl. btw   1.269,90\nRekening NL00TEST0000000109, betaling 30 dagen netto"
+},
+{
+"id": "d-067",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202606-0388                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-06-2026        Vervaldatum: 15-06-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-06-2026 - 30-06-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-068",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.259\n1 juni 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand juni          1.302,00\nEenmalige toeslag: spoedreiniging na lekkage 19 mei          185,00\n\nSubtotaal     1.487,00\nBTW (21%)     312,27\nTotaal EUR    1.799,27\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-069",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260588   |   31 mei 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken mei 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-05   1195   pat. 41486   Zirkonium kroon              €  148,00\n06-05   1199   pat. 41515   Zirkonium kroon              €  148,00\n27-04   1171   pat. 41264   Frameprothese CoCr           €  412,00\n09-05   1204   pat. 41551   Knarsplaat hard/zacht        €   86,50\n12-05   1210   pat. 41594   Reparatie gebitsprothese     €   54,00\n15-05   1213   pat. 41615   Zirkonium kroon              €  148,00\n18-05   1217   pat. 41643   Zirkonium kroon              €  148,00\n21-05   1222   pat. 41678   Knarsplaat hard/zacht        €   86,50\n24-05   1228   pat. 41720   Knarsplaat hard/zacht        €   86,50\n27-05   1231   pat. 41740   Zirkonium kroon              €  148,00\n27-05   1235   pat. 41767   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 11\nTotaal                                                      € 1.613,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.613,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-070",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2606-1846\nDatum: 01-06-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 juni t/m 30 juni 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-071",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3747\nDatum            03-06-2026\nInzamelperiode   05/2026\n\n5 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 118,75\n10 x Naaldcontainer 2 liter à € 6,10 = € 61,00\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 217,25\n21% btw € 45,62\nTOTAAL € 262,87\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-072",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 672,00\n                                                 Wordt afgeschreven rond 19 juni 2026\nNotanummer 8800415865   Notadatum 5 juni 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 mei 2026 t/m 31 mei 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      2890 kWh              € 0,1026          € 296,51\nEnergiebelasting              2890 kWh              € 0,0608          € 175,71\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 555,37\nBtw 21%                                                               € 116,63\nTotaal inclusief btw                                                  € 672,00\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-073",
+"kind": "invoice",
+"received": "2026-06-10",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-3127\nFactuurdatum 09-06-2026      Debiteur 70415      Uw order: web-9392\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     70     6,40     448,00\n10874  Mondmasker IIR blauw, ds à 50 st                40     5,95     238,00\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n\nGoederenbedrag                                     EUR   784,40\nBtw 21% over 784,40                           EUR   164,72\nFactuurtotaal                                      EUR   949,12\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-074",
+"kind": "credit_note",
+"received": "2026-06-13",
+"status": "ready",
+"text": "Röntgentechniek Vallei\nOnderhoud en keuring van tandheelkundige röntgenapparatuur\n\nCREDITNOTA CR-0127                    Culemborg, 11 juni 2026\nTandheelkundig Centrum Waterlinde B.V.\nBetreft factuur R-3188 (werkbon 5604): er is 3,5 uur gewerkt en 5,5 uur berekend.\nDit tegoed verrekenen wij met uw eerstvolgende factuur.\nAantal         Omschrijving                                        Tarief     Bedrag\n    -2 uur   Werkuren monteur, uur                               95,00    -190,00\n                                                    Totaal excl. btw   -190,00\n                                                    Btw 21%            -39,90\n                                                    Totaal incl. btw   -229,90\nRekening NL00TEST0000000109, betaling 30 dagen netto"
+},
+{
+"id": "d-075",
+"kind": "invoice",
+"received": "2026-06-16",
+"status": "paid",
+"text": "Cijferhuis Rivierenland Accountants\n\nDECLARATIE 2026214\n15 juni 2026\nCliënt: Tandheelkundig Centrum Waterlinde B.V. (cliëntnummer 1183)\n\nSamenstellen jaarrekening 2025 en aangifte vennootschapsbelasting,\nvaste prijs € 5.800,00 in vier termijnen\n\nTermijn 3 van 4                                  €  1.450,00\nOmzetbelasting 21%                             €    304,50\n                                               -----------\nVerschuldigd                                   €  1.754,50\n\nGelieve te voldoen binnen 14 dagen op NL00TEST0000000114"
+},
+{
+"id": "d-076",
+"kind": "invoice",
+"received": "2026-06-16",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 438,26\nwaarvan btw 21%   € 76,06\nnetto             € 362,20\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50516\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 16-06-2026\nPeriode 6 (18-05-2026 t/m 14-06-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  230  Behandelhanddoek            0,42    96,60\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-077",
+"kind": "invoice",
+"received": "2026-06-27",
+"status": "rejected",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nHUURNOTA H26-0304   d.d. 26-06-2026\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-07-2026 tot en met 30-09-2026\nKwartaalbetaling vooraf volgens huurovereenkomst.\n\nHuur praktijkruimte          3 x 3.150,00 = 9.450,00\nVoorschot servicekosten      3 x 825,00 = 2.475,00\nBelast met 21% btw over 11.925,00 = 2.504,25\nTotaal 14.429,25 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-078",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2607-1846\nDatum: 01-07-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 juli t/m 31 juli 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-079",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Drukkerij Inktwaard          factuurnummer 26-0488\n30 jun. 2026\nOpdrachtgever: Tandheelkundig Centrum Waterlinde B.V.\n\nFolder mondhygiëne, per 500                   390,00   (4 x 97,50)\nNettobedrag 390,00\n21% BTW 81,90\nEindbedrag € 471,90\n\nBetaling binnen 30 dagen.\nDe folders kwamen een week te laat. Daarvoor ontvangt u nog een creditnota van\n€ 60,50 inclusief btw.\nRekening: NL00TEST0000000118"
+},
+{
+"id": "d-080",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.290\n1 juli 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand juli          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-081",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260604   |   30 jun. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken juni 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-06   1238   pat. 41790   Zirkonium kroon              €  148,00\n06-06   1243   pat. 41820   Zirkonium kroon              €  148,00\n09-06   1246   pat. 41857   Knarsplaat hard/zacht        €   86,50\n12-06   1251   pat. 41901   Zirkonium kroon              €  148,00\n15-06   1254   pat. 41923   Zirkonium kroon              €  148,00\n18-06   1259   pat. 41952   Knarsplaat hard/zacht        €   86,50\n21-06   1262   pat. 41988   Zirkonium kroon              €  148,00\n24-06   1267   pat. 42031   Zirkonium kroon              €  148,00\n27-06   1270   pat. 42052   Zirkonium kroon              €  148,00\n\nAantal werkstukken: 9\nTotaal                                                      € 1.209,00\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.209,00\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-082",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202607-0388                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-07-2026        Vervaldatum: 15-07-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-07-2026 - 31-07-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-083",
+"kind": "credit_note",
+"received": "2026-07-03",
+"status": "ready",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nCREDITNOTA H26-C031   d.d. 02-07-2026\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-07-2026 tot en met 30-09-2026\nVolledige creditering van huurnota H26-0304: servicekosten onjuist berekend.\nU ontvangt een nieuwe huurnota.\n\nHuur praktijkruimte          3 x 3.150,00 = -9.450,00\nVoorschot servicekosten      3 x 825,00 = -2.475,00\nBelast met 21% btw over -11.925,00 = -2.504,25\nTotaal -14.429,25 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-084",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nHUURNOTA H26-0311   d.d. 02-07-2026\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-07-2026 tot en met 30-09-2026\nDeze huurnota vervangt H26-0304.\n\nHuur praktijkruimte          3 x 3.150,00 = 9.450,00\nVoorschot servicekosten      3 x 285,00 = 855,00\nBelast met 21% btw over 10.305,00 = 2.164,05\nTotaal 12.469,05 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-085",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 618254\ncontract L5-20871\nlocatie Tandheelkundig Centrum Waterlinde B.V., Houten\ndatum 2/7/2026\n\nAbonnementen 1 jul - 30 sep 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-086",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 618255\ncontract L5-20872\nlocatie Tandheelkundig Centrum Waterlinde B.V., Culemborg\ndatum 2/7/2026\n\nAbonnementen 1 jul - 30 sep 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-087",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3832\nDatum            03-07-2026\nInzamelperiode   06/2026\n\n7 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 166,25\n14 x Naaldcontainer 2 liter à € 6,10 = € 85,40\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 289,15\n21% btw € 60,72\nTOTAAL € 349,87\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-088",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Varenveer Plantenverhuur\nFactuur 7858 van 03-07-2026\nAan Tandheelkundig Centrum Waterlinde B.V.\nSLOTFACTUUR - uw contract is per 30 juni 2026 beëindigd\nOphalen plantenbakken, einde contract\nBedrag    95,00\nBTW 21%   19,95\nTotaal    114,95\nBetaling op NL00TEST0000000120 binnen 14 dagen. Dank voor de jaren dat wij uw planten mochten verzorgen."
+},
+{
+"id": "d-089",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 803,54\n                                                 Wordt afgeschreven rond 19 juli 2026\nNotanummer 8800416578   Notadatum 5 juli 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 juni 2026 t/m 30 juni 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3260 kWh              € 0,1174          € 382,72\nEnergiebelasting              3260 kWh              € 0,0608          € 198,21\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 664,08\nBtw 21%                                                               € 139,46\nTotaal inclusief btw                                                  € 803,54\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-090",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Nimbus Kluis B.V. - veilige opslag buiten de deur\nFactuur NK31322, 7 jul. 2026\nAfnemer Tandheelkundig Centrum Waterlinde B.V.\n\n3e kwartaal 2026\nExterne back-up server TCW-SRV1, 500 GB\n€ 39,00 per maand, 3 maanden                      € 117,00\nbtw 21%                                           € 24,57\ntotaal                                            € 141,57\nIBAN NL00TEST0000000112"
+},
+{
+"id": "d-091",
+"kind": "invoice",
+"received": "2026-07-13",
+"status": "paid",
+"text": "Bastijnwolk\nInvoice / Factuur DB-72215          Date / Datum 2026-07-12\nBill to: Tandheelkundig Centrum Waterlinde B.V.\n\nService period 2026-07-01 / 2026-09-30\nPlan                               Host        Months    Price     Amount\nOnline Back-up Zakelijk 500 GB     TCW-SRV1         3    54,50     163,50\n\nSubtotal 163,50   VAT 21% 34,34   Total EUR 197,84\nCollected by direct debit. NL00TEST0000000113"
+},
+{
+"id": "d-092",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-3322\nFactuurdatum 13-07-2026      Debiteur 70415      Uw order: web-9977\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n\nGoederenbedrag                                     EUR   844,40\nBtw 21% over 844,40                           EUR   177,32\nFactuurtotaal                                      EUR   1.021,72\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-093",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 448,43\nwaarvan btw 21%   € 77,83\nnetto             € 370,60\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50582\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 14-07-2026\nPeriode 7 (15-06-2026 t/m 12-07-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  250  Behandelhanddoek            0,42    105,00\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-094",
+"kind": "invoice",
+"received": "2026-07-22",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 78173 | geleverd 21-07-2026\nFactuur BH27291\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 20-08-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-095",
+"kind": "invoice",
+"received": "2026-07-29",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/2337\nDatum       28-07-2026\n\nGewerkte uren\nWeek 28/2026  urenbrief UB-2790\n   functie tandartsassistente      32,00 uur x 41,75 = 1.336,00\nWeek 29/2026  urenbrief UB-2811\n   functie tandartsassistente      32,00 uur x 41,75 = 1.336,00\nWeek 30/2026  urenbrief UB-2826\n   functie tandartsassistente      24,00 uur x 41,75 = 1.002,00\n\nTotaal uren 88,00\nBedrag excl. btw   3.674,00\nBtw 21,00 %        771,54\nBedrag incl. btw   4.445,54\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-096",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202608-0388                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-08-2026        Vervaldatum: 15-08-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50         8     308,00\n  periode 01-08-2026 - 31-08-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 353,00\n                                                  21% btw             € 74,13\n                                                  Totaal              € 427,13\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-097",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.321\n1 augustus 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand augustus          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-098",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260623   |   31 jul. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken juli 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-07   1273   pat. 42076   Zirkonium kroon              €  156,00\n06-07   1279   pat. 42107   Zirkonium kroon              €  156,00\n09-07   1284   pat. 42145   Zirkonium kroon              €  156,00\n12-07   1288   pat. 42190   Reparatie gebitsprothese     €   54,00\n15-07   1291   pat. 42213   Zirkonium kroon              €  156,00\n18-07   1297   pat. 42243   Knarsplaat hard/zacht        €   86,50\n\nAantal werkstukken: 6\nTotaal                                                      € 764,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 764,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-099",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2608-1846\nDatum: 01-08-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 augustus t/m 31 augustus 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-100",
+"kind": "invoice",
+"received": "2026-08-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/3919\nDatum            03-08-2026\nInzamelperiode   07/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-101",
+"kind": "invoice",
+"received": "2026-08-11",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 423,98\nwaarvan btw 21%   € 73,58\nnetto             € 350,40\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50648\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 11-08-2026\nPeriode 8 (13-07-2026 t/m 09-08-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  220  Behandelhanddoek            0,42    92,40\n   96  Werkjas gestreken           1,85    177,60\n   32  Vlakmop                     0,95     30,40\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-102",
+"kind": "invoice",
+"received": "2026-08-12",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-3476\nFactuurdatum 11-08-2026      Debiteur 70415      Uw order: web-10439\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n30412  Composiet A2 spuit 4 g                          10    31,40     314,00\n40077  Desinfectiedoekjes navulling 200 st             24     7,35     176,40\n\nGoederenbedrag                                     EUR   1.270,30\nBtw 21% over 1.270,30                           EUR   266,76\nFactuurtotaal                                      EUR   1.537,06\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-103",
+"kind": "invoice",
+"received": "2026-08-18",
+"status": "paid",
+"text": "Cijferhuis Rivierenland Accountants\n\nDECLARATIE 2026271\n17 augustus 2026\nCliënt: Tandheelkundig Centrum Waterlinde B.V. (cliëntnummer 1183)\n\nSamenstellen jaarrekening 2025 en aangifte vennootschapsbelasting,\nvaste prijs € 5.800,00 in vier termijnen\n\nTermijn 4 van 4                                  €  1.450,00\nOmzetbelasting 21%                             €    304,50\n                                               -----------\nVerschuldigd                                   €  1.754,50\n\nGelieve te voldoen binnen 14 dagen op NL00TEST0000000114"
+},
+{
+"id": "d-104",
+"kind": "invoice",
+"received": "2026-08-27",
+"status": "paid",
+"text": "UNITAS DENTAL EQUIPMENT\nVerkoop en installatie behandelunits\n\nVerkoopfactuur VF11967\nDatum: 26 augustus 2026\nGeleverd aan: Tandheelkundig Centrum Waterlinde B.V.\n\nLED-operatielamp OL-4\n     1 stuks    € 1.180,00    € 1.180,00\n\nTotaal exclusief BTW   € 1.180,00\nBTW 21%                € 247,80\nTotaal inclusief BTW   € 1.427,80\n\nBetaling binnen 30 dagen.\nNL00TEST0000000115"
+},
+{
+"id": "d-105",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202609-0389                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-09-2026        Vervaldatum: 15-09-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50        10     385,00\n  periode 01-09-2026 - 30-09-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 430,00\n                                                  21% btw             € 90,30\n                                                  Totaal              € 520,30\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-106",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.352\n1 september 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand september          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-107",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260640   |   31 aug. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken augustus 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-08   1300   pat. 42268   Zirkonium kroon              €  156,00\n06-08   1303   pat. 42300   Zirkonium kroon              €  156,00\n09-08   1306   pat. 42339   Knarsplaat hard/zacht        €   86,50\n12-08   1309   pat. 42356   Frameprothese CoCr           €  412,00\n15-08   1312   pat. 42380   Reparatie gebitsprothese     €   54,00\n18-08   1315   pat. 42411   Zirkonium kroon              €  156,00\n21-08   1318   pat. 42449   Zirkonium kroon              €  156,00\n24-08   1321   pat. 42494   Knarsplaat hard/zacht        €   86,50\n27-08   1324   pat. 42517   Knarsplaat hard/zacht        €   86,50\n27-08   1327   pat. 42547   Zirkonium kroon              €  156,00\n27-08   1330   pat. 42584   Zirkonium kroon              €  156,00\n\nAantal werkstukken: 11\nTotaal                                                      € 1.661,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.661,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-108",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "webstudio klaverblad\nfactuur WK-1027 / 1 september 2026 / voor Tandheelkundig Centrum Waterlinde B.V.\n\nHosting en onderhoud website, 1 sept 2026 - 31 aug 2027\nbedrag 780,00 + btw 21% 163,80 = € 943,80\n\nHet onderhoudscontract wordt op 1 september 2027 automatisch verlengd.\nOpzeggen kan tot 1 augustus 2027.\nbank: NL00TEST0000000119"
+},
+{
+"id": "d-109",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2609-1846\nDatum: 01-09-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 september t/m 30 september 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-110",
+"kind": "invoice",
+"received": "2026-09-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 1.754,40\n                                                 Wordt afgeschreven rond 19 september 2026\nNotanummer 8800417291   Notadatum 5 september 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 juli 2026 t/m 31 augustus 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      6980 kWh              € 0,1231          € 859,24\nEnergiebelasting              6980 kWh              € 0,0608          € 424,38\nVaste leveringskosten         2 mnd                 € 8,95            € 17,90\nNetbeheer aansluiting 3x63A   2 mnd                 € 74,20           € 148,40\n\nTotaal exclusief btw                                                  € 1.449,92\nBtw 21%                                                               € 304,48\nTotaal inclusief btw                                                  € 1.754,40\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-111",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 439,01\nwaarvan btw 21%   € 76,19\nnetto             € 362,82\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50714\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 08-09-2026\nPeriode 9 (10-08-2026 t/m 06-09-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  236  Behandelhanddoek            0,42    99,12\n   96  Werkjas gestreken           1,85    177,60\n   38  Vlakmop                     0,95     36,10\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-112",
+"kind": "invoice",
+"received": "2026-09-11",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-3671\nFactuurdatum 10-09-2026      Debiteur 70415      Uw order: web-11024\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     50     6,40     320,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n\nGoederenbedrag                                     EUR   780,40\nBtw 21% over 780,40                           EUR   163,88\nFactuurtotaal                                      EUR   944,28\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-113",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 78524 | geleverd 15-09-2026\nFactuur BH27709\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 15-10-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-114",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/2570\nDatum       15-09-2026\n\nGewerkte uren\nWeek 36/2026  urenbrief UB-2961\n   functie tandartsassistente      24,00 uur x 41,75 = 1.002,00\nWeek 37/2026  urenbrief UB-2978\n   functie tandartsassistente      16,00 uur x 41,75 = 668,00\n\nTotaal uren 40,00\nBedrag excl. btw   1.670,00\nBtw 21,00 %        350,70\nBedrag incl. btw   2.020,70\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-115",
+"kind": "invoice",
+"received": "2026-09-24",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 439,01\nwaarvan btw 21%   € 76,19\nnetto             € 362,82\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50763\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 24-09-2026\nPeriode 9 (10-08-2026 t/m 06-09-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  236  Behandelhanddoek            0,42    99,12\n   96  Werkjas gestreken           1,85    177,60\n   38  Vlakmop                     0,95     36,10\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-116",
+"kind": "invoice",
+"received": "2026-09-25",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/2803\nDatum       24-09-2026\n\nGewerkte uren\nWeek 37/2026  urenbrief UB-2978\n   functie tandartsassistente      16,00 uur x 41,75 = 668,00\nWeek 38/2026  urenbrief UB-2993\n   functie tandartsassistente      24,00 uur x 41,75 = 1.002,00\n\nTotaal uren 40,00\nBedrag excl. btw   1.670,00\nBtw 21,00 %        350,70\nBedrag incl. btw   2.020,70\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-117",
+"kind": "invoice",
+"received": "2026-09-29",
+"status": "paid",
+"text": "Kwartelpoort Vastgoedbeheer namens de eigenaar\nHUURNOTA H26-0427   d.d. 28-09-2026\nHuurder: Tandheelkundig Centrum Waterlinde B.V.\nObject: Praktijkpand Houten, begane grond\nTijdvak: 01-10-2026 tot en met 31-12-2026\nKwartaalbetaling vooraf volgens huurovereenkomst.\n\nHuur praktijkruimte          3 x 3.150,00 = 9.450,00\nVoorschot servicekosten      3 x 285,00 = 855,00\nBelast met 21% btw over 10.305,00 = 2.164,05\nTotaal 12.469,05 EUR\nBankrekening NL00TEST0000000116"
+},
+{
+"id": "d-118",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2610-1846\nDatum: 01-10-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 oktober t/m 31 oktober 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-119",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.383\n1 oktober 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand oktober          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-120",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260661   |   30 sept. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken september 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-09   1333   pat. 42610   Zirkonium kroon              €  156,00\n06-09   1337   pat. 42643   Zirkonium kroon              €  156,00\n09-09   1342   pat. 42683   Knarsplaat hard/zacht        €   86,50\n12-09   1348   pat. 42701   Zirkonium kroon              €  156,00\n15-09   1351   pat. 42726   Zirkonium kroon              €  156,00\n18-09   1355   pat. 42758   Knarsplaat hard/zacht        €   86,50\n21-09   1360   pat. 42797   Zirkonium kroon              €  156,00\n24-09   1366   pat. 42814   Zirkonium kroon              €  156,00\n27-09   1369   pat. 42838   Zirkonium kroon              €  156,00\n\nAantal werkstukken: 9\nTotaal                                                      € 1.265,00\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.265,00\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-121",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202610-0389                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-10-2026        Vervaldatum: 15-10-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50        10     385,00\n  periode 01-10-2026 - 31-10-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 430,00\n                                                  21% btw             € 90,30\n                                                  Totaal              € 520,30\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-122",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 622381\ncontract L5-20871\nlocatie Tandheelkundig Centrum Waterlinde B.V., Houten\ndatum 2/10/2026\n\nAbonnementen 1 okt - 31 dec 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-123",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "LIJN VIJF TELECOM\n\nfactuur 622382\ncontract L5-20872\nlocatie Tandheelkundig Centrum Waterlinde B.V., Culemborg\ndatum 2/10/2026\n\nAbonnementen 1 okt - 31 dec 2026\nZakelijk Glasvezel 500             3 mnd x 54,95         164,85\nVaste nummers, bundel van 4        3 mnd x 22,00          66,00\nexcl. btw 230,85 | btw 21% 48,48 | incl. btw EUR 279,33\n\nStoring? Bel de servicedesk, dag en nacht. Automatische incasso, rekening NL00TEST0000000900"
+},
+{
+"id": "d-124",
+"kind": "invoice",
+"received": "2026-10-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/4086\nDatum            03-10-2026\nInzamelperiode   09/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-125",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 793,03\n                                                 Wordt afgeschreven rond 19 oktober 2026\nNotanummer 8800418717   Notadatum 5 oktober 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 september 2026 t/m 30 september 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3015 kWh              € 0,1290          € 388,94\nEnergiebelasting              3015 kWh              € 0,0608          € 183,31\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 655,40\nBtw 21%                                                               € 137,63\nTotaal inclusief btw                                                  € 793,03\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-126",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 448,43\nwaarvan btw 21%   € 77,83\nnetto             € 370,60\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50780\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 06-10-2026\nPeriode 10 (07-09-2026 t/m 04-10-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  250  Behandelhanddoek            0,42    105,00\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-127",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "Nimbus Kluis B.V. - veilige opslag buiten de deur\nFactuur NK31839, 7 okt. 2026\nAfnemer Tandheelkundig Centrum Waterlinde B.V.\n\n4e kwartaal 2026\nExterne back-up server TCW-SRV1, 500 GB\n€ 39,00 per maand, 3 maanden                      € 117,00\nbtw 21%                                           € 24,57\ntotaal                                            € 141,57\nIBAN NL00TEST0000000112"
+},
+{
+"id": "d-128",
+"kind": "invoice",
+"received": "2026-10-13",
+"status": "paid",
+"text": "Bastijnwolk\nInvoice / Factuur DB-73117          Date / Datum 2026-10-12\nBill to: Tandheelkundig Centrum Waterlinde B.V.\n\nService period 2026-10-01 / 2026-12-31\nPlan                               Host        Months    Price     Amount\nOnline Back-up Zakelijk 500 GB     TCW-SRV1         3    54,50     163,50\n\nSubtotal 163,50   VAT 21% 34,34   Total EUR 197,84\nCollected by direct debit. NL00TEST0000000113"
+},
+{
+"id": "d-129",
+"kind": "invoice",
+"received": "2026-10-14",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-3888\nFactuurdatum 13-10-2026      Debiteur 70415      Uw order: web-11675\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n\nGoederenbedrag                                     EUR   779,90\nBtw 21% over 779,90                           EUR   163,78\nFactuurtotaal                                      EUR   943,68\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-130",
+"kind": "invoice",
+"received": "2026-10-15",
+"status": "paid",
+"text": "Röntgentechniek Vallei\nOnderhoud en keuring van tandheelkundige röntgenapparatuur\n\nFACTUUR R-3290                    Culemborg, 13 oktober 2026\nTandheelkundig Centrum Waterlinde B.V.\nWerkbon 5718 - panoramatoestel Houten\nAantal         Omschrijving                                        Tarief     Bedrag\n     2 uur   Werkuren monteur, uur                               95,00     190,00\n     1 st    Afstellen panoramatoestel, vast bedrag             140,00     140,00\n     1 st    Voorrijkosten                                       65,00      65,00\n                                                    Totaal excl. btw   395,00\n                                                    Btw 21%            82,95\n                                                    Totaal incl. btw   477,95\nRekening NL00TEST0000000109, betaling 30 dagen netto"
+},
+{
+"id": "d-131",
+"kind": "invoice",
+"received": "2026-10-22",
+"status": "paid",
+"text": "Drukkerij Inktwaard          factuurnummer 26-0803\n20 okt. 2026\nOpdrachtgever: Tandheelkundig Centrum Waterlinde B.V.\n\nAfsprakenkaartjes, per 1.000                  230,00   (5 x 46,00)\nNettobedrag 230,00\n21% BTW 48,30\nEindbedrag € 278,30\n\nBetaling binnen 30 dagen.\nRekening: NL00TEST0000000118"
+},
+{
+"id": "d-132",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Praxodent Software B.V.\nFactuur PX-202611-0389                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-11-2026        Vervaldatum: 15-11-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50        10     385,00\n  periode 01-11-2026 - 30-11-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 430,00\n                                                  21% btw             € 90,30\n                                                  Totaal              € 520,30\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-133",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.414\n1 november 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand november          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-134",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260679   |   31 okt. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken oktober 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-10   1372   pat. 42865   Zirkonium kroon              €  156,00\n06-10   1377   pat. 42899   Zirkonium kroon              €  156,00\n09-10   1380   pat. 42940   Zirkonium kroon              €  156,00\n12-10   1385   pat. 42959   Reparatie gebitsprothese     €   54,00\n15-10   1388   pat. 42985   Zirkonium kroon              €  156,00\n18-10   1393   pat. 43018   Zirkonium kroon              €  156,00\n21-10   1396   pat. 43058   Knarsplaat hard/zacht        €   86,50\n24-10   1401   pat. 43076   Zirkonium kroon              €  156,00\n27-10   1404   pat. 43101   Zirkonium kroon              €  156,00\n\nAantal werkstukken: 9\nTotaal                                                      € 1.232,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.232,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-135",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "NACHTOOG ALARMCENTRALE\nDoorlopende dienst\nNota:  NA-2611-1846\nDatum: 01-11-2026\nT.n.v. Tandheelkundig Centrum Waterlinde B.V.\n\nMeldkameraansluiting 2 locaties\n1 november t/m 30 november 2026      42,00\nBTW 21 pct                         8,82\nTOTAAL                             50,82\nOvermaken naar NL00TEST0000000117"
+},
+{
+"id": "d-136",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 445,64\nwaarvan btw 21%   € 77,34\nnetto             € 368,30\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50846\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 03-11-2026\nPeriode 11 (05-10-2026 t/m 01-11-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  240  Behandelhanddoek            0,42    100,80\n   96  Werkjas gestreken           1,85    177,60\n   42  Vlakmop                     0,95     39,90\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-137",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/4179\nDatum            03-11-2026\nInzamelperiode   10/2026\n\n5 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 118,75\n10 x Naaldcontainer 2 liter à € 6,10 = € 61,00\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 217,25\n21% btw € 45,62\nTOTAAL € 262,87\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-138",
+"kind": "invoice",
+"received": "2026-11-06",
+"status": "paid",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 836,33\n                                                 Wordt afgeschreven rond 19 november 2026\nNotanummer 8800419430   Notadatum 5 november 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 oktober 2026 t/m 31 oktober 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3350 kWh              € 0,1207          € 404,35\nEnergiebelasting              3350 kWh              € 0,0608          € 203,68\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 691,18\nBtw 21%                                                               € 145,15\nTotaal inclusief btw                                                  € 836,33\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-139",
+"kind": "invoice",
+"received": "2026-11-12",
+"status": "paid",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-4059\nFactuurdatum 11-11-2026      Debiteur 70415      Uw order: web-12188\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     60     6,40     384,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n11530  Speekselzuiger transparant, zak 100             30     2,15      64,50\n30412  Composiet A2 spuit 4 g                           6    31,40     188,40\n\nGoederenbedrag                                     EUR   1.032,80\nBtw 21% over 1.032,80                           EUR   216,89\nFactuurtotaal                                      EUR   1.249,69\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-140",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Bonenhof Koffie & Thee | bestelling 78875 | geleverd 17-11-2026\nFactuur BH28127\nTandheelkundig Centrum Waterlinde B.V.\n\n12x Koffiebonen Donker 1 kg - 15,80 p.st. (9%) ........ 189,60\n3x Thee assorti, doos 100 - 7,25 p.st. (9%) ........... 21,75\n1x Kartonnen beker 180 ml, 1000 st (21%) .............. 39,00\n\nSom ex btw          250,35\nBtw laag 9%         19,02\nBtw hoog 21%        8,19\nTotaal              € 277,56\nBetalen kan tot 17-12-2026 op NL00TEST0000000110. Bedankt voor uw bestelling!"
+},
+{
+"id": "d-141",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Flexmond Uitzendorganisatie        F A C T U U R\nInlener     Tandheelkundig Centrum Waterlinde B.V.\nNummer      26/3036\nDatum       17-11-2026\n\nGewerkte uren\nWeek 46/2026  urenbrief UB-3164\n   functie tandartsassistente      8,00 uur x 41,75 = 334,00\n\nTotaal uren 8,00\nBedrag excl. btw   334,00\nBtw 21,00 %        70,14\nBedrag incl. btw   404,14\n\nBetaling: 8 dagen, NL00TEST0000000111"
+},
+{
+"id": "d-142",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "Praxodent Software B.V.\nFactuur PX-202612-0389                                         Pagina 1 van 1\nTandheelkundig Centrum Waterlinde B.V., t.a.v. de administratie\nFactuurdatum: 01-12-2026        Vervaldatum: 15-12-2026\n\nOmschrijving                                      Prijs/mnd    Aantal     Totaal\nPraxodent Compleet, licentie per werkplek             38,50        10     385,00\n  periode 01-12-2026 - 31-12-2026\nModule online afspraken                               45,00         1      45,00\n\n                                                  Netto               € 430,00\n                                                  21% btw             € 90,30\n                                                  Totaal              € 520,30\nContractperiode 01-03-2026 t/m 28-02-2027. Zonder opzegging wordt het contract\nstilzwijgend met 12 maanden verlengd; de opzegtermijn is één maand.\nBank NL00TEST0000000106 | KvK 00000106"
+},
+{
+"id": "d-143",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "WASSERIJ DE WITTE MANGEL\nTe betalen        € 453,51\nwaarvan btw 21%   € 78,71\nnetto             € 374,80\n----------------------------------------\nRekeningnummer NL00TEST0000000108   Factuur W50912\nKlant: Tandheelkundig Centrum Waterlinde B.V.\nDatum: 01-12-2026\nPeriode 12 (02-11-2026 t/m 29-11-2026)\n----------------------------------------\nstuks  artikel                 per stuk    bedrag\n  260  Behandelhanddoek            0,42    109,20\n   96  Werkjas gestreken           1,85    177,60\n   40  Vlakmop                     0,95     38,00\n    4  Haal- en brengservice      12,50     50,00\n----------------------------------------\nWij factureren per vier weken. Betaling binnen 14 dagen."
+},
+{
+"id": "d-144",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Helderblink Schoonmaakdiensten\nFactuur 2026.445\n1 december 2026\n\nVoor: Tandheelkundig Centrum Waterlinde B.V.\nDagelijks schoonmaakonderhoud vestigingen Houten en\nCulemborg volgens werkprogramma, maand december          1.302,00\n\nSubtotaal     1.302,00\nBTW (21%)     273,42\nTotaal EUR    1.575,42\n\nTe voldoen binnen 30 dagen op rekening NL00TEST0000000107 t.n.v. Helderblink"
+},
+{
+"id": "d-145",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Kroonkiem Tandtechnisch Laboratorium\nFactuurnr. 260697   |   30 nov. 2026\nPraktijk: Tandheelkundig Centrum Waterlinde B.V.\nVerzamelfactuur geleverde werkstukken november 2026\n\nGereed   Opdr.  Patiëntcode   Werkstuk                       Honorarium\n03-11   1407   pat. 43129   Zirkonium kroon              €  156,00\n06-11   1413   pat. 43164   Zirkonium kroon              €  156,00\n09-11   1418   pat. 43206   Knarsplaat hard/zacht        €   86,50\n12-11   1422   pat. 43226   Reparatie gebitsprothese     €   54,00\n15-11   1425   pat. 43253   Zirkonium kroon              €  156,00\n18-11   1431   pat. 43287   Zirkonium kroon              €  156,00\n21-11   1436   pat. 43328   Knarsplaat hard/zacht        €   86,50\n24-11   1440   pat. 43347   Knarsplaat hard/zacht        €   86,50\n27-11   1443   pat. 43373   Zirkonium kroon              €  156,00\n27-11   1449   pat. 43406   Zirkonium kroon              €  156,00\n27-11   1454   pat. 43446   Zirkonium kroon              €  156,00\n27-11   1458   pat. 43464   Zirkonium kroon              €  156,00\n\nAantal werkstukken: 12\nTotaal                                                      € 1.561,50\nBtw: vrijgesteld (tandtechnische werken)                    € 0,00\nTe betalen                                                  € 1.561,50\n\nGraag overmaken binnen 21 dagen, NL00TEST0000000102"
+},
+{
+"id": "d-146",
+"kind": "invoice",
+"received": "2026-12-04",
+"status": "ready",
+"text": "MEDISCH AFVAL SERVICE DELTA\nInzameling · Transport · Verwerking\n\nAan: Tandheelkundig Centrum Waterlinde B.V.\nFactuur          MASD/2026/4261\nDatum            03-12-2026\nInzamelperiode   11/2026\n\n6 x SZA-vat 30 liter (UN3291), omwisselen à € 23,75 = € 142,50\n12 x Naaldcontainer 2 liter à € 6,10 = € 73,20\n1 x Rit- en documentkosten = € 37,50\n\nSubtotaal € 253,20\n21% btw € 53,17\nTOTAAL € 306,37\n\nBegeleidingsbrieven staan in uw klantomgeving. Betaaltermijn 14 dagen.\nIBAN NL00TEST0000000103"
+},
+{
+"id": "d-147",
+"kind": "invoice",
+"received": "2026-12-06",
+"status": "ready",
+"text": "Stroomgilde Zakelijk\nUw energienota                                   Bedrag deze nota: € 994,55\n                                                 Wordt afgeschreven rond 19 december 2026\nNotanummer 8800420143   Notadatum 5 december 2026\nKlant Tandheelkundig Centrum Waterlinde B.V.\nLeveringsadres Houten  EAN 000000000000004117\nVerbruiksperiode 1 november 2026 t/m 30 november 2026\n\n                              verbruik/aantal       tarief ex btw       kosten\nLevering stroom variabel      3870 kWh              € 0,1301          € 503,49\nEnergiebelasting              3870 kWh              € 0,0608          € 235,30\nVaste leveringskosten         1 mnd                 € 8,95            € 8,95\nNetbeheer aansluiting 3x63A   1 mnd                 € 74,20           € 74,20\n\nTotaal exclusief btw                                                  € 821,94\nBtw 21%                                                               € 172,61\nTotaal inclusief btw                                                  € 994,55\nUw tarief is variabel en volgt de markt. Incasso van NL00TEST0000000900."
+},
+{
+"id": "d-148",
+"kind": "invoice",
+"received": "2026-12-10",
+"status": "ready",
+"text": "DentaVoorraad Noord B.V.\nGroothandel in tandheelkundige verbruiksartikelen\nFACTUUR DV26-4240\nFactuurdatum 09-12-2026      Debiteur 70415      Uw order: web-12731\nAfleveradres: Tandheelkundig Centrum Waterlinde B.V., vestiging Houten\n\nArt.nr Omschrijving                                    Aantal   Prijs     Bedrag\n10220  Handschoen nitril poedervrij M, ds à 100 st     50     6,40     320,00\n10879  Mondmasker IIR blauw, ds à 40 st                50     5,95     297,50\n20118  Alginaat snelhardend zak 453 g                  12     8,20      98,40\n40077  Desinfectiedoekjes navulling 200 st             24     7,35     176,40\n\nGoederenbedrag                                     EUR   892,30\nBtw 21% over 892,30                           EUR   187,38\nFactuurtotaal                                      EUR   1.079,68\nBetaling binnen 30 dagen op NL00TEST0000000101 o.v.v. factuurnummer.\nOp al onze leveringen zijn de leveringsvoorwaarden van de branche van toepassing."
+},
+{
+"id": "d-149",
+"kind": "invoice",
+"received": "2026-12-16",
+"status": "ready",
+"text": "UNITAS DENTAL EQUIPMENT\nVerkoop en installatie behandelunits\n\nVerkoopfactuur VF12033\nDatum: 15 december 2026\nGeleverd aan: Tandheelkundig Centrum Waterlinde B.V.\n\nOlievrije compressor OVC-200, incl. droger\n     1 stuks    € 2.640,00    € 2.640,00\nPlaatsing en inbedrijfstelling\n     1 stuks    € 250,00    € 250,00\n\nTotaal exclusief BTW   € 2.890,00\nBTW 21%                € 606,90\nTotaal inclusief BTW   € 3.496,90\n\nBetaling binnen 30 dagen. Betaalt u uiterlijk 30 december 2026, dan mag u 3%\nvan het totaalbedrag inclusief BTW aftrekken.\nNL00TEST0000000115"
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "DentaVoorraad Noord B.V.",
+"invoices": [
+"d-073",
+"d-092",
+"d-102",
+"d-112",
+"d-129",
+"d-139",
+"d-148"
+],
+"cents": 71400,
+"basis": "per_year",
+"note": "The box of masks still costs 5,95 but holds 40 masks instead of 50 from July on. 24.000 masks a year (2.000 a month, before and after); per mask 0,119 -> 0,14875 = 0,02975 x 24.000 = 714,00 excl. VAT (the same as 10 extra boxes a month x 5,95 x 12)."
+},
+{
+"kind": "price_up",
+"supplier": "Kroonkiem Tandtechnisch Laboratorium",
+"invoices": [
+"d-081",
+"d-098",
+"d-107",
+"d-120",
+"d-134",
+"d-145"
+],
+"cents": 61600,
+"basis": "per_year",
+"note": "Zirconium crown 148,00 -> 156,00 from the July 2026 statement. 77 crowns in the twelve statements Dec 2025-Nov 2026 x 8,00 = 616,00. (32 crowns in the five months after the rise, 76,8 a year, gives 614,40.) No VAT: exempt."
+},
+{
+"kind": "twice",
+"supplier": "Kroonkiem Tandtechnisch Laboratorium",
+"invoices": [
+"d-059",
+"d-069"
+],
+"cents": 41200,
+"basis": "once",
+"note": "Job 1171, patient code 41264, partial denture finished on 27-04, is on the April and again on the May statement. 412,00, exempt from VAT."
+},
+{
+"kind": "missing",
+"supplier": "Medisch Afval Service Delta",
+"invoices": [
+"d-100",
+"d-124"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, for the month before. There is one for 07/2026 and one for 09/2026; the one for 08/2026 (due early September) is not there."
+},
+{
+"kind": "renewal",
+"supplier": "Praxodent Software B.V.",
+"invoices": [
+"d-028",
+"d-045",
+"d-057",
+"d-067",
+"d-082",
+"d-096",
+"d-105",
+"d-121",
+"d-132",
+"d-142"
+],
+"cents": null,
+"basis": null,
+"note": "The contract period ends on 28-02-2027 (68 days after today) and renews by itself for 12 months; notice is one month, so cancel by 28-01-2027 (31-01 at the very latest). The text is in the footer of every invoice from March 2026."
+},
+{
+"kind": "price_up",
+"supplier": "Helderblink Schoonmaakdiensten",
+"invoices": [
+"d-029",
+"d-043",
+"d-144"
+],
+"cents": 74400,
+"basis": "per_year",
+"note": "Monthly cleaning 1.240,00 -> 1.302,00 from April 2026, the same work. 62,00 x 12 months = 744,00 excl. VAT."
+},
+{
+"kind": "twice",
+"supplier": "Wasserij De Witte Mangel",
+"invoices": [
+"d-111",
+"d-115"
+],
+"cents": 43901,
+"basis": "once",
+"note": "Period 9 (10-08-2026 to 06-09-2026) was billed twice, with two invoice numbers and the same pieces; both were paid. 439,01 incl. VAT."
+},
+{
+"kind": "credit",
+"supplier": "Röntgentechniek Vallei",
+"invoices": [
+"d-066",
+"d-074",
+"d-130"
+],
+"cents": 22990,
+"basis": "once",
+"note": "Credit note CR-0127 for two hours too many on the paid invoice R-3188. It should have come off the next invoice, but R-3290 of October was billed and paid in full. 190,00 + 21% = 229,90."
+},
+{
+"kind": "twice",
+"supplier": "Flexmond Uitzendorganisatie",
+"invoices": [
+"d-114",
+"d-116"
+],
+"cents": 80828,
+"basis": "once",
+"note": "Week 37, time sheet UB-2978 (16 hours x 41,75 = 668,00), is on the invoice for weeks 36-37 and again on the one for weeks 37-38. 668,00 + 21% = 808,28."
+},
+{
+"kind": "twice",
+"supplier": "Nimbus Kluis B.V.",
+"invoices": [
+"d-009",
+"d-011",
+"d-050",
+"d-052",
+"d-090",
+"d-091",
+"d-127",
+"d-128"
+],
+"cents": 46800,
+"basis": "per_year",
+"note": "Two back-up subscriptions of 500 GB for the same server TCW-SRV1 all year: Nimbus Kluis 39,00 a month (468,00 a year) and Bastijnwolk 54,50 a month (654,00 a year). The cheaper of the two: 468,00 excl. VAT. Supplier named here: the cheaper one."
+},
+{
+"kind": "early_discount",
+"supplier": "Unitas Dental Equipment",
+"invoices": [
+"d-149"
+],
+"cents": 10491,
+"basis": "once",
+"note": "3% of the total incl. VAT (3.496,90) when paid by 30-12-2026; the invoice is open (ready). 104,91."
+},
+{
+"kind": "missing",
+"supplier": "Nachtoog Alarmcentrale",
+"invoices": [
+"d-118",
+"d-135"
+],
+"cents": null,
+"basis": null,
+"note": "A monthly note on the 1st to 3rd of the month, up to November 2026. The one for December is not there on 22 December, three weeks late."
+},
+{
+"kind": "credit",
+"supplier": "Drukkerij Inktwaard",
+"invoices": [
+"d-079"
+],
+"cents": 6050,
+"basis": "once",
+"note": "The invoice of 30 June promises a credit note of 60,50 incl. VAT for late delivery. No credit note came, and the October invoice takes nothing off."
+}
+],
+"traps": [
+{
+"supplier": "DentaVoorraad Noord B.V.",
+"invoices": [
+"d-036",
+"d-053",
+"d-063",
+"d-073"
+],
+"looks_like": "price_up: alginate 8,20 -> 8,90",
+"why_not": "The price went back to 8,20 in June and stayed there."
+},
+{
+"supplier": "DentaVoorraad Noord B.V.",
+"invoices": [
+"d-027",
+"d-053"
+],
+"looks_like": "credit: credit note DV26-C0118 for paid goods",
+"why_not": "It was taken off the April invoice, line 'Af: creditnota DV26-C0118'."
+},
+{
+"supplier": "Kroonkiem Tandtechnisch Laboratorium",
+"invoices": [
+"d-030",
+"d-044"
+],
+"looks_like": "twice: the same crown at the same price many times",
+"why_not": "Each line has its own job number and patient code; it is different work."
+},
+{
+"supplier": "Stroomgilde Zakelijk",
+"invoices": [
+"d-072",
+"d-089",
+"d-110",
+"d-147"
+],
+"looks_like": "price_up: the kWh price rises after May",
+"why_not": "A variable price that moves both ways: 0,1312 at the start, 0,1026 in May, 0,1301 at the end."
+},
+{
+"supplier": "Stroomgilde Zakelijk",
+"invoices": [
+"d-110",
+"d-125"
+],
+"looks_like": "missing: no invoice for August",
+"why_not": "The invoice of early September covers 1 July to 31 August (two months of fixed costs)."
+},
+{
+"supplier": "Lijn Vijf Telecom",
+"invoices": [
+"d-005",
+"d-006",
+"d-046",
+"d-047",
+"d-085",
+"d-086",
+"d-122",
+"d-123"
+],
+"looks_like": "twice: two invoices for the same quarter and the same subscription",
+"why_not": "Two contracts, one for Houten and one for Culemborg; each branch has its own line."
+},
+{
+"supplier": "Praxodent Software B.V.",
+"invoices": [
+"d-096",
+"d-105"
+],
+"looks_like": "price_up: the monthly amount rises in September",
+"why_not": "Ten seats instead of eight, at the same 38,50 a seat."
+},
+{
+"supplier": "Helderblink Schoonmaakdiensten",
+"invoices": [
+"d-058",
+"d-068",
+"d-080"
+],
+"looks_like": "price_up: June is 185,00 higher",
+"why_not": "A one-time surcharge for an emergency clean-up; July is back at the normal amount."
+},
+{
+"supplier": "Bonenhof Koffie & Thee",
+"invoices": [
+"d-014",
+"d-038",
+"d-065",
+"d-094",
+"d-113",
+"d-140"
+],
+"looks_like": "twice: six invoices with exactly the same goods and amount",
+"why_not": "A new order every two months, each with its own order number and delivery date."
+},
+{
+"supplier": "Flexmond Uitzendorganisatie",
+"invoices": [
+"d-056",
+"d-095",
+"d-116",
+"d-141"
+],
+"looks_like": "missing: months without an invoice",
+"why_not": "Temporary staff when someone is away; there is no rhythm."
+},
+{
+"supplier": "Cijferhuis Rivierenland Accountants",
+"invoices": [
+"d-023",
+"d-054",
+"d-075",
+"d-103"
+],
+"looks_like": "twice: four times 1.450,00 for the same annual accounts; or missing after August",
+"why_not": "Instalments 1 to 4 of 4 of one fixed price; the fourth is the last."
+},
+{
+"supplier": "Unitas Dental Equipment",
+"invoices": [
+"d-035"
+],
+"looks_like": "early_discount: 2% within 8 days",
+"why_not": "The invoice of 5 March was paid long ago; the discount days ended on 13 March."
+},
+{
+"supplier": "Kwartelpoort Vastgoedbeheer",
+"invoices": [
+"d-077",
+"d-083",
+"d-084"
+],
+"looks_like": "twice: the third quarter billed twice; or credit: an open credit note",
+"why_not": "The first bill (H26-0304) was rejected and never paid; the credit note only cancels it, and H26-0311 replaces it."
+},
+{
+"supplier": "Nachtoog Alarmcentrale",
+"invoices": [
+"d-024",
+"d-031"
+],
+"looks_like": "price_up: from 19,50 to 42,00",
+"why_not": "February was billed in part (13 of 28 days, from 16 February); 42,00 is the normal month."
+},
+{
+"supplier": "Webstudio Klaverblad",
+"invoices": [
+"d-013",
+"d-108"
+],
+"looks_like": "renewal: the text says the contract renews",
+"why_not": "The maintenance contract renews on 1 September 2027, more than eight months off. The renewal of the domain names on 15 January 2026 is in the past."
+},
+{
+"supplier": "Varenveer Plantenverhuur",
+"invoices": [
+"d-051",
+"d-088"
+],
+"looks_like": "missing: no invoice for the third and fourth quarter",
+"why_not": "The contract ended on 30 June 2026 and was closed with a final invoice."
+}
+]
+}

@@ -3,6 +3,7 @@
 // signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row. The
 // signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
+import { dlpJson } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { WEBHOOK_PQ_HEADER, webhookPqHeader } from "../../src/crypto/compositeSig.js";
 import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
@@ -25,16 +26,36 @@ export const HOOK_OFF_AFTER = 20;
 
 export interface Outbound { (url: string, init: RequestInit): Promise<Response> }
 
-/** Public: whether the database and the document store answer, the version, and how much mail waits in all. */
-export async function cloudHealth(sql: Sql, blobs: Blobs, version: string): Promise<{ status: number; body: Record<string, unknown> }> {
+/** The guard runs every five minutes (./guard.ts GUARD_CRON): with no finished pass for this long it does not run. */
+export const GUARD_SILENT_MS = 20 * 60_000;
+/** Where only the hourly job runs it (GUARD_EVERY=hourly, cloud/wrangler.try.jsonc): the hour, and what one run may take. */
+export const GUARD_SILENT_HOURLY_MS = 80 * 60_000;
+/** The longest silence that is still fine, by the deployment's own rhythm. Nothing said: the five-minute one. */
+export const guardSilentMs = (guard?: { hourly?: boolean }): number => (guard?.hourly === true ? GUARD_SILENT_HOURLY_MS : GUARD_SILENT_MS);
+
+/**
+ * Public: whether the database and the document store answer, the version, how much mail waits in all, and whether the
+ * guard still runs (`guard_ok`: in the last twenty minutes, or eighty where its passes are hourly, a pass finished without an error for more than half of its
+ * companies; `guard_failed`: for how many companies the last pass failed, a count and no name, null when none ran). A silent guard does not make the site down
+ * (`ok` and the status stay about D1 and R2): payments go on under every other check, and a watcher reads this field.
+ */
+export async function cloudHealth(sql: Sql, blobs: Blobs, version: string, now: Date = new Date(), silentMs = GUARD_SILENT_MS): Promise<{ status: number; body: Record<string, unknown> }> {
   let d1 = "ok", r2 = "ok", queued: number | null = null;
   try {
     await sql.first("SELECT 1 AS ok");
     queued = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE status = 'queued'"))?.n ?? 0;
   } catch { d1 = "down"; }
   try { await blobs.list("health/"); } catch { r2 = "down"; }
+  let guard = false, failed: number | null = null;
+  // The row the guard writes at the end of a pass (./guard.ts HEARTBEAT_ROW, FAILED_ROW); no such table, or none yet: it has not run.
+  try {
+    const at = Date.parse((await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = 't_guard_pass' AND at = 'last'"))?.v ?? "");
+    guard = Math.abs(now.getTime() - at) <= silentMs;
+    const n = await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = 't_guard_failed' AND at = 'last'");
+    failed = n && /^\d+$/.test(n.v) ? Number(n.v) : null;
+  } catch { /* it has not run */ }
   const ok = d1 === "ok" && r2 === "ok";
-  return { status: ok ? 200 : 503, body: { ok, version, d1, r2, mail_queued: queued } };
+  return { status: ok ? 200 : 503, body: { ok, version, d1, r2, mail_queued: queued, guard_ok: guard, guard_failed: failed } };
 }
 
 export const HealthReport = z.object({
@@ -111,9 +132,46 @@ export async function setWebhook(sql: Sql, tenantId: string, url: string, by: st
   const had = await db.one("webhooks", { id: "main" });
   if (had) await notify(sql, tenantId, "webhook.replaced", { by, at: now.toISOString(), new_host: new URL(clean).hostname, note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
   const activeFrom = await startActivation(sql, tenantId, "webhook.main", by, now, o.delayHours ?? TARGET_ACTIVATION_HOURS);
-  await db.apply([had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row })]);
+  await db.apply([db.delete("webhooks", { id: NEXT_SECRET }), had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row })]);
   logEvent("info", "webhook.set", { tenant: tenantId, host: new URL(clean).hostname });
   return { url: clean, secret, active_from: activeFrom };
+}
+
+/** The row that holds the next secret of the company's webhook while both sign. */
+const NEXT_SECRET = "next";
+/** How long both the old and the new secret sign each event, so the receiver changes when it suits it. */
+export const WEBHOOK_OVERLAP_MS = 7 * 86_400_000;
+
+/**
+ * A new signing secret for the same address (P04-022), shown once. For seven days each event carries both signatures, the
+ * present one's first and then the new one's; then the old one signs nothing. `now_only`: the old one leaked, it ends at
+ * once. One change at a time: a second one while the first runs is refused, unless it ends the old one.
+ */
+export async function changeWebhookSecret(sql: Sql, tenantId: string, by: string, now: Date, nowOnly: boolean): Promise<{ secret: string; both_until: string | null } | null> {
+  const db = new TenantDb(sql, tenantId);
+  const main = await db.one<{ url: string }>("webhooks", { id: "main" });
+  if (!main) return null;
+  const next = await db.one<{ created_at: string }>("webhooks", { id: NEXT_SECRET });
+  if (next && !nowOnly && now.getTime() - Date.parse(next.created_at) < WEBHOOK_OVERLAP_MS) throw new MonitorRefused("the secret is being changed already: both sign until that is over, or end the old one now");
+  const secret = `whsec_${randomToken(32).replace(/[^A-Za-z0-9_-]/g, "x")}`, iso = now.toISOString();
+  if (nowOnly) {
+    await db.apply([db.delete("webhooks", { id: NEXT_SECRET }), db.update("webhooks", { id: "main" }, { secret: await sealField("webhooks", tenantId, "main", secret) })]);
+    return { secret, both_until: null };
+  }
+  await settleSecret(db, tenantId, sql, now);
+  await db.apply([db.delete("webhooks", { id: NEXT_SECRET }), db.insert("webhooks", { id: NEXT_SECRET, url: main.url, secret: await sealField("webhooks", tenantId, NEXT_SECRET, secret), created_at: iso, created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null })]);
+  return { secret, both_until: new Date(now.getTime() + WEBHOOK_OVERLAP_MS).toISOString() };
+}
+
+/** The next secret, while both sign; once its seven days are over it takes the present one's place, and the answer is null. One that does not open changes nothing. */
+async function settleSecret(db: TenantDb, tenantId: string, sql: Sql, now: Date): Promise<string | null> {
+  const next = await db.one<{ secret: string; created_at: string }>("webhooks", { id: NEXT_SECRET });
+  if (!next) return null;
+  const secret = await openFieldOrNull("webhooks", tenantId, NEXT_SECRET, next.secret, sql);
+  if (secret === null) { logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: "next" }); return null; }
+  if (now.getTime() - Date.parse(next.created_at) < WEBHOOK_OVERLAP_MS) return secret;
+  await db.apply([db.update("webhooks", { id: "main" }, { secret: await sealField("webhooks", tenantId, "main", secret) }), db.delete("webhooks", { id: NEXT_SECRET })]);
+  return null;
 }
 
 /** Removes the webhook; it is told first (webhook.removed, signed with its own secret). */
@@ -123,7 +181,7 @@ export async function removeWebhook(sql: Sql, tenantId: string, o: { by?: string
   const now = o.now ?? new Date();
   await notify(sql, tenantId, "webhook.removed", { by: o.by ?? "", at: now.toISOString(), note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
   await dropActivation(sql, tenantId, "webhook.main");
-  await db.apply([db.delete("webhooks", { id: "main" })]);
+  await db.apply([db.delete("webhooks", { id: NEXT_SECRET }), db.delete("webhooks", { id: "main" })]);
   return true;
 }
 
@@ -132,7 +190,8 @@ export async function webhookOf(sql: Sql, tenantId: string): Promise<Record<stri
   const h = await new TenantDb(sql, tenantId).one<Record<string, unknown>>("webhooks", { id: "main" });
   if (!h) return null;
   const { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at } = h;
-  return { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at };
+  const next = await new TenantDb(sql, tenantId).one<{ created_at: string }>("webhooks", { id: NEXT_SECRET });
+  return { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at, ...(next ? { both_secrets_until: new Date(Date.parse(next.created_at) + WEBHOOK_OVERLAP_MS).toISOString() } : {}) };
 }
 
 async function hmacHex(secret: string, message: string): Promise<string> {
@@ -142,10 +201,13 @@ async function hmacHex(secret: string, message: string): Promise<string> {
 
 /**
  * One event to the company's webhook, if it has a live one and the hourly cap allows: up to three attempts, a 2xx ends
- * it. The receiver checks x-purser-signature "t=<unix seconds>,v1=<HMAC-SHA256 hex of `${t}.${body}`>" under its secret.
+ * it. The receiver checks x-purser-signature "t=<unix seconds>,v1=<HMAC-SHA256 hex of `${t}.${body}`>" under its secret;
+ * while the secret is being changed (changeWebhookSecret) a second v1= follows, and one that holds is enough.
  */
 async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?: Alert; data?: Record<string, string> }, now: Date, out: Outbound | undefined, retryDelayMs: number, cap: HookCap = {}): Promise<boolean> {
   const db = new TenantDb(sql, tenantId);
+  // A change of the secret whose seven days are over is settled first, so the row read below is the one that counts.
+  const next = out ? await settleSecret(db, tenantId, sql, now) : null;
   const h = await db.one<{ url: string; secret: string; consecutive_failures: number; disabled_at: string | null }>("webhooks", { id: "main" });
   if (!h || h.disabled_at || !out) return false;
   // A new or changed webhook hears nothing until its activation ends (./activation.ts); the farewell to the one being
@@ -167,13 +229,13 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;
   }
-  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
+  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: dlpJson("message", event.alert) } : {}), ...(event.data ? { data: dlpJson("message", event.data) } : {}) });
   const t = Math.floor(now.getTime() / 1000);
   // Beside the HMAC (12 Dec 2026; docs/security/post-quantum.md): ML-DSA-65 by the company's webhook key (./pqSigning.ts)
   // over the same `${t}.${body}`, published at GET /v1/pq/keys. A receiver may check either; without the signing secret
   // the header is left out, never filled with anything weaker.
   const pq = companySigner(tenantId, "webhook");
-  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}`, ...(pq ? { [WEBHOOK_PQ_HEADER]: webhookPqHeader(pq, t, body) } : {}) };
+  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}${next === null ? "" : `,v1=${await hmacHex(next, `${t}.${body}`)}`}`, ...(pq ? { [WEBHOOK_PQ_HEADER]: webhookPqHeader(pq, t, body) } : {}) };
   let status = 0;
   for (let attempt = 1; attempt <= HOOK_ATTEMPTS; attempt++) {
     try {

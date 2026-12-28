@@ -3,8 +3,15 @@
 // in which words, what it tells the owners, and the storage it gives back when a document is not kept. The routes
 // behind the cloud's real gates and the real engine run in test/cloud-engine.test.ts; these are the answers that one
 // does not reach (a refusal of each kind, a cloud without an engine, the archive's file types).
+import { FILE_REFUSED } from "../src/lib/fileRefusal.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { ingestDocument } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { openDb } from "../src/db/open.js";
 import { AuthError, type Caller } from "../cloud/src/auth.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { SlowDown, type EngineApi } from "../cloud/src/engine/api.js";
@@ -20,7 +27,7 @@ type Json = Record<string, unknown>;
 const TENANT = "t_routesunit1", TRY = "t_try_routes01";
 
 /** What the routes told the owners and the stage's wall. */
-interface Heard { told: [string, Json][]; approved: Json[] }
+interface Heard { told: [string, Json][]; approved: Json[]; /** Approval keys counted as used (cloud/src/keyUse.ts). */ used?: Json[] }
 
 function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
   return {
@@ -31,6 +38,7 @@ function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
     legalHold: async () => null,
     approved: async (_c: EngineCtx, answer: { status: string }) => { heard.approved.push(answer as Json); if (o.approvedFails) throw new Error("the wall is down"); },
     tellOwners: async (_c: EngineCtx, kind: string, detail: Record<string, string | null>) => { heard.told.push([kind, detail]); },
+    approvalKeyUsed: async (_c: EngineCtx, u: { keyId: string; person: string; proposal: string }) => { (heard.used ??= []).push(u); },
   };
 }
 
@@ -57,7 +65,8 @@ async function run(o: Call): Promise<{ status: number; json: Json; res: Response
   if (!route) throw new Error(`no route ${o.method} ${o.path}`);
   const url = new URL(`https://cloud.test${o.path}${o.query ?? ""}`);
   const req = new Request(url, { method: o.method, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}), headers: { ...(o.body !== undefined ? { "content-type": "application/json" } : {}), ...o.headers } });
-  const engine = o.engine === null ? undefined : () => (o.engine ?? {}) as EngineApi;
+  // An engine that holds no approval key, unless the case says otherwise.
+  const engine = o.engine === null ? undefined : () => ({ status: async () => ({ passkeys: [] }), ...o.engine }) as unknown as EngineApi;
   const c: EngineCtx = {
     env: { rpId: "cloud.test", origin: "https://cloud.test", ...(engine ? { engine } : {}), ...o.env },
     req, url, params: o.params ?? [], caller: o.caller ?? session(), db: tenantDb(o.rows ?? { users: [{ id: "u_cfo", display_name: "Carla CFO" }] }), now: new Date("2026-11-20T10:00:00Z"),
@@ -131,6 +140,23 @@ describe("POST /v1/engine/documents", () => {
     sql.close();
   });
 
+  it("a protected PDF and one with an e-invoice inside are a 400 with the reason, in English and Dutch, and nothing is filed", async () => {
+    const db = openDb(":memory:"), dir = mkdtempSync(join(tmpdir(), "route-scan-"));
+    const reader = { ask: async (_a: unknown, fallback: () => unknown) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as unknown as Asker;
+    const upload = async (f: { bytes: Uint8Array; filename: string }) => ingestDocument(db, { dir, reader, avEnv: {} }, { bytes: Buffer.from(f.bytes), filename: f.filename, source: "upload" });
+    const said = async (object: string) => {
+      const base64 = Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog ${object} >>\nendobj\n%%EOF\n`).toString("base64");
+      const e = await run({ method: "POST", path: "/v1/engine/documents", body: { filename: "factuur.pdf", base64 }, engine: { upload } as unknown as Partial<EngineApi> }).then(() => null, (x: unknown) => x);
+      expect(e).toBeInstanceOf(BadRequest);
+      expect((e as Error).message).not.toMatch(/npm|internal error/);
+      return (e as Error).message;
+    };
+    const locked = await said("/Encrypt 9 0 R"), inside = await said("/Names << /EmbeddedFiles 3 0 R >>"), script = await said("/AA << /S /JavaScript >>");
+    // Plain words for a person, never the scan's own (src/lib/fileRefusal.ts).
+    expect([locked, inside, script]).toEqual([FILE_REFUSED.locked.en, FILE_REFUSED.inside.en, FILE_REFUSED.active.en]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
+  });
+
   it("what the inbox refuses is a 400 in its own words; anything else fails the request; the quota is given back either way", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
@@ -183,13 +209,23 @@ describe("paying and the proposals", () => {
     const cooling = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async (a: Json) => { asked.push(a); return { status: "refused", code: "cooling_off", message: "this key is still cooling off" }; } } as unknown as Partial<EngineApi> });
     expect(cooling).toMatchObject({ status: 403, json: { code: "cooling_off", status: "refused", cooling_until: null, error: "this key is still cooling off" } });
     expect(cooling.heard.told).toEqual([["approval.refused_cooling_off", { person: "u_cfo", proposal: "P-1", cooling_until: null }]]);
+    expect(cooling.heard.used).toBeUndefined(); // refused: not a use of the key
     expect(asked[0]).not.toHaveProperty("hold");
     const ok = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "approved", message: "paid" }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 200, json: { status: "approved" } });
     expect(ok.heard.approved).toEqual([]);
+    expect(ok.heard.used).toEqual([{ keyId: "c", person: "u_cfo", proposal: "P-1", kind: "approval" }]);
+    const wrong = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "refused", message: "the signature does not match" }) } as unknown as Partial<EngineApi> });
+    expect(wrong.heard.used).toBeUndefined();
+    // A signed rule: the owners' notice says whether it is less strict, as the engine reads it; not said counts as less strict.
+    for (const [loosens, less_strict] of [[false, "no"], [true, "yes"], [undefined, "yes"]] as const) {
+      const rule = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal: async () => ({ id: "P-1", kind: "policy_change", ...(loosens === undefined ? {} : { loosens }) }), status: async () => ({ emergency_stop: { on: false } }), approve: async () => ({ status: "approved", message: "changed" }) } as unknown as Partial<EngineApi> });
+      expect(rule.heard.told).toEqual([["policy.signed", { person: "u_cfo", proposal: "P-1", less_strict }]]);
+    }
     const tryAsked: Json[] = [];
     const held = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], caller: session(TRY), body, approvedFails: true, engine: { proposal, approve: async (a: Json) => { tryAsked.push(a); return { status: "approved", message: "held for Pay" }; } } as unknown as Partial<EngineApi> });
     expect(held.status).toBe(200);
+    expect(held.heard.used).toBeUndefined();
     expect(tryAsked[0]).toMatchObject({ hold: true, proposal_id: "P-1" });
     expect(held.heard.approved).toEqual([{ status: "approved", message: "held for Pay" }]);
   });
@@ -238,6 +274,15 @@ describe("the approval passkey", () => {
     }
   });
 
+  it("an endorsement or a co-signature while the engine does not say who holds a key fails the request: it is not let through", async () => {
+    const calls: Json[] = [];
+    const engine = { passkeyFinish: async (a: Json) => { calls.push(a); return { ok: false, code: "endorsement_required", reason: "r", endorse: { challenge: "e" } }; }, status: async () => { throw new Error("the engine is away"); } } as unknown as Partial<EngineApi>;
+    await expect(run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential, endorsement: { id: "old" } }, engine })).rejects.toThrow("the engine is away");
+    expect(calls).toEqual([]);
+    await expect(run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential, cosign: { credential_id: "someone-1234", assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } } }, engine })).rejects.toThrow("the engine is away");
+    expect(calls).toHaveLength(1);
+  });
+
   it("a co-signature the database cannot check fails the request: it is not taken for a refusal", async () => {
     let n = 0;
     const passkeyFinish = async () => (++n === 1 ? { ok: false, code: "endorsement_required", reason: "r", endorse: { challenge: "e" } } : { ok: true });
@@ -247,7 +292,7 @@ describe("the approval passkey", () => {
     const route = engineRoutes<EngineCtx>(kit(heard)).find((r) => r.path === "/v1/engine/passkey/finish")!;
     const body = { code: "c1", credential, cosign: { credential_id: "someone-1234", assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } } };
     const c: EngineCtx = {
-      env: { rpId: "cloud.test", origin: "https://cloud.test", engine: () => ({ passkeyFinish } as unknown as EngineApi) }, url: new URL("https://cloud.test/v1/engine/passkey/finish"), params: [], caller: session(), now: new Date("2026-11-20T10:00:00Z"),
+      env: { rpId: "cloud.test", origin: "https://cloud.test", engine: () => ({ passkeyFinish, status: async () => ({ passkeys: [] }) } as unknown as EngineApi) }, url: new URL("https://cloud.test/v1/engine/passkey/finish"), params: [], caller: session(), now: new Date("2026-11-20T10:00:00Z"),
       req: new Request("https://cloud.test/v1/engine/passkey/finish", { method: "POST", body: JSON.stringify(body) }),
       db: { ...db, select: db.select, one: async (table: string, where: Json) => { if (table === "credentials") throw new Error("the database is away"); return db.one(table as never, where as never); } } as unknown as TenantDb,
     };
@@ -266,6 +311,10 @@ describe("the approval passkey", () => {
     // The company's first key carries no note, even on /try.
     const first = await run({ method: "POST", path: "/v1/engine/passkey/finish", caller: session(TRY), body: { code: "c1", credential }, engine: { passkeyFinish: async () => ({ ...out, how: "first", replaced: null }) } as unknown as Partial<EngineApi> });
     expect(first.json).not.toHaveProperty("cooling_note");
+    // The key is in: an engine that does not say who else holds one costs only their notice, not the answer.
+    const away = await run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential }, engine: { passkeyFinish: async () => ({ ...out, replaced: null }), status: async () => { throw new Error("away"); } } as unknown as Partial<EngineApi> });
+    expect(away.status).toBe(200);
+    expect(away.heard.told.map(([k]) => k)).toEqual(["approval_key.added"]);
   });
 
   it("a recovery two platform admins issued stands for one new key, named with them; a recovery already used, or none, does not", async () => {
@@ -416,13 +465,15 @@ describe("the events and the archive", () => {
   });
 });
 
-describe("recovering a lost post-quantum key (4 Dec verification): owners only, a fresh passkey, the caller's own tenant", () => {
+describe("recovering a lost post-quantum key (4 Dec verification): owners and the CFO only (26 Dec 2026: the CFO signs, so a lost key is theirs to recover, and theirs to stop), a fresh passkey, the caller's own tenant", () => {
   const SECRET = "test-only-session-secret-0123456789abcdef";
   const SESSION = "test-only-session-token";
   const ASK = { partner: "cred-max-00000001", reason: "the laptop holding the post-quantum key was stolen" };
   const ASSERTION = { id: "cred-cfo-0001", rawId: "cred-cfo-0001", type: "public-key", response: {} };
   const fresh = async (caller: Caller) => ({ authorization: `Bearer ${SESSION}`, [STEP_UP_HEADER]: (await stepUpToken(SECRET, SESSION, caller, new Date("2026-11-20T10:00:00Z"))).token });
   const seen: Json[] = [];
+  /** A host that cannot say whether anyone hears of it lets no person start it alone. */
+  const ALONE = { refused: "nobody can be told here, so one person alone cannot start this" };
   const engine: Partial<EngineApi> = {
     pqLegRecoveryRequest: async (a) => { seen.push({ request: a }); return { ok: true, recovery_id: "R-0123456789abcdef", challenge: "ch", confirm_by: "2026-11-21T10:00:00.000Z" }; },
     pqLegRecoveryConfirm: async (a) => { seen.push({ confirm: a }); return a.person === "u_cfo" ? { ok: true, recovery_id: a.recovery_id, confirmed_by: ["Carla CFO"], not_before: null } : { ok: false, reason: "not yours" }; },
@@ -434,12 +485,12 @@ describe("recovering a lost post-quantum key (4 Dec verification): owners only, 
     { path: "/v1/engine/passkey/pq/recovery/{id}/cancel", params: ["R-0123456789abcdef"], body: {} },
   ];
 
-  it("refuses a key, a non-owner, an OIDC sign-in and an owner without a fresh passkey assertion; the engine is never asked", async () => {
+  it("refuses a key, a viewer, an accountant, an OIDC sign-in and an owner without a fresh passkey assertion; the engine is never asked", async () => {
     seen.length = 0;
-    const cfo: Caller = { ...session(), role: "cfo" };
+    const viewer: Caller = { ...session(), role: "viewer" }, accountant: Caller = { ...session(), role: "accountant" };
     const oidc = { ...session(), via: "oidc" } as Caller;
     for (const r of routes) {
-      for (const caller of [key(), cfo, oidc]) {
+      for (const caller of [key(), viewer, accountant, oidc]) {
         await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, caller, engine, env: { sessionSecret: SECRET }, headers: await fresh(caller) }), `${r.path}`).rejects.toThrow(AuthError);
       }
       await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, engine, env: { sessionSecret: SECRET } })).rejects.toThrow(StepUpRequired);
@@ -459,7 +510,7 @@ describe("recovering a lost post-quantum key (4 Dec verification): owners only, 
     expect(confirm.status).toBe(200);
     const cancel = await run({ method: "POST", path: routes[2]!.path, params: routes[2]!.params, body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner), heard });
     expect(cancel).toMatchObject({ status: 200, json: { cancelled: "R-0123456789abcdef" } });
-    expect(seen).toEqual([{ request: { by: "Carla CFO", ...ASK } }, { confirm: { person: "u_cfo", recovery_id: "R-0123456789abcdef", response: ASSERTION } }, { cancel: { by: "Carla CFO", recovery_id: "R-0123456789abcdef" } }]);
+    expect(seen).toEqual([{ request: { by: "Carla CFO", ...ASK, alone: ALONE } }, { confirm: { person: "u_cfo", recovery_id: "R-0123456789abcdef", response: ASSERTION, alone: ALONE } }, { cancel: { by: "Carla CFO", recovery_id: "R-0123456789abcdef" } }]);
     expect(heard.told.map(([k]) => k)).toEqual(["approval_key.pq_recovery_requested", "approval_key.pq_recovery_confirmed", "approval_key.pq_recovery_cancelled"]);
     // A malformed recovery id is not asked about.
     expect(await run({ method: "POST", path: routes[2]!.path, params: ["R-../x"], body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner) })).toMatchObject({ status: 404 });

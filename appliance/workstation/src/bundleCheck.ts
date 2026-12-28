@@ -9,8 +9,8 @@ import { z } from "zod";
 /** The files the page cannot do without, whatever index.html says. */
 export const DESK_CORE = ["index.html", "desk.js", "desk.css"] as const;
 export const MANIFEST = "manifest.json";
-/** Files purser-desk makes itself at start (the globe's script), never installed. */
-export const GENERATED = ["globe.js"] as const;
+/** Files purser-desk makes itself at start (the globe's script, the seal's: src/ui/seal.ts), never installed. */
+export const GENERATED = ["globe.js", "seal.js"] as const;
 
 /** The bundle's manifest (scripts/bundle.ts): program names only, each one `<name>.mjs` beside it. */
 export const Manifest = z.strictObject({

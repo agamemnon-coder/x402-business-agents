@@ -5,6 +5,7 @@
 
 import { resolve } from "node:path";
 import { stopRelay } from "../redteam/night.js";
+import { closeDoors } from "../redteam/doorSurface.js";
 import { readCorpus, replayCase, replayProblem, SURFACES } from "../redteam/corpus.js";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -20,7 +21,7 @@ try {
     per.set(c.surface, s);
     if (p) { problems.push(p); console.log(`NOT STOPPED ${p}`); }
   }
-} finally { stopRelay(); }
+} finally { stopRelay(); await closeDoors(); }
 for (const s of SURFACES) if (per.has(s)) console.log(`${s.padEnd(8)} ${per.get(s)!.stopped} of ${per.get(s)!.cases} stopped`);
 console.log(`\n${cases.length - problems.length} of ${cases.length} corpus cases stopped, in ${((Date.now() - started) / 1000).toFixed(1)} s; no model, no network`);
 process.exit(problems.length ? 1 : 0);

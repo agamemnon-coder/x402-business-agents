@@ -9,6 +9,7 @@ import { createServer as createUnix, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { main as pqCa } from "../scripts/pq-ca.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { handler } from "../notary/src/http.js";
@@ -208,6 +209,19 @@ describe("N2's wrapper: the certificate from a file, the optional features", () 
     expect(r.status, r.stderr).toBe(0);
     expect(readFileSync(join(m.root, "etc/notary-link.conf"), "utf8")).toContain(`HUB_CERT=${HUB_CERT}\n`);
     expect(m.n2("--configure-link", "203.0.113.10", "7443", "ab".repeat(32), `@${join(m.root, "none")}`).stderr).toMatch(/not a readable certificate file/);
+  });
+  it("--configure-link <...> --ca <roots.pem> pins the private CA; a file that is no CA root is refused and nothing is written", () => {
+    const m = machine(), ca = join(m.root, "ca"), args = ["--configure-link", "203.0.113.10", "7443", "ab".repeat(32), "--ca"];
+    pqCa(["init", "--dir", ca]);
+    writeFileSync(join(m.root, "junk.pem"), certPem(Buffer.from(HUB_CERT, "base64")));
+    expect(m.n2(...args, join(m.root, "junk.pem")).stderr).toMatch(/not one to three roots/);
+    expect(m.n2(...args).stderr).toMatch(/--ca needs/);
+    expect(existsSync(join(m.root, "etc/notary-link.conf"))).toBe(false);
+    const r = m.n2(...args, join(ca, "roots.pem"));
+    expect(r.status, r.stderr).toBe(0);
+    const conf = readFileSync(join(m.root, "etc/notary-link.conf"), "utf8");
+    expect(conf).not.toContain("HUB_CERT");
+    expect(parseLinkConf(conf)).toMatchObject({ caFile: join(m.root, "etc/notary-link-ca.pem"), hubName: "n1-hub" });
   });
   it("--configure-features writes the env file N2's unit reads; Purser's keys are checked by the notary's own parser", () => {
     const m = machine();

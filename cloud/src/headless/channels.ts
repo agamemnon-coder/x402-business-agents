@@ -20,11 +20,11 @@ import { SimulateQuery, simulatePayment } from "../../../src/lib/policySimulator
 import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../../src/headless/terms.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
-import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { fromAddressOf, headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { PilotRefused, reserveIntake } from "../pilot.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
-import { createAsk, HeadlessRefused, listAsks, waitingCount } from "./asks.js";
+import { createAsk, HeadlessRefused, isKeyAwayRefusal, waitingAsks, waitingCount } from "./asks.js";
 import { briefOf } from "./stats.js";
 
 /** An optional model that turns a message the grammar did not know into an intent. Its answer is untrusted: parsed with Intent. */
@@ -52,7 +52,7 @@ export async function answerIntent(env: TalkEnv, a: { tenantId: string; intent: 
     case "what_is_waiting": {
       const db = new TenantDb(env.sql, a.tenantId);
       const n = await waitingCount(db, a.now, env.engine?.(a.tenantId) ?? null);
-      const asks = (await listAsks(db, env.origin, a.now, "waiting")).slice(0, 10).map((x) => ({ id: x.id, kind: x.kind, source: x.source, signing_link: x.signing_link }));
+      const asks = await waitingAsks(db, env.origin, a.now, 10);
       return { ...base, text: `${n.total} waiting for the CFO's Face ID (${n.proposals} payment proposal${n.proposals === 1 ? "" : "s"}, ${n.asks} ask${n.asks === 1 ? "" : "s"}). Open ${env.origin}/app to review.`, waiting: n, asks };
     }
     case "pay_invoice": {
@@ -80,6 +80,14 @@ export async function answerIntent(env: TalkEnv, a: { tenantId: string; intent: 
     }
     default:
       return { ...base, text: TALK_HELP };
+  }
+}
+
+/** The answer to a chat message, also when nothing can be asked because the key to the company's papers is away: that is said, not failed. */
+async function chatText(env: TalkEnv, a: Parameters<typeof answerIntent>[1]): Promise<string> {
+  try { return (await answerIntent(env, a)).text; } catch (e) {
+    if (isKeyAwayRefusal(e)) return e.message;
+    throw e;
   }
 }
 
@@ -123,6 +131,13 @@ export async function linkedCompany(sql: Sql, channel: "slack" | "teams", extern
   return r?.tenant_id ?? null;
 }
 
+/**
+ * Whether this signed message is new: each is taken once. Counted under the message's own time, never the clock's, so the
+ * second one always meets the first; a fixed window of the clock let a repeat through at its edge (24 Dec 2026). The row
+ * outlives the minutes a signature is good for (cloud/src/privacy.ts keeps a day of them).
+ */
+const firstTime = (sql: Sql, id: string, sentMs: number): Promise<boolean> => withinRate(sql, `chat:once:${createHash("sha256").update(id).digest("hex")}`, new Date(sentMs), { windowSec: 1, max: 1 });
+
 /** Chat messages a minute per workspace or team (a proposal is harmless, but a flood is not taken). */
 export const CHAT_PER_MINUTE = 30;
 
@@ -134,9 +149,10 @@ export async function slackCommand(env: TalkEnv & { slackSecret?: string }, head
   const tenantId = await linkedCompany(env.sql, "slack", p.data.team_id);
   if (!tenantId) return { response_type: "ephemeral", text: "This Slack workspace is not linked to a Purser company. An owner links it in Purser Cloud (Settings, Headless)." };
   if (!(await withinRate(env.sql, `chat:slack:${p.data.team_id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this workspace; wait a minute");
+  if (!(await firstTime(env.sql, `slack:${headers.get("x-slack-signature")}`, Number(headers.get("x-slack-request-timestamp")) * 1000))) throw new HeadlessRefused(409, "replayed", "this Slack command was taken already");
   const { intent } = await intentFor(p.data.text, env.talkModel);
-  const out = await answerIntent(env, { tenantId, intent, source: "slack", by: `slack:${p.data.team_id}:${p.data.user_id}`, now });
-  return { response_type: "ephemeral", text: out.text };
+  const text = await chatText(env, { tenantId, intent, source: "slack", by: `slack:${p.data.team_id}:${p.data.user_id}`, now });
+  return { response_type: "ephemeral", text };
 }
 
 export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string, string> }, slug: string, headers: Headers, body: string, now: Date) {
@@ -152,11 +168,11 @@ export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string,
   // Replay (the money-path review, invariant 5): the message's own time within the window, and each message id once.
   const at = Date.parse(p.data.timestamp);
   if (!Number.isFinite(at) || Math.abs(now.getTime() - at) > TEAMS_WINDOW_SEC * 1000) throw new HeadlessRefused(401, "stale", "this Teams message is too old (or from the future); it is not taken");
-  if (!(await withinRate(env.sql, `teams:msg:${t.id}:${createHash("sha256").update(p.data.id).digest("hex").slice(0, 32)}`, now, { windowSec: TEAMS_WINDOW_SEC * 2, max: 1 }))) throw new HeadlessRefused(409, "replayed", "this Teams message was taken already");
+  if (!(await firstTime(env.sql, `teams:${t.id}:${p.data.id}`, at))) throw new HeadlessRefused(409, "replayed", "this Teams message was taken already");
   if (!(await withinRate(env.sql, `chat:teams:${t.id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this team; wait a minute");
   const { intent } = await intentFor(teamsText(p.data.text), env.talkModel);
-  const out = await answerIntent(env, { tenantId: t.id, intent, source: "teams", by: `teams:${createHash("sha256").update(p.data.from.id).digest("hex").slice(0, 16)}`, now });
-  return { type: "message", text: out.text };
+  const text = await chatText(env, { tenantId: t.id, intent, source: "teams", by: `teams:${createHash("sha256").update(p.data.from.id).digest("hex").slice(0, 16)}`, now });
+  return { type: "message", text };
 }
 
 // ---- E-mail in -------------------------------------------------------------------------------------------------------
@@ -194,11 +210,10 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   // The header From is what DMARC aligns with (src/lib/mailAuth.ts): it must be the envelope sender too, and on the
   // allow-list (the money-path review: an allow-listed envelope with another domain's passing From is not taken).
   // Only the header is read here (the Worker carries no e-mail parser: test/cloud-engine-bundle.test.ts); the engine's
-  // inbox parses the whole message. Exactly one From line, or it is not taken.
-  const froms = headersOf(mail.raw).filter((h) => h.name === "from");
-  if (froms.length !== 1) return quarantine("not exactly one From line: not taken");
-  const fromLine = froms[0]!.value;
-  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(fromLine)?.[1] ?? fromLine).trim().toLowerCase();
+  // inbox parses the whole message. Exactly one From line, or it is not taken; its address is read by the same function the
+  // sender checks use (24 Dec 2026: the first <...> was taken here, also one inside a quoted name or a comment).
+  if (headersOf(mail.raw).filter((h) => h.name === "from").length !== 1) return quarantine("not exactly one From line: not taken");
+  const headerFrom = fromAddressOf(mail.raw);
   if (!headerFrom || headerFrom !== mail.from.trim().toLowerCase()) return quarantine("the From line is not the sender: not taken");
   const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(headerFrom), removed_at: null });
   if (!allowed) return quarantine("sender not on the company's allow-list");
@@ -220,6 +235,12 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
     if (invoiceId && got.kind === "duplicate_document") await intake();
   } catch (e) { await intake().catch(() => undefined); return quarantine(`the inbox refused it: ${(e instanceof Error ? e.message : "refused").slice(0, 160)}`); }
   if (!invoiceId) { await intake().catch(() => undefined); return quarantine("the PDF is not an invoice Purser could read"); }
-  const ask = await createAsk(env.sql, { tenantId: t.id, kind: "payment", terms: { invoice_id: invoiceId }, source: "email", by: `email:${senderKey(mail.from).slice(0, 16)}`, now, origin: env.origin });
+  let ask: { id: string };
+  try {
+    ask = await createAsk(env.sql, { tenantId: t.id, kind: "payment", terms: { invoice_id: invoiceId }, source: "email", by: `email:${senderKey(mail.from).slice(0, 16)}`, now, origin: env.origin });
+  } catch (e) {
+    if (!isKeyAwayRefusal(e)) throw e;
+    return quarantine(`invoice ${invoiceId} is in, but no payment request was made: the key to this company's papers is not available now; pay it from the invoice, or ask again once the key is back`);
+  }
   return { outcome: "asked", reason: "filed through the inbox; a payment ask waits for the CFO", ask_id: ask.id };
 }

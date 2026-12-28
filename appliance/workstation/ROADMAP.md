@@ -116,7 +116,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 80. **A tuned lock screen background.** The globe, dimmed and softly blurred, from the same 16-bit source as the wallpaper.
 81. **A shutdown screen in the same style.** Exists, improve: the splash has a shutdown message; add "update staged, it starts on next boot" when one is.
 82. **A clear update restart.** When restarting into a new image, the splash says "Starting the new signed image" and shows its short version.
-83. **A boot time goal, shown.** Exists, improve: Devices shows the boot phases from `systemd-analyze`; set a target, show it beside the result and flag the slowest unit. ([systemd-analyze](https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html))
+83. **A boot time goal, shown.** Exists, improve: Devices shows the boot phases from `systemd-analyze`; set a target, show it beside the result and flag the slowest unit. Built (24 Dec 2026): 20 seconds from the kernel to the login, shown with the result; to be measured on the ThinkPad. ([systemd-analyze](https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html))
 84. **A silent boot.** Quiet kernel and udev logging and no cursor flash, so nothing but the splash is seen unless Esc is pressed.
 85. **Login sound off, a soft chime optional.** No sound by default; one short, quiet chime in Settings for those who want it.
 86. **A default avatar.** A Purser monogram on navy until the owner picks a picture.
@@ -127,7 +127,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 
 ### Shell, top bar and dock
 
-91. **A Purser menu at the top left.** Exists, improve: the Purser menu now has lock, restart, shut down and "Restart into Windows"; add About this computer and Purser Settings, so it works like the Apple menu.
+91. **A Purser menu at the top left.** Exists, improve: the Purser menu now has lock, restart, shut down and "Restart into Windows"; add About this computer and Purser Settings, so it works like the Apple menu. Done (22 Dec 2026): the indicator menu has "About this computer" and "Keyboard shortcuts · Super+/", each opening its Purser Settings page.
 92. **A top bar laid out with intent.** Purser menu and the active app on the left, clock in the centre, Purser's indicator, network, sound and battery on the right.
 93. **A dock that is always there.** A dock at the bottom with running indicators, pinned Purser apps and a trash, as Bluefin ships with Dash to Dock; styled with Purser's tokens. ([Bluefin](https://docs.projectbluefin.io/))
 94. **Badges on the dock.** Exists, improve: the indicator shows approvals waiting; show the same count on Approvals in the dock, and a dot on Security Center when something needs attention.
@@ -146,10 +146,10 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 107. **Blur behind the top bar and overview.** The glass material, as Blur my Shell does, off on battery saver. ([Blur my Shell](https://extensions.gnome.org/extension/3193/blur-my-shell/))
 108. **A better Alt+Tab.** Window previews, app names and Purser's styling; Alt+` cycles windows of one app.
 109. **Tray icons for apps that need them.** AppIndicator support for VPN clients and similar apps, in Purser's icon style, as Bluefin ships. ([Bluefin](https://docs.projectbluefin.io/))
-110. **Battery percentage and time left.** Shown in the top bar, with GNOME's "plugged in, not charging" state when the charge limit holds. ([GNOME 49](https://release.gnome.org/49/))
+110. **Battery percentage and time left.** Shown in the top bar, with GNOME's "plugged in, not charging" state when the charge limit holds. Partly built (24 Dec 2026): Devices says it in words; the top bar still shows the percentage. ([GNOME 49](https://release.gnome.org/49/))
 111. **A world clock in the clock menu.** Exists, improve: the opening screen has five cities; put them in the clock's popover too.
 112. **A calendar popover with events.** Local calendar events in the clock menu, with a join button for meetings Meet knows.
-113. **A shortcut overlay.** Super+? shows every shortcut of the shell and of the app in front, grouped and searchable.
+113. **A shortcut overlay.** Done (22 Dec 2026): Super+/ opens Settings, Keyboard with every shortcut; ? or Ctrl+/ inside any Purser app shows the same list, grouped and searchable. One list (`src/shortcuts.ts`), each row held to its source (the extension schema, dconf, GNOME's defaults, the app's own code) by `test/purser-os-ws-shortcuts.test.ts`. Next: the shortcuts of the app in front first.
 114. **A clear recording indicator.** A red pill in the top bar whenever the screen is recorded or shared, with a stop button.
 115. **Do Not Disturb linked to Focus.** Do Not Disturb sits in Quick Settings since GNOME 49; turning on Focus turns it on and shows what waited at the end. ([GNOME 49](https://release.gnome.org/49/))
 116. **Glanceable widgets on the desktop, optional.** A clock, the next approval (read-only), the guard state and battery on the wallpaper layer, in the spirit of KDE Plasma's widgets. ([KDE Plasma](https://kde.org/plasma-desktop/))
@@ -847,7 +847,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 717. **Skip and come back.** Every step can be skipped and finished later from the checklist.
 718. **Accessibility first.** Accessibility options on the first screen.
 719. **Language and keyboard.** Dutch or English and the keyboard layout, set first.
-720. **What's new after each update.** A short page after each update, as GNOME 51's About links to its release notes. ([GNOME 51](https://release.gnome.org/51/))
+720. **What's new after each update.** A short page after each update, as GNOME 51's About links to its release notes. Built (24 Dec 2026): once, on the Cockpit, from the image's own notes. ([GNOME 51](https://release.gnome.org/51/))
 
 ## P4: platform, performance, updates
 
@@ -891,14 +891,14 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 753. **Rollback in one press.** Behind the PIN and key, with what will change shown first. ([IDEAS.md](IDEAS.md))
 754. **Release notes per image.** Each image carries its notes; Updates shows them before and after restart.
 755. **Update channels.** Stable and testing images, each signed, chosen in Settings.
-756. **Health checks after an update.** Check Purser's services after boot and roll back by itself if they fail.
+756. **Health checks after an update.** Exists, improve: three minutes after each boot `purser-boot-health` checks the audit, USBGuard, the firewall and the gate's and vault's sockets; only a regression (a unit that ran on the last healthy boot, broken by an image that never passed) rolls back by itself, once per image, to the known-good previous image with no lower security version, for the next restart (never a forced one); a unit the owner disabled, one still starting, a staged update or `/etc/purser/boot-health-report-only` never rolls back. Status and `purser health` show it (src/bootHealth.ts). Next: a notification when it rolls back. ([greenboot](https://github.com/fedora-iot/greenboot))
 757. **Signature details.** Show the image's sigstore signature, the key that made it and the policy that checked it. ([sigstore](https://docs.sigstore.dev/))
 758. **Download size shown.** The size of each update before it downloads.
 759. **Update on power and unmetered networks.** No downloads on battery below a level or on metered networks.
 760. **Pin a deployment.** Keep a known-good deployment pinned until unpinned.
 761. **Firmware updates staged too.** fwupd updates applied at the next restart with the image. ([fwupd](https://fwupd.org/))
 762. **Flatpak updates by themselves.** Flatpaks update in the background with a summary.
-763. **Re-pin the base by robot.** Exists, improve: `scripts/repin-base.ts` finds today's digest of `fedora-silverblue:45`, checks every byte against its digest, refuses an older or same-version image, rewrites the Containerfile, records the pin in `base-pin.json` and writes the pull request's body with the package diff (`test/purser-os-repin.test.ts`). Next: the weekly workflow that runs it and opens the pull request ([purser-os-support.md](../../docs/security/purser-os-support.md#the-weekly-re-pin)).
+763. **Re-pin the base by robot.** Exists, improve: the base is our own copy of `fedora-silverblue:45` (the owner starts `workstation-base-copy.yml`: every byte checked against its digest, an older or same-version image refused, the copy signed); `scripts/repin-base.ts` takes the newest copy, rewrites the Containerfile, records the pin in `base-pin.json` and writes the pull request's body with the package diff (`test/purser-os-repin.test.ts`). Next: the weekly workflow that runs it and opens the pull request ([purser-os-support.md](../../docs/security/purser-os-support.md#the-weekly-re-pin)).
 764. **Rebuild often.** Rebuild and sign the image on a schedule to pick up Fedora's security updates, as Universal Blue builds its images. ([Universal Blue](https://universal-blue.org/))
 765. **Security advisories per image.** List the security fixes each new image brings.
 766. **An SBOM per image.** Exists, improve: every build writes a CycloneDX 1.6 bill from the image's own rpm database (`scripts/sbom.ts`), and a publish attests it to the pushed digest (`workstation-image.yml`, `test/purser-os-image-sbom.test.ts`). Next: show it in Updates.
@@ -932,8 +932,8 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 791. **VM images for tests.** qcow2 images from the same build for testing.
 792. **SELinux rules for Purser's services.** Exists, improve: services are confined by systemd and their own users; add a small SELinux module for them.
 793. **hardened_malloc, evaluated.** Test GrapheneOS's hardened_malloc globally, as secureblue does, for compatibility with Purser's programs. ([hardened_malloc](https://github.com/GrapheneOS/hardened_malloc), [secureblue](https://secureblue.dev/features))
-794. **Kernel arguments reviewed.** Exists, improve: the hardening arguments are applied by bootc; review them each Fedora release.
-795. **Fewer setuid programs.** Replace sudo with `run0` and remove setuid bits where possible, as secureblue does. ([run0](https://www.freedesktop.org/software/systemd/man/latest/run0.html), [secureblue](https://secureblue.dev/features))
+794. **Kernel arguments reviewed.** Exists, improve: the hardening arguments are applied by bootc, and `purser-boot-health` reads every one back from `/proc/cmdline`, every sysctl from `/proc/sys` and the module blocklist (`modprobe.d/90-purser-workstation.conf`, 30 rare protocols, filesystems and drivers) against `/proc/modules` at each boot. Next: review them each Fedora release.
+795. **Fewer setuid programs.** Exists, improve: the image build strips the set-uid bit of 17 programs Purser OS never runs (`usr/lib/purser/workstation/suid-strip.list`) and fails if one keeps it; sudo, su, pkexec, passwd, unix_chkpwd and the polkit helper stay. Next: replace sudo with `run0`, as secureblue does. ([run0](https://www.freedesktop.org/software/systemd/man/latest/run0.html), [secureblue](https://secureblue.dev/features))
 796. **Limit unprivileged user namespaces.** Restrict them for programs that do not need them, keeping Flatpak and browsers working, as secureblue does. ([secureblue](https://secureblue.dev/features))
 797. **Tighter Flatpak permissions.** Override broad Flatpak permissions by default. ([secureblue](https://secureblue.dev/features))
 798. **A package allowlist.** CI fails when a package outside the allowlist enters the image.
@@ -1107,7 +1107,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 940. **The phone as a second factor.** A passkey on the phone as a second factor for login.
 941. **dm-verity for `/usr`.** A verified root, as on the appliance.
 942. **Lockdown "confidentiality" as an option.** For owners who do not need kernel tracing.
-943. **IOMMU strict, verified.** Exists, improve: the kernel argument is set; verify it is active on every boot.
+943. **IOMMU strict, verified.** Exists, improve: `purser-boot-health` checks `iommu.strict=1` and `intel_iommu=on` on the command line and the IOMMU live in `/sys/class/iommu` at every boot, red in Status when off. Next: the DMAR table's DMA-protection flag too.
 944. **Thunderbolt off by default.** Until a device is approved.
 945. **N1 checks the vault's PCR 15.** Exists, improve: planned; finish it.
 

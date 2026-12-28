@@ -190,7 +190,7 @@ export class Tools {
 
   async invoice(document: string): Promise<Read<Invoice>> {
     const r = await this.reader.ask(
-      { task: "extract_invoice", role: "act", actor: "treasury", schema: InvoiceSchema, document,
+      { task: "extract_invoice", role: "act", actor: "treasury", schema: InvoiceSchema, document, accounts: "keep",
         instruction: INVOICE_INSTRUCTION },
       () => parseInvoiceFallback(document),
     );

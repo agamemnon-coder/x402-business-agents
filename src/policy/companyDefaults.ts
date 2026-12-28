@@ -23,6 +23,9 @@
 //     at its engine's next start (in force at once where it already bound a leg), and the CFO's signed "off", the
 //     recorded exception, stays. Unlike the others it is written over an unsigned row: only a value the CFO signed
 //     (signedPolicyValue) keeps it from being written, so an "off" planted in the database keeps nothing off.
+//     Since 25 Dec 2026 a payment above EUR 10,000.00 needs the post-quantum leg even where the CFO later switches the
+//     requirement above off (approval.pq_large_eur, src/policy/pqLarge.ts), in force from the first leg as well. It is
+//     not written for a company whose CFO had already signed the requirement off: that decision stands.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
 //     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none,
 //     the call-back off (a visitor has no supplier to call), labelled as the demo's own values. The post-quantum leg is
@@ -38,7 +41,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
 import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "./fraudDefenseRule.js";
-import { DEMO_PQ_REQUIRED_DEFAULT, PQ_REQUIRED_KEY, REAL_COMPANY_PQ_REQUIRED_DEFAULT } from "./pqPolicyRule.js";
+import { DEMO_PQ_REQUIRED_DEFAULT, PQ_LARGE_KEY, PQ_REQUIRED_KEY, REAL_COMPANY_PQ_LARGE_DEFAULT, REAL_COMPANY_PQ_REQUIRED_DEFAULT } from "./pqPolicyRule.js";
 import { signedPolicyValue } from "./signedPolicyValue.js";
 import { SANCTIONS_STALE_HOLD_KEY } from "../compliance/sanctions/rule.js";
 /** src/policy/fourEyes.ts FOUR_EYES_KEY (not imported: that module reads the policy, and this one is read by the seed). */
@@ -53,8 +56,8 @@ export const FOUR_EYES_DEFAULT_EUR = "10000.00";
 
 /** Purser Cloud's defaults for a real company. */
 export const CLOUD_COMPANY_DEFAULTS: CompanyDefaults = {
-  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec; call-back and post-quantum leg, 10 Dec), not signed by the CFO",
-  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR, [CALLBACK_KEY]: REAL_COMPANY_CALLBACK_DEFAULT, [PQ_REQUIRED_KEY]: REAL_COMPANY_PQ_REQUIRED_DEFAULT },
+  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec; call-back and post-quantum leg, 10 Dec; the leg on large payments, 25 Dec), not signed by the CFO",
+  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR, [CALLBACK_KEY]: REAL_COMPANY_CALLBACK_DEFAULT, [PQ_REQUIRED_KEY]: REAL_COMPANY_PQ_REQUIRED_DEFAULT, [PQ_LARGE_KEY]: REAL_COMPANY_PQ_LARGE_DEFAULT },
 };
 
 /** The hands-on demo's own values for a /try test company: labelled as the demo's, never a real company's. */
@@ -148,6 +151,7 @@ export function applyCompanyDefaults(db: DB, d: CompanyDefaults, now = new Date(
         continue;
       }
       if (db.prepare("SELECT 1 FROM settings WHERE key = ?").get(key)) continue;
+      if (key === PQ_LARGE_KEY && signedPolicyValue(db, PQ_REQUIRED_KEY) === "off") continue;
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run(key, value, now.toISOString());
       audit(db, "system", SYSTEM_DEFAULT_EVENT, key, { key, value, label: d.label }, now);
       written.push(key);

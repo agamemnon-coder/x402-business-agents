@@ -95,7 +95,7 @@ describe("nightly-evidence.yml's report and browser jobs", () => {
   it("report runs on a failure only, with issues: write on that job alone, and opens or comments on the labelled issue", () => {
     expect(wf.permissions).toEqual({});
     const r = wf.jobs.report!;
-    expect(r.needs).toEqual(["evidence", "browser-extended"]);
+    expect(r.needs).toEqual(["evidence", "browser-extended", "figures"]);
     expect(r.if).toBe("${{ failure() }}");
     expect(r.permissions).toEqual({ contents: "read", actions: "read", issues: "write" });
     for (const [name, j] of Object.entries(wf.jobs)) if (name !== "report") expect({ name, issues: j.permissions?.issues }).toEqual({ name, issues: undefined });

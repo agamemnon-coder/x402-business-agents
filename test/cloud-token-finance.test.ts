@@ -32,22 +32,21 @@ describe("token status per invoice", () => {
     expect(tokenStatus("SLL-2026-11B", [])).toBeNull();
   });
 
-  it("reads every step from the record, with explorer links only for a Metal testnet record", () => {
+  it("reads every step from the record, a transaction as its hash and never a link", () => {
     const live = tokenStatus("SLL-2026-11B", [record({ live: true })])!;
     expect(live.origin).toBe("metal-testnet");
     expect(live.label).toBe(ORIGIN_LABEL["metal-testnet"]);
     expect(live.steps.map((s) => [s.step, s.done])).toEqual([["signed", true], ["tokenized", true], ["financed", true], ["settled", true]]);
     expect(live.steps[0]!.tx).toBeNull();
-    expect(live.steps[1]!.tx).toEqual({ hash: h(1), url: `${EXPLORER_TX}${h(1)}` });
+    expect(live.steps[1]!.tx).toEqual({ hash: h(1) });
     expect(live.reached).toBe("settled");
     expect(live.terms_sha256).toBe(TERMS);
   });
 
-  it("labels a record that does not say Metal testnet as a local test chain or a stand-in, and links nothing", () => {
+  it("labels a record that does not say Metal testnet as a local test chain or a stand-in", () => {
     const local = tokenStatus("SLL-2026-11B", [record()])!;
     expect(local.origin).toBe("local-test-chain");
     expect(local.label).toMatch(/^Local test chain/);
-    expect(local.steps.every((s) => s.tx === null || s.tx.url === null)).toBe(true);
     const standIn = tokenStatus("SLL-2026-11B", [record()], { otherwise: "stand-in" })!;
     expect(standIn.label).toMatch(/^Stand-in/);
     // A record that claims the network with another chain id is not Metal testnet.

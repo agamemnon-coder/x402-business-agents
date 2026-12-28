@@ -14,12 +14,15 @@
 // moved dates (./chains.ts, the same functions the sync checks them with), and it is made again on a new day. The
 // documents' PDFs are the seed's bytes: the dates printed in them are the seed's own. Before SEED_END nothing moves.
 
+import { logEvent } from "../log.js";
 import { applySync, SyncBatch } from "../sync.js";
 import { auditRowHash, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "../chains.js";
 import { sessionToken } from "../auth.js";
 import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES, TenantDb } from "../tenant.js";
-import { DEMO_END as SEED_END_OF_SEED, SEED_BATCHES } from "./seed.gen.js";
+// The end day only: the batches are read from the deployment's own file (./seedFile.ts), never bundled.
+import { DEMO_END as SEED_END_OF_SEED } from "./seed.gen.js";
+import { seedBatches, type SeedBatch } from "./seedFile.js";
 import { DEMO_MONEY_LOOP } from "./moneyLoop.gen.js";
 import { moneyLoopSha, type MoneyLoopSnapshot } from "../moneyLoop.js";
 
@@ -74,8 +77,9 @@ export async function shiftedSeed(now: Date): Promise<Seed> {
   const days = shiftDays(now);
   if (seedCache?.days === days) return seedCache.seed;
   const make = async (): Promise<Seed> => {
-    if (!days) return { days, batches: SEED_BATCHES, moneyLoop: DEMO_MONEY_LOOP, head: seedHead() };
-    const batches = shiftJson(SEED_BATCHES, days);
+    const made = await seedBatches();
+    if (!days) return { days, batches: made, moneyLoop: DEMO_MONEY_LOOP, head: seedHead(made) };
+    const batches = shiftJson(made, days);
     let prev = GENESIS;
     for (const r of batches.flatMap((b) => (b.audit_rows ?? []) as AuditRowIn[]).sort((a, b) => a.seq - b.seq)) { r.prev_hash = prev; r.row_hash = await auditRowHash(r); prev = r.row_hash; }
     const head = prev;
@@ -89,9 +93,9 @@ export async function shiftedSeed(now: Date): Promise<Seed> {
 }
 
 /** The seed's own fingerprint: the newest audit row's hash in its batches. The company is current when its chain ends there. */
-export function seedHead(): string {
+export function seedHead(batches: readonly SeedBatch[]): string {
   let head = "";
-  for (const b of SEED_BATCHES) for (const r of ((b as { audit_rows?: { row_hash: string }[] }).audit_rows ?? [])) head = r.row_hash;
+  for (const b of batches) for (const r of ((b as { audit_rows?: { row_hash: string }[] }).audit_rows ?? [])) head = r.row_hash;
   return head;
 }
 
@@ -100,7 +104,13 @@ export function seedHead(): string {
  * seed's batches through applySync. Safe to call on every guest sign-in: a current company is left as it is.
  */
 export async function ensureDemoCompany(sql: Sql, blobs: Blobs, now: Date): Promise<void> {
-  const seed = await shiftedSeed(now);
+  let seed: Seed;
+  try { seed = await shiftedSeed(now); } catch (e) {
+    // The batches could not be read now: a company made before stays as it is, and is made anew once they can be.
+    if (!(await sql.first("SELECT 1 FROM audit_rows WHERE tenant_id = ? LIMIT 1", [DEMO_TENANT]))) throw e;
+    logEvent("error", "demo_company_file_missing", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    return;
+  }
   DEMO_END = demoEnd(now);
   const want = seed.head;
   const head = async () => (await sql.first<{ row_hash: string }>("SELECT row_hash FROM audit_rows WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1", [DEMO_TENANT]))?.row_hash ?? null;

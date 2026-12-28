@@ -15,6 +15,7 @@
 //      turned on only by Meet when a meeting starts. planSet() refuses those requests with code "gate" and names the
 //      gated action. Admin changes (a fingerprint, a language for every user) go to GNOME's panel, where polkit asks.
 import { z } from "zod";
+import { DayNightStatus, HHMM, SCHEME } from "./dayNight.js";
 import { lockView } from "./lockView.js";
 import { parseRadios, type Radios } from "./radios.js";
 import { SIGNIN_PATHS, signinKeys, signinOperator } from "./signin.js";
@@ -23,7 +24,7 @@ export type Run = (cmd: string, args: string[]) => { status: number | null; stdo
 /** `exists` (optional): whether a file is there, for a root-only file the desk may not read (the gate's PIN record). */
 export interface SystemDeps { run: Run; readText: (path: string) => string | null; user: string; exists?: (path: string) => boolean }
 
-export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "signin", "privacy", "updates", "apps", "about"] as const;
+export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "signin", "yourkey", "privacy", "updates", "apps", "about"] as const;
 export type Page = (typeof PAGES)[number];
 export const PageId = z.enum(PAGES);
 
@@ -339,7 +340,7 @@ export async function readPage(page: Page, d: SystemDeps): Promise<Record<string
     }
     case "display": {
       const nl = parseGVariant(gs(d, "org.gnome.settings-daemon.plugins.color", "night-light-enabled")), temp = parseGVariant(gs(d, "org.gnome.settings-daemon.plugins.color", "night-light-temperature")), text = parseGVariant(gs(d, "org.gnome.desktop.interface", "text-scaling-factor"));
-      return { page, state: parse(out(d, "busctl", DISPLAY_STATE), parseDisplayState), nightLight: typeof nl === "boolean" ? nl : null, nightTemperature: typeof temp === "number" ? temp : null, textScale: typeof text === "number" ? text : null };
+      return { page, state: parse(out(d, "busctl", DISPLAY_STATE), parseDisplayState), nightLight: typeof nl === "boolean" ? nl : null, nightTemperature: typeof temp === "number" ? temp : null, textScale: typeof text === "number" ? text : null, dayNight: parse(out(d, "purser", ["daynight", "status"]), parseDayNight) };
     }
     case "sound":
       return { page, output: parse(out(d, "wpctl", ["get-volume", "@DEFAULT_AUDIO_SINK@"]), parseWpctlVolume), input: parse(out(d, "wpctl", ["get-volume", "@DEFAULT_AUDIO_SOURCE@"]), parseWpctlVolume), outputs: parse(out(d, "pactl", ["--format=json", "list", "sinks"]), parseSinks), defaultOutput: (out(d, "pactl", ["get-default-sink"]) ?? "").trim().match(/^[\w.:@+-]{1,160}$/)?.[0] ?? null };
@@ -362,6 +363,7 @@ export async function readPage(page: Page, d: SystemDeps): Promise<Record<string
         operator: ex ? signinOperator(d.readText(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorPin)) : null,
       };
     }
+    case "yourkey": return { page }; // ui/your-key.js reads it by itself (yourkey.read, src/key/desk.ts)
     case "privacy":
       return { page, lock: lockView((s, k) => gs(d, s, k)?.trim() ?? null, (s, k) => { const r = out(d, "gsettings", ["writable", s, k]); return r === null ? null : r.trim() === "true"; }) };
     case "updates":
@@ -386,6 +388,8 @@ export const SystemSet = z.discriminatedUnion("control", [
   z.strictObject({ control: z.literal("bluetooth.remove"), mac: z.string().regex(MAC) }),
   z.strictObject({ control: z.literal("display.apply"), connector: z.string().regex(/^[A-Za-z]{2,8}-\d{1,2}(-\d{1,2})?$/), mode: z.string().regex(/^[\w.@x+-]{1,64}$/), scale: z.number().min(0.5).max(4) }),
   z.strictObject({ control: z.literal("display.night_light"), on: z.boolean() }),
+  z.strictObject({ control: z.literal("display.day_night"), mode: z.enum(["sun", "clock", "off"]), day: HHMM, night: HHMM }),
+  z.strictObject({ control: z.literal("display.look"), look: z.enum(["day", "night"]) }),
   z.strictObject({ control: z.literal("sound.volume"), level: z.number().int().min(0).max(100) }),
   z.strictObject({ control: z.literal("sound.mute"), muted: z.boolean() }),
   z.strictObject({ control: z.literal("sound.output"), name: z.string().regex(/^[\w.:@+-]{1,160}$/) }),
@@ -453,6 +457,8 @@ export function planSet(raw: unknown, state: Record<string, unknown>, user: stri
       return go("display", "busctl", ["--user", "call", "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig", "ApplyMonitorsConfig", "uua(iiduba(ssa{sv}))a{sv}", String(st.serial), "2", "1", String(lm.x), String(lm.y), String(scale), String(lm.transform), "true", "1", mon.connector, mode.id, "0", "0"], `${mode.width}×${mode.height} at ${mode.refresh} Hz, scale ${Math.round(scale * 100)}%`);
     }
     case "display.night_light": return go("display", "gsettings", ["set", "org.gnome.settings-daemon.plugins.color", "night-light-enabled", String(r.on)], r.on ? "Night Light on" : "Night Light off");
+    case "display.day_night": return r.day === r.night ? no("same_time", "day and night cannot start at the same time") : go("display", "purser", ["daynight", "set", r.mode, r.day, r.night], r.mode === "off" ? "The look stays as you set it" : `Day and night by the ${r.mode}`);
+    case "display.look": return go("display", "gsettings", ["set", "org.gnome.desktop.interface", "color-scheme", SCHEME[r.look]], r.look === "day" ? "Day look, until the next change" : "Night look, until the next change");
     case "sound.volume": return go("sound", "wpctl", ["set-volume", "@DEFAULT_AUDIO_SINK@", (r.level / 100).toFixed(2)], `Volume ${r.level}%`);
     case "sound.mute": return go("sound", "wpctl", ["set-mute", "@DEFAULT_AUDIO_SINK@", r.muted ? "1" : "0"], r.muted ? "Sound muted" : "Sound on");
     case "sound.output": {
@@ -504,6 +510,8 @@ export const CONTROLS: readonly Control[] = [
   { id: "bluetooth.panel", page: "bluetooth", action: "call.system.panel", loosens: false, does: "Pair a new device, in GNOME's Bluetooth panel" },
   { id: "display.apply", page: "display", action: "call.system.set", loosens: false, does: "Refresh rate and scale of the laptop's panel" },
   { id: "display.night_light", page: "display", action: "call.system.set", loosens: false, does: "Night Light on or off" },
+  { id: "display.day_night", page: "display", action: "call.system.set", loosens: false, does: "Day and night by the sun, by the clock, or not at all" },
+  { id: "display.look", page: "display", action: "call.system.set", loosens: false, does: "The day or the night look now" },
   { id: "display.panel", page: "display", action: "call.system.panel", loosens: false, does: "Arrange screens, Night Light's schedule" },
   { id: "sound.volume", page: "sound", action: "call.system.set", loosens: false, does: "Output volume" },
   { id: "sound.mute", page: "sound", action: "call.system.set", loosens: false, does: "Output mute" },
@@ -538,6 +546,7 @@ export const CONTROLS: readonly Control[] = [
   { id: "system.advanced", page: "all", action: "call.system.panel", loosens: false, does: "GNOME Settings, as Advanced system settings" },
 ];
 
+const parseDayNight = (s: string): DayNightStatus | null => { try { const p = DayNightStatus.safeParse(JSON.parse(s)); return p.success ? p.data : null; } catch { return null; } };
 /** The live handlers for system.read, system.set and system.panel, over the given commands. */
 export function systemCalls(d: SystemDeps, open: (cmd: string, args: string[]) => boolean) {
   type R = { ok: true; data?: unknown; message?: string } | { ok: false; code: string; message: string };

@@ -16,4 +16,4 @@ covered by the detector tests (`test/sentinel-guard*.test.ts`, `test/guard-recon
 | webhook-signature-failure | T1557 Adversary-in-the-Middle (forged callbacks) | (detector tests) |
 | injection-campaign | T1566 Phishing (malicious documents) | injection campaign |
 | csprng-failure, pq-verify-disagreement | T1600 Weaken Encryption | PQ verifier disagreement |
-| supply-chain-alert | T1195.001 Compromise Software Dependencies | (detector tests) |
+| control-change | T1098 Account Manipulation (a person, a safeguard or a payment rule changed) | (detector tests) |

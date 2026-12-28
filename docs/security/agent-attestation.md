@@ -6,7 +6,7 @@
 
 **Each payables agent proves who it is and what it may do; each payment carries a chain of mandates in the shape of the Agent Payments Protocol (AP2) v0.2, ending in the CFO's passkey over the exact terms.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![AP2 v0.2.0 shape, Purser's hybrid signatures, not SD-JWT](https://img.shields.io/badge/AP2-v0.2.0_shape_%C2%B7_not_SD--JWT-46596a?style=flat-square&labelColor=0b1c2c)](#limits)&nbsp;[![Off by default; on is a tightening](https://img.shields.io/badge/mandate_chain-off_by_default-46596a?style=flat-square&labelColor=0b1c2c)](#enforcement)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![AP2 v0.2.0 shape, Purser's hybrid signatures, not SD-JWT](../assets/badges/AP2-v0.2.0_shape_~C2~B7_not_SD--JWT-46596a.svg)](#limits)&nbsp;[![Off by default; on is a tightening](../assets/badges/mandate_chain-off_by_default-46596a.svg)](#enforcement)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Sources](#sources) · [Attestation](#agent-attestation) · [Mandates](#the-mandate-chain) · [AP2 mapping](#the-ap2-mapping) · [Checks](#the-checks) · [Enforcement](#enforcement) · [Exposure](#exposure) · [Limits](#limits)
 

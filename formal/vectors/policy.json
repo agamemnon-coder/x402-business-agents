@@ -1,0 +1,1573 @@
+{
+ "what": "Conformance vectors: whether a payment may go out without the CFO's signature (formal/PolicyGuard.tla, the operators formal/PurserPolicyLayers.tla runs), amounts in hundredths, evaluated by TLC on formal/PolicyVectors.tla. Asked of the engine, the OPA policy, the API and the bank gateway by test/formal-policy-conformance.test.ts. Written by npm run formal; never by hand.",
+ "tlc": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+ "guard_sha256": "b2b08ff1469855efe4e73a759c6e39bd907ea62a3a6bdd9283a2d81bed6bcf95",
+ "groups": {
+  "alone": {
+   "vectors": 104,
+   "pass": 25
+  }
+ },
+ "vectors": [
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750000
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750001
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 250001,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 499999,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500000,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": false,
+    "view": {
+     "cents": 500001,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750001
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750001
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 1000000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750000
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 250001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750001
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 499999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": false,
+    "rule": true,
+    "view": {
+     "cents": 500000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "gateway"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 1,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 1,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 1,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 1,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 249999,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 250000,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 49999,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 49999,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 49999,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 49999,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 49999,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50000,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50000,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50000,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50000,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50000,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "EUR",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "USD",
+     "limit": 0,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "USD",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "USD",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": false,
+    "view": {
+     "cents": 50001,
+     "currency": "USD",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": false,
+   "refusal": "limit"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750001
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 1,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750001
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750001
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 249999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750001
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 250000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 750000
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 49999,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 49999,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 49999,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 50000,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 50000,
+     "currency": "EUR",
+     "limit": 50000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 50000,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 50001,
+     "currency": "EUR",
+     "limit": 250000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "alone",
+   "view": {
+    "gateway": true,
+    "rule": true,
+    "view": {
+     "cents": 50001,
+     "currency": "EUR",
+     "limit": 500000,
+     "used": 0
+    }
+   },
+   "pass": true,
+   "refusal": "none"
+  }
+ ]
+}

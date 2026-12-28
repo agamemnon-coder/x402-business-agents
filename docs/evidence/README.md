@@ -6,7 +6,7 @@
 
 **What the organisers answered in the hackathon Slack, in our own words, and the verification reports this folder keeps.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Nightly evidence](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/nightly-evidence.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/nightly-evidence.yml)&nbsp;[![Entered for the Metal Award and the Visa Award](https://img.shields.io/badge/entered_for-Metal_Award_%C2%B7_Visa_Award-007f78?style=flat-square&labelColor=0b1c2c)](#what-we-say-since)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper_matrix-894%2F894_refused-007f78?style=flat-square&labelColor=0b1c2c)](tamper-matrix.md)&nbsp;[![Chaos: from badges/chaos.json](https://img.shields.io/badge/chaos_invariants_broken-0_in_317_scenarios-007f78?style=flat-square&labelColor=0b1c2c)](chaos-money.md)&nbsp;[![Red team v2: 127 attacks, every attack on money stopped](https://img.shields.io/badge/red_team_v2%2C_local-127_attacks_%C2%B7_every_attack_on_money_stopped-007f78?style=flat-square&labelColor=0b1c2c)](redteam-api.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Nightly evidence](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/nightly-evidence.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/nightly-evidence.yml)&nbsp;[![Entered for the Metal Award and the Visa Award](../assets/badges/entered_for-Metal_Award_~C2~B7_Visa_Award-007f78.svg)](#what-we-say-since)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](../assets/badges/tamper_matrix-894~2F894_refused-007f78.svg)](tamper-matrix.md)&nbsp;[![Chaos: from badges/chaos.json](../assets/badges/chaos_invariants_broken-0_in_317_scenarios-007f78.svg)](chaos-money.md)&nbsp;[![Red team v2: 127 attacks, every attack on money stopped](../assets/badges/red_team_v2~2C_local-127_attacks_~C2~B7_every_attack_on_money_stopped-007f78.svg)](redteam-api.md)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Red team, chaos, fuzzing](#red-team-v2-chaos-for-money-fuzzing-local) · [What the organisers answered](#what-the-organisers-answered) · [What we say since](#what-we-say-since) · [Tamper matrix](tamper-matrix.md) · [Verification, 20 Nov](verification-2026-11-20.md)
 
@@ -38,6 +38,19 @@ Also here: [approval-page.json](approval-page.json), the SHA-256 and CSP of each
 A demo company's runner backed up, destroyed and restored on this computer: the hash chain and the signed checkpoints
 verified, no invoice paid twice, the recovery time measured (30 Nov, `npm run drill:restore`, offline):
 [restore-drill.md](restore-drill.md) · [.json](restore-drill.json).
+
+## Deletion drill (local)
+
+A made-up company leaves a local copy of Purser Cloud: every row and file counted before and after the 30 days, one
+company under a legal hold and one that stays untouched, and its encrypted files put back alone, without the database, do not open (24 December
+2026, `npm run drill:deletion`, offline; it does not show the hosted service's own runs):
+[deletion-drill.md](deletion-drill.md) · [.json](deletion-drill.json).
+
+## Key drill (local)
+
+The sealing key's life on throw-away keys: replaced, the old one removed, split, lost and brought back from two of three
+shares (24 December 2026, `npm run drill:keys`, offline; it does not say when a real key was set):
+[key-drill.md](key-drill.md) · [.json](key-drill.json).
 
 ## What the organisers answered
 

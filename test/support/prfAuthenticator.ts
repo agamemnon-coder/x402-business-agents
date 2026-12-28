@@ -14,8 +14,8 @@ export class PrfAuthenticator extends FakeAuthenticator {
   private readonly prfSecret: Buffer;
   readonly prf: boolean;
 
-  constructor(o: { prf?: boolean; deviceBound?: boolean } = {}) {
-    super("platform", { deviceBound: o.deviceBound });
+  constructor(o: { prf?: boolean; deviceBound?: boolean; aaguid?: string } = {}) {
+    super("platform", { deviceBound: o.deviceBound, ...(o.aaguid ? { aaguid: o.aaguid } : {}) });
     this.prf = o.prf !== false;
     this.prfSecret = randomBytes(32);
   }

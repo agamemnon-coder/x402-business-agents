@@ -2,8 +2,8 @@
 // at all (as a scanner makes it).
 import PDFDocument from "pdfkit";
 
-function render(draw: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
-  const doc = new PDFDocument({ info: { CreationDate: new Date("2026-11-01T00:00:00Z") } });
+export function render(draw: (doc: PDFKit.PDFDocument) => void, options: PDFKit.PDFDocumentOptions = {}): Promise<Buffer> {
+  const doc = new PDFDocument({ ...options, info: { ...options.info, CreationDate: new Date("2026-11-01T00:00:00Z") } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));

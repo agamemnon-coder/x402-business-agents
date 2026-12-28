@@ -8,6 +8,9 @@
 // The specifications this follows, as opened on 4 Dec 2026 (the C2SP editor's copies):
 //   signed-note        text, a blank line, then "— <key name> base64(4-byte key ID || signature)" lines; key ID =
 //                      SHA-256(name || 0x0A || type || public key)[:4]; vkey "<name>+<hex key ID>+base64(type || key)".
+//                      Type 0xff is for a signature type without an assigned byte, followed by a longer identifier: the
+//                      log's second signature (25 Dec 2026), ML-DSA-87 over the same text (LOG_PQ_ID, below), so a head
+//                      holds when Ed25519 falls. Witnesses that do not know it ignore the line, as the format says.
 //   tlog-checkpoint    note text "<origin>\n<tree size>\n<base64 root hash>\n" (extension lines after, not used here).
 //   tlog-cosignature   Ed25519 (type 0x04): Ed25519 over "cosignature/v1\ntime <T>\n" + the checkpoint text; ML-DSA-44
 //                      (type 0x06, SHOULD for new deployments, and quantum-safe): ML-DSA-44 over the CosignedSubtree
@@ -24,6 +27,7 @@
 
 import { createHash, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { ML_DSA_87, pqSign, pqVerify, type PqSigner } from "../audit/pq.js";
 import { rootFromInclusion } from "../transparency/rekor.js";
 
 const sha256 = (...b: Buffer[]) => createHash("sha256").update(Buffer.concat(b)).digest();
@@ -90,7 +94,9 @@ export function verifyConsistency(first: number, second: number, firstHash: Buff
 
 // ---- signed notes and checkpoints ----
 
-export const SIG_TYPE = { ed25519: 0x01, cosignatureEd25519: 0x04, cosignatureMlDsa44: 0x06 } as const;
+export const SIG_TYPE = { ed25519: 0x01, cosignatureEd25519: 0x04, cosignatureMlDsa44: 0x06, other: 0xff } as const;
+/** The longer identifier after 0xff: the log's own ML-DSA-87 signature (FIPS 204, context purser.head-log/v1) over the note text. */
+const LOG_PQ_ID = Buffer.from("purser/log-ml-dsa-87/v1\0", "utf8");
 /** A control character other than newline (signed notes allow none). */
 const hasControl = (s: string, allowNewline = false) => [...s].some((c) => c.charCodeAt(0) < 0x20 && !(allowNewline && c === "\n"));
 /** A key name, cosigner name or origin: 1 to 255 bytes, no space, no plus, no control character (C2SP). */
@@ -120,7 +126,8 @@ export function parseVkey(text: string): Vkey {
   const raw = b64(key);
   if (!NAME.test(name) || !/^[0-9a-f]{8}$/.test(id) || !raw || raw.length < 2) throw new Error(`not a vkey: ${name}`);
   const type = raw[0]!, publicKey = raw.subarray(1);
-  const size = type === SIG_TYPE.cosignatureMlDsa44 ? 1312 : type === SIG_TYPE.ed25519 || type === SIG_TYPE.cosignatureEd25519 ? 32 : -1;
+  const size = type === SIG_TYPE.cosignatureMlDsa44 ? 1312 : type === SIG_TYPE.ed25519 || type === SIG_TYPE.cosignatureEd25519 ? 32
+    : type === SIG_TYPE.other && publicKey.subarray(0, LOG_PQ_ID.length).equals(LOG_PQ_ID) ? LOG_PQ_ID.length + ML_DSA_87.publicKey : -1;
   if (publicKey.length !== size) throw new Error(`vkey ${name}: type 0x${type.toString(16).padStart(2, "0")} is not one this verifier knows, or its key is the wrong size`);
   if (!noteKeyId(name, type, publicKey).equals(Buffer.from(id, "hex"))) throw new Error(`vkey ${name}: its key ID does not match its key`);
   return { name, keyId: Buffer.from(id, "hex"), type, publicKey };
@@ -187,6 +194,17 @@ export function logSignatureLine(name: string, key: KeyObject, text: string): st
   return sigLine(name, noteKeyId(name, SIG_TYPE.ed25519, ed25519Raw(key)), edSign(null, Buffer.from(text, "utf8"), key));
 }
 
+const logPqKeyBytes = (s: PqSigner): Buffer => Buffer.concat([LOG_PQ_ID, Buffer.from(s.publicKey, "base64url")]);
+/** The vkey of the log's second key, ML-DSA-87: what a verifier pins beside the log's Ed25519 vkey. */
+export function logPqVkey(name: string, s: PqSigner): Vkey {
+  if (s.level !== 87) throw new Error("the log's second key is ML-DSA-87");
+  return parseVkey(formatVkey({ name, type: SIG_TYPE.other, publicKey: logPqKeyBytes(s) }));
+}
+/** The log's second signature on a checkpoint, as a signature line beside logSignatureLine's. */
+export function logPqSignatureLine(name: string, s: PqSigner, text: string): string {
+  return sigLine(name, logPqVkey(name, s).keyId, Buffer.from(pqSign("headLog", text, s), "base64url"));
+}
+
 /** A cosigner's key: Ed25519 (a KeyObject) or ML-DSA-44 (its 32-byte seed). */
 export type CosignerKey = { alg: "ed25519"; key: KeyObject } | { alg: "ml-dsa-44"; seed: Buffer };
 
@@ -213,6 +231,11 @@ export function verifyNoteSig(cp: CheckpointText, s: NoteSig, v: Vkey): SigCheck
   if (s.name !== v.name || !s.keyId.equals(v.keyId)) return { ok: false, why: "another key" };
   try {
     if (v.type === SIG_TYPE.ed25519) return edVerify(null, Buffer.from(cp.text, "utf8"), edPublic(v.publicKey), s.sig) ? { ok: true } : { ok: false, why: "the log signature does not verify" };
+    if (v.type === SIG_TYPE.other) {
+      // "unavailable" (the library is not here) is not verified: a refusal, never a pass.
+      const ok = pqVerify("headLog", cp.text, s.sig.toString("base64url"), v.publicKey.subarray(LOG_PQ_ID.length).toString("base64url"), 87);
+      return ok === true ? { ok: true } : { ok: false, why: ok === false ? "the log's ML-DSA-87 signature does not verify" : "the log's ML-DSA-87 signature could not be checked here" };
+    }
     if (s.sig.length < 8) return { ok: false, why: "a cosignature starts with its 8-byte time" };
     const t = s.sig.readBigUInt64BE(0);
     if (t > BigInt(Number.MAX_SAFE_INTEGER)) return { ok: false, why: "the cosignature's time is out of range" };
@@ -232,27 +255,33 @@ export interface CosignedCheck {
   /** Each pinned cosigner whose cosignature verified, with its time and the key ID it signed with (hex, 4 bytes). */
   cosigners: { name: string; time: number; keyId: string }[];
   logSigned: boolean;
+  /** Whether the log's pinned ML-DSA-87 key signed it as well. */
+  logPqSigned: boolean;
   problems: string[];
 }
 
 /**
  * A checkpoint note checked: signed by the pinned log key, and cosigned by at least `quorum` pinned witnesses.
  * Signatures by keys that are not pinned are ignored (signed-note: verifiers MUST ignore unknown keys); a signature by a
- * pinned key that fails rejects the whole note (signed-note: clients SHOULD reject it).
+ * pinned key that fails rejects the whole note (signed-note: clients SHOULD reject it). `logPq`: the log's second key
+ * and the tree size its signature is on every head from: such a head without it is refused, a smaller one (made before
+ * that key) verifies as before.
  */
-export function verifyCosignedCheckpoint(note: string, log: Vkey, witnesses: Vkey[], quorum = 1, now?: Date): CosignedCheck {
-  const out: CosignedCheck = { ok: false, checkpoint: null, cosigners: [], logSigned: false, problems: [] };
+export function verifyCosignedCheckpoint(note: string, log: Vkey, witnesses: Vkey[], quorum = 1, now?: Date, logPq?: { vkey: Vkey; from: number }): CosignedCheck {
+  const out: CosignedCheck = { ok: false, checkpoint: null, cosigners: [], logSigned: false, logPqSigned: false, problems: [] };
   const n = parseNote(note);
   const cp = n ? readCheckpointText(n.text) : null;
   if (!n || !cp) { out.problems.push("not a checkpoint (a signed note: origin, size, root hash, then signature lines)"); return out; }
   out.checkpoint = cp;
+  if (logPq && logPq.vkey.type !== SIG_TYPE.other) { out.problems.push("the key pinned as the log's second one is no ML-DSA-87 key"); return out; }
   if (cp.origin !== log.name) out.problems.push(`the checkpoint's origin ${cp.origin} is not the pinned log ${log.name}`);
   for (const s of n.sigs) {
-    for (const v of [log, ...witnesses]) {
+    for (const v of [log, ...(logPq ? [logPq.vkey] : []), ...witnesses]) {
       const c = verifyNoteSig(cp, s, v);
       if (!c.ok && c.why === "another key") continue;
       if (!c.ok) { out.problems.push(`${s.name}: ${c.why}`); continue; }
       if (v === log) out.logSigned = true;
+      else if (v === logPq?.vkey) out.logPqSigned = true;
       else if (c.time !== undefined) {
         if (now && c.time > Math.floor(now.getTime() / 1000) + 300) out.problems.push(`${s.name}: the cosignature is dated in the future`);
         else if (!out.cosigners.some((x) => x.name === v.name && x.keyId === v.keyId.toString("hex"))) out.cosigners.push({ name: v.name, time: c.time, keyId: v.keyId.toString("hex") });
@@ -260,6 +289,7 @@ export function verifyCosignedCheckpoint(note: string, log: Vkey, witnesses: Vke
     }
   }
   if (!out.logSigned) out.problems.push(`no valid signature by the pinned log key ${log.name}`);
+  if (logPq && cp.size >= logPq.from && !out.logPqSigned) out.problems.push(`no valid ML-DSA-87 signature by the log ${log.name}, which signs every head from size ${logPq.from} with two keys`);
   // A witness counts once toward the quorum, whichever of its keys signed.
   const distinct = new Set(out.cosigners.map((x) => x.name)).size;
   if (distinct < quorum) out.problems.push(`${distinct} of the ${witnesses.length} pinned witness(es) cosigned it; ${quorum} needed`);

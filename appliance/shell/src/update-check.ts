@@ -1,8 +1,8 @@
 // purser-update-check: is there a newer Purser OS release? Runs as purser-update (purser-update-check.service, by its
 // timer when Settings, Updates has the automatic check on, or "Check now"). It fetches only a release's small signed
 // files from the configured release host (RELEASE_HOST in /etc/purser/update.conf; empty: updates come from a USB stick
-// only, and this says so): SHA256SUMS, SHA256SUMS.slh-dsa.sig and the image manifest. purser-update-verify --metadata
-// checks the SLH-DSA-SHA2-192s signature under the key inside this verity-protected image, the manifest's hash, the
+// only, and this says so): SHA256SUMS, SHA256SUMS.slh-dsa.sig, the timestamp, snapshot and targets, and the image
+// manifest. purser-update-verify --metadata checks the SLH-DSA-SHA2-192s signature under the key inside this verity-protected image, the manifest's hash, the
 // channel and the version floor. It never downloads or installs the image: installing is always the operator
 // (run0 purser-update <dir>). The result goes to /var/lib/purser/update-check/check.json for the Updates screen.
 import { spawnSync } from "node:child_process";
@@ -59,6 +59,8 @@ export async function check(o: { conf: string; out: string; fetch?: typeof fetch
     const sums = await get("SHA256SUMS");
     await get("SHA256SUMS.slh-dsa.sig");
     await get("timestamp.json"); // appliance/hardening: TUF-style freshness, checked by purser-update-verify
+    await get("snapshot.json");
+    await get("targets.json");
     const manifest = /^[0-9a-f]{64} {2}(purser-appliance_[0-9.]+\.image\.json)$/m.exec(sums)?.[1];
     if (!manifest) return result({ source: host, available: "", verified: false, detail: "SHA256SUMS names no image manifest." });
     await get(manifest);

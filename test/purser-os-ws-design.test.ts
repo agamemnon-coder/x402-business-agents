@@ -47,18 +47,17 @@ describe("the shell theme", () => {
     }
   });
   it("uses only the Purser palette's accent for focus and selection", () => {
-    expect(css).toContain(".search-entry:focus, #searchEntry:focus { border-color: #6ea8ff;");
+    expect(css).toContain(".search-entry:focus, #searchEntry:focus { border-color: #3fd0bf;");
     expect(css).not.toMatch(/#3584e4|@accent_color/);
   });
 });
 
 describe("the wallpaper and the login", () => {
-  it("is drawn at 3840 x 2400 with grain to dither its gradients (the ThinkPad showed banding)", () => {
-    const r = read("appliance/workstation/branding/render.ts");
-    expect(r).toMatch(/async function wallpaper\([^)]*size = \{ w: 1920, h: 1200 \}/);
-    expect(r).toContain("deviceScaleFactor: 2, viewport: { width: size.w, height: size.h }");
-    expect(r).toContain('<canvas id="grain"');
-    for (const n of ["globe-night", "globe-dawn", "globe-day", "globe-dusk", "login"]) {
+  it("is drawn at 3840 x 2400, lines on one flat ink: no gradient that could band (the ThinkPad showed banding in an older one)", () => {
+    const w = read("appliance/workstation/branding/wallpaper.ts");
+    expect(w).toContain("size = { w: 3840, h: 2400 }");
+    expect(w).not.toMatch(/createLinearGradient|createRadialGradient|-gradient\(|shadowBlur/);
+    for (const n of ["globe-night", "globe-day", "login"]) {
       const jpg = readFileSync(`${ROOT}/usr/share/backgrounds/purser/purser-${n}.jpg`);
       // The JPEG's SOF0/SOF2 frame header: height then width, big-endian.
       let i = 2, w = 0, h = 0;
@@ -66,10 +65,11 @@ describe("the wallpaper and the login", () => {
       expect([w, h], n).toEqual([3840, 2400]);
     }
   });
-  it("is the website's ground (netGlobe, hero) on the desktop and its horizon on the login and lock screens", () => {
+  it("is the engraved globe by day and by night on the desktop, and its night horizon on the login and lock screens", () => {
     const r = read("appliance/workstation/branding/render.ts");
-    expect(r).toContain("netScript({ selector: \"#n\", placement, intensity: 1.25 })");
-    expect(r).toContain('wallpaper(browser, join(BG, "purser-login.jpg"), Date.UTC(2026, 11, 4, 0, 0, 0), "horizon")');
+    expect(r).toContain('wallpaper(browser, join(BG, "purser-globe-day.jpg"), "day", "desk")');
+    expect(r).toContain('wallpaper(browser, join(BG, "purser-globe-night.jpg"), "night", "desk")');
+    expect(r).toContain('wallpaper(browser, join(BG, "purser-login.jpg"), "night", "horizon")');
     expect(read(`${ROOT}/usr/libexec/purser/purser-gdm-background`)).toContain('img="/usr/share/backgrounds/purser/purser-login.jpg"');
     expect(read(`${ROOT}/etc/dconf/db/local.d/00-purser`)).toContain("[org/gnome/desktop/screensaver]\npicture-uri='file:///usr/share/backgrounds/purser/purser-login.jpg'");
   });

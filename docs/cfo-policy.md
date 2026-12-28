@@ -6,7 +6,7 @@
 
 **The limits the agents work within, set by the CFO and changed only with the CFO's Face ID.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Every policy change signed with the CFO's Face ID](https://img.shields.io/badge/every_change-signed_with_Face_ID-007f78?style=flat-square&labelColor=0b1c2c)](#cfo-policy)&nbsp;[![Tightening: on the phone, applied at once](https://img.shields.io/badge/tighten-on_the_phone-007f78?style=flat-square&labelColor=0b1c2c)](#the-agents-page)&nbsp;[![Loosening: a proposal from the runner, never the phone page](https://img.shields.io/badge/loosen-a_proposal%2C_never_the_phone-46596a?style=flat-square&labelColor=0b1c2c)](#the-agents-page)&nbsp;[![Four eyes is off by default](https://img.shields.io/badge/four_eyes-off_by_default-007f78?style=flat-square&labelColor=0b1c2c)](#four-eyes-two-people-above-a-threshold)&nbsp;[![Emergency stop: all agents, one Face ID](https://img.shields.io/badge/emergency_stop-all_agents_%C2%B7_one_Face_ID-46596a?style=flat-square&labelColor=0b1c2c)](#emergency-stop-and-changed-bank-details)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Every policy change signed with the CFO's Face ID](assets/badges/every_change-signed_with_Face_ID-007f78.svg)](#cfo-policy)&nbsp;[![Tightening: on the phone, applied at once](assets/badges/tighten-on_the_phone-007f78.svg)](#the-agents-page)&nbsp;[![Loosening: a proposal from the runner, never the phone page](assets/badges/loosen-a_proposal~2C_never_the_phone-46596a.svg)](#the-agents-page)&nbsp;[![Four eyes is off by default](assets/badges/four_eyes-off_by_default-007f78.svg)](#four-eyes-two-people-above-a-threshold)&nbsp;[![Emergency stop: all agents, one Face ID](assets/badges/emergency_stop-all_agents_~C2~B7_one_Face_ID-46596a.svg)](#emergency-stop-and-changed-bank-details)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [CFO policy](#cfo-policy) · [Simulator](#what-would-have-happened-the-policy-simulator) · [Agents page](#the-agents-page) · [In plain words](#the-cfo-policy-in-plain-words) · [Two people](#four-eyes-two-people-above-a-threshold) · [Emergency stop](#emergency-stop-and-changed-bank-details)
 
@@ -126,15 +126,26 @@ a setting in *USDZ. The other asked for a total across all three cards, which no
 
 ## Four eyes: two people above a threshold
 
-The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) is off by default. Once
-it is set, these proposals need the Face ID of **two different people**, each with their own passkey:
+The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) starts at **EUR
+10,000.00 for a company in Purser Cloud** (since 5 December, recorded as its default) and **off on the runner**; the
+`/try` demo company has it off too. While it is set, these proposals need the
+Face ID of **two different people**, each with their own passkey:
 
-- an invoice payment above the threshold;
+- a payment to a supplier above the threshold, on any rail, together with the earlier payments to the same supplier that
+  one person approved within the split window (27 days, or the company's own): one bill cut into parts is still one.
+  The same supplier is the same payee on file, the same account or the same name. A batch's lines count one by one. Parts
+  that two people signed do not count again. An invoice in another currency without a euro value counts by its own
+  number (USD 20.00 as 20.00), as one alone does; any other payment without a euro value counts as above. A payment whose
+  time ran out still counts while its transfer may be at the bank. A bill counts once: cancelled, expired or refused by
+  the bank and then filed again, it is still one bill (`test/four-eyes-one-bill-once.test.ts`). In a batch it counts at
+  its larger filing while that one can still be tried again. The rule began on
+  24 December 2026: an approval from before it stands on what it needed then, and once a payment ran, or may have left,
+  other payments to its supplier no longer change what it needed (`test/four-eyes-split-before.test.ts`);
 - an outside agent's card with a monthly limit above it;
 - a currency conversion above it, valued in euros (what it buys or may sell in EUR; a conversion between two other
   currencies always counts as above), together with the other conversions to the same currency that one person
   approved within the split window (27 days, or the company's own); one conversion cut into parts is still one;
-- a supplier's new bank details, at any amount.
+- a new supplier, and a supplier's new bank details, at any amount.
 
 ```mermaid
 stateDiagram-v2
@@ -150,6 +161,10 @@ stateDiagram-v2
 
 The rules:
 
+- Before you sign, the screen names the earlier payments and the total ("With 2 earlier payments to ... it comes to EUR
+  12,000.00, above the EUR 10,000.00 one person may approve"). A supplier you pay every month can reach the threshold this
+  way too. The second key (`approval.second_key_eur`) and the second confirmation (`approval.second_channel_eur`) add up
+  the parts in the same way, each until a part had what that rule asks.
 - The first approval is kept, and the proposal waits. The phone shows "1 of 2" and who has signed so far.
 - The same person approving twice does not count. Two keys are one person on either signal: the same account (in
   Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as the four-eyes
@@ -167,7 +182,12 @@ types the code. Then confirm the fingerprint her phone shows with `npm run passk
 Each person has one active passkey. Replacing yours leaves the others alone.
 
 Turning four eyes on, or lowering its threshold, tightens the policy. Turning it off, or raising the threshold, needs a
-proposal and Face ID.
+proposal and Face ID, and whoever proposed it cannot approve it.
+
+**A company with one person who may sign** therefore cannot add a supplier, or change one's bank details, while four
+eyes is on. An owner who works alone cannot turn it off either: they would approve their own proposal. With an owner and
+one CFO, the owner can propose turning it off and the CFO signs that; from then on one signature is enough for large
+payments and changed bank details too. A second person who may sign is the safer way.
 
 ### Two people for an unusual amount (on by default)
 
@@ -178,7 +198,7 @@ So since 30 November a supplier payment needs **two different people's** Face ID
 | | |
 |---|---|
 | Setting | `approval.two_people_multiple`: off, 2, 3, 4, 5 or 10 times. **Default 3.** |
-| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). |
+| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). Since 24 December also over every beneficiary the same supplier name was paid under, so a changed account does not make its usual amount unknown: whichever of the two asks for two people decides. A new payee stays new, whatever its name. |
 | Minimum history | 4 paid payments in that currency. With fewer, nothing is usual yet and the rule does not apply. |
 | Where it is written | In the terms the passkeys sign (`two_people`: the usual amount, the currency, the multiple, how many paid payments). |
 | What the phone shows | "Two people must approve: EUR 9,000.00 is more than 3 times Bergtex Textil GmbH's usual EUR 1,000.00 (the median of its last 4 paid invoices)". |
@@ -238,6 +258,25 @@ person's signature to swap and does not wait. What remains is in [security.md](s
 a signature over other terms still happens, and without a window, or when nobody reads the message in time, that
 payment runs.
 
+## All ways of paying together
+
+Bank payouts, the agents' cards and what the agents pull on Alta each have limits of their own. `limits.all_rails_day` is one
+amount over all three in any 24 hours (P19-003, [src/policy/allRails.ts](../src/policy/allRails.ts)). It is **off until the CFO sets it**:
+`npm run policy -- set limits.all_rails_day=20000.00`, then Face ID.
+
+- **What counts**: everything that left or may have left. A payout without an answer counts however old it is; one that is
+  known to have failed does not. A charge counts from the moment Purser said yes to it. While a payment moves from one
+  record to the next it can count twice for a moment, never not at all.
+- **The payment that would go over it is refused**, on whichever rail, in the same write that would let it through. So two at
+  once that only fit apart never both go. A signed batch at Airwallex goes whole or not at all.
+- **Euros.** A dollar, in the bank or on chain, counts as a whole euro. What another currency is worth is not known here, so
+  it counts as too much: while the limit is set, a payment in it is refused, and one of the last 24 hours fills the limit.
+- **Setting or lowering it holds at once**, also for a payment that is signed and not sent yet. Raising it or taking it off
+  makes the policy less strict: the CFO signs it.
+- **What it does not count**: a payment from the company's own bank (Purser only makes that file), a conversion between the
+  company's own accounts at the bank, and a purchase an agent makes with an Airi card or through a shop's own agent checkout.
+  What the treasury agent moves from Alta to the company's own bank account does count, as every pull does.
+
 ## Structuring: payments under the limit, added up
 
 An agent pays a supplier invoice alone only within the CFO's limit to pay alone (`ap.alone_eur`). Several payments, each
@@ -280,6 +319,11 @@ run sent, which moves no money, and is refused only at a fresh create), stops th
     - every company card is set INACTIVE at Airwallex, which declines with `CARD_INACTIVE` (checked live).
   - Pulling it tightens the policy, so the phone may do it. Lifting it loosens the policy, so it needs a proposal and
     Face ID.
+  - A lift is signed for one stop, named in its terms by the change that pulled it and its time (`lifts_stop`, 24
+    December 2026). It never ends a later stop: when a stop is pulled or lifted, the other lifts that still wait are
+    closed, and a lift that names no stop, or another one, is refused and asked for again. The same holds for one
+    agent's automatic stop and for an agent's pause (`lifts_agent_stops`). The phone shows which stop the lift ends, what
+    set it and when (`src/policy/emergencyStop.ts`, `test/emergency-stop-lift.test.ts`).
   - While it is on, the dashboard shows a red band saying who pulled it, when and why.
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/emergency-stop-dark.svg"><img src="assets/anim/emergency-stop-light.svg" alt="Animated: the emergency stop. One Face ID sets freeze; every agent payment is refused and every agent card is set INACTIVE at Airwallex, so a charge declines CARD_INACTIVE. Tested against stand-ins; CARD_INACTIVE checked live on a single card; the full stop has not been pulled live end to end." width="100%"></picture>
 

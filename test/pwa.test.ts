@@ -2,6 +2,7 @@
 // sizes; the pages link it under a CSP that stays strict; the service worker (the very script both Workers serve, run
 // in node:vm on fake requests) never caches /api/, /v1/, the approval pages or the passkey ceremony and never serves a
 // stale approval page; Web Push is real VAPID and aes128gcm, checked against a fake push service that decrypts it.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
@@ -133,7 +134,7 @@ describe("CSP stays strict", () => {
       // Every file the cloud's worker stores at install answers 200 (else the install fails).
       for (const p of SHELL.cloud) expect({ p, status: (await c.fetch(`${CLOUD}${p}`)).status }).toEqual({ p, status: 200 });
       const off = await c.fetch(`${CLOUD}/offline`);
-      expect(off.headers.get("content-security-policy")).toBe(offlineCsp());
+      expect(off.headers.get("content-security-policy")).toBe(`${offlineCsp()}; ${REPORT_TO}`);
       expect(await off.text()).toBe(offlinePage("cloud"));
       const con = await c.fetch(`${CLOUD}/`);
       expect(con.headers.get("content-security-policy")).toContain("manifest-src 'self'; worker-src 'self'");

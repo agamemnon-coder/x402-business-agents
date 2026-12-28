@@ -6,7 +6,7 @@
 
 **For a CFO or finance reader: the invoice job step by step, measured cost and time per invoice, the controls, the books, and what is not proven yet.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Worst-case eval, 50 cases: 35 wrong payments for a payer with no rules, 0 for Purser](https://img.shields.io/badge/wrong_payments%2C_worst_case-35_%E2%86%92_0-007f78?style=flat-square&labelColor=0b1c2c)](#worst-case-before-and-after)&nbsp;[![Claude: about USD 0.05 an invoice over a month of 20 test PDFs](https://img.shields.io/badge/Claude_per_invoice-about_USD_0.05-007f78?style=flat-square&labelColor=0b1c2c)](#measured-per-invoice)&nbsp;[![T:0 read-back: 9 accounts, 0 differences](https://img.shields.io/badge/T%3A0_read--back-9_accounts_%C2%B7_0_differences-007f78?style=flat-square&labelColor=0b1c2c)](runs/2026-11-14-t0-readback.md)&nbsp;[![Not validated with customers yet](https://img.shields.io/badge/customers-not_validated_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-not-proven-yet)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Worst-case eval, 50 cases: 35 wrong payments for a payer with no rules, 0 for Purser](assets/badges/wrong_payments~2C_worst_case-35_~E2~86~92_0-007f78.svg)](#worst-case-before-and-after)&nbsp;[![Claude: about USD 0.05 an invoice over a month of 20 test PDFs](assets/badges/Claude_per_invoice-about_USD_0.05-007f78.svg)](#measured-per-invoice)&nbsp;[![T:0 read-back: 9 accounts, 0 differences](assets/badges/T~3A0_read--back-9_accounts_~C2~B7_0_differences-007f78.svg)](runs/2026-11-14-t0-readback.md)&nbsp;[![Not validated with customers yet](assets/badges/customers-not_validated_yet-46596a.svg)](#what-is-not-proven-yet)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [The job](#the-job-step-by-step) · [Measured](#measured-per-invoice) · [Controls](#controls-a-finance-team-already-uses) · [The books](#the-books) · [Worst case](#worst-case-before-and-after) · [Not proven yet](#what-is-not-proven-yet)
 
@@ -103,5 +103,5 @@ xychart-beta
 
 Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous);
 more in progress; no pilots, no revenue. Sandbox and simulated bank only, so no gross margin is computed
-([business/model.md](business/model.md#no-margin-computed-pilot)). VAT coding is not yet reliable alone: on 35 test
+([business/model.md](business/model.md#no-margin-computed)). VAT coding is not yet reliable alone: on 35 test
 invoices the Coder on Haiku chose the expected VAT code on 68.6%, Sonnet on 91.4% ([agent-evals.md](agent-evals.md)).

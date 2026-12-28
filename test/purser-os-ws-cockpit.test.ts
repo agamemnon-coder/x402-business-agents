@@ -169,10 +169,13 @@ describe("nothing in the Cockpit approves or pays", () => {
     for (const a of mine) { expect(a.gate).toBe("none"); expect(a.label).not.toMatch(/\b(approve|pay|sign|transfer)\b/i); }
     expect(CALL_IDS.filter((c) => c.startsWith("cockpit."))).toEqual(["cockpit.read"]);
   });
-  it("the page calls only cockpit.read, and its buttons only open apps, read aloud or refresh", () => {
-    expect([...js.matchAll(/k\.call\("([a-z_.]+)"/g)].map((m) => m[1])).toEqual(["cockpit.read"]);
-    expect(js).not.toMatch(/act\(|approvals\.(send_to_vault|wait)|innerHTML|outerHTML|insertAdjacentHTML|fetch\(/);
-    expect([...js.matchAll(/ui\("([a-z]+)"/g)].map((m) => m[1])).toEqual(["nav", "pick", "pick", "pick"]);
+  it("the page reads cockpit.read; its one action opens Purser Cloud to sign there; its other buttons open apps, read aloud or refresh", () => {
+    // approvals.send_to_vault opens Purser Cloud on the payment, where the passkey on the owner's phone signs; this page
+    // never waits on or approves a payment itself.
+    expect([...js.matchAll(/k\.call\("([a-z_.]+)"/g)].map((m) => m[1])).toEqual(["approvals.send_to_vault", "cockpit.read"]);
+    expect([...js.matchAll(/k\.act\("([a-z_.]+)"/g)].map((m) => m[1])).toEqual(["call.approvals.send_to_vault"]);
+    expect(js).not.toMatch(/approvals\.wait|innerHTML|outerHTML|insertAdjacentHTML|fetch\(/);
+    expect([...js.matchAll(/ui\("([a-z]+)"/g)].map((m) => m[1])).toEqual(["nav", "nav", "nav", "pick", "pick", "pick"]);
   });
   it("every tile opens an app of the registry where a person acts", () => {
     const opens = new Set(ACTIONS.filter((a) => a.kind === "open").map((a) => a.app));

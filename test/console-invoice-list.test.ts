@@ -12,7 +12,7 @@ type Rec = { buy_currency: string; buy_cents: number; sell_currency: string; ind
 const fns = runInNewContext(`${INVOICE_LIST_JS};({ invoiceQuery, invoiceSuppliers, currencyTotals, convertedTotal, invCents, invDate })`) as {
   invoiceQuery(items: Inv[], q: Record<string, string>): Inv[];
   invoiceSuppliers(items: Inv[]): string[];
-  currencyTotals(items: Inv[]): { rows: [string, number, number][]; skipped: number };
+  currencyTotals(items: Inv[]): { rows: [string, number, number][]; skipped: number; copies: number };
   convertedTotal(rows: [string, number, number][], recorded: unknown[]): { ok: boolean; target: string; cents?: number; missing?: string[]; used?: { from: string; to: string; per_unit: string; at: string; proposal_id: string }[] } | null;
   invCents(v: unknown): number | null;
   invDate(i: Partial<Inv>): string;
@@ -60,8 +60,15 @@ describe("totals per currency, and a converted total only at a recorded rate", (
     expect(fns.invCents("99.5")).toBe(9950);
     expect(fns.invCents("1,850.00")).toBeNull();
     const t = plain(fns.currencyTotals([...ITEMS, { id: "AP-9", vendor: "x", invoice_no: "1", total: "about 10", currency: "EUR" }]));
-    expect(t).toEqual({ rows: [["EUR", 206950, 3], ["USD", 50000, 1], ["GBP", 25000, 1]], skipped: 1 });
+    expect(t).toEqual({ rows: [["EUR", 206950, 3], ["USD", 50000, 1], ["GBP", 25000, 1]], skipped: 1, copies: 0 });
     expect(fns.convertedTotal([["EUR", 100, 1]], [])).toBeNull();
+  });
+
+  it("adds up what is still one bill: no second copy, no reminder, a credit note taken off (24 Dec 2026)", () => {
+    const b = (id: string, total: string, more: object = {}) => ({ id, vendor: "x", invoice_no: id, total, currency: "EUR", status: "blocked", ...more });
+    const items = [b("AP-1", "100.00"), b("AP-2", "100.00", { findings: [{ code: "duplicate", level: "block" }] }), b("AP-3", "100.00", { doc_kind: "reminder", findings: [{ code: "reminder", level: "warn" }] }),
+      b("AP-4", "30.00", { doc_kind: "credit_note" }), b("AP-5", "50.00", { findings: [{ code: "possible_duplicate", level: "review" }] }), b("AP-6", "7.00", { status: "paid", findings: [{ code: "duplicate", level: "block" }] })];
+    expect(plain(fns.currencyTotals(items as never))).toEqual({ rows: [["EUR", 12700, 4]], skipped: 0, copies: 2 });
   });
 
   it("converts at the newest recorded pair, either way round, and names each rate with its time", () => {

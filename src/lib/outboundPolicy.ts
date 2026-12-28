@@ -7,6 +7,8 @@
 //      trust store and the 1.2 floor apply.
 //   2. No credentials in a URL (https://user:pass@host): they end up in logs and redirects. Keys go in headers.
 //   3. Only http(s) and ws(s): no file:, data:, ftp: or a scheme a URL from untrusted text could carry.
+//   4. Nothing goes out while this process's TLS defaults are switched off, by whatever module (./tlsPolicy.ts): asked
+//      before every call and every hop, not only at the start.
 //
 // enforceOutboundPolicy wraps the runtime's fetch once (as src/lib/tlsFailures.ts does): a call to a URL that breaks a
 // rule throws before it is made, and the refusal is logged with the host and the rule, never the path or a header. A
@@ -18,6 +20,8 @@
 // redirect: "error", so a payment's POST is never replayed to another address. A caller that chose its own redirect
 // mode ("manual" or "error") keeps it. A hop from a host off the machine to loopback or the metadata service is refused
 // (12 Dec), and a Request's signal (its timeout) holds on every hop.
+
+import { tlsSwitchedOff } from "./tlsPolicy.js";
 
 /** Hosts reached over plain HTTP on purpose: the machine itself and the link-local metadata service. */
 const PLAIN_HTTP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "metadata.google.internal", "169.254.169.254"]);
@@ -56,7 +60,7 @@ const REDIRECT = new Set([301, 302, 303, 307, 308]);
 const DROP_CROSS_ORIGIN = ["authorization", "cookie", "proxy-authorization"];
 
 /** Wraps globalThis.fetch once (a second call is a no-op); returns whether it wrapped. */
-export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = globalThis): boolean {
+export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = globalThis, tlsOff: () => string | null = tlsSwitchedOff): boolean {
   const current = g.fetch as typeof fetch & { [ENFORCED]?: true };
   if (!current || current[ENFORCED]) return false;
   const refuse = (url: string, rule: string): never => {
@@ -66,7 +70,7 @@ export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = glo
   };
   const wrapped = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const url = urlOf(input);
-    const rule = outboundUrlRefusal(url);
+    const rule = outboundUrlRefusal(url) ?? tlsOff();
     if (rule) refuse(url, rule);
     const req = typeof input === "object" && input !== null && "method" in input ? input as Request : null;
     const method = String(init?.method ?? req?.method ?? "GET").toUpperCase();
@@ -80,7 +84,7 @@ export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = glo
     for (let hop = 0; REDIRECT.has(res.status) && res.headers.get("location"); hop++) {
       let next: string;
       try { next = new URL(res.headers.get("location")!, at).href; } catch { return refuse(at, "redirected: the Location cannot be parsed"); }
-      const why = outboundUrlRefusal(next);
+      const why = outboundUrlRefusal(next) ?? tlsOff();
       if (why) refuse(next, `redirected: ${why}`);
       if (hop >= MAX_HOPS) refuse(next, `redirected more than ${MAX_HOPS} times`);
       // A server off the machine never sends us to the machine itself or the metadata service (SSRF by redirect);

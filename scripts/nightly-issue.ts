@@ -23,7 +23,7 @@ function files(dir: string): [string, string][] {
 
 /** The seed a suite ran with (its seed.txt), else the fallback; null for a suite with no seed. */
 export function seedOf(suite: string, reports: [string, string][], fallback: string | null): string | null {
-  if (suite === "redteam-api" || suite.startsWith("browser")) return null;
+  if (suite === "redteam-api" || suite === "figures" || suite.startsWith("browser")) return null;
   const s = reports.find(([p]) => p.includes(`nightly-${suite}`) && p.endsWith("seed.txt"))?.[1].trim();
   return s && /^\d+$/.test(s) ? s : fallback;
 }
@@ -65,6 +65,10 @@ export function failureOf(suite: string, reports: [string, string][], o: { seed:
   } else if (suite === "redteam-api") {
     out.replays.push("npm run redteam:api -- --out /tmp/nightly");
     for (const m of own.matchAll(/^(?:FAIL|ERROR)\s+(.*)$/gm)) out.findings.push(m[1]!.trim());
+  } else if (suite === "figures") {
+    // scripts/nightly-figures.ts: "ROSE  what is worse than last night".
+    for (const m of own.matchAll(/^ROSE {2}(.*)$/gm)) out.findings.push(m[1]!.trim());
+    out.replays.push("npm run security-metrics", "gh run download <run id> -p 'vitest-blob-*' -D runs/<when>-<commit>   # then: npx tsx scripts/test-trend.ts runs/*");
   } else if (browser) {
     out.replays.push(`npx tsx test/browser/${browser[1]}.check.ts test-results/${browser[1]}`);
   } else {

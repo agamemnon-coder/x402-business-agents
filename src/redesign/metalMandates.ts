@@ -15,6 +15,7 @@ import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, R
 import { EXPLORER, MAIN_RUN_CHECK, REPO_BLOB, metalStory, refusalNote, separateRuns, type MetalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc, icon } from "./ui.js";
+import { SITE_URL } from "../ui/siteUrl.js";
 
 /** The read-only check of 12 November: its read, the two refusals decoded, and two mandates' terms from their events. */
 export const METAL_INSPECTOR_RECORD = "docs/runs/2026-11-12-metal-inspector.json";
@@ -23,7 +24,7 @@ export const METAL_INSPECTOR_LOG = "docs/runs/2026-11-12-metal-inspector.md";
 export const METAL_HOLD_RECORD = "docs/runs/2026-11-10-metal-extra.md";
 export const MAIN_RUN_TRACE = "docs/demo/main-run-trace.json";
 /** Where the inspector answers on the hosted site. */
-export const INSPECTOR_URL = `https://kit11.max-31b.workers.dev${METAL_INSPECTOR_PATH}`;
+export const INSPECTOR_URL = `${SITE_URL}${METAL_INSPECTOR_PATH}`;
 /** The words that tell the hold is not finished: wherever the hold is mentioned while its record says so, these come with it. */
 export const HOLD_NOT_FINISHED = "Holds: not finished; one hold placed on testnet on 10 Nov, its capture not sent";
 
@@ -137,8 +138,8 @@ pre.mcmd { margin: 4px 0 8px; padding: 10px 12px; background: var(--sunken); bor
 dl.mev { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 4px 0 10px; font-size: 14px; }
 dl.mev dt { color: var(--muted); } dl.mev dd { margin: 0; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .mnote, .mc p, .mtab td, .mcov th, .mcov td { overflow-wrap: anywhere; }
-/* Tap targets (jury panel, 12 Nov): on a phone every link and fold header in the page is at least 44 px high. A link
-   is a 44 px box in its line, so the line grows with it and no link's area covers the one above or below. */
+${/* Tap targets (jury panel, 12 Nov): on a phone every link and fold header in the page is at least 44 px high. A link
+   is a 44 px box in its line, so the line grows with it and no link's area covers the one above or below. */ ""}
 @media (max-width: 700px) { .mtp a.pf { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; vertical-align: middle; } .mtp a.open { min-height: 44px; } }
 @media (max-width: 700px) {
   .mtab thead { display: none; }
@@ -168,7 +169,7 @@ const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasur
 .mtp .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .mtp h2.mh { font-size: 18px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
 .mtp .msub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.45; }
-/* The hero: the story in one picture. An agent, its mandate on chain, Alta's check, then two paths: paid, and refused. */
+${/* The hero: the story in one picture. An agent, its mandate on chain, Alta's check, then two paths: paid, and refused. */ ""}
 .mhero { padding: 18px; display: grid; gap: 14px; }
 .mflow { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .mflow > li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 12px 14px; border-radius: 16px; background: var(--sunken); }
@@ -187,7 +188,7 @@ const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasur
   .mflow > li:not(:last-child)::after { left: auto; right: -9px; top: 50%; bottom: auto; width: 10px; height: 2px; }
   .mpaths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* The charts. */
+${/* The charts. */ ""}
 .mcharts { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .mcharts { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } .mcharts .mmoment { grid-column: 1 / -1; } }
 .mchart { padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
@@ -199,7 +200,7 @@ const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasur
 .mtp svg.stack { display: block; width: 100%; height: 30px; }
 .mlegend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 16px; }
 .mlegend li { display: flex; }
-/* Each count leads to the record that checks those payments one by one (21 Nov, Max: "every figure goes somewhere"). */
+${/* Each count leads to the record that checks those payments one by one (21 Nov, Max: "every figure goes somewhere"). */ ""}
 .mlegend a { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; border-radius: 8px; color: inherit; text-decoration: none; }
 .mlegend a:hover, .mlegend a:focus-visible { background: var(--sunken); } .mlegend a:hover span:last-child { text-decoration: underline; } .mlegend b { font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2ch; }
 .mmoment { padding: 16px 18px; display: grid; gap: 10px; border: 2px solid var(--bad); background: var(--card); }
@@ -210,7 +211,7 @@ const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasur
 .mmoment .one .big { font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .mmoment .one .big s { color: var(--muted); font-weight: 600; text-decoration: none; }
 .mmoment .one p { margin: 0; font-size: 16px; line-height: 1.45; }
-/* The mandate cards. */
+${/* The mandate cards. */ ""}
 .mmand { padding: 16px 18px; display: grid; gap: 10px; }
 .mcards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 560px) { .mcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -221,7 +222,7 @@ const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasur
 .mcards .kv dt { color: var(--muted); } .mcards .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 .mcards .spent { font-size: 16px; font-variant-numeric: tabular-nums; } .mcards .spent b { font-size: 18px; }
 .mcards .spent .sub { color: var(--muted); }
-/* Mandates replaced after Face ID: three steps. */
+${/* Mandates replaced after Face ID: three steps. */ ""}
 .mrep { padding: 16px 18px; display: grid; gap: 10px; }
 .msteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); counter-reset: s; }
 @media (min-width: 800px) { .msteps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

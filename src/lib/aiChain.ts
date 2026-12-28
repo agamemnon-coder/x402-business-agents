@@ -5,7 +5,8 @@
 //                   first, and the only hop unless another is configured.
 //   (b) bedrock     The same Claude models through Amazon Bedrock (InvokeModel, Bedrock API key as a bearer token). On
 //                   only when AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the secret AWS_BEARER_TOKEN_BEDROCK are all set
-//                   and parse; a model the map does not name is never sent there.
+//                   and parse, and Amazon's row in the third-party register is complete (24 Dec 2026;
+//                   ../compliance/recordedServices.ts); a model the map does not name is never sent there.
 //   (c) workers_ai  A Cloudflare Workers AI model, for tasks that touch no money only (Ask Purser's chat): see
 //                   cloud/src/ask/fallback.ts. Its answers are labelled "Fallback model" where they are shown. Never
 //                   used for reading an invoice, a security triage or anything a payment rests on.
@@ -39,6 +40,7 @@
 // Logged: one event word per retry, fall-through, open breaker and exhausted chain, with the hop and an HTTP status or
 // reason word. Never a prompt, an answer, a key, a token, a region or a model id.
 import { z } from "zod";
+import { fallbackRecorded } from "../compliance/recordedServices.js";
 import { anthropicBaseUrl } from "./anthropicBase.js";
 
 export type AiHop = "anthropic" | "bedrock" | "workers_ai" | "parser";
@@ -102,6 +104,8 @@ export function bedrockConfig(env: AiChainEnv | undefined, log: AiLog = defaultL
     log(AI_EVENTS.configRefused, { hop: "bedrock", why: !region.success ? "region" : !models?.success ? "models" : "token" });
     return null;
   }
+  // Set in full, but Amazon's row in the third-party register is not complete: off (../compliance/recordedServices.ts).
+  if (!fallbackRecorded("aws-bedrock")) { log(AI_EVENTS.configRefused, { hop: "bedrock", why: "not_recorded" }); return null; }
   return { region: region.data, models: models.data, token: token.data };
 }
 

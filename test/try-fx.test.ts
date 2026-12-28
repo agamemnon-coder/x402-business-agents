@@ -105,7 +105,11 @@ describe("the key: Max's scoped sandbox key, set by Max, never by the repo", () 
     expect(index).toMatch(/new AwxCardsDesk\(\{ AIRWALLEX_CLIENT_ID: this\.env\.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: this\.env\.AIRWALLEX_API_KEY,/);
     // 14 Nov (step 2): /try's sandbox payout reads its key (its own, or this one) only into its own client
     // (worker/src/awxPayout.ts, test/try-awx-payout.test.ts); the module itself names no secret.
-    const others = files(join(root, "worker/src")).filter((f) => !/index\.ts$|fxQuote\.ts$|awxRead\.ts$|awxPayout\.ts$|awxCards\.ts$|pages\.gen\.ts$/.test(f) && /AIRWALLEX_(CLIENT_ID|API_KEY)|apiKey/.test(readFileSync(f, "utf8")));
+    // 26 Dec: the bank gateway stands in a file of its own (worker/src/siteGateway.ts), out of index.ts: the key goes into its desk only.
+    const site = readFileSync(join(root, "worker/src/siteGateway.ts"), "utf8");
+    expect(site).toMatch(/new AwxGatewayDesk\(\{ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key,/);
+    expect(site.match(/this\.env\.AIRWALLEX_(CLIENT_ID|API_KEY)\b/g)).toHaveLength(2);
+    const others = files(join(root, "worker/src")).filter((f) => !/index\.ts$|fxQuote\.ts$|awxRead\.ts$|awxPayout\.ts$|awxCards\.ts$|siteGateway\.ts$|pages\.gen\.ts$/.test(f) && /AIRWALLEX_(CLIENT_ID|API_KEY)|apiKey/.test(readFileSync(f, "utf8")));
     expect(readFileSync(join(root, "worker/src/awxPayout.ts"), "utf8")).not.toMatch(/AIRWALLEX_(CLIENT_ID|API_KEY)\b/);
     expect(others.map((f) => f.slice(root.length))).toEqual([]);
   });

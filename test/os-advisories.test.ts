@@ -3,8 +3,10 @@
 // image does not have yet. Breaks if such an advisory is missed (by id, kernel included), if one already in the pinned
 // compose is reported again, if a package the image does not carry is reported, or if text in the feed (a title, a
 // description) is taken for anything but data.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { affecting, imagePackageNames, newSecurity, parseUpdateinfo } from "../scripts/os-advisories.js";
+import { parse as parseYaml } from "yaml";
+import { affecting, due, imagePackageNames, newSecurity, parseUpdateinfo } from "../scripts/os-advisories.js";
 
 const update = (o: { id: string; type?: string; severity?: string; pkgs: string[]; desc?: string; issued?: string }) => `
   <update from="updates@fedoraproject.org" status="stable" type="${o.type ?? "security"}" version="2.0">
@@ -55,5 +57,31 @@ describe("the image's packages against Fedora's security advisories", () => {
     const names = imagePackageNames();
     expect(names.size).toBeGreaterThan(60);
     for (const n of ["chromium", "cryptsetup", "systemd", "kernel-core"]) expect(names.has(n), n).toBe(true);
+  });
+});
+
+describe("the weekly look (.github/workflows/os-advisories.yml)", () => {
+  type Job = { if?: string; permissions: Record<string, string>; steps: { id?: string; uses?: string; run?: string; with?: Record<string, string> }[] };
+  const text = readFileSync(".github/workflows/os-advisories.yml", "utf8"), wf = parseYaml(text) as { on: { schedule: unknown[] }; permissions: unknown; jobs: Record<string, Job> };
+  it("is due from the first Critical or Important fix, not before", () => {
+    expect(["Critical", "Important", "Moderate", "Low", "None"].map((severity) => due([{ severity: "Low" }, { severity }]))).toEqual([true, true, false, false, false]);
+    expect(due([])).toBe(false);
+  });
+  it("runs weekly with its actions pinned, reaching Fedora's build host and no other new one; one job may write, and only issues", () => {
+    expect(wf.on.schedule).toHaveLength(1);
+    expect(wf.permissions).toEqual({});
+    expect(Object.fromEntries(Object.entries(wf.jobs).map(([k, j]) => [k, j.permissions]))).toEqual({ look: { contents: "read" }, report: { issues: "write" } });
+    const base = /^FEDORA_COMPOSE_BASE=(.*)$/m.exec(readFileSync("appliance/pins/inputs.env", "utf8"))![1]!;
+    for (const j of Object.values(wf.jobs)) {
+      expect(j.steps[0]!.with!["egress-policy"]).toBe("block");
+      for (const s of j.steps) if (s.uses) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
+    }
+    expect(wf.jobs.look!.steps[0]!.with!["allowed-endpoints"]).toContain(`${new URL(base).host}:443`);
+    expect(text).not.toMatch(/secrets\./);
+  });
+  it("red for a fix that waits and for a feed that did not answer; the issue only for the first, and it names no package", () => {
+    expect(wf.jobs.look!.steps.find((s) => s.id === "look")!.run).toContain("npm run --silent os:advisories -- --check");
+    expect(wf.jobs.report!.if).toBe("${{ failure() && needs.look.outputs.exit == '1' }}");
+    expect(wf.jobs.report!.steps.at(-1)!.run).not.toMatch(/os-advisories\.json|FEDORA-|CVE/);
   });
 });

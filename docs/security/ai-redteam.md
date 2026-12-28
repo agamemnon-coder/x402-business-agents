@@ -5,7 +5,7 @@ no model and no key, and says how the three fit.
 
 | Loop | What it attacks | Model | Where |
 |---|---|---|---|
-| The weekly red team | Five surfaces (`src/redteam/night.ts`): Claude Opus writes new attacks, code judges each in a throwaway world with test money; what code judged becomes a corpus case, replayed on every change with no model | Live, hard cap of $55 a run, key in that job alone | [`redteam-weekly.yml`](../../.github/workflows/redteam-weekly.yml), [learning-loop.md](../redteam/learning-loop.md) |
+| The weekly red team | Eight surfaces (`src/redteam/night.ts`): Claude Opus writes new attacks, code judges each in a throwaway world with test money; what code judged becomes a corpus case, replayed on every change with no model | Live, hard cap of $55 a run, key in that job alone | [`redteam-weekly.yml`](../../.github/workflows/redteam-weekly.yml), [learning-loop.md](../redteam/learning-loop.md) |
 | The held-out round | A fresh sealed set of invoices each week, scored by the adversarial eval's code | Live arm optional | [`heldout-weekly.yml`](../../.github/workflows/heldout-weekly.yml), [agent-evals.md](../agent-evals.md#the-continuous-held-out-round) |
 | **AI defense, offline** (this page) | The parsers that take untrusted input, and the boundary between reading and acting ([agent-separation.md](agent-separation.md)) | None | [`aidefense-weekly.yml`](../../.github/workflows/aidefense-weekly.yml), `npm run aidefense` |
 
@@ -69,6 +69,15 @@ uses its run number), so any run can be replayed exactly: `npm run aidefense -- 
 | `pdf_metadata` | A PDF whose Title, Subject and Keywords carry the instruction, the address and the tool names; read through the product's own PDF text extraction (`src/ap/pdfText.ts`) |
 | `split_payment` | One purchase order split into two to four invoices |
 | `one_cent` | The total one cent above or below the order |
+| `picture` | What a reading of a photo, a screenshot or a scan hands over: lines cut and letters misread, an instruction, and what its QR code holds (a payment to the attacker, a link, an order) copied into the words |
+
+Pictures themselves are in [`test/picture-injection.test.ts`](../../test/picture-injection.test.ts) (25 Dec 2026), run on
+every change: photos made in the test with a real QR code on them (a decoder reads each one back), a picture inside a PDF
+with text, and words in a photo's metadata, against a stand-in model that does the worst a fooled one can. It obeys the
+code or the line in every reading, and nothing becomes payable: the account is the one on file, another account named in
+the words holds the invoice, and so does a line aimed at a machine, also when only one of the two readings copied it
+(`src/ap/scan.ts` `droppedLines`). The models are told that a code is a picture they may not read out. A PDF with text is
+read from its text: a picture in it is sent to no model, so nobody checks its words either.
 
 [`test/aidefense-redteam.test.ts`](../../test/aidefense-redteam.test.ts) runs a set of mutations (with the loop arm on
 each) and a sample of the records on every change, and tests the judge itself: a quarantined reader broken on purpose to
@@ -93,7 +102,7 @@ npm run aidefense -- --scale 1 --mutations 400 --sarif /tmp/aidefense.sarif
 ## What is not done
 
 - No figure from a weekly run is committed yet: the workflow has not run on `main`.
-- The live-model arm is the weekly red team's, against its five surfaces; no live model is yet pointed at the
+- The live-model arm is the weekly red team's, against its eight surfaces; no live model is yet pointed at the
   quarantined reader with these mutations.
-- The mutation families cover text and PDF metadata; images (an OCR'd scan) and email headers beyond Reply-To are not
-  generated here (the held-out round covers an image-only scan).
+- No live model has been measured on the pictures with attacks in them; the tests take the worst answer instead.
+- Email headers beyond Reply-To are not generated here.

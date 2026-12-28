@@ -20,7 +20,7 @@ import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, typ
 export const FACTS = {
   governance: {
     /** The checks the ruleset on main requires (GOVERNANCE.md), each a job in .github/workflows. */
-    requiredChecks: ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse", "sign-off", "threat-model", "Dependency review", "verify-windows"],
+    requiredChecks: ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse", "sign-off", "threat-model", "Dependency review", "change-ticket", "verify-windows"],
     /** The one code owner in .github/CODEOWNERS. */
     owner: "@agamemnon-coder",
     /** dco.yml's BLOCKING. */
@@ -43,6 +43,8 @@ export const FACTS = {
       { versions: ["v1.8.1"], date: "5 Dec 2026" },
       { versions: ["v1.9.0"], date: "12 Dec 2026" },
       { versions: ["v2.0.0"], date: "13 Dec 2026" },
+      // v2.1.0 has no chip: tagged on 27 Dec 2026 and never published (its release scan stopped it); v2.1.1 ships its work.
+      { versions: ["v2.1.1"], date: "27 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],

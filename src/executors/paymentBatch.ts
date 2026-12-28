@@ -8,6 +8,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { batchLinesOf, BATCH_KIND, type BatchTerms } from "../policy/batchLines.js";
+import { standsAt, whereItStands } from "../payouts/atBank.js";
 import { awxBatchOf } from "../policy/awxBatchLink.js";
 
 export type LineOutcome = "paid" | "failed" | "not paid";
@@ -43,6 +44,8 @@ export async function executePaymentBatch(db: DB, batchId: string, runLine: (pro
       detail = (e as Error).message.slice(0, 300);
     }
     const after = status(db, l.proposal_id);
+    // The bank may have it all the same: the batch's record says so, beside the error.
+    if (after !== "EXECUTED" && standsAt(db, l.proposal_id)) detail = [whereItStands(db, l.proposal_id), detail].filter(Boolean).join(": ").slice(0, 300);
     lines.push({ proposal_id: l.proposal_id, outcome: after === "EXECUTED" ? "paid" : "failed", status: after, detail });
   }
   const allPaid = lines.every((l) => l.outcome === "paid");

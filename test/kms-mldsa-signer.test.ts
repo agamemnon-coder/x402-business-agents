@@ -11,7 +11,7 @@ import { checkpointRefusal, resetCheckpointMemory } from "../src/audit/checkpoin
 import { openDb } from "../src/db/open.js";
 import { loadPq, pqVerify } from "../src/audit/pq.js";
 import { sqliteSql } from "../cloud/src/node.js";
-import { anchorSignatureValid, anchorSignerFrom, companyCheckpointKey, companyCheckpoints } from "../cloud/src/engine/checkpoints.js";
+import { anchorSignatureValid, anchorSignerFrom, companyCheckpointKey, companyCheckpoints, ROTATE_AFTER_DAYS } from "../cloud/src/engine/checkpoints.js";
 import { crc32c } from "../src/crypto/signer/gcpKms.js";
 import { googleKmsConfig, openGoogleKmsSigner } from "../src/crypto/signer/googleKmsSigner.js";
 import { serviceAccountAccessToken } from "../src/crypto/signer/googleServiceAccount.js";
@@ -90,7 +90,7 @@ describe("a checkpoint signed through the KMS", { timeout: 60_000 }, () => {
     expect(kms).toMatchObject({ provider: "gcp-kms", algorithm: "ml-dsa-65", keyVersion: VERSION, signer: `gcp-kms:${VERSION}`, publicKeySha256: w.pins.keys[0]!.public_key_sha256 });
 
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: kms });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms });
     expect(cp.on).toBe(true);
     pay(s.db, "r1", s.now);
     expect(checkpointRefusal(s.db, "payment", s.now())).toBeNull();
@@ -112,7 +112,31 @@ describe("a checkpoint signed through the KMS", { timeout: 60_000 }, () => {
 
     // The next start trusts the KMS's anchor.
     resetCheckpointMemory();
-    expect((await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: kms })).on).toBe(true);
+    expect((await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms })).on).toBe(true);
+  });
+
+  it("the yearly change of the company's own key goes on under the KMS's anchor, also when the KMS did not answer on that day", async () => {
+    await loadPq();
+    const w = world(), s = ledger(), kms = await anchorSignerFrom(w.env, w.access) as KmsSigner;
+    let day = 0;
+    const now = () => new Date(Date.parse("2026-12-10T10:00:00Z") + day * 864e5);
+    const start = (anchorSigner: KmsSigner) => { resetCheckpointMemory(); return companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now, anchorSigner }); };
+    await start(kms);
+    const first = (await sigRow(s.sql))!;
+    day = ROTATE_AFTER_DAYS;
+    // The chain is handed over, its anchor is not signed: held, and nothing is paid.
+    await start({ ...kms, sign: async () => { throw new Error("the KMS does not answer"); } });
+    expect(checkpointRefusal(s.db, "payment", now())).toMatch(/did not sign/);
+    expect((await sigRow(s.sql))!.public_key).toBe(first.public_key);
+    day++;
+    expect((await start(kms)).on).toBe(true);
+    expect(checkpointRefusal(s.db, "payment", now())).toBeNull();
+    const row = (await sigRow(s.sql))!;
+    expect(row.signer).toBe(`gcp-kms:${VERSION}`);
+    expect(row.n).toBeGreaterThan(first.n);
+    expect(anchorSignatureValid(row, [{ publicKey: row.public_key, pqPublicKey: b64u(w.key.publicKey) }])).toBe(true);
+    expect(row.public_key).not.toBe(first.public_key);
+    expect((await start(kms)).on).toBe(true);
   });
 
   it("each request carries the exact digest: FIPS 204's mu over the message and context, its CRC32C, never the message", async () => {
@@ -152,7 +176,7 @@ describe("a wrong or changed public key is refused", { timeout: 60_000 }, () => 
     // Only its public key was read: nothing was signed.
     expect(w.gcp.requests.map((q) => q.method)).toEqual(["GET"]);
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: r as Error });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: r as Error });
     expect(cp.on).toBe(false);
     expect(checkpointRefusal(s.db, "payment", s.now())).toMatch(/cannot be used.*public key.*no local key signs in its place/);
     expect(await anyAnchor(s.sql)).toBe(false);
@@ -172,7 +196,7 @@ describe("a wrong or changed public key is refused", { timeout: 60_000 }, () => 
     const w = world();
     const kms = await anchorSignerFrom(w.env, w.access) as KmsSigner;
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: kms });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms });
     const before = (await sigRow(s.sql))!;
     w.gcp.keys.set(VERSION, { key: new FakeKey("ml-dsa-65"), algorithm: "PQ_SIGN_ML_DSA_65_EXTERNAL_MU" });
     await expect(kms.sign(new Uint8Array([1, 2, 3]), CONTEXT)).rejects.toMatchObject({ code: "bad_signature" });
@@ -189,7 +213,7 @@ describe("rotating the KMS key to a new version", { timeout: 60_000 }, () => {
     const w = world();
     const v1 = await anchorSignerFrom(w.env, w.access) as KmsSigner;
     const s = ledger();
-    await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: v1 });
+    await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: v1 });
     expect((await sigRow(s.sql))!.signer).toBe(`gcp-kms:${VERSION}`);
 
     const V2 = VERSION.replace(/\/1$/, "/2");
@@ -200,7 +224,7 @@ describe("rotating the KMS key to a new version", { timeout: 60_000 }, () => {
     const v2 = await anchorSignerFrom(env2, { fetch: w.sa.fetch, pins: parseKmsPins({ ...w.pins, keys: [w.pins.keys[0]!, pin2] }) }) as KmsSigner;
     expect(v2.trustedPublicKeySha256).toEqual([w.pins.keys[0]!.public_key_sha256, pin2.public_key_sha256]);
     resetCheckpointMemory();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: v2 });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: v2 });
     expect(cp.on).toBe(true);
     pay(s.db, "r1", s.now);
     await cp.anchor();
@@ -208,10 +232,10 @@ describe("rotating the KMS key to a new version", { timeout: 60_000 }, () => {
 
     // The old pin removed and a stored anchor still from version 1: refused at the start.
     const s2 = ledger();
-    await companyCheckpoints({ db: s2.db, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s2.now, anchorSigner: v1 });
+    await companyCheckpoints({ db: s2.db, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s2.now, anchorSigner: v1 });
     resetCheckpointMemory();
     const only2 = await anchorSignerFrom(env2, { fetch: w.sa.fetch, pins: parseKmsPins({ ...w.pins, keys: [pin2] }) }) as KmsSigner;
-    expect((await companyCheckpoints({ db: s2.db, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s2.now, anchorSigner: only2 })).on).toBe(false);
+    expect((await companyCheckpoints({ db: s2.db, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s2.now, anchorSigner: only2 })).on).toBe(false);
     expect(checkpointRefusal(s2.db, "payment", s2.now())).toMatch(/carries no signature this deployment's keys verify/);
   });
 });
@@ -225,7 +249,7 @@ describe("KMS unreachable with KMS configured: no signature and no fallback", { 
     expect(r).toBeInstanceOf(SignerError);
     expect(String(r)).toMatch(/could not be reached/);
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: r as Error });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: r as Error });
     expect(cp.on).toBe(false);
     expect(checkpointRefusal(s.db, "payment", s.now())).toMatch(/fail closed/);
     expect(await anyAnchor(s.sql)).toBe(false);
@@ -240,7 +264,7 @@ describe("KMS unreachable with KMS configured: no signature and no fallback", { 
     const w = world();
     const kms = await anchorSignerFrom(w.env, w.access) as KmsSigner;
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: kms });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms });
     const before = (await sigRow(s.sql))!;
     expect(before.signer).toBe(`gcp-kms:${VERSION}`);
     const signsBefore = w.gcp.requests.filter((q) => q.path.endsWith(":asymmetricSign")).length;
@@ -290,7 +314,7 @@ describe("no key material in logs or errors", { timeout: 60_000 }, () => {
     const w = world();
     const kms = await anchorSignerFrom(w.env, w.access) as KmsSigner;
     const s = ledger();
-    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: kms });
+    const cp = await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms });
     w.sa.misbehave = "offline";
     pay(s.db, "r1", s.now);
     await cp.anchor();

@@ -75,8 +75,8 @@ export async function pilotWindow(sql: Sql, tenantId: string, now: Date, o: { op
     invoices_left: Math.max(0, r.invoice_limit - used), ended, extended_at: r.extended_at, extended_by: r.extended_by };
 }
 
-/** Where a pilot company asks to go on: the same places as for a higher quota. */
-const ASK = "ask for more time in the Pilot desk, under Help";
+/** Where a pilot company asks to go on: Home leads to the closing page (#/closing, ./consoleToday.ts p_next_b), where a request keeps the company open until somebody answers. */
+const ASK = 'open Home and press "See and choose"';
 
 export function endedWords(w: PilotWindow, what: "intake" | "pay" | "practice"): string {
   const day = w.ends_at.slice(0, 10);

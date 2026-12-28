@@ -6,7 +6,7 @@
 
 **How much of the product the tests run, statement by statement and branch by branch, from which run, and the floor CI holds.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 93.3%, 108,969 of 116,846, from coverage.json](https://img.shields.io/badge/statements-93.3%25_(108%2C969_of_116%2C846)-007f78?style=flat-square&labelColor=0b1c2c)](coverage.json)&nbsp;[![Branches: 84.4%, 79,760 of 94,552, from coverage.json](https://img.shields.io/badge/branches-84.4%25_(79%2C760_of_94%2C552)-007f78?style=flat-square&labelColor=0b1c2c)](coverage.json)&nbsp;[![Coverage run on a005340a, 1,367 files](https://img.shields.io/badge/coverage_run-a005340a_%C2%B7_1%2C367_files-007f78?style=flat-square&labelColor=0b1c2c)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](https://img.shields.io/badge/floor-91%25_statements_%C2%B7_80%25_branches-007f78?style=flat-square&labelColor=0b1c2c)](../../vitest.config.ts)&nbsp;[![13 areas held at 90% of lines by test/coverage-areas.ts](https://img.shields.io/badge/areas-13_held_at_90%25_of_lines-007f78?style=flat-square&labelColor=0b1c2c)](../../test/coverage-areas.ts)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 93.3%, 108,969 of 116,846, from coverage.json](../assets/badges/statements-93.3~25_~28108~2C969_of_116~2C846~29-007f78.svg)](coverage.json)&nbsp;[![Branches: 84.4%, 79,760 of 94,552, from coverage.json](../assets/badges/branches-84.4~25_~2879~2C760_of_94~2C552~29-007f78.svg)](coverage.json)&nbsp;[![Coverage run on a005340a, 1,367 files](../assets/badges/coverage_run-a005340a_~C2~B7_1~2C367_files-007f78.svg)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](../assets/badges/floor-91~25_statements_~C2~B7_80~25_branches-007f78.svg)](../../vitest.config.ts)&nbsp;[![13 areas held at 90% of lines by test/coverage-areas.ts](../assets/badges/areas-13_held_at_90~25_of_lines-007f78.svg)](../../test/coverage-areas.ts)
 
 [Which run](#which-run-these-figures-are-from) · [How it was measured](#how-it-was-measured) · [The figures](#the-figures) · [By area](#by-area) · [Largest gaps](#the-largest-gaps-left-in-the-measured-scope) · [Limits](#limits-of-these-figures)
 
@@ -240,9 +240,11 @@ the try-sign agents' fallbacks, the site's page builders, servers and recorders 
   CI). Vitest writes no coverage report after a failed test unless asked, so this round's run used
   `--coverage.reportOnFailure`.
 
-**Flakiness and duration (12 December, P18-031).** `npx tsx scripts/test-trend.ts <vitest.json>...` reads vitest's JSON
-reports of many runs (oldest first, each with its commit) and reports the flaky tests (a test that both passed and
+**Flakiness and duration (12 December, P18-031).** `npx tsx scripts/test-trend.ts runs/*` reads the blob
+reports CI keeps of each run for three days (`gh run download <id> -p 'vitest-blob-*' -D runs/<when>-<commit>`), or
+vitest's JSON reports (oldest first, each with its commit), and reports the flaky tests (a test that both passed and
 failed on the same commit; one fixed between commits is not flaky), the flakiness rate, each file's duration in the
 latest run against its median before (those more than 1.5 times slower named), the slowest files, and each latest
-failure with how often it failed before (`test/test-trend.test.ts`). No rate is recorded yet: CI keeps one report per
-run, and collecting them across runs needs a workflow step (the owner's).
+failure with how often it failed before (`test/test-trend.test.ts`). It also names the slowest single tests, the
+tests that failed now and then on different commits, and a test file that failed as a whole (25 December). No rate is
+recorded yet: nothing collects the runs by itself; that needs a workflow step or a person (the owner's).

@@ -14,13 +14,20 @@ import { airwallexActions, ActVerifier, memoryActStore } from "../src/engine/awx
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { canonicalTerms, sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
+import { batchRemovalSha256 } from "../src/policy/batch.js";
+import { useGatewayAloneCap } from "../src/policy/aloneCap.js";
+import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { AirwallexRest } from "../src/airwallex/adapter.js";
+import { proofForGateway } from "../cloud/src/engine/proofForGateway.js";
 import { AwxGatewayDesk } from "../worker/src/awxGateway.js";
+import { proofRefusal } from "../worker/src/awxProof.js";
 import { cloudGuard } from "../cloud/src/engine/awxGuard.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import { checkSwitch } from "../cloud/src/try/switches.js";
+import { pdfOf } from "./fakes/pdf.js";
 
 const SHA = "a".repeat(64);
 
@@ -191,8 +198,8 @@ function memoryDocs(): DocStore {
   return { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
 }
 
-/** A company's engine on both banks, its passkey set up, the new supplier's invoice filed. */
-async function company() {
+/** A company's engine on both banks, its passkey set up, the new supplier's invoice filed (the sample, or the bill given). */
+async function company(bill?: Buffer) {
   const db = openDb(":memory:");
   useDocStore(db, memoryDocs());
   const sim = new FakeAirwallex();
@@ -211,8 +218,8 @@ async function company() {
   await host.seed();
   const phone = new FakeAuthenticator();
   const start = await host.passkeyStart();
-  await host.passkeyFinish({ code: start.code, credential: phone.register({ challenge: start.challenge, origin: ORIGIN, rpId: RP }), label: "Test Owner" });
-  const up = await host.uploadSample("unknown");
+  await host.passkeyFinish({ code: start.code, credential: phone.register({ challenge: start.challenge, origin: ORIGIN, rpId: RP }), label: "Test Owner", person: "u_owner" });
+  const up = bill ? await host.upload({ bytes: bill, filename: "bill.pdf" }) : await host.uploadSample("unknown");
   let counter = 0;
   const sign = (p: { id: string; terms_sha256: string }, challenge = challengeFor(p.terms_sha256)) => ({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: phone.sign({ challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) });
   return { db, sim, awxFake, store, guard, rail, host, acts, invoiceId: up!.invoice!.id, sign };
@@ -264,6 +271,42 @@ describe("the engine's chain on the routed rail", () => {
     await w.acts.approve(w.sign(planned.proposal));
     expect((await w.acts.retry(planned.proposal.id)).status).toBe("nothing_to_retry");
     expect(w.awxFake.transfers).toHaveLength(1);
+  });
+
+  it("shows the gateway the signed terms and the signature: its own check passes this payment, and no other (25 Dec 2026)", async () => {
+    const w = await company();
+    await withSupplier(w);
+    const planned = await w.acts.propose(w.invoiceId);
+    if (!planned.ok) throw new Error(planned.reason);
+    expect((await w.acts.approve(w.sign(planned.proposal))).status).toBe("approved");
+    const { terms, terms_sha256 } = (await w.host.terms(planned.proposal.id))! as unknown as { terms: Record<string, string>; terms_sha256: string };
+    const sent: GatewayRequest[] = [];
+    const rest = new AirwallexRest(gatewayApi({ call: async (r) => { sent.push(r); return { ok: false, status: 400, code: "stop", trace_id: null }; } }, undefined, proofForGateway(w.db, "t_act")) as never);
+    const pay = (cents: number) => rest.createPayoutTransfer({ requestId: terms.transfer_request_id!, beneficiaryId: terms.beneficiary_id!, amountCents: cents, currency: terms.currency!, sourceCurrency: terms.currency!, method: terms.method as "LOCAL", reference: terms.reference!, reason: terms.reason!, approvalSha256: terms_sha256 }).catch(() => undefined);
+    const cents = Math.round(Number(terms.amount) * 100);
+    await pay(cents); await pay(cents + 1);
+    const judge = (r: GatewayRequest) => proofRefusal(r, r.proof!, { memory: { seen: async () => null }, now: new Date(), hosts: [RP], batchAtBank: async () => { throw new Error("no batch"); } });
+    expect(sent[0]!.proof).toMatchObject({ company: "t_act", signature: { terms_sha256, key: { rp_id: RP } } });
+    expect(await judge(sent[0]!)).toBeNull();
+    expect(await judge(sent[1]!)).toMatch(/another amount/);
+    // A hash this company's ledger does not hold has nothing to show.
+    expect(proofForGateway(w.db, "t_act")({ method: "POST", path: "/transfers/create", body: { metadata: { approval_sha256: "0".repeat(64) } } })).toBeNull();
+  });
+
+  it("above the gateway's own ceiling the CFO signs what is planned at Airwallex, whatever the limit to pay alone; at the simulated bank the limit decides (P19-016)", async () => {
+    const bill = await pdfOf("Zeeland Verpakkingen B.V.\nBTW-nummer: NL123456789B01\nFactuur\nFactuurnummer: ZV-4490\nFactuurdatum: 09-11-2026\nVervaldatum: 08-01-2027\nSubtotaal € 2.479,34\nBTW 21% € 520,66\nTotaal te betalen € 3.000,00\nIBAN: NL91 ABNA 0417 1643 00\nBIC: ABNANL2A\nBetalingskenmerk: ZV-4490");
+    for (const awx of [true, false]) {
+      const w = await company(bill);
+      await withSupplier(w);
+      useGatewayAloneCap(w.db, () => w.rail.current === "airwallex"); // as cloud/src/engine/hostWorker.ts and node.ts do
+      setSystemDefaultAloneLimit(w.db, "5000.00");
+      const set = w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+      for (const [k, v] of [["approval.anomaly_first_eur", ""], ["approval.anomaly_new_payee_eur", ""], ["eur_floor", "0.00"]]) set.run(k, v);
+      if (!awx) w.guard.off = "Airwallex actions are switched off (awx_act)";
+      const out = await w.acts.propose(w.invoiceId) as { ok: boolean; alone?: unknown; alone_declined?: { by: string; why: string } };
+      expect(out).toMatchObject(awx ? { ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "cap", why: expect.stringMatching(/bank gateway lets no more than EUR 2500\.00 a payment/) as string } } : { ok: true, alone: { limit: "EUR 5000.00" } });
+      expect([w.awxFake.transfers.length, w.sim.transfers.length]).toEqual(awx ? [0, 0] : [0, 1]);
+    }
   });
 
   it("FX for the shortfall only: a live quote at Airwallex in the signed terms, converted after the signature with the signed hash", async () => {
@@ -361,6 +404,43 @@ describe("the engine's chain on the routed rail", () => {
     expect((await w.acts.approve(w.sign(out.proposal))).status).toBe("approved");
     expect(w.awxFake.transfers).toHaveLength(0);
     expect(w.sim.transfers).toHaveLength(2);
+  });
+
+  /** Three bills of the supplier at Airwallex in one batch planned there, and one of them taken out by the approver's passkey. */
+  async function shortened() {
+    const bill = (n: number) => pdfOf(`Zeeland Verpakkingen B.V.\nBTW-nummer: NL123456789B01\nFactuur\nFactuurnummer: ZV-450${n}\nFactuurdatum: 09-11-2026\nVervaldatum: 08-01-2027\nSubtotaal € ${n}00,00\nBTW 21% € ${21 * n},00\nTotaal te betalen € ${121 * n},00\nIBAN: NL91 ABNA 0417 1643 00\nBIC: ABNANL2A\nBetalingskenmerk: ZV-450${n}`);
+    const w = await company(await bill(1));
+    await withSupplier(w);
+    const ids = [w.invoiceId];
+    for (const n of [2, 3]) ids.push((await w.host.upload({ bytes: await bill(n), filename: `bill-${n}.pdf` })).invoice!.id);
+    w.sim.bal.EUR.availableCents += 500_000;
+    const all = await w.acts.proposeBatch(ids);
+    if (!all.ok) throw new Error(all.reason);
+    expect(all.planned).toHaveLength(3);
+    expect(w.store.get(`plan:${all.proposal.id}`)?.bank).toBe("airwallex");
+    const line = all.planned[0]!.proposal_id;
+    const out = await w.host.removeLine({ batch_id: all.proposal.id, line, credential: w.sign(all.proposal, challengeFor(batchRemovalSha256(all.proposal.terms_sha256, line))).credential, person: "u_owner" });
+    if (!out.ok) throw new Error(out.reason);
+    return { w, rest: out.proposal!, lines: all.planned.slice(1).map((l) => l.proposal_id) };
+  }
+
+  it("one payment taken out of a batch planned at Airwallex: the others are paid at Airwallex, and nothing at the simulated bank", async () => {
+    const { w, rest } = await shortened();
+    expect((await w.acts.approve(w.sign(rest))).status).toBe("approved");
+    expect([w.awxFake.transfers.length, w.sim.transfers.length]).toEqual([2, 0]);
+  });
+
+  it("a batch whose payments were planned at two banks, or at one nobody noted, is not signed and not sent", async () => {
+    for (const left of ["two banks", "not noted"] as const) {
+      const { w, rest, lines } = await shortened();
+      const get = w.store.get;
+      if (left === "two banks") w.store.set(`plan:${lines[0]!}`, { bank: "simulated", twin: null });
+      else w.store.get = (k) => (k === `plan:${lines[0]!}` ? null : get(k));
+      expect(await w.acts.approve(w.sign(rest)), left).toMatchObject({ status: "refused", message: expect.stringMatching(/cannot tell at which bank/) as string });
+      expect(await w.acts.retry(rest.id), left).toMatchObject({ status: "nothing_to_retry", message: expect.stringMatching(/cannot tell at which bank/) as string });
+      await expect(w.acts.runAt(rest.id, async () => 1), left).rejects.toThrow(/cannot tell at which bank/);
+      expect([w.awxFake.transfers.length, w.sim.transfers.length, w.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ?").get(rest.id)], left).toEqual([0, 0, { n: 0 }]);
+    }
   });
 
   it("the batch rail at Airwallex: only Airwallex payees, each line spoken for under the caps by its request_id", async () => {

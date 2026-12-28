@@ -17,6 +17,8 @@ export async function auditRowHash(r: AuditRowIn): Promise<string> {
 export interface LedgerLineIn {
   line_no: number; account: string; debit_cents: number; credit_cents: number; currency: string; cost_centre: string | null;
   vat_code: string | null; vat_cents: number | null; party: string | null; due_date: string | null; doc_ref: string | null; memo: string | null;
+  /** The company's own ledger account, only on a line a person booked there (src/ap/changeBooking.ts). */
+  own_account?: string;
 }
 export interface LedgerEntryIn {
   entry_id: number; posting_date: string; doc_date: string; description: string; source_key: string | null; doc_ref: string | null; doc_sha256: string | null;

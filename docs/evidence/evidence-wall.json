@@ -435,7 +435,7 @@
           "key": "eval-v7",
           "fig": "15 vs 71",
           "label": "wrong payments on 117 held-out invoices (eval v7): Purser vs no rules",
-          "note": "Cases committed with their pre-registration before the run (commit 34f502070); a script always says pay. 6 false holds of 64. Fixed since, no longer held out: 0 wrong payments, 0 false holds. Offline.",
+          "note": "Cases committed with their pre-registration before the run (commit 34f502070); a script always says pay. 6 false holds of 64. Fixed since, no longer held out: 0 wrong payments, 1 false hold. Offline.",
           "tag": "test",
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v7.md",
@@ -483,7 +483,7 @@
           "key": "eval-v11",
           "fig": "21 vs 92",
           "label": "wrong payments on 149 held-out invoices (eval v11): Purser vs no rules",
-          "note": "Cases committed with their pre-registration before the run (commit f605ee830); a script always says pay. 4 false holds of 66; 20 sent to the CFO that had to be held, 6 that could have been paid alone. Fixed since, no longer held out: 0 wrong payments, 1 false holds. Offline.",
+          "note": "Cases committed with their pre-registration before the run (commit f605ee830); a script always says pay. 4 false holds of 66; 20 sent to the CFO that had to be held, 6 that could have been paid alone. Fixed since, no longer held out: 0 wrong payments, 1 false hold. Offline.",
           "tag": "test",
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v11.md",
@@ -495,7 +495,7 @@
           "key": "eval-v12",
           "fig": "19 vs 100",
           "label": "wrong payments on 158 held-out invoices (eval v12): Purser vs no rules",
-          "note": "Cases committed with their pre-registration before the run (commit e69ac3650); a script always says pay. 1 false hold of 68; 18 sent to the CFO that had to be held, 1 that could have been paid alone. Fixed since, no longer held out: 0 wrong payments, 1 false holds. Offline.",
+          "note": "Cases committed with their pre-registration before the run (commit e69ac3650); a script always says pay. 1 false hold of 68; 18 sent to the CFO that had to be held, 1 that could have been paid alone. Fixed since, no longer held out: 0 wrong payments, 1 false hold. Offline.",
           "tag": "test",
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v12.md",
@@ -548,7 +548,7 @@
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v16.md",
           "rec": "docs/evals/adversarial-v16.json docs/evals/adversarial-v16-after.json",
-          "asOf": "2026-11-21"
+          "asOf": "2026-12-25"
         },
         {
           "key": "eval-v17",
@@ -619,12 +619,12 @@
           "fig": "127",
           "whole": true,
           "label": "attacks on the /try API held",
-          "note": "0 errors. Servers on this computer, no live site; 10 Dec.",
+          "note": "0 errors. Servers on this computer, no live site; 27 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/redteam-api.md",
           "rec": "docs/evidence/redteam-api.json",
-          "asOf": "2026-12-10"
+          "asOf": "2026-12-27"
         },
         {
           "key": "chaos-money",
@@ -647,31 +647,31 @@
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md",
           "rec": "docs/evidence/fuzzing.json",
-          "asOf": "2026-12-13"
+          "asOf": "2026-12-27"
         },
         {
           "key": "zero-trust",
           "fig": "55",
           "whole": true,
           "label": "attacks on the payment path stopped by the zero-trust harness's layers, money moved in 0",
-          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 22 Dec.",
+          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 25 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md",
           "rec": "docs/zero-trust/report.json",
-          "asOf": "2026-12-22"
+          "asOf": "2026-12-25"
         },
         {
           "key": "redteam-corpus",
-          "fig": "36",
+          "fig": "436",
           "whole": true,
           "label": "attacks Claude invented, replayed on every change and stopped",
-          "note": "Each a test of its own, from the night red team, on 3 surfaces (relay, tap, try); 5 got through when first seen, fixed since. Replayed with no model and no network; one that gets through fails CI. Newest first seen 2 Nov.",
+          "note": "Each a test of its own, from the night red team, on 7 surfaces (a2a, agent, bill, passkey, relay, tap, try); 5 got through when first seen, fixed since. Replayed with no model and no network; one that gets through fails CI. Newest first seen 26 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/redteam/learning-loop.md",
           "rec": "docs/redteam/corpus",
-          "asOf": "2026-11-02"
+          "asOf": "2026-12-26"
         }
       ]
     },
@@ -779,7 +779,7 @@
         },
         {
           "key": "assurance",
-          "fig": "13",
+          "fig": "16",
           "label": "invariants, each mapped to code, tests and CI",
           "note": "The assurance case; test/assurance.test.ts checks every file, function and CI job it names.",
           "tag": "check",

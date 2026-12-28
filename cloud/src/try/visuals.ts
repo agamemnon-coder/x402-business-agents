@@ -31,7 +31,7 @@ export const VIS = {
 const EXPENSE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).filter(([a]) => accountType(a) === "expense"));
 
 export const VIS_CSS = `
-/* The visual layer (cloud/src/try/visuals.ts). */
+${/* The visual layer (cloud/src/try/visuals.ts). */""}
 .vflow { display: flex; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: v; }
 .vflow li { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; line-height: 1.2; color: var(--faint); text-align: center; }
 .vflow li::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
@@ -51,7 +51,7 @@ export const VIS_CSS = `
 .vis-charts h2 { margin: 0 0 2px; font-size: 16px; }
 .vis-charts > p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .vis-grid { display: grid; gap: 14px; }
-/* One chart per row (14 Nov, live QA: side by side, their labels shrank to about 7 px at 1440); each chart at most 440 px wide. */
+${/* One chart per row (14 Nov, live QA: side by side, their labels shrank to about 7 px at 1440); each chart at most 440 px wide. */""}
 .vis-c { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);  }
 .vis-c:nth-child(2) {  } .vis-c:nth-child(3) {  }
 .vis-c h3 { margin: 0 0 6px; font-size: 14px; }
@@ -82,25 +82,25 @@ const st=()=>{try{return JSON.parse(sessionStorage.getItem('purser.try')||'null'
 const h=(tag,cls,kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of [].concat(kids??[]))if(k!=null)e.append(k);return e};
 const s=(tag,at,kids)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,String(at[k]));for(const k of [].concat(kids??[]))if(k!=null)e.append(k);return e};
 const tip=(words)=>s('title',{},words);
-// GET only, with the page's own session; a failed read is null (the chart is then not drawn).
+${/* GET only, with the page's own session; a failed read is null (the chart is then not drawn). */""}
 async function get(path){const t=st().session;if(!t)return null;try{const r=await fetch(path,{headers:{authorization:'Bearer '+t}});return r.ok?await r.json():null}catch(e){return null}}
 async function all(path){let out=[],c=null;for(let n=0;n<20;n++){const j=await get(path+'?limit=200'+(c?'&cursor='+encodeURIComponent(c):''));if(!j||!Array.isArray(j.items))return null;out=out.concat(j.items);c=typeof j.next_cursor==='string'&&j.next_cursor?j.next_cursor:null;if(!c)break}return out}
 const cents=(x)=>Math.round(Number(x)*100);
 const num=(c)=>(c/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}),fmt=(cur,c)=>cur+' '+num(c);
-// A total, exact, as text (it fades in with its bar).
+${/* A total, exact, as text (it fades in with its bar). */""}
 const put=(node,c,pre)=>{node.textContent=(pre||'')+num(c)};
 
-// The money-flow strip: the screen's own state, read from what it shows.
+${/* The money-flow strip: the screen's own state, read from what it shows. */""}
 const CHECK='M5 12.5 10 17 19 7';
 function flowOf(name,box){
-  // [done up to (exclusive), current, red]
+  ${/* [done up to (exclusive), current, red] */""}
   if(name==='work'){const b=box.querySelector('.result .big');if(!b)return [1,1,-1];if(b.classList.contains('bad'))return [2,-1,2];return [3,3,-1]}
-  // Already paid ("paid once"): every step done, as on the books screen (sweep, 15 Nov: it stopped at the passkey).
+  ${/* Already paid ("paid once"): every step done, as on the books screen (sweep, 15 Nov: it stopped at the passkey). */""}
   if((name==='approve'||name==='pay')&&box.querySelector('.paidonce'))return [6,-1,-1];
   if(name==='approve')return [3,3,-1];
-  // A refusal: the passkey's step is done (the approval stands), the bank's is where it stopped (review, 15 Nov).
+  ${/* A refusal: the passkey's step is done (the approval stands), the bank's is where it stopped (review, 15 Nov). */""}
   if(name==='pay'){if(box.querySelector('.refusal'))return [4,-1,4];return [3,3,-1]}
-  if(name==='books'){if(box.querySelector('.paidstamp'))return [6,-1,-1];return [4,-1,4]}
+  if(name==='books'){if(box.querySelector('.paidstamp.partly'))return [5,-1,-1];if(box.querySelector('.paidstamp'))return [6,-1,-1];return [4,-1,4]}
   return null;
 }
 function flow(name,box){
@@ -115,10 +115,10 @@ function flow(name,box){
   if(ol)ol.replaceWith(n);else box.prepend(n);
 }
 
-// The charts on the company screen.
+${/* The charts on the company screen. */""}
 function chart(head,svg,cap,extra){return h('figure','vis-c',[h('h3','',head),svg,extra||null,h('figcaption','',cap)])}
 function cashChart(cur,steps){
-  // A waterfall: Start, then each movement from the running level, then Now.
+  ${/* A waterfall: Start, then each movement from the running level, then Now. */""}
   const W=300,H=170,top=22,base=H-24,max=Math.max(...steps.map((x)=>x.lvl),...steps.map((x)=>x.from||0),1),y=(c)=>base-(base-top)*c/max,bw=W/steps.length;
   const g=s('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':V.cash.head});
   steps.forEach((x,i)=>{const a=x.from==null?0:x.from,b=x.lvl,y0=y(Math.max(a,b)),y1=y(Math.min(a,b)),X=i*bw+bw*.18,w=bw*.64;
@@ -149,9 +149,9 @@ async function charts(box){
   const [eng,es,inv]=await Promise.all([get('/v1/engine'),all('/v1/ledger/entries'),get('/v1/engine/invoices')]);
   if(!sec.isConnected)return;
   const lines=(es||[]).flatMap((e)=>Array.isArray(e.lines)?e.lines.map((l)=>Object.assign({e},l)):[]);
-  // Bank: the currency the payments went out in; now from the simulated bank, what moved from the ledger's bank lines.
+  ${/* Bank: the currency the payments went out in; now from the simulated bank, what moved from the ledger's bank lines. */""}
   const bank=lines.filter((l)=>String(l.account||'').startsWith('12'));
-  // The supplier payments' currency: a bank credit in an entry that debits payables (2100); else the first bank credit.
+  ${/* The supplier payments' currency: a bank credit in an entry that debits payables (2100); else the first bank credit. */""}
   const cur=(bank.find((l)=>l.credit_cents&&(l.e.lines||[]).some((x)=>String(x.account)==='2100'&&x.debit_cents))||bank.find((l)=>l.credit_cents)||{}).currency;
   const nowC=eng&&eng.balances&&cur&&eng.balances[cur]!=null?cents(eng.balances[cur]):null;
   if(es&&cur&&nowC!=null&&isFinite(nowC)){
@@ -159,7 +159,7 @@ async function charts(box){
     for(const l of bank){if(l.currency!==cur)continue;const fee=(l.e.lines||[]).some((x)=>EXP[String(x.account)]&&x.debit_cents);
       if(l.credit_cents){if(fee)fees+=l.credit_cents;else paid+=l.credit_cents}if(l.debit_cents)inn+=l.debit_cents}
     const start=nowC+paid+fees-inn;let lvl=start;
-    // Where the ledger holds the money coming in too, Start is zero and is left out: the chart starts at In.
+    ${/* Where the ledger holds the money coming in too, Start is zero and is left out: the chart starts at In. */""}
     const steps=start?[{label:V.cash.start,amt:start,lvl:start,cls:'base'}]:[];
     if(inn){steps.push({label:V.cash.in,amt:inn,from:lvl,lvl:lvl+inn,cls:'pos',sign:'+ '});lvl+=inn}
     if(paid){steps.push({label:V.cash.paid,amt:paid,from:lvl,lvl:lvl-paid,cls:'neg',sign:'− '});lvl-=paid}
@@ -167,20 +167,20 @@ async function charts(box){
     steps.push({label:V.cash.now,amt:nowC,lvl:nowC,cls:''});
     if(steps.length>2)grid.append(chart(V.cash.head+' ('+cur+')',cashChart(cur,steps),V.cash.note));
   }
-  // Spend: debits on expense accounts, by account, largest first.
+  ${/* Spend: debits on expense accounts, by account, largest first. */""}
   const by={};for(const l of lines){const a=String(l.account||'');if(!EXP[a]||!l.debit_cents||(cur&&l.currency!==cur))continue;by[a]=(by[a]||0)+l.debit_cents}
   const rows=Object.entries(by).map(([a,c])=>({a,n:EXP[a],c})).sort((p,q)=>q.c-p.c).slice(0,6);
   if(rows.length&&cur)grid.append(chart(V.spend.head+' ('+cur+')',spendChart(cur,rows),V.spend.note));
-  // Checks: each invoice passed (ready, waiting for you, paid) or held.
+  ${/* Checks: each invoice passed (ready, waiting for you, paid) or held. */""}
   const items=inv&&Array.isArray(inv.items)?inv.items:[];
   const ok=items.filter((i)=>['ready','waiting_cfo','paid'].includes(i&&i.status)).length,held=items.length-ok;
   if(items.length)grid.append(chart(V.checks.head,checksChart(ok,held),V.checks.note,h('ul','dl',[h('li','ok',[h('i'),V.checks.passed+' '+ok]),h('li','held',[h('i'),V.checks.held+' '+held])])));
   if(grid.children.length)sec.hidden=false;else sec.remove();
 }
 
-// Watch the page: each new screen, and what a screen adds (the checks' answer, the paid stamp, a refusal).
+${/* Watch the page: each new screen, and what a screen adds (the checks' answer, the paid stamp, a refusal). */""}
 const root=document.getElementById('main');let q=false;
-function look(){q=false;const box=root&&root.querySelector(':scope > .screen');if(!box)return;const name=[...box.classList].find((c)=>c!=='screen');
+function look(){q=false;const box=root&&root.querySelector(':scope > .screen');if(!box||box.dataset.flow==='off')return;const name=[...box.classList].find((c)=>c!=='screen');
   flow(name,box);if(name==='company')charts(box)}
 if(root)new MutationObserver(()=>{if(!q){q=true;queueMicrotask(look)}}).observe(root,{childList:true,subtree:true});
 `;

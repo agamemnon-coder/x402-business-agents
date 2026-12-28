@@ -20,9 +20,9 @@ export interface Pilot {
 const MD_LINK = /\[([^\]]+)\]\([^)]*\)/g;
 const plain = (s: string) => s.replace(MD_LINK, "$1").replace(/`/g, "").trim();
 
-/** The onboarding table: `| # | Step | Who | Done when |`. Steps 1, 2, 8 and 9 have no record in Purser Cloud (the checklist says so). */
+/** The onboarding table: `| # | Step | Who | Done when |`. Steps 1, 2, 9 and 10 have no record in Purser Cloud (the checklist says so). */
 export function onboardingSteps(md: string): Step[] {
-  const byHand = new Set([1, 2, 8, 9]);
+  const byHand = new Set([1, 2, 9, 10]);
   return md.split("\n").map((l) => l.match(/^\|\s*(\d{1,2})\s*\|([^|]+)\|([^|]+)\|([^|]+)\|\s*$/)).filter((m): m is RegExpMatchArray => !!m)
     .map((m) => ({ n: Number(m[1]), step: plain(m[2]!).slice(0, 200), who: plain(m[3]!).split(/,\s*/).map((w) => w.slice(0, 40)).filter(Boolean).slice(0, 4), done_when: plain(m[4]!).slice(0, 200), from: byHand.has(Number(m[1])) ? "by hand" as const : "records" as const }))
     .slice(0, 30);

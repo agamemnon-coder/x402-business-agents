@@ -5,6 +5,7 @@
 //   purser doctor [--json] [--save]   every Purser unit, socket, credential and file, with the fix (purser-doctor)
 //   purser guard [--findings]         run a guard pass (catalogue: guard.pass), or list the findings
 //   purser update [--check|--stage]   the signed image: booted, staged, rollback; check or stage
+//   purser health                     this boot's health check: protections running, the kernel's hardening read back
 //   purser vault                      ask the vault for its status (vsock API)
 //   purser release --dry-run <tag>    the local dry run (catalogue: release.dry_run); --notes for the draft notes
 //   purser kb <words> | kb open <path> search the knowledge base, or print a note with its backlinks
@@ -12,8 +13,12 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { indicatorView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
+import { readState as readBootHealth, STATE_FILE as BOOT_HEALTH_FILE, type BootHealthState } from "./bootHealth.js";
+import { bootRows } from "./posture.js";
+import { applyDayNight, dayNightStatus, readFileOrNull, readSetting, setDayNight, type DayNightDeps } from "./dayNight.js";
 import { PORT } from "./desk.js";
 import { findWindows } from "./migrate.js";
 import { hashPin } from "../../shell/src/auth.js";
@@ -29,6 +34,20 @@ export function formatStatus(raw: unknown, now: number, color = true): string {
   const head = { ok: p("ok", "● all checks hold"), attention: p("warn", "● something waits for you"), alert: p("bad", "● needs attention now"), unknown: p("off", "● no live answer (is purser-desk running?)") }[v.level];
   const rows = v.rows.map((r) => `  ${p(r.level === "ok" ? "ok" : r.level === "warn" ? "warn" : r.level === "bad" ? "bad" : "off", "●")} ${r.label.padEnd(18)} ${r.value}`);
   return [`${p("b", "Purser OS Workstation")}  ${head}`, ...rows, p("dim", "  Approvals are signed only on the vault's own screen, with your security key.")].join("\n");
+}
+
+/** `purser health`: the health check's two rows (the same as the Status app's), then each weakened setting by name. */
+export function formatHealth(state: BootHealthState | null, bootId: string | null, color = true): string {
+  const p = paint(color);
+  const lines = bootRows(state, bootId).map((r) => `  ${p(r.level, "●")} ${r.label.padEnd(18)} ${r.value}\n    ${p("dim", r.detail)}`);
+  const k = state?.kernel;
+  if (k && state?.boot_id === bootId?.trim()) {
+    for (const d of k.sysctl.differ) lines.push(`    ${p("bad", "✗")} ${d.key} is ${d.have}, the image sets ${d.want}`);
+    for (const m of k.kargs.missing) lines.push(`    ${p("warn", "!")} kernel argument ${m} is not on this boot's command line`);
+    for (const m of k.modules.loaded) lines.push(`    ${p("bad", "✗")} module ${m} is loaded, the image blocks it`);
+  }
+  for (const r of state?.boot_id === bootId?.trim() ? state?.firmware?.rows ?? [] : []) if (r.level !== "ok") lines.push(`    ${p(r.level, r.level === "bad" ? "✗" : "!")} ${r.label}: ${r.value}`);
+  return [`${p("b", "Purser OS Workstation")}  health check after boot`, ...lines].join("\n");
 }
 
 /** The prompt segment: ⛨ guard · vault · N1 · approvals, each a coloured glyph; empty-ish when there is no live state. */
@@ -86,6 +105,12 @@ export async function main(argv = process.argv.slice(2), out = (s: string) => pr
       return v ? 0 : 1;
     }
     case "status": case undefined: { const r = await api("GET", "/api/read/state"); out(formatStatus(r.ok ? r.data : null, Date.now(), color)); return r.ok ? 0 : 1; }
+    case "health": {
+      const t = (f: string) => { try { return readFileSync(f, "utf8"); } catch { return null; } };
+      const st = readBootHealth(t(BOOT_HEALTH_FILE)), id = t("/proc/sys/kernel/random/boot_id");
+      out(formatHealth(st, id, color));
+      return st && st.boot_id === id?.trim() && st.healthy && st.kernel?.level === "ok" ? 0 : 1;
+    }
     case "guard": {
       if (rest.includes("--findings")) { const r = await api("GET", "/api/read/security"); const f = (r.data as { guard?: { findings?: { at: string; severity: string; summary: string }[] } } | undefined)?.guard?.findings ?? []; out(f.length ? f.map((x) => `${x.at.slice(0, 16)}  ${x.severity.padEnd(8)} ${x.summary}`).join("\n") : "No findings."); return 0; }
       return said(await api("POST", "/api/task", { task: { kind: "guard.pass" } }));
@@ -115,9 +140,18 @@ export async function main(argv = process.argv.slice(2), out = (s: string) => pr
       return 0;
     }
     // `purser doctor`: the checks of every unit, socket, credential and file (purser-doctor, src/doctor.ts), its own program.
+    // Day and night (dayNight.ts): apply is what the user timer runs.
+    case "daynight": {
+      const run = (args: string[]) => { const r = spawnSync("gsettings", args, { encoding: "utf8", timeout: 5000 }); return { status: r.status, stdout: r.stdout ?? "" }; };
+      const d: DayNightDeps = { home: homedir(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: Date.now(), readText: readFileOrNull, gsettings: run };
+      if (rest[0] === "apply") return applyDayNight(d) === "failed" ? 1 : 0;
+      if (rest[0] === "status") { out(JSON.stringify(dayNightStatus(d))); return 0; }
+      if (rest[0] === "set") { const was = readSetting(d), r = setDayNight(d, { mode: rest[1], day: rest[2] ?? was.day, night: rest[3] ?? was.night }); out(r.message); return r.ok ? 0 : 1; }
+      out("purser daynight status | set sun|clock|off [<day hh:mm> <night hh:mm>] | apply"); return 2;
+    }
     case "doctor": { const r = spawnSync("/usr/bin/purser-doctor", rest, { stdio: "inherit" }); return r.status ?? 1; }
     default:
-      out("purser status | doctor [--json] [--save] | guard [--findings] | update [--check|--stage] | vault | release --dry-run vX.Y.Z [--notes] | kb <words> | kb open <path> | prompt-segment");
+      out("purser status | health | doctor [--json] [--save] | guard [--findings] | update [--check|--stage] | vault | release --dry-run vX.Y.Z [--notes] | kb <words> | kb open <path> | daynight status|set|apply | prompt-segment");
       return 2;
   }
 }

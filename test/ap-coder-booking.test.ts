@@ -140,7 +140,7 @@ describe("the accrual of a coded invoice", () => {
     expect(inv.coding).toMatchObject({ source: "claude", status: "coded", vat_cents: 0, lines: [{ vat_code: "PRC_EU", vat_cents: 0 }] });
     const es = accrualEntries(inv);
     expect(es.map(brief)).toEqual(["6200|1850.00||CC300|PRC_EU|38850|", "1510|388.50|||||input VAT, reverse charge", "2210||388.50||||VAT owed, reverse charge", "2100||1850.00||||"]);
-    expect(es[2]!.account_name).toBe("Output VAT (charged to customers)");
+    expect(es[2]!.account_name).toBe("VAT owed (sales and reverse charge)");
     expect(balanced(es)).toBe(true);
     syncLedger(db, now);
     expect(posted(db)).toEqual([
@@ -263,7 +263,15 @@ BTW € 100,00
 Totaal te betalen € 100,00
 IBAN: NL91 ABNA 0417 1643 00
 BIC: ABNANL2A`;
-    const inv = await coded(ALL_TAX, null);
+    // Today that line is not read as VAT and the invoice is blocked, so it is never booked by itself; one taken in before that rule stands as ready.
+    const asBefore = (d: DB, inv: ApInvoiceRow): ApInvoiceRow => {
+      expect([inv.status, inv.findings.map((f) => f.code)]).toEqual(["blocked", ["sum_mismatch"]]);
+      d.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]', tax = '100.00', reading_json = json_set(reading_json, '$.tax', '100.00') WHERE id = ?").run(inv.id);
+      return apInvoice(d, inv.id)!;
+    };
+    const own = await ingestDocument(db, { dir, reader: parserOnly, now: () => now }, { bytes: await pdfOf(ALL_TAX), filename: "all-tax.pdf", source: "upload" });
+    if (own.kind !== "invoice") throw new Error(own.kind);
+    const inv = asBefore(db, own.invoice);
     const engine = accrualEntries(inv);
     expect(engine.map(brief)).toEqual(["6900|100.00|||||", "2100||100.00||||"]);
     // Code's fallback (no client) and an agent that leaves the VAT code to a person both give a line of net 0 and VAT 100.00.
@@ -272,7 +280,7 @@ BIC: ABNANL2A`;
       onFile(d, "ben_zeeland", "Zeeland Verpakkingen B.V.", "NL91ABNA0417164300", "ABNANL2A");
       const out = await ingestDocument(d, { dir, reader: parserOnly, now: () => now }, { bytes: await pdfOf(ALL_TAX), filename: "all-tax.pdf", source: "upload" });
       if (out.kind !== "invoice") throw new Error(out.kind);
-      await codeInvoice(d, out.invoice, ALL_TAX, { client, now: () => now });
+      await codeInvoice(d, asBefore(d, out.invoice), ALL_TAX, { client, now: () => now });
       const row = apInvoice(d, out.invoice.id)!;
       expect(row.coding!.lines.map((l) => [l.net_cents, l.vat_cents])).toEqual([[0, 10000]]);
       expect(codedAccrual(row)).toBe(false);

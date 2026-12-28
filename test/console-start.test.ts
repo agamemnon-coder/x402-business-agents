@@ -37,7 +37,7 @@ describe("the Sandbox page", () => {
   });
   it("counts a company's own invoices and says so", () => { expect(START_WORDS.en.m_inv).toBe("Your own invoices"); expect(START_WORDS.nl.m_inv).toBe("Je eigen facturen"); });
   it("shows a held invoice as held, from the answer and never from the pack", () => {
-    const rows = part(START_JS, "function cameIn(filed){", "\n}\n");
+    const rows = part(START_JS, "function filedRows(filed){", "\n}\n");
     expect(rows).toContain("f.invoice.payable"); expect(rows).not.toContain("f.fraud"); expect(rows).not.toContain("innerHTML");
   });
 });

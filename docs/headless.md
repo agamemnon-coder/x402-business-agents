@@ -13,7 +13,7 @@ Nothing executes until a person files the ask in Purser and the CFO signs the en
 
 | Way in | Where | What it can do |
 |---|---|---|
-| MCP tools | `POST /mcp/headless`, and the agent API with `{ headless: true }` (`src/platform/headlessTools.ts`) | `propose_payment`, `add_supplier`, `propose_limit_change`, `propose_rule`, `pause_agent_request`: each records an ask |
+| MCP tools | `POST /mcp/headless`, and the agent API with `{ headless: true }` (`src/platform/headlessTools.ts`) | `propose_payment`, `add_supplier`, `propose_limit_change`, `propose_rule`, `pause_agent_request`: each records an ask. `POST /mcp/headless` also has `ask_status`, which reads where one stands |
 | API | `POST /v1/headless/asks` | the same asks, with a company key |
 | Chat | `POST /v1/talk`, `POST /v1/headless/slack` (signing secret, 5-minute window), `POST /v1/headless/teams/{company}` (HMAC) | "what is waiting", "pay invoice X" (an ask), "stop all agents" (an ask), "would €1,250 to a new supplier pass?" (a dry run on the default rules: nothing asked or paid), "brief" (the day, read only); the same in Dutch ("wat staat er klaar", "betaal factuur AP-0004", "stop alle agents", "hoe staan we ervoor"); a linked account only |
 | E-mail | the company's ask address (`cloud/src/headless/channels.ts` `receiveAskMail`) | a forwarded PDF invoice becomes an ask; senders on the allow-list only, with SPF/DKIM/DMARC passed; anyone else is a quarantined note |
@@ -22,6 +22,11 @@ Nothing executes until a person files the ask in Purser and the CFO signs the en
 In Purser Cloud an ask with an invoice's own terms, a checkout or a new supplier is a way in for the company's own
 invoices. Until its signed agreement is recorded it is refused (`agreement_missing`) and nothing is stored
 ([agreement-gate.md](pilot/agreement-gate.md)).
+
+An ask's terms and their SHA-256 are kept encrypted. While the key to them is away (the company's own KMS key refuses
+Purser, or this cloud's sealing key is unset) nothing is asked or filed: every way in says so in words, and an ask by e-mail
+leaves a note that the invoice is in. The stop of the agents is the exception: it is asked as one fixed sentence that names
+nobody (`cloud/src/headless/stopAsk.ts`), and one that waited already is filed as the stop of all agents. The CFO signs it as ever.
 
 Untrusted text (memos, invoice text, chat words, model output) is data: control and direction-changing characters are
 refused, every field is bounded, and unknown fields are refused.
@@ -38,9 +43,16 @@ CFO; it is revocable at once (`test/headless.test.ts`).
 ## Auditor links
 
 An owner or the CFO makes a read-only link for an auditor (1 to 30 days): the asks with their canonical terms and
-SHA-256, the delegations with their terms, challenge and the CFO's public passkey, payments and refusals. The token is
+SHA-256, the delegations with their terms, challenge, the passkey's signature and its public key, payments and refusals.
+`how_to_verify` says how to check a signature with nothing of Purser's; the CFO's key fingerprint comes from the CFO,
+not from this page. A delegation signed before migration 0059 was checked when it was made; its signature was not
+kept, and the view says so. The token is
 `<company>.<link>.<HMAC>`; an altered, ended, revoked or another company's token is 404. Revoked at once by an owner or
-the CFO.
+the CFO, whoever made it; `GET /v1/headless/auditor-links` lists them all. Since 24 December 2026 making one asks for the
+passkey, every owner is told, and the link ends when its maker is deactivated, erased or given another role: the link also looks at its maker each time it
+is opened, so one made before that date ends too. Making one takes a fresh passkey check and is told to every owner, as an auditor key is; `GET
+/v1/headless/auditor-links` lists the live ones (never their address). A link ends when the person who made it leaves the
+company or changes role: an auditor still at work then needs a new one.
 
 ## The CFO's phone
 
@@ -67,6 +79,20 @@ existing approval routes and the phone sheet (`?ask=`).
   brief, and approves on the approval screen with Face ID. Voice never approves.
 - **In Claude or ChatGPT:** their voice modes call the tools of a connector: add Purser's MCP server (`/mcp`, read) or
   `/mcp/headless` (asks). Built, not tested live by voice.
+
+## From ask to paid, once
+
+1. **Ask.** `POST /v1/headless/asks` with an `Idempotency-Key`: the same key and body within 24 hours gives the first
+   answer again, so a lost answer never makes a second ask. The same key with another body is a 422; nothing is made.
+2. **A person files it.** Someone at the company with the approve scope turns the ask into a proposal.
+3. **The CFO signs** the exact terms with Face ID.
+4. **Read it.** `GET /v1/headless/asks/{id}` (or `ask_status` on `/mcp/headless`) carries `payment`: null before step 2,
+   then `status`, `status_words` and `paid`, read from the company's engine at that moment. `paid: null` means "not known
+   now, ask again", never "not paid". A payment that was signed and then cancelled ends as `cancelled`, once the engine has
+   given its invoice back; ask again for that invoice with a new ask. `executed` stays false: the ask itself never pays.
+
+Both SDKs do the waiting (`waitForAsk`, `wait_for_ask`) and check a webhook's signature (`verifyWebhook`,
+`verify_webhook`). A 429 says in `Retry-After` when to come back. Held by `test/headless-to-paid.test.ts`.
 
 ## Dry run and agent files
 

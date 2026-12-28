@@ -28,7 +28,8 @@ release's `.sha256.txt` and the tarball's own `SHA256SUMS`, both recomputed; Cla
 `appliance/scripts/mirror-composes.sh <dir>` (its `repomd.xml` must keep the pinned hash), then set
 `FEDORA_COMPOSE_BASE=file://<dir>` for that build. **Security updates** mean moving the updates compose pin forward: a
 reviewed commit that changes `FEDORA_UPDATES_COMPOSE`, its hash, and `packages.lock`.
-`npm run os:advisories` says when: it reads Fedora's security advisories (updateinfo) of the pinned compose and the
+`npm run os:advisories` says when (every Wednesday `os-advisories.yml` runs it and turns red when a Critical or Important
+fix waits): it reads Fedora's security advisories (updateinfo) of the pinned compose and the
 newest one, each checked against its repomd.xml, and records in `docs/security/os-advisories.json` every advisory
 published since the pin for a package the image carries, a kernel one marked (it needs a new UKI); `--check` exits 1
 on a Critical or Important one. Until `packages.lock` is written it matches the packages mkosi.conf names, not their
@@ -52,8 +53,11 @@ On the appliance it is verified with OpenSSL's SLH-DSA and an RFC 9909 SubjectPu
 
 `build.sh` runs `sbom.sh`: the `/usr` partition is opened read-only with verity (`systemd-dissect`), Trivy lists the
 installed RPMs from the image's own rpm database as **CycloneDX** (offline: no vulnerability database is fetched or
-claimed), and the components built from source are added with their pinned versions and commits. The file,
-`purser-appliance_<version>.cdx.json`, is listed in `SHA256SUMS`, so the SLH-DSA signature covers it. A vulnerability
+claimed), and the components built from source are added with their pinned versions and commits. What Trivy makes up
+anew on each run (serial number, time, random references) is taken out (`sbom-normalize.jq`), so a second builder's
+bill can be compared. The file, `purser-appliance_<version>.cdx.json`, is listed in `SHA256SUMS`, so the SLH-DSA
+signature covers it. `sign-release.sh` refuses to sign a `SHA256SUMS` that leaves out the disk image, the UKI, this
+bill or the CBOM below, or a bill that is about another image. A vulnerability
 report is a separate, online step (`trivy sbom <file>` with a current database) and its result is not part of the image.
 
 ## CBOM
@@ -63,7 +67,17 @@ relies on (release signatures, Secure Boot, dm-verity, the disk, the TPM seal, S
 each checked against the appliance file that sets it; the script stops when a file no longer shows it. The release
 path is post-quantum twice (SLH-DSA and HSS); SSH and the tunnel are hybrid. What stays classical (Secure Boot, the
 verity and PCR policy signatures, the TPM seal, the extension's signature) is forced by firmware, the kernel, the TPM
-or Chrome, and each entry says so.
+or Chrome, and each entry says so. `build.sh` puts it beside the image as `purser-appliance_<version>.cbom.json`.
+
+## What is attested
+
+| Image | Attested, by digest (Sigstore) | When |
+|---|---|---|
+| The appliance | `SHA256SUMS`, and each file the independent rebuild made again bit for bit: the `/usr` image, its root hash, the image manifest, the SBOM, the CBOM. A file that carries a signature is not in it: only the owner can make that one | [purser-os-rebuild.yml](../.github/workflows/purser-os-rebuild.yml), only for a release that was reproduced |
+| Purser OS Workstation | the pushed image's digest, twice: its SBOM, and how it was built (workflow, commit, run). Both are read back before the publish ends | [workstation-image.yml](../.github/workflows/workstation-image.yml), `publish: true` |
+| Its base | the digest of our copy of the Fedora image | [workstation-base-copy.yml](../.github/workflows/workstation-base-copy.yml) |
+
+Tests: `test/purser-os-attested-set.test.ts`, `test/appliance-install-plan.test.ts`. No image has been released yet.
 
 ## Reproducibility
 

@@ -19,7 +19,7 @@ import { renewSession, startCompany, TryRefused, type TryConfig } from "./start.
 import { PilotFiveStartBody, startPilotFive } from "./pilotFive.js";
 
 export interface TryCtx {
-  env: { sql: Sql; sessionSecret: string; engine?: (tenantId: string) => EngineApi; tryIt?: TryConfig; rate?: { failedAuthPerMinute?: number }; engineJurisdiction?: Placement };
+  env: { sql: Sql; sessionSecret: string; rpId: string; engine?: (tenantId: string) => EngineApi; tryIt?: TryConfig; rate?: { failedAuthPerMinute?: number }; engineJurisdiction?: Placement };
   req: Request;
   now: Date;
 }

@@ -8,19 +8,24 @@
 // Only then does the executor add the account at Airwallex and to the ledger's suppliers, and the invoices waiting for
 // that supplier are checked again.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { accountMark, storeAccount } from "../db/accountMark.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { PayoutRail } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { ibanSha } from "../agents/invoice.js";
-import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
+import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { assessAgainst, type Beneficiary } from "../policy/fraudCore.js";
+import { EARLIER_UNREAD, type Finding } from "./checkerCore.js";
 import { recheck, type InboxDeps } from "./inbox.js";
+import { secureTimes } from "../time/secureClock.js";
 import { checkpoint } from "../policy/saga.js";
 import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
-import { apInvoice } from "./store.js";
+import { apInvoice, closeUnproposedAdds } from "./store.js";
 import { startCooling } from "../policy/payeeCooling.js";
 import { deniedChangeRefusal, verificationRefusal } from "../policy/changeVerification.js";
 import { suppliersOnFile } from "./bank.js";
@@ -66,17 +71,20 @@ export interface PayeeAddTerms extends Terms {
   verification: { by: string; how: string; at: string };
 }
 
+/** A request as stored, its account opened. */
+export const openedAdd = <T extends { add_id: string; iban: string; details_json: string | null }>(db: DB, r: T): T =>
+  ({ ...r, iban: openColumn(db, "payee_adds.iban", r.add_id, r.iban), details_json: r.details_json === null ? null : openColumn(db, "payee_adds.details_json", r.add_id, r.details_json) });
 const row = (db: DB, id: string) => {
   const r = db.prepare("SELECT * FROM payee_adds WHERE add_id = ?").get(id) as PayeeAddRow | undefined;
   if (!r) throw new Error(`no supplier request ${id}`);
-  return r;
+  return openedAdd(db, r);
 };
 /**
  * The supplier on file already paid to this account (its hash), or null (red team round 3: the same supplier added again
  * under a new name, and its invoices paid once under each name).
  */
 export function accountOnFile(db: DB, accountSha256: string): string | null {
-  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?").get(accountSha256) as { name: string } | undefined;
+  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?").get(accountMark(db, accountSha256)) as { name: string } | undefined;
   return r?.name ?? null;
 }
 
@@ -93,7 +101,7 @@ export type RailChange = { beneficiary_id: string; method: "SWIFT" };
  */
 export function railChangeOf(db: DB, vendor: string, accountSha256: string, method: Method): RailChange | null {
   if (method !== "LOCAL") return null;
-  const b = db.prepare("SELECT beneficiary_id, method FROM beneficiaries WHERE status = 'ACTIVE' AND name = ? AND iban_sha256 = ?").all(vendor.trim(), accountSha256) as { beneficiary_id: string; method: string }[];
+  const b = db.prepare("SELECT beneficiary_id, method FROM beneficiaries WHERE status = 'ACTIVE' AND name = ? AND iban_sha256 = ?").all(vendor.trim(), accountMark(db, accountSha256)) as { beneficiary_id: string; method: string }[];
   return b.length === 1 && b[0]!.method === "SWIFT" ? { beneficiary_id: b[0]!.beneficiary_id, method: "SWIFT" } : null;
 }
 
@@ -144,20 +152,25 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
   const railChange = railChangeOf(db, vendor, ibanSha(key), payee.method);
   if (!railChange) {
     if (all.some((b) => b.name.trim() === vendor)) throw new Error(`${vendor} is already a supplier on file; new bank details for it are a bank-detail change (npm run payee)`);
-    const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", ibanSha(key));
+    const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", accountMark(db, ibanSha(key)));
     const odd = finding.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
     if (odd.length) throw new Error(`${odd.map((s) => s.detail).join("; ")}: a name that looks like a supplier on file is not added as a new one`);
     const sameAccount = accountOnFile(db, ibanSha(key));
     if (sameAccount) throw new Error(`this account is already on file for ${sameAccount}; one account is never added under a second name (its invoices would be paid twice), so a person checks who ${vendor} is`);
   }
   closeDeadAdds(db, now);
-  const open = db.prepare("SELECT add_id FROM payee_adds WHERE vendor = ? AND status NOT IN ('APPLIED', 'CLOSED')").get(vendor) as { add_id: string } | undefined;
-  if (open) throw new Error(`${vendor} is already requested as ${open.add_id}`);
+  // One asked for from another invoice that is closed or stopped since (also before this rule) gives way to this request.
+  for (const old of db.prepare("SELECT source FROM payee_adds WHERE vendor = ? AND source IS NOT ? AND proposal_id IS NULL AND status IN ('REQUESTED', 'VERIFIED')").all(vendor, a.source) as { source: string | null }[]) {
+    const from = old.source ? apInvoice(db, old.source) : null;
+    if (from && ["rejected", "paid", "blocked"].includes(from.status)) closeUnproposedAdds(db, from.id, "system", `the invoice it was asked for from is ${from.status}`, now);
+  }
+  const open = db.prepare("SELECT a.add_id, p.proposal_id, p.status FROM payee_adds a LEFT JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.vendor = ? AND a.status NOT IN ('APPLIED', 'CLOSED')").get(vendor) as { add_id: string; proposal_id: string | null; status: string | null } | undefined;
+  if (open) throw new Error(`${vendor} is already requested as ${open.add_id}${open.status === "FAILED" ? `; ${open.proposal_id} was approved and the bank did not add it: try that again, or ask anew once its time is over` : ""}`);
   const n = (db.prepare("SELECT COUNT(*) AS n FROM payee_adds").get() as { n: number }).n;
   const id = `N-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
     db.prepare("INSERT INTO payee_adds (add_id, vendor, iban, bic, source, requested_by, status, created_at, details_json) VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, ?)")
-      .run(id, vendor, iban, bic, a.source, by, now.toISOString(), JSON.stringify(payee));
+      .run(id, vendor, sealColumn(db, "payee_adds.iban", id, iban), bic, a.source, by, now.toISOString(), sealColumn(db, "payee_adds.details_json", id, JSON.stringify(payee)));
     audit(db, by, "payee.add_requested", id, { vendor, account: maskAccount(bank), country: bank.country, currency: bank.currency, method: payee.method, source: a.source }, now);
   }).immediate();
   return row(db, id);
@@ -176,6 +189,12 @@ export function requestPayeeAddForInvoice(db: DB, apId: string, by: Actor, now =
       routingType: (r.routing_type as BankDetails["routingType"]) || "", routingValue: r.routing_value,
     },
   }, by, now);
+}
+
+/** What a new supplier's request says of an earlier invoice that does not open (src/ap/checkerCore.ts EARLIER_UNREAD), for the page the CFO signs it on; null: nothing. */
+export function unreadAccountTold(db: DB, proposalId: string): Finding | null {
+  const r = db.prepare("SELECT i.findings_json FROM payee_adds a JOIN ap_invoices i ON i.id = a.source WHERE a.proposal_id = ?").get(proposalId) as { findings_json: string } | undefined;
+  return r ? (JSON.parse(r.findings_json) as Finding[]).find((f) => f.code === EARLIER_UNREAD) ?? null : null;
 }
 
 /** Only a person records that the supplier confirmed the account and its address, and how (a contact we already had). */
@@ -197,30 +216,47 @@ export function recordPayeeAddVerification(db: DB, id: string, v: { by: string; 
   const address = { street: v.address.street.trim(), city: v.address.city.trim(), postcode: v.address.postcode.trim() };
   if (!address.street || !address.city || !address.postcode) throw new Error("the supplier's address (street, city, postcode) is needed to add it at Airwallex");
   const r = row(db, id);
-  if (r.status !== "REQUESTED") throw new Error(`${id} is ${r.status.toLowerCase()}, not waiting for verification`);
+  // Checked again before anything was filed for the CFO: the latest word counts; who said what before stays in the
+  // audit log, without the address (a person's, for a sole trader: that log is never erased).
+  const before = r.status === "VERIFIED" && !r.proposal_id && r.verification_json ? JSON.parse(r.verification_json) as { by: string; how: string; at: string; address: Address } : null;
+  if (r.status !== "REQUESTED" && !before) throw new Error(`${id} is ${r.status.toLowerCase()}, not waiting for verification`);
   // Round 7: the number the person called is not one the invoice that brought the supplier printed (src/policy/changeVerification.ts).
-  const own = verificationRefusal(db, v.how, { source: r.source, vendor: r.vendor, requestedAt: r.created_at });
+  // Nor one that an invoice behind an earlier request for this supplier printed, or that was added after that request.
+  // The account as one identity, also where it has no IBAN; an old request holds only an IBAN, whose route is not asked here.
+  // An earlier request whose account does not open now may be for this one, so its invoice is asked too.
+  const keyOf = (q: PayeeAddRow) => (q.details_json ? accountKey(JSON.parse(q.details_json) as PayeeBank) : q.iban.trim() ? accountKey({ iban: q.iban } as PayeeBank) : "").replace(/\s+/g, "").toUpperCase(), mine = keyOf(r);
+  const asked = (db.prepare("SELECT * FROM payee_adds WHERE add_id <> ? AND created_at <= ? AND status = 'CLOSED'").all(r.add_id, r.created_at) as PayeeAddRow[])
+    .filter((q) => {
+      if (q.vendor === r.vendor) return true;
+      try { return mine !== "" && keyOf(openedAdd(db, q)) === mine; } catch (e) { if (e instanceof DocUnopenable) return true; throw e; }
+    });
+  const own = [{ source: r.source, created_at: r.created_at }, ...asked].map((q) => verificationRefusal(db, v.how, { source: q.source, vendor: r.vendor, requestedAt: q.created_at })).find((w) => w) ?? null;
   if (own) {
     audit(db, "system", "payee.add_verification_refused", id, { vendor: r.vendor, why: own.slice(0, 300) }, now);
     throw new Error(`${own}; nothing was recorded`);
   }
   db.transaction(() => {
-    db.prepare("UPDATE payee_adds SET status = 'VERIFIED', verification_json = ? WHERE add_id = ? AND status = 'REQUESTED'")
+    const stored = db.prepare("UPDATE payee_adds SET status = 'VERIFIED', verification_json = ? WHERE add_id = ? AND status IN ('REQUESTED', 'VERIFIED') AND proposal_id IS NULL")
       .run(JSON.stringify({ by: v.by, how: v.how.trim(), at: now.toISOString(), address }), id);
-    audit(db, "human", "payee.add_verified", id, { vendor: r.vendor, by: v.by, how: v.how.trim() }, now);
+    if (!stored.changes) throw new Error(`${id} went to the CFO, or was closed, while this was being recorded; nothing was recorded`);
+    audit(db, "human", "payee.add_verified", id, { vendor: r.vendor, by: v.by, how: v.how.trim(), ...(before ? { replaces: { by: before.by, how: before.how, at: before.at } } : {}) }, now);
   }).immediate();
   return row(db, id);
 }
 
 /**
  * A request whose proposal expired, was rejected, was superseded or can no longer run is CLOSED (review, 8 November):
- * the supplier is not locked out, a new request may follow. A FAILED one stays: its approved terms may still run.
+ * the supplier is not locked out, a new request may follow. A FAILED one stays while its approved terms may still run (try
+ * again, src/engine/host.ts retry); past its signed time it is closed too. The next one looks the beneficiary up first.
  */
 export function closeDeadAdds(db: DB, now = new Date()): void {
   expireDue(db, now);
   const dead = db.prepare(`SELECT a.add_id, a.vendor, p.status FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id
     WHERE a.status = 'PROPOSED' AND p.status IN ('EXPIRED', 'REJECTED', 'SUPERSEDED', 'NEEDS_REAPPROVAL')`).all() as { add_id: string; vendor: string; status: string }[];
-  for (const d of dead) {
+  const at = secureTimes(db, now).expiry.getTime();
+  const failed = db.prepare(`SELECT a.add_id, a.vendor, p.status, p.terms_json, p.expires_at FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id
+    WHERE a.status = 'PROPOSED' AND p.status = 'FAILED'`).all() as { add_id: string; vendor: string; status: string; terms_json: string; expires_at: string }[];
+  for (const d of [...dead, ...failed.filter((x) => Date.parse(signedExpiry(x)) <= at)]) {
     db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ? AND status = 'PROPOSED'").run(d.add_id);
     audit(db, "system", "payee.add_closed", d.add_id, { vendor: d.vendor, proposal: d.status.toLowerCase() }, now);
   }
@@ -300,9 +336,13 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
     // A rail change: the SWIFT beneficiary the local one replaces, on the CFO's screen and in what is signed.
     ...(railChange ? { replaces: railChange } : {}),
   };
-  const p = createProposal(db, { terms, createdBy: by }, now);
-  db.prepare("UPDATE payee_adds SET status = 'PROPOSED', proposal_id = ? WHERE add_id = ?").run(p.proposal_id, id);
-  return p;
+  // Marked inside createProposal's own write lock, so a request that was checked again, filed or closed meanwhile is not
+  // proposed, and the mark goes with the proposal or not at all. No transaction around it: what createProposal records
+  // of a refusal (a listed payee, a canary account) stays.
+  return createProposal(db, { terms, createdBy: by, guard: () => {
+    const filed = db.prepare("UPDATE payee_adds SET status = 'PROPOSED', proposal_id = ? WHERE add_id = ? AND status = 'VERIFIED' AND proposal_id IS NULL AND verification_json = ?").run(terms.proposal_id, id, r.verification_json);
+    return filed.changes ? null : `${id} was checked again, filed or closed meanwhile; nothing was proposed`;
+  } }, now);
 }
 
 /** The rail change payee_add terms were signed with, or null. */
@@ -375,7 +415,7 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   // 19 Nov (adversarial eval v3): a US account's ABA routing number beside its hash, so an invoice to the same number at
   // another routing number is not taken for this account (src/ap/checks.ts, checkerCore comparedWith).
   const aba = abaOf(bank);
-  const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: ibanSha(key), ...(aba ? { aba } : {}) };
+  const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: accountMark(db, ibanSha(key)), ...(aba ? { aba } : {}) };
   const replaces = railChangeIn(t);
   db.transaction(() => {
     // A rail change: the SWIFT beneficiary is kept for the history, REPLACED; payments signed for it are refused from now.
@@ -384,7 +424,7 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
       audit(db, "awx-executor", "payee.rail_changed", t.add_id, { vendor: t.vendor, from: replaces.method, from_beneficiary_id: replaces.beneficiary_id, to: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
     }
     db.prepare("INSERT OR REPLACE INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)")
-      .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), ibanSha(key), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
+      .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), storeAccount(db, ibanSha(key)), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
     db.prepare("UPDATE payee_adds SET status = 'APPLIED' WHERE add_id = ?").run(t.add_id);
     audit(db, "awx-executor", "payee.added", t.add_id, { vendor: t.vendor, account: details.account, currency: bank.currency, method: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
     // 4 Dec: a new payee account cools off before a payment above the small amount (src/policy/payeeCooling.ts).
@@ -393,5 +433,5 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   }).immediate();
   // A process may stop here: the supplier is on file, its invoices not yet checked again (the autopilot checks them).
   await checkpoint("ap.vendor:added");
-  await recheck(db, inbox);
+  await recheck(db, inbox, undefined, { supplierAdded: t.vendor });
 }

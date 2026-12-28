@@ -25,7 +25,7 @@ import { executeInvoicePayment, holdReason, type FeeRetry } from "../src/executo
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
 import { revokePrincipal } from "../src/policy/principals.js";
-import { chaos } from "../src/policy/saga.js";
+import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 
@@ -143,9 +143,13 @@ describe("executor-payout gaps (29 Nov)", () => {
   it("a re-run after the payout was recorded reads the transfer back by its id, never adopts it a second time", async () => {
     const w = await approved();
     chaos.at = (point) => { if (point === "transfer:after-call") throw new Error("crash"); };
+    // The bank has it: an error after that is not a failed payment. In the sandbox the resume finishes its last step.
     await expect(run(w)).rejects.toThrow("crash");
     chaos.at = null;
-    await expect(run(w)).resolves.toMatchObject({ transfer: { status: "PAID" } });
+    expect(rows(w.db, "transfer.left_to_follow_up")).toHaveLength(1);
+    expect(w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(w.terms.proposal_id)).toEqual({ status: "EXECUTING" });
+    expect(await resumeInterrupted(w.db, async () => { await run(w); })).toEqual([{ id: w.id, outcome: "EXECUTED" }]);
+    expect(row(w)!.status).toBe("PAID");
     expect(creates(w.awx)).toBe(1);
     expect(rows(w.db, "transfer.created")).toHaveLength(1);
     expect(rows(w.db, "transfer.adopted")).toEqual([]);

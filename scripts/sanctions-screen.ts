@@ -26,12 +26,15 @@ if (!list) {
   process.exit(1);
 }
 const now = new Date();
-const hits = (["company", "signatory"] as const).flatMap((of) => screenName(of === "company" ? company : signatory, threshold, now).hits.map((h) => ({ of, kind: h.kind, score: h.score, listed_name: h.listed_name, list: h.list, id: h.id })));
+const screened = (["company", "signatory"] as const).map((of) => ({ of, ...screenName(of === "company" ? company : signatory, threshold, now) }));
+const unreadable = screened.filter((s) => s.unreadable);
+const hits = screened.flatMap(({ of, hits: found }) => found.map((h) => ({ of, kind: h.kind, score: h.score, listed_name: h.listed_name, list: h.list, id: h.id })));
 const out: KybScreening = {
   schema: KYB_SCREENING_SCHEMA, names_sha256: kybNamesSha256(company, signatory), list_version: list.dataset.version, list_sha256: list.sha256,
   list_updated_at: list.dataset.built_at, screened_at: now.toISOString(), threshold,
-  result: hits.some((h) => h.kind === "exact") ? "exact" : hits.length ? "potential" : "clear", hits: hits.slice(0, 20),
+  result: hits.some((h) => h.kind === "exact") ? "exact" : hits.length || unreadable.length ? "potential" : "clear", hits: hits.slice(0, 20),
 };
 console.log(JSON.stringify(out, null, 2));
 if (out.result === "exact") console.error("EXACT HIT: this company or signatory is on the official list; no pilot. Purser Cloud refuses this record.");
-else if (out.result === "potential") console.error("POTENTIAL HIT: check the listed names and ids above; if it is not the listed party, say why in potential_hit_review.");
+for (const u of unreadable) console.error(`NOT COMPARED: the ${u.of}'s name could not be read (${u.unreadable}); a person checks it by hand and says so in potential_hit_review.`);
+if (out.result === "potential" && hits.length) console.error("POTENTIAL HIT: check the listed names and ids above; if it is not the listed party, say why in potential_hit_review.");

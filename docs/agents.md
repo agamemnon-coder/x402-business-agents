@@ -6,7 +6,7 @@
 
 **Kit 11's three agents, each with its own Claude loop and typed tools: what each decides, what code checks, and how they did in evals and dry runs.**
 
-[![Claude: Haiku, Sonnet, Opus](https://img.shields.io/badge/Claude-Haiku_%C2%B7_Sonnet_%C2%B7_Opus-007f78?style=flat-square&labelColor=0b1c2c)](claude.md)&nbsp;[![Agents: off by default, KIT11_AGENTS=on](https://img.shields.io/badge/agents-off_by_default_%C2%B7_KIT11__AGENTS%3Don-46596a?style=flat-square&labelColor=0b1c2c)](#the-kit-11-agents-claude-decides-inside-the-mandate-the-rails-enforce-it)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-007f78?style=flat-square&labelColor=0b1c2c)](metal-award.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-007f78?style=flat-square&labelColor=0b1c2c)](airwallex.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![Claude: Haiku, Sonnet, Opus](assets/badges/Claude-Haiku_~C2~B7_Sonnet_~C2~B7_Opus-007f78.svg)](claude.md)&nbsp;[![Agents: off by default, KIT11_AGENTS=on](assets/badges/agents-off_by_default_~C2~B7_KIT11__AGENTS~3Don-46596a.svg)](#the-kit-11-agents-claude-decides-inside-the-mandate-the-rails-enforce-it)&nbsp;[![Alta (formerly Metal): testnet](assets/badges/Alta_~28formerly_Metal~29-testnet-007f78.svg)](metal-award.md)&nbsp;[![Airwallex: sandbox](assets/badges/Airwallex-sandbox-007f78.svg)](airwallex.md)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [The trace](#the-trace-one-decision-as-a-timeline-41) · [The agent picks the rail](#the-agent-picks-the-rail-block-51) · [A card decline](#a-card-decline-starts-the-agent-block-52) · [Treasury advises](#the-treasury-agent-advises-when-to-pay-the-licence-block-53) · [Pause one agent](#pause-one-agent-with-face-id-42) · [Evals](agent-evals.md)
 
@@ -158,7 +158,7 @@ signing), its Airwallex card goes inactive, and its **Alta mandate is revoked on
 a signed payment would be refused there (testnet, 31 October: a payment under the revoked mandate was refused with
 `mandate_revoked`). Resuming binds its mandate again: that re-grants spending power, so it is a mandate change and
 takes **both passkeys** when four eyes is on; the mandate is restored on chain first, and only then does the switch go
-off. Code: `src/policy/pause.ts`, `src/metal/pauseChain.ts`; tests: `test/agent-pause.test.ts`.
+off. A resume that does not go through, or that a restart refuses, is closed as failed and what it bound is revoked. Code: `src/policy/pause.ts`, `src/metal/pauseChain.ts`; tests: `test/agent-pause.test.ts`.
 
 **What Alta allows, found on testnet.** A revoked mandate cannot be replaced ("already revoked; bind the new
 credential"), and a replacement must leave room above what was spent, so a "zero-room" pause is not possible either.

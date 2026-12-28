@@ -10,21 +10,24 @@
 //     POST /v1/partner/enrol   a later version of a tenant's partner enrolment, signed by the keys already trusted
 //   both
 //     GET  /v1/keys            the notary's public keys (pin them from the console's output, not from here)
-//     GET  /healthz            up, with the key id and the role
+//     GET  /healthz            up, with the key id and the role; "log":"lost" once a log line could not be written
 // A route of the other role answers 404: a partner notary never takes a payment's terms.
 // With a notary link hub (NOTARY_DIALOUT_LISTEN, notary/src/dialoutHub.ts), also the routes of each linked notary
 // under /peer/<name>/..., relayed over that notary's outbound link: its answers are its own, signed with its own key.
-// Bodies are JSON, at most 256 KiB; requests are rate limited per client address and in total (429). Every request is
+// Bodies are JSON, at most 256 KiB; requests are rate limited per client address and in total (429);
+// who sent a genuine request before has a total of its own, which strangers cannot use up. Every request is
 // logged as one JSON line: the route, the outcome, the company, the terms hash and request id, never the terms or a
 // signature. `handle` is the same logic without a socket: the tests call it in-process.
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { Writable } from "node:stream";
 import { HEX64, REQUEST_ID } from "./canonical.js";
 import { publicKeys } from "./keys.js";
 import { enrolUpdate, notarize, type NotaryDeps } from "./notarize.js";
 import { partnerCosign, partnerEnrolUpdate, type PartnerStore } from "./partner.js";
 import { linkPublicKey, openLinkRequest, sealLinkResponse, type LinkKem, type PurserPin } from "./link.js";
 import { releaseShare, type BankKeyNotary } from "./bankKey.js";
+import type { TrustListHolder } from "./trustList.js";
 
 export type NotaryRole = "owner" | "partner";
 
@@ -37,7 +40,7 @@ export type NotaryRole = "owner" | "partner";
 export interface LinkConfig { kem: LinkKem; purser: PurserPin; required: boolean }
 
 /** The routes the link carries, and the plaintext routes `required` refuses. */
-export const LINKED_ROUTES: readonly string[] = ["/v1/notarize", "/v1/enrol", "/v1/bank-key/release"];
+export const LINKED_ROUTES: readonly string[] = ["/v1/notarize", "/v1/enrol", "/v1/bank-key/release", "/v1/trust-list"];
 
 export const MAX_BODY = 256 * 1024;
 
@@ -45,27 +48,58 @@ export interface Limits { perClientPerMinute: number; totalPerMinute: number }
 export const DEFAULT_LIMITS: Limits = { perClientPerMinute: 30, totalPerMinute: 300 };
 
 export interface Answer { status: number; body: Record<string, unknown> }
-export type Log = (line: Record<string, unknown>) => void;
+/** `lost`: whether its output has failed since the start (jsonLog); /healthz then says so. */
+export interface Log { (line: Record<string, unknown>): void; lost?: () => boolean }
+/** One JSON line per event on `out`. A pipe that closed or a full disk reports itself as an event on the stream, which
+ *  ends the process when nobody listens: the notary goes on without that log (its decisions are in its own store). */
+export function jsonLog(out: Writable): Log {
+  let lost = false;
+  out.on("error", () => { lost = true; });
+  return Object.assign((line: Record<string, unknown>) => { out.write(`${JSON.stringify(line)}\n`); }, { lost: () => lost });
+}
 
-/** A fixed one-minute window per client and in total. */
+/** Who a client is for a limit: an IPv4 address, or an IPv6 address's /64 (one machine holds all of those). */
+export function networkOf(client: string): string {
+  // One a hub passed on over the link (./dialoutClient.ts): the same, and never the same client as one that came directly.
+  if (client.startsWith("link:")) return `link:${networkOf(client.slice(5))}`;
+  if (!client.includes(":") || /^::ffff:\d/i.test(client)) return client;
+  const head = client.toLowerCase().split("%")[0]!.split("::")[0]!.split(":").filter(Boolean);
+  return `${[0, 1, 2, 3].map((i) => (head[i] ?? "0").replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** How long, and how many, senders of a genuine request are remembered. */
+const GENUINE_DAYS = 30, GENUINE_MAX = 1_000;
+
+/**
+ * A fixed one-minute window per client and in total. What a client sends past its own limit does not count in the total,
+ * and a sender whose request was genuine (`genuine`: signed, and answered) has a total of its own, so strangers who
+ * use up theirs do not keep Purser's payment waiting. `counted` false (health): the client's own limit only.
+ */
 export function rateLimiter(limits: Limits, now: () => Date) {
-  let window = 0;
-  let total = 0;
-  const perClient = new Map<string, number>();
-  return (client: string): boolean => {
-    const w = Math.floor(now().getTime() / 60_000);
-    if (w !== window) { window = w; total = 0; perClient.clear(); }
-    const n = (perClient.get(client) ?? 0) + 1;
-    perClient.set(client, n);
-    total += 1;
-    return n <= limits.perClientPerMinute && total <= limits.totalPerMinute;
+  let window = 0, strangers = 0, senders = 0;
+  const perClient = new Map<string, number>(), known = new Map<string, number>();
+  const allow = (client: string, counted = true): boolean => {
+    const t = now().getTime(), w = Math.floor(t / 60_000), who = networkOf(client);
+    if (w !== window) { window = w; strangers = 0; senders = 0; perClient.clear(); }
+    const n = (perClient.get(who) ?? 0) + 1;
+    perClient.set(who, n);
+    if (n > limits.perClientPerMinute) return false;
+    if (!counted) return true;
+    return (t - (known.get(who) ?? -Infinity) < GENUINE_DAYS * 86_400_000 ? ++senders : ++strangers) <= limits.totalPerMinute;
   };
+  const genuine = (client: string): void => {
+    const who = networkOf(client);
+    known.delete(who); // the latest last, so the oldest goes first
+    known.set(who, now().getTime());
+    if (known.size > GENUINE_MAX) known.delete(known.keys().next().value!);
+  };
+  return Object.assign(allow, { genuine });
 }
 
 const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
 
 /** Answers one request. `body` is the raw body text (or null for GET). */
-export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig; bankKey?: BankKeyNotary }) {
+export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig; bankKey?: BankKeyNotary; trust?: TrustListHolder }) {
   const allow = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
   const role: NotaryRole = o.role ?? "owner";
   if (role === "partner" && !o.partners) throw new Error("a partner notary needs its partner store");
@@ -73,10 +107,11 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
   return function handle(method: string, path: string, body: string | null, client: string, viaLink = false): Answer {
     const started = Date.now();
     const done = (route: string, a: Answer, extra: Record<string, unknown> = {}): Answer => {
+      if (method === "POST" && a.status < 300) allow.genuine(client); // every POST answered so was signed by Purser or the CFO
       o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "error" : a.status >= 400 ? "warn" : "info", route, status: a.status, client, ms: Date.now() - started, ...extra });
       return a;
     };
-    if (!viaLink && !allow(client)) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+    if (!viaLink && !allow(client, path !== "/healthz")) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
     if (method === "GET" && path === "/v1/link-key") return o.link ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, ...linkPublicKey(o.link.kem) } }) : done(path, { status: 404, body: { ok: false, code: "no_link" } });
     if (method === "POST" && path === "/v1/link") {
       if (!o.link) return done(path, { status: 404, body: { ok: false, code: "no_link", reason: "this notary has no link key configured" } });
@@ -87,7 +122,7 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
       return done(path, { status: 200, body: JSON.parse(sealLinkResponse(d.keys, r.req, inner.status, JSON.stringify(inner.body), d.now())) as Record<string, unknown> }, { outcome: "link", inner_status: inner.status });
     }
     if (o.link?.required && !viaLink && method === "POST" && LINKED_ROUTES.includes(path)) return done(path, { status: 403, body: { ok: false, code: "link_required", reason: "this notary answers only over the post-quantum link (POST /v1/link)" } });
-    if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role } };
+    if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role, ...(o.log.lost?.() ? { log: "lost" } : {}) } };
     if (method === "GET" && path === "/v1/keys") return done(path, { status: 200, body: { ok: true, ...publicKeys(d.keys) } });
     if (role === "owner" && method === "GET" && path === "/v1/bank-key/key") return o.bankKey ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, kem_kid: o.bankKey.kem.kid, x_wing: Buffer.from(o.bankKey.kem.publicKey).toString("base64url") } }) : done(path, { status: 404, body: { ok: false, code: "no_bank_key" } });
     if (role === "owner" && method === "POST" && path === "/v1/bank-key/release") {
@@ -106,6 +141,12 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
       // at every release, so the owner seals the bank key again with both keys.
       if (r.legacy) o.log({ ts: d.now().toISOString(), level: "warn", route: path, client, ...ids, outcome: "released_legacy_executor_key", reason: "the installed bank-key manifest pins no ML-DSA-65 executor key: this share was released on an Ed25519 signature alone; seal the bank key again with both keys" });
       return done(path, { status: 200, body: { ok: true, release: r.release, log: r.log } }, { ...ids, outcome: "released", key_id: r.release.key_id, log_seq: r.log.seq, ...(r.legacy ? { legacy_executor_key: true } : {}) });
+    }
+    if (role === "owner" && method === "POST" && path === "/v1/trust-list") {
+      if (!o.trust) return done(path, { status: 404, body: { ok: false, code: "no_trust_list", reason: "this notary keeps no trust list" } });
+      const r = o.trust.take(body ?? "");
+      if (!r.ok) return done(path, { status: r.code === "trust_list_back" || r.code === "trust_list_old" ? 409 : 400, body: { ok: false, code: r.code, reason: r.reason } }, { outcome: "refused", code: r.code, reason: r.reason.slice(0, 200) });
+      return done(path, { status: 200, body: { ok: true, number: r.number, key_id: d.keys.keyId } }, { outcome: "trust_list", number: r.number });
     }
     const routes = role === "partner" ? ["/v1/partner/cosign", "/v1/partner/enrol"] : ["/v1/notarize", "/v1/enrol"];
     if (method !== "POST" || !routes.includes(path)) return done(path, { status: 404, body: { ok: false, code: "not_found" } });
@@ -168,7 +209,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 export type Relay = (peer: string, method: string, path: string, body: string | null, client: string) => Promise<Answer>;
 export const PEER_PATH = /^\/peer\/([a-z0-9][a-z0-9-]{0,15})(\/healthz|\/v1\/keys|\/v1\/notarize|\/v1\/enrol|\/v1\/link|\/v1\/link-key)$/;
 
-export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig; bankKey?: BankKeyNotary }): Server {
+export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig; bankKey?: BankKeyNotary; trust?: TrustListHolder }): Server {
   const handle = handler(d, o);
   // Relayed requests count against this server's own rate limit first (then against the linked notary's).
   const allowRelay = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
@@ -178,21 +219,39 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
       res.writeHead(a.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-length": Buffer.byteLength(text) });
       res.end(text);
     };
+    // Every request is answered and none ends the process: an error anywhere in handling one (its own, the relay's, the
+    // log's or the answer's) is a 500 that says nothing of it, and a line in the log when the log still takes one.
+    const tooLarge = () => send({ status: 413, body: { ok: false, code: "too_large" } });
+    const failed = (e: unknown) => {
+      try { o.log({ ts: new Date().toISOString(), level: "error", route: "server", status: 500, client, error: String((e as Error | null)?.message ?? e).slice(0, 200) }); } catch { /* the answer below still goes out */ }
+      try {
+        if (res.headersSent) res.destroy();
+        else send({ status: 500, body: { ok: false, code: "notary_error", reason: "the notary could not answer" } });
+      } catch { res.destroy(); }
+    };
     const forwarded = o.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
     const client = forwarded || req.socket.remoteAddress || "unknown";
     const path = (req.url ?? "/").split("?")[0] ?? "/";
     const method = req.method ?? "GET";
     if (method === "POST" && !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send({ status: 415, body: { ok: false, code: "json_only" } });
+    // Whatever a request makes the code throw, this request is answered and the process goes on: a throw left unhandled in
+    // a promise ends Node, and a notary that is down holds up every payment that needs it.
+    const answered = (fn: () => Promise<Answer> | Answer, status: number, code: string) => Promise.resolve().then(fn).catch((e: unknown): Answer => {
+      // The kind of error only: its message can quote the body.
+      o.log({ ts: d.now().toISOString(), level: "error", route: path, status, client, outcome: code, error: e instanceof Error ? e.name : "unknown" });
+      return { status, body: { ok: false, code, reason: "this request could not be answered; the notary goes on" } };
+    });
     const peer = o.relay ? PEER_PATH.exec(path) : null;
     if (peer && o.relay) {
       const relay = o.relay;
       return readBody(req).then(async (body) => {
-        if (!allowRelay(client)) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
-        const a = await relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client);
+        if (!allowRelay(client, peer[2] !== "/healthz")) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+        const a = await answered(() => relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client), 502, "relay_error");
+        if (method === "POST" && a.status < 300) allowRelay.genuine(client);
         o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "warn" : "info", route: "relay", peer: peer[1], path: peer[2], status: a.status, client });
         send(a);
-      }, () => send({ status: 413, body: { ok: false, code: "too_large" } }));
+      }, tooLarge).catch(failed);
     }
-    readBody(req).then((body) => send(handle(method, path, method === "POST" ? body : null, client)), () => send({ status: 413, body: { ok: false, code: "too_large" } }));
+    readBody(req).then(async (body) => send(await answered(() => handle(method, path, method === "POST" ? body : null, client), 500, "notary_error")), tooLarge).catch(failed);
   });
 }

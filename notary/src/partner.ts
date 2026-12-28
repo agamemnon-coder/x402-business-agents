@@ -34,7 +34,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { cents, HEX64, ISO_UTC, parseCanonical, REQUEST_ID, sha256Hex, B64URL } from "./canonical.js";
 import { both, COSIGN_SCHEME } from "./cosign.js";
-import { hybridSchema, legsProblem, NAME, passkeySchema, passkeysApprove, TENANT_REF, TERMS_SCHEMAS } from "./enrolment.js";
+import { hybridSchema, legsProblem, NAME, passkeySchema, passkeysApprove, peopleOf, pinnedTwice, TENANT_REF, TERMS_SCHEMAS } from "./enrolment.js";
 import type { NotaryKeys } from "./keys.js";
 import { append, readLines } from "./store.js";
 import { spkiProblem } from "./webauthn.js";
@@ -142,10 +142,11 @@ export function readPartnerEnrolment(text: string): { enrolment: PartnerEnrolmen
     const why = spkiProblem(k.alg, k.spki);
     if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
   }
-  if (new Set(e.passkeys.map((k) => k.credential_id)).size !== e.passkeys.length) throw new Error("the partner enrolment names a passkey twice");
+  const twice = pinnedTwice(e.passkeys);
+  if (twice) throw new Error(`the partner enrolment ${twice}`);
   const legs = legsProblem(e.passkeys);
   if (legs) throw new Error(legs);
-  if (new Set(e.passkeys.map((k) => k.person)).size < Number(e.min_people)) throw new Error(`it needs ${e.min_people} people, and pins keys of fewer`);
+  if (peopleOf(e.passkeys) < Number(e.min_people)) throw new Error(`it needs ${e.min_people} people, and pins keys of fewer`);
   let last = -1n;
   const currency = e.bands[0]!.slice(0, 3);
   for (const b of e.bands) {

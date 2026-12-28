@@ -12,7 +12,7 @@
 // Built and tested against a mock (test/workplace-google.test.ts); needs the owner's OAuth app to run live.
 
 import { z } from "zod";
-import { mailText } from "../ap/eml.js";
+import { mailText } from "../lib/eml.js";
 import { callJson, clean, decodeBase64, safeId, setting, type Fetch, type TokenSource } from "./http.js";
 import { invoiceLike, MAX_FETCH_BYTES, type FetchedFile, type PollResult, type SkippedFile } from "./inbox.js";
 

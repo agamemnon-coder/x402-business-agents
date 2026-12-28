@@ -369,7 +369,7 @@ describe("a recovered CFO is not stranded: one hop of endorsement (an availabili
       const ch = challengeFor(pqBindHash(kE.credentialId, leg.id, leg.spkiSha256));
       return { leg, r: await finishPqLeg(db, { partner: kE.credentialId, credential: await leg.register({ challenge: w.challenge, ...C }), partner_binding: kE.sign({ challenge: ch, ...C, counter: ++n }), pq_binding: await leg.sign({ challenge: ch, ...C }) }, at) };
     };
-    const NO_VOUCH = /this company requires the post-quantum key and none is active to vouch for a new one, or after a recovery two people confirmed and that has cooled off/;
+    const NO_VOUCH = /this company requires the post-quantum key and none is active to vouch for a new one, or after a recovery that has waited its 72 hours/;
     expect((await tryBind(hour(96.5))).r).toEqual({ ok: false, reason: expect.stringMatching(NO_VOUCH) as string });
     // Two different people confirm the recovery of kE's leg with their own passkeys: max (kE) and carla.
     const rec = requestLegRecovery(db, { partner: kE.credentialId, by: "max", reason: "kC and its post-quantum key were lost together" }, "human", hour(96));

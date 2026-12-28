@@ -1,6 +1,8 @@
-# Certificate Transparency watch (P04-011, X-PLAN-046): asks crt.sh daily for every certificate logged for
+# Certificate Transparency watch (P04-011, X-PLAN-046): asks crt.sh (Cert Spotter when it does not answer) daily for every certificate logged for
 # purseragent.com and its subdomains, and fails when one comes from an issuer Purser does not use (src/ops/ctWatch.ts),
-# so a mis-issued certificate shows as a red run and GitHub's failure notice reaches the owner. No secret; read-only.
+# so a mis-issued certificate shows as a red run and GitHub's failure notice reaches the owner. Since 26 December the
+# same run holds every name of the domain in public DNS to a list (src/domainCheck/names.ts, P09-016, P21-002): a name that
+# points at a service that is gone, one nobody wrote down, another nameserver or mail server. No secret; read-only.
 # Every step blocks outbound traffic to anything but the hosts listed (Harden-Runner egress-policy: block).
 name: ct-watch
 on:
@@ -23,7 +25,7 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (checkout, the Node download), npm, and crt.sh (the CT log search).
+          # GitHub (checkout, the Node download), npm, crt.sh and Cert Spotter (the CT log searches) and the public resolver (DNS over HTTPS).
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -33,6 +35,8 @@ jobs:
             nodejs.org:443
             registry.npmjs.org:443
             crt.sh:443
+            api.certspotter.com:443
+            cloudflare-dns.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -40,5 +44,5 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci
-      - name: The watch (fails on an unexpected issuer, or when crt.sh cannot be read)
+      - name: The watch (fails on an unexpected issuer or name, or when no log, or DNS, can be read)
         run: npm run ct-watch

@@ -7,7 +7,8 @@
 //                  off, over a cap or fails, planned again on the simulated bank, and the invoice says so
 //   approve        the payment runs at the bank it was planned at, and only there: the signed terms name that bank's ids
 //                  (payee, quote), and request_ids make a second try adopt, never repeat
-//   Pay all        one batch over every ready invoice, planned at one bank; at Airwallex it is one batch transfer
+//   Pay all        one batch over every ready invoice, planned at one bank; at Airwallex it is one batch transfer. With a
+//                  payment taken out, the rest still runs where its payments were planned
 //   money in       a deposit on the bank's simulation into the USD account, booked
 //
 // Every step is test money: the Airwallex sandbox or the simulated bank, never a live bank.
@@ -18,6 +19,9 @@ import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVeri
 import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
 import type { EngineHost, ProposalView, Settled } from "./host.js";
 import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
+import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
+import { payoutUnderWay } from "../policy/signedApproval.js";
+import { whereItStands } from "../payouts/atBank.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
@@ -146,14 +150,28 @@ export function airwallexActions(d: ActDeps) {
     return out;
   }
 
-  /** An approved proposal runs at the bank it was planned at, and only there. */
-  const execBank = (proposalId: string): Bank => {
+  /**
+   * An approved proposal runs at the bank it was planned at, and only there. A batch without a plan of its own (the rest
+   * of one a payment was taken out of) runs where every payment in it was planned; null when those differ, or one is not
+   * known: then nothing of it is signed or sent.
+   */
+  const execBank = (proposalId: string): Bank | null => {
     const known = planned(proposalId);
     if (known) return known;
     const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
     if (!p) return "simulated";
+    if (p.kind === BATCH_KIND) {
+      const banks = new Set(batchLinesOf(db, proposalId).map((l) => planned(l.proposal_id)));
+      return banks.size === 1 ? [...banks][0]! : null;
+    }
     const t = JSON.parse(p.terms_json) as { beneficiary_id?: string };
     return t.beneficiary_id ? rail.bankOfId("ben", t.beneficiary_id) : "simulated";
+  };
+  const noBank = (proposalId: string) => `${proposalId}: Purser cannot tell at which bank its payments were planned, so nothing of it was signed or sent. Cancel the batch and pay the invoices again`;
+  /** Runs one step of an approved proposal at its bank; not at all when that is not known. */
+  const atItsBank = <T>(proposalId: string, fn: () => Promise<T>): Promise<T> => {
+    const bank = execBank(proposalId);
+    return bank ? rail.within(bank, fn) : Promise.reject(new Error(noBank(proposalId)));
   };
 
   /**
@@ -168,7 +186,16 @@ export function airwallexActions(d: ActDeps) {
   };
 
   const after = (proposalId: string, bank: Bank, out: { settled?: Settled | null }, failure: string | null) => {
-    if (out.settled?.error && failure) note(proposalId, "payment", bank, `stopped at the ${bank === "airwallex" ? "Airwallex sandbox" : "simulated bank"}: ${failure}. Nothing is sent twice; try again, or Pay again for a new plan`);
+    if (out.settled?.error && failure) note(proposalId, "payment", bank, `stopped at the ${bank === "airwallex" ? "Airwallex sandbox" : "simulated bank"}: ${failure}. Nothing is sent twice; ${payoutUnderWay(db, proposalId) ? whereItStands(db, proposalId) : "try again, or Pay again for a new plan"}`);
+  };
+
+  const isPayeeAdd = (proposalId: string) => (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined)?.kind === "payee_add";
+  /** Labels a new supplier with the bank that has it now; null when it was not added. */
+  const notePayeeAdd = (proposalId: string): Bank | null => {
+    const ben = db.prepare("SELECT json_extract(p.terms_json, '$.vendor') AS vendor FROM proposals p WHERE proposal_id = ?").get(proposalId) as { vendor: string } | undefined;
+    const made = ben ? payeeBank(ben.vendor) : null;
+    if (made) note(proposalId, "new supplier", made, made === "airwallex" ? "added at the Airwallex sandbox (schema, validation, create)" : "added on the simulated bank");
+    return made;
   };
 
   return {
@@ -190,28 +217,35 @@ export function airwallexActions(d: ActDeps) {
     },
 
     async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }) {
-      const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { kind: string } | undefined)?.kind;
+      const adds = isPayeeAdd(a.proposal_id);
       // A new supplier is added at Airwallex when it may be (its terms name no bank's id); a payment where it was planned.
-      let bank: Bank = kind === "payee_add" ? ((await guard.blocked()) ? "simulated" : "airwallex") : execBank(a.proposal_id);
-      if (kind === "payee_add" && bank === "simulated") note(a.proposal_id, "new supplier", "simulated", `added on the simulated bank: ${await guard.blocked()}`);
+      const chosen = adds ? ((await guard.blocked()) ? "simulated" : "airwallex") : execBank(a.proposal_id);
+      if (!chosen) return { status: "refused", message: noBank(a.proposal_id), settled: null };
+      let bank: Bank = chosen;
+      // Noted while it waits for the signature: a second tap, later or at the same time, never moves its retry from Airwallex
+      // (which may hold it by then) to the simulated bank.
+      if (adds && !(planned(a.proposal_id) === "airwallex" && bank === "simulated") && (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string }).status === "PENDING_APPROVAL") plan(a.proposal_id, bank);
+      if (adds && bank === "simulated") note(a.proposal_id, "new supplier", "simulated", `added on the simulated bank: ${await guard.blocked()}`);
       const { out, failure } = await at(bank, () => host.approve(a));
-      if (kind === "payee_add") {
-        const ben = db.prepare("SELECT json_extract(p.terms_json, '$.vendor') AS vendor FROM proposals p WHERE proposal_id = ?").get(a.proposal_id) as { vendor: string } | undefined;
-        const made = ben ? payeeBank(ben.vendor) : null;
-        if (made) { bank = made; note(a.proposal_id, "new supplier", made, made === "airwallex" ? "added at the Airwallex sandbox (schema, validation, create)" : "added on the simulated bank"); }
-      }
+      if (adds) bank = notePayeeAdd(a.proposal_id) ?? bank;
       after(a.proposal_id, bank, out, failure);
       return out;
     },
 
     /** Any other action on an approved proposal (the hands-on demo's pay route): at the bank it was planned at. */
     runAt<T>(proposalId: string, fn: () => Promise<T>): Promise<T> {
-      return rail.within(execBank(proposalId), fn);
+      return atItsBank(proposalId, fn);
     },
 
     async retry(proposalId: string, o: { neverLeft?: boolean } = {}) {
-      const bank = execBank(proposalId);
+      const adds = isPayeeAdd(proposalId);
+      const bank = adds ? planned(proposalId) ?? "airwallex" : execBank(proposalId);
+      if (!bank) return { status: "nothing_to_retry" as const, message: noBank(proposalId), settled: null };
+      // A new supplier is added at the bank that was asked first, which may have it: never at the other one instead.
+      const why = adds && bank === "airwallex" ? await guard.blocked() : null;
+      if (why) return { status: "nothing_to_retry" as const, message: `${proposalId} was asked of Airwallex, which may not be used now (${why}); nothing was added`, settled: null };
       const { out, failure } = await at(bank, () => host.retry(proposalId, o));
+      if (adds) notePayeeAdd(proposalId);
       after(proposalId, bank, out, failure);
       return out;
     },
@@ -221,7 +255,12 @@ export function airwallexActions(d: ActDeps) {
      * there, as approve and retry run it.
      */
     resume() {
-      return host.resume((proposalId, fn) => rail.within(execBank(proposalId), fn));
+      return host.resume(atItsBank);
+    },
+
+    /** The settle step an error cut short (EngineHost.settleLeft), each at the bank it was planned at. */
+    settleLeft() {
+      return host.settleLeft(atItsBank);
     },
 
     /**
@@ -230,9 +269,9 @@ export function airwallexActions(d: ActDeps) {
      * admin's switches, /try's own switch): they stay open for the next time.
      */
     async reconcile(): Promise<OpenReconciliation & { settled: Settled | null }> {
-      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], asked: [], differences: [], settled: null };
+      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], settled: null };
       const why = await guard.blocked();
-      if (why) return { checked: 0, adopted: [], asked: [], differences: [], settled: null, skipped: why };
+      if (why) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], settled: null, skipped: why };
       return host.reconcile(reads, atAirwallex);
     },
 

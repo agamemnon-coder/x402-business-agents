@@ -1,4 +1,4 @@
-// Idempotency-Key on the engine's money routes (30 Nov; draft-ietf-httpapi-idempotency-key-header): a client that sends
+// Idempotency-Key on the engine's money routes, and on the routes where an agent asks or sends an invoice (30 Nov; draft-ietf-httpapi-idempotency-key-header): a client that sends
 // the header may send the same request again after a timeout or a dropped connection, and the payment, batch or deposit
 // is filed once. Per company and key, for 24 hours, in D1 (idempotency_keys) with the request's fingerprint (SHA-256 of
 // the method, the path and the body):
@@ -14,8 +14,13 @@
 import { sha256Hex } from "./crypto.js";
 import type { Sql } from "./store.js";
 
-/** The routes that take Idempotency-Key: the engine's money routes. */
-export const IDEMPOTENT_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/invoices/{id}/pay", "POST /v1/engine/batch", "POST /v1/engine/deposit"]);
+/**
+ * The routes that take Idempotency-Key: the engine's money routes, and (24 Dec 2026) those where an agent asks or sends
+ * an invoice, so an answer lost on its way back never makes a second ask. Their answers hold an ask, its hash and links,
+ * a sentence from the company's own records or an invoice's id: no key, no token, nothing shown only once.
+ */
+export const IDEMPOTENT_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/invoices/{id}/pay", "POST /v1/engine/batch", "POST /v1/engine/deposit",
+  "POST /v1/headless/asks", "POST /v1/headless/acp/checkout-sessions", "POST /v1/talk", "POST /v1/ai/invoices"]);
 export const IDEMPOTENCY_HEADER = "idempotency-key";
 export const IDEMPOTENCY_HOURS = 24;
 /** A request that has held its key this long without an answer is taken as lost (its Worker ended), and the key is free again. */
@@ -64,7 +69,7 @@ export async function idempotent(sql: Sql, o: { tenantId: string; key: string; r
       await sql.run("DELETE FROM idempotency_keys WHERE tenant_id = ? AND key = ? AND created_at = ?", [o.tenantId, o.key, r.created_at]);
       continue;
     }
-    if (r.fingerprint !== o.fingerprint) throw new IdempotencyRefused(422, "this Idempotency-Key was used for another request (another body or route) in the last 24 hours: use a new key for a new request");
+    if (r.fingerprint !== o.fingerprint) throw new IdempotencyRefused(422, "This Idempotency-Key was used for another request. Use a new key; nothing was made.");
     if (r.status === null) throw new IdempotencyRefused(409, "a request with this Idempotency-Key is still running: try again in a few seconds");
     return replay(r);
   }

@@ -16,7 +16,7 @@ export const REBUILD_ASSET = "SHA256SUMS.rebuild.intoto.jsonl";
 /** Signature-bearing artifacts: a rebuild with other keys cannot reproduce them (expected, listed, not a finding). */
 export const SIGNED = [/\.efi$/, /verity-sig/, /\.raw(\.zst)?$/, /^SHA256SUMS\./, /\.pcrsig$/] as const;
 /** Must match exactly: the OS itself and what describes it. */
-export const MUST_MATCH = [/\.usr-x86-64\.[0-9a-f-]+\.raw(\.zst)?$/, /\.usr-x86-64-verity\.[0-9a-f-]+\.raw(\.zst)?$/, /\.roothash$/, /\.image\.json$/, /\.manifest$/, /\.changelog$/] as const;
+export const MUST_MATCH = [/\.usr-x86-64\.[0-9a-f-]+\.raw(\.zst)?$/, /\.usr-x86-64-verity\.[0-9a-f-]+\.raw(\.zst)?$/, /\.roothash$/, /\.image\.json$/, /\.manifest$/, /\.changelog$/, /\.cdx\.json$/, /\.cbom\.json$/] as const;
 
 const parseSums = (t: string) => new Map(t.split("\n").map((l) => /^([0-9a-f]{64}) {2}(\S+)$/.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => [m[2]!, m[1]!] as const));
 
@@ -37,6 +37,19 @@ export function compare(publishedSums: string, rebuiltSums: string): Comparison 
   const mustSeen = c.same.filter((f) => MUST_MATCH.some((re) => re.test(f)));
   c.reproduced = c.differs.length === 0 && c.missing.length === 0 && mustSeen.some((f) => /\.roothash$/.test(f));
   return c;
+}
+
+/**
+ * P06-044: what the rebuild attestation names, as sha256sum lines: SHA256SUMS itself (the Updates centre looks for it) and
+ * every published file the rebuild made again bit for bit: the /usr image, its root hash, the image manifest, the bill of
+ * materials, the keys and algorithms. A file that carries a signature is not in it: nobody rebuilt that one. Throws when
+ * the release was not reproduced, or its bill of materials was not.
+ */
+export function attestedSubjects(publishedSums: string, sumsSha256: string, c: Comparison): string {
+  if (!c.reproduced) throw new Error("not reproduced: nothing is attested");
+  for (const [re, what] of [[/\.usr-x86-64\.[0-9a-f-]+\.raw(\.zst)?$/, "the /usr image"], [/\.cdx\.json$/, "the bill of materials"]] as const) if (!c.same.some((f) => re.test(f))) throw new Error(`${what} is not among the files made again: nothing is attested`);
+  const a = parseSums(publishedSums);
+  return `${[`${sumsSha256}  SHA256SUMS`, ...[...c.same].sort().map((f) => `${a.get(f)}  ${f}`)].join("\n")}\n`;
 }
 
 /** The Updates centre's line: an attestation by the rebuild workflow over exactly this SHA256SUMS, or not. */

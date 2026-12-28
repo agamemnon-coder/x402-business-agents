@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# On only while Settings, Updates has the automatic security updates on (the operator's PIN and key); off by default.
+[Unit]
+Description=Purser OS: automatic security updates, every 10 minutes
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

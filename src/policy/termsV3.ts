@@ -11,7 +11,7 @@
 //     loosening both ways round (src/policy/loosens.ts asked in both directions, so an unreadable value refuses),
 //     refuses the payment, whether or not it would have changed this payment's approval: we do not judge that. Every
 //     other rule (the emergency stop, a pause, floors, caps, cards, counterparties, payee controls, secure time) and the
-//     post-quantum requirement (approval.pq_required, approval.pq_pin_fallback: pqLegRefusal) is enforced at execution
+//     post-quantum requirement (approval.pq_required, approval.pq_large_eur, approval.pq_pin_fallback: pqLegRefusal) is enforced at execution
 //     against the policy in force by its own gate before this one, so a change of it refuses there, with its own words.
 //     Why not refuse on any difference, the strictest reading: enrolling a new company's first passkey switches its
 //     post-quantum requirement on, and a payment filed before that, in the onboarding order, could never run; and a
@@ -59,7 +59,7 @@ export function termsEnvelopeV3(db: DB): { schema: typeof TERMS_SCHEMA_V3; tenan
 const onlyLoosens = (c: { key: string; from: string; to: string }) => loosens(c) && !loosens({ key: c.key, from: c.to, to: c.from });
 
 /** The rules judged when a payment is filed and approved, not again at execution (see the header). */
-const RE_CHECKED_AT_EXECUTION = new Set(["approval.pq_required", "approval.pq_pin_fallback"]);
+const RE_CHECKED_AT_EXECUTION = new Set(["approval.pq_required", "approval.pq_large_eur", "approval.pq_pin_fallback"]);
 const judgedAtApproval = (key: string) => (key.startsWith("approval.") || key.startsWith("ap.")) && !RE_CHECKED_AT_EXECUTION.has(key);
 
 /**

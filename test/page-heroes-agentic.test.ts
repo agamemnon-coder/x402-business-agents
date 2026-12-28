@@ -16,9 +16,10 @@ import { ALONE_KEY } from "../src/policy/aloneLimit.js";
 import { COOLDOWN_KEY } from "../src/policy/cooldownRule.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
 import { APPROVE_TAG } from "../src/lib/challengeDomain.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 const ROOT = new URL("../", import.meta.url);
-const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
+const read = (p: string) => shieldsForm(readFileSync(new URL(p, ROOT), "utf8"));
 const exists = (p: string) => existsSync(new URL(p, ROOT));
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 const PAGE = AGENTIC_PAGE.page;
@@ -54,7 +55,7 @@ describe("docs/agentic-banking.md's picture and header", () => {
   });
 
   it("the page opens with the header and the picture the generator builds", () => {
-    expect(read(PAGE).startsWith(agenticHead())).toBe(true);
+    expect(read(PAGE).startsWith(shieldsForm(agenticHead()))).toBe(true);
   });
 
   it("every badge leads to a heading of the page or a file, and the jump links to real headings", () => {
@@ -142,10 +143,11 @@ describe("what the picture and the badges state is the code's and the records'",
     // them) and in the reading aid of /try/negotiate; nothing sends or reads AP2's SD-JWT wire format. 21 Dec 2026: the
     // site's agent commerce discovery (worker/src/agentCommerce.ts) names AP2 only to say no AP2 extension is published.
     const ap2 = ["src/", "cloud/src/", "worker/src/"].flatMap(walk).filter((f) => /\bAP2\b/.test(read(f)));
-    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/agentpass/ap2View.ts", "src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/headless/standards.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts", "src/proof/verifyIndependent.ts", "src/redesign/forAgents.ts", "cloud/src/agentPassRoutes.ts", "cloud/src/headless/routes.ts", "worker/src/agentCommerce.ts"]);
+    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/agentpass/ap2View.ts", "src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/headless/standards.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts", "src/proof/verifyIndependent.ts", "src/redesign/forAgents.ts", "cloud/src/a2aSkills.ts", "cloud/src/agentPassRoutes.ts", "cloud/src/headless/routes.ts", "worker/src/agentCommerce.ts"]);
     // The agent passport's AP2 view (an open mandate in AP2's terms) says so: Purser's shape, not the wire format.
     // 13 Dec 2026, Headless Purser: an ask's AP2-shaped mandates (src/headless/standards.ts, GET /v1/headless/asks/{id}/ap2) say so too.
-    for (const f of ["src/agentpass/ap2View.ts", "cloud/src/agentPassRoutes.ts", "src/headless/standards.ts", "cloud/src/headless/routes.ts"]) expect(read(f)).toContain("not AP2's wire format");
+    // 24 Dec 2026: the card names the skill agent_ap2_mandate (cloud/src/a2aSkills.ts) in the same words.
+    for (const f of ["src/agentpass/ap2View.ts", "cloud/src/a2aSkills.ts", "cloud/src/agentPassRoutes.ts", "src/headless/standards.ts", "cloud/src/headless/routes.ts"]) expect(read(f)).toContain("not AP2's wire format");
     expect(read("src/ap2/mandates.ts")).toContain("Not AP2's wire format: the mandates are not SD-JWTs");
     expect(read("src/negotiate/offers.ts")).toContain("not AP2-compatible");
     expect(read("worker/src/agentCommerce.ts")).toContain("why no MPP offer, UCP profile, ACP discovery document or AP2 agent-card extension is published");

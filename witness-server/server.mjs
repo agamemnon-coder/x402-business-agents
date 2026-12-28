@@ -92,6 +92,13 @@ function bucket(perMinute) {
   };
 }
 
+/** Who a client is for a limit: an IPv4 address, or an IPv6 address's /64 (one machine holds all of those). */
+export function networkOf(client) {
+  if (!client.includes(":") || /^::ffff:\d/i.test(client)) return client;
+  const head = client.toLowerCase().split("%")[0].split("::")[0].split(":").filter(Boolean);
+  return `${[0, 1, 2, 3].map((i) => (head[i] ?? "0").replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 /** Starts the witness. Returns the server, its vkey and its address. */
 export async function startWitness(cfg) {
   const logs = String(cfg.logs ?? "").split(",").map((s) => s.trim()).filter(Boolean).map(parseLogVkey);
@@ -108,6 +115,8 @@ export async function startWitness(cfg) {
   const log = cfg.log ?? ((o) => process.stdout.write(`${JSON.stringify(o)}\n`));
   const perClient = bucket(cfg.ratePerMinute ?? 30);
   const overall = bucket((cfg.ratePerMinute ?? 30) * 10);
+  // The networks that sent a checkpoint a log signed have a total of their own, so strangers cannot keep a log's publisher waiting.
+  const publishers = new Set();
   const maxBody = cfg.maxBody ?? 65_536;
   let queue = Promise.resolve();
 
@@ -121,7 +130,8 @@ export async function startWitness(cfg) {
     const fromProxy = cfg.trustProxy && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "");
     const client = (fromProxy && String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim()) || req.socket.remoteAddress || "?";
     if (path === "/healthz" && req.method === "GET") return done(200, JSON.stringify({ status: "ok", name: cfg.name, vkey: signer.vkey, logs: logs.length }), "application/json");
-    const wait = perClient(client, Date.now()) || overall("*", Date.now());
+    const who = networkOf(client);
+    const wait = perClient(who, Date.now()) || overall(publishers.has(who) ? "publishers" : "strangers", Date.now());
     if (wait) return done(429, "slow down\n", undefined, { "retry-after": String(wait) });
     if (path === "/vkey" && req.method === "GET") return done(200, `${signer.vkey}\n`);
     const mon = /^\/([0-9a-f]{64})\/checkpoint$/.exec(path);
@@ -140,7 +150,11 @@ export async function startWitness(cfg) {
       queue = queue.then(() => {
         const body = Buffer.concat(chunks).toString("utf8");
         const a = addCheckpoint(state, body, { logs, signer, now: now() });
-        if (a.status === 200) { writeAtomic(statePath, `${JSON.stringify(a.state, null, 2)}\n`); state = a.state; }
+        if (a.status === 200) {
+          // Only one that moves its log forward: an old checkpoint is public, and anyone may send it again.
+          const held = (s) => Object.values(s).reduce((n, l) => n + l.size, 0);
+          if (held(a.state) > held(state)) { if (publishers.size >= 1_000) publishers.clear(); publishers.add(who); }
+          writeAtomic(statePath, `${JSON.stringify(a.state, null, 2)}\n`); state = a.state; }
         done(a.status, a.body, a.contentType, {}, logs.find((l) => body.includes(`\n\n${l.origin}\n`))?.origin);
       }).catch(() => done(500, "the witness could not keep its state\n"));
     });

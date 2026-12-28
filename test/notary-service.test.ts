@@ -11,7 +11,7 @@ import { termsHash, type Terms } from "../src/lib/terms.js";
 import { verifyCosignature, verifyReceipt } from "../src/notary/cosignature.js";
 import { canonical, parseCanonical, sha256Hex } from "../notary/src/canonical.js";
 import { cosign, policyReceipt } from "../notary/src/cosign.js";
-import { handler } from "../notary/src/http.js";
+import { handler, networkOf } from "../notary/src/http.js";
 import { checkPrivate, ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, type NotaryKeys } from "../notary/src/keys.js";
 import { enrolOnConsole, notarize, type NotaryDeps } from "../notary/src/notarize.js";
 import { NotaryStore } from "../notary/src/store.js";
@@ -117,6 +117,19 @@ describe("the notary's key pair", () => {
 });
 
 describe("the notary's decision", () => {
+  it("refuses a signature whose client data says anything but crossOrigin false (24 Dec 2026)", () => {
+    const n = notary();
+    const cfo = new FakeAuthenticator();
+    const e = enrolment(n.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }]);
+    expect(enrolOnConsole(n.deps, { terms: e.text, assertions: [sign(cfo, e.sha)] }, { replace: false })).toMatchObject({ ok: true });
+    const p = payment();
+    for (const crossOrigin of [true, "true", 1, null]) {
+      const framed = cfo.sign({ challenge: approveChallenge(p.sha), origin: ORIGIN, rpId: RP, counter: 1, clientData: (honest) => Buffer.from(JSON.stringify({ ...(JSON.parse(honest) as object), crossOrigin })) });
+      expect(ask(n.deps, p, [framed]).ok, JSON.stringify(crossOrigin)).toBe(false);
+    }
+    expect(ask(n.deps, p, [sign(cfo, p.sha)])).toMatchObject({ ok: true });
+  });
+
   it("co-signs a payment the CFO signed, within the window, policy and tier; the same ask again returns the same co-signature", () => {
     const n = notary();
     const cfo = new FakeAuthenticator();
@@ -288,6 +301,49 @@ describe("the notary's store and HTTP face", () => {
     expect(handle("GET", "/healthz", null, "a").status).toBe(429);
     expect(handle("GET", "/healthz", null, "b").status).toBe(200);
     expect(JSON.stringify(logs)).not.toContain(e.text.slice(0, 40));
+  });
+});
+
+describe("a stranger's requests and a payment that waits for its co-signature", () => {
+  const world = () => {
+    let now = new Date("2026-12-15T12:00:01Z");
+    const n = notary({ now: () => now }), cfo = new FakeAuthenticator(), e = enrolment(n.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }]);
+    enrolOnConsole(n.deps, { terms: e.text, assertions: [sign(cfo, e.sha)] }, { replace: false });
+    const handle = handler(n.deps, { log: () => {}, limits: { perClientPerMinute: 30, totalPerMinute: 300 } });
+    const p = payment({ expires: "2026-12-15T12:20:00.000Z" });
+    const body = JSON.stringify({ v: "purser.notarize/v2", company: "acme", terms: p.text, terms_sha256: p.sha, request_id: p.t.transfer_request_id, assertions: [sign(cfo, p.sha)], hybrid_required: false });
+    return { handle, purser: (ip = "192.0.2.10") => handle("POST", "/v1/notarize", body, ip).status, minute: () => { now = new Date(now.getTime() + 60_000); } };
+  };
+  const flood = (w: ReturnType<typeof world>, ips: number, path = "/v1/keys", method = "GET") => { for (let a = 1; a <= ips; a++) for (let i = 0; i < 40; i++) w.handle(method, path, method === "GET" ? null : "{}", `198.51.100.${a}`); };
+
+  it("one address, or health asked from many, never uses up the total", () => {
+    const w = world();
+    for (let i = 0; i < 1_000; i++) w.handle("GET", "/v1/keys", null, "203.0.113.66");
+    for (let i = 0; i < 1_000; i++) w.handle("GET", "/v1/keys", null, `2001:db8:0:1::${i.toString(16)}`);
+    flood(w, 40, "/healthz");
+    expect(w.purser()).toBe(200);
+  });
+
+  it("strangers from many networks do not keep a known sender waiting; a refused request makes nobody known", () => {
+    const w = world();
+    expect(w.purser()).toBe(200);
+    w.minute();
+    flood(w, 12, "/v1/notarize", "POST");
+    expect(w.purser("192.0.2.99")).toBe(429); // a sender not seen before shares the strangers' total
+    expect(w.purser()).toBe(200);
+    w.minute();
+    flood(w, 12, "/v1/notarize", "POST");
+    expect(w.handle("GET", "/v1/keys", null, "198.51.100.1").status).toBe(429);
+    for (let i = 0; i < 40; i++) w.purser();
+    expect(w.purser()).toBe(429); // its own limit stands
+  });
+
+  it("an IPv6 machine is one client whatever its address", () => {
+    // Passed on over a link: two networks of one /48, and two IPv4 addresses, stay apart.
+    const link = ["2001:db8:1:2::1", "2001:db8:1:ffff::9", "::ffff:192.0.2.10", "::ffff:198.51.100.7", "192.0.2.10"].map((x) => networkOf(`link:${x}`));
+    expect(link).toEqual(["link:2001:db8:1:2::/64", "link:2001:db8:1:ffff::/64", "link:::ffff:192.0.2.10", "link:::ffff:198.51.100.7", "link:192.0.2.10"]);
+    expect([networkOf("2001:db8:0:1::5"), networkOf("2001:0DB8:0:0001:ffff:1:2:3"), networkOf("::1"), networkOf("::ffff:192.0.2.1"), networkOf("192.0.2.1"), networkOf("fe80::1%eth0")])
+      .toEqual(["2001:db8:0:1::/64", "2001:db8:0:1::/64", "0:0:0:0::/64", "::ffff:192.0.2.1", "192.0.2.1", "fe80:0:0:0::/64"]);
   });
 });
 

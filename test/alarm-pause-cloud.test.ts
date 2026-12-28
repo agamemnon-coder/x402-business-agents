@@ -30,6 +30,8 @@ beforeAll(async () => {
   c.env.alerts = { email: { name: "stand-in", async send(m: { subject: string }) { mails.push(m.subject); return { ok: true, status: 200, retryable: false, providerRef: `em_${mails.length}` }; } }, testMoney: true };
   A = await c.tenant("pauseco");
   B = await c.tenant("otherco");
+  // The guard's messages are in the company's language (Dutch unless it says otherwise).
+  await c.env.sql.run("UPDATE tenants SET language = 'en'");
   expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: "owner@example.com" } })).status).toBe(201);
 });
 afterAll(() => c.close());
@@ -44,6 +46,8 @@ describe("armed by the guard in the company's engine, the owners told", () => {
     expect(st.emergency_stop?.on).toBe(false);
     expect((await pauseRow(A))).toMatchObject({ status: "active", target: st.alarm_pause!.id });
     expect(mails.filter((m) => /paused by a critical alarm/.test(m))).toHaveLength(1);
+    // The finding behind it is in that message: not told a second time in one of its own.
+    expect(mails.filter((m) => /^Purser/.test(m))).toHaveLength(1);
     // Another company's engine is untouched (invariant 4).
     expect((await engineOf(B).status()).alarm_pause).toBeUndefined();
     // The next pass: the same alarm, handled already; no second alert.
@@ -118,7 +122,7 @@ describe("lifting it early: an owner's fresh passkey assertion, checked again in
 
 describe("cloudPort.pausePayments", () => {
   const finding = (o: Partial<GuardFinding> = {}): GuardFinding => ({ id: "pq-verify-disagreement:x:all", kind: "pq-verify-disagreement", tenant: B.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "1 post-quantum verifier disagreement(s)", synthetic: false, ...o });
-  const plan = { kind: "emergency_stop" as const, tenant: "", finding: "f", why: "w" };
+  const plan = { kind: "emergency_stop" as const, tenant: "", finding: "f", why: "w", alarms: [] };
 
   it("without an engine: unavailable, nothing armed", async () => {
     expect(await cloudPort({ sql: c.env.sql }, () => c.clock.now).pausePayments(B.id, finding(), plan)).toBe("unavailable");
@@ -196,7 +200,7 @@ describe("the limit's alert in Purser Cloud goes out once per window", () => {
     const engine = () => ({ alarmPause: async () => ({ ok: true as const, outcome: "limited" as const, pause_id: null, until: windowEnds }), guardHold: async () => ({ ok: true as const, cooldown_until: null }), guardFreeze: async () => ({ ok: true as const }), status: async () => ({}) as never });
     const port = cloudPort({ sql: c.env.sql, engine: engine as never, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, () => c.clock.now);
     const f = (id: string): GuardFinding => ({ id, kind: "pq-verify-disagreement", tenant: A.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "s", synthetic: false });
-    const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w" };
+    const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w", alarms: [] };
     const paged = () => mails.filter((m) => /NOT paused/.test(m)).length;
     const before = paged();
     expect(await port.pausePayments(A.id, f("pq-1"), plan)).toBe("limited");

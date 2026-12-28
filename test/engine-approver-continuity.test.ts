@@ -187,19 +187,27 @@ describe("stopping an approval key", () => {
     expect(await w.host.revokeKey({ credential_id: dirk.credentialId, by: "u_carla", mode: "veto" })).toMatchObject({ ok: false });
   });
 
-  it("by its own person (a lost phone), only while they keep another trusted key; never their last one, never one cooling off", async () => {
+  it("by its own person (a lost phone), only while they keep another trusted key; never their last one; one still cooling off too", async () => {
     const w = world();
     const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), fresh = new FakeAuthenticator();
     await enrol(w, phone, CARLA);
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/last approval key/) as string });
     await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
+    // One still cooling off that they did not want (24 Dec 2026): stopped, while the trusted ones stay.
+    const planted = new FakeAuthenticator();
+    await enrol(w, planted, CARLA, { add: true, by: phone });
+    expect(await w.host.revokeKey({ credential_id: planted.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false });
+    expect(await w.host.revokeKey({ credential_id: planted.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
     await enrol(w, fresh, CARLA, { add: true, by: phone });
-    expect(await w.host.revokeKey({ credential_id: fresh.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/cooling-off/) as string });
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false });
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
     expect([phone, safe, fresh].map((k) => keyStatus(w.db, k.credentialId))).toEqual(["REVOKED", "ACTIVE", "ACTIVE"]);
     // Her one trusted key left (the other still cools off) is not dropped.
     expect(await w.host.revokeKey({ credential_id: safe.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/last approval key/) as string });
+    // And a key cooling off is not stopped by its own person when it is all they have (a sock puppet decides nothing).
+    const dirk = new FakeAuthenticator();
+    await enrol(w, dirk, DIRK, { cosigned: "u_carla" });
+    expect(await w.host.revokeKey({ credential_id: dirk.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/cooling-off/) as string });
   });
 });
 
@@ -463,7 +471,10 @@ describe("a lost post-quantum key's recovery: confirmed only with the caller's o
     expect(audits(w.db, "pq_leg.recovery_confirmed")).toEqual([]);
     // Her own active key is taken: the refusals above were for whose key it is, nothing else.
     expect(await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: sign(w, carla, r.challenge) })).toMatchObject({ ok: true, confirmed_by: ["Carla CFO"] });
-    // And Dirk's key, signed in as Dirk.
+    // Dirk's key approves nothing yet, so it confirms nothing either (26 Dec 2026): one passkey does not make two people in a minute.
+    expect(await w.host.pqLegRecoveryConfirm({ person: DIRK.person, recovery_id: r.recovery_id, response: sign(w, dirk, r.challenge) })).toMatchObject({ ok: false, reason: expect.stringMatching(/in its waiting time until 2026-11-13/) });
+    w.db.prepare("UPDATE engine_passkey_trust SET cooling_until = NULL WHERE credential_id = ?").run(dirk.credentialId);
+    // Past it, signed in as Dirk.
     expect(await w.host.pqLegRecoveryConfirm({ person: DIRK.person, recovery_id: r.recovery_id, response: sign(w, dirk, r.challenge) })).toMatchObject({ ok: true, confirmed_by: ["Carla CFO", "Dirk Owner"], not_before: expect.any(String) });
     expect(audits(w.db, "pq_leg.recovery_confirmed")).toHaveLength(2);
   });
@@ -474,7 +485,7 @@ describe("a lost post-quantum key's recovery: confirmed only with the caller's o
       const carla = new FakeAuthenticator("platform"), carlaSafe = new FakeAuthenticator("cross-platform");
       expect(await enrol(w, carla, CARLA)).toMatchObject({ ok: true });
       w.clock.now = new Date(w.clock.now.getTime() + 60_000);
-      expect(await enrol(w, carlaSafe, CARLA, { add: true, by: carla })).toMatchObject({ ok: true });
+      expect(await enrol(w, carlaSafe, CARLA, { add: true, by: carla, coolingOffMs: 0 })).toMatchObject({ ok: true });
       // One of her two keys ("Carla CFO", "Carla CFO (key 2)") loses its account row: the ledger names no account for it.
       w.db.prepare("DELETE FROM engine_passkey_people WHERE credential_id = ?").run((unmapped === "second" ? carlaSafe : carla).credentialId);
       const r = await w.host.pqLegRecoveryRequest({ by: "Carla CFO", partner: carla.credentialId, reason: "the laptop holding the post-quantum key was stolen" });

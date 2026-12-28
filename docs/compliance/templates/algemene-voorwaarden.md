@@ -6,7 +6,7 @@
 
 **Concept-algemene voorwaarden voor Purser Cloud, de pilot en de openbare demo, alleen voor zakelijke klanten, met testgeld: wat Purser is en niet is, wie betalingen goedkeurt, AI-uitvoer als advies, uw verplichtingen, een aansprakelijkheidsbeperking, overmacht, opschorting, beëindiging en Nederlands recht.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: alleen met de entiteit ingesteld](https://img.shields.io/badge/gepubliceerd-alleen_met_de_entiteit_ingesteld-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-terms_of_service-007f78?style=flat-square&labelColor=0b1c2c)](terms-of-service.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Gepubliceerd: alleen met de entiteit ingesteld](../../assets/badges/gepubliceerd-alleen_met_de_entiteit_ingesteld-46596a.svg)](#document-control)&nbsp;[![English](../../assets/badges/English-terms_of_service-007f78.svg)](terms-of-service.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 1.1 | 28 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No); door niemand
@@ -106,12 +106,22 @@ U:
    en het rapport). Op uw verzoek kunnen wij de pilot verlengen; wij beslissen of wij verlengen. Uw eigenaren horen het
    vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.
 3. Wordt de pilot niet verlengd, dan sluiten wij uw onderneming **14 dagen** na het einde van de 30 dagen (later als
-   het bericht over het einde nog geen van uw eigenaren heeft bereikt): inloggen, passkeys, sleutels en
+   het bericht over het einde nog geen van uw eigenaren heeft bereikt; en vroeg u om verder te gaan of om een gesprek en
+   kreeg u nog geen antwoord van ons, dan nog later, hoogstens **60 dagen**; na ons antwoord blijft zij nog minstens
+   **7 dagen** open, binnen die 60 dagen): inloggen, passkeys, sleutels en
    meldingsadressen eindigen dan, en uw gegevens worden **30 dagen** na de sluiting verwijderd. Neem uw export mee
    vóór de sluiting: daarna logt niemand meer in om haar op te halen. Zolang een juridische blokkade (legal hold)
    geldt, wordt niets gesloten of verwijderd.
 4. Een pilot is een evaluatie. Artikel 15 (geen garantie) en artikel 16 (aansprakelijkheid) zijn er volledig op van
    toepassing.
+5. Wij tellen hoe de pilot verloopt: welke stappen in uw onderneming in Purser Cloud zijn gezet, hoe vaak, wanneer en op
+   hoeveel dagen; hoeveel oefenfacturen met een valstrik zijn tegengehouden; wat Claude ons voor uw onderneming kostte;
+   en uw antwoord op één vraag (ja, misschien of nee), dat wij bewaren bij de berichten die u ons stuurt. Wij gebruiken
+   dit om Purser te verbeteren en om te zien of de pilot werkt. In de telling staan geen leverancier, geen bedrag van u
+   en geen naam van een persoon, en zij plaatst geen cookie. Wij laten haar aan niemand buiten Purser zien in een vorm
+   die uw onderneming noemt; totalen mogen wij laten zien zodra zij over ten minste vijf ondernemingen gaan en er geen
+   noemen. De telling verdwijnt wanneer de gegevens van uw onderneming verdwijnen. U kunt uw onderneming op elk moment
+   buiten de telling laten, bij **Jouw pilot**; verder verandert er dan niets voor u.
 
 ## 10. Vergoeding
 
@@ -163,7 +173,7 @@ dat de AI-uitvoer juist is. *Counsel: open. Toetsen aan art. 6:248 lid 2 BW en, 
 1. Onze totale aansprakelijkheid voor alle vorderingen samen, op grond van deze voorwaarden en iedere overeenkomst
    daaronder, ongeacht de grondslag, is beperkt tot **{{liability_cap}}**. Heeft u ons in die periode niets betaald,
    zoals tijdens een kosteloze pilot of op de openbare demo, dan is onze aansprakelijkheid uitgesloten voor zover de
-   wet dat toelaat.
+   wet dat toelaat. Houdt die uitsluiting geen stand, dan is onze totale aansprakelijkheid beperkt tot EUR 1.000.
 2. Wij zijn nooit aansprakelijk voor indirecte schade of gevolgschade, gederfde winst, gemiste besparingen, verloren of
    beschadigde gegevens, reputatieschade, boetes, of schade door:
    - een betaling die uw goedkeurder goedkeurde, of die binnen door u ingestelde limieten liep;
@@ -172,7 +182,8 @@ dat de AI-uitvoer juist is. *Counsel: open. Toetsen aan art. 6:248 lid 2 BW en, 
    - het handelen of falen van een betaaldienstverlener, testnet, AI-aanbieder, hostingaanbieder of andere dienst die u
      koppelt.
 3. Deze beperkingen gelden niet voor schade door opzet of bewuste roekeloosheid van Purser of haar leidinggevenden,
-   en niet voor aansprakelijkheid die volgens dwingend recht niet mag worden beperkt.
+   en niet voor aansprakelijkheid die volgens dwingend recht niet mag worden beperkt. Zij beschermen ook de eigenaar
+   van Purser, persoonlijk, en iedereen die voor Purser werkt; ieder van hen kan er een beroep op doen.
 4. Een vordering vervalt als u ons er niet schriftelijk over heeft ingelicht binnen **{{claim_period}}** nadat u de
    schade kende of had moeten kennen.
 5. Voordat wij in verzuim zijn, stelt u ons schriftelijk in gebreke met een redelijke termijn om het te herstellen,

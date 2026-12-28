@@ -6,7 +6,7 @@
 
 **Every control of the Open Source Project Security Baseline (version 2026-08-28), levels 1 to 3, against the repository: of 64, 57 Met, 2 for the owner to check, 3 Not met, 2 not applicable.**
 
-[![OSPS Baseline level 1: 22 Met, 1 owner check, 1 N/A of 24](https://img.shields.io/badge/OSPS_level_1-22_Met%2C_1_owner_check%2C_1_N%2FA_of_24-007f78?style=flat-square&labelColor=0b1c2c)](#level-1)&nbsp;[![OSPS Baseline level 2: 17 Met, 1 owner check, 1 Not met of 19](https://img.shields.io/badge/OSPS_level_2-17_Met%2C_1_owner_check%2C_1_Not_met_of_19-007f78?style=flat-square&labelColor=0b1c2c)](#level-2)&nbsp;[![OSPS Baseline level 3: 18 Met, 2 Not met, 1 N/A of 21](https://img.shields.io/badge/OSPS_level_3-18_Met%2C_2_Not_met%2C_1_N%2FA_of_21-007f78?style=flat-square&labelColor=0b1c2c)](#level-3)
+[![OSPS Baseline level 1: 22 Met, 1 owner check, 1 N/A of 24](../assets/badges/OSPS_level_1-22_Met~2C_1_owner_check~2C_1_N~2FA_of_24-007f78.svg)](#level-1)&nbsp;[![OSPS Baseline level 2: 17 Met, 1 owner check, 1 Not met of 19](../assets/badges/OSPS_level_2-17_Met~2C_1_owner_check~2C_1_Not_met_of_19-007f78.svg)](#level-2)&nbsp;[![OSPS Baseline level 3: 18 Met, 2 Not met, 1 N/A of 21](../assets/badges/OSPS_level_3-18_Met~2C_2_Not_met~2C_1_N~2FA_of_21-007f78.svg)](#level-3)
 
 [Summary](#summary) · [Owner actions](#owner-actions) · [Level 1](#level-1) · [Level 2](#level-2) · [Level 3](#level-3) · [Security Insights](../../SECURITY-INSIGHTS.yml) · [OpenSSF gold](openssf-gold.md)
 
@@ -102,7 +102,7 @@ Links point to `main`; they resolve once this page is merged.
 | `OSPS-GV-01.02` roles and responsibilities | Met | [GOVERNANCE.md](../../GOVERNANCE.md#roles-and-responsibilities). |
 | `OSPS-GV-03.02` requirements for acceptable contributions | Met | [CONTRIBUTING.md](../../CONTRIBUTING.md#the-rules-this-repository-keeps), [Code review](../../CONTRIBUTING.md#code-review). |
 | `OSPS-LE-01.01` contributors assert authorisation on every commit | **Not met** | The DCO is asked for ([CONTRIBUTING.md](../../CONTRIBUTING.md#sign-off-developer-certificate-of-origin)) but the check is advisory and most commits carry no sign-off. Owner action 1. |
-| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 13 checks (`test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review`, `verify-windows`; read from GitHub's API on 2 December 2026). |
+| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 14 checks (`change-ticket`, `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review`, `verify-windows`; read from GitHub's API on 11 December 2026). |
 | `OSPS-QA-06.01` an automated test suite before a change is accepted | Met | The full suite runs in the required job `test` on every pull request ([ci.yml](../../.github/workflows/ci.yml)). |
 | `OSPS-SA-01.01` design documentation | Met | [docs/architecture.md](../architecture.md), [docs/how-it-works.md](../how-it-works.md). |
 | `OSPS-SA-02.01` external interfaces | Met | [docs/agent-api.md](../agent-api.md), [openapi/](../../openapi/), [docs/mcp.md](../mcp.md). |

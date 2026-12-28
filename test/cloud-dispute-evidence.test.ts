@@ -10,6 +10,7 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { forger } from "./support/forgedApproval.js";
 import { runAgent } from "../src/agents/loop.js";
 import type { DB } from "../src/db/open.js";
 
@@ -115,5 +116,21 @@ describe("an owner's reveal of an agent run's intent", () => {
     } finally {
       await c.env.sql.run("DROP TRIGGER no_reveal_notice", []);
     }
+  }, 60_000);
+});
+
+describe("an approval written into a company's ledger", () => {
+  it("gets no pack: 409 with the reason, for a reader and for the owner's reveal", async () => {
+    const db = ledgers.get(A.id)!;
+    const { terms_sha256: sha } = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = 'P-0001'").get() as { terms_sha256: string };
+    forger(new Date()).forgePasskeyApproval(db, "P-0001", sha);
+    db.prepare("DELETE FROM passkey_assertions").run(); // sealing is off in the cloud: here the approval has no signature at all
+    const r = await c.req("GET", "/v1/payments/P-0001/evidence", { key: reader });
+    expect(r.status, JSON.stringify(r.json)).toBe(409);
+    expect(String(r.json.error)).toMatch(/does not stand/);
+    expect(r.json.evidence).toBeUndefined();
+    const own = await c.req("POST", "/v1/payments/P-0001/evidence/reveal", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
+    expect(own.status, JSON.stringify(own.json)).toBe(409);
+    expect(JSON.stringify(own.json)).not.toContain(PHRASE);
   }, 60_000);
 });

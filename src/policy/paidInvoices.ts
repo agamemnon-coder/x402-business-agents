@@ -5,13 +5,16 @@
 import type { DB } from "../db/open.js";
 import { ledgerParts, sameInvoiceNo } from "../lib/invoiceKey.js";
 import { batchLinesOf } from "./batchLines.js";
+import { sameName } from "./fraudCore.js";
 
 export interface PaidInvoices {
   /** The proposal and, of a batch, each line's proposal. */
   ids: ReadonlySet<string>;
   /**
    * Whether the terms name this supplier's invoice: its number however punctuated ("BTX 2026 21"), bare or as the inbox
-   * files it ("BTX-2026-21 · Bergtex Textil GmbH"), or as the bill a negotiation's agreed invoice stands for.
+   * files it ("BTX-2026-21 · Bergtex Textil GmbH"), or as the bill a negotiation's agreed invoice stands for. The supplier
+   * as people write its name ("X B.V." is "X BV" and "X"), by the one function the checks and the holds use (./fraudCore.ts
+   * sameName). So wide a match is for a hold or a refusal only: never ask this to release a hold, or to say a bill was paid.
    */
   names(invoiceNo: string | null, vendor: string | null): boolean;
 }
@@ -31,12 +34,11 @@ export function paidInvoices(db: DB, proposalId: string): PaidInvoices {
   try { lines = batchLinesOf(db, proposalId).map((l) => l.proposal_id); } catch { lines = []; }
   const ids = new Set([proposalId, ...lines]);
   const named = [...ids].flatMap((id) => termsOf(db, id));
-  const same = (a: unknown, b: string | null) => typeof a === "string" && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
   return {
     ids,
     names: (invoiceNo, vendor) => named.some((t) => {
       const payee = t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
-      if (!invoiceNo || !same(payee, vendor)) return false;
+      if (!invoiceNo || !vendor || typeof payee !== "string" || !payee || !sameName(payee, vendor)) return false;
       return [t.invoice_no, (t.negotiation as { original_invoice_no?: unknown } | null | undefined)?.original_invoice_no]
         .some((no) => typeof no === "string" && no !== "" && (sameInvoiceNo(no, invoiceNo) || sameInvoiceNo(ledgerParts(no).no, invoiceNo)));
     }),

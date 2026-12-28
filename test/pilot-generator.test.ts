@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseApFallback } from "../src/ap/reading.js";
 import { pdfText } from "../src/ap/pdfText.js";
-import { parseEml } from "../src/ap/eml.js";
+import { parseEml } from "../src/lib/eml.js";
 import { isTestIban } from "../src/config/testIbans.js";
 import { FRAUD_SCENARIOS, generateBatch, invoiceText, KINDS, PACKS, SCENARIOS, SUPPLIERS, totalOf, VAT_CASES, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { SANDBOX_MARK, sandboxEml, sandboxPdf } from "../src/engine/sandboxDocs.js";

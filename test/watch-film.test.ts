@@ -18,6 +18,7 @@ import { FILM_WATCH_CSP, FILM_WATCH_PAGE, WATCH_PAGE } from "../src/servers/dash
 import { header } from "../src/redesign/ui.js";
 import { navHtml } from "../src/ui/nav.js";
 import { MORE_LINKS } from "../src/ui/more.js";
+import { altaWords } from "../src/ui/formerly.js";
 import { pageResponse } from "../worker/src/core.js";
 import { textOutsideTags, withoutBlocks } from "./support/scriptBlocks.js";
 
@@ -118,7 +119,8 @@ describe("the page says what its records say", () => {
     for (const r of shown) {
       expect(demo).toContain(`<a href="${r.href}" target="_blank" rel="noopener">`);
       expect(r.href).toBe(REPO_BLOB + r.file);
-      expect(text(demo)).toContain(r.text);
+      // 24 Dec 2026: the site's name for the rail, whatever name the record was written with.
+      expect(text(demo).replace(" (formerly Metal)", "")).toContain(altaWords(r.text));
     }
     for (const r of RUNS_SEEN) for (const c of r.claims) {
       expect(CLAIMS.some((x) => x.id === c)).toBe(true);

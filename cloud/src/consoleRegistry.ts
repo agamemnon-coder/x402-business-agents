@@ -1,20 +1,16 @@
-// Purser Cloud's Agents page as an enterprise agent registry (13 Dec 2026, Max: "look hard at Agents, it is very busy,
-// it is all a lot … make it enterprise, and bring A2A into it too").
+// Purser Cloud's Agents page (24 Dec 2026, the owner: "really ugly … so sophisticated and not simple so fix it").
 //
-// Before: three large Visa cards with chips, "Add to phone" and "Authority" under each, a ticker, a negotiation band and
-// a long "More agents" list. Now: one calm page.
-//   - a line of key figures: the agents, those at work here, this month's card spend against the cards' limits, the
-//     decisions on record and the passports in force;
-//   - filters by status (all, at work, paused or revoked, not run here) and a search on name and role;
-//   - one table of every agent (cloud/src/agentRoster.ts and the company's records): name and role, Claude model,
-//     status, this month's spend against its card's limit as a thin meter, its passport, its newest decision; each
-//     column sorts (cloud/src/consoleTable.ts gtable);
-//   - a row opens the agent's record in the drawer (cloud/src/agentWallet.ts openDrawer): its card (smaller), limits,
-//     authority, what it may and may not do, its decisions, what it learns, the negotiation replay for the Sourcing
-//     agent, Add to phone, and its passport with its KYA card and A2A receipts (#/passports?p=…).
-// Nothing is lost, only placed where it belongs; nothing here approves, pays or changes a limit. The figures are the
-// routes' (GET /v1/agents, /v1/cards, /v1/agents/passports, /v1/dashboard); a route that does not answer leaves its
-// figure out. Words in English and Dutch (rgw). Every value is set as text.
+// Before: a table of nine agents with models, passports, tabs and a search, under the cards. Now one question: who spends
+// here, and how much may each spend?
+//   - the heading says how it stands ("Two agents work for you."); a stopped one is not counted, its own lines say so;
+//   - each agent with a card is that card (cloud/src/agentWallet.ts metalCard: its limit is on it), one sentence of what
+//     it does, one line of what it spent, and its state only when something is not as usual;
+//   - pressing the card opens the agent (openDrawer): its card's controls, limits, what it may and may not do, decisions;
+//   - the agents that do nothing here wait behind one closed line, a sentence each;
+//   - everything a specialist asks for (models, passports, the newest decision of each, the sandbox cards) waits behind one
+//     other closed line, as the table it was.
+// Nothing here approves, pays or changes a limit. The figures are the routes' (GET /v1/agents, /v1/cards,
+// /v1/agents/passports, /v1/tokenisation); a route that does not answer leaves its figure out. Words in English and Dutch.
 // The script goes into the console at __UI__ (cloud/src/console.ts) after cloud/src/agentWallet.ts and
 // cloud/src/consoleTable.ts, and uses their deckAgents, agentDeck, openDrawer, modelShort, gtable, and the console's
 // el, ic, btn, t, tk, cur, cents, toCents, dday, head, title, view, note, api, me, Expired, shell and stateBox.
@@ -23,51 +19,63 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const REGISTRY_WORDS = {
   en: {
-    lede: "Every agent, its model, limits and passport. Open one for its full record.",
-    f_agents: "Agents", f_here: "At work here", f_spend: "Card spend this month", f_spend_s: "of {cap} in limits", f_dec: "Decisions on record", f_pass: "Passports in force",
-    all: "All", at_work: "At work", stopped: "Paused or revoked", off: "Not run here", search: "Search agents", filter: "Status",
+    words: ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"],
+    h_n: "{n} agents work for you.", h_1: "One agent works for you.", h_0: "Your agents",
+    lede: "An agent cannot spend above its limit.", cards: "Your agents and their cards",
+    spent: "{amt} spent this month.", spent_0: "Nothing spent this month.", s_frozen: "Frozen: it cannot pay.", s_stopped: "Stopped: it cannot pay.", s_no: "Refused {amt}.", s_over: "Refused {amt}: over its limit per purchase.",
+    more_1: "One more agent, not in use", more_n: "{n} more agents, not in use", it: "For your IT and your auditor", a_month: "a month",
+    jobs: { sourcing: "Buys stock data and asks suppliers for a discount.", treasury: "Watches your money and says when to pay.", support: "Sorts out customer disputes and refunds.",
+      checker: "Checks every invoice before it can be paid.", payer: "Plans when and how an invoice is paid.", dispute_desk: "Answers when a customer questions a purchase.",
+      x402_desk: "Sells stock checks to other companies' agents.", controller: "Looks over the books at the end of the month.", books: "Answers questions about your books." } as Record<string, string>,
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Spend this month", c_pass: "Passport", c_last: "Newest decision",
     no_card: "No card", code_only: "Code only", p_none: "None", p_active: "In force", p_revoked: "Revoked", p_expired: "Expired", p_until: "until {d}",
-    none_match: "No agent matches this filter.", open: "Open {name}",
-    pass_h: "Passport and A2A", pass_none: "No passport: this agent cannot spend on its own with another agent. The CFO issues one on Passports & asks.",
+    open: "Open {name}",
+    pass_h: "Passport and A2A", pass_none: "No passport: this agent cannot spend on its own with another agent. The CFO issues one on Passports and requests.",
     pass_open: "Passport and A2A receipts", kya: "KYA card (signed)", pass_line: "{per} a payment · {day} a day · {month} a month · until {d}",
     a2a_n: "{n} signed requests reserved · {a} asks to the CFO", a2a_load: "Reading its agent-to-agent activity…", nego_h: "Negotiation replay",
-    sandbox: "Agents' cards in the Airwallex sandbox (live run)", design: "Card design", awx: "Agents' cards in the Airwallex sandbox",
+    design: "Card design", awx: "Open the Airwallex page",
   },
   nl: {
-    lede: "Elke agent, zijn model, limieten en paspoort. Open er een voor zijn volledige dossier.",
-    f_agents: "Agents", f_here: "Aan het werk hier", f_spend: "Kaartuitgaven deze maand", f_spend_s: "van {cap} aan limieten", f_dec: "Beslissingen vastgelegd", f_pass: "Geldige paspoorten",
-    all: "Alle", at_work: "Aan het werk", stopped: "Gepauzeerd of ingetrokken", off: "Hier niet gedraaid", search: "Zoek agents", filter: "Status",
+    words: ["Geen", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"],
+    h_n: "{n} agents werken voor je.", h_1: "Eén agent werkt voor je.", h_0: "Je agents",
+    lede: "Een agent kan niet boven zijn limiet uitgeven.", cards: "Je agents en hun kaarten",
+    spent: "{amt} uitgegeven deze maand.", spent_0: "Deze maand niets uitgegeven.", s_frozen: "Bevroren: hij kan niet betalen.", s_stopped: "Gestopt: hij kan niet betalen.", s_no: "{amt} geweigerd.", s_over: "{amt} geweigerd: boven zijn limiet per aankoop.",
+    more_1: "Nog één agent, niet in gebruik", more_n: "Nog {n} agents, niet in gebruik", it: "Voor je ICT en je accountant", a_month: "per maand",
+    jobs: { sourcing: "Koopt voorraadgegevens en vraagt leveranciers om korting.", treasury: "Let op je geld en zegt wanneer je het beste betaalt.", support: "Lost klachten en terugbetalingen van klanten op.",
+      checker: "Controleert elke factuur voordat die betaald kan worden.", payer: "Plant wanneer en hoe een factuur wordt betaald.", dispute_desk: "Antwoordt als een klant een aankoop betwist.",
+      x402_desk: "Verkoopt voorraadchecks aan agents van andere bedrijven.", controller: "Kijkt aan het eind van de maand de boeken na.", books: "Beantwoordt vragen over je boeken." } as Record<string, string>,
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Uitgaven deze maand", c_pass: "Paspoort", c_last: "Nieuwste beslissing",
     no_card: "Geen kaart", code_only: "Alleen code", p_none: "Geen", p_active: "Geldig", p_revoked: "Ingetrokken", p_expired: "Verlopen", p_until: "tot {d}",
-    none_match: "Geen agent past bij dit filter.", open: "Open {name}",
+    open: "Open {name}",
     pass_h: "Paspoort en A2A", pass_none: "Geen paspoort: deze agent kan niet zelf uitgeven bij een andere agent. De CFO geeft er een uit op Paspoorten en verzoeken.",
     pass_open: "Paspoort en A2A-ontvangstbewijzen", kya: "KYA-kaart (getekend)", pass_line: "{per} per betaling · {day} per dag · {month} per maand · tot {d}",
     a2a_n: "{n} getekende verzoeken gereserveerd · {a} verzoeken aan de CFO", a2a_load: "Activiteit tussen agents wordt gelezen…", nego_h: "Onderhandeling terugkijken",
-    sandbox: "Kaarten van de agents in de Airwallex-sandbox (live run)", design: "Kaartontwerp", awx: "Kaarten van de agents in de Airwallex-sandbox",
+    design: "Kaartontwerp", awx: "Open de Airwallex-pagina",
   },
 } as const;
 
 export const REGISTRY_JS = String.raw`
-// --- The agent registry (cloud/src/consoleRegistry.ts) -----------------------------------------------------------------
+${/* --- The agent registry (cloud/src/consoleRegistry.ts) ----------------------------------------------------------------- */""}
 const RG_W=` + json(REGISTRY_WORDS) + String.raw`;
 function agrw(k,v){const W=RG_W[NL?'nl':'en'];let s=W[k]!==undefined?W[k]:RG_W.en[k];s=String(s===undefined?k:s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const rgMoney=(c,cur0)=>mc(cur0||'',c);
-// An agent's passport: its newest one by the agent's id, in force, revoked or expired (GET /v1/agents/passports).
+${/* An agent's passport: its newest one by the agent's id, in force, revoked or expired (GET /v1/agents/passports). */""}
 function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.agent_id===id);if(!ps.length)return null;
   const st=(p)=>p.revoked_at?'revoked':p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now?'expired':'active';
   const live=ps.find((p)=>st(p)==='active');const p=live||ps[0];return Object.assign({},p,{state:st(p)})}
 function rgPassChip(p){if(!p)return el('span','rg-chip none',agrw('p_none'));
   return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'warn':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
 function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'warn':'off'),[el('i',''),x.face.statusText])}
-function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',x.face.last4||x.rec&&x.rec.card?'—':agrw('no_card'));
+function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',agrw('no_card'));
   const pct=Math.min(100,x.face.spent/x.face.cap*100),bar=el('span','rg-bar'+(x.face.spent>=x.face.cap?' full':''));const f=el('span','');f.style.width=pct.toFixed(1)+'%';bar.append(f);
   bar.setAttribute('role','img');bar.setAttribute('aria-label',Math.round(pct)+'%');
   return el('span','rg-spend',[el('span','rg-sv',[el('b','num',rgMoney(x.face.spent,x.face.currency)),el('span','sub',' / '+cents(x.face.cap))]),bar])}
 function rgLast(x){const d=x.rec&&(x.rec.decisions||[])[0];if(!d)return el('span','sub','—');const o=OUTCOME[d.outcome]||OUTCOME.note;
   return el('span','rg-last',[el('span','obadge '+o[1],[ic(o[0]),t('cs.agents.out.'+(OUTCOME[d.outcome]?d.outcome:'note'))]),el('time','sub num',dday(d.at))])}
-const rgGroup=(x)=>!x.at?'off':x.face.status==='active'?'at_work':'stopped';
-// The drawer's passport block: the passport in words, then its A2A activity's counts, with the way to its receipts.
+${/* What an agent does, in one plain sentence; an agent of the records' own keeps its own words. */""}
+const rgJob=(x)=>RG_W[NL?'nl':'en'].jobs[x.r.id]||x.r.job||x.r.role||'';
+const rgNum=(n)=>RG_W[NL?'nl':'en'].words[n]||String(n);
+${/* The drawer's passport block: the passport in words, then its A2A activity's counts, with the way to its receipts. */""}
 function rgPassBlock(p){
   const box=el('section','rg-pass',[el('h3','',agrw('pass_h'))]);
   if(!p){box.append(el('p','sub',agrw('pass_none')));return box}
@@ -89,66 +97,70 @@ async function agentsView(q){const onPage=running();
   const ctx={demo:!!m.demo,CV,P,pass:(id)=>rgPassport(PS,id,now),passBlock:rgPassBlock};
   const deck=await agentDeck(r.agents||[],ctx);shell();
   const items=deck.items;
-  // The key figures: each from a route; the card spend only in the cards' one currency.
-  const cards=items.filter((x)=>x.face.spent!==null&&x.face.cap>0),cc=cards.filter((x)=>x.face.currency===(cards[0]||{face:{}}).face.currency);
-  const sp=cc.reduce((n,x)=>n+x.face.spent,0),capc=cc.reduce((n,x)=>n+x.face.cap,0);
-  const live=((PS&&PS.passports)||[]).filter((p)=>!p.revoked_at&&!(p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now)).length;
-  const fig=(label,value,sub)=>el('div','rg-fig',[el('span','rg-fl',label),el('b','num rg-fv',String(value)),sub?el('span','rg-fs',sub):null]);
-  const figs=el('section','card rg-figs rise',[fig(agrw('f_agents'),items.length),fig(agrw('f_here'),items.filter((x)=>x.at).length),
-    cc.length?fig(agrw('f_spend'),rgMoney(sp,cc[0].face.currency),agrw('f_spend_s',{cap:rgMoney(capc,cc[0].face.currency)})):null,
-    D&&D.agents&&D.agents.decisions!==undefined?fig(agrw('f_dec'),D.agents.decisions):null,PS?fig(agrw('f_pass'),live):null]);
-  // Filters: status as a segmented control, and a search on name and role.
-  let group='all',needle='';
-  const counts={all:items.length,at_work:0,stopped:0,off:0};for(const x of items)counts[rgGroup(x)]++;
-  const seg=el('div','rg-seg');seg.setAttribute('role','group');seg.setAttribute('aria-label',agrw('filter'));
-  for(const k of ['all','at_work','stopped','off']){if(k!=='all'&&!counts[k])continue;const b=el('button','',[agrw(k),el('span','rg-n num',String(counts[k]))]);b.type='button';b.dataset.g=k;b.setAttribute('aria-pressed',String(k===group));b.onclick=()=>{group=k;draw()};seg.append(b)}
-  const find=el('input','field rg-q');find.type='search';find.placeholder=agrw('search');find.setAttribute('aria-label',agrw('search'));find.oninput=()=>{needle=find.value.trim().toLowerCase();draw()};
+  const withCard=items.filter((x)=>x.face.last4),plain=items.filter((x)=>!x.face.last4&&x.at),idle=items.filter((x)=>!x.face.last4&&!x.at);
+  ${/* One way in, said once: the whole card, or the whole line, opens the agent; its button is what a keyboard reaches. */""}
+  const opens=(b,x)=>{b.classList.add('wmore');b.setAttribute('aria-label',agrw('open',{name:x.face.name}));b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.onclick=()=>openDrawer(x,ctx);return b};
+  const whole=(li,b)=>{li.onclick=(e)=>{if(!e.target.closest('button,a'))b.click()};return li};
+  const opener=(x)=>{const b=el('button','rg-open',ic('chevron-right'));b.type='button';return opens(b,x)};
+  ${/* Said only when it is not as usual: stopped, frozen, or its newest purchase refused. */""}
+  const state=(x)=>{const s=x.face.cardOn===false||x.face.frozen?agrw('s_frozen'):x.at&&x.face.status!=='active'?agrw('s_stopped'):null;
+    const d=x.face.declined,no=d?agrw(x.face.per&&d.amount_cents>x.face.per?'s_over':'s_no',{amt:eurc(d.amount_cents)}):null;
+    return s||no?el('p','rg-no',[ic(s?'snowflake':'ban'),s||no]):null};
+  const list=el('ul','rg-cards');list.setAttribute('aria-label',agrw('cards'));
+  const drawCards=()=>{list.replaceChildren(...withCard.map((x)=>{const card=metalCard(x.face),b=card.firstChild;
+    ${/* On this page the card is the way in: pressing it opens the agent, where it turns over. */""}
+    b.removeAttribute('aria-pressed');b.removeAttribute('title');opens(b,x);
+    const sp=x.face.own!==false&&x.face.spent!==null?el('span','num',x.face.spent>0?agrw('spent',{amt:rgMoney(x.face.spent,x.face.currency)}):agrw('spent_0')):null;
+    const li=el('li','rg-card',[card,el('div','rg-say',[el('p','',rgJob(x)),sp?el('p','rg-sp',sp):null,state(x)])]);li.id='roster-'+x.r.id;return whole(li,b)}));list.hidden=!list.firstChild};drawCards();
+  const line=(x)=>{const b=opener(x),li=el('li','',[el('div','',[el('b','',x.face.name),el('p','',rgJob(x)),x.at?state(x):null]),b]);li.id='roster-'+x.r.id;return whole(li,b)};
+  const lines=(xs)=>xs.length?el('ul','rg-lines',xs.map(line)):null;
+  const fold=(h,kids)=>el('details','rg-fold',[el('summary','',[h,ic('chevron-down')]),el('div','rg-fb',kids)]);
+  ${/* The register, for a specialist: every agent's model, status, spending, passport and newest decision; a column nobody has
+     anything in is left out. */""}
   const box=el('div','rg-box');
-  const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.g===group));
-    const shown=items.filter((x)=>(group==='all'||rgGroup(x)===group)&&(!needle||(x.face.name+' '+(x.r.role||'')).toLowerCase().includes(needle)));
-    if(!shown.length){box.replaceChildren(stateBox('info','search',agrw('none_match'),'',[]));return}
-    const rows=shown.map((x)=>{const p=ctx.pass(x.r.id);const d=x.rec&&(x.rec.decisions||[])[0];
-      const more=el('button','wmore rg-open',[ic('chevron-right')]);more.type='button';more.setAttribute('aria-label',agrw('open',{name:x.face.name}));more.setAttribute('aria-haspopup','dialog');more.setAttribute('aria-expanded','false');
-      more.onclick=(e)=>{e.stopPropagation();openDrawer(x,ctx)};
-      return {id:'roster-'+x.r.id,cls:'go'+(x.at?'':' rg-dim'),
-        cells:[el('span','rg-name',[el('span','rg-av',ic('bot')),el('span','',[el('b','',x.face.name),x.r.role?el('span','sub',x.r.role):null])]),
-          x.face.model?el('span','mono',modelShort(x.face.model)):el('span','sub',agrw('code_only')),rgStatusChip(x),rgSpend(x),rgPassChip(p),rgLast(x),more],
-        keys:[x.face.name.toLowerCase(),x.face.model||'',['active','paused','revoked','off'].indexOf(x.face.status),x.face.cap>0?x.face.spent/x.face.cap:-1,p?['active','expired','revoked'].indexOf(p.state):9,d?Date.parse(d.at):0,null]}});
-    const tbl=gtable([{h:agrw('c_agent')},{h:agrw('c_model')},{h:agrw('c_status')},{h:agrw('c_spend'),cls:'r'},{h:agrw('c_pass')},{h:agrw('c_last')},{h:'',sort:false,cls:'r'}],rows,'rg-table');
-    for(const tr of tbl.querySelectorAll('tbody tr')){const x=shown.find((i)=>'roster-'+i.r.id===tr.id);tr.onclick=(e)=>{if(e.target.closest('a,button'))return;openDrawer(x,ctx)}}
-    box.replaceChildren(tbl)};
+  const draw=()=>{const has={spend:items.some((x)=>x.face.spent!==null&&x.face.cap>0),pass:items.some((x)=>ctx.pass(x.r.id)),last:items.some((x)=>x.rec&&(x.rec.decisions||[]).length)};
+    const cols=[['agent',{h:agrw('c_agent')}],['model',{h:agrw('c_model')}],['status',{h:agrw('c_status')}],has.spend?['spend',{h:agrw('c_spend')}]:null,has.pass?['pass',{h:agrw('c_pass')}]:null,has.last?['last',{h:agrw('c_last')}]:null].filter(Boolean);
+    const rows=items.map((x)=>{const p=ctx.pass(x.r.id);const d=x.rec&&(x.rec.decisions||[])[0];
+      const C={agent:[el('span','rg-name',[el('b','',x.face.name),x.r.role?el('span','sub',x.r.role):null]),x.face.name.toLowerCase()],
+        model:[x.face.model?el('span','',modelShort(x.face.model)):el('span','sub',agrw('code_only')),x.face.model||''],
+        status:[rgStatusChip(x),['active','paused','revoked','off'].indexOf(x.face.status)],spend:[rgSpend(x),x.face.cap>0?x.face.spent/x.face.cap:-1],
+        pass:[rgPassChip(p),p?['active','expired','revoked'].indexOf(p.state):9],last:[rgLast(x),d?Date.parse(d.at):0]};
+      return {id:'reg-'+x.r.id,cls:x.at?'':'rg-dim',cells:cols.map(([k])=>C[k][0]),keys:cols.map(([k])=>C[k][1])}});
+    box.replaceChildren(gtable(cols.map(([k,c])=>Object.assign({cls:'c-'+k+(k==='spend'?' r':'')},c)),rows,'rg-table'))};
   draw();
-  const sbx=tk0&&tk0.agent_cards?el('details','dk-sandbox',[el('summary','',agrw('sandbox')),sandboxCards(tk0)]):null;
+  const sbx=tk0&&tk0.agent_cards&&!inSandbox(ME)?el('section','dk-sandbox',[sandboxCards(tk0)]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
-    items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    modelsCard(),note(t('cs.agents.controls')),sbx);
-  DECK_REDRAW=draw;
+  ${/* Only an agent that can work now is counted. */""}
+  const working=items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
+  const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):agrw('h_0');
+  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',agrw('lede'))]),withCard.length?deck.designBtn:null]),
+    list,lines(plain),items.length?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
+    idle.length?fold(idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),lines(idle)):null,
+    items.length?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));
+  DECK_REDRAW=()=>{draw();drawCards()};
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
-  // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
+  ${/* A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result. */""}
   if(cardMsg&&cardMsg.agent){const x=items.find((i)=>i.r.id===cardMsg.agent);if(x)openDrawer(x,ctx)}
   openAgentFromQuery(q);
 }
 `;
 
 export const REGISTRY_CSS = `
-/* The agent registry (cloud/src/consoleRegistry.ts): thin type, one table, Purser's blues; rose only for a refusal. */
-.rg-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; padding: 0 !important; margin-bottom: 16px; }
-.rg-fig { display: grid; gap: 4px; padding: 16px 20px; border-left: 1px solid var(--cl-line, var(--border)); min-width: 0; }
-.rg-fig:first-child { border-left: 0; }
-.rg-fl { font-size: 12px; color: var(--faint, var(--muted)); letter-spacing: .01em; }
-.rg-fv { font-size: 24px; font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-fs { font-size: 12px; color: var(--faint, var(--muted)); }
-.rg-list { padding: var(--cl-pad, 20px); display: grid; gap: 14px; margin-bottom: 14px; }
-.rg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.rg-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, transparent); border: 1px solid var(--cl-line, var(--border)); }
-.rg-seg button { appearance: none; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 6px 11px; border-radius: 8px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
-.rg-seg button[aria-pressed="true"] { background: var(--cl-glass-2, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px var(--cl-line-hi, var(--border)); }
-.rg-n { font-size: 11.5px; color: var(--faint, var(--muted)); }
-.rg-q { max-width: 240px; min-width: 0; flex: 1 1 180px; }
-.rg-name { display: flex; align-items: center; gap: 10px; min-width: 0; } .rg-name b { font-weight: 500; }
-.rg-av { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--accent); box-shadow: inset 0 0 0 1px var(--cl-line-hi, var(--border)); }
-.rg-av svg { width: 15px; height: 15px; }
+${/* The Agents page (cloud/src/consoleRegistry.ts): the cards, a sentence each, and two closed lines. No boxes. */""}
+.rg-page { max-width: 1180px; display: grid; } body:has(.rg-page) #foot { display: none; }
+.rg-head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: start; justify-content: space-between; margin: 8px 0 44px; } .rg-head > div { min-width: 0; flex: 1 1 380px; }
+.rg-head h1 { margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.06; letter-spacing: -.03em; font-weight: 680; text-wrap: balance; } .rg-head p { margin: 0; font-size: 18px; color: var(--muted); }
+.rg-cards { list-style: none; margin: 0 0 40px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 44px 36px; } .rg-cards[hidden] { display: none; }
+.rg-card, .rg-lines li { cursor: pointer; } .rg-card { min-width: 0; max-width: 400px; display: grid; gap: 20px; align-content: start; }
+.rg-card .pcard-in { transition: transform .45s cubic-bezier(.3,.7,.2,1); } @media (prefers-reduced-motion: no-preference) { .rg-card .pcard-b:hover { transform: translateY(-4px); } .rg-card .pcard-b { transition: transform .3s cubic-bezier(.3,.7,.2,1); } }
+.rg-say { display: grid; gap: 6px; justify-items: start; } .rg-say p { margin: 0; font-size: 17px; line-height: 1.45; text-wrap: pretty; } .rg-say .rg-sp { color: var(--muted); }
+.rg-no { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; } .rg-no .ic { flex: none; display: grid; align-content: center; height: 1.45em; } .rg-no .ic svg { width: 17px; height: 17px; }
+.rg-open { appearance: none; border: 0; background: none; padding: 0; width: 44px; height: 44px; margin-right: -12px; display: grid; place-items: center; color: inherit; cursor: pointer; } .rg-open .ic svg { width: 18px; height: 18px; }
+.rg-lines { list-style: none; margin: 0; padding: 0; } .rg-lines li { display: flex; gap: 4px 24px; align-items: center; justify-content: space-between; padding: 14px 0; } .rg-lines li + li { border-top: 1px solid var(--border); } .rg-lines b { font-size: 17px; font-weight: 600; } .rg-lines p { margin: 2px 0 0; font-size: 16px; color: var(--muted); }
+.rg-fold { border-top: 1px solid var(--border); } .rg-fold:last-child { border-bottom: 1px solid var(--border); }
+.rg-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 60px; font-size: 17px; font-weight: 600; } .rg-fold > summary::-webkit-details-marker { display: none; } .rg-fold > summary .ic svg { width: 18px; height: 18px; transition: transform .2s; } .rg-fold[open] > summary .ic svg { transform: rotate(180deg); }
+.rg-fb { display: grid; gap: 20px; padding: 4px 0 24px; min-width: 0; } .rg-box { overflow-x: auto; }
+.rg-name { display: grid; gap: 2px; min-width: 0; } .rg-name b { font-weight: 500; }
 .rg-table tr.rg-dim .rg-name b { color: var(--muted); }
 .rg-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--text); }
 .rg-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint, #94a3b8); flex: none; }
@@ -162,23 +174,16 @@ export const REGISTRY_CSS = `
 .rg-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ok, #007f78); }
 .rg-bar.full > span { background: var(--bad, #e11d48); }
 .rg-last { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.rg-open { appearance: none; border: 0; background: none; color: var(--muted); width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
-.rg-open:hover, .rg-open:focus-visible { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .rg-table td .sub { font-weight: 400; color: var(--faint, var(--muted)); }
 .rg-pass { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--cl-line, var(--border)); border-radius: 12px; }
 .rg-pass h3, .rg-pass p { margin: 0; }
 @media (max-width: 760px) {
-  .rg-fig { padding: 12px 14px; } .rg-fv { font-size: 19px; }
-  .rg-q { max-width: none; }
   .rg-table thead { display: none; }
   .rg-table, .rg-table tbody, .rg-table tr, .rg-table td { display: block; width: auto; }
-  .rg-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); align-items: center; }
-  .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0; }
-  .rg-table td:nth-child(1) { grid-column: 1 / 3; } .rg-table td:nth-child(7) { grid-column: 3; grid-row: 1; }
-  .rg-table td:nth-child(2), .rg-table td:nth-child(5) { grid-column: 1; padding-left: 40px !important; }
-  .rg-table td:nth-child(3), .rg-table td:nth-child(6) { grid-column: 2 / -1; }
-  .rg-table td:nth-child(4) { grid-column: 1 / -1; padding-left: 40px !important; }
-  .rg-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rg-fig { border-left: 0; border-top: 1px solid var(--cl-line, var(--border)); } .rg-fig:nth-child(-n+2) { border-top: 0; }
+  .rg-table tr { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; position: relative; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); }
+  .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0 !important; }
+  .rg-table .c-agent { flex: 1 0 100%; } .rg-table :is(.c-pass, .c-spend):has(> .sub, > .none) { display: none; }
+  .rg-head { margin-bottom: 28px; } .rg-card { max-width: none; } .rg-card .pcard, .rg-card .acard, .rg-card .pcbk { max-width: none; }
   .rg-spend { justify-items: start; }
 }
 `;

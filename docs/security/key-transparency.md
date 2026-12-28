@@ -38,7 +38,7 @@ Purser now does the same for approval keys.
 | The enrol point | [src/engine/host.ts](../../src/engine/host.ts) `passkeyFinish` via [src/keylog/hooks.ts](../../src/keylog/hooks.ts) | The key and its log entry commit in one transaction, or neither does. An enrolment the log refuses is not made. `revokeKey` and `forgetPasskey` log the revocation in their own transaction. |
 | Purser Cloud | [cloud/src/keylog/setup.ts](../../cloud/src/keylog/setup.ts) | Switched on per company with the Worker secret, and off without it, exactly like the checkpoints. After each engine action, the cloud: hands new heads to the witness; posts each new head to the company's signed webhook (`keylog.head`); moves the D1 anchor up, never down; tells every owner about each new key event (`approval_key.logged`); and records each alarm (fork, rollback, tampered entry, bad head, an approval key the database holds but the log does not, a refused key event, and `hybrid_not_on`: hybrid approvals are required but the company's only post-quantum legs belong to keys enrolled on an operator's word, which never turn them on; see [pq-passkey.md](pq-passkey.md)) as a critical `integrity.alarm`, told to every owner (`keylog.alarm`). |
 | The witness hand-off | [cloud/src/keylog/witness.ts](../../cloud/src/keylog/witness.ts) | `onKeyLogHead(fn)` registers the outside witness (built on its own branch). Each new head goes to it with the log's public keys, blinded: no tenant id, no entry, no person. |
-| The console | [cloud/src/keyLogView.ts](../../cloud/src/keyLogView.ts) | Settings has a card titled **"These are all the keys that can approve for you"**, built from the log. Keys that cannot approve are listed with the reason, and keys found in the database but missing from the log are listed in red. The browser keeps the last head it saw and checks the consistency proof itself (WebCrypto), as each Apple device does for its own account. A fork shows in red whatever the server says, and key events since the last look are counted. |
+| The console | [cloud/src/keyLogView.ts](../../cloud/src/keyLogView.ts) | The page of the logs (`#/approval-log`, a button in Settings while a log is on) has a card titled **"These are all the keys that can approve for you"**, built from the log. Keys that cannot approve are listed with the reason, and keys found in the database but missing from the log are listed in red. The browser keeps the last head it saw and checks the consistency proof itself (WebCrypto), as each Apple device does for its own account. A fork shows in red whatever the server says, and key events since the last look are counted. |
 | The API | `GET /v1/engine/keylog` | Returns the head, every entry, each key with `can_approve`, the unlogged keys, and the proofs asked for: `?from=<size>` for a consistency proof, `?credential=<id>` for an inclusion proof. It reads only, and only for the caller's own company. |
 | The SDKs | [sdk/typescript/src/keylog.ts](../../sdk/typescript/src/keylog.ts) (`purser-client/keylog`), [sdk/python/purser_client/keylog.py](../../sdk/python/purser_client/keylog.py) | `checkKeyLog(answer, { pins, previous, mlDsa65 })` checks both signatures on the head (ML-DSA-65 through a verifier you pass in), recomputes the root, checks the consistency proof from the head you kept, checks that each entry is yours and in its place, and replays the authorisations: ES256 and RS256 endorsements are checked directly, and ML-DSA ones with a verifier you pass in. It answers with the keys that can approve. `checkInclusion` refuses another log's entry. The Python verifier checks the tree, consistency and log id with the standard library, and checks signatures with a function you pass in. |
 
@@ -114,12 +114,19 @@ Purser now does the same for approval keys.
   is told (`keylog.key_rotated`), and the re-signed head goes to the witness and the webhook. A client that pinned the
   old keys pins the new ones. Without the previous secret, the stored head does not verify under the new key: the log
   raises `bad_head` and no passkey approval counts until the previous secret is set.
+- **Two secrets** (since 26 December, optional): with `PURSER_CLOUD_CHECKPOINT_PQ_KEY` set, the ML-DSA-65 half of the log's
+  key comes from that one, so one leaked secret does not sign a head. The log is handed over once at the next start, and
+  never back: once D1 saw a head of the new keys, one of the keys before counts no more. The webhook's `keylog.head` then
+  carries `hand_over`, the new public keys signed with both of the old ones (`src/keylog/head.ts` `handOverHolds`), so a
+  client that pinned the old keys can take the new ones from it.
 - **Pinning (SDK):** fetch `GET /v1/engine/keylog` once. Keep `log_id` and `public_keys`, and after each check keep
   `{ size, root }` of the head. Pass them as `pins` and `previous` next time. Treat any reason `checkKeyLog` gives as an
   alarm.
 - **An alarm:** a `keylog.alarm` (security event, webhook, e-mail) means no passkey approval counts until the log
   verifies again. Read the `kind`. A `fork` or `rollback` after a restore means the database is not the one the cloud
-  last saw: compare it with a backup before doing anything else.
+  last saw: compare it with a backup before doing anything else. One `rollback` is no such case: "no anchor for a key
+  log of ... entries" says that D1 had no head to compare with, so the log is trusted as stored and approvals still
+  count. What a person does after a restore: [runbook.md](../runbook.md#an-engine-that-came-back-with-another-key).
 
 ## Tests
 

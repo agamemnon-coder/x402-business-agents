@@ -25,13 +25,13 @@ export const ROLE_ENV: Readonly<Record<AirwallexRole, string>> = {
 
 /** Airwallex's scope labels, as the web app shows them when a key is created. */
 export type Scope = "Balances" | "Deposits" | "Global Accounts" | "Transfers" | "Beneficiaries" | "Conversion" | "Financial Transactions"
-  | "Bills" | "Vendors" | "Authorizations and Transactions" | "Cards" | "Cardholders" | "Simulations" | "Upload Files";
+  | "Bills" | "Vendors" | "Authorizations and Transactions" | "Transaction Disputes" | "Cards" | "Cardholders" | "Simulations" | "Upload Files";
 
 /** What the owner creates for each role in the Airwallex web app: these scopes, at this access, and nothing else. */
 export const ROLE_SCOPES: Readonly<Record<AirwallexRole, { read: readonly Scope[]; write: readonly Scope[] }>> = {
   read: { read: ["Balances", "Deposits", "Global Accounts", "Transfers", "Beneficiaries", "Conversion", "Financial Transactions", "Bills", "Vendors", "Authorizations and Transactions", "Cards"], write: [] },
   payout: { read: ["Balances"], write: ["Transfers", "Beneficiaries", "Conversion", "Simulations"] },
-  issuing: { read: ["Authorizations and Transactions"], write: ["Cards", "Cardholders"] },
+  issuing: { read: ["Authorizations and Transactions", "Transaction Disputes"], write: ["Cards", "Cardholders"] },
   spend: { read: [], write: ["Bills", "Vendors", "Upload Files"] },
 };
 
@@ -47,6 +47,7 @@ const RESOURCES: readonly [RegExp, Scope][] = [
   [/^\/(spend\/)?bills(\/|$)/, "Bills"],
   [/^\/(spend\/)?vendors(\/|$)/, "Vendors"],
   [/^\/issuing\/(authorizations|transactions|card_transactions|card_transaction_events|card_transaction_lifecycles)(\/|$)/, "Authorizations and Transactions"],
+  [/^\/issuing\/transaction_disputes(\/|$)/, "Transaction Disputes"],
   [/^\/issuing\/cards(\/|$)/, "Cards"],
   [/^\/issuing\/cardholders(\/|$)/, "Cardholders"],
   [/^\/simulation\//, "Simulations"],
@@ -96,7 +97,7 @@ export const ROLE_CALLS: Readonly<Record<AirwallexRole, readonly string[]>> = {
   // src/finance/sources.ts (reconciliation), src/cli/verify.ts, src/cli/reconcile.ts, the after-payout check.
   read: ["GET /balances/current", "GET /deposits", "GET /transfers", "GET /transfers/{id}", "GET /fx/conversions", "GET /fx/conversions/{id}", "GET /financial_transactions", "GET /beneficiaries", "GET /global_accounts", "GET /issuing/transactions", "GET /issuing/cards/{id}"],
   // src/airwallex/adapter.ts as the payout executors use it, the one batch transfer, the sandbox's simulations.
-  payout: ["GET /balances/current", "GET /fx/rates/current", "POST /fx/quotes/create", "POST /fx/conversions/create", "GET /fx/conversions", "GET /beneficiaries",
+  payout: ["GET /balances/current", "GET /fx/rates/current", "POST /fx/quotes/create", "POST /fx/conversions/create", "GET /fx/conversions", "GET /beneficiaries", "GET /beneficiaries/{id}",
     "POST /beneficiaries/schema", "POST /beneficiaries/validate", "POST /beneficiaries/create", "POST /transfers/create", "GET /transfers", "GET /transfers/{id}",
     "POST /batch_transfers/create", "POST /batch_transfers/{id}/add_items", "POST /batch_transfers/{id}/quote", "POST /batch_transfers/{id}/submit", "POST /batch_transfers/{id}/delete",
     "GET /batch_transfers", "GET /batch_transfers/{id}", "GET /batch_transfers/{id}/items", "POST /simulation/transfers/{id}/transition", "POST /simulation/issuing/create"],

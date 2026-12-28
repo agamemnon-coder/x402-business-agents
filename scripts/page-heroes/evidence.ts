@@ -10,9 +10,13 @@
 // (the pages are written by hand; only their top comes from here).
 import { readFileSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
+import { readCorpus } from "../../src/redteam/corpus.js";
 import { badge, C, CI_BADGE, esc, eyebrow, FONT, frame, icon, mono, MONO, pageFile, pageHeader, pagePicture, type Pal, type Theme } from "../page-kit.js";
 
 /** The facts the headers and pictures state, each checked against its record or the code by the test. */
+const CORPUS = readCorpus(new URL("../../", import.meta.url).pathname);
+const of = (surface: string) => CORPUS.filter((c) => c.surface === surface).length;
+
 export const FACTS = {
   coverage: {
     // docs/evidence/coverage.json: run.commit, scopes.product.after; vitest.config.ts thresholds; test/coverage-areas.ts.
@@ -61,10 +65,11 @@ export const FACTS = {
   },
   loop: {
     // docs/redteam/corpus/ (readCorpus), src/redteam/corpus.ts SURFACES, src/cli/redteamNight.ts, the weekly workflow.
-    cases: 36,
-    bySurface: { try: 24, relay: 7, tap: 5 },
-    gotThrough: 5,
-    surfaces: 5,
+    // Counted from the files, so a week's new cases need only this script run again.
+    cases: CORPUS.length,
+    bySurface: { agent: of("agent"), try: of("try"), tap: of("tap"), passkey: of("passkey"), other: CORPUS.length - of("agent") - of("try") - of("tap") - of("passkey") },
+    gotThrough: CORPUS.filter((c) => c.first_outcome === "not_blocked").length,
+    surfaces: 8,
     capUsd: 55,
     weeklyUsd: 10,
     weekly: "Sat 03:41 UTC",
@@ -233,9 +238,11 @@ ${footer(c, fy, "log", "No test can catch the other 132; each has its reason.", 
 export function loopSvg(theme: Theme): string {
   const c = C[theme], k = F.loop;
   const segs = [
-    { v: k.bySurface.try, label: "Try", col: c.accent },
-    { v: k.bySurface.relay, label: "relay", col: c.ok },
+    { v: k.bySurface.agent, label: "agents", col: c.accent },
+    { v: k.bySurface.try, label: "Try", col: c.ok },
     { v: k.bySurface.tap, label: "TAP", col: c.faint },
+    { v: k.bySurface.passkey, label: "keys", col: c.accent },
+    { v: k.bySurface.other, label: "other", col: c.ok },
   ];
   const corpus = (c: Pal, y: number) => {
     const x = CX + 22, w = W - 44;
@@ -268,7 +275,7 @@ ${rail(c, s.mids[0]!, s.mids[3]!)}
 ${back}
 ${s.out}
 ${footer(c, fy, "lock", "A case that gets through again fails CI.", "a case is never edited or removed to pass", "green")}`;
-  return frame(c, 640, fy + 84, `The red team's learning loop: 1, generate: Claude Opus attacks ${k.surfaces} surfaces (npm run redteam-night), stopping at $${k.capUsd}, weekly on ${k.weekly} with $${k.weeklyUsd}; 2, promote: one case per input, written once to the corpus; 3, replay: no model, no network, every case must come back stopped, in CI too; 4, the corpus now: ${k.cases} cases, Try ${k.bySurface.try}, relay ${k.bySurface.relay}, TAP ${k.bySurface.tap}; ${k.gotThrough} got through once and each is stopped now. A case that gets through again fails CI.`, body);
+  return frame(c, 640, fy + 84, `The red team's learning loop: 1, generate: Claude Opus attacks ${k.surfaces} surfaces (npm run redteam-night), stopping at $${k.capUsd}, weekly on ${k.weekly} with $${k.weeklyUsd}; 2, promote: one case per input, written once to the corpus; 3, replay: no model, no network, every case must come back stopped, in CI too; 4, the corpus now: ${k.cases} cases, the agents ${k.bySurface.agent}, Try ${k.bySurface.try}, TAP ${k.bySurface.tap}, passkeys ${k.bySurface.passkey}, the relay, bills and A2A ${k.bySurface.other}; ${k.gotThrough} got through once and each is stopped now. A case that gets through again fails CI.`, body);
 }
 
 // ---- the pages -----------------------------------------------------------------------------------------------------
@@ -336,7 +343,7 @@ export const PAGES: readonly { page: string; slug: Slug; after: string; alt: str
       [
         CI_BADGE,
         badge("corpus", `${lp.cases} cases, each must stop`, "15803d", `Corpus: ${lp.cases} cases, each replayed and stopped`, "corpus"),
-        badge("surfaces", `Try ${lp.bySurface.try} · relay ${lp.bySurface.relay} · TAP ${lp.bySurface.tap}`, "2563eb", `Cases by surface: Try ${lp.bySurface.try}, relay ${lp.bySurface.relay}, TAP ${lp.bySurface.tap}`, "corpus"),
+        badge("surfaces", `agents ${lp.bySurface.agent} · Try ${lp.bySurface.try} · TAP ${lp.bySurface.tap} · passkey ${lp.bySurface.passkey} · other ${lp.bySurface.other}`, "2563eb", `Cases by surface: the agents ${lp.bySurface.agent}, Try ${lp.bySurface.try}, TAP ${lp.bySurface.tap}, passkeys ${lp.bySurface.passkey}, the relay, bills and A2A ${lp.bySurface.other}`, "corpus"),
         badge("replay", "no model · no network", "2563eb", "Replay: no model, no network", "../../test/redteam-corpus.test.ts"),
         badge("spend cap", `$${lp.capUsd} · weekly $${lp.weeklyUsd}`, "d97706", `Spend cap: $${lp.capUsd} a run, $${lp.weeklyUsd} for the weekly run`, "#cost-cap"),
       ],

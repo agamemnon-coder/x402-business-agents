@@ -10,6 +10,7 @@
 // SETTLED once its payment is in the ledger (then the ledger counts it) or RELEASED when it did not happen. Between
 // the ledger write and the settle a payment counts twice: never less than the truth, so never over a limit.
 
+import { allRailsRefusal } from "./allRails.js";
 import { originJson } from "../provenance/origin.js";
 import { audit } from "../audit/log.js";
 import { ledgerRefusal } from "../audit/checkpointer.js";
@@ -99,6 +100,9 @@ export function reserveSpend(db: DB, r: SpendRequest): string | null {
     // Sanctions screening of the named payee (21 Dec 2026): on every rail, before anything is reserved.
     const sanctioned = sanctionsSpendRefusal(db, { agent, ref: r.ref, payeeName: r.payeeName, payeeAddress: r.payeeAddress, cents: r.cents }, now);
     if (sanctioned) return sanctioned;
+    // The CFO's limit over every way of paying together (./allRails.ts), in the same write as this hold and before the velocity counts it.
+    const together = allRailsRefusal(db, { rail: r.rail, amount: fromCents(r.cents), currency: r.rail === "metal" ? "USDZ" : "EUR", ref: r.ref }, now);
+    if (together) return together;
     if (r.rail === "metal") {
       const refused = ours ? purserRefusal(db, agent as Agent, r.cents, now) : mandateCapRefusal(db, agent, r.cents);
       if (refused) return refused;
@@ -214,7 +218,7 @@ export function holdBeyondCap(db: DB, r: { agent: "sourcing"; cents: number; ref
     if (db.prepare("SELECT 1 FROM holds WHERE ref = ?").get(r.ref)) return `hold_conflict: ${r.ref} is already held`;
     // An open mandate replace holds it too (dry-179): Metal must refuse it, but if it did not, the agent's spend would move.
     const denied = authorize(db, r.agent, { rail: "metal", currency: "USDZ", payee: r.payee }, now) ?? capRefusal(db, r.agent, 0, now)
-      ?? replaceHoldRefusal(db, r.agent, now) ?? budgetAndVelocity(db, r.agent, r.cents, r.ref, now, true);
+      ?? replaceHoldRefusal(db, r.agent, now) ?? allRailsRefusal(db, { rail: "metal", amount: fromCents(r.cents), currency: "USDZ", ref: r.ref }, now) ?? budgetAndVelocity(db, r.agent, r.cents, r.ref, now, true);
     if (denied) return denied;
     const ts = now.toISOString();
     db.prepare("INSERT INTO holds (ref, agent, rail, cents, status, reason, created_at, updated_at, policy_version, origin_json) VALUES (?, ?, 'metal', ?, 'HELD', ?, ?, ?, ?, ?)")

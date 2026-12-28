@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveAskMail, slackCommand, teamsMessage } from "../cloud/src/headless/channels.js";
 import { pushWaiting } from "../cloud/src/headless/push.js";
 import { closeTenant, eraseUser } from "../cloud/src/privacy.js";
-import { addPerson, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, a: TestTenant, b: TestTenant, cfo: TestPerson;
 const TEAM = "T0NORTHWIND";
@@ -33,12 +33,14 @@ async function device(session: string, name: string): Promise<string> {
   expect(r.status, JSON.stringify(r.json)).toBe(201);
   return r.json.id as string;
 }
-const link = (session: string, channel: "slack" | "teams", external_id: string) => c.req("POST", "/v1/headless/channels", { key: session, body: { channel, external_id } });
+const link = async (session: string, channel: "slack" | "teams", external_id: string) => c.req("POST", "/v1/headless/channels", { key: session, headers: await stepUpHeaders(c, session, (session === a.session ? a : b).ownerPasskey), body: { channel, external_id } });
 const rows = (table: string, tenantId: string) => c.env.sql.all<{ id: string; user_id?: string }>(`SELECT * FROM ${table} WHERE tenant_id = ? ORDER BY id`, [tenantId]);
 
+/** Slack gives every command its own trigger_id, so no two real ones have one signature. */
+let commands = 0;
 async function slack() {
   const ts = String(Math.floor(c.clock.now.getTime() / 1000));
-  const body = new URLSearchParams({ team_id: TEAM, user_id: "U0CFO01", command: "/purser", text: "what is waiting" }).toString();
+  const body = new URLSearchParams({ team_id: TEAM, user_id: "U0CFO01", command: "/purser", text: "what is waiting", trigger_id: String(++commands) }).toString();
   const sig = `v0=${createHmac("sha256", SLACK).update(`v0:${ts}:${body}`).digest("hex")}`;
   return slackCommand({ sql: c.env.sql, origin: "https://cloud.test", slackSecret: SLACK }, new Headers({ "x-slack-request-timestamp": ts, "x-slack-signature": sig }), body, c.clock.now);
 }
@@ -84,7 +86,7 @@ describe("a company that leaves", () => {
     expect((await link(a.session, "slack", TEAM)).status).toBe(201);
     expect((await link(b.session, "teams", "other-team")).status).toBe(201);
     expect((await link(b.session, "slack", TEAM)).status).toBe(409);
-    expect((await c.req("POST", "/v1/headless/email-senders", { key: a.session, body: { email: "ap@supplier.example" } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/headless/email-senders", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { email: "ap@supplier.example" } })).status).toBe(201);
     const s = await c.req("POST", "/v1/export/staged", { key: a.key });
     await c.fetch(s.json.manifest_url as string);
     const r = await c.req("POST", "/v1/offboarding", { key: a.session, body: { confirm: "northwind", export_id: s.json.id } });
@@ -105,7 +107,7 @@ describe("a company that is closed", () => {
   it("answers nothing in Slack, in Teams, by ask mail or on an auditor's link, also when it was closed before this and its rows are still there", async () => {
     await device(cfo.session, "cfo-phone");
     expect((await link(a.session, "slack", TEAM)).status).toBe(201);
-    const audit = await c.req("POST", "/v1/headless/auditor-links", { key: a.session, body: { days: 7, label: "Audit" } });
+    const audit = await c.req("POST", "/v1/headless/auditor-links", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { days: 7, label: "Audit" } });
     const path = new URL(audit.json.url as string).pathname;
     const mail = { to: "northwind+asks@asks.test", from: "ap@supplier.example", raw: new TextEncoder().encode("From: ap@supplier.example\r\nTo: northwind+asks@asks.test\r\n\r\npay") };
     const asks = { sql: c.env.sql, origin: "https://cloud.test", mailDomain: "asks.test" };

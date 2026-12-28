@@ -25,6 +25,8 @@
 // the company's bank balance (the bank refuses an uncovered file, Purser does not check one), and it does not learn
 // whether the bank executed it: FILED means written and handed out, not paid. Test IBANs only in this repository.
 
+import { sameAccount } from "../db/accountMark.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import { BANK_FILE_BIC, sepaText } from "../lib/sepaAccount.js";
@@ -32,6 +34,7 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { invoiceAlreadyHandled, otherPayoutForBill, PROPOSAL_ID_PENDING, type CorrectedTerm } from "../agents/euroBill.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
+import { businessDay } from "../lib/businessDay.js";
 import { ibanValid } from "../lib/iban.js";
 import { toCents, fromCents } from "../lib/money.js";
 import { sha256Hex, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
@@ -48,7 +51,7 @@ import { authorize } from "../policy/principals.js";
 import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
 import { bankCountries } from "../policy/corridorRule.js";
 import { stopped } from "../policy/velocity.js";
-import { ownBankRefusal, SENT_WORDS, type OutsidePayouts } from "./outside.js";
+import { closedAtAirwallexRefusal, ownBankRefusal, SENT_WORDS, type OutsidePayouts } from "./outside.js";
 import { planRequestId } from "./requestId.js";
 
 export const BANK_FILE_KIND = "bank_file_payment";
@@ -109,8 +112,10 @@ export function bankFileDebtor(db: DB): { ok: true; debtor: BankFileTerms["debto
 function invoiceIban(db: DB, invoiceNo: string): { iban: string | null; sha: string | null } {
   const r = db.prepare("SELECT extracted_json, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { extracted_json: string | null; iban_sha256: string } | undefined;
   if (!r) return { iban: null, sha: null };
+  // Opened outside the catch: a reading that does not open is an error, never "no IBAN was read".
+  const text = r.extracted_json ? openColumn(db, "invoices.extracted_json", invoiceNo, r.extracted_json) : "{}";
   let iban: unknown;
-  try { iban = (JSON.parse(r.extracted_json ?? "{}") as { iban?: unknown }).iban; } catch { iban = undefined; }
+  try { iban = (JSON.parse(text) as { iban?: unknown }).iban; } catch { iban = undefined; }
   return { iban: typeof iban === "string" ? iban.replace(/\s+/g, "").toUpperCase() : null, sha: r.iban_sha256 };
 }
 
@@ -133,7 +138,7 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   if (!ben || ben.status !== "ACTIVE") return no(`invoice ${inv.invoice_no} has no payee on file; a person adds the supplier first (payee_add, the CFO's passkey)`);
   const { iban } = invoiceIban(db, inv.invoice_no);
   if (!iban || !ibanValid(iban)) return no(`invoice ${inv.invoice_no} carries no valid IBAN as read`);
-  if (ibanSha(iban) !== ben.iban_sha256 || ibanSha(iban) !== inv.iban_sha256) return no(`the IBAN ending ${iban.slice(-4)} on invoice ${inv.invoice_no} is not the account on file for ${ben.name}; nothing is planned`);
+  if (!sameAccount(db, ben.iban_sha256, ibanSha(iban)) || !sameAccount(db, inv.iban_sha256, ibanSha(iban))) return no(`the IBAN ending ${iban.slice(-4)} on invoice ${inv.invoice_no} is not the account on file for ${ben.name}; nothing is planned`);
   if (!BANK_FILE_BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
   // Where payouts may go (P13-024): a SEPA file pays EUR by the local rail, to the IBAN's and the BIC's countries.
   const corridor = corridorRefusalFor(db, bankCountries(iban, ben.bic), "EUR", "LOCAL");
@@ -148,14 +153,18 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
   if (!rid.ok) return no(rid.reason);
   let read: { reference?: unknown } = {};
-  try { read = JSON.parse(inv.extracted_json ?? "{}") as typeof read; } catch { read = {}; }
-  const today = now.toISOString().slice(0, 10);
+  const text = inv.extracted_json ? openColumn(db, "invoices.extracted_json", inv.invoice_no, inv.extracted_json) : "{}";
+  try { read = JSON.parse(text) as typeof read; } catch { read = {}; }
+  // The bank's own day: a file asked for a day that is over is moved or refused.
+  const today = businessDay(now);
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const ttl = planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS).ttlMs;
   const terms: BankFileTerms = {
     ...termsEnvelopeV3(db), kind: BANK_FILE_KIND, proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(now.getTime() + ttl),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: fromCents(cents), currency: "EUR",
-    creditor: { name: ben.name, iban_last4: iban.slice(-4), iban_sha256: ben.iban_sha256, bic: ben.bic, beneficiary_id: ben.beneficiary_id },
+    // What the owner signs names the account by its plain SHA-256 (matched with both rows above), never by this ledger's
+    // mark of it: the same bytes in every ledger, and what the file's own IBAN is checked with.
+    creditor: { name: ben.name, iban_last4: iban.slice(-4), iban_sha256: ibanSha(iban), bic: ben.bic, beneficiary_id: ben.beneficiary_id },
     debtor: debtor.debtor,
     reference: sepaText(typeof read.reference === "string" && read.reference.trim() ? read.reference : inv.invoice_no, 68),
     requested_execution_date: /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date > today ? inv.due_date : today,
@@ -223,7 +232,23 @@ export function pain001(t: BankFileTerms, termsSha256: string, approvedAt: strin
 
 /** The file an approved bank_file_payment was executed as, or null. */
 export function bankFileOf(db: DB, proposalId: string): BankFile | null {
-  return (db.prepare("SELECT proposal_id, request_id, terms_sha256, msg_id, xml, xml_sha256, filed_at FROM bank_files WHERE proposal_id = ?").get(proposalId) as BankFile | undefined) ?? null;
+  const f = db.prepare("SELECT proposal_id, request_id, terms_sha256, msg_id, xml, xml_sha256, filed_at FROM bank_files WHERE proposal_id = ?").get(proposalId) as BankFile | undefined;
+  if (!f) return null;
+  const xml = openColumn(db, "bank_files.xml", proposalId, f.xml);
+  return { ...f, xml };
+}
+
+/**
+ * Whether a file on record still says what was signed: its bytes have the hash it was filed with, and its amount, its two
+ * accounts and its end-to-end id are those of the signed terms. Asked each time the file is handed out (./ownBank.ts).
+ */
+export function bankFileAsSigned(f: BankFile, t: BankFileTerms, termsSha256: string): boolean {
+  if (f.terms_sha256 !== termsSha256 || f.request_id !== t.transfer_request_id || sha256Hex(f.xml) !== f.xml_sha256) return false;
+  const all = (name: string) => [...f.xml.matchAll(new RegExp(`<${name}(?: [^>]*)?>([^<]*)</${name}>`, "g"))].map((m) => m[1]!);
+  const [from, to, ...more] = all("IBAN");
+  const one = (name: string, value: string) => { const v = all(name); return v.length === 1 && v[0] === value; };
+  return from === t.debtor.iban && to !== undefined && more.length === 0 && ibanSha(to) === t.creditor.iban_sha256
+    && one("InstdAmt", fromCents(toCents(t.amount))) && f.xml.includes('<InstdAmt Ccy="EUR">') && one("EndToEndId", bankFileIds(termsSha256, t.transfer_request_id).endToEndId);
 }
 
 /**
@@ -247,7 +272,10 @@ export function bankFileHoldReason(db: DB, t: BankFileTerms, at: Date): string |
   // Where payouts may go (P13-024), as the CFO policy says now: the IBAN as read (when it hashes to the approved
   // account) and the BIC, EUR by the local rail.
   const { iban, sha } = invoiceIban(db, t.invoice_no);
-  const corridor = corridorRefusalFor(db, bankCountries(iban && sha === t.creditor.iban_sha256 && ibanSha(iban) === sha ? iban : null, t.creditor.bic), "EUR", "LOCAL");
+  // 24 Dec 2026: an IBAN that was read and is not the approved account's refuses. It counted as none read, and the
+  // countries were then the BIC's alone.
+  if (iban && !(sha && ibanSha(iban) === t.creditor.iban_sha256 && sameAccount(db, sha, t.creditor.iban_sha256))) return `the IBAN read from invoice ${t.invoice_no} is not the account that was signed; nothing is filed`;
+  const corridor = corridorRefusalFor(db, bankCountries(iban, t.creditor.bic), "EUR", "LOCAL");
   return corridor ? `${corridor}; nothing is filed` : null;
 }
 
@@ -308,7 +336,8 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   const termsSha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
   if (outside) {
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
-    const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
+    const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha })
+      ?? await closedAtAirwallexRefusal(db, outside, { bill: { invoice_no: t.invoice_no, vendor: t.vendor }, beneficiaryId: t.creditor.beneficiary_id }, now);
     if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
     // Asked and answered: no other file and nothing in Purser's own record of what went to Airwallex. What Airwallex itself
     // once answered is over only where it was asked again, so where it holds the payee.
@@ -317,11 +346,12 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {
     if (t.kind !== BANK_FILE_KIND || t.rail !== "bank_file" || t.format !== BANK_FILE_FORMAT) throw new Error(`${proposalId} is not a bank file payment`);
+    if (!/^[0-9a-f]{64}$/.test(t.creditor.iban_sha256)) throw new Error(`${proposalId} names the supplier's account by no SHA-256; no file is made of it`);
     if (t.currency !== "EUR") throw new Error(`${proposalId}: a SEPA credit transfer is in EUR, not ${String(t.currency)}`);
     const held = bankFileHoldReason(db, t, now);
     if (held) throw new Error(held);
     const b = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(t.creditor.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
-    if (!b || b.status !== "ACTIVE" || b.iban_sha256 !== t.creditor.iban_sha256 || b.bic !== t.creditor.bic) throw new Error(`the approved account of ${t.creditor.name} is no longer the one on file; nothing is filed (a new proposal pays it)`);
+    if (!b || b.status !== "ACTIVE" || !sameAccount(db, b.iban_sha256, t.creditor.iban_sha256) || b.bic !== t.creditor.bic) throw new Error(`the approved account of ${t.creditor.name} is no longer the one on file; nothing is filed (a new proposal pays it)`);
     const other = otherPayoutForBill(db, t, termsSha);
     if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "already is paid" : `already has a payout (${other.status})`}; nothing is filed`);
     const mine = db.prepare("SELECT status, method FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as { status: string; method: string } | undefined;
@@ -348,7 +378,7 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
         .run(terms.transfer_request_id, terms.invoice_no, terms.amount, BANK_FILE_METHOD, termsSha, now.toISOString());
       audit(db, "system", "bank_file.submitting", terms.transfer_request_id, { proposal_id: proposalId, invoice_no: terms.invoice_no, amount: `EUR ${terms.amount}`, approval_sha256: termsSha }, now);
       db.prepare("INSERT INTO bank_files (proposal_id, request_id, terms_sha256, msg_id, xml, xml_sha256, filed_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(file.proposal_id, file.request_id, file.terms_sha256, file.msg_id, file.xml, file.xml_sha256, file.filed_at);
+        .run(file.proposal_id, file.request_id, file.terms_sha256, file.msg_id, sealColumn(db, "bank_files.xml", file.proposal_id, file.xml), file.xml_sha256, file.filed_at);
       const moved = db.prepare("UPDATE transfers SET status = 'FILED', updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND method = ?").run(now.toISOString(), terms.transfer_request_id, BANK_FILE_METHOD);
       if (moved.changes !== 1) throw new Error(`the payout ${terms.transfer_request_id} is not SUBMITTING; nothing is filed`);
       audit(db, "system", "bank_file.filed", terms.transfer_request_id, { proposal_id: proposalId, msg_id: file.msg_id, xml_sha256: file.xml_sha256, format: BANK_FILE_FORMAT, approval_sha256: termsSha }, now);

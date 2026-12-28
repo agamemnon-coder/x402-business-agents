@@ -54,14 +54,17 @@ async function pass(label: string, width: number, height: number, withWallet: bo
   await page.waitForSelector(".apptabs", { timeout: 20_000, state: "attached" });
   await page.waitForFunction(() => document.body.classList.contains("signed-in"), null, { timeout: 20_000 });
   await page.goto(`${ORIGIN}/#/agents`);
-  // 23 Nov: each agent's token sits in its drawer (cloud/src/agentWallet.ts); Apple Wallet in its "Add to phone". 13 Dec
-  // 2026: the agents are rows of one registry (cloud/src/consoleRegistry.ts); a row's open button opens its drawer.
-  await page.waitForSelector("tr#roster-sourcing", { timeout: 20_000 });
+  // 23 Nov: each agent's token sits in its drawer (cloud/src/agentWallet.ts); Apple Wallet in its "Add to phone". 24 Dec
+  // 2026: each agent is a card of the page (cloud/src/consoleRegistry.ts), and these wait behind its panel's closed line.
+  await page.waitForSelector("li#roster-sourcing", { timeout: 20_000 });
   let agents = "";
   for (const id of ["sourcing", "support", "treasury"]) {
-    await page.locator(`#roster-${id} button.rg-open`).click();
+    await page.locator(`#roster-${id} button.wmore`).click();
     await page.waitForSelector("dialog.dk-drawer[open]", { timeout: 20_000 });
+    await page.locator("dialog.dk-drawer[open] details.dk-more > summary").click();
     await page.waitForTimeout(300);
+    // Its token and its payments' ids stand behind a line of their own; opened here as a reader opens them.
+    await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("dialog.dk-drawer[open] details")) d.open = true; });
     agents += await page.locator("dialog.dk-drawer[open]").innerText();
     if (shots && id === "support") await page.locator("dialog.dk-drawer[open] .prblock").screenshot({ path: join(shots, `cloud-partner-token-${label}.png`) });
     await page.keyboard.press("Escape");
@@ -70,10 +73,11 @@ async function pass(label: string, width: number, height: number, withWallet: bo
   // The card and Alta payments are the sourcing and support agents' (on the demo's cards); the transfer is the Payer's.
   ok(RUN.payments.filter((p) => p.key !== "c").every((p) => agents.includes(p.t0.t0_id)), `${label}: the agents' payments' T:0 ids in their drawers`);
   ok(/not this company's figures/.test(agents), `${label}: labelled as the recorded sandbox run`);
-  // 13 Dec 2026: "Add to phone" sits in the agent's drawer now (the registry's rows carry no buttons of the card).
-  await page.locator("#roster-sourcing button.rg-open").click();
-  await page.waitForSelector("dialog.dk-drawer[open] .dk-acts button", { timeout: 20_000 });
-  await page.locator("dialog.dk-drawer[open] .dk-acts button").first().click();
+  // "Add to phone" is the panel's one button when its card is not a live one, else behind the closed line.
+  await page.locator("#roster-sourcing button.wmore").click();
+  await page.waitForSelector("dialog.dk-drawer[open] .dk-do", { timeout: 20_000 });
+  await page.locator("dialog.dk-drawer[open] details.dk-more > summary").click();
+  await page.locator("dialog.dk-drawer[open] .btn", { hasText: "Add to phone" }).click();
   await page.waitForSelector("dialog.dk-phone[open] button.dk-wal", { timeout: 20_000 });
   const wal = page.locator("dialog.dk-phone[open] button.dk-wal");
   ok(withWallet ? !(await wal.isDisabled()) && /Add to Apple Wallet/.test(await wal.innerText()) : (await wal.isDisabled()) && /waiting for the pass certificate/.test(await wal.innerText()),
@@ -93,7 +97,8 @@ async function pass(label: string, width: number, height: number, withWallet: bo
     ok(res.status === 200 && res.type === "application/vnd.apple.pkpass", `${label}: the button's link serves the pass (${res.status} ${res.type})`);
   }
   await page.goto(`${ORIGIN}/#/books`);
-  await page.waitForSelector(".prbooks", { timeout: 20_000 });
+  await page.waitForSelector(".prbooks", { timeout: 20_000, state: "attached" });
+  await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door, #view details.cx-door")) d.open = true; });
   const books = await page.locator(".prbooks").innerText();
   ok(RUN.payments.every((p) => books.includes(p.t0.t0_id)), `${label}: Books lists every payment's T:0 entry`);
   ok(/T:0 and every rail agree/.test(books), `${label}: Books shows the reconcile check`);

@@ -30,8 +30,8 @@ export const SIGNIN_WORDS = {
   en: {
     h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with your passkey", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
     pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
-    su_h: "Sign up", su_p: "Ask for a pilot in one minute. We mail you a key.", su_mail: "Use my e-mail", su_have: "Already have an account?",
-    more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Sandbox and test money only.", site: "Purser's website",
+    su_h: "Sign up", su_p: "Ask for a pilot in one minute. A person at Purser reads it and answers you.", su_mail: "Use my e-mail", su_have: "Already have an account?",
+    more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Purser is software, not a bank. Test money only.", law_p: "Privacy", law_t: "Terms", law_c: "Cookies", site: "Purser's website",
     opening: "Opening {p}…", again: "Use another {p} account", back: "Back to log in",
     nl_h: "This {p} account isn't linked to a company yet", nl_p: "Purser never guesses your company from an e-mail address. Pick what fits you:",
     nl_inv: "I was invited", nl_inv_p: "Open the link you were sent, and choose {p} there.",
@@ -47,6 +47,7 @@ export const SIGNIN_WORDS = {
     rep_q: "You already linked a {p} account to this company. The one you choose now takes its place, and the old one stops logging you in.", rep_go: "Replace it", rep_no: "Keep the old one",
     unlinked: "Your passkey is made. The accounts linked to you before ({list}) no longer log you in. Link your own again in Settings.",
     invite_spent: "This invite was used, replaced or has expired. Ask an owner of your company for a new one.",
+    pk_first: "First time here? Open the link in your invitation again: you make your passkey there.",
     pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under Trouble logging in.",
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
     inv_note: "With a passkey you can sign payments and change settings. With an account alone you can look.", inv_bad: "This invite doesn't work any more",
@@ -61,8 +62,8 @@ export const SIGNIN_WORDS = {
   nl: {
     h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met je passkey", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
     pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
-    su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. We mailen je een sleutel.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
-    more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
+    su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. Iemand van Purser leest het en antwoordt je.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
+    more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Purser is software, geen bank. Alleen testgeld.", law_p: "Privacy", law_t: "Voorwaarden", law_c: "Cookies", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",
     nl_inv: "Ik ben uitgenodigd", nl_inv_p: "Open de link die je kreeg en kies daar {p}.",
@@ -78,6 +79,7 @@ export const SIGNIN_WORDS = {
     rep_q: "Je hebt al een {p}-account aan dit bedrijf gekoppeld. Het account dat je nu kiest komt daarvoor in de plaats, en met het oude kun je niet meer inloggen.", rep_go: "Vervangen", rep_no: "Het oude houden",
     unlinked: "Je passkey is gemaakt. Met de accounts die aan je gekoppeld waren ({list}) kun je niet meer inloggen. Koppel je eigen account opnieuw in Instellingen.",
     invite_spent: "Deze uitnodiging is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om een nieuwe.",
+    pk_first: "Eerste keer hier? Open de link uit je uitnodiging opnieuw: daar maak je je passkey.",
     pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Lukt inloggen niet.",
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
     inv_note: "Met een passkey teken je betalingen en wijzig je instellingen. Met alleen een account kun je kijken.", inv_bad: "Deze uitnodiging werkt niet meer",
@@ -102,56 +104,59 @@ export const MARKS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SIGNIN_JS = String.raw`
-// --- The way in (cloud/src/consoleSignIn.ts) --------------------------------------------------------------------------
+${/* --- The way in (cloud/src/consoleSignIn.ts) -------------------------------------------------------------------------- */""}
 const SI_W=` + json(SIGNIN_WORDS) + String.raw`;
 function si(k,v){const W=SI_W[NL?'nl':'en'];let s=W[k]??SI_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const SI_MARK=` + json(MARKS) + String.raw`;
 const PROVIDER={google:'Google',microsoft:'Microsoft',github:'GitHub',apple:'Apple'};
 const provName=(p)=>PROVIDER[p]||si('an_account');
 const idpsOn=()=>(CFG.idps||[]).filter((p)=>PROVIDER[p]);
-// The page promises only what is open (CFG.trial: the trial's own switch, read when the page is served).
+${/* The page promises only what is open (CFG.trial: the trial's own switch, read when the page is served). */""}
 const SIGN_UP=` + json(SIGN_UP_WITH) + String.raw`,ASK=` + json(ASK_FOR_PILOT) + String.raw`;
 const TRY_OWN=CFG.trial?` + json(TRY_OWN_INVOICES) + String.raw`:` + json(ASK_FOR_PILOT) + String.raw`;
-// The invite an open page came from, when its address was cleared: changing the language opens it again.
+${/* The invite an open page came from, when its address was cleared: changing the language opens it again. */""}
 let siKeep=null;
-// An invite opens in the language it was made in, unless this browser already chose one. The address it opens again with
-// carries no language, so it is taken once and the switch on the page always wins.
+${/* An invite opens in the language it was made in, unless this browser already chose one. The address it opens again with */""}
+${/* carries no language, so it is taken once and the switch on the page always wins. */""}
 function inviteLang(l){if((l!=='nl'&&l!=='en')||PREF||l===L.lang||!siKeep)return false;history.replaceState(null,'',siKeep);useLanguage(l);return true}
 function siLang(){const b=el('button','linkish si-lang',si('lang'));b.type='button';b.lang=NL?'en':'nl';b.onclick=()=>{if(siKeep)history.replaceState(null,'',siKeep);useLanguage(NL?'en':'nl')};return b}
-// A start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
+${/* A start waiting for the provider to send the browser back: in this tab only, ten minutes at most. */""}
 const OIDC_KEY='purser.oidc';
 function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(Object.assign({at:Date.now()},o)));else{const v=JSON.parse(sessionStorage.getItem(OIDC_KEY)||'null');sessionStorage.removeItem(OIDC_KEY);return v&&Date.now()-v.at<600000?v:null}}catch(e){return null}}
-// What a refused sign-in says: the API's code in plain words, the provider's name in it; anything else as the page says it.
+${/* What a refused sign-in says: the API's code in plain words, the provider's name in it; anything else as the page says it. */""}
 const siWhy=(e,p)=>{const c=e&&e.code;return c&&SI_W.en[c]&&/^[a-z_]+$/.test(c)?si(c,{p:provName(p)}):signInWords(e)};
 async function idpGo(p,body,pend){const o=await api('/v1/auth/oidc/'+p+'/start',{method:'POST',token:'-',body});oidcPending(Object.assign({provider:p,browser_secret:o.browser_secret},pend));location.assign(o.url)}
-/** A provider's own mark (SI_MARK, a drawing in this page), beside its name. */
+${/** A provider's own mark (SI_MARK, a drawing in this page), beside its name. */ ""}
 const siMark=(p)=>{const m=el('span','pv');m.innerHTML=SI_MARK[p];m.setAttribute('aria-hidden','true');return m};
 function idpBtn(p,label,run,status){const m=siMark(p);const b=el('button','btn big wide',[m,label]);b.type='button';b.id='oidc-'+p;
   b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(si('opening',{p:provName(p)})));try{await run()}catch(e){status.replaceChildren(note(siWhy(e,p),'bad'));b.disabled=false}};return b}
-// The frame every page before the sign-in shares: the mark, a card, one quiet line.
+${/* The frame every page before the sign-in shares: the mark, a card, one quiet line. */""}
 function siCard(kids,cls){siFrame(el('div','card auth'+(cls?' '+cls:''),kids))}
 function siFrame(card){
   const home=el('a','si-brand',[(()=>{const m=el('span','mk');m.append(document.querySelector('.abrand .mk svg').cloneNode(true));return m})(),'Purser']);home.href=CFG.site;home.title=si('site');
-  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',[si('foot')+' ',S?null:siLang()])]))}
+  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',[si('foot')+' ',S?null:siLang()]),el('p','si-law',[lawLink('privacy',si('law_p')),lawLink('terms',si('law_t')),lawLink('cookies',si('law_c'))])]))}
 const siRow=(title,sub,act)=>el('div','row-s',[el('div','',[el('b','',title),el('span','m',sub)]),act||null]);
-// After a sign-in: the account that was not linked yet is linked now (the passkey was just used, so it is fresh), or the
-// page the last session ended on, or the Overview.
+${/* After a sign-in: the account that was not linked yet is linked now (the passkey was just used, so it is fresh), or the */""}
+${/* page the last session ended on, or the Overview. */""}
 async function siDone(slug,link){try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}
   if(link){try{const o=await api('/v1/me/identities/'+link+'/start',{method:'POST'});oidcPending({purpose:'link',provider:link,browser_secret:o.browser_secret,then:'#/overview'});location.assign(o.url);return}catch(e){if(e instanceof Expired)return}}
   go(takePage(slug)||'#/overview')}
 async function siPasskey(b,status,slug,link){b.disabled=true;
   try{await signIn(slug||null,status);await siDone(S.slug,link)}
-  catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'))}finally{b.disabled=false}}
+  catch(e){if(!(e instanceof Expired))status.replaceChildren(...[note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'),e.name==='NotAllowedError'?el('p','fine',si('pk_first')):null].filter(Boolean))}finally{b.disabled=false}}
 const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
-// A pilot key as somebody pasted it: the key alone, or the whole start link it came in. What is not one comes back as it is.
+${/* A pilot key as somebody pasted it: the key alone, or the whole start link it came in. What is not one comes back as it is. */""}
 const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,200})(?:&|$)/.exec(s);return m?m[1]:s};
-// The key typed on the log-in page, on its way to the start page: in memory only, taken once.
+${/* The key typed on the log-in page, on its way to the start page: in memory only, taken once. */""}
 let keyIn='';
-/** The field for a pilot key, on the log-in card: the start page checks it. */
+${/** What is wrong with a field, said where it is: the words are its description, and the mark goes with the next change. */ ""}
+function siWrong(f,status,words){status.id='si-st';status.replaceChildren(note(words,'bad'));f.setAttribute('aria-invalid','true');f.setAttribute('aria-describedby','si-st');f.focus();
+  f.addEventListener('input',()=>{f.removeAttribute('aria-invalid');f.removeAttribute('aria-describedby')},{once:true})}
+${/** The field for a pilot key, on the log-in card: the start page checks it. */ ""}
 function pilotKeyField(status){const k=el('input','field');k.id='pilot-key';k.type='password';k.autocomplete='off';k.placeholder='pck_…';k.spellcheck=false;const l=el('label','',si('pkey'));l.htmlFor='pilot-key';
-  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){status.replaceChildren(note(si('pkey_bad'),'bad'));k.focus();return}keyIn=v;k.value='';go('#/start')};
+  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){siWrong(k,status,si('pkey_bad'));return}keyIn=v;k.value='';go('#/start')};
   k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};return el('div','si-key',[l,k,b])}
-// Signing up: an account at one of the three fills in the pilot form on the site; its Send stays the person's own press.
+${/* Signing up: an account at one of the three fills in the pilot form on the site; its Send stays the person's own press. */""}
 function signUpView(){
   siKeep=null;title(si('su_h'));
   const with_=Object.keys(SIGN_UP).map((p)=>{const a=el('a','btn big wide',[siMark(p),si('with',{p:provName(p)})]);a.id='signup-'+p;a.href=SIGN_UP[p];a.referrerPolicy='origin';return a});
@@ -164,11 +169,11 @@ function signInView(){
   const status=el('div','si-st');status.setAttribute('role','status');
   const pk=btn(si('passkey'),'primary big wide','scan-face');pk.id='passkey';pk.title=t('cs.passkey_note');pk.onclick=()=>siPasskey(pk,status,null);
   const idps=idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),()=>idpGo(p,{},{purpose:'sign-in'}),status));
-  // The company's address, for a passkey that does not say its company by itself.
+  ${/* The company's address, for a passkey that does not say its company by itself. */""}
   const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
   try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
   const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big');sb.id='slug-go';
-  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}siPasskey(sb,status,s)};
+  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){siWrong(slug,status,t('cs.slug_rule'));return}siPasskey(sb,status,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
   const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb]),CFG.guest?guestButton():null,lostPasskey()])]);
   siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(status),
@@ -176,11 +181,11 @@ function signInView(){
   if(notice){status.append(note(notice,'bad'));notice=null}
   if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
 }
-// The demo company, read only (POST /v1/auth/guest): only where this cloud holds one.
+${/* The demo company, read only (POST /v1/auth/guest): only where this cloud holds one. */""}
 function guestButton(){const gb=btn(t('cs.guest.button'),'big wide','arrow-up-right');gb.id='guest';gb.title=t('cs.guest.sub');const gs=el('div','');gs.setAttribute('role','status');
   gb.onclick=async()=>{gb.disabled=true;gs.replaceChildren(note(t('cs.guest.opening')));try{await guestIn(true)}catch(e){gs.replaceChildren(note(t('cs.guest.failed',{error:e.message}),'bad'));gb.disabled=false}};
   return el('div','guest',[gb,gs])}
-// An account the provider vouches for that no company knows: what to do next, for each of the three people it can be.
+${/* An account the provider vouches for that no company knows: what to do next, for each of the three people it can be. */""}
 function notLinkedView(p){
   const n=provName(p),status=el('div','si-st');status.setAttribute('role','status');title(si('h'));
   const pk=btn(si('nl_pk_b',{p:n}),'big wide','scan-face');pk.id='passkey-link';pk.disabled=!hasPasskeys();pk.onclick=()=>siPasskey(pk,status,null,p);
@@ -190,8 +195,8 @@ function notLinkedView(p){
 function chooseCompanyView(p,list){
   const status=el('div','si-st');status.setAttribute('role','status');title(si('cc_h'));
   siCard([el('h1','',si('cc_h')),el('p','m',si('cc_p',{p:provName(p)})),...list.map((c)=>{const b=btn(String(c.company),'big wide');b.onclick=async()=>{b.disabled=true;try{await idpGo(p,{tenant:c.tenant},{purpose:'sign-in'})}catch(e){b.disabled=false;status.replaceChildren(note(siWhy(e,p),'bad'))}};return b}),status,el('p','si-new',siLink(si('back'),'#/sign-in'))])}
-// Back from the provider (GET or POST /v1/auth/oidc/{provider}/callback put its answer in this fragment): a sign-in or an
-// invite gets a read-only session; a link is finished by the signed-in person who started it.
+${/* Back from the provider (GET or POST /v1/auth/oidc/{provider}/callback put its answer in this fragment): a sign-in or an */""}
+${/* invite gets a read-only session; a link is finished by the signed-in person who started it. */""}
 async function oidcBack(q){
   const p=q.get('provider');const pend=oidcPending();const link=!!(pend&&pend.purpose==='link');const linkTo=(pend&&pend.then)||'#/settings?at=identities';
   history.replaceState(null,'',S?'#/overview':'#/sign-in');
@@ -203,11 +208,11 @@ async function oidcBack(q){
   let r;try{r=await api('/v1/auth/oidc/'+p+'/finish',{method:'POST',token:'-',body})}
   catch(e){if(e.code==='not_linked')return notLinkedView(p);if(e.code==='choose_company'&&e.body&&Array.isArray(e.body.companies))return chooseCompanyView(p,e.body.companies);return stop(siWhy(e,p))}
   S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,via:p};
-  // After an invite: the one-time secret the passkey is made with, kept with the session, in this tab, until it is used or ends.
+  ${/* After an invite: the one-time secret the passkey is made with, kept with the session, in this tab, until it is used or ends. */""}
   if(r.passkey)S.pk={id:r.passkey.enrolment_id,k:r.passkey.token,exp:Date.parse(r.passkey.expires_at)};
   save(S);try{localStorage.setItem('purser.cloud.slug',S.slug)}catch(e){}ME=null;if(S.pk){dropPage();return go('#/passkey')}go(takePage(S.slug)||'#/overview')}
 const pkWaiting=()=>!!(S&&S.pk&&S.pk.exp>Date.now());
-/** The signed-in person's passkey, made with what their invite left them. */
+${/** The signed-in person's passkey, made with what their invite left them. */ ""}
 async function makeMyPasskey(phone){const m=await me();await enrolPasskey({slug:S.slug,name:(m.user&&m.user.display_name||'')+' · '+S.slug,enrolment_id:S.pk.id,token:S.pk.k,phone});delete S.pk;save(S);ME=null;await me()}
 async function passkeyNextView(){
   if(!pkWaiting())return go('#/overview');
@@ -216,35 +221,35 @@ async function passkeyNextView(){
   b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(t('cs.follow_device')));try{await makeMyPasskey(how.phone);idNote=[si('pn_done'),'ok'];go('#/overview')}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
   const later=el('a','btn big',si('pn_later'));later.href='#/overview';
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',si('pn_h')),el('p','lede',si('pn_p',{p:provName(S.via)}))])]),el('div','row2',[b,later]),status,el('p','m',si('pn_until',{time:stamp(new Date(S.pk.exp).toISOString())})))}
-// The line for a session signed in with an account: what it can do, and the passkey in one tap (or making it first).
+${/* The line for a session signed in with an account: what it can do, and the passkey in one tap (or making it first). */""}
 function readOnlyLine(){if(!S||!S.via||S.via==='starter')return null;const none=!!(ME&&ME.has_passkey===false);const status=el('div','');status.setAttribute('role','status');
   const b=btn(none?si('pn_go'):si('ro_b'),'','scan-face');b.id='ro-passkey';if(none&&!pkWaiting()){b.hidden=true;status.append(note(si('no_passkey')))}
   b.onclick=async()=>{if(none)return go('#/passkey');b.disabled=true;try{await stepUp();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(note(e.message,'bad'))}};
   const card=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('signed_as',{p:provName(S.via)})),el('span','m',si(none?'ro_none':'ro',{p:provName(S.via)}))]),b]),status]);card.id='read-only';return card}
-// A page whose reads need the passkey, opened with an account: said once on top, never a prompt nobody asked for.
+${/* A page whose reads need the passkey, opened with an account: said once on top, never a prompt nobody asked for. */""}
 let pkBar=null;
 function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const b=btn(si('ro_b'),'','scan-face');b.onclick=async()=>{b.disabled=true;try{await stepUp();pkBar.remove();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))pkBar.append(note(e.message,'bad'))}};
   pkBar=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('ro_page'))]),b])]);pkBar.id='pk-bar';const w=view();(w.querySelector('.head')||w.firstChild||w).after(pkBar)}
-// An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it).
+${/* An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it). */""}
 function enrolView(q){
   const e=q.get('e')||'',k=q.get('k')||'';
   history.replaceState(null,'','#/enrol');siKeep=e&&k?'#/enrol?e='+encodeURIComponent(e)+'&k='+encodeURIComponent(k):null;if(inviteLang(q.get('l')))return;title(t('cs.enrol_title'));
   const bad=()=>siCard([el('h1','',si('inv_bad')),el('p','m',si('inv_bad_p')),siLink(si('back'),'#/sign-in')],'enrol');
   if(!e||!k)return bad();
   siCard([el('h1','',si('inv_check'))],'enrol');
-  // Which company and person the secret is for comes from the server, never from the link (red team round 5).
+  ${/* Which company and person the secret is for comes from the server, never from the link (red team round 5). */""}
   api('/v1/auth/invite',{method:'POST',token:'-',body:{enrolment_id:e,token:k}}).then((inv)=>{
     const status=el('div','si-st');status.setAttribute('role','status');const how={phone:false};
     const b=btn(si('inv_pk'),'primary big wide','scan-face');b.id='make-passkey';
     let made=null;
-    // An owner's recovery: the accounts linked before are gone, and the Overview says so.
+    ${/* An owner's recovery: the accounts linked before are gone, and the Overview says so. */""}
     const inNow=async()=>{if(made.accounts_unlinked&&made.accounts_unlinked.length)idNote=[si('unlinked',{list:made.accounts_unlinked.map(provName).join(', ')}),'ok'];await siDone(inv.tenant)};
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      made=(await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone}))||{};
+      made=(await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone,kept:how}))||{};
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);await inNow()}
       catch(x){b.disabled=false;if(x instanceof Expired)return;
         if(made)savedLogIn(x,inv.tenant,status,(kids)=>siCard([el('h1','',si('inv_h',{company:inv.company})),...kids,status],'enrol'),inNow);else status.replaceChildren(...passkeyFail(x,b,how))}};
-    // An account of this provider is linked already: the page asks before the new one takes its place.
+    ${/* An account of this provider is linked already: the page asks before the new one takes its place. */""}
     const accept=async(p,replace)=>{try{await idpGo(p,Object.assign({invite:{enrolment_id:e,token:k},privacy_notice:CFG.privacyNotice},replace?{replace:true}:{}),{purpose:'invite'})}
       catch(x){if(replace||!x||x.code!=='replaces_link')throw x;const again=$('#oidc-'+p);if(again)again.disabled=false;
         const yes=btn(si('rep_go'),'primary'),no=btn(si('rep_no'));yes.id='replace-link';no.onclick=()=>status.replaceChildren();

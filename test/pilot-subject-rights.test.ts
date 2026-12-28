@@ -114,6 +114,65 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
     expect(count(db, "pilot_requests")).toBe(2);
   });
 
+  // Art. 16 (24 Dec 2026): until now the only correction was a new request and an erasure of the old one.
+  for (const sealKey of [undefined, "seal-key-for-tests-only-not-a-secret-0123456789"]) {
+    it(`corrects the fields named, on that one request, and nothing else (${sealKey ? "sealed" : "not sealed"})`, async () => {
+      const db = new Database(":memory:");
+      const logs: Record<string, unknown>[] = [];
+      let n = 0;
+      const d = new PilotDesk(sqlOver(db), { adminToken: TOKEN, inboxKey: INBOX, now: () => new Date("2026-12-21T09:00:00Z"), reference: () => `PR-${String(++n).padStart(10, "A")}`, log: (l) => logs.push(l), ...(sealKey ? { sealKey } : {}) });
+      await send(d, { name: "Ada Jansen", email: "ada@northwind.example", phone: "+31 6 1234 5678", comments: "300 invoices" });
+      await send(d, { name: "Bo Visser", email: "bo@other.example", phone: "+31 6 9999 9999" });
+      const of = async (email: string) => ((await (await ask(d, { action: "export", email })).json()) as Exported).requests as unknown as Record<string, unknown>[];
+      const [before, bo] = [(await of("ada@northwind.example"))[0]!, await of("bo@other.example")];
+      const r = await ask(d, { action: "correct", reference: "PR-AAAAAAAAA1", correct: { name: "Ada de Vries", email: "Ada.deVries@Northwind.example", phone: null, residence: "Utrecht" } });
+      expect(r.status).toBe(200);
+      const said = await r.text();
+      expect(JSON.parse(said)).toMatchObject({ action: "correct", reference: "PR-AAAAAAAAA1", corrected: ["name", "email", "phone", "residence"] });
+      expect(said).not.toMatch(/de Vries|Utrecht|@/);
+      // The log says which request, so a correction can be traced; never what was corrected into what.
+      const line = logs.find((l) => l.event === "pilot_subject_request" && l.action === "correct")!;
+      expect(line).toMatchObject({ reference: "PR-AAAAAAAAA1", fields: 4 });
+      expect(JSON.stringify(line)).not.toMatch(/de Vries|Utrecht|@/);
+      // Found by the corrected address, no longer by the wrong one; what was not named is as it was.
+      expect(await of("ada@northwind.example")).toEqual([]);
+      expect(await of("ada.devries@northwind.example")).toEqual([{ ...before, name: "Ada de Vries", email: "ada.devries@northwind.example", phone: null, residence: "Utrecht" }]);
+      expect(await of("bo@other.example")).toEqual(bo);
+      if (sealKey) expect(JSON.stringify(db.prepare("SELECT * FROM pilot_who, pilot_extra, pilot_requests").all())).not.toMatch(/Vries|Utrecht/);
+      expect(JSON.stringify(logs.filter((l) => l.event === "pilot_subject_request"))).not.toMatch(/@|Vries|Utrecht/);
+      // The erasure finds the person by the corrected address.
+      expect(((await (await ask(d, { action: "erase", email: "ada.devries@northwind.example" })).json()) as { erased: string[] }).erased).toEqual(["PR-AAAAAAAAA1"]);
+    });
+  }
+
+  it("refuses a correction without the inbox key itself, by address, of nothing, of an unknown request or with a value the form refuses", async () => {
+    const { d } = setup();
+    await send(d, { name: "Ada Jansen", email: "ada@northwind.example" });
+    const reference = "PR-AAAAAAAAA1", correct = { name: "Eve" };
+    expect((await ask(d, { action: "correct", reference, correct }, "wrong-key")).status).toBe(401);
+    expect((await ask(d, { action: "correct", reference, correct }, TOKEN)).status).toBe(401);
+    // A desk with no inbox key of its own: the relay token may export, never correct.
+    const db2 = new Database(":memory:"), bare = new PilotDesk(sqlOver(db2), { adminToken: TOKEN, reference: () => reference, log: () => undefined });
+    await send(bare, { name: "Ada Jansen", email: "ada@northwind.example" });
+    expect((await ask(bare, { action: "export", reference }, TOKEN)).status).toBe(200);
+    expect((await ask(bare, { action: "correct", reference, correct }, TOKEN)).status).not.toBe(200);
+    for (const bad of [{ action: "correct", email: "ada@northwind.example", correct }, { action: "correct", reference }, { action: "correct", reference, correct: {} }, { action: "export", reference, correct },
+      { action: "correct", reference, correct: { email: "a@b.example, eve@x.example" } }, { action: "correct", reference, correct: { name: "" } }, { action: "correct", reference, correct: { name: null } }, { action: "correct", reference, correct: { status: "done" } }]) {
+      expect((await ask(d, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await ask(d, { action: "correct", reference: "PR-ZZZZZZZZZZ", correct })).status).toBe(404);
+    expect(((await (await ask(d, { action: "export", reference })).json()) as Exported).requests[0]!.name).toBe("Ada Jansen");
+  });
+
+  it("never writes over what it cannot read: a request sealed under a key that is gone stays as it is (409)", async () => {
+    const db = new Database(":memory:"), desk = (sealKey: string) => new PilotDesk(sqlOver(db), { adminToken: TOKEN, inboxKey: INBOX, sealKey, reference: () => "PR-AAAAAAAAA1", log: () => undefined });
+    await send(desk("first-seal-key-for-tests-only-0123456789abcdef"), { name: "Ada Jansen", email: "ada@northwind.example", phone: "+31 6 1234 5678" });
+    const rows = () => db.prepare("SELECT w.sealed, w.email_fp, x.phone FROM pilot_who w JOIN pilot_extra x ON x.ref = w.ref").all(), before = rows();
+    const other = desk("other-seal-key-for-tests-only-0123456789abcdef");
+    for (const correct of [{ name: "Eve" }, { phone: "+31 6 0000 0000" }]) expect((await ask(other, { action: "correct", reference: "PR-AAAAAAAAA1", correct })).status).toBe(409);
+    expect(rows()).toEqual(before);
+  });
+
   it("is an owner path the /inbox session may call", async () => {
     // With no session cookie the request goes on as it came: no key added.
     const req = new Request(`${BASE}${PILOT_SUBJECT_PATH}`, { method: "POST", headers: { "sec-fetch-site": "same-origin" } });

@@ -210,10 +210,10 @@ export const STEPS: readonly StepDef[] = [
     },
   },
   {
-    id: "cloud", title: "Sign in to Purser Cloud", why: "Your company's Cloud host and a read-only connector token. The CFO approves payments there with Face ID; this machine cannot approve.", open: "open.cloud", skippable: true, recheck: true,
+    id: "cloud", title: "Sign in to Purser Cloud", why: "Your company's Cloud host and a read-only key made for this laptop. The CFO approves payments there with Face ID; this machine cannot approve.", open: "open.cloud", skippable: true, recheck: true,
     check: (p) => {
       const h = p.settings().cloud_host, t = p.sealed("purser-cloud");
-      return { done: !!h && t, available: true, evidence: h && t ? `Connected to ${h}, read only.` : h ? `Host ${h} is set; seal the read-only connector token in Settings.` : "No Purser Cloud host is set." };
+      return { done: !!h && t, available: true, evidence: h && t ? `Connected to ${h}, read only.` : h ? `Host ${h} is set; seal this laptop's read-only key in Settings (an owner makes it in Purser Cloud).` : "No Purser Cloud host is set." };
     },
   },
   {

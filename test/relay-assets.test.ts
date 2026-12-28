@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { jcs } from "@metalntwx/metal-pay/mandates";
+import { transformSync } from "esbuild";
 import { buildPages, pagesModule } from "../src/relay/assets.js";
 import { CSP as LOCAL_DASHBOARD_CSP, FONT, PAGE as LOCAL_DASHBOARD } from "../src/servers/dashboard.js";
 import { withAppHead } from "../src/pwa/manifest.js";
@@ -49,7 +50,10 @@ describe("relay assets", () => {
   it("writes a module the Worker imports", () => {
     const mod = pagesModule(pages);
     expect(mod).toContain('import type { Pages } from "./core.js";');
-    const json = mod.slice(mod.indexOf("= ") + 2, mod.lastIndexOf(";"));
-    expect(JSON.parse(json)).toEqual(pages);
+    // 24 Dec 2026: evaluated, not parsed: a picture under two names (og.png, og-1221.png) is stored once and named twice.
+    const m = { exports: {} as { PAGES?: unknown } };
+    new Function("module", "exports", transformSync(mod, { loader: "ts", format: "cjs" }).code)(m, m.exports);
+    expect(m.exports.PAGES).toEqual(JSON.parse(JSON.stringify(pages)));
+    const og = pages.images["og.png"]!.data; expect(pages.images["og-1221.png"]!.data).toBe(og); expect(mod.split(og)).toHaveLength(2);
   });
 });

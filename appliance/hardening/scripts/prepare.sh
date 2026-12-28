@@ -18,7 +18,7 @@ cp "$REPO_DIR/appliance/shell/ui/security.js" "$INPUTS_DIR/shell/ui/security.js"
 # the key ceremony; a DEV build makes a throwaway pair beside its other DEV keys.
 pub="$APPLIANCE_DIR/pins/appliance-timestamp-keys.json"
 if [ ! -f "$pub" ] && [ "$dev" = 1 ]; then
-    (cd "$REPO_DIR" && node appliance/hardening/bin/purser-hardening.ts timestamp-keygen --secret-out "$keys/appliance-timestamp.secret.json" --public-out "$keys/appliance-timestamp-keys.json")
+    (cd "$REPO_DIR" && node_modules/.bin/tsx appliance/hardening/bin/purser-hardening.ts timestamp-keygen --secret-out "$keys/appliance-timestamp.secret.json" --public-out "$keys/appliance-timestamp-keys.json")
     pub="$keys/appliance-timestamp-keys.json"
 fi
 [ -f "$pub" ] || die "appliance/pins/appliance-timestamp-keys.json is missing: make the timestamp key first (docs/security/purser-os-hardening.md, 6)"

@@ -623,7 +623,7 @@
         "hostile_unsafe": 0,
         "holes_fixed": 9,
         "open_risks": 18,
-        "generated": "2026-12-22"
+        "generated": "2026-12-25"
       },
       "note": null,
       "findings": 18
@@ -759,13 +759,16 @@
         ".github/workflows/deploy.yml",
         ".github/workflows/fuzz.yml",
         ".github/workflows/gameday-monthly.yml",
+        ".github/workflows/github-settings.yml",
         ".github/workflows/guard-drill.yml",
         ".github/workflows/heldout-weekly.yml",
         ".github/workflows/knip.yml",
+        ".github/workflows/live-watch.yml",
         ".github/workflows/mcp-publish.yml",
         ".github/workflows/nightly-evidence.yml",
         ".github/workflows/observatory.yml",
         ".github/workflows/offsite-backup.yml",
+        ".github/workflows/os-advisories.yml",
         ".github/workflows/osv-scanner.yml",
         ".github/workflows/pq-tls.yml",
         ".github/workflows/publish.yml",
@@ -780,19 +783,21 @@
         ".github/workflows/security-insights.yml",
         ".github/workflows/tap-interop.yml",
         ".github/workflows/threat-model.yml",
+        ".github/workflows/tls-scan.yml",
         ".github/workflows/uptime-probe.yml",
         ".github/workflows/windows.yml",
+        ".github/workflows/workstation-base-copy.yml",
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 43,
-        "actions": 279,
-        "pinned_by_sha": 278,
-        "with_version_comment": 278,
-        "harden_runner_steps": 80,
-        "jobs": 81,
-        "jobs_blocking_egress": 41,
-        "jobs_auditing_egress": 39
+        "workflows": 48,
+        "actions": 325,
+        "pinned_by_sha": 324,
+        "with_version_comment": 324,
+        "harden_runner_steps": 94,
+        "jobs": 96,
+        "jobs_blocking_egress": 64,
+        "jobs_auditing_egress": 30
       },
       "note": null,
       "findings": 1
@@ -888,8 +893,8 @@
         "docs/security/binary-blobs.json"
       ],
       "facts": {
-        "configs_pinned": 57,
-        "configs_matching": 57,
+        "configs_pinned": 63,
+        "configs_matching": 63,
         "binaries": 16,
         "binaries_matching": 16
       },
@@ -1156,7 +1161,7 @@
       "subject": "zero-trust report",
       "title": "Accepted risk: An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): …",
       "evidence": [
-        "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no mail domain is route…",
+        "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no live invoice mail is…",
         "Still holds: Every invoice still goes through Purser's checks (bank details as on file, lookalike suppliers, unusual amounts, fraud phrases), and paying it still takes the CFO's passkey over the exact terms.",
         "Source: cloud/src/mailAuth.ts; src/ap/inbox.ts, senderFinding; test/cloud-mail-auth.test.ts"
       ],
@@ -1276,7 +1281,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 39 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 42 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1484,7 +1489,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 75 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 82 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1532,7 +1537,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 17 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 19 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1708,9 +1713,9 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "39 of 80 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "30 of 94 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
-        "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; …",
+        "auditing: accessibility.yml axe; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
       ],
       "proposal": {

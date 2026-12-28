@@ -1,0 +1,3 @@
+# First, so nothing after it can touch it: everything the image holds runs and opens. The way in (login, the disk, the
+# lock screen), the way back (bootc) and root's tools are all in /usr, so no mistake in a rule below locks the owner out.
+allow perm=any all : dir=/usr/

@@ -20,6 +20,7 @@ const REVIEWED: Record<string, [number, string]> = {
   "src/ops/artifactSecrets.ts": [1, "a buffer in memory"],
   "src/ops/backupDrill.ts": [2, "in memory, and the drill's own test ledger"],
   "src/ops/offsiteBackup.ts": [3, "a buffer in memory, and scratch files it wrote"],
+  "src/ops/restoreRehearsal.ts": [3, "in memory alone; its made-up ledger is opened by openDb in a folder it makes and removes"],
   "src/redteam/moreAttacks.ts": [1, "in memory"],
   "src/relay/awxLiveOffline.ts": [1, "in memory"],
   "src/relay/local.ts": [3, "in memory"],

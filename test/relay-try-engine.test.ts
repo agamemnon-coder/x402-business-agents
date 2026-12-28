@@ -8,7 +8,9 @@ import { AIRWALLEX_LOGO_DATA_URL } from "../cloud/src/awxLogo.gen.js";
 import { AIRWALLEX_LOGO_PATH } from "../src/ui/builtOn.js";
 import { LOGOS } from "../src/servers/dashboard.js";
 import { describe, expect, it } from "vitest";
-import { isTryEngineRequest, tryEngineResponse, TRY_ENGINE_PATHS, type TryEngine } from "../worker/src/tryEngine.js";
+import { pilotPage } from "../cloud/src/try/pilotFivePage.js";
+import { parseLegalEntity } from "../src/lib/legalEntity.js";
+import { isTryEngineRequest, tryEngineResponse, TRY_ENGINE_PATHS, withLegalFooter, type TryEngine } from "../worker/src/tryEngine.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { INTER_WOFF2_SHA256 } from "../cloud/src/font.gen.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
@@ -71,7 +73,7 @@ describe("the paths the site passes to purser-try", () => {
     const html = tryPage("n", { origin: "https://x.test", rpId: "x.test" });
     const named = [...new Set([...html.matchAll(/['"`(](\/(?:v1|try|assets)\/?[A-Za-z0-9_./-]*)/g)].map((m) => m[1]!))].sort();
     expect(named).toEqual([
-      "/assets/mona-sans.woff2", "/assets/pq-approval-worker.mjs", "/try", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
+      "/assets/mona-sans.woff2", "/assets/pq-approval-worker.mjs", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
       "/v1/engine/passkey/finish", "/v1/engine/passkey/pq/finish", "/v1/engine/passkey/pq/start", "/v1/engine/passkey/pq/wraps", "/v1/engine/passkey/start", "/v1/engine/proposals/", "/v1/engine/samples", "/v1/engine/samples/", "/v1/engine/suppliers",
       "/v1/engine/vault", "/v1/engine/vault/file", "/v1/ledger/entries", "/v1/payments", "/v1/transactions", "/v1/try/agents", "/v1/try/agents/asks/", "/v1/try/agents/passport", "/v1/try/agents/passport/draft", "/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/rule", "/v1/try/negotiate", "/v1/try/negotiate/agreed", "/v1/try/negotiate/recorded", "/v1/try/second/approve", "/v1/try/second/open", "/v1/try/session", "/v1/try/start",
     ]);
@@ -127,6 +129,22 @@ describe("tryEngineResponse", () => {
     for (const [m, p] of SITE_OWN) expect(tryEngineResponse(req(m, p), engine), `${m} ${p}`).toBeNull();
     for (const [m, p] of PAGE_CALLS) expect(tryEngineResponse(req(m, p), undefined), `${m} ${p}`).toBeNull();
     expect(seen).toEqual([]);
+  });
+
+  it("fills who runs Purser and the terms' links in the footer of the trial's page, and leaves every other answer as it came", async () => {
+    const setting = (JSON.parse(stripJsonComments(readFileSync(new URL("../worker/wrangler.jsonc", import.meta.url), "utf8"))) as { vars: { PURSER_LEGAL_ENTITY: string } }).vars.PURSER_LEGAL_ENTITY;
+    const entity = parseLegalEntity(setting), html = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-length": "5" };
+    for (const lang of ["en", "nl"] as const) {
+      const made = pilotPage("n", { rpId: "purseragent.com", open: true }, lang);
+      expect(made).not.toContain(entity!.kvk);
+      const res = await withLegalFooter(new Response(made, { headers: html }), entity), said = await res.text();
+      expect(said).toContain(entity!.kvk);
+      expect(said).toContain('href="/terms"');
+      expect([res.status, res.headers.get("cache-control"), res.headers.get("content-length")]).toEqual([200, "no-store", null]);
+      expect(await (await withLegalFooter(new Response(made, { headers: html }), null)).text()).toBe(made);
+    }
+    for (const same of [Response.json({ a: "<!--purser:legal:footer--><!--/purser:legal:footer-->" }), new Response(null, { status: 304, headers: html })]) expect(await withLegalFooter(same, entity)).toBe(same);
+    expect(readFileSync(new URL("../worker/src/index.ts", import.meta.url), "utf8")).toContain("return withLegalFooter(await tryEngine, parseLegalEntity(env.PURSER_LEGAL_ENTITY))");
   });
 
   it("is wired into the Worker after /go and before the pages, with the binding in wrangler.jsonc naming purser-try", () => {

@@ -24,7 +24,7 @@ const linkSecret = (sessionSecret: string) => `wallet-pass:${sessionSecret}`;
 /** What the pass shows for one of the company's agents, or null when it has no such agent with a card. */
 export async function passDataFor(sql: Sql, tenantId: string, agent: string, origin: string): Promise<AgentPassData | null> {
   const db = new TenantDb(sql, tenantId);
-  const company = await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [tenantId]);
+  const company = await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
   const a = ((await agentsOf(db)).agents as { id: string; name: string; role: string; status: string; card: { last4: string; currency: string; per_purchase: string | null; per_month: string | null } | null }[]).find((x) => x.id === agent);
   if (!company || !a || !a.card) return null;
   const own = await partnerFromCompany(db);

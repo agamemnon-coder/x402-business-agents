@@ -3,6 +3,7 @@
 // batch's signature, past a batch row that names no batch, and not when the batch's stored terms were changed (no
 // longer listing it, or unreadable) or the batch's own signature was changed. Each refusal says why; nothing is
 // written. A virtual test authenticator; test money only.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
@@ -60,6 +61,15 @@ describe("a line of a signed batch", () => {
     return { db, a, batch };
   }
 
+  it("already paid, its dossier reads the number of people as it was when the batch was signed; the guard asks today's", async () => {
+    const { db, a } = await signedBatch();
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '100.00', ?)").run(NOW.toISOString());
+    expect(approvalSignatureRefusal(db, a.id, { asApproved: true })).toMatch(/2 different people, and 1 verifies/); // nothing has run yet
+    db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(a.id);
+    expect(approvalSignatureRefusal(db, a.id, { asApproved: true })).toBeNull();
+    expect(approvalSignatureRefusal(db, a.id)).toMatch(/2 different people, and 1 verifies/);
+  });
+
   it("stands on the batch's signature, past a batch row that names no batch on record", async () => {
     const { db, a } = await signedBatch();
     db.pragma("foreign_keys = OFF");
@@ -79,5 +89,19 @@ describe("a line of a signed batch", () => {
     const { db, a, batch } = await signedBatch();
     db.prepare("UPDATE passkey_assertions SET assertion_json = '{not json' WHERE proposal_id = ?").run(batch.proposal_id);
     expect(approvalSignatureRefusal(db, a.id)).toBe(`${a.id} is a line of batch ${batch.proposal_id}: ${batch.proposal_id}: approved as a passkey approval, but no stored passkey signature verifies over its exact terms (the stored signature was changed)`);
+  });
+});
+
+describe("the rules as they were at the approval", () => {
+  it("are asked by a payment's dossier only, never by code that lets money move", () => {
+    const uses = ["src", "cloud/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`))
+      .filter((f) => /\basApproved: true\b/.test(readFileSync(f, "utf8")));
+    // 25 Dec 2026: approvalBasis (src/policy/signedApproval.ts) says what a payment stands on; it asks them once, and the
+    // dossier is all that calls it.
+    expect(uses).toEqual(["src/dossier/dossier.ts", "src/policy/signedApproval.ts"]);
+    expect(readFileSync("src/policy/signedApproval.ts", "utf8").match(/\basApproved: true\b/g)).toHaveLength(1);
+    const basis = ["src", "cloud/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`))
+      .filter((f) => /\bapprovalBasis\(/.test(readFileSync(f, "utf8")));
+    expect(basis).toEqual(["src/dossier/dossier.ts", "src/policy/signedApproval.ts"]);
   });
 });

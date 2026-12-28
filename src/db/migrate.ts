@@ -16,7 +16,8 @@ export function prepareDb(db: DB, schema: string, ledger: string): void {
     // Red team round 2 (finding E): the per-bill trigger is scoped to the supplier now. CREATE TRIGGER IF NOT EXISTS keeps
     // an older one, so a ledger whose trigger is not this one (it names no account) has it dropped and made again below.
     const bill = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'one_live_transfer_per_bill'").get() as { sql?: string } | undefined;
-    if (bill && !String(bill.sql ?? "").includes("iban_sha256")) db.exec("DROP TRIGGER IF EXISTS one_live_transfer_per_bill");
+    // P10-032 (26 Dec 2026): and it looks at the payouts of this bill's numbers alone, not at every payout on file.
+    if (bill && !(String(bill.sql ?? "").includes("iban_sha256") && String(bill.sql ?? "").includes("t.invoice_no IN (SELECT"))) db.exec("DROP TRIGGER IF EXISTS one_live_transfer_per_bill");
     db.exec(schema);
     db.exec(ledger);
     migrate(db);
@@ -38,6 +39,8 @@ function migrate(db: DB): void {
   if (!has("stock_moves", "ref")) db.exec("ALTER TABLE stock_moves ADD COLUMN ref TEXT");
   // Books (master list 126): the CFO's Face ID hash and the rail's id next to doc_sha256; nullable, never back-filled.
   for (const c of ["approval_sha256", "rail_ref"]) if (!has("ledger_entries", c)) db.exec(`ALTER TABLE ledger_entries ADD COLUMN ${c} TEXT`);
+  // During-pilot item 1: the company's own ledger account of a line; nullable, never back-filled.
+  if (!has("ledger_lines", "own_account")) db.exec("ALTER TABLE ledger_lines ADD COLUMN own_account TEXT");
   // Period lock review: the last entry at lock time, so a row written later into a closed month is caught by its id.
   if (!has("ledger_locks", "last_entry_id")) db.exec("ALTER TABLE ledger_locks ADD COLUMN last_entry_id INTEGER");
   if (!has("ledger_locks", "last_entry_hash")) db.exec("ALTER TABLE ledger_locks ADD COLUMN last_entry_hash TEXT");
@@ -65,6 +68,10 @@ function migrate(db: DB): void {
   if (!has("ap_invoices", "credits_no")) db.exec("ALTER TABLE ap_invoices ADD COLUMN credits_no TEXT");
   // D24: who decided each money action, recorded when it starts (src/provenance/origin.ts); readers look events up by name.
   db.exec("CREATE INDEX IF NOT EXISTS audit_event ON audit_log (event, seq)");
+  // P10-032 (26 Dec 2026): what one payment asks of the ledger stays the same however many came before it.
+  db.exec("CREATE INDEX IF NOT EXISTS audit_subject ON audit_log (subject, event, seq)");
+  db.exec("CREATE INDEX IF NOT EXISTS ledger_entries_reverses ON ledger_entries (reverses) WHERE reverses IS NOT NULL");
+  db.exec("CREATE INDEX IF NOT EXISTS transfers_replaces ON transfers (replaces_request_id)");
   for (const t of ["holds", "refunds", "sweeps", "upstream_purchases", "transfers", "money_steps"]) if (!has(t, "origin_json")) db.exec(`ALTER TABLE ${t} ADD COLUMN origin_json TEXT`);
   if (!has("sales", "scheme")) db.exec("ALTER TABLE sales ADD COLUMN scheme TEXT NOT NULL DEFAULT 'exact'");
   if (!has("sales", "clearing_json")) db.exec("ALTER TABLE sales ADD COLUMN clearing_json TEXT");
@@ -81,6 +88,13 @@ function migrate(db: DB): void {
   // Card hours (Purser-enforced, src/policy/cardHours.ts), and the policy version each card transaction was allowed under.
   if (!has("cards", "hours")) db.exec("ALTER TABLE cards ADD COLUMN hours TEXT");
   if (!has("card_transactions", "policy_version")) db.exec("ALTER TABLE card_transactions ADD COLUMN policy_version INTEGER");
+  // 25 Dec 2026: what became of an approved charge (src/policy/cardMoney.ts); null: only the authorisation is known.
+  if (!has("card_transactions", "money_state")) {
+    db.exec("ALTER TABLE card_transactions ADD COLUMN lifecycle_id TEXT");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN settled_cents INTEGER CHECK (settled_cents IS NULL OR settled_cents >= 0)");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN open_cents INTEGER CHECK (open_cents IS NULL OR open_cents >= 0)");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN money_state TEXT CHECK (money_state IS NULL OR money_state IN ('AUTHORISED', 'PART_SETTLED', 'SETTLED', 'RELEASED'))");
+  }
   // Task cards are reserved (PENDING) before Airwallex is asked: widen the status check of an older table.
   const tc = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'task_cards'").get() as { sql: string } | undefined;
   if (tc && !tc.sql.includes("'PENDING'")) {

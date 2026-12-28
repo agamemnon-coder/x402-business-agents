@@ -24,14 +24,20 @@ import { concatBytes, labeledExtract } from "./hpke.js";
 // bundle reaches this file through the bank-key quorum, and the passkey code and Purser Cloud's engine load the library
 // only lazily (test/passkey-pq.test.ts). In Node (the runner, the notary, scripts) the first use loads it synchronously;
 // elsewhere, await loadXWing() first.
-let xwingLib: typeof XWingLib | null = null;
+type XWing = Pick<typeof XWingLib, "keygen" | "encapsulate" | "decapsulate">;
+let xwingLib: XWing | null = null;
+/**
+ * X-Wing from another build of the same draft, for a bundle with no room for the library's own module (the Cloud Worker:
+ * ../xwingLean.ts, held byte for byte to the one here by test/pq-cloud-composite.test.ts). One that is loaded stays.
+ */
+export function provideXWing(lib: XWing): void { xwingLib ??= lib; }
 /** Loads X-Wing's code (a dynamic import); false where it cannot be loaded. */
 export async function loadXWing(): Promise<boolean> {
   if (xwingLib) return true;
   try { xwingLib = (await import("@noble/post-quantum/hybrid.js")).ml_kem768_x25519; } catch { return false; }
   return true;
 }
-function xwing(): typeof XWingLib {
+function xwing(): XWing {
   if (xwingLib) return xwingLib;
   try {
     const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;

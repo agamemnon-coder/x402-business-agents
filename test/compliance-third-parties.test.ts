@@ -56,6 +56,10 @@ const NOT_CALLED: Record<string, string> = {
   "privacy.claude.com": "a link on /privacy to Anthropic's own page about how long it keeps API data, for people to read",
   "claude.ai": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "claude.com": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
+  // 24 Dec 2026: where each rule about data breaches was read (src/breach/law.ts); a page links there, nothing calls them.
+  "www.edpb.europa.eu": "links to the EDPB's guidelines, never fetched",
+  "www.autoriteitpersoonsgegevens.nl": "links to the Dutch supervisor's pages and form, never fetched",
+  "wetten.overheid.nl": "links to Dutch law, never fetched",
   "eur-lex.europa.eu": "links to the regulations in the control map",
   // 30 Nov (compliance review item 1): /privacy names where a person may complain (GDPR Art. 77).
   "autoriteitpersoonsgegevens.nl": "a link to the Dutch supervisory authority on /privacy",
@@ -66,6 +70,7 @@ const NOT_CALLED: Record<string, string> = {
   // 30 Nov (the merge of the evidence sink): an example in its refusal text; the sink writes only to the bucket the
   // company names, its own account outside Purser's, so no provider of Purser's.
   "s3.eu-central-1.amazonaws.com": "an example endpoint in the evidence sink's refusal text; the sink calls only the bucket the company names, under the company's own account",
+  "raw.githubusercontent.com": "where npm and PyPI show the badges of our own packages' pages from (src/ui/ownBadges.ts); the reader's browser asks, never the code",
   "img.shields.io": "badge images in the generated compliance pages, loaded by the reader's browser",
   "vscode.dev": "a link in the connect page",
   "youtu.be": "links to the demo films",
@@ -93,7 +98,6 @@ const NOT_CALLED: Record<string, string> = {
   "www.apple.com": "where Apple's App Attestation root was downloaded from, in a comment; the root is pinned in the code",
   "www.w3.org": "links to the WebAuthn and Secure Payment Confirmation specifications, in comments",
   "fidoalliance.org": "a link to the FIDO Metadata Service specification, in a comment",
-  "mds3.fidoalliance.org": "where the owner downloads the MDS BLOB, in a comment; the code reads a file and fetches nothing",
   "secure.globalsign.com": "where the MDS root certificate was downloaded from, in a comment; the root is pinned in the code",
   "opentimestamps.org": "a link to OpenTimestamps' site, in a comment; the calendars it calls are in the register",
   // pq-closeout (4 Dec): the final NIST IR 8547 cited by the Crypto Steward's policy v4, in a comment.

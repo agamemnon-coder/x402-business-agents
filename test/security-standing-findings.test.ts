@@ -144,7 +144,7 @@ describe("the audit anchor signed by a replaced key: the engine refuses on every
   const T = "t_anchor_smoke01";
   const T2 = "t_anchor_smoke02";
   async function tampered(sql: Sql, ledger: DB, tenantId: string, now: () => Date) {
-    const cp = await companyCheckpoints({ db: ledger, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: CP_SECRET }, now });
+    const cp = await companyCheckpoints({ db: ledger, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: CP_SECRET }, otherLedger: null, now });
     audit(ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, now());
     expect(checkpointRefusal(ledger, "payment", now())).toBeNull();
     await cp.anchor();
@@ -155,7 +155,7 @@ describe("the audit anchor signed by a replaced key: the engine refuses on every
   const unsigned = async (sql: Sql, tenant: string) => (await alarms(sql, tenant)).filter((r) => JSON.parse(r.detail_json).what === "audit_anchor_unsigned");
   const start = async (sql: Sql, ledger: DB, tenantId: string, now: () => Date) => {
     resetCheckpointMemory();
-    const cp = await companyCheckpoints({ db: ledger, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: CP_SECRET }, now });
+    const cp = await companyCheckpoints({ db: ledger, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: CP_SECRET }, otherLedger: null, now });
     expect(cp.on).toBe(false);
     expect(checkpointRefusal(ledger, "payment", now())).toMatch(/carries no signature this deployment's keys verify/);
   };
@@ -206,14 +206,14 @@ describe("the key log under a replaced key: the alarm and the owners' notice onc
       const tenantId = (await c.tenant("smoke-keylog")).id;
       const db = openDb(":memory:");
       const now = () => c.clock.now;
-      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_SECRET, now });
+      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_SECRET, otherLedger: null, now });
       appendKeyEvent(db, { event: "enrol", credential_id: new FakeAuthenticator().credentialId, key: { cose: cose(new FakeAuthenticator()), rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "first_key" } }, c.clock.now);
       await first.flush();
       const told = async () => (await c.env.sql.all<{ kind: string }>("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'keylog.alarm'", [tenantId])).length;
       const bad = async () => (await alarms(c.env.sql, tenantId)).filter((r) => JSON.parse(r.detail_json).what === "keylog_bad_head");
       for (let h = 0; h < 24; h++) {
         dropKeyLog(db);
-        await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, now });
+        await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, otherLedger: null, now });
         expect(verifiedKeyLog(db)).toMatchObject({ ok: false, kind: "bad_head" });
         c.clock.now = new Date(c.clock.now.getTime() + HOUR - 60_000);
       }
@@ -222,14 +222,14 @@ describe("the key log under a replaced key: the alarm and the owners' notice onc
       // The stored head changed: a new finding, raised and told at once.
       db.prepare("UPDATE keylog_heads SET head_json = replace(head_json, '\"size\":1', '\"size\":1 ') WHERE tenant_id = ?").run(tenantId);
       dropKeyLog(db);
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, now });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, otherLedger: null, now });
       expect(verifiedKeyLog(db)).toMatchObject({ ok: false });
       expect(await bad()).toHaveLength(2);
       expect(await told()).toBe(2);
       // The day after: once more.
       c.clock.now = new Date(c.clock.now.getTime() + STANDING_REPEAT_MS);
       dropKeyLog(db);
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, now });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: KL_NEXT, otherLedger: null, now });
       expect(await bad()).toHaveLength(3);
       expect(await told()).toBe(3);
     } finally { c.close(); }

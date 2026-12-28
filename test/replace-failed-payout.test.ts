@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AirwallexRest } from "../src/airwallex/adapter.js";
 import { Airwallex, AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { FakeBatchTransfers } from "../src/airwallex/batchTransfers.js";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { StandInAirwallex } from "../src/chaos/standInAirwallex.js";
@@ -50,6 +51,67 @@ async function sentThenFailed() {
   await w.awx.transitionTransfer(r.transfer.id, "FAILED", "INVALID_BENEFICIARY_ACCOUNT");
   return { ...pay, first: r.transfer };
 }
+
+describe("the bill is paid another way at Airwallex that this ledger does not know (24 Dec 2026)", () => {
+  /** An unknown batch that waits at Airwallex with an item under this request id. */
+  const batchHolding = async (requestId: string) => {
+    const batches = new FakeBatchTransfers(), b = await batches.createBatch({ requestId: "another-batch", name: "before the restore", metadata: {} });
+    await batches.addItems(b.id, [{ requestId, beneficiaryId: "ben", amountCents: 100, currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: "r", reason: "goods", metadata: {} }]);
+    await batches.submitBatch(b.id);
+    batches.calls.length = 0;
+    return batches;
+  };
+  const nothingSent = () => { expect(w.awx.transfers).toHaveLength(1); expect(rows()).toHaveLength(1); };
+
+  it.each([["the replacement's own id", 1], ["a later attempt's id", 2]])("an unknown batch holds %s: nothing is written or sent", async (_n, ahead) => {
+    const { proposalId, terms } = await sentThenFailed();
+    let id = terms.transfer_request_id;
+    for (let k = 0; k < ahead; k++) id = replacementRequestId(id);
+    const batches = await batchHolding(id);
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/already in a batch at Airwallex/) as string });
+    nothingSent();
+    expect(batches.calls).toEqual(["listBatches", "listItems"]);
+  });
+
+  it("the hook asks the batches it was given", async () => {
+    const { proposalId, terms } = await sentThenFailed();
+    const batches = await batchHolding(replacementRequestId(terms.transfer_request_id));
+    expect(await replaceFailedHook(w.db, w.awx, { KIT11_REPLACE_FAILED_PAYOUT: "on" }, batches)!(proposalId)).toBe("stopped");
+    nothingSent();
+  });
+
+  it("Airwallex holds a transfer under the attempt after the replacement: stopped", async () => {
+    const { proposalId, terms } = await sentThenFailed(), find = w.awx.findTransferByRequestIdStrict.bind(w.awx);
+    const later = replacementRequestId(replacementRequestId(terms.transfer_request_id));
+    w.awx.findTransferByRequestIdStrict = async (r) => (r === later ? { ...w.awx.transfers[0]!, id: "tr_later", requestId: later, status: "PAID" } : find(r));
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/later attempt of this bill/) as string });
+    nothingSent();
+  });
+
+  it("the batches cannot be read: stopped, nothing is sent; with none that holds the bill it is replaced", async () => {
+    const { proposalId } = await sentThenFailed(), batches = await batchHolding("another bill"), list = batches.listBatches.bind(batches);
+    batches.listBatches = async () => { throw new Error("503"); };
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "read_failed" });
+    nothingSent();
+    batches.listBatches = list;
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "replaced" });
+  });
+});
+
+describe("the CFO's limit over every way of paying together (src/policy/allRails.ts)", () => {
+  const limit = (v: string) => setSetting(w.db, "human", "limits.all_rails_day", v);
+  it("a replacement over it is not written; one lowered right before the send stops it, and nothing is sent", async () => {
+    const { proposalId } = await sentThenFailed();
+    limit("1.00");
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/^all_rails_day/) as string });
+    expect(rows()).toHaveLength(1);
+    limit("1000000.00");
+    const read = w.awx.readPayee.bind(w.awx);
+    w.awx.readPayee = async (id) => { if (rows().length === 2) limit("1.00"); return read(id); };
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", reason: expect.stringMatching(/all_rails_day/) as string });
+    expect(w.awx.transfers).toHaveLength(1);
+  });
+});
 
 describe("a definite failure: one replacement, on the same approved terms", () => {
   it("failed → one replacement under a new request_id → PAID; asked again, nothing more is sent", async () => {
@@ -107,6 +169,37 @@ describe("a definite failure: one replacement, on the same approved terms", () =
     expect(apInvoice(w.db, invoiceId)!.status).toBe("paid");
     const lines = apJournal(w.db).filter((e) => e.invoice_id === invoiceId && e.event === "payment");
     expect(lines.map((e) => [e.debit, e.credit])).toEqual([[terms.amount, ""], ["", terms.amount]]);
+  });
+});
+
+describe("the replacement at Airwallex is not the payment that was signed: never paid, never booked, a person decides", () => {
+  it.each(["the create answer", "a settle step", "an edit while it waits there"] as const)("%s names another payee", async (when) => {
+    const { invoiceId, proposalId } = await sentThenFailed();
+    if (when !== "an edit while it waits there") {
+      const name = when === "a settle step" ? "transitionTransfer" : "createPayoutTransfer", fake = w.awx as unknown as Record<string, (...a: unknown[]) => Promise<object>>, real = fake[name]!.bind(w.awx);
+      fake[name] = async (...a) => { const tr = await real(...a); w.awx.transfers[1]!.beneficiaryId = "ben_999"; return { ...tr, beneficiaryId: "ben_999" }; };
+    }
+    const first = await replaceFailedPayout(w.db, w.awx, when === "an edit while it waits there" ? null : w.awx, proposalId);
+    expect(w.awx.transfers).toHaveLength(2);
+    if (when === "an edit while it waits there") Object.assign(w.awx.transfers[1]!, { beneficiaryId: "ben_999", amountCents: w.awx.transfers[1]!.amountCents + 5000 });
+    else expect(first).toMatchObject({ outcome: "stopped", code: "not_this_payout" });
+    w.awx.transfers[1]!.status = "PAID";
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "not_this_payout" });
+    for (let i = 0; i < 2; i++) await syncPayments(w.db, { now: () => w.now, rail: w.awx });
+    expect(rows().filter((r) => r.status === "PAID")).toEqual([]);
+    expect(apInvoice(w.db, invoiceId)!.status).toBe("needs_review");
+    expect(apJournal(w.db).filter((e) => e.event === "payment")).toEqual([]);
+    expect(events("transfer.terms_changed_at_airwallex").length).toBeGreaterThan(0);
+    expect(w.awx.transfers).toHaveLength(2);
+  });
+
+  it("the replacement is rejected there: written once, however often it is read", async () => {
+    const { proposalId } = await sentThenFailed();
+    await replaceFailedPayout(w.db, w.awx, null, proposalId);
+    w.awx.transfers[1]!.status = "APPROVAL_REJECTED";
+    for (let i = 0; i < 5; i++) await followPayouts(w.db, w.awx, w.now);
+    expect(events("transfer.refused_at_airwallex")).toHaveLength(1);
+    expect(events("transfer.refusal_ended_at_airwallex")).toHaveLength(0);
   });
 });
 
@@ -181,6 +274,19 @@ describe("anything less certain: no replacement, a person decides", () => {
     w.db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify({ ...t, amount: "999.00" }), proposalId);
     expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "terms_changed" });
     expect(w.awx.transfers).toHaveLength(1);
+  });
+
+  it.each(["lists it", "does not answer"])("an earlier payment of the bill, closed as never sent, that Airwallex %s: nothing is sent", async (then) => {
+    const { proposalId, terms } = await sentThenFailed();
+    w.db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, failure_type, approval_sha256, updated_at) VALUES ('earlier', ?, ?, 'EUR', 'LOCAL', '0.00', 'CANCELLED', 'closed_unsent', 'h', ?)").run(terms.invoice_no, terms.amount, new Date().toISOString());
+    const look = w.awx.findTransferByRequestIdStrict.bind(w.awx);
+    w.awx.findTransferByRequestIdStrict = async (rq: string) => {
+      if (rq !== "earlier") return look(rq);
+      if (then === "lists it") return { id: "tr_earlier", status: "PAID", currency: "EUR", amountCents: 1 } as never;
+      throw new Error("503");
+    };
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: then === "lists it" ? "held" : "read_failed" });
+    expect([w.awx.transfers.length, events("transfer.found_after_close").length]).toEqual([1, then === "lists it" ? 1 : 0]);
   });
 
   // Review of 26 Nov: a hold set during the floor's round-trip to Airwallex stops the create too.

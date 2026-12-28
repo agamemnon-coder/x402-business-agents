@@ -6,7 +6,7 @@
 
 **Purser in pictures: the site, the phone, the console and four animations, light or dark as your GitHub is.**
 
-[![Pictures from the site and the records](https://img.shields.io/badge/pictures-from_the_site_and_the_records-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](https://img.shields.io/badge/animations-4_%C2%B7_CSS_only_%C2%B7_still_under_reduced_motion-007f78?style=flat-square&labelColor=0b1c2c)](#animations)&nbsp;[![Light and dark, as your GitHub is](https://img.shields.io/badge/themes-light_%C2%B7_dark-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![Pictures from the site and the records](assets/badges/pictures-from_the_site_and_the_records-007f78.svg)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](assets/badges/animations-4_~C2~B7_CSS_only_~C2~B7_still_under_reduced_motion-007f78.svg)](#animations)&nbsp;[![Light and dark, as your GitHub is](assets/badges/themes-light_~C2~B7_dark-007f78.svg)](#gallery)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [The pictures](#gallery) · [Animations](#animations) · [See it](see-it.md) · [Charts](charts.md) · [/try](https://purseragent.com/try)
 

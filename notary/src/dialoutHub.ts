@@ -8,11 +8,12 @@
 // link replaces the old one: the reconnect after a drop), at most 32 requests waiting per link, 20 s per request.
 
 import { randomBytes } from "node:crypto";
-import { createServer, type TLSSocket } from "node:tls";
+import { createSecureContext, createServer, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
 import { attestSchema, EXPORTER_LABEL, frame, FrameReader, Handshake, LinkRefusal, parseFrame, pingSchema, RELAY_PATHS, resSchema, TLS_OPTIONS } from "./dialout.js";
-import { ephemeralCert } from "./selfCert.js";
+import { crlsEnd, LINK_PKI_ALPN, pemBlocks, pkiReqSchema } from "./linkPki.js";
+import { certEnds, ephemeralCert } from "./selfCert.js";
 
 export interface LinkHubOptions {
   keys: NotaryKeys;
@@ -24,8 +25,13 @@ export interface LinkHubOptions {
   handshakeMs?: number;
   requestMs?: number;
   idleMs?: number;
-  /** The TLS certificate and key to serve (selfCert.ts linkCert, which N2 pins); absent: an ephemeral one. */
-  tls?: { key: string; cert: string };
+  /** The TLS certificate and key to serve (selfCert.ts linkCert, which N2 pins); absent: an ephemeral one. `crls`: the
+   *  private CA's revocation lists (PEM), handed to a notary that pins the CA (./linkPki.ts). */
+  tls?: LinkTls;
+  /** Where they are read again, every `reloadMs` (a minute): a renewed certificate or a new list is served from the next
+   *  link on, with no restart; a pair that does not belong together is not taken (the old one stays). */
+  tlsSource?: () => LinkTls;
+  reloadMs?: number;
   /**
    * Remote attestation of the notaries' machines (docs/security/purser-os-hardening.md, 7). When set, every peer it
    * requires (each with a device policy) must attest after the handshake and again every `everyMs`: until a passing answer nothing is relayed to it, a failing
@@ -46,6 +52,8 @@ export interface PeerAttestation {
   mayCoSign(peer: string): { ok: true } | { ok: false; reason: string };
   everyMs?: number;
 }
+
+export interface LinkTls { key: string; cert: string; crls?: string }
 
 interface Live { socket: TLSSocket; next: number; pending: Map<number, { resolve: (a: Answer) => void; timer: NodeJS.Timeout }>; attested: boolean; nonce: Buffer | null; again?: NodeJS.Timeout }
 
@@ -75,9 +83,11 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
   const live = new Map<string, Live>();
   let unauthenticated = 0;
   const log = (level: string, event: string, extra: Record<string, unknown>) => o.log({ ts: now().toISOString(), level, event, ...extra });
-  const { key, cert } = o.tls ?? ephemeralCert("purser-notary-link-hub");
+  let tls: LinkTls = o.tls ?? o.tlsSource?.() ?? ephemeralCert("purser-notary-link-hub");
+  /** What a notary that pins the CA checks the certificate with: the lists, and the certificates after the first. */
+  const pki = () => frame({ t: "pki", crls: pemBlocks(tls.crls ?? "", "X509 CRL").slice(0, 4).map((x) => x.toString("base64")), cross: pemBlocks(tls.cert, "CERTIFICATE").slice(1, 3).map((x) => x.toString("base64")) });
 
-  const server = createServer({ key, cert, ...TLS_OPTIONS, requestCert: false }, (s) => {
+  const server = createServer({ key: tls.key, cert: tls.cert, ...TLS_OPTIONS, requestCert: false, ALPNProtocols: [LINK_PKI_ALPN] }, (s) => {
     if (unauthenticated >= 8) { s.destroy(); return; }
     unauthenticated += 1;
     let counted = true;
@@ -99,6 +109,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
     const reader = new FrameReader();
     let hello = false;
     s.setNoDelay(true);
+    if (s.alpnProtocol === LINK_PKI_ALPN) s.write(pki());
     s.write(frame(hs.hello()));
     bump();
     s.on("data", (chunk: Buffer) => {
@@ -137,6 +148,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
             log("info", "link.attested", { peer });
             continue;
           }
+          if (t === "pki-req" && s.alpnProtocol === LINK_PKI_ALPN) { parseFrame(pkiReqSchema, f, "pki-req"); s.write(pki()); continue; }
           if (t === "ping") { const p = parseFrame(pingSchema, f, "ping"); s.write(frame({ t: "pong", id: p.id })); continue; }
           if (t === "pong") { parseFrame(pingSchema, f, "pong"); continue; }
           const r = parseFrame(resSchema, f, "answer");
@@ -165,6 +177,39 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
   });
   server.on("tlsClientError", () => undefined);
 
+  // The certificate's end is said in time, once a day, whoever renews it.
+  let warnedDay = "";
+  const warnEnd = () => {
+    const day = now().toISOString().slice(0, 10), ends = certEnds(tls.cert, now());
+    // A list counts a week: with two days left nobody renewed it, and a notary that pins the CA will refuse this hub.
+    const list = crlsEnd(pemBlocks(tls.crls ?? "", "X509 CRL")), listSoon = list !== null && list - now().getTime() < 2 * 86_400_000;
+    if (day === warnedDay || !(ends.soon || listSoon)) return;
+    warnedDay = day;
+    if (ends.soon) log("warn", "link.certificate_ends", { ends: ends.at, note: "renew it before then: npm run pq-ca -- renew, or a new pair the notaries pin again" });
+    if (listSoon) log("warn", "link.revocation_list_ends", { ends: new Date(list).toISOString(), note: "npm run pq-ca -- renew signs a new one; copy it here (link-tls-crl.pem)" });
+  };
+  const reload = () => {
+    try {
+      const next = o.tlsSource!();
+      if (next.cert !== tls.cert || next.key !== tls.key) {
+        createSecureContext({ key: next.key, cert: next.cert, ...TLS_OPTIONS }); // throws when the key is not the certificate's
+        server.setSecureContext({ key: next.key, cert: next.cert, ...TLS_OPTIONS });
+        log("info", "link.certificate_renewed", { ends: certEnds(next.cert, now()).at });
+      }
+      tls = next;
+      reloadError = "";
+    } catch (e) {
+      const why = String((e as Error)?.message ?? e).slice(0, 200);
+      if (why !== reloadError) log("warn", "link.certificate_not_taken", { reason: why });
+      reloadError = why;
+    }
+    warnEnd();
+  };
+  let reloadError = "";
+  warnEnd();
+  const reloading = o.tlsSource ? setInterval(reload, o.reloadMs ?? 60_000) : undefined;
+  reloading?.unref();
+
   const hub: LinkHub = {
     connected: (p) => live.get(p)?.attested === true,
     forwardLost(p, notice) {
@@ -174,7 +219,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       log("warn", "link.lost_forwarded", { peer: p });
       return true;
     },
-    cert: () => cert,
+    cert: () => tls.cert,
     port: () => {
       const a = server.address();
       return typeof a === "object" && a ? a.port : 0;
@@ -192,16 +237,22 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       }
       if (l.pending.size >= 32) return Promise.resolve({ status: 429, body: { ok: false, code: "peer_busy", reason: `too many requests waiting for notary ${p}` } });
       const id = l.next++;
+      // The frame first: a request that does not fit one takes no place among those waiting.
+      let f: Buffer;
+      try { f = frame({ t: "req", id, method, path, body: method === "POST" ? body : null, client: client.replace(/[^0-9A-Za-z.:_-]/g, "_").slice(0, 64) || "unknown" }); } catch {
+        return Promise.resolve({ status: 413, body: { ok: false, code: "too_large", reason: "the request does not fit one frame of the link" } });
+      }
       return new Promise<Answer>((resolve) => {
         const timer = setTimeout(() => {
           l.pending.delete(id);
           resolve({ status: 504, body: { ok: false, code: "peer_timeout", reason: `notary ${p} did not answer in time; ask again with the same request id` } });
         }, requestMs);
         l.pending.set(id, { resolve, timer });
-        l.socket.write(frame({ t: "req", id, method, path, body: method === "POST" ? body : null, client: client.replace(/[^0-9A-Za-z.:_-]/g, "_").slice(0, 64) || "unknown" }));
+        l.socket.write(f);
       });
     },
     close: () => new Promise<void>((resolve) => {
+      clearInterval(reloading);
       for (const l of live.values()) l.socket.destroy();
       server.close(() => resolve());
     }),

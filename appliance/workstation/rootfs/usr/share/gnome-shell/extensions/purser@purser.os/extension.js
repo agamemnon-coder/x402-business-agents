@@ -37,7 +37,7 @@ import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as QuickSettings from "resource:///org/gnome/shell/ui/quickSettings.js";
-import { indicatorView, lockdownView, notifications, petView } from "./state.js";
+import { iconThemeFor, indicatorView, lockdownView, notifications, petView } from "./state.js";
 import { LockStatus } from "./lockscreen.js";
 import { DESK_APPS, DESK_PANES, POWER, QUICK_APPS, paletteResults, pinnedApps } from "./palette.js";
 import { planDisplay } from "./display.js";
@@ -49,6 +49,8 @@ const POLL_S = 15;
 const LAUNCHER_KEY = "launcher";
 // Super+1..9: the Purser bar's pins (the extension's schema; dconf 00-purser takes GNOME's switch-to-application off them).
 const PIN_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `open-pin-${n}`);
+// Super+/: every keyboard shortcut (src/shortcuts.ts), shown on Purser Settings' Keyboard page.
+const SHORTCUTS_KEY = "shortcuts";
 // org.gnome.SessionManager.Inhibit flags: 8 = idle only. Never 4 (suspend): the lid, suspend and Super+L still lock.
 const INHIBIT_IDLE = 8;
 const DISPLAY_BUS = ["org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"];
@@ -66,6 +68,12 @@ function openApp(desktop) {
 
 function launch(id) {
   if (APPS[id]) openApp(APPS[id]);
+}
+
+/** A page of a desk app that DESK_PANES names (Settings' About or Keyboard page), as purser-app <app>/<sub>. */
+function openPane(id) {
+  const p = DESK_PANES.find((x) => x.id === id);
+  if (p) spawn(["/usr/libexec/purser/purser-app", `${p.app}/${p.sub}`]);
 }
 
 /** Read purser-desk's state file asynchronously (never a sync read in the shell); null when missing, too large or bad. */
@@ -324,6 +332,12 @@ const PurserIndicator = GObject.registerClass(
         item.connect("activate", () => launch(id));
         this.menu.addMenuItem(item);
       }
+      // Like the Apple menu: what this computer is, and every shortcut (ROADMAP P1 91, 113).
+      for (const [pane, label] of [["settings/about", "About this computer"], ["settings/keyboard", "Keyboard shortcuts  ·  Super+/"]]) {
+        const item = new PopupMenu.PopupMenuItem(label);
+        item.connect("activate", () => openPane(pane));
+        this.menu.addMenuItem(item);
+      }
       const launcher = new PopupMenu.PopupMenuItem("Palette  ·  Super+Space");
       launcher.connect("activate", () => ext.openPalette());
       this.menu.addMenuItem(launcher);
@@ -430,9 +444,21 @@ export default class PurserExtension extends Extension {
     this._modeId = Main.sessionMode.connect("updated", () => this._syncMode());
     this._syncMode();
     this._skipStartupOverview();
+    // Day and night: whoever turns the look (purser daynight, Settings, GNOME's Dark Style), the icons go with it.
+    this._look = new Gio.Settings({ schema_id: "org.gnome.desktop.interface" });
+    this._lookId = this._look.connect("changed::color-scheme", () => this._syncIcons());
+    this._syncIcons();
+  }
+
+  _syncIcons() {
+    const want = iconThemeFor(this._look.get_string("color-scheme"), this._look.get_string("icon-theme"));
+    if (want) this._look.set_string("icon-theme", want);
   }
 
   disable() {
+    if (this._lookId) this._look.disconnect(this._lookId);
+    this._lookId = 0;
+    this._look = null;
     if (this._modeId) Main.sessionMode.disconnect(this._modeId);
     this._modeId = 0;
     this._endStartup();
@@ -475,7 +501,9 @@ export default class PurserExtension extends Extension {
 
   _showLock() {
     if (this._lock) return;
-    this._lock = new LockStatus(readState, this._lastRaw);
+    // A failure here (a widget, a font, the state file) must never stand between the owner and GNOME's own unlock
+    // prompt: the status line is left out and the lock screen works as GNOME's.
+    try { this._lock = new LockStatus(readState, this._lastRaw); } catch (e) { console.error(`purser: lock status left out: ${e}`); this._lock = null; }
   }
 
   _hideLock() {
@@ -513,6 +541,7 @@ export default class PurserExtension extends Extension {
     this._favId = this._shell.connect("changed::favorite-apps", () => { this._pins = pinnedApps(this._shell.get_strv("favorite-apps")); this._bar?.setPins(this._pins); });
     this._bar = this._settings.get_boolean("bar") ? new PurserBar({ mark: this._mark, pins: this._pins, openApp, openLauncher: () => this.toggleLauncher() }) : null;
     PIN_KEYS.forEach((key, i) => Main.wm.addKeybinding(key, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._openPin(i)));
+    Main.wm.addKeybinding(SHORTCUTS_KEY, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => openPane("settings/keyboard"));
 
     // A Meet call holds the idle lock: Purser Meet switches the camera on for a call and off when its window closes
     // (src/meet.ts, org.gnome.desktop.privacy disable-camera), so a switched-on camera is a call that runs.
@@ -536,6 +565,7 @@ export default class PurserExtension extends Extension {
     this._launcher = null;
     Main.wm.removeKeybinding(LAUNCHER_KEY);
     for (const key of PIN_KEYS) Main.wm.removeKeybinding(key);
+    Main.wm.removeKeybinding(SHORTCUTS_KEY);
     this._giveSuperKeyBack();
     this._corner?.destroy();
     this._corner = null;

@@ -63,11 +63,14 @@ call is made: the run stops taking invoices, the record says **ABORTED over budg
 where every call failed (a key the API refuses, say) is not passed off as the agents' work: the record says **no
 model answered** and the night exits 4.
 
+The record holds two amounts for the same calls. `usage.cost_usd` is the list price of the tokens used, and is the cost.
+`budget.spent_usd` is what the cap counted: the worst case of each agent's call, taken before it was sent, so it is higher.
+
 ## Signed, or hashed
 
 The record carries the SHA-256 of its own canonical JSON (RFC 8785). Where the repository's audit checkpoint key is
 configured (`PURSER_CHECKPOINT_KEY` or `PURSER_CHECKPOINT_KEY_FILE`, [src/audit/checkpointer.ts](../../src/audit/checkpointer.ts)),
-it is also signed with that Ed25519 key; otherwise the record says `sha256 only` and is hashed, not signed. The
+it is also signed twice, with that Ed25519 key and with its ML-DSA key (since 25 December 2026); otherwise the record says `sha256 only` and is hashed, not signed. The
 workflow passes no checkpoint key, so the nightly records are hashed, not signed; their trust comes from the commit
 and the pull request that carries them.
 

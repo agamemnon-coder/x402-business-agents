@@ -31,15 +31,18 @@ export const PRACTICE_LIMIT_SOURCE = "the practice limit switched on by who appr
 
 /**
  * The practice limit as it stood just before audit row `beforeSeq` (now, when omitted); null when nobody switched it on,
- * it was switched off since,
- * or a policy change of the company's own limit was signed since.
+ * it was switched off since, or a change of the company's own limit was ever recorded, before it or since.
  */
 export function practiceLimit(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): AloneRecord | null {
-  const last = db.prepare("SELECT seq, event FROM audit_log WHERE ((event IN (?, ?) AND subject = ?) OR (event = 'policy.changed' AND subject = ?)) AND seq < ? ORDER BY seq DESC LIMIT 1")
-    .get(PRACTICE_LIMIT_ON, PRACTICE_LIMIT_OFF, PRACTICE_SUBJECT, ALONE_KEY, beforeSeq) as { seq: number; event: string } | undefined;
+  if (ownLimitDecided(db, beforeSeq)) return null;
+  const last = db.prepare("SELECT seq, event FROM audit_log WHERE event IN (?, ?) AND subject = ? AND seq < ? ORDER BY seq DESC LIMIT 1")
+    .get(PRACTICE_LIMIT_ON, PRACTICE_LIMIT_OFF, PRACTICE_SUBJECT, beforeSeq) as { seq: number; event: string } | undefined;
   return last?.event === PRACTICE_LIMIT_ON ? { currency: PRACTICE_ALONE_LIMIT.currency, amount: PRACTICE_ALONE_LIMIT.amount, source: { kind: "system_default", label: PRACTICE_LIMIT_SOURCE }, seq: last.seq } : null;
 }
 const PRACTICE_SUBJECT = "practice";
+/** Whether a change of the company's own limit to pay alone is on record before audit row `beforeSeq`: whatever it set, it stands. */
+const ownLimitDecided = (db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): boolean =>
+  !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'policy.changed' AND subject = ? AND seq < ? LIMIT 1").get(ALONE_KEY, beforeSeq);
 /** In force now, for a company with no limit of its own. */
 export const practiceLimitInForce = (db: DB): AloneRecord | null => (aloneLimitInForce(db) ? null : practiceLimit(db));
 
@@ -49,7 +52,7 @@ export const practiceLimitInForce = (db: DB): AloneRecord | null => (aloneLimitI
  */
 export function switchPracticeLimitOn(db: DB, by: string, now: Date): "on" | "own_limit" {
   if (practiceLimitInForce(db)) return "on";
-  if (aloneLimitInForce(db) || db.prepare("SELECT 1 FROM audit_log WHERE event = 'policy.changed' AND subject = ? LIMIT 1").get(ALONE_KEY)) return "own_limit";
+  if (aloneLimitInForce(db) || ownLimitDecided(db)) return "own_limit";
   audit(db, "human", PRACTICE_LIMIT_ON, PRACTICE_SUBJECT, { by, amount: PRACTICE_ALONE_LIMIT.amount, currency: PRACTICE_ALONE_LIMIT.currency }, now);
   return "on";
 }

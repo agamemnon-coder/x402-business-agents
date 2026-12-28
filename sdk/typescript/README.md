@@ -6,7 +6,7 @@
 
 **List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=0b1c2c&color=007f78&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-007f78?style=flat-square&labelColor=0b1c2c)](package.json)&nbsp;[![15 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-15_of_openapi%2Fpurser.yaml-007f78?style=flat-square&labelColor=0b1c2c)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=0b1c2c&color=007f78&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/docs/assets/badges/dependencies-none-007f78.svg)](package.json)&nbsp;[![16 operations of openapi/purser.yaml](https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/docs/assets/badges/operations-16_of_openapi~2Fpurser.yaml-007f78.svg)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/docs/assets/badges/approve-no_method-46596a.svg)](#it-cannot-approve)&nbsp;[![Money: test only](https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/docs/assets/badges/money-test_only-46596a.svg)](#it-cannot-approve)
 
 [Install](#install) · [Quickstart](#quickstart) · [Agent frameworks](#use-with-agent-frameworks) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
 
@@ -81,6 +81,17 @@ console.log(report.summary);
 // purser.getBankFile("P-0009"): the SEPA file an approved payment was executed as; the CFO's own sign-in only (403 to every key)
 ```
 
+**A key that is no use on its own (DPoP).** Give the client a key pair, and let an owner bind the API key to it: every request
+then carries a proof signed with the pair (RFC 9449), and a copy of the API key from a log or a disk opens nothing.
+
+```ts
+import { newDpopKey, Purser } from "purser-client";
+
+const { key, dpop_jkt } = await newDpopKey();        // once; keep `key`, tell an owner `dpop_jkt`
+// The owner: POST /v1/keys { "name": "my program", "scopes": ["read"], "dpop_jkt": "..." }
+const purser = new Purser({ baseUrl, apiKey, dpop: key });
+```
+
 ## Use with agent frameworks
 
 `withPurserGuard` turns an agent's payment tool call into a Purser **proposal**: the call is parsed (an invoice id,
@@ -138,11 +149,26 @@ An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here ap
 
 ```ts
 const ask = await purser.ask("payment", { invoice_id: "AP-0004" }); // waiting, executed: false, signing_link for the CFO
-await purser.getAsk(ask.id);                                        // waiting, filed, rejected or expired
+await purser.getAsk(ask.id);                                        // status_words, and payment once a person filed it
+const done = await purser.waitForAsk(ask.id, { timeoutMs: 600_000 }); // done.payment.paid, or rejected, expired, cancelled, failed
 await purser.talk("would €1,250 to a new supplier pass?");          // a dry run: who must act, and why
 await purser.talk("wat staat er klaar");                            // Dutch too
 await purser.brief();                                               // the day in a few sentences
 ```
+
+People decide in between: a person files the ask, then the CFO signs. `waitForAsk` only reads; past its time it throws
+a `PurserError` with code `wait_timeout` and the ask goes on waiting. Give `ask` your own `idempotencyKey` (an order id):
+the same request sent again within 24 hours answers with the same ask, never a second one.
+
+## Check a webhook
+
+```ts
+import { verifyWebhook } from "purser-client";
+const ok = await verifyWebhook(rawBody, request.headers.get("x-purser-signature"), secret); // the raw body, before JSON.parse
+```
+
+False for a changed byte, a missing header, another secret, or a time more than five minutes off. A webhook only tells:
+read the ask or the proposal before you act, and ignore an event you had before.
 
 ## It cannot approve
 
@@ -183,6 +209,25 @@ else { seen = { size: r.head.size, root: r.head.root }; console.log(r.keys.filte
 
 `pins` is `{ logId, ed25519, mlDsa65 }`, taken from `log_id` and `public_keys` the first time. `checkInclusion` checks
 one entry with its proof. See [docs/security/key-transparency.md](../../docs/security/key-transparency.md).
+
+## Check that every approval in your name is yours (the approval log)
+
+Purser Cloud also logs each decision on a payment the same way. Read the whole log, open its leaves, and compare it with
+your key log and with your own list of the terms you signed:
+
+```ts
+import { checkApprovalLog } from "purser-client/approval-log";
+
+const pages = []; let after = 0;
+for (;;) { const p = await purser.getApprovalLog({ after, proofs: true }); pages.push(p); if (p.next === null) break; after = p.next; }
+const r = checkApprovalLog(pages, { pins, previous: seen, mlDsa65, keys: keyLogAnswer.entries, signed: myOwnTermsHashes });
+if (!r.ok) alarm(r.reason);                      // a fork, a cut, a changed or missing leaf
+else console.log(r.problems);                    // an approval with no right signature, or one of yours that is missing
+```
+
+These `pins` are the approval log's own (`log_id` and `public_keys` of its answer). `checkPublicLog` checks what an outsider
+gets from `GET /v1/approval-logs/{log}`: the signed head and leaves that say nothing about you. See
+[docs/security/approval-log.md](../../docs/security/approval-log.md).
 
 ## Notes
 

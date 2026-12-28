@@ -56,6 +56,16 @@ describe("generated PDFs", () => {
     for (const a of amountsOn(text)) expect(allowed, `amount ${a} in the month report`).toContain(a);
   });
 
+  it("a month report gives bills paid another way their own part, in both languages, and has none without them", async () => {
+    const m = monthData(w.db, w.month), more = { ...m, paid_elsewhere: [{ vendor: "Kabel Zuid B.V.", invoice_no: "KZ-1", amount: "EUR 12.30", paid_on: null }, { vendor: "Kabel Zuid B.V.", invoice_no: "KZ-2", amount: "EUR 45.60", paid_on: `${w.month}-03` }] };
+    for (const [lang, title, unknown] of [["nl", "Op een andere manier betaald", "niet bekend"], ["en", "Paid another way", "not known"]] as const) {
+      const text = (await pdfText(await monthReportPdf("Northwind Outdoor", more, lang))).text;
+      for (const s of [title, "KZ-1", "KZ-2", unknown]) expect(text).toContain(s);
+      for (const a of amountsOn(text)) expect(amountsIn(more), `amount ${a}`).toContain(a);
+      expect((await pdfText(await monthReportPdf("Northwind Outdoor", m, lang))).text).not.toContain(title);
+    }
+  });
+
   it("the VAT overview carries the ledger's notice that it is not a filing", async () => {
     const q = `${w.month.slice(0, 4)}Q${Math.ceil(Number(w.month.slice(5, 7)) / 3)}`;
     const v = vatData(w.db, q);

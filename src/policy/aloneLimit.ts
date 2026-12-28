@@ -2,9 +2,10 @@
 // company wrote ap.alone_eur as a plain setting (src/engine/host.ts seed, TRY_ALONE_LIMIT): the CFO never signed it, and
 // any setting written into the ledger counted. Now a limit counts only when the last record of it is one of:
 //   - policy.changed  from a policy_change proposal (src/executors/policyChange.ts) that sets ap.alone_eur to exactly
-//                     this amount, ran (EXECUTED), and was approved with a passkey: the CFO signed it; or
-//   - policy.system_default  a /try test company's default, written by its seed and labelled as such: not signed by the
-//                     CFO, and every record and `npm run verify` say so.
+//                     this amount, ran (EXECUTED), and was approved with a passkey: the CFO signed it. At its
+//                     first row only: a copy of an old one written again is no limit (src/lib/policyRows.ts); or
+//   - policy.system_default  a /try test company's default, written by its seed and labelled as such, before any policy
+//                     change of the limit: not signed by the CFO, and every record and `npm run verify` say so.
 // Anything else (a setting written by hand, an unlabelled write, a removal) means no limit, and the CFO signs every
 // invoice. Whether the signed change's signature itself still verifies is the execution guard's to check
 // (src/policy/signedApproval.ts), before money moves; here only the record is read, cheaply, for the checks that ask.
@@ -19,15 +20,16 @@ export { ALONE_KEY, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL, t
  * comes from; null when none is in force. Reads the ledger only.
  */
 export function aloneLimitRecord(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): AloneRecord | null {
-  const last = db.prepare(`SELECT seq, event, payload_json FROM audit_log WHERE event IN ('policy.changed', ?, 'setting.changed') AND subject = ? AND seq < ? ORDER BY seq DESC LIMIT 1`)
-    .get(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as AloneRow | undefined;
-  return aloneFrom(last, (payload) => passkeySignedChange(db, ALONE_KEY, payload));
+  const rows = db.prepare(`SELECT seq, event, payload_json FROM audit_log WHERE event IN ('policy.changed', ?, 'setting.changed') AND subject = ? AND seq < ? ORDER BY seq`)
+    .all(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as AloneRow[];
+  return aloneFrom(rows, (payload) => passkeySignedChange(db, ALONE_KEY, payload));
 }
 
 /**
  * The policy change a policy.changed record of `key` comes from, when the CFO signed it with the passkey: a policy_change
  * proposal that ran (EXECUTED), whose signed terms set `key` to exactly the record's value, approved by passkey. Its id,
- * or null for anything else. Reads the ledger only (the signature itself is the execution guard's to verify).
+ * or null for anything else. Reads the ledger only (the signature itself is the execution guard's to verify), and not
+ * whether that record is the change's first: a caller with a row in hand asks that too (src/lib/policyRows.ts).
  */
 export function passkeySignedChange(db: DB, key: string, payload: { proposal_id?: unknown; to?: unknown }): string | null {
   if (typeof payload.proposal_id !== "string" || typeof payload.to !== "string") return null;

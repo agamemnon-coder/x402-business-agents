@@ -6,7 +6,7 @@
 
 **One form per recipient outside the EEA without an adequacy decision, following the six steps of the EDPB's Recommendations 01/2020, for Purser's transfers to the United States and any added later.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](https://img.shields.io/badge/GDPR-Arts._44%2C_46-007f78?style=flat-square&labelColor=0b1c2c)](../transfers.md)&nbsp;[![Filled in: one draft](https://img.shields.io/badge/filled_in-one_draft-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.0](../../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](../../assets/badges/GDPR-Arts._44~2C_46-007f78.svg)](../transfers.md)&nbsp;[![Filled in: one draft](../../assets/badges/filled_in-one_draft-46596a.svg)](#document-control)&nbsp;[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)
 
 [When](#when-one-is-needed) · [The form](#the-form) · [Step 1](#step-1-know-the-transfer) · [Step 3](#step-3-assess-the-law-and-practice-of-the-third-country) · [Step 4](#step-4-supplementary-measures) · [Record](#record)
 

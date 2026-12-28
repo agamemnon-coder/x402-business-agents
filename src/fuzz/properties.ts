@@ -203,7 +203,7 @@ export const PROPERTIES: FuzzProperty[] = [
       if (performance.now() - t0 > 2_000) throw new Error(`one read took ${Math.round(performance.now() - t0)} ms`);
       for (const [k, v] of Object.entries(r)) if (typeof v !== "string") throw new Error(`${k} is not a string`);
       if (r.total && !/^\d+\.\d{2}$/.test(r.total)) throw new Error(`total ${r.total}`);
-      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !text.replace(/\s+/g, "").toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
+      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !text.replace(/[\s.\u00b7-]+/g, "").toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
       if (r.invoice_no && !text.includes(r.invoice_no)) throw new Error(`invoice_no ${r.invoice_no} not in the text`);
       return true;
     }); },
@@ -490,8 +490,9 @@ export const PROPERTIES: FuzzProperty[] = [
       const tools = ((listed.body as { result: { tools: { name: string; inputSchema: Record<string, unknown> } [] } }).result.tools);
       const ajv = new Ajv({ strict: false, allErrors: false });
       const validators = new Map(tools.map((t) => [t.name, ajv.compile(t.inputSchema)]));
-      const before = await sql.all("SELECT name FROM sqlite_master WHERE type = 'table'");
-      const counts = async () => JSON.stringify(await Promise.all((before as { name: string }[]).map((t) => sql.first(`SELECT COUNT(*) AS n FROM "${t.name}"`))));
+      // Every row written, changed or deleted since the database opened, asked in one statement: a count of each of its
+      // tables after each message took 6 GB in a night's 50,000 messages (26 Dec 2026), and saw no row that only changed.
+      const counts = async () => JSON.stringify(await sql.first("SELECT total_changes() AS n"));
       const start = await counts();
       const propNames = [...new Set(tools.flatMap((t) => Object.keys((t.inputSchema.properties ?? {}) as object)))];
       const args = fc.dictionary(fc.oneof(fc.constantFrom(...propNames), fc.string({ maxLength: 6 })), fc.oneof(fc.jsonValue({ maxDepth: 2 }), fc.constantFrom("AP-0001", "P-0001", "2026Q4", "2026-11-19", "pnl", 5, 0, 101, -1, "1e2")), { maxKeys: 4 });

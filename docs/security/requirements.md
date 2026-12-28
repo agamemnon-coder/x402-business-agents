@@ -172,8 +172,16 @@ name by default, before any request header (an API key or a bearer token) is sen
 default. **Outbound TLS trust store (P02-023, 12 Dec 2026).** The runner trusts Node's bundled roots. It refuses to
 start with `NODE_TLS_REJECT_UNAUTHORIZED` set to anything but `1`, or with `--tls-min-v1.0` or `--tls-min-v1.1` in
 `NODE_OPTIONS`. A widened or replaced store (`NODE_EXTRA_CA_CERTS`, `--use-openssl-ca`, `--use-system-ca`) starts,
-with a warning naming it on every start (`src/ops/startGate.ts tlsTrustCheck`). A test scans the product code for
-`rejectUnauthorized: false`, an assignment to `NODE_TLS_REJECT_UNAUTHORIZED` and a TLS 1.0/1.1 floor
-(`test/runner-start-gate.test.ts`). Beyond the start gate, every outbound call of the runner goes through one policy (`src/lib/outboundPolicy.ts`, `test/outbound-policy.test.ts`): plain HTTP only to loopback or the cloud metadata service, no credentials in a URL, no scheme but http(s) and ws(s); a call to a URL that breaks a rule throws before it is made, and the log names the host and the rule. Redirects are checked before they are followed: a GET or HEAD is followed hop by hop, each Location held to the rules (at most 10, credentials dropped when the origin changes; a hop from a host off the machine to loopback or the metadata service refused), and any other method is sent with `redirect: "error"`, so a POST is never replayed elsewhere. Connections that pin instead (the notary link, the PQ channels) pin a certificate
+with a warning naming it on every start (`src/ops/startGate.ts tlsTrustCheck`). A test walks the repository's
+code, scripts, services and settings, in every language it holds, for anything that switches a check off or lets TLS
+below 1.2 in, and holds every connection the code opens with `node:tls` or `node:https` to stating that it checks and
+from which version (`test/no-tls-disable.test.ts`; `test/runner-start-gate.test.ts`). **While it runs (25 Dec 2026).**
+Node reads `NODE_TLS_REJECT_UNAUTHORIZED` again at every connection and any module may change
+`tls.DEFAULT_MIN_VERSION`, so both are asked again before every outbound call and every redirect
+(`src/lib/tlsPolicy.ts`): switched off, nothing is sent. **At expiry** nothing is bypassed: a certificate that ended,
+names another host or comes from an unknown CA fails the call before the key leaves, the log names the host and the
+reason, and the payment waits; `test/tls-policy.test.ts` shows it with real connections. The certificates pinned in the
+code (FIDO's, Apple's, Intel's and Sigstore's roots) are one register with their ends (`TRUST_ANCHORS`), held to the code
+by the same test: the runner names one half a year before it ends, /health a month before. Beyond the start gate, every outbound call of the runner goes through one policy (`src/lib/outboundPolicy.ts`, `test/outbound-policy.test.ts`): plain HTTP only to loopback or the cloud metadata service, no credentials in a URL, no scheme but http(s) and ws(s); a call to a URL that breaks a rule throws before it is made, and the log names the host and the rule. Redirects are checked before they are followed: a GET or HEAD is followed hop by hop, each Location held to the rules (at most 10, credentials dropped when the origin changes; a hop from a host off the machine to loopback or the metadata service refused), and any other method is sent with `redirect: "error"`, so a POST is never replayed elsewhere. Connections that pin instead (the notary link, the PQ channels) pin a certificate
 or a private CA on top of the verification, never instead of it. The hosted pages are served by Cloudflare over HTTPS with HSTS. The only plain-HTTP servers are the runner's
 local pages (dashboard, approvals), which answer loopback addresses only.

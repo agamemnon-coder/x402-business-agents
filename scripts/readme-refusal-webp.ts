@@ -74,7 +74,7 @@ async function capture(dir: string): Promise<void> {
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const press = async (name: string | RegExp) => { const b = page.getByRole("button", { name }).first(); await b.waitFor({ timeout: 120_000 }); await b.click(); };
 
-  await page.goto(`${BASE}/try/full`, { waitUntil: "load" });
+  await page.goto(`${BASE}/try/full?present=1`, { waitUntil: "load" });
   await press(/Start: Pay an invoice/);
   await page.locator(".samples button", { hasText: "Needs your signature" }).first().click();
   await press(/Give it to the AI agent/);

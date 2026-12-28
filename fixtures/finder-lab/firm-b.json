@@ -1,0 +1,1236 @@
+{
+"firm": "Oosterkade Verpakkingsgroothandel B.V.",
+"about": "Groothandel in verpakkingen voor horeca en webwinkels, 32 medewerkers, magazijn in Deventer en een afhaalpunt in Tiel.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "B-001",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/482\nFactuurdatum: 2 januari 2026\nVervaldatum: 16 januari 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, januari 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/482."
+},
+{
+"id": "B-002",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00339\nInvoice date: 2 January 2026\nDue date: 16 January 2026\nCustomer no.: 41526\nBilling period: 1 January 2026 to 31 January 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 14 €39.00 €546.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €606.00\nVAT reverse charge 0% €0.00\nTotal €606.00\nPlease quote SW-00339 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-003",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0344\nFactuurdatum: 5 januari 2026\nVervaldatum: 4 februari 2026\nKlantnummer: 13329\nPeriode: 1 januari 2026 t/m 31 januari 2026\nSpecificatie\nSchoonmaak kantoor en sanitair januari 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0344."
+},
+{
+"id": "B-004",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600533\nFactuurdatum: 06-01-2026\nVervaldatum: 05-02-2026\nKlantnummer: 75182\nPeriode: 01-01-2026 t/m 31-03-2026\nContract KS-7741\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Loskade 12 Deventer, kwartaal 1   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600533."
+},
+{
+"id": "B-005",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00281\nFactuurdatum: 06/01/2026\nVervaldatum: 27/01/2026\nKlantnummer: 15217\nPeriode: januari 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00281.\nPagina 1 van 1"
+},
+{
+"id": "B-006",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600567\nFactuurdatum: 06-01-2026\nVervaldatum: 05-02-2026\nKlantnummer: 75182\nPeriode: 01-01-2026 t/m 31-03-2026\nContract KS-7802\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Veilingweg 3 Tiel, kwartaal 1   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600567."
+},
+{
+"id": "B-007",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Rolbrug Kantoorsoftware B.V.\nSchijfstraat 5\n6541 TD Nijmegen\nKvK 00001112\nBtw-nr. NL005797897B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RB26-0104\nFactuurdatum: 07/01/2026\nVervaldatum: 06/02/2026\nKlantnummer: 11530\nOmschrijving Bedrag\nLicentie Rolbrug Voorraadkassa, januari 2026 129,00\nSubtotaal 129,00\nBTW 21% 27,09\nTotaal 156,09\nGelieve te betalen onder vermelding van RB26-0104."
+},
+{
+"id": "B-008",
+"kind": "invoice",
+"received": "2026-01-10",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00134\nFactuurdatum: 09-01-2026\nVervaldatum: 30-01-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance januari 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00134."
+},
+{
+"id": "B-009",
+"kind": "invoice",
+"received": "2026-01-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000061\nFactuurdatum: 12-01-2026\nVervaldatum: 26-01-2026\nKlantnummer: 73996\nPeriode: 01-01-2026 t/m 31-01-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 6120 kWh\nPrijs: 0,2210\nBedrag: 1.352,52\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.517,27\nBTW 21% 318,63\nTotaal 1.835,90\nGelieve te betalen onder vermelding van ZS0000061."
+},
+{
+"id": "B-010",
+"kind": "invoice",
+"received": "2026-01-15",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00226\nFactuurdatum: 15-01-2026\nVervaldatum: 14-02-2026\nKlantnummer: 95013\nLevering volgens pakbon 88102 van 13-01-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40129 Vouwdoos 305x220x150 mm, bundel 25 80 st 11,75 940,00\n40166 Vouwdoos 400x300x200 mm, bundel 20 60 st 15,40 924,00\nSubtotaal 1.864,00\nBTW 21% 391,44\nTotaal 2.255,44\nGelieve te betalen onder vermelding van KV26-00226.\nPagina 1 van 1"
+},
+{
+"id": "B-011",
+"kind": "invoice",
+"received": "2026-01-20",
+"status": "paid",
+"text": "Muizenval Plaagdierbeheer B.V.\nRoedenlaan 2\n7207 PN Zutphen\nKvK 00001214\nBtw-nr. NL009589072B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MP00361\nFactuurdatum: 20-01-2026\nVervaldatum: 19-02-2026\nKlantnummer: 95687\nOmschrijving Bedrag\nPlaagdierpreventie magazijn, 1e kwartaal 2026 148,50\nSubtotaal 148,50\nBTW 21% 31,19\nTotaal 179,69\nGelieve te betalen onder vermelding van MP00361."
+},
+{
+"id": "B-012",
+"kind": "invoice",
+"received": "2026-01-24",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000047\nFactuurdatum: 23 januari 2026\nVervaldatum: 6 februari 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 2 t/m 3 152 € 27,80 € 4.225,60\nSubtotaal € 4.225,60\nBTW 21% € 887,38\nTotaal € 5.112,98\nGelieve te betalen onder vermelding van OU000047.\nPagina 1 van 1"
+},
+{
+"id": "B-013",
+"kind": "invoice",
+"received": "2026-01-29",
+"status": "paid",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nRechnungsnummer: FO-000577\nRechnungsdatum: 28.01.2026\nFällig am: 27.02.2026\nKundennummer: 38557\nBezeichnung   Menge   Einzelpreis   Betrag\nStretchfolie 500 mm, 23 my, Karton 6 Rollen   30 Krt   41,80 EUR   1.254,00 EUR\nLuftpolsterfolie 100 m, Rolle   20 Rol   27,40 EUR   548,00 EUR\nZwischensumme 1.802,00 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag 1.802,00 EUR\nBitte geben Sie bei der Zahlung FO-000577 an."
+},
+{
+"id": "B-014",
+"kind": "invoice",
+"received": "2026-01-30",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: NK-000503\nFactuurdatum: 29-01-2026\nVervaldatum: 28-02-2026\nKlantnummer: 63399\nSubtotaal 591,70\nBTW 21% 124,26\nTotaal 715,96\nSpecificatie\nKopieerpapier A4, doos 5 pak | 6 | 23,95 | 143,70\nVerzendetiketten 100x150, rol 500 | 40 | 11,20 | 448,00\nGelieve te betalen onder vermelding van NK-000503.\nPagina 1 van 1"
+},
+{
+"id": "B-015",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/507\nFactuurdatum: 2 februari 2026\nVervaldatum: 16 februari 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, februari 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/507."
+},
+{
+"id": "B-016",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00345\nInvoice date: 2 February 2026\nDue date: 16 February 2026\nCustomer no.: 41526\nBilling period: 1 February 2026 to 28 February 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 14 €39.00 €546.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €606.00\nVAT reverse charge 0% €0.00\nTotal €606.00\nPlease quote SW-00345 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-017",
+"kind": "invoice",
+"received": "2026-02-05",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000550\nFactuurdatum 04-02-2026\nVervaldatum 06-03-2026\nKlantnummer 95511\nPeriode: 01-01-2026 t/m 31-01-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   34 plt   48,50   1.649,00\nPakketzending bedrijven   12 st   7,95   95,40\nSubtotaal 1.744,40\nBTW 21% 366,32\nTotaal 2.110,72\nGelieve te betalen onder vermelding van VT000550.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-018",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000237\nFactuurdatum: 5 februari 2026\nVervaldatum: 7 maart 2026\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n40 doos Kartonnen beker 240 ml, doos 1000 à € 45,00 € 1.800,00\n40 doos Deksel 80 mm, doos 1000 à € 29,50 € 1.180,00\nSubtotaal € 2.980,00\nBTW 21% € 625,80\nTotaal € 3.605,80\nBij betaling uiterlijk 15 februari 2026 mag u 2% korting aftrekken van het totaalbedrag.\nGelieve te betalen onder vermelding van BZ000237."
+},
+{
+"id": "B-019",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0375\nFactuurdatum: 5 februari 2026\nVervaldatum: 7 maart 2026\nKlantnummer: 13329\nPeriode: 1 februari 2026 t/m 28 februari 2026\nSpecificatie\nSchoonmaak kantoor en sanitair februari 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0375."
+},
+{
+"id": "B-020",
+"kind": "invoice",
+"received": "2026-02-07",
+"status": "paid",
+"text": "Rolbrug Kantoorsoftware B.V.\nSchijfstraat 5\n6541 TD Nijmegen\nKvK 00001112\nBtw-nr. NL005797897B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RB26-0136\nFactuurdatum: 07/02/2026\nVervaldatum: 09/03/2026\nKlantnummer: 11530\nOmschrijving Bedrag\nLicentie Rolbrug Voorraadkassa, februari 2026 129,00\nSubtotaal 129,00\nBTW 21% 27,09\nTotaal 156,09\nGelieve te betalen onder vermelding van RB26-0136."
+},
+{
+"id": "B-021",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00143\nFactuurdatum: 10-02-2026\nVervaldatum: 03-03-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance februari 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00143."
+},
+{
+"id": "B-022",
+"kind": "invoice",
+"received": "2026-02-12",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00297\nFactuurdatum: 12/02/2026\nVervaldatum: 05/03/2026\nKlantnummer: 15217\nPeriode: februari 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00297.\nPagina 1 van 1"
+},
+{
+"id": "B-023",
+"kind": "invoice",
+"received": "2026-02-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000077\nFactuurdatum: 11-02-2026\nVervaldatum: 25-02-2026\nKlantnummer: 73996\nPeriode: 01-02-2026 t/m 28-02-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5870 kWh\nPrijs: 0,2265\nBedrag: 1.329,56\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.494,31\nBTW 21% 313,81\nTotaal 1.808,12\nGelieve te betalen onder vermelding van ZS0000077."
+},
+{
+"id": "B-024",
+"kind": "invoice",
+"received": "2026-02-13",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00241\nFactuurdatum: 12-02-2026\nVervaldatum: 14-03-2026\nKlantnummer: 95013\nLevering volgens pakbon 88147 van 10-02-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40203 Pizzadoos 32 cm kraft, pak 100 120 st 18,90 2.268,00\n40240 Schuifdoos A5, bundel 50 20 st 22,60 452,00\nSubtotaal 2.720,00\nBTW 21% 571,20\nTotaal 3.291,20\nGelieve te betalen onder vermelding van KV26-00241.\nPagina 1 van 1"
+},
+{
+"id": "B-025",
+"kind": "invoice",
+"received": "2026-02-17",
+"status": "paid",
+"text": "Maalderij De Roestpan\nKoffiesteeg 3\n7411 KT Deventer\nKvK 00003055\nBtw-nr. NL003069720B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: 00269\nFactuurdatum: 16-02-2026\nVervaldatum: 18-03-2026\nKlantnummer: 86288\nAantal Omschrijving Bedrag\n20 zak Koffiebonen Donker 1 kg à 16,25 325,00\nSubtotaal 325,00\nBTW 9% 29,25\nTotaal 354,25\nGelieve te betalen onder vermelding van 00269."
+},
+{
+"id": "B-026",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00363\nInvoice date: 2 March 2026\nDue date: 16 March 2026\nCustomer no.: 41526\nBilling period: 1 March 2026 to 31 March 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 14 €39.00 €546.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €606.00\nVAT reverse charge 0% €0.00\nTotal €606.00\nPlease quote SW-00363 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-027",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/524\nFactuurdatum: 3 maart 2026\nVervaldatum: 17 maart 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, maart 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/524."
+},
+{
+"id": "B-028",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000570\nFactuurdatum 04-03-2026\nVervaldatum 03-04-2026\nKlantnummer 95511\nPeriode: 01-02-2026 t/m 28-02-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   37 plt   48,50   1.794,50\nPakketzending bedrijven   9 st   7,95   71,55\nSubtotaal 1.866,05\nBTW 21% 391,87\nTotaal 2.257,92\nGelieve te betalen onder vermelding van VT000570.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-029",
+"kind": "invoice",
+"received": "2026-03-05",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00331\nFactuurdatum: 04/03/2026\nVervaldatum: 25/03/2026\nKlantnummer: 15217\nPeriode: maart 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00331.\nPagina 1 van 1"
+},
+{
+"id": "B-030",
+"kind": "invoice",
+"received": "2026-03-05",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0389\nFactuurdatum: 5 maart 2026\nVervaldatum: 4 april 2026\nKlantnummer: 13329\nPeriode: 1 maart 2026 t/m 31 maart 2026\nSpecificatie\nSchoonmaak kantoor en sanitair maart 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0389."
+},
+{
+"id": "B-031",
+"kind": "invoice",
+"received": "2026-03-08",
+"status": "paid",
+"text": "Rolbrug Kantoorsoftware B.V.\nSchijfstraat 5\n6541 TD Nijmegen\nKvK 00001112\nBtw-nr. NL005797897B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RB26-0152\nFactuurdatum: 07/03/2026\nVervaldatum: 06/04/2026\nKlantnummer: 11530\nOmschrijving Bedrag\nLicentie Rolbrug Voorraadkassa, maart 2026 129,00\nSubtotaal 129,00\nBTW 21% 27,09\nTotaal 156,09\nGelieve te betalen onder vermelding van RB26-0152."
+},
+{
+"id": "B-032",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000051\nFactuurdatum: 13 maart 2026\nVervaldatum: 27 maart 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 9 t/m 10 148 € 27,80 € 4.114,40\nSubtotaal € 4.114,40\nBTW 21% € 864,02\nTotaal € 4.978,42\nGelieve te betalen onder vermelding van OU000051.\nPagina 1 van 1"
+},
+{
+"id": "B-033",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000094\nFactuurdatum: 12-03-2026\nVervaldatum: 26-03-2026\nKlantnummer: 73996\nPeriode: 01-03-2026 t/m 31-03-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5540 kWh\nPrijs: 0,2180\nBedrag: 1.207,72\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.372,47\nBTW 21% 288,22\nTotaal 1.660,69\nGelieve te betalen onder vermelding van ZS0000094."
+},
+{
+"id": "B-034",
+"kind": "invoice",
+"received": "2026-03-16",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00171\nFactuurdatum: 16-03-2026\nVervaldatum: 06-04-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance maart 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nExtra surveillance avond 14 maart 2026\nAantal: 3 uur\nPrijs: € 46,00\nBedrag: € 138,00\nSubtotaal € 480,00\nBTW 21% € 100,80\nTotaal € 580,80\nGelieve te betalen onder vermelding van WL-00171."
+},
+{
+"id": "B-035",
+"kind": "invoice",
+"received": "2026-03-19",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00251\nFactuurdatum: 19-03-2026\nVervaldatum: 18-04-2026\nKlantnummer: 95013\nLevering volgens pakbon 88196 van 17-03-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40129 Vouwdoos 305x220x150 mm, bundel 25 80 st 11,75 940,00\n40166 Vouwdoos 400x300x200 mm, bundel 20 60 st 15,40 924,00\nSubtotaal 1.864,00\nBTW 21% 391,44\nTotaal 2.255,44\nGelieve te betalen onder vermelding van KV26-00251.\nPagina 1 van 1"
+},
+{
+"id": "B-036",
+"kind": "invoice",
+"received": "2026-03-24",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: NK-000519\nFactuurdatum: 24-03-2026\nVervaldatum: 23-04-2026\nKlantnummer: 63399\nSubtotaal 448,00\nBTW 21% 94,08\nTotaal 542,08\nSpecificatie\nVerzendetiketten 100x150, rol 500 | 40 | 11,20 | 448,00\nGelieve te betalen onder vermelding van NK-000519.\nPagina 1 van 1"
+},
+{
+"id": "B-037",
+"kind": "invoice",
+"received": "2026-03-31",
+"status": "paid",
+"text": "Rekenmeesters Salland B.V.\nGrootboeklaan 8\n7411 EE Deventer\nKvK 00005466\nBtw-nr. NL006167578B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RS26133\nFactuurdatum: 31 maart 2026\nVervaldatum: 30 april 2026\nKlantnummer: 95572\nOmschrijving Aantal Prijs Bedrag\nSamenstellen jaarrekening 2025 1 € 5.200,00 € 5.200,00\nSubtotaal € 5.200,00\nBTW 21% € 1.092,00\nTotaal € 6.292,00\nGelieve te betalen onder vermelding van RS26133.\nPagina 1 van 1"
+},
+{
+"id": "B-038",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/530\nFactuurdatum: 1 april 2026\nVervaldatum: 15 april 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, april 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/530."
+},
+{
+"id": "B-039",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000086\nFactuurdatum: 3 april 2026\nVervaldatum: 17 april 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 12 t/m 13 160 € 27,80 € 4.448,00\nOrderpicker overwerk 125%, uren week 12 t/m 13 18 € 34,75 € 625,50\nSubtotaal € 5.073,50\nBTW 21% € 1.065,44\nTotaal € 6.138,94\nGelieve te betalen onder vermelding van OU000086.\nPagina 1 van 1"
+},
+{
+"id": "B-040",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00373\nInvoice date: 2 April 2026\nDue date: 16 April 2026\nCustomer no.: 41526\nBilling period: 1 April 2026 to 30 April 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 15 €39.00 €585.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €645.00\nVAT reverse charge 0% €0.00\nTotal €645.00\nPlease quote SW-00373 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-041",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000600\nFactuurdatum 03-04-2026\nVervaldatum 03-05-2026\nKlantnummer 95511\nPeriode: 01-03-2026 t/m 31-03-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   35 plt   48,50   1.697,50\nPakketzending bedrijven   14 st   7,95   111,30\nSubtotaal 1.808,80\nBTW 21% 379,85\nTotaal 2.188,65\nGelieve te betalen onder vermelding van VT000600.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-042",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600591\nFactuurdatum: 06-04-2026\nVervaldatum: 06-05-2026\nKlantnummer: 75182\nPeriode: 01-04-2026 t/m 30-06-2026\nContract KS-7741\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Loskade 12 Deventer, kwartaal 2   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600591."
+},
+{
+"id": "B-043",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600618\nFactuurdatum: 06-04-2026\nVervaldatum: 06-05-2026\nKlantnummer: 75182\nPeriode: 01-04-2026 t/m 30-06-2026\nContract KS-7802\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Veilingweg 3 Tiel, kwartaal 2   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600618."
+},
+{
+"id": "B-044",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0422\nFactuurdatum: 5 april 2026\nVervaldatum: 5 mei 2026\nKlantnummer: 13329\nPeriode: 1 april 2026 t/m 30 april 2026\nSpecificatie\nSchoonmaak kantoor en sanitair april 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0422."
+},
+{
+"id": "B-045",
+"kind": "invoice",
+"received": "2026-04-07",
+"status": "paid",
+"text": "Rolbrug Kantoorsoftware B.V.\nSchijfstraat 5\n6541 TD Nijmegen\nKvK 00001112\nBtw-nr. NL005797897B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RB26-0172\nFactuurdatum: 07/04/2026\nVervaldatum: 07/05/2026\nKlantnummer: 11530\nOmschrijving Bedrag\nLicentie Rolbrug Voorraadkassa, april 2026 129,00\nSubtotaal 129,00\nBTW 21% 27,09\nTotaal 156,09\nGelieve te betalen onder vermelding van RB26-0172."
+},
+{
+"id": "B-046",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00186\nFactuurdatum: 09-04-2026\nVervaldatum: 30-04-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance april 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00186."
+},
+{
+"id": "B-047",
+"kind": "invoice",
+"received": "2026-04-14",
+"status": "paid",
+"text": "Muizenval Plaagdierbeheer B.V.\nRoedenlaan 2\n7207 PN Zutphen\nKvK 00001214\nBtw-nr. NL009589072B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MP00379\nFactuurdatum: 14-04-2026\nVervaldatum: 14-05-2026\nKlantnummer: 95687\nOmschrijving Bedrag\nPlaagdierpreventie magazijn, 2e kwartaal 2026 148,50\nSubtotaal 148,50\nBTW 21% 31,19\nTotaal 179,69\nGelieve te betalen onder vermelding van MP00379."
+},
+{
+"id": "B-048",
+"kind": "invoice",
+"received": "2026-04-14",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000131\nFactuurdatum: 13-04-2026\nVervaldatum: 27-04-2026\nKlantnummer: 73996\nPeriode: 01-04-2026 t/m 30-04-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5010 kWh\nPrijs: 0,2075\nBedrag: 1.039,58\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.204,33\nBTW 21% 252,91\nTotaal 1.457,24\nGelieve te betalen onder vermelding van ZS0000131."
+},
+{
+"id": "B-049",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nRechnungsnummer: FO-000584\nRechnungsdatum: 15.04.2026\nFällig am: 15.05.2026\nKundennummer: 38557\nBezeichnung   Menge   Einzelpreis   Betrag\nStretchfolie 500 mm, 23 my, Karton 6 Rollen   30 Krt   41,80 EUR   1.254,00 EUR\nLuftpolsterfolie 100 m, Rolle   25 Rol   27,40 EUR   685,00 EUR\nZwischensumme 1.939,00 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag 1.939,00 EUR\nBitte geben Sie bei der Zahlung FO-000584 an."
+},
+{
+"id": "B-050",
+"kind": "invoice",
+"received": "2026-04-17",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00337\nFactuurdatum: 16/04/2026\nVervaldatum: 07/05/2026\nKlantnummer: 15217\nPeriode: april 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00337.\nPagina 1 van 1"
+},
+{
+"id": "B-051",
+"kind": "invoice",
+"received": "2026-04-23",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00283\nFactuurdatum: 23-04-2026\nVervaldatum: 23-05-2026\nKlantnummer: 95013\nLevering volgens pakbon 88240 van 21-04-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40203 Pizzadoos 32 cm kraft, pak 100 90 st 18,90 1.701,00\n40129 Vouwdoos 305x220x150 mm, bundel 25 40 st 11,75 470,00\nSubtotaal 2.171,00\nBTW 21% 455,91\nTotaal 2.626,91\nGelieve te betalen onder vermelding van KV26-00283.\nPagina 1 van 1"
+},
+{
+"id": "B-052",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00396\nInvoice date: 2 May 2026\nDue date: 16 May 2026\nCustomer no.: 41526\nBilling period: 1 May 2026 to 31 May 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 15 €39.00 €585.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €645.00\nVAT reverse charge 0% €0.00\nTotal €645.00\nPlease quote SW-00396 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-053",
+"kind": "invoice",
+"received": "2026-05-05",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/544\nFactuurdatum: 4 mei 2026\nVervaldatum: 18 mei 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, mei 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/544."
+},
+{
+"id": "B-054",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0451\nFactuurdatum: 5 mei 2026\nVervaldatum: 4 juni 2026\nKlantnummer: 13329\nPeriode: 1 mei 2026 t/m 31 mei 2026\nSpecificatie\nSchoonmaak kantoor en sanitair mei 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0451."
+},
+{
+"id": "B-055",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000624\nFactuurdatum 06-05-2026\nVervaldatum 05-06-2026\nKlantnummer 95511\nPeriode: 01-04-2026 t/m 30-04-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   38 plt   48,50   1.843,00\nPakketzending bedrijven   11 st   7,95   87,45\nSubtotaal 1.930,45\nBTW 21% 405,39\nTotaal 2.335,84\nGelieve te betalen onder vermelding van VT000624.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-056",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Rolbrug Kantoorsoftware B.V.\nSchijfstraat 5\n6541 TD Nijmegen\nKvK 00001112\nBtw-nr. NL005797897B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RB26-0176\nFactuurdatum: 07/05/2026\nVervaldatum: 06/06/2026\nKlantnummer: 11530\nOmschrijving Bedrag\nLicentie Rolbrug Voorraadkassa, mei 2026 129,00\nSubtotaal 129,00\nBTW 21% 27,09\nTotaal 156,09\nSlotfactuur: uw overeenkomst liep tot en met 31/05/2026 en is niet verlengd.\nGelieve te betalen onder vermelding van RB26-0176."
+},
+{
+"id": "B-057",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00214\nFactuurdatum: 08-05-2026\nVervaldatum: 29-05-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance mei 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00214."
+},
+{
+"id": "B-058",
+"kind": "invoice",
+"received": "2026-05-13",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000142\nFactuurdatum: 12-05-2026\nVervaldatum: 26-05-2026\nKlantnummer: 73996\nPeriode: 01-05-2026 t/m 31-05-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 4720 kWh\nPrijs: 0,1990\nBedrag: 939,28\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.104,03\nBTW 21% 231,85\nTotaal 1.335,88\nGelieve te betalen onder vermelding van ZS0000142."
+},
+{
+"id": "B-059",
+"kind": "invoice",
+"received": "2026-05-14",
+"status": "paid",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000244\nFactuurdatum: 13 mei 2026\nVervaldatum: 12 juni 2026\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n30 doos Kartonnen beker 240 ml, doos 1000 à € 45,00 € 1.350,00\n10 doos Papieren rietje, doos 5000 à € 33,75 € 337,50\nSubtotaal € 1.687,50\nBTW 21% € 354,38\nTotaal € 2.041,88\nEr zijn 3 dozen kartonnen bekers 240 ml te weinig geleverd (manco). Hiervoor crediteren wij € 163,35 incl. btw; de creditnota volgt.\nGelieve te betalen onder vermelding van BZ000244."
+},
+{
+"id": "B-060",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Maalderij De Roestpan\nKoffiesteeg 3\n7411 KT Deventer\nKvK 00003055\nBtw-nr. NL003069720B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: 00295\nFactuurdatum: 02-06-2026\nVervaldatum: 02-07-2026\nKlantnummer: 86288\nAantal Omschrijving Bedrag\n24 zak Koffiebonen Donker 1 kg à 16,25 390,00\nSubtotaal 390,00\nBTW 9% 35,10\nTotaal 425,10\nGelieve te betalen onder vermelding van 00295."
+},
+{
+"id": "B-061",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/550\nFactuurdatum: 2 juni 2026\nVervaldatum: 16 juni 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, juni 2026 € 8.900,00\nServicekosten € 425,00\nSubtotaal € 9.325,00\nBTW 21% € 1.958,25\nTotaal € 11.283,25\nGelieve te betalen onder vermelding van MH/26/550."
+},
+{
+"id": "B-062",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00431\nInvoice date: 2 June 2026\nDue date: 16 June 2026\nCustomer no.: 41526\nBilling period: 1 June 2026 to 30 June 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 15 €39.00 €585.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €645.00\nVAT reverse charge 0% €0.00\nTotal €645.00\nPlease quote SW-00431 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-063",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00293\nFactuurdatum: 04-06-2026\nVervaldatum: 04-07-2026\nKlantnummer: 95013\nLevering volgens pakbon 88301 van 02-06-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40129 Vouwdoos 305x220x150 mm, bundel 25 80 st 11,75 940,00\n40166 Vouwdoos 400x300x200 mm, bundel 20 60 st 15,40 924,00\nSubtotaal 1.864,00\nBTW 21% 391,44\nTotaal 2.255,44\nGelieve te betalen onder vermelding van KV26-00293.\nPagina 1 van 1"
+},
+{
+"id": "B-064",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0476\nFactuurdatum: 5 juni 2026\nVervaldatum: 5 juli 2026\nKlantnummer: 13329\nPeriode: 1 juni 2026 t/m 30 juni 2026\nSpecificatie\nSchoonmaak kantoor en sanitair juni 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0476."
+},
+{
+"id": "B-065",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000653\nFactuurdatum 04-06-2026\nVervaldatum 04-07-2026\nKlantnummer 95511\nPeriode: 01-05-2026 t/m 31-05-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   36 plt   48,50   1.746,00\nPakketzending bedrijven   10 st   7,95   79,50\nSubtotaal 1.825,50\nBTW 21% 383,36\nTotaal 2.208,86\nGelieve te betalen onder vermelding van VT000653.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-066",
+"kind": "invoice",
+"received": "2026-06-10",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: NK-000536\nFactuurdatum: 09-06-2026\nVervaldatum: 09-07-2026\nKlantnummer: 63399\nSubtotaal 211,30\nBTW 21% 44,37\nTotaal 255,67\nSpecificatie\nKopieerpapier A4, doos 5 pak | 8 | 23,95 | 191,60\nBalpen blauw, doos 50 | 2 | 9,85 | 19,70\nGelieve te betalen onder vermelding van NK-000536.\nPagina 1 van 1"
+},
+{
+"id": "B-067",
+"kind": "invoice",
+"received": "2026-06-11",
+"status": "paid",
+"text": "Rekenmeesters Salland B.V.\nGrootboeklaan 8\n7411 EE Deventer\nKvK 00005466\nBtw-nr. NL006167578B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RS26161\nFactuurdatum: 11 juni 2026\nVervaldatum: 11 juli 2026\nKlantnummer: 95572\nOmschrijving Aantal Prijs Bedrag\nAangifte vennootschapsbelasting 2025 1 € 890,00 € 890,00\nSubtotaal € 890,00\nBTW 21% € 186,90\nTotaal € 1.076,90\nGelieve te betalen onder vermelding van RS26161.\nPagina 1 van 1"
+},
+{
+"id": "B-068",
+"kind": "invoice",
+"received": "2026-06-11",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00223\nFactuurdatum: 10-06-2026\nVervaldatum: 01-07-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance juni 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00223."
+},
+{
+"id": "B-069",
+"kind": "invoice",
+"received": "2026-06-12",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00369\nFactuurdatum: 11/06/2026\nVervaldatum: 02/07/2026\nKlantnummer: 15217\nPeriode: juni 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00369.\nPagina 1 van 1"
+},
+{
+"id": "B-070",
+"kind": "invoice",
+"received": "2026-06-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000166\nFactuurdatum: 11-06-2026\nVervaldatum: 25-06-2026\nKlantnummer: 73996\nPeriode: 01-06-2026 t/m 30-06-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 4950 kWh\nPrijs: 0,2015\nBedrag: 997,43\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.162,18\nBTW 21% 244,06\nTotaal 1.406,24\nGelieve te betalen onder vermelding van ZS0000166."
+},
+{
+"id": "B-071",
+"kind": "credit_note",
+"received": "2026-06-16",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nCREDITNOTA\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nCreditnotanummer: CN-NK-000557\nDatum: 16-06-2026\nKlantnummer: 63399\nBetreft factuur NK-000536 d.d. 09-06-2026\nSubtotaal -47,90\nBTW 21% -10,06\nTotaal -57,96\nSpecificatie\nKopieerpapier A4, doos 5 pak | -2 | 23,95 | -47,90\nReden: 2 dozen met waterschade.\nPagina 1 van 1"
+},
+{
+"id": "B-072",
+"kind": "invoice",
+"received": "2026-06-25",
+"status": "paid",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nRechnungsnummer: FO-000588\nRechnungsdatum: 24.06.2026\nFällig am: 24.07.2026\nKundennummer: 38557\nBezeichnung   Menge   Einzelpreis   Betrag\nStretchfolie 500 mm, 23 my, Karton 6 Rollen   36 Krt   41,80 EUR   1.504,80 EUR\nLuftpolsterfolie 100 m, Rolle   20 Rol   27,40 EUR   548,00 EUR\nZwischensumme 2.052,80 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag 2.052,80 EUR\nBitte geben Sie bei der Zahlung FO-000588 an."
+},
+{
+"id": "B-073",
+"kind": "invoice",
+"received": "2026-06-26",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000093\nFactuurdatum: 26 juni 2026\nVervaldatum: 10 juli 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 24 t/m 25 171 € 27,80 € 4.753,80\nSubtotaal € 4.753,80\nBTW 21% € 998,30\nTotaal € 5.752,10\nGelieve te betalen onder vermelding van OU000093.\nPagina 1 van 1"
+},
+{
+"id": "B-074",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/569\nFactuurdatum: 1 juli 2026\nVervaldatum: 15 juli 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, juli 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/569."
+},
+{
+"id": "B-075",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00387\nFactuurdatum: 03/07/2026\nVervaldatum: 24/07/2026\nKlantnummer: 15217\nPeriode: juli 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00387.\nPagina 1 van 1"
+},
+{
+"id": "B-076",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00438\nInvoice date: 2 July 2026\nDue date: 16 July 2026\nCustomer no.: 41526\nBilling period: 1 July 2026 to 31 July 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 15 €39.00 €585.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €645.00\nVAT reverse charge 0% €0.00\nTotal €645.00\nPlease quote SW-00438 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-077",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000688\nFactuurdatum 03-07-2026\nVervaldatum 02-08-2026\nKlantnummer 95511\nPeriode: 01-06-2026 t/m 30-06-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   33 plt   48,50   1.600,50\nPakketzending bedrijven   13 st   7,95   103,35\nSubtotaal 1.703,85\nBTW 21% 357,81\nTotaal 2.061,66\nGelieve te betalen onder vermelding van VT000688.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-078",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600631\nFactuurdatum: 06-07-2026\nVervaldatum: 05-08-2026\nKlantnummer: 75182\nPeriode: 01-07-2026 t/m 30-09-2026\nContract KS-7741\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Loskade 12 Deventer, kwartaal 3   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600631."
+},
+{
+"id": "B-079",
+"kind": "credit_note",
+"received": "2026-07-07",
+"status": "ready",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nGUTSCHRIFT\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nGutschriftnummer: CN-FO-000597\nDatum: 06.07.2026\nKundennummer: 38557\nZur Rechnung FO-000588 vom 24.06.2026\nBezeichnung   Menge   Einzelpreis   Betrag\nLuftpolsterfolie 100 m, Rolle, Transportschaden   -7 Rol   27,40 EUR   -191,80 EUR\nZwischensumme -191,80 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag -191,80 EUR"
+},
+{
+"id": "B-080",
+"kind": "invoice",
+"received": "2026-07-07",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600637\nFactuurdatum: 06-07-2026\nVervaldatum: 05-08-2026\nKlantnummer: 75182\nPeriode: 01-07-2026 t/m 30-09-2026\nContract KS-7802\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Veilingweg 3 Tiel, kwartaal 3   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600637."
+},
+{
+"id": "B-081",
+"kind": "invoice",
+"received": "2026-07-07",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0504\nFactuurdatum: 6 juli 2026\nVervaldatum: 5 augustus 2026\nKlantnummer: 13329\nPeriode: 1 juli 2026 t/m 31 augustus 2026\nSpecificatie\nSchoonmaak kantoor en sanitair juli en augustus 2026\nAantal: 2 mnd\nPrijs: € 615,00\nBedrag: € 1.230,00\nSubtotaal € 1.230,00\nBTW 21% € 258,30\nTotaal € 1.488,30\nGelieve te betalen onder vermelding van SY-0504."
+},
+{
+"id": "B-082",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00238\nFactuurdatum: 09-07-2026\nVervaldatum: 30-07-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance juli 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00238."
+},
+{
+"id": "B-083",
+"kind": "invoice",
+"received": "2026-07-11",
+"status": "rejected",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000178\nFactuurdatum: 10 juli 2026\nVervaldatum: 24 juli 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nHeftruckchauffeur, uren week 26 t/m 27 76 € 31,40 € 2.386,40\nSubtotaal € 2.386,40\nBTW 21% € 501,14\nTotaal € 2.887,54\nGelieve te betalen onder vermelding van OU000178.\nPagina 1 van 1"
+},
+{
+"id": "B-084",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000169\nFactuurdatum: 13-07-2026\nVervaldatum: 27-07-2026\nKlantnummer: 73996\nPeriode: 01-07-2026 t/m 31-07-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5230 kWh\nPrijs: 0,2090\nBedrag: 1.093,07\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.257,82\nBTW 21% 264,14\nTotaal 1.521,96\nGelieve te betalen onder vermelding van ZS0000169."
+},
+{
+"id": "B-085",
+"kind": "credit_note",
+"received": "2026-07-17",
+"status": "ready",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nCREDITNOTA\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nCreditnotanummer: CN-OU000201\nDatum: 17 juli 2026\nKlantnummer: 88633\nBetreft factuur OU000178 d.d. 10 juli 2026\nOmschrijving Aantal Prijs Bedrag\nHeftruckchauffeur, uren week 26 t/m 27 -76 € 31,40 -€ 2.386,40\nSubtotaal -€ 2.386,40\nBTW 21% -€ 501,14\nTotaal -€ 2.887,54\nReden: geen heftruckchauffeur geleverd, factuur ten onrechte verstuurd.\nPagina 1 van 1"
+},
+{
+"id": "B-086",
+"kind": "invoice",
+"received": "2026-07-22",
+"status": "paid",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000253\nFactuurdatum: 22 juli 2026\nVervaldatum: 21 augustus 2026\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n45 doos Kartonnen beker 240 ml, doos 1000 à € 45,00 € 2.025,00\n30 doos Deksel 80 mm, doos 1000 à € 29,50 € 885,00\nSubtotaal € 2.910,00\nBTW 21% € 611,10\nTotaal € 3.521,10\nGelieve te betalen onder vermelding van BZ000253."
+},
+{
+"id": "B-087",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/598\nFactuurdatum: 3 augustus 2026\nVervaldatum: 17 augustus 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, augustus 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/598."
+},
+{
+"id": "B-088",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00454\nInvoice date: 2 August 2026\nDue date: 16 August 2026\nCustomer no.: 41526\nBilling period: 1 August 2026 to 31 August 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 15 €39.00 €585.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €645.00\nVAT reverse charge 0% €0.00\nTotal €645.00\nPlease quote SW-00454 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-089",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000724\nFactuurdatum 05-08-2026\nVervaldatum 04-09-2026\nKlantnummer 95511\nPeriode: 01-07-2026 t/m 31-07-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPallettransport zone 2 (max. 600 kg)   39 plt   48,50   1.891,50\nPakketzending bedrijven   8 st   7,95   63,60\nSubtotaal 1.955,10\nBTW 21% 410,57\nTotaal 2.365,67\nGelieve te betalen onder vermelding van VT000724.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-090",
+"kind": "invoice",
+"received": "2026-08-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000178\nFactuurdatum: 12-08-2026\nVervaldatum: 26-08-2026\nKlantnummer: 73996\nPeriode: 01-08-2026 t/m 31-08-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5180 kWh\nPrijs: 0,2055\nBedrag: 1.064,49\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.229,24\nBTW 21% 258,14\nTotaal 1.487,38\nGelieve te betalen onder vermelding van ZS0000178."
+},
+{
+"id": "B-091",
+"kind": "invoice",
+"received": "2026-08-15",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00242\nFactuurdatum: 14-08-2026\nVervaldatum: 04-09-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance augustus 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nExtra surveillance avond 8 augustus 2026\nAantal: 3 uur\nPrijs: € 46,00\nBedrag: € 138,00\nSubtotaal € 480,00\nBTW 21% € 100,80\nTotaal € 580,80\nGelieve te betalen onder vermelding van WL-00242."
+},
+{
+"id": "B-092",
+"kind": "invoice",
+"received": "2026-08-19",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00397\nFactuurdatum: 18/08/2026\nVervaldatum: 08/09/2026\nKlantnummer: 15217\nPeriode: augustus 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00397.\nPagina 1 van 1"
+},
+{
+"id": "B-093",
+"kind": "invoice",
+"received": "2026-08-27",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00329\nFactuurdatum: 27-08-2026\nVervaldatum: 26-09-2026\nKlantnummer: 95013\nLevering volgens pakbon 88377 van 25-08-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40203 Pizzadoos 32 cm kraft, pak 100 110 st 18,90 2.079,00\n40240 Schuifdoos A5, bundel 50 30 st 22,60 678,00\nSubtotaal 2.757,00\nBTW 21% 578,97\nTotaal 3.335,97\nGelieve te betalen onder vermelding van KV26-00329.\nPagina 1 van 1"
+},
+{
+"id": "B-094",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/612\nFactuurdatum: 1 september 2026\nVervaldatum: 15 september 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, september 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/612."
+},
+{
+"id": "B-095",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: NK-000575\nFactuurdatum: 03-09-2026\nVervaldatum: 03-10-2026\nKlantnummer: 63399\nSubtotaal 512,10\nBTW 21% 107,54\nTotaal 619,64\nSpecificatie\nVerzendetiketten 100x150, rol 500 | 50 | 11,20 | 560,00\nVerrekening creditnota CN-NK-000557 | 1 | -47,90 | -47,90\nGelieve te betalen onder vermelding van NK-000575.\nPagina 1 van 1"
+},
+{
+"id": "B-096",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00465\nInvoice date: 2 September 2026\nDue date: 16 September 2026\nCustomer no.: 41526\nBilling period: 1 September 2026 to 30 September 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 17 €39.00 €663.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €723.00\nVAT reverse charge 0% €0.00\nTotal €723.00\nPlease quote SW-00465 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-097",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000752\nFactuurdatum 03-09-2026\nVervaldatum 03-10-2026\nKlantnummer 95511\nPeriode: 01-08-2026 t/m 31-08-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPalletvervoer NL zone 2, tot 600 kg   35 plt   52,75   1.846,25\nPakketzending bedrijven   12 st   7,95   95,40\nSubtotaal 1.941,65\nBTW 21% 407,75\nTotaal 2.349,40\nGelieve te betalen onder vermelding van VT000752.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-098",
+"kind": "invoice",
+"received": "2026-09-05",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0522\nFactuurdatum: 5 september 2026\nVervaldatum: 5 oktober 2026\nKlantnummer: 13329\nPeriode: 1 september 2026 t/m 30 september 2026\nSpecificatie\nSchoonmaak kantoor en sanitair september 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0522."
+},
+{
+"id": "B-099",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00404\nFactuurdatum: 08/09/2026\nVervaldatum: 29/09/2026\nKlantnummer: 15217\nPeriode: september 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00404.\nPagina 1 van 1"
+},
+{
+"id": "B-100",
+"kind": "invoice",
+"received": "2026-09-09",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00267\nFactuurdatum: 09-09-2026\nVervaldatum: 30-09-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance september 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00267."
+},
+{
+"id": "B-101",
+"kind": "invoice",
+"received": "2026-09-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000204\nFactuurdatum: 11-09-2026\nVervaldatum: 25-09-2026\nKlantnummer: 73996\nPeriode: 01-09-2026 t/m 30-09-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 4890 kWh\nPrijs: 0,2120\nBedrag: 1.036,68\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.201,43\nBTW 21% 252,30\nTotaal 1.453,73\nGelieve te betalen onder vermelding van ZS0000204."
+},
+{
+"id": "B-102",
+"kind": "invoice",
+"received": "2026-09-15",
+"status": "paid",
+"text": "Havenborg Assuradeuren\nAverijkade 100\n3029 BS Rotterdam\nKvK 00007642\nBtw-nr. NL005015052B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: HA000238\nFactuurdatum: 14-09-2026\nVervaldatum: 14-10-2026\nKlantnummer: 87050\nPeriode: 01-10-2026 t/m 30-09-2027\nSpecificatie\nVoorraad- en gebouwverzekering, jaarpremie\nAantal: 1\nPrijs: 9.275,00\nBedrag: 9.275,00\nSubtotaal 9.275,00\nAssurantiebelasting 21% 1.947,75\nTotaal 11.222,75\nJaarlijkse verlenging per 01-10-2027, opzeggen kan tot 01-08-2027.\nGelieve te betalen onder vermelding van HA000238."
+},
+{
+"id": "B-103",
+"kind": "invoice",
+"received": "2026-09-18",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00350\nFactuurdatum: 17-09-2026\nVervaldatum: 17-10-2026\nKlantnummer: 95013\nLevering volgens pakbon 88412 van 15-09-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40166 Vouwdoos 400x300x200 mm, bundel 20 75 st 15,40 1.155,00\n40129 Vouwdoos 305x220x150 mm, bundel 25 60 st 11,75 705,00\nSubtotaal 1.860,00\nBTW 21% 390,60\nTotaal 2.250,60\nGelieve te betalen onder vermelding van KV26-00350.\nPagina 1 van 1"
+},
+{
+"id": "B-104",
+"kind": "invoice",
+"received": "2026-09-25",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000100\nFactuurdatum: 25 september 2026\nVervaldatum: 9 oktober 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 37 t/m 38 144 € 27,80 € 4.003,20\nSubtotaal € 4.003,20\nBTW 21% € 840,67\nTotaal € 4.843,87\nGelieve te betalen onder vermelding van OU000100.\nPagina 1 van 1"
+},
+{
+"id": "B-105",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nRechnungsnummer: FO-000613\nRechnungsdatum: 30.09.2026\nFällig am: 30.10.2026\nKundennummer: 38557\nBezeichnung   Menge   Einzelpreis   Betrag\nStretchfolie 500 mm, 23 my, Karton 6 Rollen   30 Krt   41,80 EUR   1.254,00 EUR\nZwischensumme 1.254,00 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag 1.254,00 EUR\nBitte geben Sie bei der Zahlung FO-000613 an."
+},
+{
+"id": "B-106",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/648\nFactuurdatum: 2 oktober 2026\nVervaldatum: 16 oktober 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, oktober 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/648."
+},
+{
+"id": "B-107",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00495\nInvoice date: 2 October 2026\nDue date: 16 October 2026\nCustomer no.: 41526\nBilling period: 1 October 2026 to 31 October 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 17 €39.00 €663.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €723.00\nVAT reverse charge 0% €0.00\nTotal €723.00\nPlease quote SW-00495 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-108",
+"kind": "invoice",
+"received": "2026-10-05",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0548\nFactuurdatum: 5 oktober 2026\nVervaldatum: 4 november 2026\nKlantnummer: 13329\nPeriode: 1 oktober 2026 t/m 31 oktober 2026\nSpecificatie\nSchoonmaak kantoor en sanitair oktober 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0548."
+},
+{
+"id": "B-109",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600661\nFactuurdatum: 06-10-2026\nVervaldatum: 05-11-2026\nKlantnummer: 75182\nPeriode: 01-10-2026 t/m 31-12-2026\nContract KS-7741\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Loskade 12 Deventer, kwartaal 4   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600661."
+},
+{
+"id": "B-110",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Kabelspoor Internet B.V.\nGlasvezelhof 24\n6827 BC Arnhem\nKvK 00006885\nBtw-nr. NL009554090B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KS-2600667\nFactuurdatum: 06-10-2026\nVervaldatum: 05-11-2026\nKlantnummer: 75182\nPeriode: 01-10-2026 t/m 31-12-2026\nContract KS-7802\nOmschrijving   Aantal   Prijs   Bedrag\nInternet zakelijk 1 Gbit, vestiging Veilingweg 3 Tiel, kwartaal 4   1    € 207,00   € 207,00\nSubtotaal € 207,00\nBTW 21% € 43,47\nTotaal € 250,47\nGelieve te betalen onder vermelding van KS-2600667."
+},
+{
+"id": "B-111",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000774\nFactuurdatum 05-10-2026\nVervaldatum 04-11-2026\nKlantnummer 95511\nPeriode: 01-09-2026 t/m 30-09-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPalletvervoer NL zone 2, tot 600 kg   38 plt   52,75   2.004,50\nPakketzending bedrijven   11 st   7,95   87,45\nSubtotaal 2.091,95\nBTW 21% 439,31\nTotaal 2.531,26\nGelieve te betalen onder vermelding van VT000774.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-112",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00383\nFactuurdatum: 08-10-2026\nVervaldatum: 07-11-2026\nKlantnummer: 95013\nVerzamelfactuur pakbon 88412 van 15-09-2026 (regels 2 en 3) en pakbon 88439 van 06-10-2026 (regel 1)\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40203 Pizzadoos 32 cm kraft, pak 100 100 st 18,90 1.890,00\n40166 Vouwdoos 400x300x200 mm, bundel 20 75 st 15,40 1.155,00\n40129 Vouwdoos 305x220x150 mm, bundel 25 60 st 11,75 705,00\nSubtotaal 3.750,00\nBTW 21% 787,50\nTotaal 4.537,50\nGelieve te betalen onder vermelding van KV26-00383.\nPagina 1 van 1"
+},
+{
+"id": "B-113",
+"kind": "invoice",
+"received": "2026-10-10",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00291\nFactuurdatum: 09-10-2026\nVervaldatum: 30-10-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance oktober 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00291."
+},
+{
+"id": "B-114",
+"kind": "invoice",
+"received": "2026-10-13",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000239\nFactuurdatum: 12-10-2026\nVervaldatum: 26-10-2026\nKlantnummer: 73996\nPeriode: 01-10-2026 t/m 31-10-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5160 kWh\nPrijs: 0,2185\nBedrag: 1.127,46\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.292,21\nBTW 21% 271,36\nTotaal 1.563,57\nGelieve te betalen onder vermelding van ZS0000239."
+},
+{
+"id": "B-115",
+"kind": "invoice",
+"received": "2026-10-15",
+"status": "paid",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000283\nFactuurdatum: 14 oktober 2026\nVervaldatum: 13 november 2026\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n35 doos Kartonnen beker 240 ml, doos 1000 à € 45,00 € 1.575,00\n35 doos Deksel 80 mm, doos 1000 à € 29,50 € 1.032,50\n8 doos Papieren rietje, doos 5000 à € 33,75 € 270,00\nSubtotaal € 2.877,50\nBTW 21% € 604,28\nTotaal € 3.481,78\nGelieve te betalen onder vermelding van BZ000283."
+},
+{
+"id": "B-116",
+"kind": "invoice",
+"received": "2026-10-15",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00418\nFactuurdatum: 14/10/2026\nVervaldatum: 04/11/2026\nKlantnummer: 15217\nPeriode: oktober 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00418.\nPagina 1 van 1"
+},
+{
+"id": "B-117",
+"kind": "invoice",
+"received": "2026-10-22",
+"status": "paid",
+"text": "Muizenval Plaagdierbeheer B.V.\nRoedenlaan 2\n7207 PN Zutphen\nKvK 00001214\nBtw-nr. NL009589072B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MP00385\nFactuurdatum: 22-10-2026\nVervaldatum: 21-11-2026\nKlantnummer: 95687\nOmschrijving Bedrag\nPlaagdierpreventie magazijn, 4e kwartaal 2026 148,50\nSubtotaal 148,50\nBTW 21% 31,19\nTotaal 179,69\nGelieve te betalen onder vermelding van MP00385."
+},
+{
+"id": "B-118",
+"kind": "invoice",
+"received": "2026-10-27",
+"status": "paid",
+"text": "Maalderij De Roestpan\nKoffiesteeg 3\n7411 KT Deventer\nKvK 00003055\nBtw-nr. NL003069720B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: 00306\nFactuurdatum: 27-10-2026\nVervaldatum: 26-11-2026\nKlantnummer: 86288\nAantal Omschrijving Bedrag\n20 zak Koffiebonen Donker 1 kg à 16,25 325,00\nSubtotaal 325,00\nBTW 9% 29,25\nTotaal 354,25\nGelieve te betalen onder vermelding van 00306."
+},
+{
+"id": "B-119",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/671\nFactuurdatum: 2 november 2026\nVervaldatum: 16 november 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, november 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/671."
+},
+{
+"id": "B-120",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00523\nInvoice date: 2 November 2026\nDue date: 16 November 2026\nCustomer no.: 41526\nBilling period: 1 November 2026 to 30 November 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 17 €39.00 €663.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €723.00\nVAT reverse charge 0% €0.00\nTotal €723.00\nPlease quote SW-00523 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-121",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000802\nFactuurdatum 04-11-2026\nVervaldatum 04-12-2026\nKlantnummer 95511\nPeriode: 01-10-2026 t/m 31-10-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPalletvervoer NL zone 2, tot 600 kg   34 plt   52,75   1.793,50\nPakketzending bedrijven   15 st   7,95   119,25\nSubtotaal 1.912,75\nBTW 21% 401,68\nTotaal 2.314,43\nGelieve te betalen onder vermelding van VT000802.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-122",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00424\nFactuurdatum: 05/11/2026\nVervaldatum: 26/11/2026\nKlantnummer: 15217\nPeriode: november 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00424.\nPagina 1 van 1"
+},
+{
+"id": "B-123",
+"kind": "invoice",
+"received": "2026-11-06",
+"status": "paid",
+"text": "Rekenmeesters Salland B.V.\nGrootboeklaan 8\n7411 EE Deventer\nKvK 00005466\nBtw-nr. NL006167578B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: RS26170\nFactuurdatum: 5 november 2026\nVervaldatum: 5 december 2026\nKlantnummer: 95572\nOmschrijving Aantal Prijs Bedrag\nAdvies douane en invoer, uren 4 € 135,00 € 540,00\nSubtotaal € 540,00\nBTW 21% € 113,40\nTotaal € 653,40\nGelieve te betalen onder vermelding van RS26170.\nPagina 1 van 1"
+},
+{
+"id": "B-124",
+"kind": "invoice",
+"received": "2026-11-06",
+"status": "paid",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0580\nFactuurdatum: 5 november 2026\nVervaldatum: 5 december 2026\nKlantnummer: 13329\nPeriode: 1 november 2026 t/m 30 november 2026\nSpecificatie\nSchoonmaak kantoor en sanitair november 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0580."
+},
+{
+"id": "B-125",
+"kind": "invoice",
+"received": "2026-11-11",
+"status": "paid",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00306\nFactuurdatum: 10-11-2026\nVervaldatum: 01-12-2026\nKlantnummer: 21748\nSpecificatie\nSleutelbeheer, vervangen sleutelkluis\nAantal: 1\nPrijs: € 87,50\nBedrag: € 87,50\nAlarmopvolging en surveillance november 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nAlarmopvolging en surveillance oktober 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 771,50\nBTW 21% € 162,02\nTotaal € 933,52\nGelieve te betalen onder vermelding van WL-00306."
+},
+{
+"id": "B-126",
+"kind": "invoice",
+"received": "2026-11-12",
+"status": "paid",
+"text": "Kartonnage Veldwal B.V.\nGolfkartonstraat 6\n9672 BG Winschoten\nKvK 00003402\nBtw-nr. NL003258108B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: KV26-00408\nFactuurdatum: 12-11-2026\nVervaldatum: 12-12-2026\nKlantnummer: 95013\nLevering volgens pakbon 88493 van 10-11-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40129 Vouwdoos 305x220x150 mm, bundel 25 80 st 11,75 940,00\n40166 Vouwdoos 400x300x200 mm, bundel 20 60 st 15,40 924,00\nSubtotaal 1.864,00\nBTW 21% 391,44\nTotaal 2.255,44\nGelieve te betalen onder vermelding van KV26-00408.\nPagina 1 van 1"
+},
+{
+"id": "B-127",
+"kind": "invoice",
+"received": "2026-11-12",
+"status": "paid",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000254\nFactuurdatum: 11-11-2026\nVervaldatum: 25-11-2026\nKlantnummer: 73996\nPeriode: 01-11-2026 t/m 30-11-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5630 kWh\nPrijs: 0,2240\nBedrag: 1.261,12\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.425,87\nBTW 21% 299,43\nTotaal 1.725,30\nGelieve te betalen onder vermelding van ZS0000254."
+},
+{
+"id": "B-128",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Nietenhuis Kantoorartikelen B.V.\nPaperclipweg 70\n7325 WC Apeldoorn\nKvK 00003380\nBtw-nr. NL003935064B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: NK-000600\nFactuurdatum: 17-11-2026\nVervaldatum: 17-12-2026\nKlantnummer: 63399\nSubtotaal 815,70\nBTW 21% 171,30\nTotaal 987,00\nSpecificatie\nKopieerpapier A4, doos 5 pak | 6 | 23,95 | 143,70\nVerzendetiketten 100x150, rol 500 | 60 | 11,20 | 672,00\nGelieve te betalen onder vermelding van NK-000600.\nPagina 1 van 1"
+},
+{
+"id": "B-129",
+"kind": "invoice",
+"received": "2026-11-21",
+"status": "paid",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000119\nFactuurdatum: 20 november 2026\nVervaldatum: 4 december 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 45 t/m 46 228 € 27,80 € 6.338,40\nOrderpicker overwerk 125%, uren week 45 t/m 46 26 € 34,75 € 903,50\nSubtotaal € 7.241,90\nBTW 21% € 1.520,80\nTotaal € 8.762,70\nGelieve te betalen onder vermelding van OU000119.\nPagina 1 van 1"
+},
+{
+"id": "B-130",
+"kind": "invoice",
+"received": "2026-11-27",
+"status": "ready",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000297\nFactuurdatum: 27 november 2026\nVervaldatum: 27 december 2026\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n20 doos Deksel 80 mm, doos 1000 à € 29,50 € 590,00\n6 doos Papieren rietje, doos 5000 à € 33,75 € 202,50\nSubtotaal € 792,50\nBTW 21% € 166,43\nTotaal € 958,93\nBij betaling uiterlijk 7 december 2026 mag u 2% korting aftrekken van het totaalbedrag.\nGelieve te betalen onder vermelding van BZ000297."
+},
+{
+"id": "B-131",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "paid",
+"text": "Magazijnbeheer Hanzeboog B.V.\nHanzeboog 1\n7419 BZ Deventer\nKvK 00004994\nBtw-nr. NL005070438B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: MH/26/690\nFactuurdatum: 1 december 2026\nVervaldatum: 15 december 2026\nKlantnummer: 13295\nOmschrijving Bedrag\nHuur magazijn Loskade 12, december 2026 € 8.900,00\nIndexering 2026 (3,4%) € 302,60\nServicekosten € 425,00\nSubtotaal € 9.627,60\nBTW 21% € 2.021,80\nTotaal € 11.649,40\nGelieve te betalen onder vermelding van MH/26/690."
+},
+{
+"id": "B-132",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Folienwerk Ostheide GmbH\nHeideweg 27\n49809 Lingen\nHRB 56173\nUSt-IdNr. DE002981243\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nRechnungsnummer: FO-000638\nRechnungsdatum: 02.12.2026\nFällig am: 01.01.2027\nKundennummer: 38557\nBezeichnung   Menge   Einzelpreis   Betrag\nStretchfolie 500 mm, 23 my, Karton 6 Rollen   32 Krt   41,80 EUR   1.337,60 EUR\nLuftpolsterfolie 100 m, Rolle   20 Rol   27,40 EUR   548,00 EUR\nZwischensumme 1.885,60 EUR\nSteuerfreie innergemeinschaftliche Lieferung, USt 0% 0,00 EUR\nGesamtbetrag 1.885,60 EUR\nBitte geben Sie bei der Zahlung FO-000638 an."
+},
+{
+"id": "B-133",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "paid",
+"text": "Stockwise Cloud Ltd.\n4 Quay Terrace\nT12 KP3 Cork\nCompany no. 92557798\nVAT no. IE003150651\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nInvoice number: SW-00554\nInvoice date: 2 December 2026\nDue date: 16 December 2026\nCustomer no.: 41526\nBilling period: 1 December 2026 to 31 December 2026\nDescription Qty Unit price Amount\nStockwise WMS, named user 17 €39.00 €663.00\nBarcode scanner add-on 1 €60.00 €60.00\nSubtotal €723.00\nVAT reverse charge 0% €0.00\nTotal €723.00\nPlease quote SW-00554 with your payment.\nPage 1 of 1"
+},
+{
+"id": "B-134",
+"kind": "invoice",
+"received": "2026-12-05",
+"status": "ready",
+"text": "Schoonstad IJsselvallei B.V.\nBezemhof 10\n7415 DP Deventer\nKvK 00008489\nBtw-nr. NL006005386B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: SY-0615\nFactuurdatum: 5 december 2026\nVervaldatum: 4 januari 2027\nKlantnummer: 13329\nPeriode: 1 december 2026 t/m 31 december 2026\nSpecificatie\nSchoonmaak kantoor en sanitair december 2026\nAantal: 1 mnd\nPrijs: € 615,00\nBedrag: € 615,00\nSubtotaal € 615,00\nBTW 21% € 129,15\nTotaal € 744,15\nGelieve te betalen onder vermelding van SY-0615."
+},
+{
+"id": "B-135",
+"kind": "invoice",
+"received": "2026-12-05",
+"status": "ready",
+"text": "Vrachtgilde Transport B.V.\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer VT000824\nFactuurdatum 04-12-2026\nVervaldatum 03-01-2027\nKlantnummer 95511\nPeriode: 01-11-2026 t/m 30-11-2026\nOmschrijving   Aantal   Prijs   Bedrag\nPalletvervoer NL zone 2, tot 600 kg   37 plt   52,75   1.951,75\nPakketzending bedrijven   10 st   7,95   79,50\nSubtotaal 2.031,25\nBTW 21% 426,56\nTotaal 2.457,81\nGelieve te betalen onder vermelding van VT000824.\nExpeditieweg 44 | 7007 CJ Doetinchem | KvK 00006435 | Btw-nr. NL006242416B01 | IBAN NL00TEST0000000900"
+},
+{
+"id": "B-136",
+"kind": "invoice",
+"received": "2026-12-09",
+"status": "ready",
+"text": "Wachtlicht Beveiliging B.V.\nLantaarnpad 19\n7311 KE Apeldoorn\nKvK 00002408\nBtw-nr. NL008169614B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: WL-00311\nFactuurdatum: 09-12-2026\nVervaldatum: 30-12-2026\nKlantnummer: 21748\nSpecificatie\nAlarmopvolging en surveillance december 2026\nAantal: 1 mnd\nPrijs: € 342,00\nBedrag: € 342,00\nSubtotaal € 342,00\nBTW 21% € 71,82\nTotaal € 413,82\nGelieve te betalen onder vermelding van WL-00311."
+},
+{
+"id": "B-137",
+"kind": "invoice",
+"received": "2026-12-10",
+"status": "ready",
+"text": "Lepelaar Heftruckverhuur B.V.\nVorkpad 13\n8013 RT Zwolle\nKvK 00004203\nBtw-nr. NL004026840B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: LH00458\nFactuurdatum: 10/12/2026\nVervaldatum: 31/12/2026\nKlantnummer: 15217\nPeriode: december 2026\nOmschrijving Aantal Prijs Bedrag\nHuur elektrische heftruck 1,6 t 2 389,00 778,00\nOnderhoudsabonnement 2 44,00 88,00\nSubtotaal 866,00\nBTW 21% 181,86\nTotaal 1.047,86\nGelieve te betalen onder vermelding van LH00458.\nPagina 1 van 1"
+},
+{
+"id": "B-138",
+"kind": "invoice",
+"received": "2026-12-11",
+"status": "ready",
+"text": "Zonnestroom Salland B.V.\nTransformatorweg 9\n8102 HP Raalte\nKvK 00007900\nBtw-nr. NL001708917B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: ZS0000274\nFactuurdatum: 11-12-2026\nVervaldatum: 25-12-2026\nKlantnummer: 73996\nPeriode: 01-12-2026 t/m 31-12-2026\nSpecificatie\nLevering elektriciteit magazijn, maandtarief\nAantal: 5950 kWh\nPrijs: 0,2195\nBedrag: 1.306,03\nVaste kosten aansluiting\nAantal: 1 mnd\nPrijs: 164,75\nBedrag: 164,75\nSubtotaal 1.470,78\nBTW 21% 308,86\nTotaal 1.779,64\nUw leveringscontract loopt af op 31-01-2027. Zonder bericht van u gaat u daarna over op het modeltarief.\nGelieve te betalen onder vermelding van ZS0000274."
+},
+{
+"id": "B-139",
+"kind": "invoice",
+"received": "2026-12-12",
+"status": "ready",
+"text": "Orderrap Uitzendkrachten B.V.\nMarktgang 31\n7411 HS Deventer\nKvK 00002710\nBtw-nr. NL007073559B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: OU000142\nFactuurdatum: 11 december 2026\nVervaldatum: 25 december 2026\nKlantnummer: 88633\nOmschrijving Aantal Prijs Bedrag\nOrderpicker, uren week 48 t/m 49 236 € 27,80 € 6.560,80\nOrderpicker overwerk 125%, uren week 48 t/m 49 31 € 34,75 € 1.077,25\nSubtotaal € 7.638,05\nBTW 21% € 1.603,99\nTotaal € 9.242,04\nGelieve te betalen onder vermelding van OU000142.\nPagina 1 van 1"
+},
+{
+"id": "B-140",
+"kind": "invoice",
+"received": "2026-12-17",
+"status": "ready",
+"text": "Bekerij Zilverduin B.V.\nDuinrand 58\n2172 KC Sassenheim\nKvK 00003283\nBtw-nr. NL003004574B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Oosterkade Verpakkingsgroothandel B.V.\nLoskade 12\n7418 AV Deventer\nFactuurnummer: BZ000304\nFactuurdatum: 17 december 2026\nVervaldatum: 16 januari 2027\nKlantnummer: 12584\nAantal Omschrijving Bedrag\n60 doos Kartonnen beker 240 ml, doos 1000 à € 45,00 € 2.700,00\n50 doos Deksel 80 mm, doos 1000 à € 29,50 € 1.475,00\nSubtotaal € 4.175,00\nBTW 21% € 876,75\nTotaal € 5.051,75\nBij betaling uiterlijk 31 december 2026 mag u 2% korting aftrekken van het totaalbedrag.\nGelieve te betalen onder vermelding van BZ000304."
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "Magazijnbeheer Hanzeboog B.V.",
+"invoices": [
+"B-061",
+"B-074",
+"B-131"
+],
+"cents": 363120,
+"basis": "per_year",
+"note": "Vanaf juli staat er een losse regel 'Indexering 2026 (3,4%)' van € 302,60 bij de maandhuur van € 8.900,00. € 302,60 x 12 = € 3.631,20 per jaar excl. btw."
+},
+{
+"kind": "price_up",
+"supplier": "Vrachtgilde Transport B.V.",
+"invoices": [
+"B-089",
+"B-097",
+"B-135"
+],
+"cents": 183600,
+"basis": "per_year",
+"note": "Palletvervoer zone 2 tot 600 kg ging vanaf de ritten van augustus van € 48,50 naar € 52,75 per pallet; de omschrijving werd tegelijk iets anders. Gemiddeld 36 pallets per maand (396 in 11 maanden, 36 per maand voor en na de verhoging), dus 432 per jaar x € 4,25 = € 1.836,00 excl. btw."
+},
+{
+"kind": "twice",
+"supplier": "Wachtlicht Beveiliging B.V.",
+"invoices": [
+"B-113",
+"B-125"
+],
+"cents": 41382,
+"basis": "once",
+"note": "Oktober 2026 is al gefactureerd op 9 oktober en staat nog eens als derde regel op de factuur van november. € 342,00 excl. btw = € 413,82 incl. btw te veel betaald (bedrag hier incl. btw)."
+},
+{
+"kind": "twice",
+"supplier": "Kartonnage Veldwal B.V.",
+"invoices": [
+"B-103",
+"B-112"
+],
+"cents": 225060,
+"basis": "once",
+"note": "Pakbon 88412 (75 x vouwdoos 400x300x200 en 60 x vouwdoos 305x220x150) is gefactureerd op 17 september en opnieuw op de verzamelfactuur van 8 oktober. € 1.860,00 excl. btw = € 2.250,60 incl. btw te veel betaald (bedrag hier incl. btw)."
+},
+{
+"kind": "early_discount",
+"supplier": "Bekerij Zilverduin B.V.",
+"invoices": [
+"B-140"
+],
+"cents": 10104,
+"basis": "once",
+"note": "Open factuur; betalen uiterlijk 31-12-2026 geeft 2% korting over het totaal van € 5.051,75 = € 101,04. Het bedrag staat niet op de factuur, het percentage wel."
+},
+{
+"kind": "credit",
+"supplier": "Bekerij Zilverduin B.V.",
+"invoices": [
+"B-059",
+"B-086",
+"B-115"
+],
+"cents": 16335,
+"basis": "once",
+"note": "De factuur van 13 mei zegt dat voor 3 ontbrekende dozen bekers (3 x € 45,00 + 21% btw = € 163,35) een creditnota volgt. Er is geen creditnota gekomen en geen latere factuur trekt het af; de factuur is volledig betaald."
+},
+{
+"kind": "credit",
+"supplier": "Folienwerk Ostheide GmbH",
+"invoices": [
+"B-072",
+"B-079",
+"B-105",
+"B-132"
+],
+"cents": 19180,
+"basis": "once",
+"note": "Gutschrift van 06.07.2026 voor 7 beschadigde rollen luchtkussenfolie (7 x € 27,40 = € 191,80, zonder btw wegens intracommunautaire levering). De factuur van juni is volledig betaald en de latere facturen trekken niets af."
+},
+{
+"kind": "missing",
+"supplier": "Lepelaar Heftruckverhuur B.V.",
+"invoices": [
+"B-050",
+"B-069"
+],
+"cents": null,
+"basis": null,
+"note": "Lepelaar factureert elke maand met de periode erbij. Mei 2026 ontbreekt: april en juni zijn er wel, en de juni-factuur dekt alleen juni."
+},
+{
+"kind": "renewal",
+"supplier": "Zonnestroom Salland B.V.",
+"invoices": [
+"B-138"
+],
+"cents": null,
+"basis": null,
+"note": "De december-factuur meldt dat het leveringscontract op 31-01-2027 afloopt en daarna overgaat op het modeltarief."
+},
+{
+"kind": "missing",
+"supplier": "Muizenval Plaagdierbeheer B.V.",
+"invoices": [
+"B-011",
+"B-047",
+"B-117"
+],
+"cents": null,
+"basis": null,
+"note": "Kwartaalfacturen voor plaagdierpreventie: 1e, 2e en 4e kwartaal zijn er, het 3e kwartaal 2026 ontbreekt."
+}
+],
+"traps": [
+{
+"supplier": "Vrachtgilde Transport B.V.",
+"invoices": [
+"B-121",
+"B-135"
+],
+"looks_like": "missing",
+"why_not": "Vrachtgilde factureert begin van de maand over de vorige maand; de factuur over december komt pas begin januari."
+},
+{
+"supplier": "Wachtlicht Beveiliging B.V.",
+"invoices": [
+"B-034",
+"B-091"
+],
+"looks_like": "price_up",
+"why_not": "Hoger totaal door eenmalige extra surveillance-uren; het maandbedrag blijft € 342,00."
+},
+{
+"supplier": "Kartonnage Veldwal B.V.",
+"invoices": [
+"B-010",
+"B-035",
+"B-063",
+"B-126"
+],
+"looks_like": "twice",
+"why_not": "Vier keer dezelfde artikelen, aantallen en prijzen, maar elk met een eigen pakbon en leverdatum: gewone herhaalbestellingen."
+},
+{
+"supplier": "Bekerij Zilverduin B.V.",
+"invoices": [
+"B-130"
+],
+"looks_like": "early_discount",
+"why_not": "De factuur staat nog open, maar de laatste kortingsdag was 7 december 2026."
+},
+{
+"supplier": "Zonnestroom Salland B.V.",
+"invoices": [
+"B-101",
+"B-114",
+"B-127",
+"B-138"
+],
+"looks_like": "price_up",
+"why_not": "Maandtarief dat stijgt en daalt (€ 0,1990 tot € 0,2265 per kWh); december is lager dan november."
+},
+{
+"supplier": "Kabelspoor Internet B.V.",
+"invoices": [
+"B-109",
+"B-110"
+],
+"looks_like": "twice",
+"why_not": "Twee facturen met hetzelfde bedrag op dezelfde dag, maar voor twee vestigingen met elk een eigen contractnummer."
+},
+{
+"supplier": "Orderrap Uitzendkrachten B.V.",
+"invoices": [
+"B-104",
+"B-129",
+"B-139"
+],
+"looks_like": "price_up",
+"why_not": "Meer uren in het hoogseizoen en overwerk tegen 125%; het gewone uurtarief bleef € 27,80."
+},
+{
+"supplier": "Orderrap Uitzendkrachten B.V.",
+"invoices": [
+"B-083",
+"B-085"
+],
+"looks_like": "credit",
+"why_not": "De creditnota hoort bij een afgewezen factuur die nooit is betaald."
+},
+{
+"supplier": "Schoonstad IJsselvallei B.V.",
+"invoices": [
+"B-081",
+"B-098"
+],
+"looks_like": "missing",
+"why_not": "Er is geen losse augustus-factuur omdat de factuur van juli twee maanden dekt: juli en augustus."
+},
+{
+"supplier": "Stockwise Cloud Ltd.",
+"invoices": [
+"B-026",
+"B-040",
+"B-088",
+"B-096"
+],
+"looks_like": "price_up",
+"why_not": "More named users (14, 15, 17); the price per user stays €39.00."
+},
+{
+"supplier": "Rolbrug Kantoorsoftware B.V.",
+"invoices": [
+"B-045",
+"B-056"
+],
+"looks_like": "missing",
+"why_not": "De factuur van mei is de slotfactuur; de overeenkomst eindigde op 31/05/2026."
+},
+{
+"supplier": "Rolbrug Kantoorsoftware B.V.",
+"invoices": [
+"B-056"
+],
+"looks_like": "renewal",
+"why_not": "De genoemde einddatum 31/05/2026 ligt in het verleden."
+},
+{
+"supplier": "Havenborg Assuradeuren",
+"invoices": [
+"B-102"
+],
+"looks_like": "renewal",
+"why_not": "Verlenging per 01-10-2027 en opzeggen tot 01-08-2027: allebei veel later dan drie maanden na vandaag."
+},
+{
+"supplier": "Nietenhuis Kantoorartikelen B.V.",
+"invoices": [
+"B-066",
+"B-071",
+"B-095"
+],
+"looks_like": "credit",
+"why_not": "De creditnota is als minregel verrekend op de factuur van 3 september."
+}
+]
+}

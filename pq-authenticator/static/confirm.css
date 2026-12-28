@@ -10,9 +10,10 @@ main { padding: 14px 16px 20px; }
 h1 { font-size: 19px; margin: 6px 0 10px; }
 .payee { font-size: 20px; font-weight: 600; margin: 0; }
 .amount { font-size: 28px; font-weight: 700; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
-.rows { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.rows { display: grid; grid-template-columns: fit-content(45%) 1fr; gap: 4px 12px; margin: 8px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .rows dt { color: var(--muted); }
-.rows dd { margin: 0; word-break: break-all; }
+.rows dt { overflow-wrap: anywhere; }
+.rows dd { margin: 0; word-break: break-all; white-space: pre-wrap; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 .match.ok { color: var(--ok); font-size: 13px; }
 .refused { color: var(--bad); font-weight: 600; }

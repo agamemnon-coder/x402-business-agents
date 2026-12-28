@@ -1,0 +1,19 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "POST",
+    "path": "/api/runner/sync",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer [redacted]"
+    },
+    "body": "{\"tickets\": []}"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 81,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

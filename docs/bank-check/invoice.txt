@@ -1,0 +1,16 @@
+SAMPLE INVOICE, NOT A REAL BILL. TEST MONEY ONLY.
+
+Bergtex Textil GmbH
+Invoice BTX-2026-12
+Invoice date: 26 November 2026
+To be paid by: 10 December 2026
+
+To: Northwind Outdoor B.V.
+
+Softshell fabric, 200 m at EUR 9.25          EUR 1850.00
+VAT: reverse charge                          EUR    0.00
+Total to pay                                 EUR 1850.00
+
+IBAN: DE89370400440532013000
+BIC: COBADEFFXXX
+Reference: BTX-2026-12

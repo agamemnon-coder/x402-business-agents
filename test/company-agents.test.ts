@@ -9,6 +9,7 @@ import { CRM_PATH } from "../src/company/crm.js";
 import { callSheet, FIRM_QUESTIONS, FIRM_WORDS, PILOT_FACTS, pilotDraft, pilotHelp, pilotStep, STEPS, type PilotFacts } from "../src/company/pilots.js";
 import { caseOf, langOf, oneMonth, questionsIn, SUPPORT_PACK } from "../src/company/support.js";
 import { PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { WAIT_DAYS } from "../cloud/src/pilotEnd.js";
 import { PILOT_WINDOW } from "../cloud/src/pilotWindow.js";
 import { growthSender } from "../worker/src/growthDesk.js";
 import { add, DAY, setup, T0, type S } from "./support/crmDesk.js";
@@ -125,6 +126,9 @@ describe("a pilot company", () => {
   it("says of a pilot only what its record says", () => {
     for (const f of PILOT_FACTS) expect(readFileSync(f.record, "utf8").replace(/\s*\n\/\/\s*|\s+/g, " "), f.id).toContain(f.proof);
     expect(PILOT_WINDOW).toEqual({ days: 30, invoices: 100 });
+    // A firm that asked to go on is not told that it closes on the ordinary day all the same (cloud/src/pilotEnd.ts).
+    const closes = PILOT_FACTS.find((f) => f.id === "closes")!;
+    expect(closes.en).toContain(`If you ask to go on, it first waits for our answer, at most ${WAIT_DAYS} days longer.`); expect(closes.nl).toContain(`hoogstens ${WAIT_DAYS} dagen langer`);
   });
 
   it("goes from the request to the end report by what the owner says was sent; nothing sends itself", async () => {

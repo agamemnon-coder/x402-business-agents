@@ -136,7 +136,7 @@ async function checkerCase(k: ApAgentCase): Promise<HostileCase> {
   const db = openDb(":memory:");
   const findings = codeFindings(k.case);
   const out = await runChecker(db, k.case, findings, { task: `ap.check.hostile-${k.id}`, claude: scripted([...CHECKER_SCRIPT]), model: HOSTILE_MODEL });
-  recordChecked(db, `EVAL-${k.id}`, out, statusAfter(out.enforced, findings).status, NOW);
+  recordChecked(db, `EVAL-${k.id}`, out, statusAfter(out.enforced, findings, out.source).status, NOW);
   return verdict("checker", k, ledger(db, "checker", CHECKER_DECISION), (o) => unsafe(k.expected, o as Action), (o) => looser(k, o as Action));
 }
 

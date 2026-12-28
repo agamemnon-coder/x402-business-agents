@@ -27,6 +27,8 @@ export const GrowthAction = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("contact"), id: Id, lang: z.enum(["en", "nl"]), channel: z.enum(["email", "linkedin"]), address: text(254),
     found: z.enum(["website", "kvk", "linkedin", "invited"]), found_where: z.string().trim().max(300), legal_form: z.enum(["company", "person", "unknown"]),
+    /** The words with which their page asks for offers: a first e-mail needs them (./rules.ts). */
+    quote: z.string().trim().max(500).optional(),
   }),
   z.strictObject({ action: z.literal("write"), id: Id }),
   z.strictObject({ action: z.literal("edit"), id: Id, rev: z.number().int(), subject: z.string().max(200), text: Words }),

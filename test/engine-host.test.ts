@@ -100,6 +100,8 @@ describe("the chain: one supplier invoice from upload to paid, booked and archiv
       due_date: "2026-11-16", read_by: "parser", issue_date: "2026-11-02", paid_at: null, received_at: expect.any(String) as string, findings: [], doc_sha256: sha256(bytes), proposal: null,
       // The checks that ran and passed (14 Nov, jury): /try lists them under "Ready to pay".
       checks_passed: ["not_paid_before", "bank_on_file", "known_supplier"],
+      // 24 Dec 2026: a person may still say it was paid another way (src/ap/paidElsewhere.ts).
+      outside: { closed: null, can_close: true },
       // No limit to pay alone in this company (only a /try test company sets one): the CFO signs every invoice.
       alone_limit: null,
       // What was read beside the fields above, and whether a person may correct it (22 Dec 2026, src/ap/correct.ts): nothing corrected yet.
@@ -126,7 +128,7 @@ describe("the chain: one supplier invoice from upload to paid, booked and archiv
     // A signature over other terms: refused, and nothing runs.
     const wrong = await w.host.approve(signed(w, proposal, challengeFor(sha256Hex("other terms")), 1));
     // In plain words, never the WebAuthn library's own sentence.
-    expect(wrong).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null });
+    expect(wrong).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null, signature_refused: true });
     expect(w.bank.transfers).toHaveLength(0);
     expect(w.host.proposal("P-0001")!.status).toBe("PENDING_APPROVAL");
     expect(count(w.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
@@ -300,7 +302,7 @@ describe("an approval refused: in plain words, never the WebAuthn library's own 
     cases.push(["of another ceremony", { ...odd, credential: { ...odd.credential, response: { ...odd.credential.response, clientDataJSON: other } } }, "This signature could not be read. Nothing was paid."]);
     for (const [what, a, message] of cases) {
       const out = await w.host.approve(a);
-      expect(out, what).toEqual({ status: "refused", message, settled: null });
+      expect(out, what).toEqual({ status: "refused", message, settled: null, signature_refused: true });
       expect(out.message, what).not.toMatch(/Unexpected|expected|challenge|origin "|RP ID/);
     }
     expect(w.bank.transfers).toHaveLength(0);
@@ -318,7 +320,7 @@ describe("an approval refused: in plain words, never the WebAuthn library's own 
     const filed = await w.host.propose(up.invoice!.id);
     if (!filed.ok) throw new Error(filed.reason);
     const out = await w.host.approve(sign(w, filed.proposal, { counter: 3 }));
-    expect(out).toEqual({ status: "refused", message: "This signature is older than one this passkey already gave, so it may be a copy. Nothing was paid.", settled: null });
+    expect(out).toEqual({ status: "refused", message: "This signature is older than one this passkey already gave, so it may be a copy. Nothing was paid.", settled: null, signature_refused: true });
     expect(w.bank.transfers).toHaveLength(1);
   });
 
@@ -366,7 +368,7 @@ describe("try again: a payment whose execution failed is run once more by the ex
 
     // Paid: a second retry moves no money, and says why.
     const again = await w.host.retry(proposal.id);
-    expect(again).toEqual({ status: "nothing_to_retry", message: "P-0001 is EXECUTED: there is nothing to try again; nothing was paid", settled: null });
+    expect(again).toEqual({ status: "nothing_to_retry", message: "P-0001 is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand", settled: null });
     expect(w.bank.transfers).toHaveLength(1);
   });
 

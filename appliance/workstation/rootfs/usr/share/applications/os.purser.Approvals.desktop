@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Purser Approvals
-Comment=Payments waiting for the CFO, approved on the vault's own screen
+Comment=Payments waiting for the CFO's Face ID, with their exact terms
 Exec=/usr/libexec/purser/purser-app approvals
 Icon=os.purser.Approvals
 Terminal=false

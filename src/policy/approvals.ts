@@ -1,7 +1,8 @@
 // Proposal -> approval -> execution (build plan 2.3). A person approves the hash of the exact terms;
 // the executor runs only if the stored terms still hash to what was approved, once.
 
-import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
+import { allRailsTermsRefusal } from "./allRails.js";
+import { ALONE_CAP_HELD, aloneCapRefusal, gatewayAloneRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
@@ -13,7 +14,8 @@ import { loosens } from "./loosens.js";
 import type { DB } from "../db/open.js";
 import { correctedStop } from "../lib/correctionFields.js";
 import { prefixMatches, rejectionSha256, termsHash, type Terms } from "../lib/terms.js";
-import { fourEyes } from "./fourEyes.js";
+import { EARLIER_COUNTED, earlierRead, fourEyes } from "./fourEyes.js";
+import { PAYMENT_KINDS } from "./paymentOf.js";
 import { proposerOf, sodChanges, sodThreshold } from "./policySod.js";
 import { recordFactor, samePayee, secondKeyReasons, type PaymentTerms } from "./secondKey.js";
 import { policyVersion } from "./versions.js";
@@ -29,19 +31,22 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { practiceAloneRefusal, practiceLimitInForce } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
-import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
-import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
+import { twoPeopleReason, twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
+import { sentUnread } from "../payouts/sentBeforeRestore.js";
+import { ALONE_KINDS, approvalSignatureRefusal, pausedSinceApproval, payoutUnderWay, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
+import { proposalParties } from "./proposalParties.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { accountOf, sameSigner } from "./samePeople.js";
 import { atOnceToRecord, CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
+import { pastSignBy } from "./loosenWait.js";
 import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
@@ -50,7 +55,9 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
+import { refusedBefore } from "./refusedBefore.js";
 import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
+import { outsideRefusal } from "./paidOutside.js";
 import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
@@ -106,9 +113,9 @@ export function nextProposalId(db: DB): string {
   return `P-${String(n + 1).padStart(4, "0")}`;
 }
 
-/** A proposal the caller's guard refused inside createProposal's transaction; nothing was written. */
+/** A proposal refused at filing; nothing was written. `byGuard`: by the caller's own guard inside the transaction (another plan of the bill, say). */
 export class ProposalRefused extends Error {
-  constructor(readonly reason: string) { super(`proposal refused: ${reason}`); this.name = "ProposalRefused"; }
+  constructor(readonly reason: string, readonly byGuard = false) { super(`proposal refused: ${reason}`); this.name = "ProposalRefused"; }
 }
 
 /**
@@ -138,7 +145,7 @@ export function createProposal(
   return db.transaction(() => {
     // A caller's guard runs inside the write lock (BEGIN IMMEDIATE), so no other run can file between its check and the insert.
     const refused = args.guard?.(db) ?? null;
-    if (refused) throw new ProposalRefused(refused);
+    if (refused) throw new ProposalRefused(refused, true);
     // 30 Nov (security review finding 2): a payment for a person is filed only with a confirmation channel, or opted out.
     const unconfirmed = confirmationRefusal(db, args.terms as { kind?: unknown; amount?: unknown; currency?: unknown });
     if (unconfirmed) throw new ProposalRefused(unconfirmed);
@@ -161,7 +168,7 @@ export function createProposal(
       args.evidence === undefined ? null : JSON.stringify(args.evidence), explanation ?? null,
       terms.expires_at, now.toISOString(), policy.version,
     );
-    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
+    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...proposalParties(db, terms, args.createdBy, origin), ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
     // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
     // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
     if (sanctions && "held" in sanctions) recordHeldAtFiling(db, terms.proposal_id, sanctions.screening, now);
@@ -175,13 +182,27 @@ const timeIsUp = (p: Pick<ProposalRow, "expires_at">, now: Date): boolean => !(D
 /** The same rule for a reader that only asks (src/ap/correct.ts): expireDue marks it the next time it runs. Never earlier than the verified floor. */
 export const pastExpiry = (db: DB, p: Pick<ProposalRow, "expires_at">, local: Date): boolean => timeIsUp(p, secureTimes(db, local).expiry);
 
+/** Also an unsigned loosening whose terms outlive its waiting time: it is signed within the usual time, or not at all (./loosenWait.ts). */
+const isOver = (p: ProposalRow, now: Date): boolean => timeIsUp(p, now) || (p.status === "PENDING_APPROVAL" && pastSignBy(p, now));
+
 function expireIfDue(db: DB, p: ProposalRow, now: Date): boolean {
-  if (!timeIsUp(p, now)) return false;
+  if (!isOver(p, now)) return false;
   if (p.status === "PENDING_APPROVAL" || p.status === "APPROVED" || p.status === "FAILED") {
     transition(db, p.proposal_id, p.status, "EXPIRED");
     audit(db, "system", "proposal.expired", p.proposal_id, { expires_at: p.expires_at }, now);
   }
   return true;
+}
+
+/**
+ * One request whose time to be signed has passed is closed now (24 Dec): its bill is filed anew, and must not wait for the
+ * next sync to notice. Only one that still waits: never an approved, running, failed or filed payment. True: it is closed.
+ */
+export function lapseWaiting(db: DB, proposalId: string, local: Date): boolean {
+  return db.transaction((): boolean => {
+    const p = db.prepare("SELECT * FROM proposals WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'").get(proposalId) as ProposalRow | undefined;
+    return !!p && expireIfDue(db, p, secureTimes(db, local).expiry);
+  }).immediate();
 }
 
 /**
@@ -199,6 +220,9 @@ export function approvedAlternative(db: DB, p: Pick<ProposalRow, "proposal_id" |
     .all(p.proposal_id) as { proposal_id: string; terms_json: string }[];
   return others.find((o) => replaced(o.terms_json).some((h) => mine.has(h)))?.proposal_id ?? null;
 }
+
+/** The kinds whose approval says that the earlier payments to its payee were counted (src/policy/fourEyes.ts approvedBeforeParts). */
+const countsEarlier = (kind: string): boolean => PAYMENT_KINDS.has(kind) || kind === BATCH_KIND;
 
 export type Decision = "APPROVED" | "REJECTED";
 export type ApprovalMethod = "web" | "cli" | "telegram" | "passkey";
@@ -296,7 +320,9 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const sod = args.decision === "APPROVED" && p.kind === "policy_change" ? sodChanges(db, p.terms_json, now) : [];
     const sodWhy = sod.length ? { threshold_eur: sodThreshold(db), loosens: sod.map((c) => ({ key: c.key, from: c.from, to: c.to, why: c.why })) } : null;
     // 30 Nov: an amount far above what the payee is usually paid (src/policy/usualAmount.ts) says why two people.
-    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p) : null;
+    // 24 Dec: so do the earlier payments to the same payee that take it above the threshold (src/policy/fourEyes.ts).
+    const seen = earlierRead();
+    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p, undefined, now, seen) : null;
     const rule = sodWhy ? "segregation of duties: this loosens the CFO policy above the threshold" : unusual ? `four eyes: ${unusual}` : "four eyes";
     if (args.decision === "APPROVED" && p.kind === "policy_change") {
       // One reading of a name on both sides (src/lib/personName.ts; red team round 2, finding B: "Carla CFO " signed
@@ -308,7 +334,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       if (sodWhy && proposer === "human") throw new Error(`${p.proposal_id} has no proven proposer, so nobody can tell its proposer from its approver (segregation of duties: this loosens the CFO policy above the threshold); propose it again naming who proposes it (--by <person>, or signed in to Purser Cloud)`);
       if (samePerson(person, proposer)) throw new Error(`${person} proposed ${p.proposal_id}, so ${person} cannot approve it (segregation of duties)`);
     }
-    if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now)) {
+    if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now, { seen })) {
       // E1, four eyes: two different people, each with their own passkey, and never the one who proposed it. The
       // first signature is kept and the proposal waits; the second approves. One person's rejection stops it.
       if (args.method !== "passkey" || !passkey || !signer) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
@@ -324,7 +350,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(p.proposal_id, signer.credential_id, person, approver, p.terms_sha256, signer.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
-        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
+        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { [twoPeopleReason(db, p, undefined, now) ? "unusual_amount" : "earlier_payments"]: unusual } : {}) }, now);
         return "PENDING_APPROVAL";
       }
       approver = [...signed.map((x) => x.approver), approver].join(" + ");
@@ -343,7 +369,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // (./practiceNow.ts): recorded beside it, and asked again from the rows each time the window is read.
     const atOnce = atOnceToRecord(db, p.proposal_id, args.method, window, now);
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(args.decision === "APPROVED" && countsEarlier(p.kind) ? EARLIER_COUNTED : {}), ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();
@@ -366,7 +392,7 @@ export { POLICY_METHOD, WITHIN_LIMIT };
  * records code's rule as its origin (src/executors/index.ts approvalOrigin). Governance (26 Nov): a task mandate or task
  * token (src/policy/aloneGate.ts; `invoice.issueDate` is the date Purser's own parser read, `alsoRead` what a model read) and the anomaly hold can refuse too.
  */
-export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
+export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; proposedBy?: "payer" | "code"; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
   return db.transaction((): { ok: true } | WithinLimitRefusal => {
     const no = (reason: string, code?: WithinLimitRefusal["code"]): WithinLimitRefusal => ({ ok: false as const, reason, ...(code ? { code } : {}) });
     const p = get(db, args.proposalId);
@@ -391,8 +417,14 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
     const debit = directDebitRefusal(db, p.proposal_id);
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
-    // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
+    // 24 Dec 2026: nor one a person closed as paid another way (src/policy/paidOutside.ts).
+    const outside = outsideRefusal(db, p.proposal_id);
+    if (outside) return no(`${p.proposal_id}: ${outside}`);
+    // Nor once a person released a collected bill, on this copy of it or on another: the CFO signs it with that known.
     if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
+    // 24 Dec 2026: nor a bill of which a person refused a payment before (./refusedBefore.ts).
+    const refused = refusedBefore(db, terms as Parameters<typeof refusedBefore>[1]);
+    if (refused) return no(`${p.proposal_id}: ${refused.status === "SUPERSEDED" ? `you took this out of a batch (${refused.proposal_id}), so you decide` : `a payment of this bill was refused before (${refused.proposal_id}), so a person signs it`}`);
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -409,8 +441,12 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (decision === "not_within") {
       return no(`${String(currency)} ${String(amount)} is not within the ${args.limit.currency} ${args.limit.amount} the agent may pay alone`);
     }
-    if (fourEyes(db, p)) {
-      const unusual = twoPeopleWhy(db, p);
+    // 25 Dec 2026: nor above what the bank gateway lets through without a signature (src/policy/aloneCap.ts).
+    const gate = practice ? null : gatewayAloneRefusal(db, p.proposal_id, String(amount), args.limit.currency, now);
+    if (gate) return no(`${p.proposal_id}: ${gate}`, "cap");
+    const seen = earlierRead();
+    if (fourEyes(db, p, undefined, now, { seen })) {
+      const unusual = twoPeopleWhy(db, p, undefined, now, seen);
       return no(`${p.proposal_id} needs two people's approval (four eyes${unusual ? `: ${unusual}` : ""})`);
     }
     const highRisk = secondKeyReasons(db, p, now);
@@ -495,8 +531,10 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     transition(db, p.proposal_id, "PENDING_APPROVAL", "APPROVED");
     audit(db, "system", WITHIN_LIMIT, p.proposal_id, {
       terms_sha256: p.terms_sha256, approver, method: POLICY_METHOD, agent: args.agent, rule: args.rule.slice(0, 600),
+      // `agent` is whose limits and task mandates it was checked against, also at the execution; this is who proposed it.
+      ...(args.proposedBy ? { proposed_by: args.proposedBy } : {}),
       // Within the limit, the amount is a string and the currency is the limit's own (aloneDecision).
-      amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version,
+      amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version, ...EARLIER_COUNTED,
       // Where the limit comes from, in words: signed by the CFO (and which policy change), or a labelled system default.
       limit_source: sourceWords(inForce.source),
       // The task mandate it stands on, and the task token it came with (src/policy/taskMandates.ts, taskTokens.ts).
@@ -554,7 +592,7 @@ function decideBatchLines(db: DB, batch: ProposalRow, decision: Decision, approv
     transition(db, proposal_id, "PENDING_APPROVAL", decision);
     const window = decision === "APPROVED" ? windowToRecord(db, line.kind, method, now) : null;
     audit(db, "human", decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", proposal_id,
-      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo, ...(window ? { cancel_window: window } : {}) }, now);
+      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo, ...(decision === "APPROVED" ? EARLIER_COUNTED : {}), ...(window ? { cancel_window: window } : {}) }, now);
   }
 }
 
@@ -769,6 +807,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
           audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
           return { unsigned, check: sig ? "unsigned" : notary!.check };
         }
+        // A pause of the Payer or the Checker since code approved it to be paid alone (src/policy/signedApproval.ts). A
+        // re-run whose payout may be at the bank goes on to look it up; signerStopped refuses anything new there.
+        const resting = payoutUnderWay(db, proposalId, { own: true }) ? null : pausedSinceApproval(db, proposalId);
+        if (resting) throw new Error(`${proposalId}: ${resting}`);
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
         if (why) throw new Error(why);
@@ -794,6 +836,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (keyed) throw new Error(`${proposalId}: ${keyed}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // The CFO's limit over every way of paying together (src/policy/allRails.ts, P19-003), in this same write. A re-run
+        // whose payout may be at the bank goes on to look it up; the executors ask again right before every create.
+        const together = p.status === "FAILED" && outsideRecord(db, proposalId) ? null : allRailsTermsRefusal(db, terms, now);
+        if (together) throw new Error(`${proposalId}: ${together}`);
         // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
         // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, on by default for
         // a real company and off for the public demo, src/policy/companyDefaults.ts), and never while a supplier's
@@ -806,7 +852,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (vop) throw new Error(`${proposalId}: ${vop}`);
         // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
         // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts); nor is one that was
-        // rejected or given back since it was signed, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
+        // rejected or given back since it was signed, closed as paid another way, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
         // the bank is let through to look up and adopt only, as for sanctions above: the executors ask the same again
         // right before every create and send nothing. A batch has no such ask of its own here, so it stays refused.
         const held = invoiceRefusal(db, proposalId);
@@ -927,7 +973,19 @@ export function closeBlocked(db: DB, proposalId: string, typedPrefix: string, pe
   if (!prefixMatches(p.terms_sha256, typedPrefix)) throw new Error("typed prefix does not match the terms hash");
   const b = blockedApprovals(db, now).find((x) => x.proposal_id === proposalId);
   if (!b) throw new Error(`${proposalId} is ${p.status} and not blocked at execution; nothing to close`);
-  closeAsStale(db, proposalId, { error: b.reason, stopped: `closed by ${person} after its execution was blocked`, check: b.check, blocked_since: b.since }, {}, now);
+  closeRefused(db, proposalId, { error: b.reason, stopped: `closed by ${person} after its execution was blocked`, check: b.check, blocked_since: b.since }, now);
+}
+
+/**
+ * A person's no to an approved payment that has not begun, written so that code never pays its bills alone afterwards
+ * (./refusedBefore.ts). A batch is closed with its approved lines, as cancelApproved does: they run only with it.
+ */
+export function closeRefused(db: DB, proposalId: string, detail: { error: string } & Record<string, Json>, now = new Date()): void {
+  db.transaction(() => {
+    if (!closeAsStale(db, proposalId, { ...detail, refused_by_person: true }, {}, now)) return;
+    const lines = db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals p ON p.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND p.status = 'APPROVED' ORDER BY bl.position").all(proposalId) as { proposal_id: string }[];
+    for (const l of lines) closeAsStale(db, l.proposal_id, { ...detail, refused_by_person: true, batch: proposalId }, {}, now);
+  }).immediate();
 }
 
 /**
@@ -948,6 +1006,8 @@ export function cancelApproved(db: DB, proposalId: string, who: { by: string; ho
     try { kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind ?? p.kind); } catch { /* the column's kind */ }
     if (!COOLDOWN_KINDS.has(kind)) return { ok: false, reason: `${proposalId} is a ${kind}: only a payment is cancelled this way; nothing changed` };
     const batch = signedBatchOf(db, proposalId);
+    // Restored to before its bank answered (src/payouts/sentBeforeRestore.ts): cancelling would say nothing was paid.
+    if (payoutUnderWay(db, proposalId) || sentUnread(db, proposalId)) return { ok: false, reason: `${proposalId} may already be at the bank, and Purser is looking it up: it cannot be cancelled now; nothing changed` };
     if (batch && get(db, batch).status !== "FAILED") return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
     const w = cancelWindowOf(db, proposalId);
     const lines = kind === BATCH_KIND
@@ -990,6 +1050,6 @@ export function expireDue(db: DB, local = new Date()): string[] {
   // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
   const now = secureTimes(db, local).expiry;
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
-    .filter((p) => timeIsUp(p, now));
+    .filter((p) => isOver(p, now));
   return db.transaction(() => due.filter((p) => expireIfDue(db, p, now)).map((p) => p.proposal_id)).immediate();
 }

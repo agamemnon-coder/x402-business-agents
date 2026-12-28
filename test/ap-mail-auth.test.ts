@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
-import { mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
+import { ownedDomain, mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -35,7 +35,8 @@ const ar = (server: string, spf: string, dkim: string, dmarc: string) =>
   `Authentication-Results: ${server};\r\n\tdkim=${dkim} header.d=bergtex.example header.s=s1;\r\n\tspf=${spf} smtp.mailfrom=billing@bergtex.example;\r\n\tdmarc=${dmarc} (p=REJECT) header.from=bergtex.example\r\n`;
 const arc = (i: number, server: string, spf: string, dkim: string, dmarc: string) =>
   `ARC-Authentication-Results: i=${i}; ${server}; dkim=${dkim} header.d=bergtex.example; spf=${spf} smtp.mailfrom=billing@bergtex.example; dmarc=${dmarc} header.from=bergtex.example\r\n`;
-const withHeaders = (head: string, eml: Buffer) => Buffer.concat([Buffer.from(head), eml]);
+/** The results on top of a mail whose From line is the domain they are about (DMARC speaks of the From line's domain only). */
+const withHeaders = (head: string, eml: Buffer) => Buffer.from(head + eml.toString("latin1").replace("accounts@supplier.example", "billing@bergtex.example"), "latin1");
 
 let dir: string;
 let db: DB;
@@ -56,6 +57,12 @@ const meta = (id: string) => {
 const codes = (id: string) => apInvoice(db, id)!.findings.map((f) => f.code);
 const mail = async (head: string, text = EN, opts?: Parameters<typeof ingestEmail>[5]) =>
   ingestEmail(db, deps, withHeaders(head, emlWith(await pdfOf(text))), {}, "email", opts);
+
+describe("whose domain it is, to count mail by its sender", () => {
+  it("is the last two labels, and three under a name that others register below", () => {
+    for (const [d, own] of [["mail.supplier.nl", "supplier.nl"], ["a.b.abc.nl", "abc.nl"], ["supplier.co.uk", "supplier.co.uk"], ["mail.supplier.com.au", "supplier.com.au"], ["shop.myshopify.com", "shop.myshopify.com"], ["co.uk", "co.uk"], ["supplier.example", "supplier.example"]] as const) expect(ownedDomain(d), d).toBe(own);
+  });
+});
 
 describe("reading a receiving server's results (no DNS)", () => {
   const body = emlWith(Buffer.from("%PDF-1.4 x"));
@@ -86,6 +93,17 @@ describe("reading a receiving server's results (no DNS)", () => {
     expect(mailAuthRecord(withHeaders(ar("mx.unknown.example", "fail", "fail", "fail"), body), opts).sender_auth).toMatch(/^fail .*not a trusted receiving server/);
     expect(mailAuthRecord(body, opts)).toEqual({ mail_auth: "none (no SPF, DKIM or DMARC result in the message)" });
     expect(mailAuthRecord(body, { ...opts, required: true }).sender_auth).toMatch(/^none/);
+  });
+
+  // 24 Dec 2026: a result by name (Cloudflare's) that sits lower than the receiving server's own is the sender's.
+  it("takes the receiving server's own result, on top, over a forged one below it in Cloudflare's name", () => {
+    const raw = withHeaders(ar(MTA, "fail", "fail", "fail") + arc(1, CF, "pass", "pass", "pass"), body);
+    expect(mailAuthRecord(raw, { trusted: [CF, MTA], required: false }).sender_auth).toMatch(/^fail/);
+  });
+
+  it("holds SPF and DKIM of another domain than the From line's, and says so in the finding's words", () => {
+    const raw = withHeaders(`Authentication-Results: ${MTA}; dkim=pass header.d=evil.example; spf=pass smtp.mailfrom=x@evil.example; dmarc=none header.from=bergtex.example\r\n`, body);
+    expect(mailAuthRecord(raw, { trusted: [MTA], required: false }).sender_auth).toBe("fail (spf=pass, dkim=pass, dmarc=none; not for the From line's domain)");
   });
 });
 
@@ -148,7 +166,7 @@ describe("the cloud's mail, filed by the runner (pullMail)", () => {
       const DOMAIN = "in.purser.test";
       const send = async (raw: Buffer) => receiveEmail(c.env.sql, c.env.blobs, { from: "billing@bergtex.example", to: `northwind@${DOMAIN}`, raw: new Uint8Array(raw), rawSize: raw.length, setReject: () => undefined }, { domain: DOMAIN, now: c.clock.now });
       await send(emlWith(await pdfOf(EN)));
-      await send(withHeaders(arc(1, CF, "pass", "pass", "pass"), emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, "BTX-2026-23")))));
+      await send(withHeaders(arc(1, CF, "pass", "pass", "pass"), emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, "BTX-2026-23").replace("1,554.62", "1,000.00").replace("295.38", "190.00").replace("1,850.00", "1,190.00")))));
       await pullMail(db, deps, { url: "https://cloud.test", key: t.key, fetch: c.fetch });
       const byNo = (no: string) => apInvoices(db).find((i) => i.invoice_no === no)!;
       expect(byNo("BTX-2026-21").findings.map((f) => f.code)).toContain("sender_unverified");

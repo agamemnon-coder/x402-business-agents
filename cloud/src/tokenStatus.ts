@@ -4,10 +4,10 @@
 // shown only when the record holds it. An invoice without a record gets no token row at all (null).
 //
 // Where the record came from is said right next to the steps: Alta testnet (test money, financier simulated), a
-// stand-in run, or a local test chain. A link to the explorer is given only for an Alta testnet transaction whose
-// record carries the explorer's own URL for it.
+// stand-in run, or a local test chain. A transaction is shown as its hash, never a link: Alta's testnet
+// no longer returns the ones our records name (src/ui/testnetNote.ts).
 
-import { CHAIN_ID, EXPLORER_TX } from "../../src/metal/network.js";
+import { CHAIN_ID } from "../../src/metal/network.js";
 
 /** The record as this view reads it: the fields of TokenizeRunRecord it needs, nothing more. */
 export interface TokenRecordView {
@@ -29,7 +29,7 @@ export interface TokenStep {
   /** When it happened, from the record; null when not done. */
   at: string | null;
   /** The transaction that did it (none for "signed": that is the CFO's Face ID over the terms hash). */
-  tx: { hash: string; url: string | null } | null;
+  tx: { hash: string } | null;
   /** Said when the step's transaction is there but did not succeed. */
   note: string | null;
 }
@@ -74,9 +74,8 @@ export function tokenStatus(invoiceNo: string, records: readonly TokenRecordView
   for (const step of ["tokenized", "financed", "settled"] as const) {
     const t = txOf(STEP_TX[step]);
     const ok = chain && t?.status === "success";
-    const url = t && origin === "metal-testnet" && t.explorer === `${EXPLORER_TX}${t.hash}` ? t.explorer : null;
     steps.push({
-      step, done: ok, at: ok ? t!.at : null, tx: t ? { hash: t.hash, url } : null,
+      step, done: ok, at: ok ? t!.at : null, tx: t ? { hash: t.hash } : null,
       note: !t ? null : t.status === "reverted" ? "the transaction reverted" : t.status === "signed" ? "sent, no receipt yet" : !chain ? "the step before it is not done" : null,
     });
     chain = ok;
@@ -97,7 +96,7 @@ function tokenRow(s){
   for(const st of s.steps){const li=el('li',st.done?'done':'',[el('span','n',st.done?'✓':''),el('b','',words[st.step]),st.at?el('span','s',day(st.at.slice(0,10))):null,st.note?el('span','s',st.note):null]);steps.append(li)}
   const hashes=el('details','tk-ids',[el('summary','',t('tk.ids'))]);
   hashes.append(el('div','mono',t('tk.terms')+' '+s.terms_sha256));
-  for(const st of s.steps)if(st.tx){const row=el('div','mono');if(st.tx.url){const a=el('a','',st.tx.hash);a.href=st.tx.url;a.rel='noopener noreferrer';a.target='_blank';row.append(words[st.step]+' ',a)}else row.append(words[st.step]+' '+st.tx.hash);hashes.append(row)}
+  for(const st of s.steps)if(st.tx)hashes.append(el('div','mono',words[st.step]+' '+st.tx.hash));
   return el('div','tk',[el('div','tk-label pill',s.label),steps,hashes]);
 }
 `;

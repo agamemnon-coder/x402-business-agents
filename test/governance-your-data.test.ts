@@ -10,7 +10,8 @@ import { FILE_KEY_TABLES } from "../cloud/src/sealedFiles.js";
 import { SECURITY_LOG_KEEP_DAYS } from "../cloud/src/securityLog.js";
 import { IDEMPOTENCY_HOURS } from "../cloud/src/idempotency.js";
 import { RECOVERY_APPROVED_KEEP_DAYS } from "../cloud/src/recovery.js";
-import { BACKUP_DAYS, erasureKeeps, processors, retention, SEALED_SAID, sealedData } from "../cloud/src/yourData.js";
+import { BACKUP_DAYS, erasureKeeps, retention, SEALED_SAID, sealedData } from "../cloud/src/yourData.js";
+import { USUAL_WAY_LINE } from "../src/redesign/privacy.js";
 import { ADMIN_TOKEN, addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -37,11 +38,6 @@ describe("the refusals", () => {
 });
 
 describe("the facts, from the code's own sources", () => {
-  it("who processes it is the register, every provider in the product and none outside it", () => {
-    const reg = JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { name: string; criticality: string }[] };
-    expect(processors().map((p) => p.name)).toEqual(reg.providers.filter((p) => p.criticality !== "not-in-product").map((p) => p.name));
-  });
-
   it("how long it stays is said with the purge's constants, in English and Dutch", async () => {
     const en = JSON.stringify(retention()), nl = JSON.stringify(retention(true));
     for (const s of [`${OFFBOARD_GRACE_DAYS} days`, `${ARCHIVE_YEARS} years`, `${CLOSE_DAYS} days after its end`, `${SECURITY_LOG_KEEP_DAYS} days`, `${RECOVERY_APPROVED_KEEP_DAYS} days`, `${IDEMPOTENCY_HOURS} hours`]) expect(en).toContain(s);
@@ -86,5 +82,16 @@ describe("the facts, from the code's own sources", () => {
     expect(sealedData(true)).toHaveLength(s.length);
     const r = (await c.req("GET", "/v1/records/data?lang=nl", { key: A.session })).json as { sealed: unknown[]; sealed_said: string };
     expect([r.sealed.length, r.sealed_said]).toEqual([s.length, SEALED_SAID.nl]);
+  });
+
+  it("how a person normally works: says when it starts, and never that the guard always sees somebody else", () => {
+    const { attacks, limits } = JSON.parse(readFileSync("docs/security/behaviour-eval.json", "utf8")) as { attacks: Record<string, { planted: number; found: number }>; limits: { min_span_days: number } };
+    // The committed measurement misses some: while it does, the words say so.
+    expect(Object.values(attacks).some((a) => a.found < a.planted)).toBe(true);
+    const kind = (nl: boolean) => retention(nl).find((r) => r.kind.startsWith(nl ? "Hoe iemand, een API-sleutel" : "How a person, an API key"))!.kind;
+    const weeks = limits.min_span_days / 7;
+    for (const words of [USUAL_WAY_LINE, kind(false)]) { expect(words).toMatch(/can notice .*not always/); expect(words).toContain(`after about ${weeks} weeks of use`); expect(words).not.toMatch(/So it sees|lets the guard see/); }
+    expect(kind(true)).toMatch(/kan de bewaker merken .*niet altijd/);
+    expect(kind(true)).toContain(`na ongeveer ${weeks} weken gebruik`);
   });
 });

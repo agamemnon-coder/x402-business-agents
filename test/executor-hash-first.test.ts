@@ -18,6 +18,7 @@ import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
+import { execute } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { decide } from "../src/policy/approvals.js";
@@ -86,6 +87,18 @@ describe("hash first: a changed proposal reaches nothing outside Purser", () => 
     const o = outside();
     await expect(executeSupplierPayment(l.db, o.rest, null, l.proposalId)).rejects.toThrow(`terms do not match the approved hash ${signed}`);
     expect(o.calls).toEqual([]);
+  }, 60_000);
+
+  it.each(["invoice_payment", "supplier_payment"])("in the flow, a %s changed by one cent asks Airwallex nothing, its batches neither, and is blocked for the changed terms", async (kind) => {
+    const l = await standInLedger();
+    const signed = approvedHash(l.db, l.proposalId);
+    addOneCent(l.db, l.proposalId);
+    l.db.prepare("UPDATE proposals SET kind = ? WHERE proposal_id = ?").run(kind, l.proposalId);
+    const o = outside(), rails = { rail: o.recorded("rail", new FakeAirwallex()), sim: o.recorded("sim", new FakeAirwallex()), batches: o.recorded("batches", new FakeBatchTransfers() as BatchTransferRail) };
+    await expect(execute(l.db, l.proposalId, undefined, undefined, rails)).rejects.toThrow(`terms do not match the approved hash ${signed}`);
+    expect(o.calls).toEqual([]);
+    const blocked = l.db.prepare("SELECT payload_json FROM audit_log WHERE event LIKE '%block%' AND subject = ?").all(l.proposalId) as { payload_json: string }[];
+    expect(blocked.map((b) => b.payload_json).join()).toMatch(/terms do not match the approved hash/);
   }, 60_000);
 
   it("an unapproved proposal is refused before any outside call too", async () => {

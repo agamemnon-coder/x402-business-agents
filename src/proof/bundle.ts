@@ -16,7 +16,9 @@
 // under the company's audit checkpoint keys, both of which must verify. The plain JavaScript checks Ed25519 with WebCrypto;
 // ML-DSA-65 is not in WebCrypto, so it is checked only where the caller hands in a verifier (npm run verify-bundle does,
 // with the pinned library; since 21 Dec 2026 /verify too, with the site's ML-DSA worker). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
-// field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
+// field is labelled "no Purser signature (before hybrid bundles)" and checked as before. The keys travel in the file, so
+// without the company's keys pinned (o.trusted) both halves say only that somebody signed it: that check is then said NOT
+// checked, "whose keys these are" (24 Dec), and never "Purser's signature verifies".
 
 // The per-payment STARK (4 Dec; docs/security/stark-proofs.md): a bundle may carry `stark`, a proof that the payment met
 // its tenant's committed policy, with the terms commitment's salt. It is checked by the pinned WebAssembly verifier the
@@ -46,9 +48,9 @@ export const PROOF_MEANS = [
 ] as const;
 /**
  * What Purser's signature adds, for a bundle that carries one (4 Dec): word for word on /verify and in the command line.
- * It says who made the file, not that the engine decided well.
+ * It says who made the file only to a reader who pins the company's keys, and never that the engine decided well.
  */
-export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA, the company's audit checkpoint keys) covers the whole file: the decision and the ledger entries are as Purser's engine made them, not changed since. It proves who made the file, not that the decision was right.";
+export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA, over the whole file) counts only when its keys are pinned, the company's audit checkpoint keys: then the decision and the ledger entries are as Purser's engine made them, not changed since. It then proves who made the file, not that the decision was right. Without pinned keys, by whom is not known: anyone can sign a file with keys of their own.";
 /** The line of PROOF_MEANS that only a refusal's bundle (one with asked terms) bears out. */
 export const PROOF_REFUSAL_MEANS = PROOF_MEANS[1];
 /** What a valid bundle proves, for this bundle: the refusal line only when it carries the asked terms. */
@@ -172,8 +174,12 @@ export interface ProofResult {
   checks: ProofCheck[];
   /** False when a check could not be made here: the result is then not a full verification. */
   complete: boolean;
-  /** Purser's signature: verified (both halves), unchecked (a half not checked here), failed, or none (labelled). */
-  purser: { state: "verified" | "unchecked" | "failed" | "none"; words: string };
+  /**
+   * Purser's signature: verified (both halves, by the pinned keys), unpinned (both halves, by keys nobody pinned: whose is
+   * not known), unchecked (a half not checked here), failed, or none (labelled). `ml_dsa_only`, of an unchecked one: Ed25519
+   * verifies, and the ML-DSA half alone was not checked.
+   */
+  purser: { state: "verified" | "unpinned" | "unchecked" | "failed" | "none"; words: string; ml_dsa_only?: true };
   /** Who signed these terms: the passkey and its post-quantum key, or the passkey alone. Absent when the file is no bundle. */
   approval?: { state: "hybrid" | "unchecked" | "failed" | "passkey-alone"; words: string };
 }
@@ -207,19 +213,21 @@ export interface ProofVerifyOptions {
 export const PROOF_VERIFY_JS = String.raw`
 var PROOF_FORMAT = "purser.proof-bundle/v1";
 function pvIsObj(v) { return typeof v === "object" && v !== null && !Array.isArray(v); }
-// Base64url to bytes, or null when it cannot be decoded (a length of 4n+1 has no bytes): never throws.
+${/* Base64url to bytes, or null when it cannot be decoded (a length of 4n+1 has no bytes): never throws. */""}
 function pvB64u(s) { var t = String(s), b; if (t.length % 4 === 1) return null; try { b = atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)); } catch (e) { return null; } var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 function pvToB64u(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function pvHex(u) { var s = ""; for (var i = 0; i < u.length; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16); return s; }
+${/* Client data as JSON, read strictly (src/lib/clientData.ts): throws on a byte-order mark and on bytes that are not UTF-8. */""}
+function pvClient(u) { return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(u)); }
 function pvUtf8(s) { return new TextEncoder().encode(s); }
 function pvSha(u) { return crypto.subtle.digest("SHA-256", u).then(function (d) { return new Uint8Array(d); }); }
 function pvShaHex(s) { return pvSha(pvUtf8(s)).then(pvHex); }
-// Domain separation (30 Nov): the tag of an approval's challenge, and the moment from which every approval is v1.
+${/* Domain separation (30 Nov): the tag of an approval's challenge, and the moment from which every approval is v1. */""}
 var PV_APPROVE_TAG = "purser/approve/v1", PV_V1_SINCE = "2026-12-01T00:00:00.000Z";
 function pvFromHex(h) { var u = new Uint8Array(h.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(2 * i, 2), 16); return u; }
 function pvConcat(a, b) { var u = new Uint8Array(a.length + b.length); u.set(a, 0); u.set(b, a.length); return u; }
 function pvShort(h) { return typeof h === "string" && h.length > 16 ? h.slice(0, 12) + "…" + h.slice(-4) : String(h); }
-// RFC 8785 (JCS) for what the terms and the ledger hold: strings, whole numbers, booleans, null, arrays, objects.
+${/* RFC 8785 (JCS) for what the terms and the ledger hold: strings, whole numbers, booleans, null, arrays, objects. */""}
 function pvJcs(v) {
   if (v === null || typeof v === "boolean" || typeof v === "string") return JSON.stringify(v);
   if (typeof v === "number") { if (!Number.isInteger(v)) throw new Error("a number that is not whole: " + v); return JSON.stringify(v); }
@@ -227,9 +235,9 @@ function pvJcs(v) {
   if (pvIsObj(v)) return "{" + Object.keys(v).filter(function (k) { return v[k] !== undefined; }).sort().map(function (k) { return JSON.stringify(k) + ":" + pvJcs(v[k]); }).join(",") + "}";
   throw new Error("a value JSON does not have");
 }
-// The signed terms carry no numbers at all (money is a decimal string), as src/lib/terms.ts insists.
+${/* The signed terms carry no numbers at all (money is a decimal string), as src/lib/terms.ts insists. */""}
 function pvNoNumbers(v) { if (typeof v === "number") return false; if (Array.isArray(v)) return v.every(pvNoNumbers); if (pvIsObj(v)) return Object.keys(v).every(function (k) { return pvNoNumbers(v[k]); }); return true; }
-// A small CBOR reader for a COSE key (a map of small integers to integers and byte strings).
+${/* A small CBOR reader for a COSE key (a map of small integers to integers and byte strings). */""}
 function pvCbor(u) {
   var i = 0;
   function len(ai) { if (ai < 24) return ai; if (ai === 24) return u[i++]; if (ai === 25) { var a = (u[i] << 8) | u[i + 1]; i += 2; return a; } if (ai === 26) { var b = ((u[i] << 24) >>> 0) + ((u[i + 1] << 16) | (u[i + 2] << 8) | u[i + 3]); i += 4; return b; } throw new Error("CBOR length"); }
@@ -246,10 +254,10 @@ function pvCbor(u) {
   }
   return item();
 }
-// COSE AKP (kty 7, RFC 9964): ML-DSA-44 (alg -48), ML-DSA-65 (-49), ML-DSA-87 (-50): name, public key and signature bytes.
+${/* COSE AKP (kty 7, RFC 9964): ML-DSA-44 (alg -48), ML-DSA-65 (-49), ML-DSA-87 (-50): name, public key and signature bytes. */""}
 var PV_ML_DSA = { "-48": ["ML-DSA-44", 1312, 2420], "-49": ["ML-DSA-65", 1952, 3309], "-50": ["ML-DSA-87", 2592, 4627] };
-// An ML-DSA signature (pure ML-DSA, the empty context): true or false; null when nothing here can check ML-DSA.
-// pvMlDsaVerify(name, publicKey, signature, data) is what the command line hands in; a browser uses WebCrypto ML-DSA.
+${/* An ML-DSA signature (pure ML-DSA, the empty context): true or false; null when nothing here can check ML-DSA. */""}
+${/* pvMlDsaVerify(name, publicKey, signature, data) is what the command line hands in; a browser uses WebCrypto ML-DSA. */""}
 function pvMlDsa(k, sig, data) {
   if (sig.length !== k.sigLen) return Promise.resolve(false);
   var given = typeof pvMlDsaVerify === "function" ? pvMlDsaVerify : null;
@@ -260,7 +268,7 @@ function pvMlDsa(k, sig, data) {
       .then(function (ok) { return ok === true; }, function () { return null; });
   } catch (e) { return Promise.resolve(null); }
 }
-// COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257); or an ML-DSA key (AKP, kty 7), checked by pvMlDsa.
+${/* COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257); or an ML-DSA key (AKP, kty 7), checked by pvMlDsa. */""}
 function pvKey(cose) {
   var m = pvCbor(cose);
   if (!(m instanceof Map)) return Promise.reject(new Error("the public key is not a COSE map"));
@@ -282,7 +290,7 @@ function pvKey(cose) {
   }
   return Promise.reject(new Error("a key type this check does not know (kty " + kty + ", alg " + alg + "); ES256 and RS256 are known"));
 }
-// A WebAuthn ES256 signature is DER (a SEQUENCE of two INTEGERs); WebCrypto takes r and s, 32 bytes each.
+${/* A WebAuthn ES256 signature is DER (a SEQUENCE of two INTEGERs); WebCrypto takes r and s, 32 bytes each. */""}
 function pvDerToRaw(d) {
   if (d.length < 8 || d[0] !== 0x30 || d[1] !== d.length - 2 || d[2] !== 0x02) return null;
   var rl = d[3], r = d.subarray(4, 4 + rl);
@@ -293,14 +301,14 @@ function pvDerToRaw(d) {
   [r, s].forEach(function (x, k) { while (x.length > 32 && x[0] === 0) x = x.subarray(1); if (x.length > 32) ok = false; else out.set(x, k * 32 + 32 - x.length); });
   return ok ? out : null;
 }
-// "1850.00" as cents, or null for anything else.
+${/* "1850.00" as cents, or null for anything else. */""}
 function pvCents(s) { var m = /^(\d+)\.(\d{2})$/.exec(String(s)); return m ? Number(m[1]) * 100 + Number(m[2]) : null; }
-// A ledger line's amount: whole, non-negative cents as a JSON number, else NaN, so the entry does not balance (the second
-// verifier, src/proof/verifyIndependent.ts, found "| 0" counting 413.5 cents as 413 and 2^32 as 0).
+${/* A ledger line's amount: whole, non-negative cents as a JSON number, else NaN, so the entry does not balance (the second */""}
+${/* verifier, src/proof/verifyIndependent.ts, found "| 0" counting 413.5 cents as 413 and 2^32 as 0). */""}
 function pvCent(v) { return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : NaN; }
 function pvMoney(c) { var n = Math.abs(c); return (c < 0 ? "-" : "") + Math.floor(n / 100) + "." + String(n % 100).padStart(2, "0"); }
 
-// Anything at all is answered with checks, never a throw: a failure while reading the file is a failed check.
+${/* Anything at all is answered with checks, never a throw: a failure while reading the file is a failed check. */""}
 function verifyProofBundle(b, o) {
   var r;
   try { r = pvVerify(b); } catch (e) { r = Promise.resolve({ ok: false, checks: [{ check: "error", ok: false, detail: e && typeof e.message === "string" ? e.message : "the file could not be read" }] }); }
@@ -308,9 +316,9 @@ function verifyProofBundle(b, o) {
     return { ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "error", ok: false, detail: e && e.message ? e.message : String(e) }] };
   });
 }
-// The approval's second signature (21 Dec 2026), when the bundle carries one: the post-quantum key bound to the passkey
-// signed the same terms, for the same site, with its user verified. Checked like the passkey's: the challenge from the
-// terms' own hash, never from the file. ML-DSA that nothing here can check is NOT checked: never a pass.
+${/* The approval's second signature (21 Dec 2026), when the bundle carries one: the post-quantum key bound to the passkey */""}
+${/* signed the same terms, for the same site, with its user verified. Checked like the passkey's: the challenge from the */""}
+${/* terms' own hash, never from the file. ML-DSA that nothing here can check is NOT checked: never a pass. */""}
 var PV_ALONE = "signed by the passkey alone: this file carries no post-quantum signature";
 function pvPqApproval(b, r) {
   if (!(r.checks.length > 0 && r.checks[0].check === "format" && r.checks[0].ok)) return r;
@@ -328,7 +336,7 @@ function pvPqApproval(b, r) {
   if (!ad || !cdj || !sig || !cose) return add(false, "pq_approval is not a WebAuthn assertion with its public key: a field is missing, unknown or not base64url");
   if (q.credential_id === b.assertion.credential_id || pk.cose === b.public_key.cose) return add(false, "the second signature is by the passkey itself, not by a second key");
   var cd, text;
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); } catch (e) { cd = null; }
+  try { cd = pvClient(cdj); } catch (e) { cd = null; }
   try { text = pvNoNumbers(b.terms) ? pvJcs(b.terms) : null; } catch (e) { text = null; }
   if (text === null) return add(false, "the terms have no canonical form to check it over");
   return pvShaHex(text).then(function (h) {
@@ -336,7 +344,7 @@ function pvPqApproval(b, r) {
       var ch = pvIsObj(cd) && typeof cd.challenge === "string" && /^[A-Za-z0-9_-]+$/.test(cd.challenge) ? pvB64u(cd.challenge) : null, k = x[3];
       if (!k.mlDsa || k.alg === "ML-DSA-44") return add(false, "the second key is " + k.alg + ", not ML-DSA-65 or ML-DSA-87: no post-quantum signature");
       if (!ch || pvHex(ch) !== x[0]) return add(false, k.alg + " signed other terms: its challenge is not derived from the terms hash " + pvShort(h));
-      if (cd.type !== "webauthn.get" || cd.origin !== b.origin || cd.crossOrigin === true) return add(false, "its client data is not an approval for " + b.origin);
+      if (cd.type !== "webauthn.get" || cd.origin !== b.origin || (cd.crossOrigin !== undefined && cd.crossOrigin !== false)) return add(false, "its client data is not an approval for " + b.origin);
       if (ad.length < 37 || pvHex(ad.slice(0, 32)) !== x[1]) return add(false, "it was made for another site than " + b.rp_id);
       if ((ad[32] & 5) !== 5) return add(false, "its flags do not say the user was present and verified");
       return pvMlDsa(k.mlDsa, sig, pvConcat(ad, x[2])).then(function (ok) {
@@ -346,9 +354,9 @@ function pvPqApproval(b, r) {
     });
   }).catch(function (e) { return add(false, e && e.message ? e.message : String(e)); });
 }
-// The STARK proof (4 Dec; docs/security/stark-proofs.md), when the bundle carries one: checked only by the verifier the
-// caller hands in (o.starkVerify, the pinned WebAssembly build), else NOT checked: never a pass. A proof about other terms,
-// one that does not hold, or a salt that does not re-derive its terms commitment fails the bundle.
+${/* The STARK proof (4 Dec; docs/security/stark-proofs.md), when the bundle carries one: checked only by the verifier the */""}
+${/* caller hands in (o.starkVerify, the pinned WebAssembly build), else NOT checked: never a pass. A proof about other terms, */""}
+${/* one that does not hold, or a salt that does not re-derive its terms commitment fails the bundle. */""}
 function pvStark(b, o, r) {
   if (!pvIsObj(b) || b.stark === undefined) return r;
   function add(ok, detail, unchecked) {
@@ -368,10 +376,10 @@ function pvStark(b, o, r) {
       return add(pvIsObj(v) && v.ok === true, pvIsObj(v) && typeof v.detail === "string" ? v.detail : "the STARK verifier gave no answer");
     }, function (e) { return add(false, "the STARK verifier failed: " + (e && e.message ? e.message : String(e))); });
 }
-// Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 (or ML-DSA-87, the suite
-// "ed25519+ml-dsa-87") over the context, a line break and SHA-256 of the whole file in canonical form, this field
-// without its two signatures. Ed25519 is checked with WebCrypto; ML-DSA only with the verifier the caller hands in
-// (o.pqVerify), else it is NOT checked: never a pass. Each suite: its ML-DSA name, key and signature lengths (base64url).
+${/* Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 (or ML-DSA-87, the suite */""}
+${/* "ed25519+ml-dsa-87") over the context, a line break and SHA-256 of the whole file in canonical form, this field */""}
+${/* without its two signatures. Ed25519 is checked with WebCrypto; ML-DSA only with the verifier the caller hands in */""}
+${/* (o.pqVerify), else it is NOT checked: never a pass. Each suite: its ML-DSA name, key and signature lengths (base64url). */""}
 var PV_SIG_V = "purser.proof-bundle/v2", PV_SIGNED_SINCE = "2026-12-04T00:00:00.000Z";
 var PV_HYBRIDS = { "ed25519+ml-dsa-65": ["ML-DSA-65", 2603, 4412], "ed25519+ml-dsa-87": ["ML-DSA-87", 3456, 6170] };
 var PV_UNSIGNED_BEFORE = "no Purser signature (before hybrid bundles)";
@@ -394,7 +402,7 @@ function pvPurser(b, o, r) {
   if (s === undefined) return finish("none", typeof b.made_at === "string" && Date.parse(b.made_at) < Date.parse(PV_SIGNED_SINCE) ? PV_UNSIGNED_BEFORE : PV_UNSIGNED_AFTER);
   function add(ok, detail, unchecked) {
     r.checks.push(unchecked ? { check: "purser signature", ok: false, detail: detail, unchecked: true } : { check: "purser signature", ok: !!ok, detail: detail });
-    return finish(unchecked ? "unchecked" : ok ? "verified" : "failed", detail);
+    return finish(unchecked || (ok ? "verified" : "failed"), detail);
   }
   var B = /^[A-Za-z0-9_-]+$/, H16 = /^[0-9a-f]{16}$/;
   var suite = pvIsObj(s) && typeof s.sig_scheme === "string" && Object.prototype.hasOwnProperty.call(PV_HYBRIDS, s.sig_scheme) ? PV_HYBRIDS[s.sig_scheme] : null;
@@ -421,13 +429,17 @@ function pvPurser(b, o, r) {
       if (ed === false) return add(false, "Ed25519 (key " + s.key_id + ") does not verify" + over + ": the file was changed after Purser signed it, or another key signed it");
       if (pq === false) return add(false, PQ + " (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
       var pins = Array.isArray(o.trusted) ? o.trusted : null;
+      var whose = "; whose keys these are is NOT checked, because none is pinned: compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys), or pin those with npm run verify-bundle -- <file> --trust";
       if (pins && (pins.indexOf(s.public_key) < 0 || pins.indexOf(s.pq_public_key) < 0)) return add(false, "signed by " + keys + ", which " + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "are" : "is") + " not the pinned key" + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "s" : ""));
       if (ed !== true || pq !== true) {
-        return add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
-          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves"), true);
+        add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
+          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves") + (pins ? "" : whose), "unchecked");
+        if (ed === true) r.purser.ml_dsa_only = true;
+        return r;
       }
+      if (!pins) return add(false, "both halves verify, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ", so it was not changed since it was signed" + whose, "unpinned");
       return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
-        + (pins ? "; both keys pinned" : "; compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys)"));
+        + "; both keys pinned");
       });
     });
   });
@@ -442,7 +454,7 @@ function pvVerify(b) {
     && typeof b.rp_id === "string" && b.rp_id.length > 0 && typeof b.origin === "string" && pvIsObj(a)
     && [a.authenticatorData, a.clientDataJSON, a.signature].every(function (x) { return typeof x === "string" && B64.test(x); })
     && pvIsObj(pk) && typeof pk.cose === "string" && B64.test(pk.cose) && pvIsObj(b.decision) && pvIsObj(b.ledger) && Array.isArray(b.ledger.entries);
-  // Each base64url field decoded once, here: one that cannot be decoded fails the format check, naming it.
+  ${/* Each base64url field decoded once, here: one that cannot be decoded fails the format check, naming it. */""}
   var ad = shaped ? pvB64u(a.authenticatorData) : null, cdj = shaped ? pvB64u(a.clientDataJSON) : null, sig = shaped ? pvB64u(a.signature) : null, cose = shaped ? pvB64u(pk.cose) : null;
   var undecoded = shaped ? [["assertion.authenticatorData", ad], ["assertion.clientDataJSON", cdj], ["assertion.signature", sig], ["public_key.cose", cose]].filter(function (f) { return f[1] === null; }).map(function (f) { return f[0]; }) : [];
   if (!add("format", shaped && undecoded.length === 0, !shaped ? "not a " + PROOF_FORMAT + " file (a field is missing or of the wrong type)"
@@ -450,10 +462,10 @@ function pvVerify(b) {
 
   var canonical, cd;
   try { canonical = pvNoNumbers(b.terms) ? pvJcs(b.terms) : null; } catch (e) { canonical = null; }
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); } catch (e) { cd = null; }
+  try { cd = pvClient(cdj); } catch (e) { cd = null; }
 
   return Promise.resolve().then(function () {
-    // 1. The terms hash: recomputed here from the terms, never taken from the file.
+    ${/* 1. The terms hash: recomputed here from the terms, never taken from the file. */""}
     if (canonical === null) { add("terms hash", false, "the terms carry a number or another value signed terms never have"); return null; }
     return pvShaHex(canonical).then(function (h) {
       var same = b.canonical === canonical;
@@ -463,9 +475,9 @@ function pvVerify(b) {
       return h;
     });
   }).then(function (h) {
-    // 2. The challenge the passkey signed is derived from that hash, in an assertion for this origin. Scheme v1 (the
-    // file says challenge_scheme "v1"): SHA-256("purser/approve/v1" followed by the hash's 32 bytes), so no sign-in
-    // can be one. A file without it is v0, made before the switch: the hash's 32 raw bytes, and only when made before it.
+    ${/* 2. The challenge the passkey signed is derived from that hash, in an assertion for this origin. Scheme v1 (the */""}
+    ${/* file says challenge_scheme "v1"): SHA-256("purser/approve/v1" followed by the hash's 32 bytes), so no sign-in */""}
+    ${/* can be one. A file without it is v0, made before the switch: the hash's 32 raw bytes, and only when made before it. */""}
     var chb = pvIsObj(cd) && typeof cd.challenge === "string" && B64.test(cd.challenge) ? pvB64u(cd.challenge) : null, ch = chb ? pvHex(chb) : null;
     var v1 = b.challenge_scheme === "v1", early = typeof b.made_at === "string" && Date.parse(b.made_at) < Date.parse(PV_V1_SINCE);
     return (h === null ? Promise.resolve(null) : pvSha(pvConcat(pvUtf8(PV_APPROVE_TAG), pvFromHex(h))).then(pvHex)).then(function (want1) {
@@ -477,9 +489,9 @@ function pvVerify(b) {
         : early ? "clientDataJSON.challenge is " + ch + ", the terms hash (scheme v0, made before " + PV_V1_SINCE.slice(0, 10) + ")"
         : "clientDataJSON.challenge is the raw terms hash (scheme v0), but the file was made on or after " + PV_V1_SINCE.slice(0, 10) + ", when every approval is v1")
       : "clientDataJSON.challenge is " + ch + ", not derived from the terms hash " + String(h));
-    var typeOk = pvIsObj(cd) && cd.type === "webauthn.get", originOk = pvIsObj(cd) && cd.origin === b.origin, framed = pvIsObj(cd) && cd.crossOrigin === true;
+    var typeOk = pvIsObj(cd) && cd.type === "webauthn.get", originOk = pvIsObj(cd) && cd.origin === b.origin, framed = pvIsObj(cd) && cd.crossOrigin !== undefined && cd.crossOrigin !== false;
     add("client data", typeOk && originOk && !framed, pvIsObj(cd) ? "type " + String(cd.type) + ", origin " + String(cd.origin) + (originOk ? "" : " (the file says " + b.origin + ")") + (framed ? ", inside a frame on another site" : "") : "clientDataJSON is not JSON");
-    // 3. The authenticator data: its first 32 bytes are SHA-256 of the rpId; the flags say user present and verified.
+    ${/* 3. The authenticator data: its first 32 bytes are SHA-256 of the rpId; the flags say user present and verified. */""}
     return pvShaHex(b.rp_id).then(function (rph) {
       var got = ad.length >= 37 ? pvHex(ad.slice(0, 32)) : null;
       add("rp id", got === rph, got === null ? "the authenticator data is too short" : "rpIdHash " + pvShort(got) + (got === rph ? " = SHA-256(\"" + b.rp_id + "\")" : ", SHA-256(\"" + b.rp_id + "\") is " + pvShort(rph)));
@@ -489,7 +501,7 @@ function pvVerify(b) {
     });
     });
   }).then(function (h) {
-    // 4. The signature over authenticatorData followed by SHA-256(clientDataJSON), with the public key.
+    ${/* 4. The signature over authenticatorData followed by SHA-256(clientDataJSON), with the public key. */""}
     return pvSha(cdj).then(function (cdh) {
       var signed = new Uint8Array(ad.length + 32); signed.set(ad, 0); signed.set(cdh, ad.length);
       return pvKey(cose).then(function (k) {
@@ -509,11 +521,11 @@ function pvVerify(b) {
       }, function (e) { add("signature", false, e.message); return h; });
     });
   }).then(function (h) {
-    // 5. The engine's decision, each field against what it must equal (fuzzing, 19 Nov: an edited copy showed it
-    // passing). The engine makes a bundle only for a payment (paid) or a refusal (refused). It names the signed hash.
-    // What was sent is the signed terms, or for a refusal the asked terms (hashed here). A signature over other terms is
-    // never verified, and the executor never accepts them (it checks the approved hash). A payment made a transfer, a
-    // refusal none, and "changed" lists the fields where the asked terms differ.
+    ${/* 5. The engine's decision, each field against what it must equal (fuzzing, 19 Nov: an edited copy showed it */""}
+    ${/* passing). The engine makes a bundle only for a payment (paid) or a refusal (refused). It names the signed hash. */""}
+    ${/* What was sent is the signed terms, or for a refusal the asked terms (hashed here). A signature over other terms is */""}
+    ${/* never verified, and the executor never accepts them (it checks the approved hash). A payment made a transfer, a */""}
+    ${/* refusal none, and "changed" lists the fields where the asked terms differ. */""}
     var x = b.asked, xc = null;
     if (x !== undefined) { try { xc = pvIsObj(x) && pvIsObj(x.terms) && pvNoNumbers(x.terms) ? pvJcs(x.terms) : null; } catch (e) { xc = null; } }
     return (xc === null ? Promise.resolve(null) : pvShaHex(xc)).then(function (xh) {
@@ -531,7 +543,7 @@ function pvVerify(b) {
         : v && acc ? "a refusal both checks passed" : other && (v || acc) ? "terms other than the signed ones verified or accepted" : moved !== 0 ? "a refusal that moved money" : null;
       if (!why && !changedOk) why = "the changed fields are not the ones that differ";
       add("decision", !why, String(o) + "; signed " + pvShort(d.signed_sha256) + ", sent " + pvShort(d.sent_sha256) + "; signature " + String(v) + ", executor " + String(acc) + "; transfers " + d.transfers_before + " → " + d.transfers_after + (why ? ": " + why : ""));
-      // 6. A refusal: the asked terms hash differently, so the signature (whose challenge is the signed hash) cannot cover them.
+      ${/* 6. A refusal: the asked terms hash differently, so the signature (whose challenge is the signed hash) cannot cover them. */""}
       if (x === undefined) return h;
       if (xc === null) { add("asked terms", false, "the asked terms are missing or not terms"); return h; }
       if (x.canonical !== xc) { add("asked terms", false, "the file's canonical text of the asked terms is not their canonical JSON"); return h; }
@@ -541,7 +553,7 @@ function pvVerify(b) {
       return h;
     });
   }).then(function (h) {
-    // 7. The ledger: every entry's lines balance per currency, its hash covers its body and the one before.
+    ${/* 7. The ledger: every entry's lines balance per currency, its hash covers its body and the one before. */""}
     var es = b.ledger.entries, bad = null, i = 0, sums = [];
     es.forEach(function (e) {
       var by = {};
@@ -551,9 +563,9 @@ function pvVerify(b) {
       sums.push("entry " + e.entry_id + " " + pvMoney(dr) + " = " + pvMoney(dr - off.reduce(function (s, c) { return s + by[c]; }, 0)));
       if (!bad && ((e.lines || []).length < 2 || off.length)) bad = "entry " + e.entry_id + " does not balance (" + off.map(function (c) { return c + " " + (by[c] === by[c] ? pvMoney(by[c]) : "an amount that is not whole cents"); }).join(", ") + ")";
     });
-    // A refusal books nothing: no entry of this invoice may be the true answer then; a payment must have its entries.
-    // Only for an invoice never paid: when the decision says it had a transfer before the refusal (nightly fuzz,
-    // 28 Nov), that payment's entries are in the ledger and the file must show them, or they were taken out.
+    ${/* A refusal books nothing: no entry of this invoice may be the true answer then; a payment must have its entries. */""}
+    ${/* Only for an invoice never paid: when the decision says it had a transfer before the refusal (nightly fuzz, */""}
+    ${/* 28 Nov), that payment's entries are in the ledger and the file must show them, or they were taken out. */""}
     var before = b.decision.transfers_before, paidBefore = !(before === 0 && b.decision.transfers_after === 0);
     var none = es.length === 0, mayBeNone = String(b.decision.outcome) === "refused" && !paidBefore;
     if (none) {
@@ -565,9 +577,9 @@ function pvVerify(b) {
       return done();
     }
     add("ledger balance", !bad, bad || es.length + " entries, debits equal credits: " + sums.join("; "));
-    // The numbers, the count and the head (fuzzing, 19 Nov: an edited head or count, or a dropped entry, still passed).
-    // Entry numbers rise and none is past the count; the head is the hash of entry #count when the file holds it, and of
-    // no other entry here. The file holds the entries the engine chose: one it leaves out cannot be seen, and is said.
+    ${/* The numbers, the count and the head (fuzzing, 19 Nov: an edited head or count, or a dropped entry, still passed). */""}
+    ${/* Entry numbers rise and none is past the count; the head is the hash of entry #count when the file holds it, and of */""}
+    ${/* no other entry here. The file holds the entries the engine chose: one it leaves out cannot be seen, and is said. */""}
     var L = b.ledger, ids = es.map(function (e) { return e.entry_id; }), last = ids[ids.length - 1];
     var shape = !Number.isInteger(L.count) || L.count < 1 ? "the ledger's count " + String(L.count) + " is not a number of entries"
       : !HEX.test(String(L.head)) ? "the ledger's head is not a SHA-256"
@@ -596,8 +608,8 @@ function pvVerify(b) {
       add("ledger chain", !why, why || es.length + " entries (" + ids.map(function (n) { return "#" + n; }).join(", ") + ") hash as posted, each covering the one before where they follow on; the head " + pvShort(L.head)
         + (atCount ? " is entry #" + L.count + " of " + L.count : " of " + L.count + " entries is not among these")
         + (gaps.length ? "; not in this file: " + gaps.join(", ") + " (that it holds all of this payment's entries is the engine's record, not checked here)" : ""));
-      // 8. A payment: its own entries, as the signed terms name them, are in the file: the transfer of the signed amount
-      // under the signed transfer_request_id, the invoice by its signed number, and a conversion's two legs.
+      ${/* 8. A payment: its own entries, as the signed terms name them, are in the file: the transfer of the signed amount */""}
+      ${/* under the signed transfer_request_id, the invoice by its signed number, and a conversion's two legs. */""}
       if (b.decision.outcome !== "paid") return done();
       var t = b.terms, amt = pvCents(t.amount), conv = pvIsObj(t.conversion) ? t.conversion : null;
       var key = function (e) { return typeof e.source_key === "string" ? e.source_key : ""; };

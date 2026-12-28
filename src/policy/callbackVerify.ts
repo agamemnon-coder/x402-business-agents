@@ -10,8 +10,9 @@
 //      Since 22 Dec 2026 only a phone number confirms: whoever took over the mailbox answers its mail. An e-mail may
 //      bring a "no" or no answer. A supplier with no number from before the change is held until a person puts one they
 //      found themselves on file (addFoundPhone). One the bill or its mail prints too (./printedContacts.ts) counts only
-//      when they say, asked a second time, that they found it elsewhere; for a supplier already on file the "yes" is then
-//      someone else's than theirs, where the company has someone else who could call (finderRefusal);
+//      when they say, asked a second time, that they found it elsewhere. Since 24 Dec 2026 the "yes" is, for every
+//      number, someone else's than whose word put it on file, where the company has someone else who could call
+//      (finderRefusal);
 //   2. the person calls, and records the outcome with their passkey: one of a fixed set of reason codes, no free text.
 //      The passkey signs SHA-256("purser/callback/v1" || outcome_sha256), where outcome_sha256 is SHA-256 of the
 //      canonical statement (the task, the supplier, the account's hash, the contact's hash, the code, the time). Under
@@ -25,6 +26,11 @@
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
+import { INVOICES_STAY } from "../lib/personSearch.js";
+import { accountMark, plainAccountSha, storeAccount } from "../db/accountMark.js";
+import { isAccountFingerprint } from "../lib/accountForm.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -34,12 +40,13 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
 import { passkeyById } from "../passkey/ledger.js";
+import { stoppedModelRefusal } from "../passkey/modelStatus.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignature.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { CALLBACK_KEY } from "./fraudDefenseRule.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { prints, printedWith, withoutPrinted, type Printed } from "./printedContacts.js";
+import { onlyPrinted, prints, printedWith, withoutPrinted, type OnBill, type Printed } from "./printedContacts.js";
 import { sameSigner, signerOf, type Signer } from "./samePeople.js";
 
 export { CALLBACK_KEY };
@@ -215,14 +222,14 @@ export interface ChangeToVerify {
 
 const rowsOf = (db: DB, sql: string, ...a: unknown[]): Record<string, string | null>[] => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
 /** What was read of a bill outside the inbox: kept with no time of arrival. */
-const extractedText = (db: DB, source: string | null): string => (source ? rowsOf(db, "SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source).map((r) => r.extracted_json ?? "").join("\n") : "");
+const extractedText = (db: DB, source: string | null): string => (source ? rowsOf(db, "SELECT invoice_no, extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source).map((r) => (r.extracted_json ? openColumn(db, "invoices.extracted_json", r.invoice_no!, r.extracted_json) : "")).join("\n") : "");
 
 /** The text Purser holds of the document a change came with: the invoice's reading, findings and scan transcription, or its extraction. */
 export function textOfSource(db: DB, source: string | null): string {
   if (!source) return "";
   const parts: string[] = [];
   const q = (sql: string, ...a: unknown[]) => rowsOf(db, sql, ...a);
-  for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
+  for (const r of q("SELECT id, reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ? openColumn(db, "ap_invoices.reading_json", r.id!, r.reading_json) : "", r.findings_json ?? "", r.review_note ?? "");
   // Round 7: a scan's transcription too (the text of its pages, as Purser read them), where one is kept.
   // Kept encrypted and it does not open: it throws, and the change is not verified (a contact named in it could not be seen).
   for (const r of q("SELECT s.doc_sha256, s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(readTranscription(db, { doc_sha256: r.doc_sha256 ?? "", transcription: r.transcription ?? null }) ?? "");
@@ -235,13 +242,15 @@ export function textOfSource(db: DB, source: string | null): string {
 export function changeOfPayeeChange(db: DB, changeId: string): ChangeToVerify {
   const r = db.prepare("SELECT vendor, new_iban, source, created_at FROM payee_changes WHERE change_id = ?").get(changeId) as { vendor: string; new_iban: string; source: string | null; created_at: string } | undefined;
   if (!r) throw new Error(`no payee change ${changeId}`);
-  return changeToVerify(db, { vendor: r.vendor, accountSha256: ibanSha(r.new_iban), accountLast4: r.new_iban.slice(-4), changeRef: changeId, requestedAt: r.created_at, source: r.source });
+  const iban = openColumn(db, "payee_changes.new_iban", changeId, r.new_iban);
+  return changeToVerify(db, { vendor: r.vendor, accountSha256: ibanSha(iban), accountLast4: iban.slice(-4), changeRef: changeId, requestedAt: r.created_at, source: r.source });
 }
 
 /** A change with what Purser holds of it: its text, what its documents print, and the numbers a person found for it since. */
 export function changeToVerify(db: DB, c: Omit<ChangeToVerify, "arrivedWith" | "printed" | "found">): ChangeToVerify {
   let again: { at: string; contact_id: string }[] = [];
-  try { again = db.prepare("SELECT at, contact_id FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND at > ? ORDER BY at").all(c.vendor, c.accountSha256, c.requestedAt) as typeof again; } catch { /* no number was ever put on file this way */ }
+  const account = accountMark(db, c.accountSha256);
+  try { again = db.prepare("SELECT at, contact_id FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND at > ? ORDER BY at").all(c.vendor, account, c.requestedAt) as typeof again; } catch { /* no number was ever put on file this way */ }
   return {
     // 22 Dec 2026 (the review): a scan's transcription and an inbox bill's reading are printed texts like its page, so a
     // number on file before they came stays the supplier's own.
@@ -264,12 +273,13 @@ export function contactRefusal(c: ContactRow, change: ChangeToVerify): string | 
   // asked about twice (addFoundPhone), an earlier bill being such a place.
   const on = onTheBill(c, change);
   if (!on || (c.source_ref && !namesTheBill(c.source_ref, change.newSupplier === true) && (change.newSupplier || change.found?.contacts.includes(c.contact_id)))) return null;
+  if (on.how === "unread") return `Purser could not read ${on.id}, so whether it prints contact ${c.contact_id}, put on file after it came, is not known: a person calls the supplier on a contact from before it, or one found somewhere else than on this bill or in an e-mail`;
   if (on.how === "unknown") return `${on.id} holds more numbers than Purser can check, so whether it prints contact ${c.contact_id}, put on file after it came, is not known: a person calls the supplier on a contact from before it`;
   return `contact ${c.contact_id} is printed on ${on.id} or in the mail it came with, and was put on file after that: a number from the bill reaches whoever wrote the bill; say where else you found it, not on ${change.newSupplier ? "the" : "this"} invoice or in an e-mail`;
 }
 
 /** The first document with this account that came before the contact was put on file and prints it, or may. */
-function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: "yes" | "unknown" } | null {
+function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: OnBill } | null {
   for (const p of change.printed ?? []) {
     const how = Date.parse(c.added_at) >= Date.parse(p.at) ? prints(p, c) : null;
     if (how) return { id: p.id, how };
@@ -278,9 +288,17 @@ function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: "y
 }
 /**
  * The bill this contact is also printed on, for whoever calls it (22 Dec 2026): a supplier's own number often is, and
- * a thief's bill prints the thief's. Null for one on file before the bill came, and for one no bill prints.
+ * a thief's bill prints the thief's. Null for one on file before the bill came, and for one no bill prints. A bill Purser could not read counts as one that may.
  */
 export const printedOn = (c: ContactRow, change: ChangeToVerify): string | null => onTheBill(c, change)?.id ?? null;
+
+/**
+ * The bill with this account that came before the contact was put on file (24 Dec 2026), or null. For a new supplier the
+ * change is its filing, after the bill, so a number added in between still counts: whoever calls is told. Not for a
+ * number a person found for this very account: its own step asks where it was found.
+ */
+export const addedAfter = (c: ContactRow, change: ChangeToVerify): string | null =>
+  change.found?.contacts.includes(c.contact_id) ? null : (change.printed ?? []).find((p) => Date.parse(c.added_at) >= Date.parse(p.at))?.id ?? null;
 
 /** Words for a mail, and for a bill, in the languages Purser reads; and for one of an earlier time. */
 const A_MAIL = /\b(?:e-?mails?|mails?|mailtje|courriels?|mel)\b/;
@@ -320,8 +338,8 @@ export function phoneFor(db: DB, change: ChangeToVerify): ContactRow | null {
 /** A refusal a person can answer: the number is on the supplier's own bill too, and they say they found it elsewhere. */
 export class PrintedOnBill extends Error {
   readonly code = "printed_on_bill" as const;
-  constructor(readonly printed_on: string, how: "yes" | "unknown" = "yes") {
-    super(`${how === "yes" ? `this number is also printed on ${printed_on} or in the mail it came with` : `${printed_on} holds more numbers than Purser can check, so this number may be printed on it too`}. A thief's bill prints the thief's number: put it on file only if you found it somewhere else yourself`);
+  constructor(readonly printed_on: string, readonly how: OnBill = "yes") {
+    super(`${how === "unread" ? `Purser could not read ${printed_on}, so this number may be printed on it` : how === "yes" ? `this number is also printed on ${printed_on} or in the mail it came with` : `${printed_on} holds more numbers than Purser can check, so this number may be printed on it too`}. A thief's bill prints the thief's number: put it on file only if you found it somewhere else yourself`);
     this.name = "PrintedOnBill";
   }
 }
@@ -349,6 +367,8 @@ export function addFoundPhone(db: DB, change: ChangeToVerify, input: { value: st
   const known = phoneFor(db, before);
   if (known) refuse(`${known.contact_id} is a phone number of ${change.vendor} from before the change: call that one`);
   if (recordedDenial(db, change.vendor, change.accountSha256)) refuse(`${change.vendor} said on a known contact that this account is not theirs: nothing is paid to it`);
+  const elsewhere = deniedByAnother(db, change.vendor, change.accountSha256);
+  if (elsewhere) refuse(`this account was denied by ${elsewhere.vendor} in call-back ${elsewhere.task_id}: nothing is paid to it under another name`);
   if (change.source && where.toLowerCase().includes(change.source.trim().toLowerCase())) refuse(`a number from ${change.source} may be the fraudster's: find it somewhere else`);
   const trial: ContactRow = { contact_id: "this number", vendor: change.vendor, kind: "phone", value: input.value, value_norm: normaliseContact("phone", input.value), source: "master_data", source_ref: where, added_by: "human", added_at: now.toISOString(), status: "ACTIVE" };
   const why = contactRefusal(trial, { ...change, found: { askedAt: asked, contacts: [trial.contact_id] } });
@@ -360,22 +380,32 @@ export function addFoundPhone(db: DB, change: ChangeToVerify, input: { value: st
   const dead = unreachableFor(db, change.vendor, change.accountSha256);
   const unreachable = contactsFor(db, change.vendor).filter((c) => c.kind === "phone" && dead.has(c.contact_id) && contactRefusal(c, before) === null).map((c) => c.contact_id);
   return db.transaction(() => {
+    const account = storeAccount(db, change.accountSha256);
     const c = addSupplierContact(db, { vendor: change.vendor, kind: "phone", value: input.value, source: "master_data", sourceRef: where }, actor, now, by);
     // Two in one millisecond are two: the later one is a millisecond later, so it is the one called.
-    const last = (db.prepare("SELECT MAX(at) AS at FROM callback_restarts WHERE vendor = ? AND account_sha256 = ?").get(change.vendor, change.accountSha256) as { at: string | null }).at;
+    const last = (db.prepare("SELECT MAX(at) AS at FROM callback_restarts WHERE vendor = ? AND account_sha256 = ?").get(change.vendor, account) as { at: string | null }).at;
     const at = new Date(Math.max(now.getTime(), last ? Date.parse(last) : 0) + 1).toISOString();
     // For a supplier already on file, whose bill prints the number: kept whose word it is that it was found elsewhere.
     const finder = on && !change.newSupplier && by ? by : null;
-    db.prepare("INSERT INTO callback_restarts (vendor, account_sha256, at, contact_id, finder) VALUES (?, ?, ?, ?, ?)").run(change.vendor, change.accountSha256, at, c.contact_id, finder);
+    db.prepare("INSERT INTO callback_restarts (vendor, account_sha256, at, contact_id, finder) VALUES (?, ?, ?, ?, ?)").run(change.vendor, account, at, c.contact_id, finder);
     audit(db, "human", "callback.restarted", change.changeRef, { vendor: change.vendor, account_last4: change.accountLast4, contact_id: c.contact_id, asked_at: asked, at, ...(on ? { printed_on: on } : {}), ...(unreachable.length ? { unreachable: unreachable.join(" ") } : {}), ...(by ? { by: by.slice(0, 120) } : {}) }, now);
     return c;
   }).immediate();
 }
 
-/** The person on whose word alone a number the bill prints was put on file for a supplier already known, or null. */
+/**
+ * The account of the person who put this contact on file (24 Dec 2026: every contact's, not only one a bill prints), or
+ * null: none on record (the runner's own command names nobody). Read from the audit row its adding wrote in the same
+ * transaction, so a contact from before this rule is held to it too.
+ */
 function finderOf(db: DB, t: { vendor: string; account_sha256: string; contact_id: string }): string | null {
+  const added = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'callback.contact_added' AND subject = ? ORDER BY seq DESC LIMIT 1").get(t.contact_id) as { payload_json: string } | undefined;
+  try {
+    const by = added ? (JSON.parse(added.payload_json) as { by?: unknown }).by : null;
+    if (typeof by === "string" && by) return by;
+  } catch { /* not readable: the restart's own record below */ }
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_restarts'").get()) return null;
-  return (db.prepare("SELECT finder FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND contact_id = ?").get(t.vendor, t.account_sha256, t.contact_id) as { finder: string | null } | undefined)?.finder ?? null;
+  return (db.prepare("SELECT finder FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND contact_id = ?").get(t.vendor, accountMark(db, t.account_sha256), t.contact_id) as { finder: string | null } | undefined)?.finder ?? null;
 }
 /**
  * That person, where the company had someone else at that moment who could make the call: another account with an active
@@ -393,7 +423,7 @@ export function finderWithOthers(db: DB, t: { vendor: string; account_sha256: st
 }
 /** Why this key's "yes" does not count for this call, or null: one person's word is not both where the number came from and what was said on it. */
 export function finderRefusal(db: DB, t: { vendor: string; account_sha256: string; contact_id: string }, credentialId: string, at: string): string | null {
-  return finderWithOthers(db, t, at)?.is(credentialId) ? "the number called is on the new bill too, and was put on file by the same person: someone else in the company calls it and records the yes" : null;
+  return finderWithOthers(db, t, at)?.is(credentialId) ? "the number called was put on file by the same person: someone else in the company calls it and records the yes" : null;
 }
 
 const task = (db: DB, id: string): CallbackTask => {
@@ -412,7 +442,7 @@ export const callbackTask = task;
  */
 export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now = new Date(), contactId?: string, person?: string): CallbackTask & { contact: Pick<ContactRow, "kind" | "value" | "source"> } {
   ensureCallbackTables(db);
-  if (!HEX64.test(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256");
+  if (!isAccountFingerprint(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256, or by this ledger's mark of it");
   let chosen: ContactRow | undefined;
   if (contactId) {
     const c = db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(contactId) as ContactRow | undefined;
@@ -437,7 +467,7 @@ export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now 
   const id = `CB-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
     db.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
-      .run(id, change.vendor, change.accountSha256, change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
+      .run(id, change.vendor, storeAccount(db, change.accountSha256), change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
     audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id, ...(printed ? { printed_on: printed } : {}), ...(person ? { by: person.slice(0, 120) } : {}) }, now);
   }).immediate();
   return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
@@ -464,7 +494,9 @@ export interface ContactPerson {
 
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
+  INVOICES_STAY.en,
   "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
+  "The e-mails that brought invoices: kept as received with the books, encrypted with the company's own key. This look does not open them, so one of them may still name the person as its sender.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
   "A verified payee change (payee.change_verified) keeps the sentence the person said on the call, also in the terms an owner signed.",
 ] as const;
@@ -481,7 +513,10 @@ function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">
     if (found_in.length >= FOUND_MAX) return { found_in, found_stopped: true, not_opened };
     let text: string;
     try { text = textOfSource(db, id); } catch { not_opened.push(id); continue; }
-    if (live.some((r) => textCarries(text, r))) found_in.push(id);
+    // What the page and its mail print (24 Dec 2026): textOfSource leaves it out, since a call-back judges it by its own
+    // time of arrival. A person who asks where their address stands is told of it all the same.
+    const page = rowsOf(db, "SELECT d.meta_json FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256 WHERE i.id = ?", id).map((r) => onlyPrinted(r.meta_json ?? null));
+    if (live.some((r) => textCarries(text, r) || page.some((p) => (r.kind === "email" ? p.addresses.split(" ").includes(r.value_norm) : p.digits.includes(r.value_norm))))) found_in.push(id);
   }
   return { found_in, found_stopped: false, not_opened };
 }
@@ -549,7 +584,7 @@ export function statementToSign(db: DB, taskId: string, outcome: CallbackOutcome
   const c = contactOf(db, t.contact_id);
   if (!c) throw new Error(`${taskId}'s contact is gone`);
   if (outcome === "CONFIRMED_ON_KNOWN_CONTACT" && c.kind !== "phone") throw new Error(CALL_THEM);
-  return callbackStatement(t, c, z.enum(CALLBACK_OUTCOMES).parse(outcome), now.toISOString());
+  return callbackStatement({ ...t, account_sha256: plainAccountSha(db, t.account_sha256) }, c, z.enum(CALLBACK_OUTCOMES).parse(outcome), now.toISOString());
 }
 
 const AssertionSchema = z.object({
@@ -565,8 +600,8 @@ const RecordSchema = z.object({
   response: AssertionSchema,
 }).strict();
 
-/** Why a stored or offered assertion does not stand for this task's outcome, or the person it names. */
-function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, recordedAt: string, response: AuthenticationResponseJSON, live: boolean): { problem: string } | { person: string; outcome_sha256: string } {
+/** Why a stored or offered assertion does not stand for this task's outcome, or the person it names. `stored`: it was recorded at `recordedAt`; else it is offered now. */
+function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, recordedAt: string, response: AuthenticationResponseJSON, live: boolean, stored = false): { problem: string } | { person: string; outcome_sha256: string } {
   const c = contactOf(db, t.contact_id);
   if (!c) return { problem: "the task's contact is gone" };
   if (outcome === "CONFIRMED_ON_KNOWN_CONTACT") {
@@ -584,7 +619,17 @@ function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, rec
   if (live && pk.status !== "ACTIVE") return { problem: "the passkey that recorded the outcome was revoked" };
   const sealed = sealRefusal(db, pk);
   if (sealed) return { problem: sealed };
-  const s = callbackStatement(t, c, outcome, recordedAt);
+  // A key of a model reported unsafe says "yes" to no account; a "no" only ever holds, so it may. What it said before stands (src/passkey/modelStatus.ts).
+  const unsafe = outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? stoppedModelRefusal(db, pk.aaguid, stored ? recordedAt : undefined) : null;
+  if (unsafe) return { problem: unsafe };
+  // What is signed names the account by its plain SHA-256, in every ledger and since the first call-back: the bytes of a
+  // recorded one never change. A mark whose hash does not come back exactly leaves the call-back unproven.
+  let account: string;
+  try { account = plainAccountSha(db, t.account_sha256); } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    return { problem: `the account the outcome was signed for cannot be read now (${e.message})` };
+  }
+  const s = callbackStatement({ ...t, account_sha256: account }, c, outcome, recordedAt);
   const v = verifyStoredSignature(response, s.outcome_sha256, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: s.challenge });
   return v.ok ? { person: personName(pk.label), outcome_sha256: s.outcome_sha256 } : { problem: v.reason };
 }
@@ -641,7 +686,8 @@ function accountOf(db: DB, beneficiaryId: string | undefined): { vendor: string;
 
 /** The account's call-back tasks, oldest first (none when the tables are not there). */
 function tasksOf(db: DB, vendor: string, accountSha256: string): CallbackTask[] {
-  try { return db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at, task_id").all(vendor, accountSha256) as CallbackTask[]; } catch { return []; }
+  const account = accountMark(db, accountSha256);
+  try { return db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at, task_id").all(vendor, account) as CallbackTask[]; } catch { return []; }
 }
 
 /** The outcomes that close a task as a denial: the supplier said, on its own known contact, that the change is not its. */
@@ -654,6 +700,18 @@ const DENIALS: ReadonlySet<string> = new Set(["DENIED_BY_SUPPLIER", "DETAILS_DIF
  */
 export function recordedDenial(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
   return tasksOf(db, vendor, accountSha256).find((x) => x.status === "FAILED" && !!x.outcome && DENIALS.has(x.outcome)) ?? null;
+}
+
+/**
+ * The denial of this account by another supplier, or null (24 Dec 2026): a supplier who said on its own known number that
+ * an account is not its own named a fraudster's account, whichever name the next request puts on it. Only
+ * DENIED_BY_SUPPLIER counts across names; "the details differ" (a typing slip in one supplier's own request) does not.
+ * A ledger that never had a call-back has no such table, so nobody was denied; any other failed look-up throws: no
+ * account is put on file while nobody knows whether it was denied.
+ */
+export function deniedByAnother(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_tasks'").get()) return null;
+  return (db.prepare("SELECT * FROM callback_tasks WHERE account_sha256 = ? AND vendor <> ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY recorded_at, task_id LIMIT 1").get(accountMark(db, accountSha256), vendor) as CallbackTask | undefined) ?? null;
 }
 
 /**
@@ -676,7 +734,7 @@ function storedProblem(db: DB, x: CallbackTask): string | null {
   let resp: AuthenticationResponseJSON;
   try { resp = JSON.parse(x.assertion_json ?? "") as AuthenticationResponseJSON; } catch { return `${x.task_id}'s stored assertion cannot be read`; }
   if (assertionSha256(resp) !== x.assertion_sha256 || resp.id !== x.credential_id) return `${x.task_id}'s stored assertion was changed`;
-  const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true);
+  const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true, true);
   if ("problem" in v) return `${x.task_id}: ${v.problem}`;
   return v.outcome_sha256 === x.outcome_sha256 ? null : `${x.task_id}: the stored outcome hash is not its statement's`;
 }

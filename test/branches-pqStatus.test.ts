@@ -103,7 +103,7 @@ describe("the data keys", () => {
 describe("exports and webhooks", () => {
   const staged = (id: string, at: string, detail: string) => sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, 'export.staged', 'u', ?)", [A, id, at, detail]);
   it("the newest export decides; a record that does not read, or a made-up scheme, is never called hybrid", async () => {
-    expect((await rows()).exports).toMatchObject({ state: "classical", count: 0, now: expect.stringMatching(/would be unsigned/) });
+    expect((await rows()).exports).toMatchObject({ state: "off", count: 0, now: expect.stringMatching(/^No export yet/) });
     await staged("e1", "2026-11-01T00:00:00.000Z", JSON.stringify({ sig_scheme: "ed25519+ml-dsa-65", key_id: "0123456789abcdef" }));
     expect((await rows()).exports).toMatchObject({ state: "hybrid", key_id: "0123456789abcdef" });
     await staged("e2", "2026-11-02T00:00:00.000Z", "{not json");
@@ -130,8 +130,8 @@ describe("the engine's audit checkpoints", () => {
   const cp = (o: Record<string, unknown> | undefined) => engine({ audit_checkpoints: o });
   it("a mismatch or a break is broken, also when both signatures are there; one signature is classical; none is off", async () => {
     const at = async (o: Record<string, unknown> | undefined) => (await rows({ engine: cp(o) })).audit_checkpoints;
-    expect(await at(undefined)).toMatchObject({ state: "off", now: "The engine reports no audit checkpoints." });
-    expect(await at({ state: "off", words: "Not on." })).toMatchObject({ state: "off", now: "Not on." });
+    expect(await at(undefined)).toMatchObject({ state: "off", now: "The audit log has no signed checkpoints here yet." });
+    expect(await at({ state: "off", words: "Not on." })).toMatchObject({ state: "off", now: "The audit log has no signed checkpoints here yet." });
     expect(await at({ state: "broken", words: "Row 4 changed." })).toMatchObject({ state: "broken", now: "Row 4 changed." });
     expect(await at({ state: "mismatch", words: "W.", sig_scheme: "ed25519+ml-dsa-87", latest: { ts: ISO, n: 3 } })).toMatchObject({ state: "broken", count: 3, since: ISO });
     expect(await at({ state: "ok", words: "W.", sig_scheme: "ed25519+ml-dsa-87" })).toMatchObject({ state: "hybrid", count: 0, since: null, now: expect.stringMatching(/ML-DSA-87, both must verify\. W\./) });

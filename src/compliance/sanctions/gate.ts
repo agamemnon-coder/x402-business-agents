@@ -4,7 +4,9 @@
 //
 //   createProposal       (src/policy/approvals.ts) an exact hit is never filed (sanctions.refused, committed on its
 //                        own); a potential hit is filed with the names in its explanation, so the person deciding
-//                        reads why (sanctions.held)
+//                        reads why (sanctions.held). A name that cannot be read in full counts as a potential hit at
+//                        every point here: it was not compared, so it is never clear; terms a stale or missing list holds
+//                        are not filed until it is updated, so nobody is asked to sign what the guard would then refuse
 //   approveWithinLimit   a potential hit, or a stale list (sanctions.stale_hold "all"), is never paid alone: a person
 //                        decides with the passkey (code "sanctions")
 //   beginExecution       screened again on the terms about to run, with the list in force then: an exact hit is refused
@@ -84,20 +86,23 @@ export function screenPayees(db: DB, input: { terms?: unknown; names?: string[];
   const list = listState(s.maxAgeDays, now);
   const screened = names.map((n) => screenName(n, s.threshold, now));
   const hits = [...screened.flatMap((x) => x.hits), ...addresses.map(listedAddress).filter((h): h is Hit => h !== null)];
-  const result = list.status === "none" || list.status === "missing" ? "no_list" : hits.some((h) => h.kind === "exact") ? "exact" : hits.length ? "potential" : "clear";
+  const result = list.status === "none" || list.status === "missing" ? "no_list" : hits.some((h) => h.kind === "exact") ? "exact" : hits.length || screened.some((x) => x.unreadable) ? "potential" : "clear";
   return { result, names: screened, hits, list };
 }
 
 /** The screening in words for the person deciding and the audit row: the payee and the listed names. */
 export function screeningWords(s: PayeeScreening): string {
+  const unread = s.names.filter((n) => n.unreadable).map((n) => `the payee "${n.name}" could not be compared with the official sanctions list (${s.list.version ?? "no list"}): ${n.unreadable}`).join("; ");
+  if (!s.hits.length) return unread;
   const shown = s.hits.slice(0, 3).map(hitWords).join("; ");
-  return `the payee ${s.names.map((n) => `"${n.name}"`).join(", ") || "(an address)"} is ${shown} on the official sanctions list (${s.list.version ?? "no list"})`;
+  return `${unread ? `${unread}; ` : ""}the payee ${s.names.map((n) => `"${n.name}"`).join(", ") || "(an address)"} is ${shown} on the official sanctions list (${s.list.version ?? "no list"})`;
 }
 
 /** What the audit row keeps: names as screened, the listed names and ids, the list version; never more of the terms. */
 function detail(s: PayeeScreening): Record<string, string | number | string[]> {
   return {
     result: s.result, payees: s.names.map((n) => n.name), list_version: s.list.version ?? "none", list_sha256: s.list.sha256 ?? "none",
+    ...(s.names.some((n) => n.unreadable) ? { unreadable: s.names.filter((n) => n.unreadable).map((n) => `${n.name}: ${n.unreadable}`.slice(0, 400)) } : {}),
     hits: s.hits.slice(0, 5).map((h) => `${h.kind} ${h.score} ${h.list} ${h.id} ${h.listed_name}`.slice(0, 300)),
   };
 }
@@ -130,13 +135,17 @@ function refuse(db: DB, actor: Actor, subject: string, s: PayeeScreening, where:
 }
 
 /**
- * At filing (createProposal): an exact hit refuses the proposal (recorded); a potential hit returns the words to put in
- * front of its explanation, recorded once the proposal exists (recordHeldAtFiling). Null: nothing to say.
+ * At filing (createProposal): an exact hit refuses the proposal (recorded); so does a list too old or missing, for terms
+ * it holds (staleHold, the execution guard's own rule and words): nobody signs what cannot be paid. A potential hit
+ * returns the words to put in front of its explanation, recorded once the proposal exists (recordHeldAtFiling). Null:
+ * nothing to say.
  */
 export function sanctionsAtFiling(db: DB, terms: unknown, subject: string, now = new Date()): { refused: string } | { held: string; screening: PayeeScreening } | null {
   const s = screenPayees(db, { terms }, now);
   if (!s) return null;
   if (s.result === "exact") return { refused: refuse(db, "system", subject, s, "at filing", now) };
+  const stale = staleHold(db, terms, s.list);
+  if (stale) return { refused: `${stale}; nothing was filed, so there is nothing to sign yet` };
   if (s.result === "potential") return { held: `Sanctions screening, a person decides: ${screeningWords(s)}. Never paid alone.`, screening: s };
   return null;
 }

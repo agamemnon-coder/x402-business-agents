@@ -8,6 +8,12 @@ name: threat-model
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: "The number of the open pull request whose newest commit this run is started on"
+        required: true
+        type: string
 permissions: {}
 # One run per pull request at a time: a new push or an edited description cancels the run still in progress.
 concurrency:
@@ -21,13 +27,37 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+      # Started by a workflow that opened the pull request (GitHub starts nothing on its own for those; X-591-002) or by
+      # hand. The check lands on the commit this run was started on, so that must be the pull request's newest commit.
+      - name: Which pull request (when started by its number)
+        id: pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ inputs.pull_request }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]{1,7}$ ]] || { echo "::error::pull_request is not a number"; exit 1; }
+          gh api "repos/$REPO/pulls/$NUMBER" > "$RUNNER_TEMP/pr.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg repo "$REPO" '.state == "open" and .head.sha == $sha and .head.repo.full_name == $repo' "$RUNNER_TEMP/pr.json" > /dev/null ||
+            { echo "::error::pull request $NUMBER is not open with exactly this commit as its newest: nothing is checked for it here"; exit 1; }
+          end="end-$(openssl rand -hex 16)"
+          jq -r --arg end "$end" '"number=\(.number)", "base=\(.base.sha)", "author=\(.user.login)", "body<<\($end)", (.body // ""), $end' "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || steps.pr.outputs.base }}
           persist-credentials: false
       # The base's .nvmrc; the pull request that adds .nvmrc finds none on its base and runs on Node 22 then.
       - name: Node version (the base's .nvmrc)
@@ -39,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.pull_request.number || steps.pr.outputs.number }}
         # The names, and the same list with each file's status and diff, for the one exception: a Dependabot pull
         # request that only bumps dependencies (scripts/pr-threat-model.ts reads the diff lines, not just the names).
         run: |
@@ -47,8 +77,8 @@ jobs:
           gh api --paginate --slurp "repos/$REPO/pulls/$PR/files" > "$RUNNER_TEMP/files.json"
       - name: Threat model present
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BODY: ${{ github.event.pull_request.body || steps.pr.outputs.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login || steps.pr.outputs.author }}
         # The pull request that adds the gate finds no script on its base yet; it says so and passes. From the next one on,
         # the base always holds the script, and only the base's copy ever runs.
         run: |

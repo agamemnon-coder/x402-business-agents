@@ -105,15 +105,16 @@ describe("a setting that is half there or malformed", () => {
     expect(on.pilotClaude).toEqual({ engine_claude: true, key: false });
   });
 
-  it("a production deployment shows no samples and asks admins for passkeys; anything else spelled does neither", async () => {
+  it("only a production deployment shows no samples; admins need a passkey on every deployment, however it is spelled", async () => {
     expect(await envWith({ DEPLOYMENT: "production" })).toMatchObject({ noSamples: true, adminPasskeys: "required" });
-    expect((await envWith({ DEPLOYMENT: "prod" })).adminPasskeys).toBeUndefined();
+    const other = await envWith({ DEPLOYMENT: "prod" });
+    expect(other.adminPasskeys).toBe("required"); expect(other.noSamples).toBeUndefined();
   });
 
   it("every secret an answer could leak is on the list that keeps it out, the Bedrock key too", async () => {
     const env = await envWith({ KIT11_ANTHROPIC_API_KEY: "test-not-a-key", AWS_BEARER_TOKEN_BEDROCK: "test-not-a-token", GUARD_TRIAGE: "off", GUARD_MODEL: "m" });
     expect(env.askSecrets).toEqual(["s".repeat(48), "test-not-a-key", "test-not-a-token"]);
-    expect(env.guard).toEqual({ model: "m", triage: false });
+    expect(env.guard).toEqual({ model: "m", triage: false, hourly: false });
     // The key alone does not let the engine or the chat call Claude.
     expect(env.askModel).toBeUndefined();
   });
@@ -213,7 +214,7 @@ describe("the daily job", () => {
     jobs.fail(LONG);
     const b = bindings(engine);
     await expect(worker.scheduled({ cron: "0 3 * * *" }, b)).resolves.toBeUndefined();
-    expect(jobs.calls).toEqual(["drip", "revocations", "closedKeys", "ship", "pilotEnds", "checkpoints", "storeSweep", "evidence", "guard", "blobSweep"]);
+    expect(jobs.calls).toEqual(["guard", "drip", "revocations", "closedKeys", "ship", "pilotEnds", "checkpoints", "storeSweep", "evidence", "blobSweep"]);
     for (const e of ["pilot_ends_failed", "security_checkpoints_failed", "store_sweep_failed", "evidence_forward_failed", "blob_sweep_failed"]) expect(logged(e), e).toHaveLength(1);
     expect(lines.filter((l) => typeof l.error === "string" && l.error.length > 300)).toEqual([]);
   });
@@ -235,7 +236,7 @@ describe("the daily job", () => {
     const b = bindings(engine);
     freeze(b);
     await worker.scheduled({}, b);
-    expect(jobs.calls).toEqual(["revocations", "closedKeys", "ship"]);
+    expect(jobs.calls).toEqual(["guard", "revocations", "closedKeys", "ship"]);
     expect(logged("daily_jobs_frozen")).toHaveLength(1);
   });
 });

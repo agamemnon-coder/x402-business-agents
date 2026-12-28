@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { PRIVACY_CONTACT } from "../src/redesign/privacy.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
+import { PLATE_SERVED, PLATE_STILLS } from "../src/ui/plate.js";
 import { homePage } from "../src/redesign/home.js";
 import { TOKENS, header } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -26,6 +27,9 @@ const BASE = "https://relay.example.test";
 const mainOf = (html: string) => /<main[\s\S]*<\/main>/.exec(html)![0];
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const pngSize = (b: Buffer) => ({ width: b.readUInt32BE(16), height: b.readUInt32BE(20) });
+
+/** Every versioned file the site serves: all but the seal's pictures that Home never shows (src/ui/plate.ts PLATE_SERVED). */
+const NOT_SERVED = new Set<string>(PLATE_STILLS.filter((x) => !PLATE_SERVED.includes(x)).map((x) => x.file)), SERVED_VERSIONS = Object.entries(ASSET_VERSIONS).filter(([n]) => !NOT_SERVED.has(n));
 
 describe("6.3: a short sandbox disclosure beside the primary demo button", () => {
   /** The words of Home's first screen. */
@@ -86,8 +90,8 @@ describe("6.6: images and caching", () => {
       "logo-claude-slate.svg": readFileSync("docs/assets/logos/claude-logo-slate.svg"),
     };
     // 21 Dec 2026: Home's globe (its land and its two stills) and its motion, as the site serves them (test/engraved-globe.test.ts, test/motion-seal.test.ts).
-    for (const name of [LAND_FILE, ...Object.values(GLOBE_STILLS), MOTION_FILE, ...Object.keys(ASSET_VERSIONS).filter((n) => ["purser-rails.js", "purser-plate.js"].includes(n) || /^(rail|plate)-/.test(n))]) files[name] = Buffer.from(SITE_LOGOS[name]!.body);
-    for (const [name, v] of Object.entries(ASSET_VERSIONS)) {
+    for (const name of [LAND_FILE, ...Object.values(GLOBE_STILLS), MOTION_FILE, ...SERVED_VERSIONS.map(([n]) => n).filter((n) => ["purser-rails.js", "purser-plate.js"].includes(n) || /^(rail|plate)-/.test(n))]) files[name] = Buffer.from(SITE_LOGOS[name]!.body);
+    for (const [name, v] of SERVED_VERSIONS) {
       expect(sha(files[name]!).slice(0, 12), name).toBe(v);
       expect(pages.versions![`/assets/${name}`], name).toBe(v);
     }
@@ -102,7 +106,7 @@ describe("6.6: images and caching", () => {
   it("the Worker caches a versioned static file for a year, immutable; unversioned or stale for a day; pages and JSON never", () => {
     const pages = buildPages();
     const get = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages)!;
-    for (const [name, v] of Object.entries(ASSET_VERSIONS)) {
+    for (const [name, v] of SERVED_VERSIONS) {
       expect(get(`/assets/${name}?v=${v}`).headers.get("cache-control"), name).toBe(IMMUTABLE_CACHE);
       expect(get(`/assets/${name}`).headers.get("cache-control"), name).toBe(DAY_CACHE);
       expect(get(`/assets/${name}?v=000000000000`).headers.get("cache-control"), name).toBe(DAY_CACHE);

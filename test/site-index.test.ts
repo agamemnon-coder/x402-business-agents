@@ -3,8 +3,8 @@
 // and redirect keeps `x-robots-tag: noindex, nofollow`. /robots.txt and /sitemap.xml list only the public pages.
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
-import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, isIndexable } from "../src/lib/siteIndex.js";
-import { SITE_URL } from "../src/ui/meta.js";
+import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, isIndexable, onlyTracking } from "../src/lib/siteIndex.js";
+import { OG_FILE, SITE_URL } from "../src/ui/meta.js";
 import { pageResponse } from "../worker/src/core.js";
 import { AGENT_LINKS } from "../src/lib/agentReadiness.js";
 import { TRY_CANONICAL_LINK } from "../cloud/src/tryPage.js";
@@ -46,6 +46,28 @@ describe("the site's index", () => {
     expect(isIndexable("/approve/P-0001")).toBe(false);
   });
 
+  it("a link with a tracking tag still opens Home, and any other query keeps the dashboard (24 Dec 2026)", async () => {
+    // Refusals first: one name that is not a tracking tag, and the query may choose a page.
+    for (const q of ["?dashboard", "?recorded", "?signin", "?autonomy", "?utm_source=x&dashboard", "?dashboard&fbclid=1", "?utm=x", "?gclidx=1", "?__proto__=1"]) {
+      expect(onlyTracking(q), q).toBe(false);
+      const r = get(`/${q}`)!;
+      expect(r.headers.get("x-robots-tag"), q).toBe("noindex, nofollow");
+      expect(await r.text(), q).not.toBe(pages.home);
+    }
+    for (const q of ["", "?utm_source=chatgpt.com", "?utm_source=a&utm_medium=b&utm_campaign=c", "?fbclid=x", "?gclid=1&ref=y", "?srsltid=1", "?mkt_tok=1"]) {
+      expect(onlyTracking(q), q).toBe(true);
+      const r = get(`/${q}`)!;
+      expect(r.headers.get("x-robots-tag"), q).toBeNull();
+      expect(r.headers.get("link"), q).toContain(`<${SITE_URL}/home>; rel="canonical"`);
+      expect((await r.text()).includes(`<link rel="canonical" href="${SITE_URL}/home">`), q).toBe(true);
+    }
+  });
+
+  it("lets a search engine show the logo and the link-preview picture, and no other file", () => {
+    for (const p of ["/icon.png", `/assets/${OG_FILE}`]) { expect(get(p)!.status, p).toBe(200); expect(get(p)!.headers.get("x-robots-tag"), p).toBeNull(); }
+    for (const p of ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/icon.png", "/assets/og.png", "/assets/logo-airwallex.png"]) { const r = get(p); if (r) expect(r.headers.get("x-robots-tag"), p).toBe("noindex, nofollow"); }
+  });
+
   it("lists /watch, the published demo's page since 30 Nov (it was a \"Film coming\" poster with noindex until then)", () => {
     const res = get("/watch")!;
     expect(res.status).toBe(200);
@@ -72,7 +94,7 @@ describe("the site's index", () => {
     expect(ROBOTS_TXT.split("\n").find((l) => l && !l.startsWith("#"))).toBe("User-agent: *");
     expect(ROBOTS_TXT).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
     for (const p of ["/api/", "/approve/", "/enrol", "/policy", "/try/sign"]) expect(ROBOTS_TXT).toContain(`Disallow: ${p}\n`);
-    for (const p of INDEXABLE_PATHS) expect(ROBOTS_TXT.split("\n").filter((l) => l.startsWith("Disallow: ")).some((l) => p.startsWith(l.slice("Disallow: ".length))), p).toBe(false);
+    for (const p of INDEXABLE_PATHS) expect(ROBOTS_TXT.split("\n").filter((l) => l.startsWith("Disallow: ")).some((l) => { const d = l.slice("Disallow: ".length); return d.endsWith("$") ? p === d.slice(0, -1) : p.startsWith(d); }), p).toBe(false);
     const map = get("/sitemap.xml")!;
     expect(map.headers.get("content-type")).toBe("application/xml; charset=utf-8");
     const xml = await map.text();

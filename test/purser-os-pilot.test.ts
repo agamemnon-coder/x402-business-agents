@@ -24,12 +24,12 @@ describe("the pilot", () => {
     expect(pilotStatus({ record: { ...record, schema: "other" }, checklist, now: at(0) }).acceptance.verdict).toBe("NO RECORD");
     expect(pilotStatus({ record: { ...record, rows: [] }, checklist, now: at(0) }).acceptance.verdict).toBe("FAIL");
   });
-  it("the ten onboarding steps, links and code marks taken out; 1, 2, 8 and 9 ticked by hand", () => {
+  it("the eleven onboarding steps, links and code marks taken out; 1, 2, 9 and 10 ticked by hand", () => {
     const s = onboardingSteps(checklist);
-    expect(s.map((x) => x.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(s.map((x) => x.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(s[1]!.step).toBe("Pilot agreement signed (template)");
     expect(s[2]!.step).not.toContain("`");
-    expect(s.filter((x) => x.from === "by hand").map((x) => x.n)).toEqual([1, 2, 8, 9]);
+    expect(s.filter((x) => x.from === "by hand").map((x) => x.n)).toEqual([1, 2, 9, 10]);
     expect(s[4]!.who).toEqual(["Owner"]);
   });
   it("merges the company's own progress from Purser Cloud (GET /v1/pilot/progress): done, open with what is missing, outside", () => {

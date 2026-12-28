@@ -74,6 +74,8 @@ export interface BatchTransferRail {
   createBatch(a: { requestId: string; name: string; metadata: Record<string, string> }): Promise<AwxBatch>;
   /** The batch created under this request_id, if any (GET /batch_transfers?request_id=…, strict). */
   findBatchByRequestId(requestId: string): Promise<AwxBatch | undefined>;
+  /** Every batch of the account, whatever its status, all pages; throws when the listing is not whole. */
+  listBatches(): Promise<AwxBatch[]>;
   getBatch(id: string): Promise<AwxBatch>;
   addItems(id: string, items: BatchItemIn[]): Promise<AwxBatch>;
   quoteBatch(id: string, validity: "MIN_1" | "MIN_15" | "MIN_30" | "HR_1"): Promise<AwxBatch>;
@@ -135,6 +137,10 @@ export function itemBody(i: BatchItemIn): Record<string, unknown> {
   };
 }
 
+const LIST_PAGE = 100;
+/** The most pages of batches read; more is no answer, never "nothing there". */
+export const MAX_BATCH_PAGES = 50;
+
 export class AirwallexBatchRest implements BatchTransferRail {
   constructor(private readonly api: Airwallex) {}
   get payingAccount(): string | null { return this.api.onBehalfOf; }
@@ -149,6 +155,26 @@ export class AirwallexBatchRest implements BatchTransferRail {
     if (r.page_after || r.items.some((b) => b.request_id !== requestId)) throw new Error("Airwallex's batch list was not filtered by the request_id");
     if (r.items.length > 1) throw new Error(`Airwallex lists more than one batch under request_id ${requestId}`);
     return r.items[0] ? toBatch(r.items[0]) : undefined;
+  }
+  async listBatches(): Promise<AwxBatch[]> {
+    const out = new Map<string, AwxBatch>();
+    let page: string | null = null;
+    for (let n = 0; n < MAX_BATCH_PAGES; n++) {
+      const r: { items?: RawBatch[]; has_more?: boolean; page_after?: string | null } = await this.api.call("GET", "/batch_transfers", undefined, { page_size: String(LIST_PAGE), ...(page ? { page } : {}) });
+      if (!r || !Array.isArray(r.items)) throw new Error("Airwallex's batch list came without items");
+      for (const b of r.items) {
+        // The same batch again: the cursor was not followed, so what comes after it was not read.
+        if (out.has(b.id)) throw new Error("Airwallex's batch list repeats itself; it was not read in full");
+        out.set(b.id, toBatch(b));
+      }
+      if (!r.page_after) {
+        // A full page that does not say whether more follow may hide batches (as src/airwallex/balanceHistory.ts).
+        if (r.has_more === true || (r.page_after === undefined && r.has_more === undefined && r.items.length >= LIST_PAGE)) throw new Error("Airwallex's batch list does not say how to read the rest");
+        return [...out.values()];
+      }
+      page = r.page_after;
+    }
+    throw new Error(`Airwallex's batch list has more than ${MAX_BATCH_PAGES} pages`);
   }
   async getBatch(id: string): Promise<AwxBatch> {
     return toBatch(await this.api.call<RawBatch>("GET", `/batch_transfers/${encodeURIComponent(id)}`));
@@ -224,6 +250,7 @@ export class FakeBatchTransfers implements BatchTransferRail {
     const b = [...this.batches.values()].find((x) => x.batch.requestId === requestId);
     return b ? this.view(b) : undefined;
   }
+  async listBatches(): Promise<AwxBatch[]> { this.calls.push("listBatches"); return [...this.batches.values()].map((b) => this.view(b)); }
   async getBatch(id: string): Promise<AwxBatch> { this.calls.push("getBatch"); return this.view(this.get(id)); }
   async addItems(id: string, items: BatchItemIn[]): Promise<AwxBatch> {
     this.calls.push("addItems");

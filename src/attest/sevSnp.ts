@@ -24,6 +24,7 @@
 // (unsupported_product), not misread.
 
 import { constants, createHash, verify as nodeVerify, X509Certificate } from "node:crypto";
+import { crlScopeRefusal } from "./crlScope.js";
 import { certParts, crlParts, DerError, parseDer, smallIntOf } from "./der.js";
 
 export type AmdProduct = "Milan" | "Genoa";
@@ -188,6 +189,8 @@ function checkAmdCrl(crl: Uint8Array | undefined, ark: { x: X509Certificate; der
   if (Buffer.compare(Buffer.from(c.issuer), Buffer.from(certParts(ark.der).subject)) !== 0) throw new AttestError("bad_collateral", "the CRL was not issued by this ARK");
   if (!nodeVerify("sha384", c.tbs, { key: ark.x.publicKey, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 48 }, c.signature)) throw new AttestError("bad_collateral", "the CRL's signature does not verify under the ARK");
   if (c.thisUpdate.getTime() > now.getTime() || !c.nextUpdate || c.nextUpdate.getTime() < now.getTime()) throw new AttestError("collateral_expired", `the ARK's CRL is not current on ${now.toISOString()} (fetch it again from AMD's KDS)`);
+  const scope = crlScopeRefusal(c, ask.der);
+  if (scope && !c.revoked.includes(certParts(ask.der).serial)) throw new AttestError("bad_collateral", `the ARK's CRL does not cover this ${askName}: ${scope}`);
   if (c.revoked.includes(certParts(ask.der).serial)) throw new AttestError("certificate_revoked", `AMD revoked this ${askName} (its serial is on the ARK's CRL)`);
 }
 

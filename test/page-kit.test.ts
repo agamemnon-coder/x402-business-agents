@@ -19,7 +19,7 @@ describe("page kit", () => {
     expect(h).toContain('<a href="../../README.md">');
     expect(h).toContain('srcset="../assets/brand/purser-mark-dark.svg"');
     expect(h).toContain("\n# Title\n");
-    expect(h).toContain("https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c");
+    expect(h).toContain("(../assets/badges/money-test_only-46596a.svg)"); expect(h).not.toContain("shields.io");
     expect(pagePicture("x", "sdk/typescript", "alt text")).toContain('srcset="../../docs/assets/pages/x-dark.svg"');
   });
   it("strips nested and split tags until none is left", () => {

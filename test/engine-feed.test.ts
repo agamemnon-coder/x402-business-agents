@@ -77,7 +77,7 @@ beforeEach(async () => {
   tenant = await c.tenant("northwind");
   sql = counted(c.env.sql);
   tdb = new TenantDb(sql.sql, tenant.id);
-  target = cloudTarget(tdb, c.env.blobs, () => c.clock.now);
+  target = cloudTarget(tdb, c.env.blobs, () => c.clock.now, c.env.sql);
 });
 afterEach(() => c.close());
 

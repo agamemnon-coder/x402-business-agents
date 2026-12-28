@@ -15,7 +15,7 @@ import { keyLogSignerFromSeed } from "../src/keylog/head.js";
 import { adoptActiveKeys, dropKeyLog, keyLogProofs, useKeyLog, verifiedKeyLog } from "../src/keylog/log.js";
 import { checkKeyLog, type KeyLogAnswer } from "../sdk/typescript/src/keylog.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { activeLegs, checkPqLeg, finishPqLeg, openLegWindow, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
+import { activeLegs, checkPqLeg, finishPqLeg, legById, openLegWindow, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
 import { pqLegRefusal, PURSER_PQ_AAGUIDS, uvRefusal } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
@@ -162,7 +162,7 @@ describe("binding the leg: both keys sign one hash naming both", () => {
     const c = await company();
     const first = new SoftLeg();
     expect(await bind(c, first)).toMatchObject({ ok: true });
-    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch), or after a recovery two people confirmed and that has cooled off" });
+    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch), or after a recovery that has waited its 72 hours" });
     const stranger = new SoftLeg();
     expect(await bind(c, new SoftLeg(), { vouch: stranger })).toMatchObject({ ok: false });
     const next = new SoftLeg(-50);
@@ -192,6 +192,42 @@ describe("binding the leg: both keys sign one hash naming both", () => {
 });
 
 describe("approving once a leg is bound: both signatures, or nothing", () => {
+  it("a PIN counts at the guard while the CFO's signed change allows it; that change, since taken back, written into the log a second time does not", async () => {
+    const c = await company();
+    const leg = new SoftLeg(), pin = new SoftLeg(-49, { uv: "pin" });
+    // One post-quantum key that says how it was unlocked: the same credential, by PRF or by PIN.
+    Object.assign(pin, { seed: leg.seed, credentialId: leg.credentialId, id: leg.id, publicKey: leg.publicKey, spkiSha256: leg.spkiSha256 });
+    // One key counts its signatures once, however it was unlocked: a count that goes back is refused.
+    const counts = leg as unknown as { count: number };
+    Object.defineProperty(pin, "count", { get: () => counts.count, set: (n: number) => { counts.count = n; } });
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    /** A payment signed with the passkey and the PIN-unlocked key, both stored; the engine's own check of the PIN is skipped. */
+    const signedByPin = async (id: string) => {
+      const hash = propose(c.db, id), ch = { challenge: challengeFor(hash), ...C };
+      expect(await processAssertion(c.db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: c.hw.sign({ ...ch, counter: ++c.counter }) }, id), t0)).toMatchObject({ status: "approved" });
+      recordPqAssertion(c.db, { proposalId: id, termsSha256: hash, leg: legById(c.db, leg.id)!, pq: await pin.sign(ch), counter: counts.count }, t0);
+    };
+    const on = await signedChange(c, PQ_PIN_FALLBACK_KEY, "on", leg);
+    await signedByPin("P-0101");
+    expect(beginExecution(c.db, "P-0101", undefined, t0)).toEqual(refundTerms("P-0101", "0.60"));
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "off", leg);
+    audit(c.db, "human", "policy.changed", PQ_PIN_FALLBACK_KEY, { key: PQ_PIN_FALLBACK_KEY, label: "x", from: "off", to: "on", proposal_id: on }, t0);
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(false);
+    await signedByPin("P-0102");
+    expect(() => beginExecution(c.db, "P-0102", undefined, t0)).toThrow(/unlocked with a PIN, which this company does not accept/);
+  });
+
+  it("the PIN fallback stays off after any recorded \"off\", signed or not, until the CFO signs a new \"on\"", async () => {
+    const c = await company();
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "on");
+    audit(c.db, "human", "policy.changed", PQ_PIN_FALLBACK_KEY, { key: PQ_PIN_FALLBACK_KEY, label: "x", from: "on", to: "off" }, t0);
+    expect(pinFallbackAllowed(c.db)).toBe(false);
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "off");
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(true);
+  });
+
   it("ES256 alone is refused, ML-DSA alone is refused, both approve and the guard runs it", async () => {
     const c = await company();
     const leg = new SoftLeg();
@@ -247,6 +283,24 @@ describe("approving once a leg is bound: both signatures, or nothing", () => {
     expect(await checkPqLeg(c.db, { keyId: c.hw.credentialId, termsSha256: hash, pq: await new SoftLeg().sign({ challenge: challengeFor(hash), ...C }) })).toMatchObject({ ok: false });
     expect(await approve(c, "P-0001", hash, { hw })).toMatchObject({ status: "approved" });
     expect(beginExecution(c.db, "P-0001", undefined, t0)).toEqual(refundTerms("P-0001", "0.60"));
+  });
+});
+
+describe("a leg's signature counts by the write that stores it (24 Dec 2026)", () => {
+  it("a leg revoked, or its counter used, after its signature was checked: nothing is stored for the approval", async () => {
+    for (const [change, why] of [["status = 'REVOKED'", /its key was revoked/], ["counter = 900", /lower than expected/]] as const) {
+      const c = await company();
+      const leg = new SoftLeg();
+      await bind(c, leg);
+      const hash = propose(c.db, "P-0001"), pq = await leg.sign({ challenge: challengeFor(hash), ...C });
+      const checked = await checkPqLeg(c.db, { keyId: c.hw.credentialId, termsSha256: hash, pq });
+      if (!checked.ok || !checked.leg) throw new Error("the leg's signature was not taken");
+      const good = checked.leg;
+      c.db.prepare(`UPDATE pq_legs SET ${change} WHERE credential_id = ?`).run(leg.id);
+      const store = c.db.transaction(() => recordPqAssertion(c.db, { proposalId: "P-0001", termsSha256: hash, leg: good, pq, counter: Math.max(1, checked.counter) }, t0));
+      expect(() => store()).toThrow(why);
+      expect(c.db.prepare("SELECT COUNT(*) AS n FROM pq_leg_assertions").get()).toEqual({ n: 0 });
+    }
   });
 });
 
@@ -469,6 +523,33 @@ describe("recovering a lost leg: two people and a cooling-off, never the require
     await recovered(f.c, f.anna, new Date(t0.getTime() - (72 + 24 * 7 + 1) * HOUR));
     expect(await bind(f.c, new SoftLeg())).toMatchObject({ ok: false });
     for (const x of [c, d.c, e.c, f.c]) expect(pqRequired(x.db)).toBe(true);
+  });
+});
+
+describe("recovering a lost leg: only a key live now counts (an outside reading, 24 Dec 2026)", () => {
+  const revoke = (db: DB, id: string) => db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(id);
+  async function lost() {
+    const c = await company();
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    return { c, anna: await addPerson(c, "anna") };
+  }
+
+  it("refused: a recovery confirmed by a key revoked during the cooling-off binds no new leg", async () => {
+    const { c, anna } = await lost();
+    await recovered(c, anna, new Date(t0.getTime() - 73 * HOUR));
+    revoke(c.db, anna.hw.credentialId);
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: false, reason: expect.stringMatching(/after a recovery/) });
+  });
+
+  it("refused: a first confirmation whose key was revoked starts no cooling-off with the second; a third person's does", async () => {
+    const { c, anna } = await lost();
+    const bob = await addPerson(c, "bob");
+    const r = requestLegRecovery(c.db, { partner: c.hw.credentialId, by: "max", reason: "the laptop holding the post-quantum key was stolen" }, "human", t0);
+    const confirm = (p: { hw: FakeAuthenticator; counter: number }) => confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: p.hw.sign({ challenge: r.challenge, ...C, counter: ++p.counter }) }, "human", t0);
+    expect(confirm(anna)).toMatchObject({ confirmed_by: ["anna"], not_before: null });
+    revoke(c.db, anna.hw.credentialId);
+    expect(confirm(c)).toMatchObject({ confirmed_by: ["max"], not_before: null });
+    expect(confirm(bob)).toMatchObject({ confirmed_by: ["max", "bob"], not_before: expect.any(String) });
   });
 });
 

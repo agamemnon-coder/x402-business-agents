@@ -18,8 +18,9 @@
 // Each only refuses; none verifies anything, and the CFO's passkey over the change's terms is still what applies it.
 // The sentence is data from a person, parsed here as text, never an instruction.
 
+import { openColumn } from "../db/sealedColumns.js";
 import type { DB } from "../db/open.js";
-import { recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
+import { deniedByAnother, recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
 import { addressesIn, documentDigits, withoutAddresses, withoutIbans } from "./printedContacts.js";
 
 /** The shortest digit window compared: 8 digits, the shortest phone number with its area code that this check reads. */
@@ -80,12 +81,15 @@ function ownIdentifiers(db: DB, source: string): { digits: string; written: stri
   const out: { digits: string; written: string }[] = [];
   const add = (v: unknown) => { if (typeof v === "string" && v.replace(/\D/g, "").length >= 4) out.push({ digits: v.replace(/\D/g, ""), written: v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() }); };
   const q = (sql: string) => { try { return db.prepare(sql).all(source, source) as Record<string, string | null>[]; } catch { return []; } };
-  for (const r of q("SELECT invoice_no, reading_json AS j FROM ap_invoices WHERE id = ? OR invoice_no = ?")) {
+  // Opened outside the catch: one that does not open refuses the verification, never "this number is not the bill's own".
+  for (const r of q("SELECT id, invoice_no, reading_json AS j FROM ap_invoices WHERE id = ? OR invoice_no = ?")) {
     add(r.invoice_no);
+    if (r.j) r.j = openColumn(db, "ap_invoices.reading_json", r.id!, r.j);
     try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no reading */ }
   }
   for (const r of q("SELECT invoice_no, extracted_json AS j FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?")) {
     add(r.invoice_no);
+    if (r.j) r.j = openColumn(db, "invoices.extracted_json", r.invoice_no!, r.j);
     try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no extraction */ }
   }
   return out;
@@ -183,8 +187,10 @@ function copiedFrom(db: DB, how: string, change: VerifiedChange): string | null 
   return null;
 }
 
-/** Why a change to this account is refused because the supplier denied it on a known contact, or null. */
+/** Why a change to this account is refused because the supplier, or another one, denied it on a known contact, or null. */
 export function deniedChangeRefusal(db: DB, vendor: string, accountSha256: string, accountLast4: string): string | null {
   const denied = recordedDenial(db, vendor, accountSha256);
-  return denied ? `${vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${accountLast4}: the change is not the supplier's; nothing is proposed or changed` : null;
+  if (denied) return `${vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${accountLast4}: the change is not the supplier's; nothing is proposed or changed`;
+  const other = deniedByAnother(db, vendor, accountSha256);
+  return other ? `this account was denied by ${other.vendor} in call-back ${other.task_id} (…${accountLast4}): it is not put on file under another name; nothing is proposed or changed` : null;
 }

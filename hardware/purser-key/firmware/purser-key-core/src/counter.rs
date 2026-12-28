@@ -30,6 +30,7 @@ pub fn next<S: CounterStore>(store: &mut S) -> Result<u32, CounterError> {
     if v == u32::MAX {
         return Err(CounterError::Exhausted);
     }
+    #[cfg(not(all(kani, feature = "mut_counter_unwritten")))]
     store.store(v)?;
     Ok(v)
 }
@@ -64,3 +65,7 @@ mod tests {
         assert_eq!(next(&mut Ram(u32::MAX, false)), Err(CounterError::Exhausted));
     }
 }
+
+#[cfg(kani)]
+#[path = "proofs/counter.rs"]
+mod proofs;

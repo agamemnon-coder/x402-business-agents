@@ -16,7 +16,7 @@ per [docs/compliance/README.md](../compliance/README.md#open-items)), the produc
 domain is purseragent.com. The owner decides once and keeps it: the same name, logo
 ([docs/assets/brand](../assets/brand/)) and one-line description on every profile.
 
-- **One line (under 100 characters):** Agentic banking for a company's money out. AI agents propose; the CFO signs.
+- **One line (under 100 characters):** Pays a company's supplier invoices. AI agents propose; the CFO signs. Not a bank.
 - **Two lines:** AI agents read supplier invoices and propose payments within the CFO's limits; above a limit, the CFO
   signs the exact terms with Face ID, and one cent changed afterwards means nothing is paid. Test money only.
 
@@ -126,9 +126,9 @@ Fill only what a record shows:
 | Headquarters | Netherlands (city: the owner's choice; no address is published) | [docs/evidence/airwallex-hackathon-2026.json](../evidence/airwallex-hackathon-2026.json) (`country`), [src/lib/legalEntity.ts](../../src/lib/legalEntity.ts) |
 | Founder | Max Geurtsen | [src/redesign/press.ts](../../src/redesign/press.ts) |
 | Employees | 1 (the owner confirms) | no hire is recorded in the repository |
-| Stage / status | Pre-revenue; pilots open, none signed yet | [docs/business/model.md](../business/model.md) ("no pilots, no revenue"), [src/redesign/press.ts](../../src/redesign/press.ts) |
+| Stage / status | Pre-revenue; no company has done a pilot yet | [docs/business/model.md](../business/model.md) ("no pilots, no revenue"), [src/redesign/press.ts](../../src/redesign/press.ts) |
 | Industries | Fintech, Accounts Payable, Payments, Artificial Intelligence, B2B Software | |
-| Short description | Agentic banking for a company's money out. AI agents propose; the CFO signs. | |
+| Short description | Pays a company's supplier invoices. AI agents propose; the CFO signs. Not a bank. | |
 | Long description | the text below | |
 | Awards | Founder's Award, Visa Award and Alta Award, Airwallex Agentic Banking Hackathon (announced 15 December 2026), USD 22,500 in prizes | [docs/evidence/airwallex-hackathon-2026.json](../evidence/airwallex-hackathon-2026.json) |
 | Funding | leave empty: no funding round is recorded in the repository (prize money is not funding) | |
@@ -136,13 +136,13 @@ Fill only what a record shows:
 
 The long description:
 
-> Purser AI is agentic banking for a company's money out. Claude agents read supplier invoices, check them, code them
+> Purser AI is software that pays a company's supplier invoices. It is not a bank. Claude agents read supplier invoices, check them, code them
 > to the books and propose the payments; Purser's code checks every proposal against the CFO's limits, and above a limit
 > the CFO signs SHA-256 of the exact payment terms with a passkey (Face ID). The payment runs only on terms that match
 > that signature: one cent changed afterwards and nothing is paid. Purser won three of the four award categories at the
 > Airwallex Agentic Banking Hackathon in December 2026. It runs on test money only (the Airwallex sandbox and the Alta
-> testnet) and has no customers yet; 30-day pilots with companies are open. Built in the Netherlands; the code is open
-> on GitHub.
+> testnet) and has no customers yet. No company has done a pilot yet. You can ask for the first one. Built in the
+> Netherlands; the code is open on GitHub.
 
 Do not enter: revenue, customers, a funding round, a valuation, investors, or a team size above what is true. Update
 the profile when a record changes (a signed pilot, a hire, a raise).
@@ -174,7 +174,7 @@ with a `README.md`. Create it on github.com (New repository → name `agamemnon-
 paste:
 
 ```markdown
-### Purser AI: agentic banking for a company's money out
+### Purser AI: AI agents that pay supplier invoices
 
 AI agents read supplier invoices and propose payments within the CFO's limits. Above a limit, the CFO signs SHA-256 of
 the exact terms with a passkey (Face ID); one cent changed afterwards and nothing is paid.

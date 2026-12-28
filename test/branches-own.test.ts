@@ -23,7 +23,7 @@ const text = async (...a: Parameters<typeof answer>) => plain(await answer(...a)
 interface Row { id: string; status: string; vendor?: string; due?: string; total?: string; paid_at?: string; findings?: unknown[]; tenant?: string }
 async function invoice(r: Row): Promise<void> {
   const vendor = r.vendor ?? "Molen Papier", due = r.due ?? "2026-12-15", total = r.total ?? "100.00";
-  const body = { id: r.id, vendor, invoice_no: `F-${r.id}`, currency: "EUR", total, due_date: due, status: r.status, paid_at: r.paid_at ?? null, findings: r.findings ?? [], proposal_id: `P-${r.id}` };
+  const body = { id: r.id, vendor, invoice_no: `F-${r.id}`, currency: "EUR", total, due_date: due, status: r.status, paid_at: r.paid_at ?? null, findings: r.findings ?? [], proposal_id: ["paid", "bank_file", "waiting_cfo"].includes(r.status) ? `P-${r.id}` : null };
   await sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, 'd', ?, ?, 1, ?, '')",
     [r.tenant ?? A, r.id, vendor, body.invoice_no, due, total, r.status, ISO, ISO, JSON.stringify(body)]);
 }

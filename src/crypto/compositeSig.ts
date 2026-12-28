@@ -63,6 +63,8 @@ export const COMPOSITE_CONTEXT = {
   agentStatusList: "purser.agent-status-list/v1",
   // The company's statement that a credential's status sits at this index of this list: the link a holder cannot move.
   agentStatusEntry: "purser.agent-status-entry/v1",
+  // The key before names the one after it (cloud/src/pqSigning.ts, 26 Dec 2026).
+  keyHandOver: "purser.cloud-key-hand-over/v1",
 } as const;
 export type CompositePurpose = keyof typeof COMPOSITE_CONTEXT;
 const SALT = "purser.cloud-composite/v1";
@@ -108,11 +110,14 @@ const edMessage = (purpose: CompositePurpose, message: Uint8Array) => {
   return m;
 };
 
-/** A composite signer from a 32-byte seed: Ed25519 and ML-DSA-65 seeds derived apart (HKDF-SHA256). */
-export function compositeSigner(seed: Uint8Array): CompositeSigner {
-  if (seed.length !== 32) throw new Error("a composite key's seed is 32 bytes");
+/**
+ * A composite signer from a 32-byte seed: Ed25519 and ML-DSA-65 seeds derived apart (HKDF-SHA256). `mlSeed`: the ML-DSA
+ * half from a seed of its own instead, so that who holds the first seed does not hold both halves.
+ */
+export function compositeSigner(seed: Uint8Array, mlSeed?: Uint8Array): CompositeSigner {
+  if (seed.length !== 32 || (mlSeed && mlSeed.length !== 32)) throw new Error("a composite key's seed is 32 bytes");
   const edSeed = new Uint8Array(hkdfSync("sha256", seed, SALT, "ed25519", 32));
-  const ml = ml_dsa().keygen(new Uint8Array(hkdfSync("sha256", seed, SALT, "ml-dsa-65", 32)));
+  const ml = ml_dsa().keygen(mlSeed ?? new Uint8Array(hkdfSync("sha256", seed, SALT, "ml-dsa-65", 32)));
   const pub = { ed25519: toB64u(ed25519.getPublicKey(edSeed)), ml_dsa_65: toB64u(ml.publicKey) };
   // Hedged ML-DSA (FIPS 204's default: fresh randomness mixed in), as nothing here needs the same bytes twice; it keeps
   // a fault or side channel on a repeated signing from leaking the key. Ed25519 stays deterministic (RFC 8032).

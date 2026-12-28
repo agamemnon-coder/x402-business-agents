@@ -26,9 +26,9 @@ export function sampleBootcStatus(o: { stagedSignature?: unknown; staged?: boole
     metadata: { name: "host" },
     spec: { image: { image: REF, transport: "registry", signature: "containerPolicy" }, bootOrder: "default" },
     status: {
-      staged: o.staged === false ? null : entry(image("45.212", "2026-12-19T06:12:44Z", hex("5"), "stagedSignature" in o ? o.stagedSignature : "containerPolicy"), SAMPLE_CHECKSUMS.staged, 0),
-      booted: entry(image("45.208", "2026-12-12T05:40:02Z", hex("b")), SAMPLE_CHECKSUMS.booted, 0),
-      rollback: entry(image("45.201", "2026-12-04T05:31:57Z", hex("a")), SAMPLE_CHECKSUMS.rollback, 0),
+      staged: o.staged === false ? null : entry(image("45.212", "2026-12-03T06:12:44Z", hex("5"), "stagedSignature" in o ? o.stagedSignature : "containerPolicy"), SAMPLE_CHECKSUMS.staged, 0),
+      booted: entry(image("45.208", "2026-11-26T05:40:02Z", hex("b")), SAMPLE_CHECKSUMS.booted, 0),
+      rollback: entry(image("45.201", "2026-11-19T05:31:57Z", hex("a")), SAMPLE_CHECKSUMS.rollback, 0),
       rollbackQueued: false,
       type: "bootcHost",
     },
@@ -69,13 +69,13 @@ export function sampleFiles(svn: { booted?: number; staged?: number | null } = {
   return files;
 }
 
-/** The sample machine's Updates center: AC power, no call; nothing restarts, the gate is never reached. */
+/** The sample machine's Updates center: on battery with the charge of every other sample page (79%), no call; nothing restarts, the gate is never reached. */
 export function sampleUpdates(over: Partial<UpdateDeps> = {}) {
   const files = sampleFiles();
   return createUpdates({
     status: () => sampleBootcStatus(),
     readText: (p) => files[p] ?? null,
-    power: () => [{ name: "AC", type: "Mains", online: true, capacity: null, scope: null }, { name: "BAT0", type: "Battery", online: null, capacity: 86, scope: "System" }],
+    power: () => [{ name: "AC", type: "Mains", online: false, capacity: null, scope: null }, { name: "BAT0", type: "Battery", online: null, capacity: 79, scope: "System" }],
     call: () => ({ meeting: false, camera: [] }),
     start: () => true,
     reboot: () => true,

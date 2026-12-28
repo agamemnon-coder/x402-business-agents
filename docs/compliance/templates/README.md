@@ -6,7 +6,7 @@
 
 **Purser's contract set for business customers, in English and in Dutch: general terms, the data processing agreement, the pilot agreement, the acceptable use policy, the service level statement, the responsible disclosure policy, the cookie statement and the subprocessor change log. Templates for a lawyer to review, not legal advice.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#settings)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#what-counsel-is-asked)&nbsp;[![Languages: EN and NL](https://img.shields.io/badge/languages-EN_%C2%B7_NL-007f78?style=flat-square&labelColor=0b1c2c)](#the-set)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#settings)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#what-counsel-is-asked)&nbsp;[![Languages: EN and NL](../../assets/badges/languages-EN_~C2~B7_NL-007f78.svg)](#the-set)
 
 </div>
 
@@ -30,6 +30,9 @@ The site renders each template (src/redesign/legal.ts). The binding ones are ser
 | [service-levels.md](service-levels.md) | [serviceniveau.md](serviceniveau.md) | `/service-levels`, `/nl/serviceniveau` | Only with the entity set |
 | [acceptable-use.md](acceptable-use.md) | [aanvaardbaar-gebruik.md](aanvaardbaar-gebruik.md) | `/acceptable-use`, `/nl/aanvaardbaar-gebruik` | Always |
 | [responsible-disclosure.md](responsible-disclosure.md) | [kwetsbaarheid-melden.md](kwetsbaarheid-melden.md) | `/responsible-disclosure`, `/nl/kwetsbaarheid-melden` | Always |
+| [privacy-statement.md](privacy-statement.md) | [privacyverklaring.md](privacyverklaring.md) | `/privacy-statement`, `/nl/privacy` | Always |
+| [ai-statement.md](ai-statement.md) | [ai-verklaring.md](ai-verklaring.md) | `/ai`, `/nl/ai` | Always |
+| [disclaimer.md](disclaimer.md) | [disclaimer-nl.md](disclaimer-nl.md) | `/disclaimer`, `/nl/disclaimer` | Always |
 | [cookie-statement.md](cookie-statement.md) | [cookieverklaring.md](cookieverklaring.md) | `/cookies`, `/nl/cookies` | Always |
 | [subprocessor-changes.md](subprocessor-changes.md) | | `/subprocessor-changes` | Always |
 

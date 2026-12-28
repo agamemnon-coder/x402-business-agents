@@ -216,7 +216,7 @@ describe("round 2, 7: reading a PDF cannot stop or crash the process", () => {
   // anything is stored, rather than filed for a person: a file that cannot be scanned is never kept. The inbox goes on.
   it("a bomb in the inbox is refused before anything is stored, and the inbox goes on", async () => {
     await expect(ingestDocument(db, deps, { bytes: deflateBomb(80 * 1024 * 1024), filename: "bomb.pdf", source: "upload" }))
-      .rejects.toThrow(/bomb\.pdf was refused by the malware scan: a PDF that inflates to more than 64 MB, which is not scanned; nothing was filed/);
+      .rejects.toThrow(/bomb\.pdf was refused by the malware scan: a PDF that inflates to more than 64 MB, which is not scanned \(kept apart for review as Q-[\w-]+\); nothing was filed$/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
     expect((await fileWith(EN)).status).toBe("ready");
   });

@@ -17,5 +17,6 @@ sha2.workspace = true
 rand_core = { version = "=0.6.4", features = ["getrandom"] }
 
 [dev-dependencies]
-# Verifies the ES256 leg independently of Trussed's signer (the version p256-cortex-m4 already pulls in).
+# Verifies the ES256 leg. The same crate signs it (../p256-host), so this is no independent check of the arithmetic: the
+# known answers in p256-host/tests are, and Purser's server code in test/purser-key-emulator.test.ts (WebCrypto).
 p256 = { version = "=0.14.0", features = ["ecdsa"] }

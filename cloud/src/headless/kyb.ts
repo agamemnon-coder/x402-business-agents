@@ -2,6 +2,7 @@
 // company before real money (company, ultimate beneficial owners, documents), kept so the flow can be practised. No
 // check runs against any register, no document is uploaded (placeholders only) and nothing is sent to anyone: the
 // status "sandbox_complete" means the form is complete, never that a business was verified. Real KYB is the partner's.
+// The company's details and its owners' names stand sealed in the database (24 Dec 2026, ../sealedContent.ts).
 
 import { z } from "zod";
 import type { Caller } from "../auth.js";
@@ -26,7 +27,11 @@ function ownerOnly(caller: Caller | null): Caller & { user: string } {
 
 export async function kybView(db: TenantDb) {
   const r = await db.one<KybRow>("headless_kyb", { id: "kyb" });
-  return { label: LABEL, sandbox: true, status: r?.status ?? "not_started", company: r ? JSON.parse(r.company_json) as unknown : null, ubos: r ? JSON.parse(r.ubos_json) as unknown : [],
+  const [company] = r ? await db.openPapers("headless_kyb", "company_json", [{ id: "kyb", v: r.company_json }]) : [null];
+  const [ubos] = r ? await db.openPapers("headless_kyb", "ubos_json", [{ id: "kyb", v: r.ubos_json }]) : ["[]"];
+  // Refused, not shown empty: a form that looks blank would be read as never filled in.
+  if (r && (company == null || ubos == null)) throw new HeadlessRefused(409, "kyb_does_not_open", "the company's KYB form does not open with the keys in use: it is not shown; an owner can fill it in again");
+  return { label: LABEL, sandbox: true, status: r?.status ?? "not_started", company: company ? JSON.parse(company) as unknown : null, ubos: JSON.parse(ubos ?? "[]") as unknown,
     documents: KYB_DOCUMENTS.map((kind) => ({ kind, status: "placeholder: uploaded to the partner, never to Purser" })), updated_at: r?.updated_at ?? null };
 }
 
@@ -35,7 +40,7 @@ export async function saveKyb(db: TenantDb, caller: Caller | null, b: z.infer<ty
   const pct = b.ubos.reduce((s, u) => s + u.ownership_pct, 0);
   if (pct > 100) throw new HeadlessRefused(400, "ownership", "the owners' shares add up to more than 100%");
   const status = b.ubos.length > 0 ? "sandbox_complete" : "draft";
-  const row = { company_json: JSON.stringify(b.company), ubos_json: JSON.stringify(b.ubos), status, updated_at: now.toISOString(), updated_by: who.user };
+  const row = { company_json: await db.sealPaper("headless_kyb", "company_json", "kyb", JSON.stringify(b.company)), ubos_json: await db.sealPaper("headless_kyb", "ubos_json", "kyb", JSON.stringify(b.ubos)), status, updated_at: now.toISOString(), updated_by: who.user };
   const n = await db.change(db.update("headless_kyb", { id: "kyb" }, row));
   if (n === 0) await db.apply([db.insert("headless_kyb", { id: "kyb", ...row })]);
   return kybView(db);

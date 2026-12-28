@@ -557,7 +557,7 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
     // sandbox payout halted().
     expect(code("cloud/src/engine/awxWire.ts")).toMatch(/export function companyStop[\s\S]*?const stop = railStop\(db, now\);[\s\S]*?if \(!words\) return stop\(what, ref\);/);
     for (const f of ["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]) {
-      expect(code(f), f).toMatch(/stop: companyStop\(db, async \(\) => await closedWords\([^)]*\) \?\? await over\(\)\)/);
+      expect(code(f), f).toMatch(/stop: companyStop\(db, async \(\) => await closedWords\([^)]*\) \?\? await over\(\) \?\? await otherLedger\(\)\)/);
       expect(code(f), f).not.toMatch(/stopped: \(\) => frozen\(db\)/);
     }
   });

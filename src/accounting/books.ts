@@ -7,6 +7,7 @@
 
 import { bankAccountFor, CHART, COST_CENTRE_NAMES } from "../config/gl.js";
 import type { DB } from "../db/open.js";
+import { csvCell } from "../lib/csv.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { journal, type JournalLine } from "./gl.js";
 
@@ -142,11 +143,10 @@ export function books(db: DB): Books {
 }
 
 const COLUMNS = ["entry", "date", "account", "account_name", "debit", "credit", "currency", "cost_centre", "ref", "description", "proof"] as const;
-const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** The postings as CSV for an ERP or a bookkeeper: amounts with two decimals, empty when zero. */
 export function booksCsv(postings: Posting[]): string {
-  const rows = postings.map((p) => [p.entry, p.date, p.account, p.account_name, p.debit_cents ? fromCents(p.debit_cents) : "", p.credit_cents ? fromCents(p.credit_cents) : "", p.currency, p.cost_centre, p.ref, p.description, p.proof].map(cell).join(","));
+  const rows = postings.map((p) => [p.entry, p.date, p.account, p.account_name, p.debit_cents ? fromCents(p.debit_cents) : "", p.credit_cents ? fromCents(p.credit_cents) : "", p.currency, p.cost_centre, p.ref, p.description, p.proof].map(csvCell).join(","));
   return [COLUMNS.join(","), ...rows, ""].join("\n");
 }
 

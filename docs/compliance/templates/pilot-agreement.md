@@ -6,7 +6,7 @@
 
 **A short agreement for a company that pilots Purser on test money: 30 days and up to 100 invoices, free, no warranty, a liability cap, confidentiality, the data processing agreement attached, AI output as advice, the company's CFO authorising every payment, and the payment provider's own terms for execution.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#3-test-money-only)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-pilotovereenkomst-007f78?style=flat-square&labelColor=0b1c2c)](pilotovereenkomst.md)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Signed: with nobody](../../assets/badges/signed-with_nobody-46596a.svg)](#document-control)&nbsp;[![Test money only](../../assets/badges/money-test_only-007f78.svg)](#3-test-money-only)&nbsp;[![Nederlands](../../assets/badges/Nederlands-pilotovereenkomst-007f78.svg)](pilotovereenkomst.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.6 (draft) | 28 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel.** It is the maintainer's draft for a lawyer to review and
@@ -41,7 +41,8 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
    until the 30 days end. After the 30 days the company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). Purser may extend the
    pilot at the company's request. The company's owners are told five days before the 30 days end and at their end.
    If the pilot is not extended, Purser closes the company **14 days** after the 30 days end (later if the notice of
-   the end has not yet reached an owner): sign-ins, passkeys, keys and message targets end then, and the company's
+   the end has not yet reached an owner; and if the company asked to go on or to talk and has no answer yet, later still,
+   at most **60 days**; after an answer it stays open for at least **7 days** more, within those 60 days): sign-ins, passkeys, keys and message targets end then, and the company's
    data is deleted **30 days** after the closing. Nothing is closed or deleted while a legal hold applies.
 3. The pilot's scope, the people who take part and what success looks like are in **[Annex A, filled in together]**.
 4. Either party may end the pilot at any time by e-mail; clause 7.3 then applies.
@@ -107,7 +108,8 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
 ## 10. Liability
 
 1. Purser's total liability under or in connection with this pilot is limited to **{{liability_cap}}**. As the pilot is
-   free, its liability is excluded to the extent the law allows.
+   free, its liability is excluded to the extent the law allows. If that exclusion does not hold, it is limited to
+   EUR 1,000 in total.
 2. Neither party is liable for indirect or consequential loss, lost profit or lost data, except as clause 10.3 says.
 3. The limits do not apply to liability that cannot be limited by law, including for intent or deliberate recklessness
    (*opzet of bewuste roekeloosheid*) of a party or its management. *Counsel: open. Add the data protection carve-out the DPA needs, if any, and check the cap against Purser's insurance (none recorded).*

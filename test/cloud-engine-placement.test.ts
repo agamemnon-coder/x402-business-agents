@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
 import { engineStubs, type EngineNamespace } from "../cloud/src/engine/client.js";
+import { alarmPlacements, outsideEu } from "../cloud/src/engine/placed.js";
 import { placementLookup, placeNewEngine } from "../cloud/src/engine/placement.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
@@ -60,5 +61,26 @@ describe("a company's engine object", () => {
     const lookup = placementLookup(counting);
     expect([await lookup("t_once"), await lookup("t_once")]).toEqual(["eu", "eu"]);
     expect(reads).toBe(1);
+  });
+
+  it("the company reads where its engine stands from its own row, never a wish; the platform sees who is outside, and one made since the rule alarms", async () => {
+    c.clock.now = new Date("2026-12-26T09:00:00Z");
+    const eu = await c.tenant("in-eu");
+    const said = async (key: string, lang: string) => (await c.req("GET", `/v1/records/data?lang=${lang}`, { key })).json.engine as { where: string; says: string };
+    expect(await said(eu.session, "en")).toEqual({ where: "eu", says: expect.stringContaining("was made in the EU and stays there") });
+    // The deployment still says EU, the row says otherwise: the page says what the row says.
+    c.env.engineJurisdiction = "global";
+    const out = await c.tenant("outside");
+    c.env.engineJurisdiction = "eu";
+    expect(await said(out.session, "nl")).toEqual({ where: "global", says: expect.stringContaining("niet aan de EU gebonden") });
+    // One made before every company got a row is named, and is no alarm; a test company and a closed one are not named.
+    await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_before000001', 'before', 'Before', '2026-11-20T00:00:00.000Z'), ('t_try_0123456789abcdef', 'try', 'Try', '2026-12-20T00:00:00.000Z')");
+    await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at, closed_at) VALUES ('t_closed000001', 'closed', 'Closed', '2026-12-20T00:00:00.000Z', '2026-12-21T00:00:00.000Z')");
+    expect((await outsideEu(c.env.sql)).map((r) => [r.slug, r.since_rule])).toEqual([["before", false], ["outside", true]]);
+    expect((await c.req("GET", "/v1/admin/companies", { key: ADMIN_TOKEN })).json.engines_outside_eu).toHaveLength(2);
+    expect(await alarmPlacements(c.env.sql, "global", c.clock.now)).toBe(0);
+    expect(await alarmPlacements(c.env.sql, "eu", c.clock.now)).toBe(1);
+    const alarms = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_log WHERE kind = 'integrity.alarm' AND detail_json LIKE '%engine_outside_eu%'");
+    expect(alarms.map((a) => (JSON.parse(a.detail_json) as { company: string }).company)).toEqual([out.id]);
   });
 });

@@ -38,7 +38,7 @@ export function historyStore(o: { file: string; keyFile: string | null; createKe
     if (s.success) {
       const k = key(o.keyFile, false); if (!k) throw new Error("the history is sealed and its key is not here");
       let plain: string;
-      try { const d = createDecipheriv("aes-256-gcm", k, Buffer.from(s.data.iv, "base64")); d.setAuthTag(Buffer.from(s.data.tag, "base64")); plain = Buffer.concat([d.update(Buffer.from(s.data.data, "base64")), d.final()]).toString("utf8"); } catch { throw new Error("refused: the history does not decrypt with this key (changed or another key)"); }
+      try { const d = createDecipheriv("aes-256-gcm", k, Buffer.from(s.data.iv, "base64"), { authTagLength: 16 }); d.setAuthTag(Buffer.from(s.data.tag, "base64")); plain = Buffer.concat([d.update(Buffer.from(s.data.data, "base64")), d.final()]).toString("utf8"); } catch { throw new Error("refused: the history does not decrypt with this key (changed or another key)"); }
       return { sealed: true, conversations: History.parse(JSON.parse(plain)) };
     }
     return { sealed: false, conversations: History.parse(raw) };

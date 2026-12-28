@@ -6,7 +6,7 @@
 
 **For every processing activity on GDPR Art. 6(1)(f): the purpose test, the necessity test and the balancing test, and what follows.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.1](../assets/badges/version-1.1-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-30](../assets/badges/review_by-2027--05--30-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](../assets/badges/GDPR-Art._6~281~29~28f~29-007f78.svg)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](../assets/badges/legal_advice-no-46596a.svg)](#document-control)
 
 [How](#how-each-is-assessed) · [R1](#r1) · [R2](#r2) · [R5](#r5) · [R6](#r6) · [R8](#r8) · [R11](#r11) · [R12](#r12) · [R18](#r18) · [Not on (f)](#not-on-f)
 
@@ -93,8 +93,8 @@ Controller: Purser.
 | Step | Assessment |
 |---|---|
 | **Purpose test** | Keeping Purser and the companies' books safe from attacks and abuse, and being able to investigate an incident afterwards. Recital 49 names network and information security as a legitimate interest. |
-| **Necessity test** | The platform's security log keeps the route, the outcome, the user agent and the network address cut to its network; rate windows keep a count per address for a day. Without an address, an attack from one network cannot be slowed or traced. Full addresses, bodies, tokens and names are not logged. |
-| **Balancing test** | Users and visitors expect a service that holds payment approvals to log attacks on it. The data is minimised and kept a year (rate windows a day); a database trigger refuses an earlier delete so an attacker cannot erase the trail. It is not used for marketing or profiling. |
+| **Necessity test** | The platform's security log keeps the route, the outcome, the user agent and the network address cut to its network; rate windows keep a count per address for a day. Without an address, an attack from one network cannot be slowed or traced. Full addresses, bodies, tokens and names are not logged. Since 25 December 2026 Sentinel Guard also counts how each person, API key and agent of a company normally acts (days per hour, country, kind of act, and the class of the highest amount, over 56 days): a stolen session acts under the person's own name, so only what is unlike that person shows it. Counts of days are enough; single acts, times, addresses and what a person reads are left out. |
+| **Balancing test** | Users and visitors expect a service that holds payment approvals to log attacks on it. The data is minimised and kept a year (rate windows a day); a database trigger refuses an earlier delete so an attacker cannot erase the trail. It is not used for marketing. The counts of how a person normally acts are profiling in the sense of Art. 4(4), for this one purpose: they lead to a message to the owners or to one more passkey check, never to a decision about the person, a judgement of their work, a sign-out or a refused signature. Nobody is judged on fewer than 8 active days, or on days that span less than 3 weeks; the counts never go to an AI model, are in the person's own data copy, and go with their erasure. A company that employs people should tell them, and may need its works council's consent. |
 | **Outcome** | Passes. Safeguards: addresses cut to their network, the year's limit, the log readable only by Purser's platform administrator. |
 
 <a id="r8"></a>
@@ -112,16 +112,16 @@ Controller: Purser.
 
 <a id="r14"></a>
 
-## R14: Pilot feedback
+## R14: Pilot feedback and figures
 
 Controller: Purser. Stored in Purser Cloud (Cloudflare, EU database); no model reads it.
 
 | Step | Assessment |
 |---|---|
-| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us. A real and lawful interest of a service on trial. |
-| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it; the 20-a-day cap is counted from the same rows. |
-| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. |
-| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company. |
+| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us, and answering them when they ask to go on or to talk. A real and lawful interest of a service on trial. Since 28 December 2026 also a count of how far each pilot company got, to see whether the pilot works at all; the same interest. |
+| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name or network address is kept with it, but the internal id points to the person, so the row is personal data; the 20-a-day cap is counted from the same rows. Only a request to go on or to talk holds an e-mail address or phone number, because without it nobody can answer: the one the person types there, sealed. The count (cloud/src/pilotKpis.ts) is made from rows the company's own records already hold: steps, times, days, traps stopped, Claude's cost and a yes, maybe or no. Nothing is tracked in a browser, nothing new is stored but the answer, and no supplier, amount or person is read. |
+| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. A quote is asked for apart, and the answer is no unless they say yes. Who starts with a pilot key reads beside the box where they accept the terms that steps are counted; a sole trader's company can point to a person, so anyone leaves the count with one press under Your pilot. Totals are shown outside Purser only from five companies on. |
+| **Outcome** | **Passes.** Kept until the company is purged, or, since 24 December 2026, until the person who sent it is erased; how to reach them goes when the company leaves or the person is erased; a request nobody answered before Purser closed the company goes with its data, 30 days later. |
 
 <a id="r11"></a>
 
@@ -144,9 +144,9 @@ Controller: Purser.
 
 | Step | Assessment |
 |---|---|
-| **Purpose test** | Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and, when switched on, knowing how many people read the public pages. A real interest in a working, safe site that its owner can judge by its readers. |
-| **Necessity test** | One log line per request: the method, the path without its query, the status and the time taken (`worker/src/requestLine.ts`; Purser Cloud's line names the route's pattern and the network cut short). A page cannot be served without the request; a fault cannot be found without its log. Since 21 December 2026 Cloudflare's invocation logs are off in every Worker's configuration (`worker/wrangler.jsonc`, as Purser Cloud's since 30 November; `test/workers-observability.test.ts`): they held the full URL with its query, the request's headers and Cloudflare's location fields for the visitor (city, postal code, latitude and longitude), none of which running the site needs. No cookie is used. Counting readers: Cloudflare's own request counts include crawlers, so a count of people needs the page to report its view. Cloudflare Web Analytics does that with the least data on offer: no cookie, no browser storage, the address and referrer without query or fragment, the user agent and load timings; it runs only when the owner sets `WEB_ANALYTICS_TOKEN`, only on the public pages, never on the CFO's dashboard, the phone pages, `/inbox`, `/verify` or `/pilot-scope` ([worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)). |
-| **Balancing test** | Visitors expect a website to log requests for operations. The lines hold nothing of the visitor (no address, no browser, no location) and Workers Logs keep them at most 7 days (Cloudflare's documented maximum, read 21 December 2026). A cookieless page count by the host that already serves every request adds no new recipient and no profile across sites; Cloudflare says it does not fingerprint visitors. Whether it needs consent under the Dutch Telecommunicatiewet (Art. 11.7a, the ePrivacy rule on reading from a device) is weighed in [gdpr.md](gdpr.md#cookies-and-device-storage-telecommunicatiewet-117a) (Counsel: open); /privacy says it is used, and it is off unless set. |
+| **Purpose test** | Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and knowing how often two pages are opened. A real interest in a working, safe site that its owner can judge by its readers. |
+| **Necessity test** | One log line per request: the method, the path without its query, the status and the time taken (`worker/src/requestLine.ts`; Purser Cloud's line names the route's pattern and the network cut short). A page cannot be served without the request; a fault cannot be found without its log. Since 21 December 2026 Cloudflare's invocation logs are off in every Worker's configuration (`worker/wrangler.jsonc`, as Purser Cloud's since 30 November; `test/workers-observability.test.ts`): they held the full URL with its query, the request's headers and Cloudflare's location fields for the visitor (city, postal code, latitude and longitude), none of which running the site needs. No cookie is used. Counting readers: the site counts by itself how often Home and `/pilot` are opened, the page's name and the day only ([data-inventory.md](../privacy/data-inventory.md#page-views-the-sites-own-count)); less than that would be no count. |
+| **Balancing test** | Visitors expect a website to log requests for operations. The lines hold nothing of the visitor (no address, no browser, no location) and Workers Logs keep them at most 7 days (Cloudflare's documented maximum, read 21 December 2026). The count of two pages holds nothing of a visitor and adds no recipient; a visitor can say no on `/cookies`, and a browser that sends Global Privacy Control or Do Not Track is not counted. No page loads a script of another company (27 December 2026). |
 | **Outcome** | Passes. Conditions met since 30 November: the logs hold no visitor's address or location and are short-lived. Left: the owner confirms the plan's own Workers Logs period in the dashboard ([owner-checklist.md](../privacy/owner-checklist.md)). |
 
 <a id="r16"></a>
@@ -180,7 +180,7 @@ Telecommunicatiewet's own rules on e-mail apply beside this ([marketing-outreach
 
 ## Not on (f)
 
-- **R3, R4, R7, R9** (the company's books, payments, alerts and receivables): contract (b) and bookkeeping (c).
+- **R3, R4, R7, R9, R21** (the company's books, payments, alerts, receivables and push messages): contract (b) and bookkeeping (c).
 - **R10** (pilot requests): steps at the person's request before a contract (b) ([src/business/pilotRequest.ts](../../src/business/pilotRequest.ts)).
 - **R13** (privacy questions and requests): answering a request under Arts. 12 to 22, a legal obligation (c).
 - **R15** (legal holds): a legal obligation to keep the records (c).

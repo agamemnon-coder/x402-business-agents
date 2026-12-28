@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "label": "TEST-09 configured checkout path itself lies outside /product/ (signed, received and configured all /admin/refunds); merchant layer must enforce the /product/ scope, not just match config",
+    "signed_path": "/admin/refunds",
+    "received_path": "/admin/refunds",
+    "config_checkout_path": "/admin/refunds",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 51,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer refuses to be configured on a path the proxy does not check",
+  "input_from": "recorded"
+}

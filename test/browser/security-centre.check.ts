@@ -69,14 +69,14 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2
 // The first run: the owner's passkey, signed in.
 await page.goto(`${ORIGIN}/#/start`);
 await page.fill("#start-key", starter);
-await page.click("text=Continue");
+await page.check("#terms-ok"); await page.click("#start-go");
 await page.waitForSelector("#start-name");
 await page.check("#privacy-ok"); // 5 Dec 2026: the privacy notice first (ASVS V8.3.3)
 await page.click("text=Make my passkey");
 await page.waitForSelector("text=Make the key for my computer", { timeout: 20_000 });
 
 // Settings carries the owner's way in.
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=security-centre`);
 await page.waitForSelector("#sc-open", { timeout: 20_000 });
 ok(true, "an owner's Settings shows the command centre's card");
 await page.click("#sc-open");

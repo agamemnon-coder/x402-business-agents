@@ -10,7 +10,7 @@ import { OFFBOARDING_PRIVACY_URL, OFFBOARDING_VIEW_JS } from "../cloud/src/offbo
 import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
-import { signInAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
+import { stepUpHeaders, signInAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
 
 /** A stand-in for the page's elements: a tree of plain objects with the few DOM members the view uses. */
 class Node {
@@ -157,7 +157,7 @@ describe("the walk through", () => {
   it("sends the company's archive instruction only when its box is ticked, and says so", async () => {
     const sent: unknown[] = [];
     const acts: Acts = { ...noActs, exportNow: async () => ({ id: "x_abc", parts: 1, bytes: 10, expires_at: "2026-11-21T12:00:00Z" }), passkey: async () => ({ until: "2026-11-20T12:05:00Z" }),
-      offboard: async (...args: unknown[]) => { sent.push(args); return { purge_after: "2033-12-31", archive: { years: 7 }, people_pseudonymised: 1, passkeys_removed: 1, sign_in_links_removed: 0, sessions_removed: 0, keys_revoked: 0, hooks_removed: 0 }; } } as Acts;
+      offboard: async (...args: unknown[]) => { sent.push(args); return { purge_after: "2033-12-31", archive: { years: 7 }, people_pseudonymised: 1, passkeys_removed: 1, sign_in_links_removed: 0, sessions_removed: 0, keys_revoked: 0, hooks_removed: 0, copies_elsewhere: { receipt: "cabc" } }; } } as Acts;
     const card = render(OWNER, "en", acts)!;
     expect(text(card)).toContain("kept unchanged for 30 days, then deleted whole");
     const box = byId(card, "off-archive");
@@ -170,6 +170,14 @@ describe("the walk through", () => {
     await byId(card, "off-go").onclick!();
     expect(sent).toEqual([["northwind", "x_abc", 7]]);
     expect(text(card)).toContain("Archived on your instruction, unchanged until on 2033-12-31, then deleted");
+    // The address of what other services are asked: shown now, as the owner is signed out for good.
+    const link = find(card, (n) => (n as unknown as { href?: string }).href === "/v1/copies-elsewhere/cabc")[0]!;
+    expect(text(link)).toBe("Copies at other services. Keep this address.");
+    // A person who was erased can no longer sign in: whoever erased them is asked to pass it on.
+    expect(MESSAGES.en["cs.off.copies_to"]).toBe("Copies at other services. Send this address to {name}.");
+    const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+    expect(page).toContain("t(name?'cs.off.copies_to':'cs.off.copies',{name})");
+    expect(page).toContain("people.append(...copiesLink(r,t,el,p.display_name))");
   });
 
   it("the API's refusal is shown word for word, and nothing moves on", async () => {
@@ -228,8 +236,10 @@ describe("in the console", () => {
       const code = script.slice(script.indexOf("const thisOrigin="), script.indexOf("const OFF_ACTS="));
       const saved: { name: string; body: string }[] = [];
       const reading: Promise<void>[] = [];
+      // The page's api() sends the step-up token of its session: the export asks for the passkey (24 Dec 2026).
+      const headers = await stepUpHeaders(c, a.session, a.ownerPasskey);
       const api = async (path: string, o: { method?: string; body?: unknown } = {}) => {
-        const r = await c.req(o.method ?? "GET", path, { key: a.session, ...(o.body !== undefined ? { body: o.body } : {}) });
+        const r = await c.req(o.method ?? "GET", path, { key: a.session, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
         if (r.status >= 400) throw Object.assign(new Error(r.json.error), { code: r.json.code });
         return r.json;
       };

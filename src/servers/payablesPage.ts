@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { clientI18n, DEFAULT_LANG, localKeys, t, type Lang } from "../ui/i18n.js";
 import { escAttr, ICON_SET, PAYABLES_CSS as CSS, svg } from "../ui/payablesKit.js";
+import { ttDefaultJs } from "../ui/trustedTypes.js";
 import { RATIONALE_WORDS_JS } from "./rationaleWords.js";
 
 export { ICON_SET, svg };
@@ -32,7 +33,7 @@ export const shell = (o: { title: string; csrf: string; nonce: string; body: str
 <a class="lang" href="?lang=${other}" hreflang="${other}" lang="${other}" title="${escAttr(t(lang, "lang.switch.title"))}" aria-label="${escAttr(t(lang, "lang.switch"))}"><span class="ll">${t(lang, "lang.switch")}</span><span class="ls">${other.toUpperCase()}</span></a>
 <span class="test" title="${escAttr(t(lang, "test.title"))}">${svg("flask", 14)}<span class="tl"> ${t(lang, "test.label")}</span></span></div></header>
 <main><div class="wrap">${o.body}</div></main>
-<script type="module" nonce="${o.nonce}">${clientI18n(lang, localKeys)}${o.script}</script>
+<script type="module" nonce="${o.nonce}">${ttDefaultJs()}${clientI18n(lang, localKeys)}${o.script}</script>
 </body></html>`;
 };
 

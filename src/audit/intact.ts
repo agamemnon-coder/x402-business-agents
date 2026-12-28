@@ -8,9 +8,11 @@
 // The whole chain is hashed once per database handle; after that only the rows added since, while nothing could have
 // changed the old ones: the three guards (no update, no delete, no replace) are in place and the schema's version is
 // the one the full check saw (dropping a guard, or putting it back, changes it). Otherwise it is hashed whole again.
+// A row that names another company than the ledger's own (../lib/ledgerTag.ts) is a log that does not verify.
 
 import type { DB } from "../db/open.js";
 import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
+import { ledgerTag } from "./ledgerTenant.js";
 
 export const AUDIT_GUARDS = ["audit_log_no_update", "audit_log_no_delete", "audit_log_no_replace"] as const;
 
@@ -36,7 +38,7 @@ export function auditChainRefusal(db: DB): string | null {
     && (db.prepare("SELECT row_hash FROM audit_log WHERE seq = ?").get(seen.seq) as { row_hash: string } | undefined)?.row_hash === seen.head
     ? { seq: seen.seq, head: seen.head } : { seq: 0, head: GENESIS };
   const rows = db.prepare("SELECT * FROM audit_log WHERE seq > ? ORDER BY seq").all(from.seq) as AuditRowStored[];
-  const check = verifyAuditRowsFrom(rows, from);
+  const check = verifyAuditRowsFrom(rows, { ...from, tenant: ledgerTag(db) });
   if (!check.ok) {
     verified.delete(db);
     return `ledger_tampered: the audit log does not verify at row ${check.seq} (${check.reason}); no money moves until a person has checked it (npm run verify)`;

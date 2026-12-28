@@ -8,6 +8,8 @@ import { APPROVE, PAY, TAMPER } from "../cloud/src/tryCopy.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { textOf, type FakeElement } from "./support/fakeDom.js";
 import { runPage } from "./support/pageScript.js";
+import { openSlip, proposal as slipProposal } from "./support/slipPage.js";
+import { SLIP_COPY } from "../cloud/src/try/oneSlipCopy.js";
 
 const ORIGIN = "https://try.example.invalid", RPID = "try.example.invalid", UNSEEN = "This page cannot show the amount and who is paid, so there is no button to sign. Nothing is paid.";
 const terms = { kind: "invoice_payment", proposal_id: "P-1", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex GmbH", iban_last4: "3000", bic: "COBADEFFXXX", invoice_no: "BTX-1 · Bergtex GmbH", expires_at: "2099-01-01T00:00:00Z" };
@@ -74,6 +76,29 @@ describe("/try/full: the terms that are there but cannot be read", () => {
     expect(s.text()).toContain(APPROVE.noTerms);
     expect(textOf(s.main())).toBe(APPROVE.again);
     expect(s.asked).toEqual([]);
+  });
+});
+
+describe("/try/full, the one slip (24 Dec 2026): the same rule on its own sign screen", () => {
+  const K = SLIP_COPY.en;
+  const open = async (over: { proposal?: object; terms?: { status: number; json: unknown } }) => {
+    const s = await openSlip({ passkey: true, answer: (m, path) => (path.endsWith("/AP-2/pay") ? { status: 200, json: { proposal: slipProposal(over.proposal) } } : m === "GET" && path.endsWith("/terms") ? over.terms : undefined) });
+    await s.press(K.startGo);
+    return s;
+  };
+  it("shows the amount and the payee, and then the button that signs", async () => {
+    const s = await open({});
+    for (const x of ["€1,850.00", "Bergtex Textil GmbH"]) expect(s.text()).toContain(x);
+    expect(s.label()).toMatch(/^Sign €1,850\.00 with /);
+    await s.press(/^Sign /); expect(s.prompts).toEqual(["sign"]);
+  });
+  it.each(BLANK)("%s: no button, the sentence, and no passkey is asked", async (_what, f) => {
+    const s = await open({ proposal: { facts: f } });
+    expect(s.at()).toBe("sign"); expect(s.buttons()).toEqual([]); expect(s.text()).toContain(UNSEEN); expect(s.prompts).toEqual([]); expect(s.seal().state).toBe("waiting");
+  });
+  it.each([["not read", { status: 503, json: { error: "no" } }], ["empty", { status: 200, json: { terms_sha256: "a3".repeat(32), terms: {} } }], ["another payment's", { status: 200, json: { terms_sha256: "c5".repeat(32), terms } }]])("terms %s: nothing to sign, only Try again", async (_what, answer) => {
+    const s = await open({ terms: answer });
+    expect(s.text()).toContain(K.noTerms); expect(s.label()).toBe(K.again); expect(s.prompts).toEqual([]);
   });
 });
 

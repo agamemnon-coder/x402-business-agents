@@ -8,6 +8,7 @@
 import { doubleEntry, openingLines, type Posting } from "../accounting/books.js";
 import { journal, type JournalLine } from "../accounting/gl.js";
 import type { DB } from "../db/open.js";
+import { bookedSql } from "../policy/cardMoney.js";
 import { baseUnitsToCents, centsToBaseUnits, fromCents, toCents } from "../lib/money.js";
 
 export const KINDS = [
@@ -105,8 +106,8 @@ export function ledgerPayments(db: DB, upto: number): Payment[] {
     });
   }
   const cardEvents = rows.filter((r) => r.event === "card.charge_approved" || r.event === "card.charge_declined");
-  for (const c of db.prepare("SELECT transaction_id, card_id, agent, merchant, amount_cents, currency, status, approved, failure_reason, occurred_at FROM card_transactions ORDER BY occurred_at").all() as
-    { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; occurred_at: string }[]) {
+  for (const c of db.prepare(`SELECT transaction_id, card_id, agent, merchant, amount_cents, ${bookedSql(db)} AS booked_cents, currency, status, approved, failure_reason, occurred_at FROM card_transactions ORDER BY occurred_at`).all() as
+    { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; booked_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; occurred_at: string }[]) {
     const named = cardEvents.some((r) => r.subject === c.transaction_id);
     if (!named && c.occurred_at > cutoff) continue;
     const amount = fromCents(c.amount_cents);
@@ -117,7 +118,7 @@ export function ledgerPayments(db: DB, upto: number): Payment[] {
       ledger: `${c.currency} ${amount} at ${c.merchant} (${c.agent}), ${c.approved ? "approved" : `declined ${c.failure_reason ?? ""}`.trim()}`,
       ...(named ? {} : { note: other ? `the audit row (seq ${other.seq}) names this charge ${other.subject ?? "?"}, not the ledger's id` : "no audit row names this charge" }),
       awx: { type: "card", id: c.transaction_id, cardId: c.card_id, amount, currency: c.currency, approved: c.approved === 1, failure: c.failure_reason },
-      books: { source: "card", ref: c.transaction_id, lines: c.approved ? [{ amount: `-${amount}`, currency: c.currency, proof: c.transaction_id }] : [] },
+      books: { source: "card", ref: c.transaction_id, lines: c.approved ? [{ amount: `-${fromCents(c.booked_cents)}`, currency: c.currency, proof: c.transaction_id }] : [] },
     });
   }
 

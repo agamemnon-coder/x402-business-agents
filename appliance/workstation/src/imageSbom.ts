@@ -17,7 +17,7 @@
  * sorted; so the same image gives the same bytes and a second builder's bill can be compared (ROADMAP.md #778).
  */
 import { createHash } from "node:crypto";
-import { BASE_LINE_RE } from "./basePin.js";
+import { BASE_LINE_RE, COPY } from "./basePin.js";
 
 /** `podman run --rm --entrypoint rpm <image> -qa --qf "$RPM_QUERY"`: one line per package, tab-separated. */
 export const RPM_QUERY = "%{NAME}\\t%{EPOCHNUM}\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{LICENSE}\\n";
@@ -70,8 +70,8 @@ export function imageSbom(i: ImageSbomInput): string {
   const repo = "https://github.com/agamemnon-coder/x402-business-agents";
   const rpmRef = (r: Rpm) => `pkg:rpm/fedora/${r.name}@${r.version}-${r.release}?arch=${r.arch}${r.epoch ? `&epoch=${r.epoch}` : ""}&distro=fedora-45`;
   const components: Record<string, unknown>[] = [
-    { type: "container", "bom-ref": "base-image", name: "fedora-silverblue", version: "45", description: "The base: Fedora Silverblue 45's bootable container image, pinned by digest",
-      hashes: [{ alg: "SHA-256", content: base }], purl: `pkg:oci/fedora-silverblue@sha256%3A${base}?repository_url=${enc("quay.io/fedora/fedora-silverblue")}&tag=45` },
+    { type: "container", "bom-ref": "base-image", name: "fedora-silverblue", version: "45", description: "The base: Fedora Silverblue 45's bootable container image (linux/amd64), our own unchanged copy, pinned by digest",
+      hashes: [{ alg: "SHA-256", content: base }], purl: `pkg:oci/fedora-silverblue@sha256%3A${base}?repository_url=${enc(COPY)}&tag=45` },
     { type: "application", "bom-ref": "firecracker", name: "firecracker", version: fc, hashes: [{ alg: "SHA-256", content: hex("FIRECRACKER_BIN_SHA256") }], purl: `pkg:github/firecracker-microvm/firecracker@${fc}`, description: "The vault's microVM monitor (/usr/lib/purser/sandbox/bin/firecracker)" },
     { type: "application", "bom-ref": "jailer", name: "jailer", version: fc, hashes: [{ alg: "SHA-256", content: hex("JAILER_BIN_SHA256") }], purl: `pkg:github/firecracker-microvm/firecracker@${fc}#jailer` },
     ...(claude ? [{ type: "application", "bom-ref": "claude-code", name: "@anthropic-ai/claude-code", version: claude, purl: `pkg:npm/%40anthropic-ai/claude-code@${claude}`, description: "The terminal's coding agent, installed from npm by version" }] : []),

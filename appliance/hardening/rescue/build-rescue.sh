@@ -4,8 +4,8 @@
 # arguments as build.sh), write its SHA256SUMS, and leave the signing to the offline machine:
 #
 #   sudo appliance/hardening/rescue/build-rescue.sh --keys <dir>
-#   node appliance/hardening/bin/purser-hardening.ts rescue-sign  --sums <out>/SHA256SUMS --slh-secret-file <key>   (offline)
-#   node appliance/hardening/bin/purser-hardening.ts rescue-verify --sums SHA256SUMS --sig SHA256SUMS.rescue.sig \
+#   npx tsx appliance/hardening/bin/purser-hardening.ts rescue-sign  --sums <out>/SHA256SUMS --slh-secret-file <key>   (offline)
+#   npx tsx appliance/hardening/bin/purser-hardening.ts rescue-verify --sums SHA256SUMS --sig SHA256SUMS.rescue.sig \
 #        --key appliance/pins/appliance-release-key.pub   (before writing the stick)
 #   dd if=purser-rescue_<v>.raw of=/dev/<stick> bs=4M conv=fsync    (after the check, never before)
 set -euo pipefail

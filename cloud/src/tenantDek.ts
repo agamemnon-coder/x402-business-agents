@@ -31,6 +31,10 @@
 //   the KEK          the new secret becomes OAUTH_TOKEN_KEY, the old one OAUTH_TOKEN_KEY_PREVIOUS: rewrapDeks (the daily
 //                    job) unwraps each DEK with the previous secret and wraps it again under the current one. No value
 //                    is sealed again; once none is left under the previous secret, it is deleted.
+//   planned          (25 Dec 2026; ./sealingChange.ts) without the old value at hand: the next secret stands beside the
+//                    current one, and the daily job moves REWRAP_PER_RUN data keys a day. It moves none while the
+//                    database names a key this cloud does not have. Every new wrapping is opened again and compared
+//                    before it takes the old one's place, here and in the rotation above.
 //
 // Values sealed under the single key before (v1, v2) still open with the keyring (openPlatform); the daily job seals
 // each again under the company's DEK (read old, write new). A company with its own key in its KMS (./tenantKeys.ts,
@@ -68,10 +72,11 @@
 import { oncePerDb } from "./oncePerDb.js";
 import { xwingDecap, xwingEncap, xwingKeygen } from "../../src/crypto/xwingLean.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
-import { fromB64, sha256Hex, toB64u } from "./crypto.js";
+import { fromB64, keyOnce, sha256Hex, toB64u } from "./crypto.js";
+import { noteSealingKeyUse } from "./keyUse.js";
 import { logEvent } from "./log.js";
 import { recordFinding } from "./securityLog.js";
-import { formatAllowed, SealError, unsealWith, type KeyEntry, type SealKeyring, type SealPurpose } from "./sealed.js";
+import { formatAllowed, NEXT_REFUSED, SealError, unsealWith, type KeyEntry, type SealKeyring, type SealPurpose } from "./sealed.js";
 import type { Sql } from "./store.js";
 
 const enc = new TextEncoder();
@@ -82,6 +87,8 @@ const WRAP = "w1";
 const WRAP_PQ = "w2";
 /** A DEK is rotated by the daily job once it is this old (docs/security/key-management.md: at least yearly). */
 export const DEK_MAX_AGE_DAYS = 365;
+/** In a planned change (./sealingChange.ts) the daily job wraps this many data keys again a run, no more. */
+export const REWRAP_PER_RUN = 200;
 /** A retired DEK is deleted no sooner than this after its retirement (a request that sealed under it just before has long ended). */
 export const DEK_RETIRED_GRACE_MS = 86_400_000;
 
@@ -89,7 +96,7 @@ export const DEK_RETIRED_GRACE_MS = 86_400_000;
 export class DekUnavailable extends SealError {
   constructor(message: string) { super(message); this.name = "DekUnavailable"; }
 }
-/** A sealing key of this cloud's own is not here (unset, exchanged, taken away too early). What it wrapped is whole, and opens once it is back. */
+/** A sealing key of this cloud's own is not here (unset, exchanged, taken away too early, or set to something that is no key). What it wrapped is whole, and opens once it is back. */
 export class SealingKeyAway extends DekUnavailable {
   constructor(message: string) { super(message); this.name = "SealingKeyAway"; }
 }
@@ -100,6 +107,11 @@ export class SealingKeyMismatch extends SealingKeyAway {
 /** The data key was wrapped by a key the operator declared lost for good (PURSER_SEALING_KEYS_LOST): what it sealed does not open. */
 export class DekLost extends DekUnavailable {
   constructor(message: string) { super(message); this.name = "DekLost"; }
+}
+
+/** The company has no data key with the id a value names (deleted, or another company's or purpose's value): it does not open here. */
+export class DekGone extends DekUnavailable {
+  constructor(message: string) { super(message); this.name = "DekGone"; }
 }
 
 export interface DekRow {
@@ -119,8 +131,9 @@ const wrapAadPq = (r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">, 
 // --- The post-quantum layer's key (the Worker secret PURSER_DEK_PQ_KEY, and its previous one during a rotation) -----
 
 interface PqKek { kid: string; publicKey: Uint8Array; secretKey: Uint8Array }
-let pqSeeds: { current: Uint8Array; previous: Uint8Array | null } | null = null;
-let pqKeys: { current: PqKek; previous: PqKek | null } | null = null;
+interface PqKeys { current: PqKek; previous: PqKek | null; planned: boolean; refused: string | null }
+let pqSeeds: { current: Uint8Array; previous: Uint8Array | null; next: Uint8Array | null; nextId: string | null; nextRefused: string | null } | null = null;
+let pqKeys: PqKeys | null = null;
 /** A PQ key that is set but unusable: what fails is only what needs it (never every request). */
 let pqBroken: string | null = null;
 /** PURSER_DEK_CLASSICAL_REFUSED: no w1 wrapping is read or written for any company (the anchor outside the database). */
@@ -138,11 +151,14 @@ function seedOf(b64: string | null | undefined, name: string): Uint8Array | null
  * The post-quantum layer's key for this isolate (the Worker's PURSER_DEK_PQ_KEY), and the one before it during its
  * rotation. One that is not 32 bytes of base64 is logged and fails closed where it is needed; this never throws.
  */
-export function useDekPqKey(b64: string | null | undefined, previous: string | null = null): void {
+export function useDekPqKey(b64: string | null | undefined, previous: string | null = null, planned: { next: string | null; nextId: string | null } = { next: null, nextId: null }): void {
   pqKeys = null;
   try {
     const current = seedOf(b64, "PURSER_DEK_PQ_KEY");
-    pqSeeds = current ? { current, previous: seedOf(previous, "PURSER_DEK_PQ_KEY_PREVIOUS") } : null;
+    // A next key that does not read never harms the one in use: it is only not used, and said (pqKeysOf).
+    let next: Uint8Array | null = null, nextRefused: string | null = null;
+    try { next = seedOf(planned.next, "PURSER_DEK_PQ_KEY_NEXT"); } catch { nextRefused = NEXT_REFUSED.unread; }
+    pqSeeds = current ? { current, previous: seedOf(previous, "PURSER_DEK_PQ_KEY_PREVIOUS"), next, nextId: planned.nextId?.trim() || null, nextRefused } : null;
     pqBroken = null;
   } catch (e) {
     pqSeeds = null;
@@ -177,15 +193,36 @@ export const dekPqReady = (): boolean => pqSeeds !== null;
 /** Whether this cloud refuses every classical-only wrapping (PURSER_DEK_CLASSICAL_REFUSED). */
 export const dekClassicalRefused = (): boolean => classicalRefused;
 
-async function pqKeysOf(): Promise<{ current: PqKek; previous: PqKek | null } | null> {
-  if (pqBroken) throw new DekUnavailable(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
+async function pqKeysOf(): Promise<PqKeys | null> {
+  if (pqBroken) throw new SealingKeyAway(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
   if (!pqSeeds) return null;
   const seeds = pqSeeds;
   if (pqKeys) return pqKeys;
   const of = async (seed: Uint8Array): Promise<PqKek> => { const k = xwingKeygen(seed); return { kid: (await sha256Hex(k.publicKey)).slice(0, 8), publicKey: k.publicKey, secretKey: k.secretKey }; };
-  const keys = { current: await of(seeds.current), previous: seeds.previous ? await of(seeds.previous) : null };
+  let keys: PqKeys = { current: await of(seeds.current), previous: seeds.previous ? await of(seeds.previous) : null, planned: false, refused: seeds.nextRefused };
+  if (seeds.next) {
+    // As OAUTH_TOKEN_KEY_NEXT (./sealed.ts plannedKeyring): used only when it is the key whose id the owner made, and no other rotation is open.
+    const next = await of(seeds.next);
+    if (next.kid !== keys.current.kid) {
+      const refused = next.kid !== seeds.nextId ? NEXT_REFUSED.id : keys.previous ? NEXT_REFUSED.previous : null;
+      keys = refused ? { ...keys, refused } : { current: next, previous: keys.current, planned: true, refused: null };
+    }
+  }
+  if (keys.refused) logEvent("error", "sealing_key_next_not_used", { setting: "PURSER_DEK_PQ_KEY_NEXT", why: keys.refused });
   if (pqSeeds === seeds) pqKeys = keys; // not where another key was set meanwhile
   return keys;
+}
+
+/** The post-quantum keys' public ids as they stand, for the report of a planned change (./sealingChange.ts); null without one. */
+export async function dekPqIds(): Promise<{ current: string; previous: string | null; planned: boolean; refused: string | null } | null> {
+  const k = await pqKeysOf();
+  return k && { current: k.current.kid, previous: k.previous?.kid ?? null, planned: k.planned, refused: k.refused };
+}
+/** The public id of a post-quantum key (32 bytes, base64), as PURSER_DEK_PQ_KEY_NEXT_ID names it. X-Wing must be loaded. */
+export async function dekPqKeyId(b64: string): Promise<string> {
+  const seed = seedOf(b64, "the key");
+  if (!seed) throw new Error("the key is empty");
+  return (await sha256Hex(xwingKeygen(seed).publicKey)).slice(0, 8);
 }
 
 /** The PQ layer's key id of a w2 wrapping, or null for any other. */
@@ -193,7 +230,7 @@ export const pqKidOf = (wrapped: string): string | null => (wrapped.startsWith(`
 
 /** The AES-256-GCM key of the inner layer: HKDF-SHA256 over X-Wing's shared secret, bound to the DEK and the PQ key. */
 async function innerKey(sharedSecret: Uint8Array, aad: Uint8Array): Promise<CryptoKey> {
-  const ikm = await crypto.subtle.importKey("raw", new Uint8Array(sharedSecret), "HKDF", false, ["deriveKey"]);
+  const ikm = await keyOnce(new Uint8Array(sharedSecret), "HKDF", ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("purser.dek-wrap/v2"), info: new Uint8Array(aad) }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
@@ -368,6 +405,7 @@ async function dekKey(sql: Sql, ring: SealKeyring, r: DekRow): Promise<CryptoKey
   let key: CryptoKey;
   try { key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); } finally { raw.fill(0); }
   kept.set(k, key);
+  await noteSealingKeyUse(sql, r.tenant_id, r.kek_id);
   while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
   return key;
 }
@@ -456,7 +494,7 @@ export async function openUnderDek(sql: Sql, ring: SealKeyring, tenantId: string
   formatAllowed(V4);
   const [, id, iv, ct] = sealed.split(".") as [string, string, string, string];
   const row = TENANT.test(tenantId) ? await rowById(sql, tenantId, id) : null;
-  if (!row || row.purpose !== purpose) throw new DekUnavailable("no data key of this company opens this value (deleted, another company's or another purpose's)");
+  if (!row || row.purpose !== purpose) throw new DekGone("no data key of this company opens this value (deleted, another company's or another purpose's)");
   const key = await dekKey(sql, ring, row);
   let plain: string;
   try {
@@ -466,6 +504,15 @@ export async function openUnderDek(sql: Sql, ring: SealKeyring, tenantId: string
   }
   await upgradeOnRead(sql, ring, row);
   return plain;
+}
+
+/** A new wrapping is written only once it opened again to the same key: a wrapping that would not open never replaces one that does. */
+async function opensAgain(sql: Sql, ring: SealKeyring, r: DekRow, wrapped: string, raw: Uint8Array): Promise<void> {
+  const back = await unwrapRaw(sql, ring, { ...r, wrapped, kek_id: ring.current.id });
+  let diff = 0;
+  for (let i = 0; i < 32; i++) diff |= back[i]! ^ raw[i]!;
+  back.fill(0);
+  if (diff !== 0) throw new DekUnavailable("the company's data key wrapped again does not open to the same key: the stored one stays");
 }
 
 /**
@@ -487,7 +534,7 @@ async function upgradeOnRead(sql: Sql, ring: SealKeyring, r: DekRow): Promise<vo
 async function rewrapOne(sql: Sql, ring: SealKeyring, r: DekRow, pq: PqKek): Promise<boolean> {
   const raw = await unwrapRaw(sql, ring, r);
   let wrapped: string;
-  try { wrapped = await wrapHybrid(ring.current, pq, raw, r); } finally { raw.fill(0); }
+  try { wrapped = await wrapHybrid(ring.current, pq, raw, r); await opensAgain(sql, ring, r, wrapped, raw); } finally { raw.fill(0); }
   return (await sql.run("UPDATE tenant_deks SET wrapped = ?, kek_id = ? WHERE tenant_id = ? AND id = ? AND wrapped = ?", [wrapped, ring.current.id, r.tenant_id, r.id, r.wrapped])).changes === 1;
 }
 
@@ -503,11 +550,14 @@ export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date
   const out = { wrapped: 0, left: 0, unopenable: 0, marked: 0, rotated: 0, classical_left: 0 };
   const pq = await pqKeysOf();
   if (!pq) return out;
+  // A planned change moves nothing while the database names a key this cloud does not have, and few at a time.
+  const stopped = pq.planned && (await foreignSealingKeys(sql, ring)).length > 0;
   const rows = await sql.all<DekRow>(`SELECT ${COLS} FROM tenant_deks WHERE wrapped NOT LIKE ?`, [`${WRAP_PQ}.${pq.current.kid}.%`]);
   const companies = new Set<string>();
   for (const r of rows) {
     companies.add(r.tenant_id);
     if (await isLost(ring, r)) continue;
+    if (stopped || (pq.planned && out.wrapped >= REWRAP_PER_RUN)) { out.left++; continue; }
     let done: boolean;
     try { done = await rewrapOne(sql, ring, r, pq.current); } catch {
       out.unopenable++;
@@ -584,9 +634,13 @@ export async function rotateAgedDeks(sql: Sql, ring: SealKeyring, now: Date): Pr
  */
 export async function rewrapDeks(sql: Sql, ring: SealKeyring): Promise<{ rewrapped: number; left: number; unopenable: number }> {
   const out = { rewrapped: 0, left: 0, unopenable: 0 };
+  // A planned change moves nothing while the database names a key this cloud does not have, and few at a time.
+  const missing = ring.planned ? await foreignSealingKeys(sql, ring) : [];
+  if (missing.length) await raiseSealingKeyMismatch(sql, ring, missing);
   const rows = await sql.all<DekRow>(`SELECT ${COLS} FROM tenant_deks WHERE kek_id <> ?`, [ring.current.id]);
   for (const r of rows) {
     if (await isLost(ring, r)) continue; // declared lost: nothing of it waits, and no rotation waits for it
+    if (missing.length || (ring.planned && out.rewrapped >= REWRAP_PER_RUN)) { out.left++; continue; }
     let raw: Uint8Array<ArrayBuffer>;
     try { raw = await unwrapRaw(sql, ring, r); } catch {
       out.unopenable++;
@@ -594,7 +648,7 @@ export async function rewrapDeks(sql: Sql, ring: SealKeyring): Promise<{ rewrapp
       continue;
     }
     let wrapped: string;
-    try { wrapped = await wrap(sql, ring.current, raw, r); } catch {
+    try { wrapped = await wrap(sql, ring.current, raw, r); await opensAgain(sql, ring, r, wrapped, raw); } catch {
       out.unopenable++;
       logEvent("error", "tenant_dek_unwrappable", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, kek_id: r.kek_id });
       continue;

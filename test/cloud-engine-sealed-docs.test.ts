@@ -286,6 +286,18 @@ describe("the engine's document store", () => {
     await files.leave();
   });
 
+  it("a file dropped from the quarantine is gone, its pieces too, and no other one with it", async () => {
+    const { files, w } = part();
+    await files.enter();
+    const a = Buffer.alloc(1024 * 1024 + 9, 1), b = Buffer.from("another"), pa = files.docs.put(sha(a), a), pb = files.docs.put(sha(b), b);
+    expect(w.object.prepare("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE instr(data, ?) > 0").get(b)).toEqual({ n: 0 });
+    files.docs.drop!("mem:not-ours"); files.docs.drop!(pa);
+    expect(() => files.docs.get(pa)).toThrow();
+    expect(w.object.prepare("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE sha256 = ?").get(sha(a))).toEqual({ n: 0 });
+    expect(files.docs.get(pb).equals(b)).toBe(true);
+    await files.leave();
+  });
+
   it("a piece from another document or another company, two pieces swapped, or one missing, does not open", async () => {
     const { files, w } = part();
     await files.enter();

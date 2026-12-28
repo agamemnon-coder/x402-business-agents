@@ -7,7 +7,8 @@
 //                                 this host): Purser's link identity is derived from it (linkIdentityFromSeed)
 //   PURSER_NOTARY_LINK_PINS       a JSON file { "<notary base URL>": { ed25519, ml_dsa_65, key_id, kem_public_key } }:
 //                                 each notary's co-signing keys and X-Wing link key as its console printed them
-//                                 (notary.link_key); public
+//                                 (notary.link_key); public. While a notary's link key changes, a list of two such
+//                                 objects: the key in use, then the next; take the first out once it is gone
 //   PURSER_NOTARY_LINK_PLAINTEXT  optional: notary base URLs, comma-separated, still reached in plaintext (a notary not
 //                                 moved to the link yet); every other base without a pin gets nothing
 //
@@ -35,7 +36,9 @@ const Pin = z.strictObject({
   key_id: z.string().regex(/^[0-9a-f]{16}$/),
   kem_public_key: z.string().regex(/^[A-Za-z0-9_-]{1,2000}$/),
 }).refine((p) => linkKeyId(p.ed25519, p.ml_dsa_65) === p.key_id, "the key_id is not the SHA-256 of these keys");
-const Pins = z.record(Base, Pin).refine((r) => Object.keys(r).length > 0 && Object.keys(r).length <= 16, "one to sixteen notaries");
+/** One pin, or two while the notary's link key changes: the key in use, then the next (it answers under either). */
+const PinOrTwo = z.union([Pin, z.tuple([Pin, Pin]).refine(([a, b]) => a.kem_public_key !== b.kem_public_key, "the two pins hold the same link key").transform(([a, b]): LinkPin => ({ ...a, next: b }))]);
+const Pins = z.record(Base, PinOrTwo).refine((r) => Object.keys(r).length > 0 && Object.keys(r).length <= 16, "one to sixteen notaries");
 
 export interface NotaryLinkSetup {
   /** The link transport over `inner` (what carries the sealed request to `<base>/v1/link`). */

@@ -10,6 +10,7 @@
 // The list is read from the audit( calls of what the engine host runs: src/ap, src/claude, src/passkey,
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
+import { SILENT_AGENT } from "../lib/noProposal.js";
 
 
 export interface EngineEvent {
@@ -92,21 +93,34 @@ const EVENTS: Record<string, Pick> = {
   "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
     source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
+  "ap.paid_elsewhere": copy("how"),
+  "ap.paid_elsewhere_reopened": copy("how"),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,
   // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.
   "ap.corrected": (p) => ({ fields: Array.isArray(p.fields) ? p.fields.map((f) => (f as { field?: unknown } | null)?.field).filter((x): x is string => typeof x === "string" && /^[a-z_]{1,30}$/.test(x)).join(",") : undefined, typed: p.typed === true ? true : undefined }),
   "ap.read_again_asked": NONE,
+  // How a bill is booked, changed by a person: that it changed, and the month it lands in; who and why stay in the audit log.
+  "ap.booking_changed": copy("posts_in"),
+  // A person's change was refused and nothing changed. Not `ap.booking_refused`, which is an alarm: a paid payout that is not
+  // what the CFO signed, so it is not booked as paid (src/ap/pay.ts).
+  "ap.booking_change_refused": NONE,
+  "ap.booking_refused": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
   "ap.reading_not_used": copy("model"),
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
   "ap.hidden_text": NONE,
+  "ap.read_resumed": NONE,
   "ap.read_again": copy("try", "of"),
   "ap.check_again": copy("try", "of"),
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
+  "ap.file_quarantined": NONE,
+  "ap.quarantine_released": copy("invoice_id"),
+  "ap.quarantine_deleted": NONE,
+  "ap.quarantine_kept": NONE,
   "ap.email_attachments_capped": NONE,
   "ap.email_without_pdf": NONE,
   "payee.add_requested": copy("currency"),
@@ -177,7 +191,7 @@ const EVENTS: Record<string, Pick> = {
   }),
   // 21 Nov: a payment within the limit to pay alone that went to the CFO instead (src/ap/pay.ts payAlone): who did not
   // say pay (code, checker, payer, cash, limit) and why, masked, so a page and a recorded walk can say it.
-  "ap.alone_declined": (p) => ({ by: typeof p.by === "string" ? p.by : undefined, why: masked(p.why, 240) }),
+  "ap.alone_declined": (p) => ({ by: typeof p.by === "string" ? p.by : undefined, why: masked(p.why, 240), silent: typeof p.why === "string" && Object.hasOwn(SILENT_AGENT, p.why) ? SILENT_AGENT[p.why] : undefined }),
   // The passkey (src/passkey).
   "passkey.enrolment_opened": NONE,
   "passkey.pending": NONE,
@@ -217,6 +231,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.do_not_pay": copy("by"),
   "ap.hold_cleared": copy("by", "clearance_id"),
   "ap.hold_clearance_ended": copy("clearance_id", "why"),
+  "ap.checker_word_ended": copy("action", "after", "against_now"),
   // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
   "person_stop.set": copy("by"),
   "person_stop.kept": NONE,
@@ -255,13 +270,23 @@ const EVENTS: Record<string, Pick> = {
   "transfer.payee_unconfirmed": NONE,
   "transfer.row_conflict": NONE,
   "transfer.follow_failed": NONE,
+  "transfer.follow_refused": NONE,
+  "transfer.terms_changed_at_airwallex": NONE,
+  "transfer.refused_at_airwallex": NONE,
+  "transfer.refusal_ended_at_airwallex": NONE,
+  "transfer.left_to_follow_up": NONE,
+  "transfer.not_at_bank": NONE,
+  "transfer.never_sent": NONE,
   "transfer.found_after_close": NONE,
+  "transfer.maybe_paid_twice": NONE,
   // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):
   // which payment, and the bank's booking day. Never an account, a remittance text or an amount.
   "bank_file.account_set": NONE,
   "bank_file.submitting": copy("proposal_id"),
   "bank_file.filed": copy("proposal_id"),
   "bank_file.downloaded": copy("proposal_id"),
+  "bank_file.thrown_away": copy("proposal_id"),
+  "bank_statement.after_thrown_away": copy("proposal_id", "booking_date"),
   "bank_statement.booked": copy("proposal_id", "booking_date"),
   "bank_statement.pending": copy("proposal_id", "booking_date"),
   "bank_statement.returned": copy("proposal_id", "booking_date"),

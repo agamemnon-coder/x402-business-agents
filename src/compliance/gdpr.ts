@@ -64,7 +64,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
     // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    // cfo_old_passkeys (26 Dec): the public half of a CFO's passkey an owner removed, so the CFO can still say no (cloud/src/cfoStop.ts).
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys", "sign_in_places", "key_renewals"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -73,7 +74,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments"], recipients: ["cloudflare"], retention: BOOKS,
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
@@ -84,9 +85,12 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
+    // 22 Dec: the company's own accounts and codes, and each change of a booking: who, when, why, before and after.
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
     // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
-    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
+    // 24 Dec: rows a sync key wrote into a company's books, taken out by the platform and set aside.
+    // 24 Dec: a bill already paid another way: who said so (an internal id), and why it was opened again.
+    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "account_token_key", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "account_marks", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes", "ap_paid_elsewhere"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -97,7 +101,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
     // 12 Dec: agent passports (the CFO's limits for an agent, the CFO's name and passkey id), Purser's spend counter for
     // them and the asks over a passport (the payee as the agent wrote it, amounts, who decided).
-    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "bank_statement_clears", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations"],
+    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "bank_statement_clears", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations", "awx_proof_calls", "awx_proof_moves"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
@@ -115,14 +119,15 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R6", controller: "purser", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",
     basis: "Art. 6(1)(f) security of the service (Recital 49)", interests: "Keeping Purser and the companies' books safe from attacks and abuse, and being able to investigate an incident afterwards (Recital 49: network and information security)", subjects: "Users and visitors",
-    data: "Network address (cut to its network where kept), route, outcome, user agent",
-    rows: ["security_log", "hits", "guard_actions"], recipients: ["cloudflare"], retention: "the platform's security log a year; rate windows a day ([Cloud](../privacy/retention.md))",
+    // 25 Dec: how each person, key and agent normally acts, as counts of days (src/guard/behaviour.ts).
+    data: "Network address (cut to its network where kept), route, outcome, user agent; how a person normally acts, as counts only (hours, country, kinds of act, class of the highest amount)",
+    rows: ["security_log", "hits", "guard_actions", "key_uses"], recipients: ["cloudflare"], retention: "the platform's security log a year; how often each key was used 400 days, an approval key's last use until the company's purge; rate windows a day; the counts of how a person normally acts over 56 days, made anew daily ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
-    data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
-    rows: ["alert_targets", "chat_hooks", "push_subs", "headless_push_subs", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
+    data: "Phone number, e-mail address, chat webhook; the alert's message (amount, payee, link)",
+    rows: ["alert_targets", "chat_hooks", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
@@ -147,7 +152,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 21 Dec 2026 (GDPR review): the sample invoice (15 Dec) and the sign-in's profile (20 Dec) named; the owner's
     // notice channels (worker/src/pilotDesk.ts pilotMessengers) are recipients when set. No model reads a request: the
     // Workers AI guess of 15 Dec was removed the same day with its table (test/pilot-no-ai.test.ts).
-    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request sent once by e-mail to the owner's own address through Cloudflare, and only its reference and a link to each other channel the owner set (ntfy, Telegram, WhatsApp through CallMeBot, Discord); a confirmation e-mail to the person; no AI model reads a request",
+    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6), and for one day a key in place of the address, and of its IPv6 /48, for each stored request; only its reference and a link to the owner's own address by e-mail through Cloudflare and to each other channel the owner set (ntfy, Telegram, WhatsApp through CallMeBot, Discord); a confirmation e-mail to the person; no AI model reads a request",
     rows: ["pilot_requests"], recipients: ["cloudflare", "ntfy", "telegram", "callmebot", "discord"],
     sources: "The person, through the form; or, when they choose to sign in to fill it in, GitHub, Google or Microsoft (the provider they pick), which sends the account's name and verified e-mail address (GitHub: the primary verified address); nothing else of the account is read",
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job; a sample invoice ${PILOT_INVOICE_KEEP_DAYS} days at most; erased sooner on request ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
@@ -163,17 +168,16 @@ export const ACTIVITIES: readonly Activity[] = [
     retention: "not stored by Purser (the file only in the request that asks); Anthropic deletes API inputs and outputs within 30 days, except content its safety systems flag (up to 2 years) or what the law requires",
   },
   {
-    // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
-    // WEB_ANALYTICS_TOKEN is set, Cloudflare Web Analytics counts the public pages' views, cookieless
-    // (worker/src/webAnalytics.ts, test/web-analytics.test.ts); Purser keeps nothing of it.
-    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and, when switched on, count the public pages' views",
+    // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 27 Dec 2026: no script of another
+    // company on any page (src/lib/pageAsMade.ts); the site counts two pages itself, by name and day.
+    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and count how often two pages are opened",
     basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and knowing how many people read the public pages", subjects: "Visitors of the website",
     // 21 Dec 2026 (GDPR review): every Worker's Cloudflare invocation logs are off (worker/wrangler.jsonc, as Purser
     // Cloud's since 30 Nov): no full URL, header or request.cf location of a visitor is logged; the site Worker's own
     // request line (worker/src/requestLine.ts) holds the method, the path, the status and the time.
-    data: "One log line per request: the method, the path without its query, the status and the time taken (Cloudflare's invocation logs, which held the full URL, the headers and the visitor's approximate location, are off in every Worker's configuration since 21 December 2026, in effect from each Worker's next deploy); when Web Analytics is switched on, each public page view's address and referrer without query or fragment, the browser's user agent and load timings, and Cloudflare sees the network address the request comes from; no cookie, no browser storage, no advertising or cross-site tracking",
+    data: "One log line per request: the method, the path without its query, the status and the time taken (Cloudflare's invocation logs, which held the full URL, the headers and the visitor's approximate location, are off in every Worker's configuration since 21 December 2026, in effect from each Worker's next deploy); a daily count of how often Home and the trial's page are opened, by the page's name and the day; Cloudflare sees the network address each request comes from, as whoever serves a page does; no cookie, no browser storage, no advertising or cross-site tracking",
     rows: [], recipients: ["cloudflare"],
-    retention: "Workers Logs at most 7 days (Cloudflare's documented maximum, read 21 December 2026; the plan's own period to be confirmed by the owner); Web Analytics on Cloudflare's terms, Purser keeps none of it ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
+    retention: "Workers Logs at most 7 days (Cloudflare's documented maximum, read 21 December 2026; the plan's own period to be confirmed by the owner); the daily counts hold nothing of a person ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
   },
   {
     // 30 Nov (compliance review item 1): a question or a data-subject request sent to the contact /privacy publishes.
@@ -187,12 +191,12 @@ export const ACTIVITIES: readonly Activity[] = [
   },
   {
     // 11 Dec (X-591-074): a pilot user's feedback button in Purser Cloud (POST /v1/feedback).
-    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us",
+    id: "R14", controller: "purser", name: "Pilot feedback and figures", purpose: "Improve Purser during a company's pilot from what its users tell us and from a count of the steps their company took (cloud/src/pilotKpis.ts: how many, when, on how many days; no supplier, amount or person), and answer them when they ask to go on or to talk",
     basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
     subjects: "Users of a pilot company",
-    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when",
-    rows: ["pilot_feedback"], recipients: ["cloudflare"],
-    retention: "Kept until the company is purged; read only by the platform operator",
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions; for a note that waits for an answer: the address they sign in with",
+    rows: ["pilot_feedback", "pilot_next", "pilot_answers"], recipients: ["cloudflare"],
+    retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased (a request nobody answered before Purser closed the company: with its data, 30 days later); read only by the platform operator",
   },
   {
     // 11 Dec (P15-017): a legal hold on a company's records (POST /v1/admin/tenants/{id}/legal-hold).
@@ -217,10 +221,10 @@ export const ACTIVITIES: readonly Activity[] = [
     // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
     id: "R17", controller: "purser", name: "Pilot customer checks and agreements", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot; and record which agreement it signed, before its own invoices are taken in",
     basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for, and that agreement (the identity check, the record of who signed); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
-    subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
-    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file)",
-    rows: ["pilot_kyb", "pilot_agreement"], recipients: ["cloudflare"],
-    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job ([retention](../privacy/retention.md))",
+    subjects: "The person who signs for a company that asks for a pilot, the person it names to call about a data leak, the person who read a subprocessor's agreement for Purser, and anyone the sanctions list names in a hit",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file); the name, e-mail address and phone number of whom to call at the company when its data may have leaked; and of Purser's own agreement with each subprocessor, who read it for Purser",
+    rows: ["pilot_kyb", "pilot_agreement", "pilot_leak_contacts", "subprocessor_agreements"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job; whom to call about a leak as long as Purser holds the company's data; Purser's own agreements as long as Purser Cloud runs ([retention](../privacy/retention.md))",
   },
   {
     // 21 Dec 2026 (the owner: agents for lead generation): the Growth desk behind /inbox (worker/src/growthDesk.ts), under
@@ -232,6 +236,30 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: ["growth_leads", "crm_companies", "crm_links"], recipients: ["cloudflare", "anthropic"],
     sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
     retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
+  },
+  {
+    // 24 Dec 2026 (cloud/src/breach/): the register the GDPR asks of whoever holds data, and what a touched company was told.
+    id: "R19", controller: "purser", name: "Register of data breaches", purpose: "Write down every possible data leak, what was decided and why, and tell each company whose data it touched",
+    basis: "Art. 6(1)(c) legal obligation (GDPR Art. 33(2) and 33(5))", subjects: "The platform admin who decides, by the id of their key; nobody whose data leaked is named",
+    data: "Which company, how many people, suppliers and invoices, times, decisions with their reasons and the admin's id; the forms refuse e-mail addresses, account numbers, phone numbers and keys",
+    rows: ["breach_notices", "breach_events"], recipients: ["cloudflare"],
+    retention: "The register has no end set yet (the owner to choose); what a company was told goes with that company's data",
+  },
+  {
+    // 24 Dec 2026: Records, Incidents (cloud/src/incidents.ts). The company decides and reports; Purser keeps its lines.
+    id: "R20", controller: "customer", name: "The company's record of data breaches", purpose: "Write down each breach of personal data, count the hours to tell the authority, and keep what was decided",
+    basis: "Art. 6(1)(c) the duty to document and report a breach (Art. 33(1) and 33(5))", subjects: "The people a breach is about, as far as the company writes them down; the owner or CFO who wrote the line",
+    data: "What happened, what it may lead to and what was done, in the company's words (the page asks for no names and no account numbers), rough numbers, kinds of data and of people, the times, the authority's reference, an internal id of who wrote it",
+    rows: ["incident_entries"], recipients: ["cloudflare"],
+    retention: "while the company uses Purser: no line is changed or removed; deleted with the company ([retention](../privacy/retention.md))",
+  },
+  {
+    // 25 Dec 2026: apart from R7, because these services get no alert's words (cloud/src/headless/push.ts, worker/src/core.ts pushMessage).
+    id: "R21", controller: "customer", name: "Push messages to a person's own browser", purpose: "Tell someone on their own phone or computer that something waits for their Face ID",
+    basis: "Art. 6(1)(b) contract (a message the person switched on)", subjects: "The company's people who switched push messages on in their browser",
+    data: "The push address and keys of the person's own browser; a message sealed to that browser, which the push service cannot read: that something waits, and how many or its number, never what it is or whom it is for",
+    rows: ["push_subs", "headless_push_subs"], recipients: ["google", "apple", "mozilla", "microsoft", "cloudflare"],
+    retention: "until the person removes it, sealed at rest in Purser Cloud; deleted when the person is erased and when the company closes ([Cloud](../privacy/retention.md))",
   },
 ];
 

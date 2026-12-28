@@ -77,7 +77,7 @@ export function readSensors(o: GatherOptions, now: Date): { results: SensorResul
   const scope = scopeSensor(root, o.runs ? resolve(o.runs) : null);
   const results = [
     ...stewardSensors(facts, steward, now),
-    advisoriesSensor(root, o.osv ? resolve(o.osv) : null, resolve(root, "docs/security/vex/purser.openvex.json"), { kev: o.kev ? resolve(o.kev) : null, epss: o.epss ? resolve(o.epss) : null }),
+    advisoriesSensor(root, o.osv ? resolve(o.osv) : null, resolve(root, "docs/security/vex/purser.openvex.json"), { kev: o.kev ? resolve(o.kev) : null, epss: o.epss ? resolve(o.epss) : null }, now.toISOString().slice(0, 10)),
     guardsSensor(root, o.guards ? resolve(o.guards) : null),
     zeroTrustSensor(root, now),
     evalsSensor(root, now),

@@ -178,9 +178,16 @@ export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => 
       throw new TryRefused(429, "limit", "Enough test companies were started from this network in the last hour. Please try again in an hour.");
     }
   }
-  const dayStart = Math.floor(now.getTime() / 86_400_000) * 86_400;
-  if ((await bump(sql, `trystart-day:${pool}`, dayStart, 1)) > num(s, `starts_per_day_${pool}`)) {
-    throw new TryRefused(429, "limit", "Today's test companies are all taken. Please try again tomorrow.");
+  const dayStart = Math.floor(now.getTime() / 86_400_000) * 86_400, most = num(s, `starts_per_day_${pool}`);
+  // Once half of the day's public starts are gone, the rest are for networks that had none today (24 Dec 2026: 16
+  // networks took all 300, and /try was closed for everybody else). An IPv6 /48 is one network here.
+  const wide = pool === "public" ? addressPrefix48(a.ip) : null;
+  const mine = pool === "public" ? await bump(sql, `trystart-mine:${wide ? await sha256Hex(`${await saltOf(sql, now)}:${wide}`) : addr}`, dayStart, 1) : 1;
+  const taken = await bump(sql, `trystart-day:${pool}`, dayStart, 1);
+  if (taken > most) throw new TryRefused(429, "limit", "Today's test companies are all taken. Please try again tomorrow.");
+  if (mine > 1 && taken > Math.ceil(most / 2)) {
+    await bump(sql, `trystart-day:${pool}`, dayStart, -1);
+    throw new TryRefused(429, "limit", "Many test companies were started today, and this network has had one. Please try again tomorrow.");
   }
 
   const hex = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");

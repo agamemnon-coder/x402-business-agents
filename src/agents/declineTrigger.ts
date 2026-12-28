@@ -7,6 +7,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { agentsOn, autonomyOn } from "../config/agents.js";
 import { AGENTS, type Agent } from "../config/policy.js";
 import type { DB } from "../db/open.js";
+import { declinedSql } from "../policy/cardMoney.js";
 import { cardSpendCents } from "../policy/cards.js";
 import { proposeCardRaise } from "./cardBuyer.js";
 import { meetDecline, type DeclineMeeting } from "./declineAgent.js";
@@ -24,7 +25,7 @@ export async function meetNewDeclines(db: DB, o: { client?: Anthropic | null; no
   const now = o.now ?? new Date();
   const rows = db.prepare(`SELECT t.transaction_id, t.agent, t.merchant, t.amount_cents, t.failure_reason, t.status, t.purpose, c.per_tx_cents, c.monthly_cents
     FROM card_transactions t JOIN cards c ON c.card_id = t.card_id
-    WHERE t.approved = 0 AND t.occurred_at > ? ORDER BY t.occurred_at, t.transaction_id`).all(new Date(now.getTime() - FRESH_MS).toISOString()) as
+    WHERE ${declinedSql(db)} AND t.occurred_at > ? ORDER BY t.occurred_at, t.transaction_id`).all(new Date(now.getTime() - FRESH_MS).toISOString()) as
     { transaction_id: string; agent: string; merchant: string; amount_cents: number; failure_reason: string | null; status: string; purpose: string | null; per_tx_cents: number; monthly_cents: number }[];
   const out: DeclineMeeting[] = [];
   for (const r of rows) {

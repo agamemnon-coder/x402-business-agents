@@ -217,7 +217,7 @@ describe("the MDS BLOB's CRLs and its refresh (P08-007)", () => {
     const crls = [mdsCrl(c.s.root)];
     const roots = [c.s.root.pem];
     expect(() => refreshMds(c.db, { jws: c.jws(undefined, 8), crls: [], roots, now: t0 })).toThrow(/none was given/);
-    expect(refreshMds(c.db, { jws: c.jws(undefined, 8), crls, roots, now: t0 })).toEqual({ no: 8, nextUpdate: "2027-01-01", previous: null, revoked: [] });
+    expect(refreshMds(c.db, { jws: c.jws(undefined, 8), crls, roots, now: t0 })).toEqual({ no: 8, nextUpdate: "2027-01-01", previous: null, revoked: [], stopped: [], keys: [] });
     // An older BLOB (one before the revocation, replayed) is refused, and nothing changes.
     expect(() => refreshMds(c.db, { jws: c.jws(undefined, 7), crls, roots, now: t0 })).toThrow(/older than no 8/);
     expect(activeLegOf(c.db, c.hw.credentialId)).not.toBeNull();

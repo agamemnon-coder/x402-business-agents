@@ -6,7 +6,7 @@
 
 **The events the engine writes for the hands-on demo's page, how to read them, and the rules for the words shown.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The source of truth: src/engine/events.ts; the code wins](https://img.shields.io/badge/source_of_truth-src%2Fengine%2Fevents.ts-007f78?style=flat-square&labelColor=0b1c2c)](../src/engine/events.ts)&nbsp;[![Polling: at most 2 reads a second per company](https://img.shields.io/badge/polling-at_most_2_reads_a_second-007f78?style=flat-square&labelColor=0b1c2c)](#how-to-read-them)&nbsp;[![Every text field masked: IBANs and long digit runs show the last four; keys removed](https://img.shields.io/badge/text_fields-masked-007f78?style=flat-square&labelColor=0b1c2c)](#how-to-read-them)&nbsp;[![Money moves on the engine's simulated bank: test money](https://img.shields.io/badge/money-simulated_bank_%C2%B7_test_money-46596a?style=flat-square&labelColor=0b1c2c)](#rules-for-the-words-on-the-page)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The source of truth: src/engine/events.ts; the code wins](assets/badges/source_of_truth-src~2Fengine~2Fevents.ts-007f78.svg)](../src/engine/events.ts)&nbsp;[![Polling: at most 2 reads a second per company](assets/badges/polling-at_most_2_reads_a_second-007f78.svg)](#how-to-read-them)&nbsp;[![Every text field masked: IBANs and long digit runs show the last four; keys removed](assets/badges/text_fields-masked-007f78.svg)](#how-to-read-them)&nbsp;[![Money moves on the engine's simulated bank: test money](assets/badges/money-simulated_bank_~C2~B7_test_money-46596a.svg)](#rules-for-the-words-on-the-page)
 
 [How to read them](#how-to-read-them) · [The agents' events](#the-agents-events) · [The payables chain](#the-payables-chains-events-already-written-today) · [Rules for the words](#rules-for-the-words-on-the-page)
 
@@ -76,8 +76,12 @@ can be built and tested now against rows made by hand with these exact fields.
 |---|---|
 | `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
+| `ap.paid_elsewhere`, `ap.paid_elsewhere_reopened` | `how` |
 | `ap.duplicate_document` | `invoice_id` |
 | `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
+| `ap.booking_changed` | `posts_in` (a person changed how a bill is booked: the month it lands in; who, why and the lines stay in the audit log) |
+| `ap.booking_change_refused` | none (a person's change of a booking was refused and nothing changed; the bill may be unpaid) |
+| `ap.booking_refused` | none (an alarm: a paid payout is not what the CFO signed, so it is not booked as paid) |
 | `ap.check_again` | `try`, `of` (a held invoice whose PDF could not be opened when it was to be checked again, checked again by the alarm) |
 | `proposal.created` | `kind` |
 | `proposal.approved` | `method` |

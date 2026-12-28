@@ -85,6 +85,25 @@ export async function accessReviewChallengeOf(statement: string): Promise<string
   return toB64u(await sha256(taggedBytes(ACCESS_REVIEW_TAG, await sha256(new TextEncoder().encode(statement)))));
 }
 
+/** The tag of a second person's confirmation of what one person loosened (24 Dec 2026, cloud/src/looseningWait.ts). */
+export const SECOND_PERSON_TAG = "purser/second-person/v1";
+
+/**
+ * What a second owner or CFO's passkey signs to let a loosening start without its waiting time: SHA-256(tag ‖ SHA-256 of
+ * the statement), the statement naming the company, the waiting change and the hash of exactly what it changes. Its own
+ * tag, as the access review's: it is never an approval, a sign-in or a sign-off, and none of those is this.
+ */
+export async function secondPersonChallengeOf(statement: string): Promise<string> {
+  return toB64u(await sha256(taggedBytes(SECOND_PERSON_TAG, await sha256(new TextEncoder().encode(statement)))));
+}
+
+/** The tag of a CFO who says no to their own removal or to an approval key somebody else got (26 Dec 2026, cloud/src/cfoStop.ts). */
+export const CFO_STOP_TAG = "purser/cfo-stop/v1";
+/** What a CFO's passkey signs to stop that, for the server's one-time nonce (base64url). It opens no session and approves nothing. */
+export async function cfoStopChallengeOf(nonceB64u: string): Promise<string> {
+  return toB64u(await sha256(taggedBytes(CFO_STOP_TAG, b64uBytes(nonceB64u))));
+}
+
 /** What a passkey signs to sign in, for the server's one-time nonce (base64url): the page derives it itself. */
 export async function signInChallengeOf(nonceB64u: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(SIGNIN_TAG, b64uBytes(nonceB64u))));

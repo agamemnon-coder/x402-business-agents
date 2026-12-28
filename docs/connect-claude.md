@@ -6,7 +6,7 @@
 
 **Use your own AI assistant with your company's Purser: it reads your books and may propose a payment; it can never approve or pay.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tried live: the Claude iOS app, 13 November](https://img.shields.io/badge/tried_live-the_Claude_iOS_app_%C2%B7_13_Nov-007f78?style=flat-square&labelColor=0b1c2c)](#which-clients-were-verified-and-how)&nbsp;[![The other clients: listed from their own documentation, not tried live](https://img.shields.io/badge/other_clients-from_their_own_docs-46596a?style=flat-square&labelColor=0b1c2c)](#which-clients-were-verified-and-how)&nbsp;[![Your AI can never approve or pay](https://img.shields.io/badge/approve_or_pay-never%2C_for_any_token-46596a?style=flat-square&labelColor=0b1c2c)](#what-your-ai-can-do)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, CIMD or DCR](https://img.shields.io/badge/sign--in-OAuth_2.1_%2B_PKCE_%C2%B7_CIMD_%C2%B7_DCR-007f78?style=flat-square&labelColor=0b1c2c)](#oauth-details)&nbsp;[![The demo company's public token: purser-demo-read-only](https://img.shields.io/badge/demo_token-purser--demo--read--only-007f78?style=flat-square&labelColor=0b1c2c)](#three-steps)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tried live: the Claude iOS app, 13 November](assets/badges/tried_live-the_Claude_iOS_app_~C2~B7_13_Nov-007f78.svg)](#which-clients-were-verified-and-how)&nbsp;[![The other clients: listed from their own documentation, not tried live](assets/badges/other_clients-from_their_own_docs-46596a.svg)](#which-clients-were-verified-and-how)&nbsp;[![Your AI can never approve or pay](assets/badges/approve_or_pay-never~2C_for_any_token-46596a.svg)](#what-your-ai-can-do)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, CIMD or DCR](assets/badges/sign--in-OAuth_2.1_~2B_PKCE_~C2~B7_CIMD_~C2~B7_DCR-007f78.svg)](#oauth-details)&nbsp;[![The demo company's public token: purser-demo-read-only](assets/badges/demo_token-purser--demo--read--only-007f78.svg)](#three-steps)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [Three steps](#three-steps) · [Claude](#claude) · [ChatGPT](#chatgpt) · [Cursor](#cursor) · [VS Code](#vs-code-github-copilot-agent-mode) · [Gemini CLI](#gemini-cli) · [Windsurf](#windsurf-now-devin-desktop) · [Verified](#which-clients-were-verified-and-how) · [Security](#security) · [OAuth](#oauth-details)
 
@@ -250,11 +250,12 @@ demo company's public token. `PURSER_MCP_URL` points it at another Purser Cloud.
 - **Narrow.** A connector token works at `/mcp` only, and `/mcp` takes nothing else. An admin key, a sync key or a
   session cannot be used as a connector, and a connector token cannot call the rest of the API.
 - **No secret in a URL or log.** Tokens travel in the `Authorization` header. The request log records the route's
-  pattern, never a token or a body. OAuth codes are kept as their hash for five minutes and are good once. A wrong
+  pattern, never a token or a body. OAuth codes are kept as their hash for one minute and are good once. A wrong
   verifier spends a code. The OAuth client's id is signed, not stored.
 - **Rate limits.** Each token has its own per-minute limit, and so does each network for the demo token. Wrong tokens
   are counted per address, but a client's first call without a token is not: that call is how it finds the sign-in.
-  The consent page is held to the sign-in limit per address.
+  The consent page and the token request are held to the sign-in limit per address. A client's metadata document is read
+  piece by piece and let go at 10 kB.
 - **Where you go back to.** The consent page names the host the browser returns to after you allow ("After you allow,
   you go back to claude.ai"). claude.ai, claude.com, chatgpt.com and this computer (localhost) are known; any other host
   gets a warning, since a client can call itself anything.

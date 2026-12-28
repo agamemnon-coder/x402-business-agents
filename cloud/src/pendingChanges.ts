@@ -17,6 +17,9 @@
 //     by someone without that key is refused (change_tampered) before it runs;
 //   - a key's proposal for a key keeps the key's own bounds: no more scope, no later expiry, and the proposing key is its
 //     parent (revoked with it), as a key a key made always was (./auth.ts newApiKey onBehalfOf);
+//   - forgotten: what was asked names people, so the body goes in the same write that decides the change (24 Dec 2026),
+//     the daily job empties one that expired, and erasing a person voids what still waits about them (./privacy.ts
+//     eraseUser). The route, who, when and body_mac stay. Under a legal hold nothing is emptied until it is released;
 //   - every proposal, confirmation and refusal is a security event every owner reads, and goes to the alert webhook.
 // Every query carries the tenant id (./tenant.ts TenantDb): a company sees and confirms its own changes only.
 
@@ -47,6 +50,29 @@ export interface ChangeView {
 
 export class ChangeRefused extends Error {
   constructor(readonly status: 404 | 409 | 413 | 429, readonly code: string, message: string) { super(message); this.name = "ChangeRefused"; }
+}
+
+/** A setting one person loosened, waiting its day in the same table (./looseningWait.ts): none of the functions here takes one. */
+export const WAIT_PREFIX = "lw_";
+/** An act of the platform's admin on this company that waits its day (./platformActs.ts): the same. */
+export const PLATFORM_ACT_PREFIX = "pa_";
+const notOurs = (id: string): boolean => id.startsWith(WAIT_PREFIX) || id.startsWith(PLATFORM_ACT_PREFIX);
+const proposal = async (db: TenantDb, id: string): Promise<ChangeRow | null> => (notOurs(id) ? null : db.one<ChangeRow>("pending_changes", { id }));
+
+/**
+ * The body as it stays once a change is decided: empty, or as it was while the company is under a legal hold. In the
+ * deciding UPDATE itself, so no moment exists in which a decided change still names someone.
+ */
+const FORGET = "CASE WHEN EXISTS (SELECT 1 FROM legal_holds h WHERE h.tenant_id = pending_changes.tenant_id) THEN body ELSE '' END";
+/** `set`, and the body forgotten with it. */
+function decided(db: TenantDb, where: Parameters<TenantDb["update"]>[1], set: { status: "confirmed" | "rejected"; decided_by: string; decided_at: string }): ReturnType<TenantDb["update"]> {
+  const u = db.update("pending_changes", where, set);
+  return { ...u, sql: u.sql.replace(" WHERE ", `, body = ${FORGET} WHERE `) };
+}
+
+/** The daily job: every body of a change no one can confirm any more, in every company without a legal hold. */
+export async function forgetChanges(sql: Sql, now: Date): Promise<number> {
+  return (await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND (status <> 'pending' OR expires_at <= ?) AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes;
 }
 
 const newId = () => `pc_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -85,7 +111,7 @@ export async function proposeChange(sql: Sql, a: { tenantId: string; route: stri
 /** The company's changes, newest first (at most 100). */
 export async function listChanges(sql: Sql, tenantId: string, now: Date): Promise<ChangeView[]> {
   const rows = await new TenantDb(sql, tenantId).select<ChangeRow>("pending_changes", {}, { order: ["proposed_at"], desc: true, limit: 100 });
-  return rows.map((r) => viewOf(r, now));
+  return rows.filter((r) => !notOurs(r.id)).map((r) => viewOf(r, now));
 }
 
 /**
@@ -96,13 +122,14 @@ export async function listChanges(sql: Sql, tenantId: string, now: Date): Promis
 /** The challenge that confirms exactly this change: derived from a fresh nonce, the change's id and its MAC. */
 export async function changeChallenge(sql: Sql, a: { tenantId: string; id: string; macKey: string; now: Date }): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
   const db = new TenantDb(sql, a.tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id: a.id });
+  const r = await proposal(db, a.id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = a.now.toISOString();
   if (r.status !== "pending" || r.expires_at <= iso) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, a.now).status}: it can no longer be confirmed`);
   if ((await changeMac(a.macKey, r, a.tenantId)) !== r.body_mac) throw new ChangeRefused(409, "change_tampered", "this change no longer matches what was proposed: it is not run");
-  // A step-up challenge ("u…": ./stepUp.ts stepUpAssertion takes only those), its bytes bound to this change.
-  const challengeId = `u${randomToken(12)}`;
+  // Its own kind of challenge ("v…": ./stepUp.ts stepUpAssertion takes one only for a change), its bytes bound to this
+  // change. As a step-up's own ("u…") the passkey's yes to one change also opened ten minutes of any other act (24 Dec 2026).
+  const challengeId = `v${randomToken(12)}`;
   const challenge = toB64u(new TextEncoder().encode(await sha256Hex(`purser.change-confirm/v1|${randomToken(16)}|${r.id}|${r.body_mac}`)));
   const expires = new Date(a.now.getTime() + 5 * 60_000).toISOString();
   await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at) VALUES (?, ?, ?, ?)", [challengeId, a.tenantId, challenge, expires]);
@@ -112,7 +139,7 @@ export async function changeChallenge(sql: Sql, a: { tenantId: string; id: strin
 
 export async function takeChange(sql: Sql, tenantId: string, id: string, by: string, now: Date, o: { macKey: string; challengeId: string }): Promise<ChangeRow> {
   const db = new TenantDb(sql, tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id });
+  const r = await proposal(db, id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = now.toISOString();
   if (r.status !== "pending" || r.expires_at <= iso) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, now).status}: it can no longer be confirmed`);
@@ -123,10 +150,10 @@ export async function takeChange(sql: Sql, tenantId: string, id: string, by: str
   // key never confirms its proposals by mistake afterwards).
   const k = await db.one<{ revoked_at: string | null; expires_at: string | null }>("api_keys", { id: r.proposed_by });
   if (!k || k.revoked_at || !k.expires_at || k.expires_at <= iso) {
-    await db.change(db.update("pending_changes", { id, status: "pending" }, { status: "rejected", decided_by: "purser:proposer_key_gone", decided_at: iso }));
+    await db.change(decided(db, { id, status: "pending" }, { status: "rejected", decided_by: "purser:proposer_key_gone", decided_at: iso }));
     throw new ChangeRefused(409, "proposer_key_revoked", "the key that proposed this change was revoked or expired: the change is void");
   }
-  const n = await db.change(db.update("pending_changes", { id, status: "pending", confirm_challenge: o.challengeId, expires_at: { op: ">", v: iso } }, { status: "confirmed", decided_by: by, decided_at: iso }));
+  const n = await db.change(decided(db, { id, status: "pending", confirm_challenge: o.challengeId, expires_at: { op: ">", v: iso } }, { status: "confirmed", decided_by: by, decided_at: iso }));
   if (n !== 1) throw new ChangeRefused(409, "change_not_pending", "this change was confirmed, refused or expired meanwhile");
   return { ...r, status: "confirmed", decided_by: by, decided_at: iso };
 }
@@ -140,10 +167,10 @@ export async function noteResult(sql: Sql, tenantId: string, id: string, status:
 /** Refuses a pending change: it runs never. */
 export async function rejectChange(sql: Sql, tenantId: string, id: string, by: string, now: Date): Promise<ChangeView> {
   const db = new TenantDb(sql, tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id });
+  const r = await proposal(db, id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = now.toISOString();
-  const n = r.status === "pending" ? await db.change(db.update("pending_changes", { id, status: "pending" }, { status: "rejected", decided_by: by, decided_at: iso })) : 0;
+  const n = r.status === "pending" ? await db.change(decided(db, { id, status: "pending" }, { status: "rejected", decided_by: by, decided_at: iso })) : 0;
   if (n !== 1) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, now).status}: it can no longer be refused`);
-  return viewOf({ ...r, status: "rejected", decided_by: by, decided_at: iso }, now);
+  return viewOf((await db.one<ChangeRow>("pending_changes", { id })) ?? r, now);
 }

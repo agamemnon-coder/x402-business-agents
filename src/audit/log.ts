@@ -1,5 +1,6 @@
 // Append-only, hash-chained audit log (build plan 2.6).
 // row_hash = SHA-256(prev_hash ‖ jcs(row without row_hash)). The database refuses UPDATE and DELETE.
+// Where the host named the company (../lib/ledgerTag.ts), each new row's payload names it too, hashed with the rest.
 
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
@@ -9,6 +10,8 @@ import { sha256Hex } from "../lib/terms.js";
 import { MONEY_EVENTS, currentOrigin, parseOrigin } from "../provenance/origin.js";
 import { afterAuditAppend, beforeAuditCommit } from "./checkpointer.js";
 import { checkKeyId, sealText } from "./seal.js";
+import { ledgerTag } from "./ledgerTenant.js";
+import { foreignRow, LEDGER_TENANT } from "../lib/ledgerTag.js";
 
 export type Actor =
   | "system" | "claude" | "sourcing" | "support" | "treasury" | "customer"
@@ -60,6 +63,9 @@ export function audit(db: DB, actor: Actor, event: string, subject: string | nul
     const stored = opts.offChain?.length && kept && typeof kept === "object" && !Array.isArray(kept)
       ? Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, opts.offChain!.includes(k) && typeof v === "string" && v !== "" ? sealText(db, v, opts.key, now) as unknown as Json : v]))
       : kept;
+    // Whose log this is, by the ledger's host alone: a payload that brings the field itself never decides it.
+    const tag = ledgerTag(db);
+    const named = tag === null ? stored : { ...(stored && typeof stored === "object" && !Array.isArray(stored) ? stored : stored === null ? {} : { value: stored }), [LEDGER_TENANT]: tag };
     const row: Omit<Row, "row_hash"> = {
       seq: (last?.seq ?? 0) + 1,
       ts: now.toISOString(),
@@ -71,7 +77,7 @@ export function audit(db: DB, actor: Actor, event: string, subject: string | nul
       // either: the rows go to Purser Cloud, so an IBAN is kept as its last four (src/lib/personalData.ts). The runner's
       // vendor tables keep the whole account, where the payee check and Verification of Payee read it; nothing reads
       // one back from here. Rows written before stay as they were, hashed into the chain.
-      payload_json: jcs(stored as Json),
+      payload_json: jcs(named as Json),
       prev_hash: last?.row_hash ?? GENESIS,
     };
     const full: Row = { ...row, row_hash: hashRow(row) };
@@ -99,9 +105,9 @@ export interface AuditOptions { offChain?: readonly string[]; key?: string }
 
 export type ChainCheck = { ok: true; rows: number; head: string } | { ok: false; seq: number; reason: string };
 
-/** Recomputes the whole chain from the genesis hash. */
+/** Recomputes the whole chain from the genesis hash; where the ledger's host named its company, no row may name another. */
 export function verifyAuditChain(db: DB): ChainCheck {
-  return verifyAuditRows(db.prepare("SELECT * FROM audit_log ORDER BY seq").all() as Row[]);
+  return verifyAuditRowsFrom(db.prepare("SELECT * FROM audit_log ORDER BY seq").all() as Row[], { seq: 0, head: GENESIS, tenant: ledgerTag(db) });
 }
 
 /** The same check over rows from anywhere, such as an exported audit.jsonl, with no database. */
@@ -111,9 +117,10 @@ export function verifyAuditRows(rows: Row[]): ChainCheck {
 
 /**
  * The chain's rows after a point already verified (its seq and row_hash), on from there: the first row must be seq + 1
- * and link to that hash. From { seq: 0, head: GENESIS } it is the whole chain (src/audit/intact.ts).
+ * and link to that hash. From { seq: 0, head: GENESIS } it is the whole chain (src/audit/intact.ts). `tenant`: the
+ * company the rows must be of (its tag, ../lib/ledgerTag.ts); without it they must at least all be of one.
  */
-export function verifyAuditRowsFrom(rows: Row[], from: { seq: number; head: string }): ChainCheck {
+export function verifyAuditRowsFrom(rows: Row[], from: { seq: number; head: string; tenant?: string | null }): ChainCheck {
   let prev = from.head;
   let expectSeq = from.seq + 1;
   for (const r of rows) {
@@ -123,6 +130,8 @@ export function verifyAuditRowsFrom(rows: Row[], from: { seq: number; head: stri
     prev = r.row_hash;
     expectSeq++;
   }
+  const foreign = foreignRow(rows, from.tenant ?? null);
+  if (foreign) return { ok: false, ...foreign };
   return { ok: true, rows: from.seq + rows.length, head: prev };
 }
 

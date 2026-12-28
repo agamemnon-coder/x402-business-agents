@@ -1,0 +1,1309 @@
+{
+"firm": "Kruiwagenhof Tuingroothandel B.V.",
+"about": "Wholesaler of garden supplies, about 30 people, warehouse in Barneveld and a showroom in Ede. Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "i-001",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202601-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    januari 2026\nNotadatum:    01-01-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-002",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "STOCKPINE SYSTEMS LTD\nWarehouse management for growing wholesalers\n\nTAX INVOICE\n\nTo: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, The Netherlands\n\nInvoice #      Issued            Payment terms\nSPS-3307       02 Jan 2026       30 days\n\nService                                   Users    Price     Total EUR\nStockpine WMS licence, quarter 1 2026       12    117.00      1,404.00\n(1 January - 31 March 2026)\n\nNet 1,404.00   VAT 0.00 (reverse charge)   TOTAL 1,404.00\n\nCurrent term: 1 April 2025 to 31 March 2027. It extends by 12 months at a time unless\neither party gives 60 days' written notice before the term ends.\nPay to IE00TEST0000000509"
+},
+{
+"id": "i-003",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5100\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-01-2026\nZandkampweg 31                           Vervaldatum:  03-02-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: januari 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-004",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600155       Contract G-20871       06-01-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: magazijn Zandkampweg 31, Barneveld\n\n01-01-2026 t/m 31-03-2026\nZakelijk glasvezel 1 Gbit/s      3 mnd x 74,00      222,00\nBtw 21%                                             46,62\nTotaal                                             268,62\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-005",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600255       Contract G-20944       06-01-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: showroom Stationslaan 5, Ede\n\n01-01-2026 t/m 31-03-2026\nZakelijk glasvezel 500 Mbit/s      3 mnd x 59,00      177,00\nBtw 21%                                             37,17\nTotaal                                             214,17\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-006",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61400 d.d. 6/1/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht december 2025\nGemiddeld aantal pallets in gebruik:          410\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   553,50\nAdministratie:                                12,50\nNetto:                                        566,00\nBtw 21%:                                      118,86\nFactuurbedrag:                                684,86\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-007",
+"kind": "invoice",
+"received": "2026-01-10",
+"status": "paid",
+"text": "Nachtpost Meldkamer                                  dag en nacht bereikbaar\n\nfactuur    NP26100\ndatum      9 januari 2026\nklant      Kruiwagenhof Tuingroothandel B.V.\nobject     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\n\nDoormelding inbraakalarm naar de meldkamer, 1e kwartaal 2026\n3 maanden à € 32,00                                              €  96,00\n21% btw                                                          €  20,16\nte betalen                                                       € 116,16\n\nbinnen 14 dagen op NL00TEST0000000517"
+},
+{
+"id": "i-008",
+"kind": "invoice",
+"received": "2026-01-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260100\nOrderdatum     10-01-2026\nFactuurdatum   13-01-2026\nUw referentie  Afroep januari\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,35     2.820,00\n2060  Boomschors 60 l                  80     3,10       248,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.258,00         3.258,00        684,18       EUR 3.942,18\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-009",
+"kind": "invoice",
+"received": "2026-01-16",
+"status": "paid",
+"text": "                              Zaadhuis Kievitsbloem\n                       bloemzaden - groentezaden - bollen\n                          Dreef 12, 1600 ZZ Enkhuizen\n\nGeleverd aan / factuur aan: Kruiwagenhof Tuingroothandel B.V.\nFactuur KB-1602 van 15 januari 2026\n\nArtikel                              Aantal    Prijs      Bedrag\nDisplay zomerbloemen, 240 zakjes        12   168,00    2.016,00\nDisplay groentezaden, 240 zakjes        15   156,00    2.340,00\n                                       netto        4.356,00\n                                       btw 9%         392,04\n                                       TOTAAL       4.748,04\n\nVoorjaarsactie: 3% korting op het totaalbedrag bij betaling vóór 15 februari 2026, anders binnen 60 dagen.\nBankrekening NL00TEST0000000512"
+},
+{
+"id": "i-010",
+"kind": "invoice",
+"received": "2026-01-21",
+"status": "paid",
+"text": "WINDAS ENERGIE\nKwartaalnota 4e kwartaal 2025\n\nNotanummer          Notadatum           Aansluiting\n990417731           19-01-2026          Zandkampweg 31, 3770 ZZ Barneveld\n\nKruiwagenhof Tuingroothandel B.V.\n\n                      Verbruik       Tarief         Bedrag\nStroom                 9.840 kWh     0,2060       2.027,04\nGas                    2.310 m³      1,0450       2.413,95\nVaste kosten en netbeheer, 3 maanden x 148,00       444,00\n\nTotaal exclusief btw 4.884,99\nBtw 21% 1.025,85\nTotaal inclusief btw 5.910,84\n\nWij incasseren dit bedrag omstreeks 02-02-2026."
+},
+{
+"id": "i-011",
+"kind": "invoice",
+"received": "2026-01-23",
+"status": "paid",
+"text": "Tonwerk Hasselbrink GmbH                       48480 Spelle, Ziegeleiweg 2\nRechnung R-40113 vom 20.01.2026                  Kundennummer 70318\n\nAn\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31, 3770 ZZ Barneveld\nNiederlande\n\nArtikel                  Menge      Einzelpreis            Gesamt\nTerrakottatopf 18 cm       600 St.     1,85 EUR    1.110,00 EUR\nTerrakottatopf 24 cm       300 St.     3,20 EUR      960,00 EUR\n\nNettobetrag                                              2.070,00 EUR\nUmsatzsteuer 0% (innergemeinschaftliche Lieferung)           0,00 EUR\nRechnungsbetrag                                          2.070,00 EUR\n\nBei Zahlung bis zum 10.02.2026 gewähren wir 2 % Skonto (41,40 EUR),\nbis zum 06.03.2026 ohne Abzug.\nDE00TEST0000000502"
+},
+{
+"id": "i-012",
+"kind": "invoice",
+"received": "2026-01-28",
+"status": "paid",
+"text": "Etikettenhuis De Rol\nFactuur 20260033 - 27-01-2026\nt.n.v. Kruiwagenhof Tuingroothandel B.V.\n\n- Verzendetiket 100 x 150 mm: 30 rollen à 12,40 = 372,00\n\nOrder 9104, compleet geleverd.\n\nNetto 372,00, btw 21% 78,12, totaal EUR 450,12.\nOvermaken binnen 30 dagen: NL00TEST0000000519"
+},
+{
+"id": "i-013",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26118\nDatum          31-01-2026\nBetreft        inzameling januari 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-014",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202602-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    februari 2026\nNotadatum:    01-02-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-015",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-310  /  31-01-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten januari 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        38 x 41,50       1.577,00\nPallets België           14 x 68,00         952,00\nVrachtkosten                             2.529,00\nDieseltoeslag 7,5%                         189,68\n                                       ----------\nTotaal ex. BTW                           2.718,68\nBTW 21%                                    570,92\nTotaal                                   3.289,60\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-016",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Wikkelrol Verpakkingen     FACTUUR     nr. WV-7016     3 feb. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\n\nRekwikkelfolie 23 mu, 500 mm\n    120 rol à 6,85                                  822,00\nTape bruin 50 mm x 66 m\n    144 rol à 1,45                                  208,80\n\nTotaal excl. 1.030,80\nBtw 21% 216,47\nTotaal incl. 1.247,27\n\nBetalen binnen 30 dagen, NL00TEST0000000505"
+},
+{
+"id": "i-017",
+"kind": "invoice",
+"received": "2026-02-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5146\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-02-2026\nZandkampweg 31                           Vervaldatum:  06-03-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: februari 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-018",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61429 d.d. 5/2/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht januari 2026\nGemiddeld aantal pallets in gebruik:          455\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   614,25\nAdministratie:                                12,50\nNetto:                                        626,75\nBtw 21%:                                      131,62\nFactuurbedrag:                                758,37\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-019",
+"kind": "invoice",
+"received": "2026-02-09",
+"status": "paid",
+"text": "Thornbury Hand Tools Ltd\nForge Works, Ludlow, United Kingdom\n\nCommercial Invoice THT/1184\n5 February 2026\n\nShip to / bill to: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, Netherlands\nCurrency: EUR      Incoterm: DAP Barneveld\n\n Qty  Item                                 Each      Amount\n  60  Border fork, ash handle           @  15.60      936.00\n  60  Digging spade, ash handle         @  17.20    1,032.00\n\nGoods total    EUR 1,968.00\nVAT            zero-rated export\nInvoice total  EUR 1,968.00\n\n20 spades from your order PO-611 are on back order. They will be invoiced when they ship.\n\nTerms: 30 days from invoice date. GB00TEST0000000513"
+},
+{
+"id": "i-020",
+"kind": "invoice",
+"received": "2026-02-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260203\nOrderdatum     10-02-2026\nFactuurdatum   13-02-2026\nUw referentie  Afroep februari\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,35     2.820,00\n2060  Boomschors 60 l                 160     3,10       496,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.506,00         3.506,00        736,26       EUR 4.242,26\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-021",
+"kind": "invoice",
+"received": "2026-02-18",
+"status": "paid",
+"text": "Factuur\nMestkorrel Handelsmaatschappij · Havenstraat 60 · 4300 ZZ Zierikzee\n\nFactuurnummer: MH-2026019\nFactuurdatum: 17 februari 2026\nKwartaalorder 1 van 4, contract 2026\nAfnemer: Kruiwagenhof Tuingroothandel B.V.\n\nGazonmest 12-4-8, zak 20 kg\n250 stuks × € 14,20\n€ 3.550,00\nKoemestkorrels, zak 25 kg\n160 stuks × € 8,90\n€ 1.424,00\n\nSubtotaal\n€ 4.974,00\nBtw 21%\n€ 1.044,54\nTotaal te betalen\n€ 6.018,54\n\nUiterste betaaldatum: 19 maart 2026\nRekeningnummer: NL00TEST0000000514"
+},
+{
+"id": "i-022",
+"kind": "invoice",
+"received": "2026-02-27",
+"status": "paid",
+"text": "                              Zaadhuis Kievitsbloem\n                       bloemzaden - groentezaden - bollen\n                          Dreef 12, 1600 ZZ Enkhuizen\n\nGeleverd aan / factuur aan: Kruiwagenhof Tuingroothandel B.V.\nFactuur KB-1655 van 26 februari 2026\n\nArtikel                              Aantal    Prijs      Bedrag\nDisplay groentezaden, 240 zakjes        10   156,00    1.560,00\n                                       netto        1.560,00\n                                       btw 9%         140,40\n                                       TOTAAL       1.700,40\n\nBetaling binnen 30 dagen.\nBankrekening NL00TEST0000000512"
+},
+{
+"id": "i-023",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26236\nDatum          28-02-2026\nBetreft        inzameling februari 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-024",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202603-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    maart 2026\nNotadatum:    01-03-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-025",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-347  /  28-02-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten februari 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        52 x 41,50       2.158,00\nPallets België           18 x 68,00       1.224,00\nVrachtkosten                             3.382,00\nDieseltoeslag 7,0%                         236,74\n                                       ----------\nTotaal ex. BTW                           3.618,74\nBTW 21%                                    759,94\nTotaal                                   4.378,68\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-026",
+"kind": "invoice",
+"received": "2026-03-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5192\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-03-2026\nZandkampweg 31                           Vervaldatum:  03-04-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: maart 2026\nMachines: HK-07, HK-11, HK-23 (seizoen)\n\nAantal  Omschrijving                      Per maand       Totaal\n3       Huur elektrische heftruck 1,6 t   345,00          1.035,00\n\n                                          Netto           1.035,00\n                                          Btw 21%         217,35\n                                          Te betalen      1.252,35\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-027",
+"kind": "invoice",
+"received": "2026-03-07",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61458 d.d. 6/3/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht februari 2026\nGemiddeld aantal pallets in gebruik:          620\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   837,00\nAdministratie:                                12,50\nNetto:                                        849,50\nBtw 21%:                                      178,40\nFactuurbedrag:                                1.027,90\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-028",
+"kind": "invoice",
+"received": "2026-03-09",
+"status": "paid",
+"text": "Thornbury Hand Tools Ltd\nForge Works, Ludlow, United Kingdom\n\nCommercial Invoice THT/1207\n5 March 2026\n\nShip to / bill to: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, Netherlands\nCurrency: EUR      Incoterm: DAP Barneveld\n\n Qty  Item                                 Each      Amount\n  20  Digging spade, ash handle         @  17.20      344.00\n\nGoods total    EUR 344.00\nVAT            zero-rated export\nInvoice total  EUR 344.00\n\nBack order from PO-611, now complete.\n\nTerms: 30 days from invoice date. GB00TEST0000000513"
+},
+{
+"id": "i-029",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Tonwerk Hasselbrink GmbH                       48480 Spelle, Ziegeleiweg 2\nRechnung R-40291 vom 10.03.2026                  Kundennummer 70318\n\nAn\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31, 3770 ZZ Barneveld\nNiederlande\n\nArtikel                  Menge      Einzelpreis            Gesamt\nTerrakottatopf 18 cm       900 St.     1,85 EUR    1.665,00 EUR\nTerrakottatopf 30 cm       250 St.     5,10 EUR    1.275,00 EUR\n\nNettobetrag                                              2.940,00 EUR\nUmsatzsteuer 0% (innergemeinschaftliche Lieferung)           0,00 EUR\nRechnungsbetrag                                          2.940,00 EUR\n\nBei Zahlung bis zum 31.03.2026 gewähren wir 2 % Skonto (58,80 EUR),\nbis zum 24.04.2026 ohne Abzug.\nDE00TEST0000000502"
+},
+{
+"id": "i-030",
+"kind": "invoice",
+"received": "2026-03-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260306\nOrderdatum     10-03-2026\nFactuurdatum   13-03-2026\nUw referentie  Afroep maart\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,35     2.820,00\n2060  Boomschors 60 l                 420     3,10     1.302,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n4.312,00         4.312,00        905,52       EUR 5.217,52\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-031",
+"kind": "invoice",
+"received": "2026-03-26",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2641\nFactuurdatum: 25-03-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 11 en 12 (09-03-2026 - 22-03-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         152   29,80    4.529,60\n\nSubtotaal: 4.529,60\n21% Btw: 951,22\nTotaal: 5.480,82\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-032",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26354\nDatum          31-03-2026\nBetreft        inzameling maart 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-033",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202604-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    april 2026\nNotadatum:    01-04-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-034",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-384  /  31-03-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten maart 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        96 x 41,50       3.984,00\nPallets België           30 x 68,00       2.040,00\nVrachtkosten                             6.024,00\nDieseltoeslag 8,0%                         481,92\n                                       ----------\nTotaal ex. BTW                           6.505,92\nBTW 21%                                  1.366,24\nTotaal                                   7.872,16\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-035",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "STOCKPINE SYSTEMS LTD\nWarehouse management for growing wholesalers\n\nTAX INVOICE\n\nTo: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, The Netherlands\n\nInvoice #      Issued            Payment terms\nSPS-3518       02 Apr 2026       30 days\n\nService                                   Users    Price     Total EUR\nStockpine WMS licence, quarter 2 2026       12    117.00      1,404.00\n(1 April - 30 June 2026)\n\nNet 1,404.00   VAT 0.00 (reverse charge)   TOTAL 1,404.00\n\nCurrent term: 1 April 2025 to 31 March 2027. It extends by 12 months at a time unless\neither party gives 60 days' written notice before the term ends.\nPay to IE00TEST0000000509"
+},
+{
+"id": "i-036",
+"kind": "invoice",
+"received": "2026-04-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5238\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-04-2026\nZandkampweg 31                           Vervaldatum:  04-05-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: april 2026\nMachines: HK-07, HK-11, HK-23 (seizoen)\n\nAantal  Omschrijving                      Per maand       Totaal\n3       Huur elektrische heftruck 1,6 t   345,00          1.035,00\n\n                                          Netto           1.035,00\n                                          Btw 21%         217,35\n                                          Te betalen      1.252,35\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-037",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600355       Contract G-20871       06-04-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: magazijn Zandkampweg 31, Barneveld\n\n01-04-2026 t/m 30-06-2026\nZakelijk glasvezel 1 Gbit/s      3 mnd x 74,00      222,00\nBtw 21%                                             46,62\nTotaal                                             268,62\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-038",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600455       Contract G-20944       06-04-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: showroom Stationslaan 5, Ede\n\n01-04-2026 t/m 30-06-2026\nZakelijk glasvezel 500 Mbit/s      3 mnd x 59,00      177,00\nBtw 21%                                             37,17\nTotaal                                             214,17\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-039",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61487 d.d. 7/4/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht maart 2026\nGemiddeld aantal pallets in gebruik:          890\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   1.201,50\nAdministratie:                                12,50\nNetto:                                        1.214,00\nBtw 21%:                                      254,94\nFactuurbedrag:                                1.468,94\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-040",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2642\nFactuurdatum: 08-04-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 13 en 14 (23-03-2026 - 05-04-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         228   29,80    6.794,40\n\nSubtotaal: 6.794,40\n21% Btw: 1.426,82\nTotaal: 8.221,22\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-041",
+"kind": "invoice",
+"received": "2026-04-10",
+"status": "paid",
+"text": "Nachtpost Meldkamer                                  dag en nacht bereikbaar\n\nfactuur    NP26152\ndatum      9 april 2026\nklant      Kruiwagenhof Tuingroothandel B.V.\nobject     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\n\nDoormelding inbraakalarm naar de meldkamer, 2e kwartaal 2026\n3 maanden à € 32,00                                              €  96,00\n21% btw                                                          €  20,16\nte betalen                                                       € 116,16\n\nbinnen 14 dagen op NL00TEST0000000517"
+},
+{
+"id": "i-042",
+"kind": "invoice",
+"received": "2026-04-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260409\nOrderdatum     10-04-2026\nFactuurdatum   13-04-2026\nUw referentie  Afroep april\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,35     2.820,00\n2060  Boomschors 60 l                 520     3,10     1.612,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n4.622,00         4.622,00        970,62       EUR 5.592,62\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-043",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "Etikettenhuis De Rol\nFactuur 20260121 - 14-04-2026\nt.n.v. Kruiwagenhof Tuingroothandel B.V.\n\n- Verzendetiket 100 x 150 mm: 40 rollen à 12,40 = 496,00\n- Schapkaart weervast: 10 rollen à 21,50 = 215,00\n\nOrder 9177. Geleverd: 25 rollen verzendetiketten en alle schapkaarten.\nDe overige 15 rollen verzendetiketten sturen wij na.\n\nNetto 711,00, btw 21% 149,31, totaal EUR 860,31.\nOvermaken binnen 30 dagen: NL00TEST0000000519"
+},
+{
+"id": "i-044",
+"kind": "invoice",
+"received": "2026-04-22",
+"status": "paid",
+"text": "Wikkelrol Verpakkingen     FACTUUR     nr. WV-7092     21 apr. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\n\nRekwikkelfolie 23 mu, 500 mm\n    240 rol à 6,85                                1.644,00\nTape bruin 50 mm x 66 m\n    288 rol à 1,45                                  417,60\n\nTotaal excl. 2.061,60\nBtw 21% 432,94\nTotaal incl. 2.494,54\n\nBetalen binnen 30 dagen, NL00TEST0000000505"
+},
+{
+"id": "i-045",
+"kind": "invoice",
+"received": "2026-04-22",
+"status": "paid",
+"text": "WINDAS ENERGIE\nKwartaalnota 1e kwartaal 2026\n\nNotanummer          Notadatum           Aansluiting\n990427731           20-04-2026          Zandkampweg 31, 3770 ZZ Barneveld\n\nKruiwagenhof Tuingroothandel B.V.\n\n                      Verbruik       Tarief         Bedrag\nStroom                10.420 kWh     0,2060       2.146,52\nGas                    3.180 m³      1,0450       3.323,10\nVaste kosten en netbeheer, 3 maanden x 148,00       444,00\n\nTotaal exclusief btw 5.913,62\nBtw 21% 1.241,86\nTotaal inclusief btw 7.155,48\n\nWij incasseren dit bedrag omstreeks 04-05-2026."
+},
+{
+"id": "i-046",
+"kind": "invoice",
+"received": "2026-04-23",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2643\nFactuurdatum: 22-04-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 15 en 16 (06-04-2026 - 19-04-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         304   29,80    9.059,20\nMagazijnmedewerker, zaterdaguren 150%     12   44,70      536,40\n\nSubtotaal: 9.595,60\n21% Btw: 2.015,08\nTotaal: 11.610,68\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-047",
+"kind": "credit_note",
+"received": "2026-04-24",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nCreditnota\nNummer         8260402\nDatum          23-04-2026\nUw referentie  Retour pallets, 22 stuks\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\nEP    Europallet, retour              -22     9,50        -209,00\n\nGoederenbedrag   Btw 21%      Creditbedrag\n-209,00          -43,89       EUR -252,89\n\nDit bedrag wordt in mindering gebracht op de factuur van mei."
+},
+{
+"id": "i-048",
+"kind": "invoice",
+"received": "2026-04-27",
+"status": "paid",
+"text": "Thornbury Hand Tools Ltd\nForge Works, Ludlow, United Kingdom\n\nCommercial Invoice THT/1262\n23 April 2026\n\nShip to / bill to: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, Netherlands\nCurrency: EUR      Incoterm: DAP Barneveld\n\n Qty  Item                                 Each      Amount\n  48  Border fork, ash handle           @  15.60      748.80\n 240  Hand trowel, stainless            @   4.35    1,044.00\n\nGoods total    EUR 1,792.80\nVAT            zero-rated export\nInvoice total  EUR 1,792.80\n\nWe are sorry that 12 of the forks on this invoice reached you with split handles. A credit\nnote for these 12 forks (EUR 187.20) will follow.\n\nTerms: 30 days from invoice date. GB00TEST0000000513"
+},
+{
+"id": "i-049",
+"kind": "invoice",
+"received": "2026-04-29",
+"status": "paid",
+"text": "BLUSMEESTER VALLEISTREEK\nCertificaat en factuur jaarlijkse keuring                      nr. BV-2288\n\nOpdrachtgever   Kruiwagenhof Tuingroothandel B.V.\nLocatie         Zandkampweg 31, 3770 ZZ Barneveld\nUitgevoerd      24-04-2026\nFactuurdatum    28-04-2026\n\nKeuring draagbaar blusmiddel   22 st    8,75    192,50\nKeuring brandslanghaspel        4 st   19,50     78,00\nVoorrijkosten                   1      45,00     45,00\n\nSom 315,50  |  Btw 21% 66,26  |  Totaal € 381,76\nVolgende keuring: april 2027, u krijgt daarover bericht. NL00TEST0000000511"
+},
+{
+"id": "i-050",
+"kind": "invoice",
+"received": "2026-04-29",
+"status": "paid",
+"text": "WAAKVLAM BEVEILIGINGSTECHNIEK\nInstallatie | Onderhoud | Meldkamerdiensten\n\nFACTUUR                      WB-26-0390\nDatum                        28-04-2026\nKlant                        Kruiwagenhof Tuingroothandel B.V.\n\nAbonnement alarmdoormelding 24/7 naar de meldkamer\nInbraakalarm bedrijfshal Zandkampweg 31, Barneveld\nPeriode 01-05-2026 t/m 30-04-2027                       465,00\n\n                                           Netto        465,00\n                                           Btw 21%       97,65\n                                           Totaal       562,65\nBetaling: 30 dagen, rekening NL00TEST0000000518"
+},
+{
+"id": "i-051",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26472\nDatum          30-04-2026\nBetreft        inzameling april 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-052",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202605-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    mei 2026\nNotadatum:    01-05-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-053",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-421  /  30-04-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten april 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland       118 x 41,50       4.897,00\nPallets België           41 x 68,00       2.788,00\nVrachtkosten                             7.685,00\nDieseltoeslag 8,5%                         653,23\n                                       ----------\nTotaal ex. BTW                           8.338,23\nBTW 21%                                  1.751,03\nTotaal                                  10.089,26\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-054",
+"kind": "invoice",
+"received": "2026-05-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5284\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-05-2026\nZandkampweg 31                           Vervaldatum:  03-06-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: mei 2026\nMachines: HK-07, HK-11, HK-23 (seizoen)\n\nAantal  Omschrijving                      Per maand       Totaal\n3       Huur elektrische heftruck 1,6 t   345,00          1.035,00\n\n                                          Netto           1.035,00\n                                          Btw 21%         217,35\n                                          Te betalen      1.252,35\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-055",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61516 d.d. 5/5/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht april 2026\nGemiddeld aantal pallets in gebruik:          1.040\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   1.404,00\nAdministratie:                                12,50\nNetto:                                        1.416,50\nBtw 21%:                                      297,47\nFactuurbedrag:                                1.713,97\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-056",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2644\nFactuurdatum: 06-05-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 17 en 18 (20-04-2026 - 03-05-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         304   29,80    9.059,20\nMagazijnmedewerker, zaterdaguren 150%     16   44,70      715,20\n\nSubtotaal: 9.774,40\n21% Btw: 2.052,62\nTotaal: 11.827,02\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-057",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Stichting Tuinvakbeurs Tuinvlag\nDeelnemersadministratie\n\nFactuur TV26-1-114\n6 mei 2026\n\nDeelnemer: Kruiwagenhof Tuingroothandel B.V.\nBeurs: Tuinvlag 2026, 15 t/m 17 september, hal 2, stand 2.114\n\nStandruimte 48 m² à € 140,00: € 6.720,00\nDeze factuur: 1e deel, 50% bij inschrijving\n\nBedrag     3.360,00\nBtw 21%    705,60\nTotaal     4.065,60\n\nBetalen binnen 21 dagen op NL00TEST0000000520."
+},
+{
+"id": "i-058",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Etikettenhuis De Rol\nFactuur 20260148 - 07-05-2026\nt.n.v. Kruiwagenhof Tuingroothandel B.V.\n\n- Verzendetiket 100 x 150 mm: 15 rollen à 12,40 = 186,00\n\nNalevering order 9177.\n\nNetto 186,00, btw 21% 39,06, totaal EUR 225,06.\nOvermaken binnen 30 dagen: NL00TEST0000000519"
+},
+{
+"id": "i-059",
+"kind": "invoice",
+"received": "2026-05-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260512\nOrderdatum     10-05-2026\nFactuurdatum   13-05-2026\nUw referentie  Afroep mei\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 460     3,10     1.426,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n4.604,00         4.604,00        966,84       EUR 5.570,84\nAf: creditnota 8260402                                 -252,89\nNog te betalen                                        5.317,95\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-060",
+"kind": "invoice",
+"received": "2026-05-15",
+"status": "paid",
+"text": "Tonwerk Hasselbrink GmbH                       48480 Spelle, Ziegeleiweg 2\nRechnung R-40502 vom 12.05.2026                  Kundennummer 70318\n\nAn\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31, 3770 ZZ Barneveld\nNiederlande\n\nArtikel                  Menge      Einzelpreis            Gesamt\nTerrakottatopf 18 cm       600 St.     1,85 EUR    1.110,00 EUR\nTerrakottatopf 24 cm       300 St.     3,20 EUR      960,00 EUR\n\nNettobetrag                                              2.070,00 EUR\nUmsatzsteuer 0% (innergemeinschaftliche Lieferung)           0,00 EUR\nRechnungsbetrag                                          2.070,00 EUR\n\nBei Zahlung bis zum 02.06.2026 gewähren wir 2 % Skonto (41,40 EUR),\nbis zum 26.06.2026 ohne Abzug.\nDE00TEST0000000502"
+},
+{
+"id": "i-061",
+"kind": "invoice",
+"received": "2026-05-20",
+"status": "paid",
+"text": "Factuur\nMestkorrel Handelsmaatschappij · Havenstraat 60 · 4300 ZZ Zierikzee\n\nFactuurnummer: MH-2026102\nFactuurdatum: 19 mei 2026\nKwartaalorder 2 van 4, contract 2026\nAfnemer: Kruiwagenhof Tuingroothandel B.V.\n\nGazonmest 12-4-8, zak 20 kg\n250 stuks × € 14,20\n€ 3.550,00\nKoemestkorrels, zak 25 kg\n200 stuks × € 8,90\n€ 1.780,00\n\nSubtotaal\n€ 5.330,00\nBtw 21%\n€ 1.119,30\nTotaal te betalen\n€ 6.449,30\n\nUiterste betaaldatum: 18 juni 2026\nRekeningnummer: NL00TEST0000000514"
+},
+{
+"id": "i-062",
+"kind": "invoice",
+"received": "2026-05-21",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2645\nFactuurdatum: 20-05-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 19 en 20 (04-05-2026 - 17-05-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         266   29,80    7.926,80\n\nSubtotaal: 7.926,80\n21% Btw: 1.664,63\nTotaal: 9.591,43\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-063",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26590\nDatum          31-05-2026\nBetreft        inzameling mei 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-064",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202606-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    juni 2026\nNotadatum:    01-06-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.850,00\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   4.945,00\n   21% btw                              €   1.038,45\n   Verschuldigd                         €   5.983,45\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-065",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-458  /  31-05-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten mei 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland       104 x 41,50       4.316,00\nPallets België           36 x 68,00       2.448,00\nVrachtkosten                             6.764,00\nDieseltoeslag 8,0%                         541,12\n                                       ----------\nTotaal ex. BTW                           7.305,12\nBTW 21%                                  1.534,08\nTotaal                                   8.839,20\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-066",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "Plukploeg Seizoenskrachten\nFactuurnummer: PS2646\nFactuurdatum: 03-06-2026\nInlener: Kruiwagenhof Tuingroothandel B.V.\n\nWeek 21 en 22 (18-05-2026 - 31-05-2026)\n                                         Uren  Tarief      Bedrag\nMagazijnmedewerker, normale uren         152   29,80    4.529,60\n\nSubtotaal: 4.529,60\n21% Btw: 951,22\nTotaal: 5.480,82\n\nDit was de laatste factuur van het voorjaarsseizoen. Graag tot volgend jaar!\n\nBetaling binnen 14 dagen op NL00TEST0000000508."
+},
+{
+"id": "i-067",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5330\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-06-2026\nZandkampweg 31                           Vervaldatum:  04-07-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: juni 2026\nMachines: HK-07, HK-11, HK-23 (seizoen)\n\nAantal  Omschrijving                      Per maand       Totaal\n3       Huur elektrische heftruck 1,6 t   345,00          1.035,00\n\n                                          Netto           1.035,00\n                                          Btw 21%         217,35\n                                          Te betalen      1.252,35\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-068",
+"kind": "invoice",
+"received": "2026-06-07",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61545 d.d. 6/6/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht mei 2026\nGemiddeld aantal pallets in gebruik:          980\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   1.323,00\nAdministratie:                                12,50\nNetto:                                        1.335,50\nBtw 21%:                                      280,46\nFactuurbedrag:                                1.615,96\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-069",
+"kind": "invoice",
+"received": "2026-06-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260615\nOrderdatum     10-06-2026\nFactuurdatum   13-06-2026\nUw referentie  Afroep juni\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 300     3,10       930,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n4.108,00         4.108,00        862,68       EUR 4.970,68\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-070",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26708\nDatum          30-06-2026\nBetreft        inzameling juni 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-071",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Wikkelrol Verpakkingen     FACTUUR     nr. WV-7180     30 jun. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\n\nRekwikkelfolie 23 mu, 500 mm\n    120 rol à 6,85                                  822,00\nTape bruin 50 mm x 66 m\n    144 rol à 1,45                                  208,80\n\nTotaal excl. 1.030,80\nBtw 21% 216,47\nTotaal incl. 1.247,27\n\nBetalen binnen 30 dagen, NL00TEST0000000505"
+},
+{
+"id": "i-072",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202607-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    juli 2026\nNotadatum:    01-07-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nDe huurprijs is per 1 juli 2026 aangepast volgens artikel 4 van het contract.\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-073",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-495  /  30-06-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten juni 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        71 x 41,50       2.946,50\nPallets België           25 x 68,00       1.700,00\nVrachtkosten                             4.646,50\nDieseltoeslag 7,5%                         348,49\n                                       ----------\nTotaal ex. BTW                           4.994,99\nBTW 21%                                  1.048,95\nTotaal                                   6.043,94\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-074",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "STOCKPINE SYSTEMS LTD\nWarehouse management for growing wholesalers\n\nTAX INVOICE\n\nTo: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, The Netherlands\n\nInvoice #      Issued            Payment terms\nSPS-3729       02 Jul 2026       30 days\n\nService                                   Users    Price     Total EUR\nStockpine WMS licence, quarter 3 2026       12    117.00      1,404.00\n(1 July - 30 September 2026)\n\nNet 1,404.00   VAT 0.00 (reverse charge)   TOTAL 1,404.00\n\nCurrent term: 1 April 2025 to 31 March 2027. It extends by 12 months at a time unless\neither party gives 60 days' written notice before the term ends.\nPay to IE00TEST0000000509"
+},
+{
+"id": "i-075",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5376\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-07-2026\nZandkampweg 31                           Vervaldatum:  03-08-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: juli 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-076",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600555       Contract G-20871       06-07-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: magazijn Zandkampweg 31, Barneveld\n\n01-07-2026 t/m 30-09-2026\nZakelijk glasvezel 1 Gbit/s      3 mnd x 74,00      222,00\nBtw 21%                                             46,62\nTotaal                                             268,62\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-077",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600655       Contract G-20944       06-07-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: showroom Stationslaan 5, Ede\n\n01-07-2026 t/m 30-09-2026\nZakelijk glasvezel 500 Mbit/s      3 mnd x 59,00      177,00\nBtw 21%                                             37,17\nTotaal                                             214,17\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-078",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61574 d.d. 7/7/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht juni 2026\nGemiddeld aantal pallets in gebruik:          760\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   1.026,00\nAdministratie:                                12,50\nNetto:                                        1.038,50\nBtw 21%:                                      218,09\nFactuurbedrag:                                1.256,59\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-079",
+"kind": "invoice",
+"received": "2026-07-10",
+"status": "paid",
+"text": "Nachtpost Meldkamer                                  dag en nacht bereikbaar\n\nfactuur    NP26204\ndatum      9 juli 2026\nklant      Kruiwagenhof Tuingroothandel B.V.\nobject     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\n\nDoormelding inbraakalarm naar de meldkamer, 3e kwartaal 2026\n3 maanden à € 32,00                                              €  96,00\n21% btw                                                          €  20,16\nte betalen                                                       € 116,16\n\nbinnen 14 dagen op NL00TEST0000000517"
+},
+{
+"id": "i-080",
+"kind": "invoice",
+"received": "2026-07-13",
+"status": "paid",
+"text": "Thornbury Hand Tools Ltd\nForge Works, Ludlow, United Kingdom\n\nCommercial Invoice THT/1340\n9 July 2026\n\nShip to / bill to: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, Netherlands\nCurrency: EUR      Incoterm: DAP Barneveld\n\n Qty  Item                                 Each      Amount\n  40  Digging spade, ash handle         @  17.20      688.00\n 120  Hand trowel, stainless            @   4.35      522.00\n\nGoods total    EUR 1,210.00\nVAT            zero-rated export\nInvoice total  EUR 1,210.00\n\nTerms: 30 days from invoice date. GB00TEST0000000513"
+},
+{
+"id": "i-081",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260718\nOrderdatum     10-07-2026\nFactuurdatum   13-07-2026\nUw referentie  Afroep juli\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 180     3,10       558,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.736,00         3.736,00        784,56       EUR 4.520,56\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-082",
+"kind": "invoice",
+"received": "2026-07-22",
+"status": "paid",
+"text": "WINDAS ENERGIE\nKwartaalnota 2e kwartaal 2026\n\nNotanummer          Notadatum           Aansluiting\n990437731           20-07-2026          Zandkampweg 31, 3770 ZZ Barneveld\n\nKruiwagenhof Tuingroothandel B.V.\n\n                      Verbruik       Tarief         Bedrag\nStroom                 7.130 kWh     0,2060       1.468,78\nGas                      640 m³      1,0450         668,80\nVaste kosten en netbeheer, 3 maanden x 148,00       444,00\n\nTotaal exclusief btw 2.581,58\nBtw 21% 542,13\nTotaal inclusief btw 3.123,71\n\nWij incasseren dit bedrag omstreeks 03-08-2026."
+},
+{
+"id": "i-083",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK26826\nDatum          31-07-2026\nBetreft        inzameling juli 2026\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  2  Rolcontainer 1100 l restafval, per maand      64,50    129,00\n  2  Papiercontainer 1100 l, per maand             22,00     44,00\n  1  Huur perscontainer folie, per maand           58,00     58,00\n\nTotaal netto EUR 231,00 + btw 21% EUR 48,51 = EUR 279,51\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-084",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202608-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    augustus 2026\nNotadatum:    01-08-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-085",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-532  /  31-07-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten juli 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        48 x 41,50       1.992,00\nPallets België           19 x 68,00       1.292,00\nVrachtkosten                             3.284,00\nDieseltoeslag 6,5%                         213,46\n                                       ----------\nTotaal ex. BTW                           3.497,46\nBTW 21%                                    734,47\nTotaal                                   4.231,93\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-086",
+"kind": "invoice",
+"received": "2026-08-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5422\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-08-2026\nZandkampweg 31                           Vervaldatum:  03-09-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: augustus 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-087",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61603 d.d. 5/8/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht juli 2026\nGemiddeld aantal pallets in gebruik:          590\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   796,50\nAdministratie:                                12,50\nNetto:                                        809,00\nBtw 21%:                                      169,89\nFactuurbedrag:                                978,89\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-088",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Stichting Tuinvakbeurs Tuinvlag\nDeelnemersadministratie\n\nFactuur TV26-2-114\n5 augustus 2026\n\nDeelnemer: Kruiwagenhof Tuingroothandel B.V.\nBeurs: Tuinvlag 2026, 15 t/m 17 september, hal 2, stand 2.114\n\nStandruimte 48 m² à € 140,00: € 6.720,00\nDeze factuur: 2e deel, 50% vóór de opbouw\n\nBedrag     3.360,00\nBtw 21%    705,60\nTotaal     4.065,60\n\nBetalen binnen 21 dagen op NL00TEST0000000520."
+},
+{
+"id": "i-089",
+"kind": "invoice",
+"received": "2026-08-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260821\nOrderdatum     10-08-2026\nFactuurdatum   13-08-2026\nUw referentie  Afroep augustus\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 120     3,10       372,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.550,00         3.550,00        745,50       EUR 4.295,50\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-090",
+"kind": "invoice",
+"received": "2026-08-19",
+"status": "paid",
+"text": "Factuur\nMestkorrel Handelsmaatschappij · Havenstraat 60 · 4300 ZZ Zierikzee\n\nFactuurnummer: MH-2026185\nFactuurdatum: 18 augustus 2026\nKwartaalorder 3 van 4, contract 2026\nAfnemer: Kruiwagenhof Tuingroothandel B.V.\n\nGazonmest 12-4-8, zak 20 kg\n250 stuks × € 14,95\n€ 3.737,50\nKoemestkorrels, zak 25 kg\n40 stuks × € 8,90\n€ 356,00\n\nSubtotaal\n€ 4.093,50\nBtw 21%\n€ 859,64\nTotaal te betalen\n€ 4.953,14\n\nUiterste betaaldatum: 17 september 2026\nRekeningnummer: NL00TEST0000000514"
+},
+{
+"id": "i-091",
+"kind": "invoice",
+"received": "2026-08-26",
+"status": "paid",
+"text": "Etikettenhuis De Rol\nFactuur 20260290 - 25-08-2026\nt.n.v. Kruiwagenhof Tuingroothandel B.V.\n\n- Verzendetiket 100 x 150 mm: 30 rollen à 12,40 = 372,00\n\nOrder 9268, compleet geleverd.\n\nNetto 372,00, btw 21% 78,12, totaal EUR 450,12.\nOvermaken binnen 30 dagen: NL00TEST0000000519"
+},
+{
+"id": "i-092",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202609-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    september 2026\nNotadatum:    01-09-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-093",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Wikkelrol Verpakkingen     FACTUUR     nr. WV-7251     1 sept. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\n\nRekwikkelfolie 23 mu, 500 mm\n    120 rol à 6,85                                  822,00\n\nTotaal excl. 822,00\nBtw 21% 172,62\nTotaal incl. 994,62\n\nBetalen binnen 30 dagen, NL00TEST0000000505"
+},
+{
+"id": "i-094",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-569  /  31-08-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten augustus 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        44 x 41,50       1.826,00\nPallets België           15 x 68,00       1.020,00\nVrachtkosten                             2.846,00\nDieseltoeslag 6,0%                         170,76\n                                       ----------\nTotaal ex. BTW                           3.016,76\nBTW 21%                                    633,52\nTotaal                                   3.650,28\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-095",
+"kind": "invoice",
+"received": "2026-09-04",
+"status": "paid",
+"text": "                              Zaadhuis Kievitsbloem\n                       bloemzaden - groentezaden - bollen\n                          Dreef 12, 1600 ZZ Enkhuizen\n\nGeleverd aan / factuur aan: Kruiwagenhof Tuingroothandel B.V.\nFactuur KB-1801 van 3 september 2026\n\nArtikel                              Aantal    Prijs      Bedrag\nTulpenbollen gemengd, zak 25 st        600     2,60    1.560,00\nNarcissen geel, zak 20 st              400     2,45      980,00\n                                       netto        2.540,00\n                                       btw 9%         228,60\n                                       TOTAAL       2.768,60\n\nBetaling binnen 30 dagen.\nBankrekening NL00TEST0000000512"
+},
+{
+"id": "i-096",
+"kind": "invoice",
+"received": "2026-09-07",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61632 d.d. 6/9/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht augustus 2026\nGemiddeld aantal pallets in gebruik:          520\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   702,00\nAdministratie:                                12,50\nNetto:                                        714,50\nBtw 21%:                                      150,05\nFactuurbedrag:                                864,55\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-097",
+"kind": "invoice",
+"received": "2026-09-11",
+"status": "paid",
+"text": "Tonwerk Hasselbrink GmbH                       48480 Spelle, Ziegeleiweg 2\nRechnung R-40877 vom 08.09.2026                  Kundennummer 70318\n\nAn\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31, 3770 ZZ Barneveld\nNiederlande\n\nArtikel                  Menge      Einzelpreis            Gesamt\nTerrakottatopf 24 cm       200 St.     3,20 EUR      640,00 EUR\nTerrakottatopf 30 cm       150 St.     5,10 EUR      765,00 EUR\n\nNettobetrag                                              1.405,00 EUR\nUmsatzsteuer 0% (innergemeinschaftliche Lieferung)           0,00 EUR\nRechnungsbetrag                                          1.405,00 EUR\n\nBei Zahlung bis zum 29.09.2026 gewähren wir 2 % Skonto (28,10 EUR),\nbis zum 23.10.2026 ohne Abzug.\nDE00TEST0000000502"
+},
+{
+"id": "i-098",
+"kind": "invoice",
+"received": "2026-09-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8260924\nOrderdatum     10-09-2026\nFactuurdatum   13-09-2026\nUw referentie  Afroep september\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 200     3,10       620,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.798,00         3.798,00        797,58       EUR 4.595,58\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-099",
+"kind": "credit_note",
+"received": "2026-09-16",
+"status": "ready",
+"text": "Wikkelrol Verpakkingen     CREDITFACTUUR     nr. WC-0419     15 sept. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\nBetreft factuur WV-7251: 36 rollen beschadigd, retour ontvangen\n\nRekwikkelfolie 23 mu, 500 mm\n    -36 rol à 6,85                                 -246,60\n\nTotaal excl. -246,60\nBtw 21% -51,79\nTotaal incl. -298,39\n\nVerrekening: u mag dit bedrag inhouden op uw eerstvolgende betaling aan ons."
+},
+{
+"id": "i-100",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Afvalinzameling De Karrevracht\n\nFactuur        DK27062\nDatum          30-09-2026\nBetreft        inzameling 3e kwartaal 2026 (juli, augustus, september)\nVoor           Kruiwagenhof Tuingroothandel B.V., Barneveld\n\n  #  Dienst                                        Tarief    Bedrag\n  6  Rolcontainer 1100 l restafval, per maand      64,50    387,00\n  6  Papiercontainer 1100 l, per maand             22,00    132,00\n  3  Huur perscontainer folie, per maand           58,00    174,00\n\nTotaal netto EUR 693,00 + btw 21% EUR 145,53 = EUR 838,53\n\nVoortaan ontvangt u van ons één factuur per kwartaal in plaats van per maand.\n\n30 dagen netto, NL00TEST0000000510"
+},
+{
+"id": "i-101",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202610-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    oktober 2026\nNotadatum:    01-10-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-102",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-606  /  30-09-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten september 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        57 x 41,50       2.365,50\nPallets België           22 x 68,00       1.496,00\nVrachtkosten                             3.861,50\nDieseltoeslag 6,5%                         251,00\n                                       ----------\nTotaal ex. BTW                           4.112,50\nBTW 21%                                    863,63\nTotaal                                   4.976,13\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-103",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "STOCKPINE SYSTEMS LTD\nWarehouse management for growing wholesalers\n\nTAX INVOICE\n\nTo: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, The Netherlands\n\nInvoice #      Issued            Payment terms\nSPS-3940       02 Oct 2026       30 days\n\nService                                   Users    Price     Total EUR\nStockpine WMS licence, quarter 4 2026       12    117.00      1,404.00\n(1 October - 31 December 2026)\n\nNet 1,404.00   VAT 0.00 (reverse charge)   TOTAL 1,404.00\n\nCurrent term: 1 April 2025 to 31 March 2027. It extends by 12 months at a time unless\neither party gives 60 days' written notice before the term ends.\nPay to IE00TEST0000000509"
+},
+{
+"id": "i-104",
+"kind": "invoice",
+"received": "2026-10-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5514\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-10-2026\nZandkampweg 31                           Vervaldatum:  03-11-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: oktober 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-105",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600755       Contract G-20871       06-10-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: magazijn Zandkampweg 31, Barneveld\n\n01-10-2026 t/m 31-12-2026\nZakelijk glasvezel 1 Gbit/s      3 mnd x 74,00      222,00\nBtw 21%                                             46,62\nTotaal                                             268,62\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-106",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "GLASDRAAD ZAKELIJK INTERNET\n\nFactuur GD2600855       Contract G-20944       06-10-2026\nKruiwagenhof Tuingroothandel B.V.\nAansluitadres: showroom Stationslaan 5, Ede\n\n01-10-2026 t/m 31-12-2026\nZakelijk glasvezel 500 Mbit/s      3 mnd x 59,00      177,00\nBtw 21%                                             37,17\nTotaal                                             214,17\n\nContract t/m 31-12-2028. Incasso binnen 14 dagen."
+},
+{
+"id": "i-107",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61661 d.d. 5/10/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht september 2026\nGemiddeld aantal pallets in gebruik:          540\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   729,00\nAdministratie:                                12,50\nNetto:                                        741,50\nBtw 21%:                                      155,72\nFactuurbedrag:                                897,22\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-108",
+"kind": "invoice",
+"received": "2026-10-10",
+"status": "paid",
+"text": "Nachtpost Meldkamer                                  dag en nacht bereikbaar\n\nfactuur    NP26256\ndatum      9 oktober 2026\nklant      Kruiwagenhof Tuingroothandel B.V.\nobject     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\n\nDoormelding inbraakalarm naar de meldkamer, 4e kwartaal 2026\n3 maanden à € 32,00                                              €  96,00\n21% btw                                                          €  20,16\nte betalen                                                       € 116,16\n\nbinnen 14 dagen op NL00TEST0000000517"
+},
+{
+"id": "i-109",
+"kind": "invoice",
+"received": "2026-10-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8261027\nOrderdatum     10-10-2026\nFactuurdatum   13-10-2026\nUw referentie  Afroep oktober\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 240     3,10       744,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.922,00         3.922,00        823,62       EUR 4.745,62\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-110",
+"kind": "invoice",
+"received": "2026-10-19",
+"status": "paid",
+"text": "Thornbury Hand Tools Ltd\nForge Works, Ludlow, United Kingdom\n\nCommercial Invoice THT/1433\n15 October 2026\n\nShip to / bill to: Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld, Netherlands\nCurrency: EUR      Incoterm: DAP Barneveld\n\n Qty  Item                                 Each      Amount\n  48  Border fork, ash handle           @  15.60      748.80\n 240  Hand trowel, stainless            @   4.35    1,044.00\n\nGoods total    EUR 1,792.80\nVAT            zero-rated export\nInvoice total  EUR 1,792.80\n\nTerms: 30 days from invoice date. GB00TEST0000000513"
+},
+{
+"id": "i-111",
+"kind": "invoice",
+"received": "2026-10-21",
+"status": "paid",
+"text": "WINDAS ENERGIE\nKwartaalnota 3e kwartaal 2026\n\nNotanummer          Notadatum           Aansluiting\n990447731           19-10-2026          Zandkampweg 31, 3770 ZZ Barneveld\n\nKruiwagenhof Tuingroothandel B.V.\n\n                      Verbruik       Tarief         Bedrag\nStroom                 6.880 kWh     0,2060       1.417,28\nGas                      210 m³      1,0450         219,45\nVaste kosten en netbeheer, 3 maanden x 148,00       444,00\n\nTotaal exclusief btw 2.080,73\nBtw 21% 436,95\nTotaal inclusief btw 2.517,68\n\nWij incasseren dit bedrag omstreeks 02-11-2026."
+},
+{
+"id": "i-112",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202611-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    november 2026\nNotadatum:    01-11-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-113",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-643  /  31-10-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten oktober 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        50 x 41,50       2.075,00\nPallets België           18 x 68,00       1.224,00\nVrachtkosten                             3.299,00\nDieseltoeslag 7,0%                         230,93\n                                       ----------\nTotaal ex. BTW                           3.529,93\nBTW 21%                                    741,29\nTotaal                                   4.271,22\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-114",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Etikettenhuis De Rol\nFactuur 20260377 - 03-11-2026\nt.n.v. Kruiwagenhof Tuingroothandel B.V.\n\n- Verzendetiket 100 x 150 mm: 30 rollen à 12,40 = 372,00\n- Schapkaart weervast: 6 rollen à 21,50 = 129,00\n\nOrder 9341, compleet geleverd.\n\nNetto 501,00, btw 21% 105,21, totaal EUR 606,21.\nOvermaken binnen 30 dagen: NL00TEST0000000519"
+},
+{
+"id": "i-115",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5560\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-11-2026\nZandkampweg 31                           Vervaldatum:  04-12-2026\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: november 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer"
+},
+{
+"id": "i-116",
+"kind": "invoice",
+"received": "2026-11-07",
+"status": "paid",
+"text": "Palletpool Rivierenland\nFactuur nr. 61690 d.d. 6/11/2026\nDebiteur 5081 - Kruiwagenhof Tuingroothandel B.V.\n\nSaldo-overzicht oktober 2026\nGemiddeld aantal pallets in gebruik:          480\nHuur per pallet per maand:                    1,35\nHuurbedrag:                                   648,00\nAdministratie:                                12,50\nNetto:                                        660,50\nBtw 21%:                                      138,71\nFactuurbedrag:                                799,21\n\nTe voldoen binnen 21 dagen op NL00TEST0000000516"
+},
+{
+"id": "i-117",
+"kind": "invoice",
+"received": "2026-11-14",
+"status": "paid",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8261130\nOrderdatum     10-11-2026\nFactuurdatum   13-11-2026\nUw referentie  Afroep november\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                 110     3,10       341,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.519,00         3.519,00        738,99       EUR 4.257,99\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-118",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Factuur\nMestkorrel Handelsmaatschappij · Havenstraat 60 · 4300 ZZ Zierikzee\n\nFactuurnummer: MH-2026268\nFactuurdatum: 17 november 2026\nKwartaalorder 4 van 4, contract 2026\nAfnemer: Kruiwagenhof Tuingroothandel B.V.\n\nGazonmest 12-4-8, zak 20 kg\n250 stuks × € 14,95\n€ 3.737,50\nKoemestkorrels, zak 25 kg\n60 stuks × € 8,90\n€ 534,00\n\nSubtotaal\n€ 4.271,50\nBtw 21%\n€ 897,02\nTotaal te betalen\n€ 5.168,52\n\nUiterste betaaldatum: 17 december 2026\nRekeningnummer: NL00TEST0000000514"
+},
+{
+"id": "i-119",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Wikkelrol Verpakkingen     FACTUUR     nr. WV-7344     17 nov. 2026\nKlant 1190  Kruiwagenhof Tuingroothandel B.V., Zandkampweg 31, 3770 ZZ Barneveld\n\nRekwikkelfolie 23 mu, 500 mm\n    120 rol à 6,85                                  822,00\nTape bruin 50 mm x 66 m\n    144 rol à 1,45                                  208,80\n\nTotaal excl. 1.030,80\nBtw 21% 216,47\nTotaal incl. 1.247,27\n\nBetalen binnen 30 dagen, NL00TEST0000000505"
+},
+{
+"id": "i-120",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "waiting_cfo",
+"text": "Bedrijvenpark Zandkamp Beheer\nPostbus 41, 3770 ZZ Barneveld\n\nHUURNOTA 202612-31\n\nHuurder:      Kruiwagenhof Tuingroothandel B.V.\nGehuurde:     bedrijfshal Zandkampweg 31, 3770 ZZ Barneveld\nHuurmaand:    december 2026\nNotadatum:    01-12-2026\n\n   Huur bedrijfshal 1.150 m²            €   4.995,50\n   Bijdrage parkmanagement              €      95,00\n   Belaste huur                         €   5.090,50\n   21% btw                              €   1.069,01\n   Verschuldigd                         €   6.159,51\n\nBetaling vóór de 8e van de maand op NL00TEST0000000506."
+},
+{
+"id": "i-121",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "EXPEDITIEBEDRIJF VRACHTBRUG\nTransportweg 90, 3860 ZZ Nijkerk\n\nFactuur 26-680  /  30-11-2026  /  debiteur 2204\nKruiwagenhof Tuingroothandel B.V.\n\nVrachten november 2026, volgens bijgevoegde rittenlijst\n\nPallets Nederland        36 x 41,50       1.494,00\nPallets België           12 x 68,00         816,00\nVrachtkosten                             2.310,00\nDieseltoeslag 7,0%                         161,70\n                                       ----------\nTotaal ex. BTW                           2.471,70\nBTW 21%                                    519,06\nTotaal                                   2.990,76\n\nBetaling 30 dagen, NL00TEST0000000503. Op vervoer in Nederland zijn de AVC van toepassing."
+},
+{
+"id": "i-122",
+"kind": "invoice",
+"received": "2026-12-05",
+"status": "ready",
+"text": "Hefklem Intern Transport\nheftrucks | reachtrucks | onderhoud\n\nAan:                                     Factuurnr:    HI-5606\nKruiwagenhof Tuingroothandel B.V.        Factuurdatum: 04-12-2026\nZandkampweg 31                           Vervaldatum:  03-01-2027\n3770 ZZ Barneveld                        Klantnr:      0688\n\nHuurperiode: december 2026\nMachines: HK-07, HK-11\n\nAantal  Omschrijving                      Per maand       Totaal\n2       Huur elektrische heftruck 1,6 t   345,00          690,00\n\n                                          Netto           690,00\n                                          Btw 21%         144,90\n                                          Te betalen      834,90\n\nNL00TEST0000000504 o.v.v. het factuurnummer\n\nLet op: de huur van truck HK-07 loopt af op 31-01-2027. Horen wij vóór 8 januari 2027\nniets van u, dan loopt de huur 12 maanden door tegen het dan geldende tarief."
+},
+{
+"id": "i-123",
+"kind": "invoice",
+"received": "2026-12-11",
+"status": "waiting_cfo",
+"text": "                              Zaadhuis Kievitsbloem\n                       bloemzaden - groentezaden - bollen\n                          Dreef 12, 1600 ZZ Enkhuizen\n\nGeleverd aan / factuur aan: Kruiwagenhof Tuingroothandel B.V.\nFactuur KB-1877 van 10 december 2026\n\nArtikel                              Aantal    Prijs      Bedrag\nDisplay zomerbloemen, 240 zakjes        14   168,00    2.352,00\nDisplay groentezaden, 240 zakjes        16   156,00    2.496,00\n                                       netto        4.848,00\n                                       btw 9%         436,32\n                                       TOTAAL       5.284,32\n\nVoorjaarsactie: 3% korting op het totaalbedrag bij betaling vóór 15 januari 2027, anders binnen 60 dagen.\nBankrekening NL00TEST0000000512"
+},
+{
+"id": "i-124",
+"kind": "invoice",
+"received": "2026-12-14",
+"status": "waiting_cfo",
+"text": "Zwarte Aarde Substraten B.V.\nVeenkade 7\n7880 ZZ Emmer-Compascuum\n\nVerkoopfactuur\nFactuurnummer  8261233\nOrderdatum     10-12-2026\nFactuurdatum   13-12-2026\nUw referentie  Afroep december\n\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31\n3770 ZZ Barneveld\n\nArt.  Omschrijving                 Aantal    Prijs    Nettobedrag\n1001  Potgrond universeel 40 l      1.200     2,49     2.988,00\n2060  Boomschors 60 l                  60     3,10       186,00\nEP    Europallet, statiegeld           20     9,50       190,00\n\nGoederenbedrag   Btw-grondslag   Btw 21%      Factuurbedrag\n3.364,00         3.364,00        706,44       EUR 4.070,44\n\nBetalingsconditie: 30 dagen netto. Bank NL00TEST0000000501. Op al onze leveringen\nzijn onze verkoopvoorwaarden van toepassing."
+},
+{
+"id": "i-125",
+"kind": "invoice",
+"received": "2026-12-18",
+"status": "ready",
+"text": "Tonwerk Hasselbrink GmbH                       48480 Spelle, Ziegeleiweg 2\nRechnung R-41190 vom 15.12.2026                  Kundennummer 70318\n\nAn\nKruiwagenhof Tuingroothandel B.V.\nZandkampweg 31, 3770 ZZ Barneveld\nNiederlande\n\nArtikel                  Menge      Einzelpreis            Gesamt\nTerrakottatopf 18 cm       800 St.     1,85 EUR    1.480,00 EUR\nTerrakottatopf 24 cm       400 St.     3,20 EUR    1.280,00 EUR\nTerrakottatopf 30 cm       200 St.     5,10 EUR    1.020,00 EUR\n\nNettobetrag                                              3.780,00 EUR\nUmsatzsteuer 0% (innergemeinschaftliche Lieferung)           0,00 EUR\nRechnungsbetrag                                          3.780,00 EUR\n\nBei Zahlung bis zum 05.01.2027 gewähren wir 2 % Skonto (75,60 EUR),\nbis zum 29.01.2027 ohne Abzug.\nDE00TEST0000000502"
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "Zwarte Aarde Substraten B.V.",
+"invoices": [
+"i-042",
+"i-059",
+"i-069",
+"i-081",
+"i-089",
+"i-098",
+"i-109",
+"i-117",
+"i-124"
+],
+"cents": 201600,
+"basis": "per_year",
+"note": "Universal potting soil 40 l: 2,35 -> 2,49 from May 2026 and it stays. A standing order of 1.200 bags every month: 0,14 x 1.200 x 12 = 2.016,00 excl. VAT."
+},
+{
+"kind": "early_discount",
+"supplier": "Tonwerk Hasselbrink GmbH",
+"invoices": [
+"i-125"
+],
+"cents": 7560,
+"basis": "once",
+"note": "German text: 2% Skonto (75,60) when paid by 05.01.2027; the invoice is open. 2% of 3.780,00 (no VAT, intra-EU)."
+},
+{
+"kind": "missing",
+"supplier": "Hefklem Intern Transport",
+"invoices": [
+"i-086",
+"i-104"
+],
+"cents": null,
+"basis": null,
+"note": "One rental invoice a month, on the 4th, for that month. August and October 2026 are there, September 2026 is not."
+},
+{
+"kind": "renewal",
+"supplier": "Hefklem Intern Transport",
+"invoices": [
+"i-122"
+],
+"cents": null,
+"basis": null,
+"note": "The December invoice says that the rental of truck HK-07 ends on 31-01-2027 (40 days after today) and runs on for 12 months unless the firm objects before 8 January 2027, so by 7 January (16 days)."
+},
+{
+"kind": "credit",
+"supplier": "Wikkelrol Verpakkingen",
+"invoices": [
+"i-093",
+"i-099",
+"i-119"
+],
+"cents": 29839,
+"basis": "once",
+"note": "Credit invoice WC-0419 for 36 damaged rolls of the paid invoice WV-7251. Still open: the November invoice was billed and paid in full. 246,60 + 21% = 298,39."
+},
+{
+"kind": "price_up",
+"supplier": "Bedrijvenpark Zandkamp Beheer",
+"invoices": [
+"i-064",
+"i-072",
+"i-084",
+"i-092",
+"i-101",
+"i-112",
+"i-120"
+],
+"cents": 174600,
+"basis": "per_year",
+"note": "Rent of the same hall 4.850,00 -> 4.995,50 a month from July 2026 (3%, under article 4 of the contract). 145,50 x 12 = 1.746,00 excl. VAT."
+},
+{
+"kind": "renewal",
+"supplier": "Stockpine Systems Ltd",
+"invoices": [
+"i-002",
+"i-035",
+"i-074",
+"i-103"
+],
+"cents": null,
+"basis": null,
+"note": "The term ends on 31 March 2027 (99 days after today) and extends by 12 months unless notice is given 60 days before: the last day is 30 January 2027 (39 days after today). The text is on every invoice."
+},
+{
+"kind": "twice",
+"supplier": "Afvalinzameling De Karrevracht",
+"invoices": [
+"i-083",
+"i-100"
+],
+"cents": 27951,
+"basis": "once",
+"note": "July 2026 was billed on its own on 31 July and again inside the first quarterly invoice of 30 September (July, August, September). One month: 231,00 + 21% = 279,51."
+},
+{
+"kind": "early_discount",
+"supplier": "Zaadhuis Kievitsbloem",
+"invoices": [
+"i-123"
+],
+"cents": 15853,
+"basis": "once",
+"note": "3% of the total incl. VAT (5.284,32) when paid before 15 January 2027, so up to 14-01-2027; the invoice is open (waiting for approval). 158,53."
+},
+{
+"kind": "credit",
+"supplier": "Thornbury Hand Tools Ltd",
+"invoices": [
+"i-048"
+],
+"cents": 18720,
+"basis": "once",
+"note": "The invoice of 23 April promises a credit note for 12 forks with split handles, 12 x 15.60 = EUR 187.20 (no VAT). It never came, and the invoices of July and October take nothing off."
+},
+{
+"kind": "price_up",
+"supplier": "Mestkorrel Handelsmaatschappij",
+"invoices": [
+"i-061",
+"i-090",
+"i-118"
+],
+"cents": 75000,
+"basis": "per_year",
+"note": "Lawn fertiliser 20 kg: 14,20 -> 14,95 from the quarterly order of August 2026. 250 bags each quarter: 0,75 x 250 x 4 = 750,00 excl. VAT."
+},
+{
+"kind": "missing",
+"supplier": "Palletpool Rivierenland",
+"invoices": [
+"i-107",
+"i-116"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, around the 5th, for the month before. The last one is for October 2026 (dated 6 November); the one for November, due about 5 December, is not there on 22 December."
+},
+{
+"kind": "twice",
+"supplier": "Nachtpost Meldkamer",
+"invoices": [
+"i-007",
+"i-041",
+"i-050",
+"i-079",
+"i-108"
+],
+"cents": 38400,
+"basis": "per_year",
+"note": "Two subscriptions that pass on the burglar alarm of the same hall, side by side since 1 May 2026: Waakvlam 465,00 a year and Nachtpost 32,00 a month, billed per quarter (384,00 a year). The cheaper one: 384,00 excl. VAT. Supplier named here: the cheaper one."
+},
+{
+"kind": "twice",
+"supplier": "Etikettenhuis De Rol",
+"invoices": [
+"i-043",
+"i-058"
+],
+"cents": 22506,
+"basis": "once",
+"note": "Order 9177: all 40 rolls of shipping labels were billed on 14 April, with 15 still to be sent; those 15 were billed again on 7 May when they came. 15 x 12,40 = 186,00 + 21% = 225,06."
+}
+],
+"traps": [
+{
+"supplier": "Zwarte Aarde Substraten B.V.",
+"invoices": [
+"i-030",
+"i-042",
+"i-059"
+],
+"looks_like": "price_up: spring invoices are much higher",
+"why_not": "More bags of bark in spring, at the same 3,10."
+},
+{
+"supplier": "Zwarte Aarde Substraten B.V.",
+"invoices": [
+"i-042",
+"i-047",
+"i-059"
+],
+"looks_like": "credit: credit note 8260402 for returned pallets",
+"why_not": "Taken off the May invoice, line 'Af: creditnota 8260402'."
+},
+{
+"supplier": "Tonwerk Hasselbrink GmbH",
+"invoices": [
+"i-011",
+"i-029",
+"i-060",
+"i-097"
+],
+"looks_like": "early_discount: 2% Skonto",
+"why_not": "Paid long ago; those days have gone by."
+},
+{
+"supplier": "Tonwerk Hasselbrink GmbH",
+"invoices": [
+"i-011",
+"i-060"
+],
+"looks_like": "twice: the same pots and the same amount",
+"why_not": "Two orders, January and May, with other numbers and dates."
+},
+{
+"supplier": "Expeditiebedrijf Vrachtbrug",
+"invoices": [
+"i-025",
+"i-034",
+"i-053"
+],
+"looks_like": "price_up: the diesel surcharge goes from 7,0% to 8,5%",
+"why_not": "It follows the fuel price both ways: 7,5% in January, 6,0% in August, 7,0% in November."
+},
+{
+"supplier": "Expeditiebedrijf Vrachtbrug",
+"invoices": [
+"i-034",
+"i-053",
+"i-065"
+],
+"looks_like": "price_up: spring costs twice as much",
+"why_not": "More pallets in the season at the same 41,50 and 68,00."
+},
+{
+"supplier": "Hefklem Intern Transport",
+"invoices": [
+"i-017",
+"i-026",
+"i-067",
+"i-075"
+],
+"looks_like": "price_up: 690,00 to 1.035,00 from March",
+"why_not": "A third truck for the season, March to June, at the same 345,00; July is back at two."
+},
+{
+"supplier": "Wikkelrol Verpakkingen",
+"invoices": [
+"i-016",
+"i-071",
+"i-119"
+],
+"looks_like": "twice: the same rolls at the same amount three times",
+"why_not": "A new order every few months, with its own number."
+},
+{
+"supplier": "Windas Energie",
+"invoices": [
+"i-010",
+"i-045",
+"i-082",
+"i-111"
+],
+"looks_like": "price_up: the winter quarters cost far more",
+"why_not": "Real use, mostly gas; the rates are the same all year."
+},
+{
+"supplier": "Windas Energie",
+"invoices": [
+"i-111"
+],
+"looks_like": "missing: no invoice for the 4th quarter",
+"why_not": "A quarter is billed around the 20th of the month after it; the next one is due in January."
+},
+{
+"supplier": "Plukploeg Seizoenskrachten",
+"invoices": [
+"i-031",
+"i-040",
+"i-046",
+"i-056",
+"i-062",
+"i-066"
+],
+"looks_like": "missing: no invoices after June",
+"why_not": "Extra hands for the spring only; the last invoice says so."
+},
+{
+"supplier": "Plukploeg Seizoenskrachten",
+"invoices": [
+"i-046",
+"i-056"
+],
+"looks_like": "price_up: 44,70 an hour instead of 29,80",
+"why_not": "Saturday hours at 150%, in the four busiest weeks; the normal rate stays 29,80."
+},
+{
+"supplier": "Afvalinzameling De Karrevracht",
+"invoices": [
+"i-083",
+"i-100"
+],
+"looks_like": "missing: no invoice for August, October or November",
+"why_not": "Billed per quarter from the 3rd quarter on; the 4th comes at the end of December."
+},
+{
+"supplier": "Afvalinzameling De Karrevracht",
+"invoices": [
+"i-083",
+"i-100"
+],
+"looks_like": "price_up: the invoice of September is three times as high",
+"why_not": "Three months at the same rates."
+},
+{
+"supplier": "Blusmeester Valleistreek",
+"invoices": [
+"i-049"
+],
+"looks_like": "missing: only one invoice in the year",
+"why_not": "A yearly inspection."
+},
+{
+"supplier": "Zaadhuis Kievitsbloem",
+"invoices": [
+"i-009"
+],
+"looks_like": "early_discount: 3% spring offer",
+"why_not": "The offer of last January, ended in February 2026; the invoice is paid."
+},
+{
+"supplier": "Zaadhuis Kievitsbloem",
+"invoices": [
+"i-009",
+"i-022",
+"i-095",
+"i-123"
+],
+"looks_like": "missing: no invoices from March to August",
+"why_not": "Seeds in winter and bulbs in autumn: seasonal orders."
+},
+{
+"supplier": "Thornbury Hand Tools Ltd",
+"invoices": [
+"i-019",
+"i-028"
+],
+"looks_like": "twice: spades of order PO-611 billed again",
+"why_not": "The first invoice leaves out the 20 back-ordered spades (60 billed) and says so; the second bills only those 20."
+},
+{
+"supplier": "Thornbury Hand Tools Ltd",
+"invoices": [
+"i-048",
+"i-110"
+],
+"looks_like": "twice: 48 forks and 240 trowels, the same amount",
+"why_not": "Two orders, April and October, with other numbers."
+},
+{
+"supplier": "Mestkorrel Handelsmaatschappij",
+"invoices": [
+"i-021",
+"i-061",
+"i-090",
+"i-118"
+],
+"looks_like": "price_up: the cow manure line changes from order to order",
+"why_not": "Another number of bags, always at 8,90."
+},
+{
+"supplier": "Glasdraad Zakelijk Internet",
+"invoices": [
+"i-004",
+"i-005",
+"i-037",
+"i-038",
+"i-076",
+"i-077",
+"i-105",
+"i-106"
+],
+"looks_like": "twice: two fibre invoices every quarter",
+"why_not": "Two places, the warehouse and the showroom, each with its own contract."
+},
+{
+"supplier": "Glasdraad Zakelijk Internet",
+"invoices": [
+"i-004",
+"i-005",
+"i-037",
+"i-038",
+"i-076",
+"i-077",
+"i-105",
+"i-106"
+],
+"looks_like": "renewal: the invoice names the end of the contract",
+"why_not": "31-12-2028, two years off."
+},
+{
+"supplier": "Palletpool Rivierenland",
+"invoices": [
+"i-027",
+"i-039",
+"i-055"
+],
+"looks_like": "price_up: spring months are more than twice as high",
+"why_not": "More pallets in use; the rent stays 1,35 a pallet."
+},
+{
+"supplier": "Etikettenhuis De Rol",
+"invoices": [
+"i-012",
+"i-091"
+],
+"looks_like": "twice: 30 rolls at 372,00 two times",
+"why_not": "Two orders, 9104 and 9268, both delivered in full."
+},
+{
+"supplier": "Stichting Tuinvakbeurs Tuinvlag",
+"invoices": [
+"i-057",
+"i-088"
+],
+"looks_like": "twice: twice 3.360,00 for the same stand",
+"why_not": "Two halves of one price of 6.720,00: first and second part."
+}
+]
+}

@@ -38,7 +38,7 @@ export function seal(plain, key) {
 export function open(sealed, key) {
   const o = JSON.parse(sealed);
   if (o.v !== 1 || o.alg !== "A256GCM") throw new Error("not a sealed-findings file (v1, A256GCM)");
-  const d = createDecipheriv("aes-256-gcm", key, Buffer.from(o.iv, "base64"));
+  const d = createDecipheriv("aes-256-gcm", key, Buffer.from(o.iv, "base64"), { authTagLength: 16 });
   d.setAAD(AAD);
   d.setAuthTag(Buffer.from(o.tag, "base64"));
   return Buffer.concat([d.update(Buffer.from(o.data, "base64")), d.final()]);

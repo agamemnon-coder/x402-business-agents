@@ -1,0 +1,469 @@
+{
+ "what": "Conformance vectors: how an approval key gets in, who may stop one and when one approves (formal/KeyLifeGuard.tla, the operators formal/PurserKeyLifecycle.tla runs) evaluated by TLC on formal/KeyLifeVectors.tla. Replayed against the engine (src/engine/host.ts) by test/formal-key-life-conformance.test.ts. Written by npm run formal; never by hand.",
+ "tlc": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+ "guard_sha256": "5f6cd9a1fffef6600283d746733eada0b15e7c47b42b77b01a362abd95f43d9d",
+ "groups": {
+  "approve": {
+   "vectors": 3,
+   "pass": 1
+  },
+  "enrol": {
+   "vectors": 16,
+   "pass": 12
+  },
+  "stop": {
+   "vectors": 24,
+   "pass": 4
+  }
+ },
+ "vectors": [
+  {
+   "group": "approve",
+   "view": {
+    "state": "active"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "approve",
+   "view": {
+    "state": "cooling"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "approve",
+   "view": {
+    "state": "revoked"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "cosigned",
+    "there": "active",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "cosigned"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "cosigned",
+    "there": "cooling",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "cosigned"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "cosigned",
+    "there": "none",
+    "waits": false
+   },
+   "pass": true,
+   "refusal": "first"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "cosigned",
+    "there": "revoked",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "restart"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "endorsed",
+    "there": "active",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "endorsed"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "endorsed",
+    "there": "cooling",
+    "waits": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "endorsed",
+    "there": "revoked",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "restart"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "endorsed_revoked",
+    "there": "active",
+    "waits": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "none",
+    "there": "active",
+    "waits": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "none",
+    "there": "cooling",
+    "waits": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "none",
+    "there": "none",
+    "waits": false
+   },
+   "pass": true,
+   "refusal": "first"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "none",
+    "there": "revoked",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "restart"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "recovered",
+    "there": "active",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "recovery"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "recovered",
+    "there": "cooling",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "recovery"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "recovered",
+    "there": "none",
+    "waits": false
+   },
+   "pass": true,
+   "refusal": "first"
+  },
+  {
+   "group": "enrol",
+   "view": {
+    "grant": "recovered",
+    "there": "revoked",
+    "waits": true
+   },
+   "pass": true,
+   "refusal": "recovery"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "active",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "active",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "cooling",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "cooling",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "revoked",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": false,
+    "state": "revoked",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "active",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "active",
+    "trusted": true
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "cooling",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "cooling",
+    "trusted": true
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "revoked",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "own",
+    "own": true,
+    "state": "revoked",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "active",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "active",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "cooling",
+    "trusted": false
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "cooling",
+    "trusted": true
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "revoked",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": false,
+    "state": "revoked",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "active",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "active",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "cooling",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "cooling",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "revoked",
+    "trusted": false
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "stop",
+   "view": {
+    "mode": "veto",
+    "own": true,
+    "state": "revoked",
+    "trusted": true
+   },
+   "pass": false,
+   "refusal": "refused"
+  }
+ ]
+}

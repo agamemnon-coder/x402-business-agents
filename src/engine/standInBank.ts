@@ -34,10 +34,13 @@ export function bankFromText(text: string): FakeAirwallex {
   return bank;
 }
 
-/** The company's stand-in bank: the one the store holds, else a new one. The host saves it after it moved money. */
-export function standInBank(store: BankStore): FakeAirwallex {
+/** The company's stand-in bank: the one the store holds, else a new one, with `eurCents` test euros when given. The host saves it after it moved money. */
+export function standInBank(store: BankStore, eurCents?: number): FakeAirwallex {
   const kept = store.load();
-  return kept ? bankFromText(kept) : new FakeAirwallex();
+  if (kept) return bankFromText(kept);
+  const bank = new FakeAirwallex();
+  if (eurCents !== undefined) bank.bal.EUR.availableCents = eurCents;
+  return bank;
 }
 
 /**

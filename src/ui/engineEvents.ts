@@ -23,7 +23,7 @@ export interface EventLine {
  * eventLineOf(m, money): m is a catalogue (key to words), money(currency, amount) writes an amount the reader's way.
  * It returns the function from an event to its line.
  *
- * The line: the first of cs.eng.ev.<event>_reread (read again), _afterfail (closed after it failed), cs.eng.ev.<event>_why, cs.eng.ev.<event>, cs.eng.ev.<event>_plain whose every {placeholder}
+ * The line: the first of cs.eng.ev.<event>_reread (read again), _afterfail (closed after it failed), _still (the agent still has something against it), cs.eng.ev.<event>_why, cs.eng.ev.<event>, cs.eng.ev.<event>_plain whose every {placeholder}
  * the event can fill; else cs.eng.step. A value from the event is only ever used as words: a code that is not a plain
  * code is left out, so JSON or markup in a field cannot reach the line.
  */
@@ -36,7 +36,7 @@ const eventLineOf=(m,money)=>{
   const num=(v)=>typeof v==='number'&&isFinite(v)?String(v):'';
   const modelName=(id)=>{const x=/^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2})(?!\d))?/.exec(String(id||''));return x?'Claude '+x[1].charAt(0).toUpperCase()+x[1].slice(1)+' '+x[2]+(x[3]?'.'+x[3]:''):'Claude'};
   const amount=(f)=>/^-?\d{1,15}(\.\d{1,4})?$/.test(String(f.amount))&&/^[A-Z]{3,4}$/.test(String(f.currency))?String(money(f.currency,String(f.amount))):'';
-  const status=(v)=>code(v)?(has('status.'+v)?lower(m['status.'+v]):words(v)):'';
+  const status=(v)=>['blocked','needs_review','needs_vendor'].includes(v)&&has('status.stopped')?lower(m['status.stopped']):code(v)?(has('status.'+v)?lower(m['status.'+v]):words(v)):'';
   const found=(v)=>(typeof v==='string'?v:'').split(',').filter(code).slice(0,3).map((c)=>lower(has('cs.w.f.'+c)?m['cs.w.f.'+c]:has('finding.'+c)?m['finding.'+c]:words(c))).join('; ');
   const fill=(s,v)=>{let whole=true;const out=s.replace(/\{(\w+)\}/g,(_,k)=>{if(!v[k])whole=false;return v[k]||''});return whole?out:null};
   return (e)=>{
@@ -49,7 +49,7 @@ const eventLineOf=(m,money)=>{
     else if(e.actor==='human'){who=m['cs.eng.who.person'];tag=null}
     const v={money:amount(f),status:status(f.status),why:found(f.findings),model:code(f.model)?modelName(f.model):'',method:code(f.method)&&has('cs.eng.method.'+f.method)?m['cs.eng.method.'+f.method]:'',files:num(f.files),paid:num(f.paid),of:num(f.of)};
     let text=null;
-    for(const k of [f.read_again===true?'cs.eng.ev.'+name+'_reread':'',f.after_failure===true?'cs.eng.ev.'+name+'_afterfail':'','cs.eng.ev.'+name+'_why','cs.eng.ev.'+name,'cs.eng.ev.'+name+'_plain'])if(text===null&&has(k))text=fill(m[k],v);
+    for(const k of [f.read_again===true?'cs.eng.ev.'+name+'_reread':'',f.after_failure===true?'cs.eng.ev.'+name+'_afterfail':'',f.against_now===true?'cs.eng.ev.'+name+'_still':'',f.silent==='payer'||f.silent==='checker'?'cs.eng.ev.'+name+'_'+f.silent:'','cs.eng.ev.'+name+'_why','cs.eng.ev.'+name,'cs.eng.ev.'+name+'_plain'])if(text===null&&has(k))text=fill(m[k],v);
     return {who:who,text:text===null?m['cs.eng.step']:text,tag:tag};
   };
 };

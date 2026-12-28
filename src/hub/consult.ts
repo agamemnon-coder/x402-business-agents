@@ -8,7 +8,7 @@
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { closeAsStale } from "../policy/approvals.js";
+import { closeRefused } from "../policy/approvals.js";
 import { hubDecisionsEnabled, hubEndpoint, hubPushEnabled } from "./config.js";
 import { fetchDecisions, pushRuns, type DecisionsRead, type HubDecision, type HubDeps } from "./client.js";
 import type { HubOutcome } from "./gate.js";
@@ -71,7 +71,7 @@ export async function consultHub(db: DB, proposalId: string, deps: HubDeps, read
     // stays FAILED, so its holds stay in force; the recorded reject keeps the gate shut for it.
     const begun = !!db.prepare("SELECT 1 FROM money_steps WHERE action_id = ?").get(p.proposal_id);
     if (p.status === "APPROVED" && !begun) {
-      closeAsStale(db, p.proposal_id, { error: "rejected on the hub (Cardputer); nothing runs, a new proposal is needed", by: "hub" }, {}, now);
+      closeRefused(db, p.proposal_id, { error: "rejected on the hub (Cardputer); nothing runs, a new proposal is needed", by: "hub" }, now);
       deps.log?.(`hub      ${p.proposal_id} rejected on the hub: closed, nothing runs`);
     } else {
       deps.log?.(`hub      ${p.proposal_id} rejected on the hub: nothing runs (kept ${p.status}, its holds stay)`);

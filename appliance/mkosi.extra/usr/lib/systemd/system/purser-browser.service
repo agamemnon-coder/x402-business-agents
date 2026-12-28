@@ -19,6 +19,9 @@ Conflicts=purser-lock.service
 # P06-040: resource limits, so one runaway service cannot starve the node.
 MemoryMax=2G
 TasksMax=256
+# Kept for it when memory or processor time runs short (system.slice.d/50-purser-reserve.conf).
+MemoryMin=512M
+CPUWeight=500
 LimitNOFILE=4096
 CPUQuota=200%
 User=purser-web

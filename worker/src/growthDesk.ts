@@ -29,6 +29,7 @@
 // Claude: off unless GROWTH_AGENTS is "on" and the Worker has its key; GROWTH_DAILY_USD a UTC day, kept aside before each
 // call, one page at a time. Without it every step still works: the owner answers the profile's questions and code writes.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { GROWTH_PATH, GrowthAction, KEEP_CONTACTED_DAYS, KEEP_UNTOUCHED_DAYS, type DraftView, type GrowthState, type LeadState, type LeadView, type WeekView, type Brief } from "../../src/growth/api.js";
 import { askFit, askOpening, askWeek, decideFit, knownWords, openFacts, pageForAgent, type Fact, type Fit, type GrowthAsk, type WeekWords } from "../../src/growth/agents.js";
 import { mondayBrief, nextKind, waitsFor } from "../../src/growth/brief.js";
@@ -206,8 +207,8 @@ export class GrowthDesk {
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== new URL(req.url).origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const raw = await req.text();
-    if (raw.length > MAX_BODY) return json(413, { error: "that is too much text: paste less of the page" });
+    const raw = await cappedText(req, 4 * MAX_BODY);
+    if (raw === null || raw.length > MAX_BODY) return json(413, { error: "that is too much text: paste less of the page" });
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return json(400, { error: "not JSON" }); }
     const a = GrowthAction.safeParse(body);
@@ -383,7 +384,7 @@ export class GrowthDesk {
 
   private async contact(a: Extract<GrowthAction, { action: "contact" }>): Promise<Record<string, unknown>> {
     const l = await this.lead(a.id);
-    const contact: Contact = { channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+    const contact: Contact = { channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form, quote: a.quote };
     await this.saveLead(l, { contact, lang: a.lang }, () => this.refuseBlocked(contact.address, l.host));
     // A draft written for another contact names the wrong source: it goes.
     this.dropDraft(l.id);
@@ -582,7 +583,7 @@ export class GrowthDesk {
   async exportFor(email: string): Promise<{ outreach: Record<string, unknown>[]; outreach_unreadable?: number }> {
     const { mine, unreadable } = await this.leadsAt(email);
     const outreach = mine.map(({ l, sent }) => ({
-      company: l.company, website: l.host, address: l.contact?.address ?? null, found: l.contact?.found ?? null, found_where: l.contact?.found_where ?? null, legal_form: l.contact?.legal_form ?? null, state: l.state, checked_at: new Date(l.created_at).toISOString(),
+      company: l.company, website: l.host, address: l.contact?.address ?? null, found: l.contact?.found ?? null, found_where: l.contact?.found_where ?? null, legal_form: l.contact?.legal_form ?? null, asks_for_offers: l.contact?.quote ?? null, state: l.state, checked_at: new Date(l.created_at).toISOString(),
       messages: sent.map((m) => ({ address: m.contact, subject: m.subject, text: m.text, sent_at: new Date(m.at).toISOString() })),
     }));
     return { outreach, ...unreadable };

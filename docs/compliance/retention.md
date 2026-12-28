@@ -6,7 +6,7 @@
 
 **How long each kind of record on the runner's ledger is kept by default, how to check it, and how records leave.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Check: reports, never deletes](https://img.shields.io/badge/check-reports%2C_never_deletes-007f78?style=flat-square&labelColor=0b1c2c)](#check-it)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.0](../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![Check: reports, never deletes](../assets/badges/check-reports~2C_never_deletes-007f78.svg)](#check-it)&nbsp;[![Money: test only](../assets/badges/money-test_only-007f78.svg)](#document-control)
 
 [Lifecycle](#the-lifecycle) · [Periods](#the-periods) · [Check it](#check-it) · [How records leave](#how-records-leave) · [Cloud](#purser-cloud)
 
@@ -56,6 +56,8 @@ The table is [`src/compliance/retention.ts`](../../src/compliance/retention.ts) 
 | `ap_invoices` (by `received_at`) | Supplier invoices as read | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
 | `ap_documents` (by `received_at`) | The invoice documents as received | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
 | `card_transactions` (by `recorded_at`) | The agents' card transactions | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `card_money_events` (by `recorded_at`) | What became of each card charge: settled, released, refunded, charged back | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `card_disputes` (by `updated_at`) | Disputes with a merchant about a card charge | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
 | `airwallex_events` (by `received_at`) | Airwallex webhooks, after their signature verified | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
 | `payee_changes` (by `created_at`) | Changes of a supplier's bank details and their checks | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
 | `agent_messages` (by `created_at`) | Messages between the agents (may quote invoice data) | Restricted | 1 year | deleted (`--apply`) | proposed default: not bookkeeping; a year to investigate an incident |

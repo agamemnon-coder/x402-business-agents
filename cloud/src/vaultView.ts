@@ -16,8 +16,8 @@
 export const VAULT_VIEW_JS = String.raw`
 async function proofSha256(buf){const d=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));let s='';for(const b of d)s+=b.toString(16).padStart(2,'0');return s}
 const isSha=(x)=>/^[0-9a-f]{64}$/.test(String(x||''));
-// One proof: the file as filed, its document or its payment's signed approval, and the ledger. Each check is ok,
-// failed or not_checked; the proof holds only when none failed and the file itself matched.
+${/* One proof: the file as filed, its document or its payment's signed approval, and the ledger. Each check is ok, */""}
+${/* failed or not_checked; the proof holds only when none failed and the file itself matched. */""}
 function verifyProof(p){
   const checks=[];const add=(what,state,detail)=>checks.push({what,state,detail});
   const actual=String(p.bytes_sha256||'');const filed=String((p.file&&p.file.sha256)||'').toLowerCase();
@@ -42,7 +42,7 @@ function verifyProof(p){
   const failed=checks.filter((c)=>c.state==='failed').length;
   return {ok:checks[0].state==='ok'&&failed===0,failed,checks};
 }
-// Each corrected file with the one it corrects: "X (correctie 2).pdf" corrects "X.pdf" in the same folder (src/vault/layout.ts).
+${/* Each corrected file with the one it corrects: "X (correctie 2).pdf" corrects "X.pdf" in the same folder (src/vault/layout.ts). */""}
 function correctionsOf(files){
   const byPath=new Map((files||[]).map((f)=>[f.path,f]));const out=[];
   for(const f of files||[]){const m=/^(.*) \(correctie(?: (\d+))?\)(\.[A-Za-z0-9]+)$/.exec(f.path);if(!m)continue;

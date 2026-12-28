@@ -6,7 +6,7 @@
 
 **Een korte overeenkomst voor een onderneming die Purser met testgeld uitprobeert: 30 dagen en ten hoogste 100 facturen, kosteloos, geen garantie, een aansprakelijkheidsbeperking, geheimhouding, de verwerkersovereenkomst als bijlage, AI-uitvoer als advies, en de CFO van de onderneming die iedere betaling boven de limiet goedkeurt.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Getekend: met niemand](https://img.shields.io/badge/getekend-met_niemand-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-pilot_agreement-007f78?style=flat-square&labelColor=0b1c2c)](pilot-agreement.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Getekend: met niemand](../../assets/badges/getekend-met_niemand-46596a.svg)](#document-control)&nbsp;[![English](../../assets/badges/English-pilot_agreement-007f78.svg)](pilot-agreement.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.6 (draft) | 28 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse
@@ -43,7 +43,9 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    boekhouding, het audittrail en het rapport). Purser kan de pilot op verzoek van de onderneming verlengen. De
    eigenaren van de onderneming horen het vijf dagen voor het einde van de 30 dagen en bij dat einde. Wordt de pilot
    niet verlengd, dan sluit Purser de onderneming **14 dagen** na het einde van de 30 dagen (later als het bericht over
-   het einde nog geen eigenaar heeft bereikt): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
+   het einde nog geen eigenaar heeft bereikt; en vroeg de onderneming om verder te gaan of om een gesprek en kreeg zij nog
+   geen antwoord, dan nog later, hoogstens **60 dagen**; na een antwoord blijft zij nog minstens **7 dagen** open, binnen
+   die 60 dagen): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
    gegevens van de onderneming worden **30 dagen** na de sluiting verwijderd. Zolang een legal hold geldt, wordt niets gesloten of verwijderd.
 3. De reikwijdte van de pilot, de deelnemers en wat succes is, staan in **[bijlage A, samen ingevuld]**.
 4. Iedere partij mag de pilot op elk moment per e-mail beëindigen; artikel 7.3 is dan van toepassing.
@@ -115,7 +117,8 @@ inspanning naar beste vermogen.
 ## 10. Aansprakelijkheid
 
 1. De totale aansprakelijkheid van Purser onder of in verband met deze pilot is beperkt tot **{{liability_cap}}**.
-   Omdat de pilot kosteloos is, is haar aansprakelijkheid uitgesloten voor zover de wet dat toelaat.
+   Omdat de pilot kosteloos is, is haar aansprakelijkheid uitgesloten voor zover de wet dat toelaat. Houdt die uitsluiting
+   geen stand, dan is zij beperkt tot EUR 1.000 in totaal.
 2. Geen partij is aansprakelijk voor indirecte schade of gevolgschade, gederfde winst of verloren gegevens, behalve
    zoals artikel 10.3 bepaalt.
 3. De beperkingen gelden niet voor aansprakelijkheid die wettelijk niet mag worden beperkt, waaronder voor opzet of

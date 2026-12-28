@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# Purser OS Workstation: SELinux domains for the services that face the network, a downloaded file or a plugged-in
+# device (P06-016), on Fedora's targeted policy. Every other Purser unit is named with its reason in domains.json; the
+# image build (Containerfile, stage "selinux") compiles this against the base image's own policy and refuses the build
+# when a unit has neither a domain nor a reason, or a domain here turned out unconfined or permissive.
+#
+# How a unit enters its domain: these units run /usr/bin/node or llama-server, which are bin_t like every program, so
+# the domain cannot come from the file. The unit names it (SELinuxContext=-system_u:system_r:<domain>:s0). The dash is on
+# purpose: on a machine where this module is not loaded, the service starts as it did before (systemd's sandbox only)
+# instead of not at all. No service here is needed to log in, to unlock the disk or to lock the screen.
+# A domain that proves too tight on the laptop: `run0 semanage permissive -a <domain>` lets it run and logs what it asked.
+policy_module(purserws, 1.0.0)
+
+gen_require(`
+	type bin_t, init_t, unconfined_service_t, systemd_socket_proxyd_t, systemd_socket_proxyd_exec_t;
+	attribute daemon;
+	role system_r;
+')
+
+define(`purserws_domain',`
+	type $1;
+	domain_type($1)
+	domain_entry_file($1, bin_t)
+	typeattribute $1 daemon;
+	role system_r types $1;
+	init_nnp_daemon_domain($1)
+	allow $1 self:fifo_file rw_fifo_file_perms;
+	allow $1 self:unix_stream_socket create_stream_socket_perms;
+	corecmd_exec_bin($1)
+	kernel_read_system_state($1)
+	dev_read_sysfs($1)
+	fs_read_cgroup_files($1)
+	fs_getattr_xattr_fs($1)
+	fs_getattr_tmpfs($1)
+	files_read_etc_files($1)
+	miscfiles_read_localization($1)
+	miscfiles_read_generic_certs($1)
+	logging_send_syslog_msg($1)
+')
+
+########################################
+# The two HTTPS proxies (purser-uptime-egress, purser-turnstone-egress): out to 443 and to DNS, their own state file, the
+# listening socket systemd hands them. No home, no Purser state, no other port, no program's memory.
+purserws_domain(purserws_egress_t)
+type purserws_egress_run_t;
+files_pid_file(purserws_egress_run_t)
+allow purserws_egress_t self:tcp_socket create_stream_socket_perms;
+allow purserws_egress_t self:udp_socket create_socket_perms;
+allow purserws_egress_t unconfined_service_t:tcp_socket rw_stream_socket_perms;
+corenet_tcp_connect_http_port(purserws_egress_t)
+sysnet_dns_name_resolve(purserws_egress_t)
+auth_use_nsswitch(purserws_egress_t)
+manage_files_pattern(purserws_egress_t, purserws_egress_run_t, purserws_egress_run_t)
+
+########################################
+# The uptime monitor (purser-uptime): its history and its status, the proxy and the witness on loopback, the vault
+# broker's status socket. It cannot reach the internet by itself: no port but the unreserved ones, which are loopback's
+# (IPAddressAllow=localhost in the unit).
+purserws_domain(purserws_uptime_t)
+type purserws_uptime_var_t;
+files_type(purserws_uptime_var_t)
+type purserws_uptime_run_t;
+files_pid_file(purserws_uptime_run_t)
+allow purserws_uptime_t self:tcp_socket create_stream_socket_perms;
+corenet_tcp_connect_unreserved_ports(purserws_uptime_t)
+unconfined_server_stream_connect(purserws_uptime_t)
+files_write_generic_pid_sockets(purserws_uptime_t)
+files_read_generic_pids(purserws_uptime_t)
+manage_dirs_pattern(purserws_uptime_t, purserws_uptime_var_t, purserws_uptime_var_t)
+manage_files_pattern(purserws_uptime_t, purserws_uptime_var_t, purserws_uptime_var_t)
+manage_files_pattern(purserws_uptime_t, purserws_uptime_run_t, purserws_uptime_run_t)
+
+########################################
+# The local model (purser-llm@): llama-server parses a downloaded file and answers on one loopback port. It reads the
+# weights and can never change them; it may not reach any other port. node (the SHA-256 check before each start) compiles
+# JavaScript at run time, hence execmem.
+purserws_domain(purserws_llm_t)
+type purserws_llm_var_t;
+files_type(purserws_llm_var_t)
+allow purserws_llm_t self:process { execmem getsched setsched signal };
+allow purserws_llm_t self:tcp_socket create_stream_socket_perms;
+allow purserws_llm_t self:netlink_route_socket r_netlink_socket_perms;
+corecmd_exec_shell(purserws_llm_t)
+# ExecStartPost= is a shell that waits for the model to answer: systemd enters the domain through it too.
+corecmd_shell_entry_type(purserws_llm_t)
+corenet_tcp_bind_generic_node(purserws_llm_t)
+corenet_tcp_bind_unreserved_ports(purserws_llm_t)
+corenet_tcp_connect_unreserved_ports(purserws_llm_t)
+list_dirs_pattern(purserws_llm_t, purserws_llm_var_t, purserws_llm_var_t)
+mmap_read_files_pattern(purserws_llm_t, purserws_llm_var_t, purserws_llm_var_t)
+
+# Fetching the pinned weights (purser-llm-fetch@): out to 443, and the only domain that writes them.
+purserws_domain(purserws_llmfetch_t)
+allow purserws_llmfetch_t self:process { execmem getsched setsched };
+allow purserws_llmfetch_t self:tcp_socket create_stream_socket_perms;
+allow purserws_llmfetch_t self:udp_socket create_socket_perms;
+corenet_tcp_connect_http_port(purserws_llmfetch_t)
+sysnet_dns_name_resolve(purserws_llmfetch_t)
+auth_use_nsswitch(purserws_llmfetch_t)
+manage_dirs_pattern(purserws_llmfetch_t, purserws_llm_var_t, purserws_llm_var_t)
+manage_files_pattern(purserws_llmfetch_t, purserws_llm_var_t, purserws_llm_var_t)
+
+########################################
+# Reading what a plugged-in security key says about itself (purser-key-info@): the USB devices' nodes and the one
+# connection systemd hands it. No network, no file of anyone's.
+purserws_domain(purserws_keyinfo_t)
+allow purserws_keyinfo_t self:process { execmem getsched setsched };
+allow purserws_keyinfo_t unconfined_service_t:unix_stream_socket rw_stream_socket_perms;
+dev_rw_generic_usb_dev(purserws_keyinfo_t)
+
+########################################
+# The two small relays of systemd's own (purser-llm-proxy@, purser-turnstone-mcp-relay): one listening socket systemd
+# hands them, one loopback port to pass it to. Fedora's domain for the program is never entered here: these units forbid
+# new privileges and Fedora allows no transition then, so without this they would keep systemd's own wide domain.
+purserws_domain(purserws_relay_t)
+domain_entry_file(purserws_relay_t, systemd_socket_proxyd_exec_t)
+allow purserws_relay_t self:process { getsched setsched signal };
+allow purserws_relay_t self:tcp_socket create_stream_socket_perms;
+allow purserws_relay_t { unconfined_service_t systemd_socket_proxyd_t }:tcp_socket rw_stream_socket_perms;
+corenet_tcp_connect_unreserved_ports(purserws_relay_t)
+
+########################################
+# Sending the guard's events on, when the owner chose it (purser-guard-send): one HTTPS request to the owner's collector
+# and its own cursor. The choice, the log and the token are credentials systemd hands it, in its own directory.
+purserws_domain(purserws_send_t)
+type purserws_send_var_t;
+files_type(purserws_send_var_t)
+allow purserws_send_t self:tcp_socket create_stream_socket_perms;
+allow purserws_send_t self:udp_socket create_socket_perms;
+corenet_tcp_connect_http_port(purserws_send_t)
+corenet_tcp_connect_unreserved_ports(purserws_send_t)
+sysnet_dns_name_resolve(purserws_send_t)
+auth_use_nsswitch(purserws_send_t)
+files_search_var_lib(purserws_send_t)
+manage_dirs_pattern(purserws_send_t, purserws_send_var_t, purserws_send_var_t)
+manage_files_pattern(purserws_send_t, purserws_send_var_t, purserws_send_var_t)
+# Where systemd puts credentials: a file system of its own under /run (tmpfs, or ramfs on an older kernel).
+fs_list_tmpfs(purserws_send_t)
+fs_read_tmpfs_files(purserws_send_t)
+gen_require(`
+	type ramfs_t;
+')
+allow purserws_send_t ramfs_t:dir list_dir_perms;
+allow purserws_send_t ramfs_t:file read_file_perms;
+files_read_generic_pids(purserws_send_t)

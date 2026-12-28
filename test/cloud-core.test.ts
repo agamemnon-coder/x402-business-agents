@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { SCHEMA } from "../cloud/src/schema.js";
+import { LEDGER_BOOKS, LEDGER_SCHEMA } from "../src/db/ledgerSchema.js";
+import Database from "better-sqlite3";
 import { splitScript } from "../cloud/src/store.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
@@ -13,11 +15,29 @@ beforeEach(() => { c = testCloud(); });
 afterEach(() => c.close());
 
 describe("the schema", () => {
-  it("is the D1 migration word for word, and splits into statements D1 can run one by one", () => {
-    expect(SCHEMA).toBe(readFileSync("cloud/migrations/0001_init.sql", "utf8"));
+  it("is the D1 migration word for word but for its remarks, and splits into statements D1 can run one by one", () => {
+    const migration = readFileSync("cloud/migrations/0001_init.sql", "utf8");
+    expect(SCHEMA).toBe(migration.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n"));
     const parts = splitScript(SCHEMA);
+    expect(parts).toEqual(splitScript(migration));
     expect(parts.length).toBeGreaterThan(15);
     expect(parts.every((p) => /^CREATE (UNIQUE )?(TABLE|INDEX)/.test(p))).toBe(true);
+  });
+});
+
+describe("the engine's schema", () => {
+  it("is the ledger's own .sql files word for word but for their remarks, and makes the same tables, columns, indexes and triggers", () => {
+    const bare = (f: string) => readFileSync(f, "utf8").split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+    expect([LEDGER_SCHEMA, LEDGER_BOOKS]).toEqual([bare("src/db/schema.sql"), bare("src/db/ledger.sql")]);
+    const shape = (...sql: string[]) => {
+      const db = new Database(":memory:");
+      for (const s of sql) db.exec(s);
+      return (db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").all() as { type: string; name: string; tbl_name: string; sql: string | null }[])
+        .map((o) => ({ ...o, sql: o.sql?.replace(/--[^\n]*/g, "").replace(/\s+/g, " ") ?? null, columns: o.type === "table" ? db.pragma(`table_info("${o.name}")`) : null }));
+    };
+    const made = shape(LEDGER_SCHEMA, LEDGER_BOOKS);
+    expect(made.length).toBeGreaterThan(100);
+    expect(made).toEqual(shape(readFileSync("src/db/schema.sql", "utf8"), readFileSync("src/db/ledger.sql", "utf8")));
   });
 });
 

@@ -145,6 +145,33 @@ describe("Purser Cloud's key log, per company", () => {
   });
 });
 
+describe("a mail service that is slow", () => {
+  it("holds up the action that made the key event and no other, and each owner is told of the event once", { timeout: 30_000 }, async () => {
+    const c = testCloud();
+    try {
+      const t = await c.tenant("slow-mail"), db = openDb(":memory:"), asked: string[] = [];
+      await c.env.sql.run("UPDATE users SET email = 'olga@acme.test' WHERE id = ?", [t.owner]);
+      let answer = () => {};
+      const email = { name: "cloudflare", send: (m: { subject: string }) => new Promise<{ ok: boolean; status: number; retryable: boolean }>((done) => { asked.push(m.subject); answer = () => done({ ok: true, status: 200, retryable: false }); }) };
+      const log = await companyKeyLog({ db, sql: c.env.sql, tenantId: t.id, secret: SECRET, otherLedger: null, notice: { alerts: { email } } });
+      const k = new FakeAuthenticator(), cose = Buffer.from(isoCBOR.encode(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(k.publicJwk.x, "base64url")], [-3, Buffer.from(k.publicJwk.y, "base64url")]]) as never)).toString("base64url");
+      appendKeyEvent(db, { event: "enrol", credential_id: k.credentialId, key: { cose, rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "first_key" } }, new Date());
+      const first = log.flush();
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      // Another request of the same company, such as a payment: it does not wait for that mail and tells nobody again.
+      const next = await Promise.race([log.flush().then(() => "done"), new Promise((r) => setTimeout(() => r("waits"), 3_000))]);
+      const alerted = async () => (await c.env.sql.first<{ alerted: number }>("SELECT alerted FROM keylog_anchors WHERE tenant_id = ?", [t.id]))?.alerted ?? 0;
+      expect([next, asked.length]).toEqual(["done", 1]);
+      // And it does not write down that the owners were told while that is still going on.
+      expect(await alerted()).toBe(0);
+      answer();
+      await first;
+      expect(await alerted()).toBe(1);
+      expect((await c.env.sql.all("SELECT 1 AS x FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.logged'", [t.id])).length).toBe(1);
+    } finally { c.close(); }
+  });
+});
+
 describe("the log key rotates with the Worker secret", () => {
   /** A second test value of the same shape: not a secret. */
   const NEXT = "bmV4dC10ZXN0LW9ubHkta2V5bG9nLXNlY3JldC1ub3Qtc2VjcmV0";
@@ -155,7 +182,7 @@ describe("the log key rotates with the Worker secret", () => {
     try {
       const tenantId = (await c.tenant("rotation")).id;
       const db = openDb(":memory:");
-      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: SECRET });
+      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: SECRET, otherLedger: null });
       expect(first.on).toBe(true);
       appendKeyEvent(db, { event: "enrol", credential_id: new FakeAuthenticator().credentialId, key: { cose: cose(new FakeAuthenticator()), rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "first_key" } }, new Date());
       await first.flush();
@@ -163,11 +190,11 @@ describe("the log key rotates with the Worker secret", () => {
       if (!before?.ok) throw new Error("the log does not verify");
       dropKeyLog(db);
       // A new secret alone: the stored head is not the new key's, so nothing counts, and the alarm is raised.
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, otherLedger: null });
       expect(verifiedKeyLog(db)).toMatchObject({ ok: false, kind: "bad_head" });
       dropKeyLog(db);
       // With the old secret as the previous one: handed over.
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, previousSecret: SECRET });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, otherLedger: null, previousSecret: SECRET });
       const after = verifiedKeyLog(db);
       if (!after?.ok) throw new Error(`the log does not verify after the handover: ${after?.ok === false ? after.reason : "off"}`);
       expect(after.log.head).toMatchObject({ size: 1, root: before.log.head!.root, log: before.log.head!.log, key_id: keyLogSigner(NEXT, tenantId).keyId });

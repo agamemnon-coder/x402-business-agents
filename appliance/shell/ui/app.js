@@ -25,7 +25,7 @@
       notaryLede: "Notary N2 co-signs approvals with its sealed Ed25519 + ML-DSA-65 key. It listens nowhere: it dials out to N1.", service: "Service", keyFp: "Public key", recent: "Recent co-signatures (read-only, from its log)",
       when: "When", company: "Company", request: "Request", terms: "Terms SHA-256", none: "None yet",
       freshness: "Freshness", rebuilt: "Independently rebuilt", freshUntil: "Signed timestamp valid until", freshNone: "No signed timestamp checked yet",
-      updLede: "A/B slots: the new version boots on trial and falls back by itself. Installing always needs the operator.", current: "Current", previous: "Previous", floor: "Version floor", channel: "Channel",
+      updLede: "A/B slots: the new version boots on trial and falls back by itself. You install them, or allow security updates once (Settings, Updates).", current: "Current", previous: "Previous", floor: "Version floor", channel: "Channel",
       lastCheck: "Last check", available: "Available", verification: "Verification", checkNow: "Check now", installNote: "Install as operator on tty2: run0 purser-update <release directory>.",
       slh: "SLH-DSA-SHA2-192s over SHA256SUMS", hss: "HSS/LMS", hssNote: "Checked at install from a stick (install.sh); not on the device: Fedora 45's OpenSSL has no LMS.",
       keysLede: "The PQ key host holds the approver's ML-DSA-65 passkey, sealed by the TPM to a PIN. Security keys unlock the disk, confirm settings and lock the screen when pulled.",
@@ -48,13 +48,13 @@
       dns: "DNS", dnsD: "systemd-resolved only: DNSSEC validated, DNS over TLS, no fallback; no other program may send DNS (firewall).", firewall: "Firewall (read-only)", policies: "Policies", liveSets: "Allowed now (live sets)",
       verdict: "Verdict", who: "Who", to: "To", why: "Why",
       sync: "Synchronisation", synced: "Synchronised (NTS)", notSynced: "NOT synchronised", sources: "NTS sources", minSources: "Sources that must agree", minSourcesD: "More is stricter: one bad server cannot move the clock.",
-      chan: "Release channel", chanD: "Stable only is stricter; candidates need the PIN and key.", stable: "Stable", candidate: "Candidate", autoCheck: "Check automatically", autoCheckD: "Daily: fetches only the signed metadata from the release host and verifies it.", releaseHost: "Release host", releaseHostD: "Empty: updates come from a USB stick only (strictest).",
+      chan: "Release channel", chanD: "Stable only is stricter; candidates need the PIN and key.", stable: "Stable", candidate: "Candidate", autoCheck: "Check automatically", autoCheckD: "Daily: fetches only the signed metadata from the release host and verifies it.", autoSec: "Install security updates by itself", autoSecD: "You allow this once, with your PIN and key. Only fully checked security updates. If the new version does not work, the old one comes back. Needs: Integrations, updates from GitHub.", restartHour: "Restart by itself between", restartHourD: "Only when the screen has been locked for half an hour and the charger is in. Otherwise the update starts when you next turn the computer on. The disk's PIN is asked after every restart.", autoNow: "Security updates", autoOff: "You install them yourself", autoWhat: { install: "Installing", restart: "Restarting", hold: "Stopped: please look", wait: "Waiting" }, autoHold: "This version did not work here, or could not be installed. The version before it is running.", autoWait: "It needs the charger. It starts in your hours, or when you next turn the computer on.", releaseHost: "Release host", releaseHostD: "Empty: updates come from a USB stick only (strictest).",
       telemetry: "Telemetry", telemetryD: "None. Chromium's metrics, crash uploads and sync are off by policy; the journal goes only to the Purser Security agent on N1.", retention: "Journal retention", retentionD: "Longer keeps more evidence; shorter needs the PIN and key.", days: "days",
       recLede: "The disk's recovery key opens the state partition when the TPM will not (a changed boot, a new mainboard). It is shown once at first boot and never again.", recExists: "A recovery key is enrolled", recMissing: "No recovery key is enrolled",
       keySlots: "Key slots", reSplit: "To re-split it: on the offline machine, npm run key-split (2 of 3), appliance/KEYS.md part 5. To make a new one: as operator, run0 systemd-cryptenroll --wipe-slot=recovery --recovery-key on the root partition, then split it.",
       reset: "Factory reset", resetD: "Erases the encrypted state partition (keys, settings, logs) at the next boot and starts first boot again. The image itself stays. Needs the PIN, the security key, and the machine's name typed.", typeName: "Type the machine's name", resetBtn: "Erase and restart",
-      authTitle: "Confirm with PIN and security key", authLede: "This change loosens Purser OS's security. It is logged.", pinLabel: "Operator PIN", touchStep: "Touch the security key", pinStep: "PIN", go: "Confirm", cancel: "Cancel",
-      touchNow: "Touch your security key now", pinWrong: "Wrong PIN. Tries left before a lockout: ", locked: "Locked after too many wrong PINs, until ", notTouched: "The security key was not touched: ", notEnrolled: "No operator PIN and key are enrolled: loosening is refused.",
+      authTitle: "Confirm with PIN and security key", authLede: "This change loosens Purser OS's security. It is logged.", pinLabel: "Operator PIN", touchStep: "Touch the security key", pinStep: "Type the PIN there", codeStep: "Then the code from your phone", screenHow: "The screen changes to Purser's own secure screen. It shows this change. We never ask for your PIN in this window.", toScreen: "Go to the secure screen", sc_no_screen: "The secure screen could not open. Nothing was asked or changed.", sc_no_answer: "Nothing was confirmed on the secure screen. Nothing changed.", sc_wait: "The secure screen was just closed without an answer. Wait half a minute and try again.", go: "Confirm", cancel: "Cancel",
+      pinWrong: "Wrong PIN. Tries left before a lockout: ", locked: "Locked after too many wrong PINs, until ", notTouched: "The security key was not touched: ", notEnrolled: "No operator PIN and key are enrolled: loosening is refused.",
       applied: "Applied", effectNext: "from the next boot", failed: "Refused: ",
       offline: "No answer from the device's status.", offlineD: "Every tile is grey until purser-settingsd answers; nothing is shown as safe without it.", noAnswer: "No answer", noAnswerD: "purser-status did not say",
       lastVerified: "Last verified boot", lastVerifiedD: "every boot check passed, then blessed", lastVerifiedNone: "No blessed boot recorded yet", never: "Never", lastUpdate: "Last update installed", lastUpdateD: "the newest UKI written to the ESP",
@@ -78,7 +78,7 @@
       notaryLede: "Notaris N2 ondertekent goedkeuringen mee met zijn verzegelde Ed25519 + ML-DSA-65-sleutel. Hij luistert nergens: hij belt uit naar N1.", service: "Dienst", keyFp: "Publieke sleutel", recent: "Recente medeondertekeningen (alleen-lezen, uit het logboek)",
       when: "Wanneer", company: "Bedrijf", request: "Verzoek", terms: "Voorwaarden SHA-256", none: "Nog geen",
       freshness: "Versheid", rebuilt: "Onafhankelijk herbouwd", freshUntil: "Ondertekend tijdstempel geldig tot", freshNone: "Nog geen ondertekend tijdstempel gecontroleerd",
-      updLede: "A/B-slots: de nieuwe versie start op proef en valt zelf terug. Installeren vraagt altijd de operator.", current: "Huidig", previous: "Vorige", floor: "Versievloer", channel: "Kanaal",
+      updLede: "A/B-slots: de nieuwe versie start op proef en valt zelf terug. U installeert ze zelf, of u staat beveiligingsupdates één keer toe (Instellingen, Updates).", current: "Huidig", previous: "Vorige", floor: "Versievloer", channel: "Kanaal",
       lastCheck: "Laatste controle", available: "Beschikbaar", verification: "Verificatie", checkNow: "Nu controleren", installNote: "Installeren als operator op tty2: run0 purser-update <releasemap>.",
       slh: "SLH-DSA-SHA2-192s over SHA256SUMS", hss: "HSS/LMS", hssNote: "Gecontroleerd bij installatie vanaf een stick (install.sh); niet op het apparaat: OpenSSL in Fedora 45 kent geen LMS.",
       keysLede: "De PQ-sleutelhost bewaart de ML-DSA-65-passkey van de approver, door de TPM verzegeld met een PIN. Beveiligingssleutels openen de schijf, bevestigen instellingen en vergrendelen het scherm als ze eruit gaan.",
@@ -101,13 +101,13 @@
       dns: "DNS", dnsD: "Alleen systemd-resolved: DNSSEC-gevalideerd, DNS over TLS, geen terugval; geen ander programma mag DNS versturen (firewall).", firewall: "Firewall (alleen-lezen)", policies: "Beleid", liveSets: "Nu toegestaan (live sets)",
       verdict: "Besluit", who: "Wie", to: "Naar", why: "Waarom",
       sync: "Synchronisatie", synced: "Gesynchroniseerd (NTS)", notSynced: "NIET gesynchroniseerd", sources: "NTS-bronnen", minSources: "Bronnen die het eens moeten zijn", minSourcesD: "Meer is strenger: één slechte server kan de klok niet verzetten.",
-      chan: "Releasekanaal", chanD: "Alleen stabiel is strenger; kandidaten vragen PIN en sleutel.", stable: "Stabiel", candidate: "Kandidaat", autoCheck: "Automatisch controleren", autoCheckD: "Dagelijks: haalt alleen de ondertekende metadata van de releasehost en verifieert die.", releaseHost: "Releasehost", releaseHostD: "Leeg: updates komen alleen van een USB-stick (het strengst).",
+      chan: "Releasekanaal", chanD: "Alleen stabiel is strenger; kandidaten vragen PIN en sleutel.", stable: "Stabiel", candidate: "Kandidaat", autoCheck: "Automatisch controleren", autoCheckD: "Dagelijks: haalt alleen de ondertekende metadata van de releasehost en verifieert die.", autoSec: "Beveiligingsupdates zelf installeren", autoSecD: "U staat dit één keer toe, met uw PIN en sleutel. Alleen volledig gecontroleerde beveiligingsupdates. Werkt de nieuwe versie niet, dan komt de oude terug. Nodig: Integraties, updates van GitHub.", restartHour: "Zelf herstarten tussen", restartHourD: "Alleen als het scherm een half uur vergrendeld is en de lader erin zit. Anders start de update als u de computer weer aanzet. Na elke herstart wordt de PIN van de schijf gevraagd.", autoNow: "Beveiligingsupdates", autoOff: "U installeert ze zelf", autoWhat: { install: "Wordt geïnstalleerd", restart: "Herstart", hold: "Gestopt: kijk even", wait: "Wacht" }, autoHold: "Deze versie werkte hier niet, of kon niet worden geïnstalleerd. De vorige versie draait.", autoWait: "De lader moet erin zitten. De update start binnen uw uren, of als u de computer weer aanzet.", releaseHost: "Releasehost", releaseHostD: "Leeg: updates komen alleen van een USB-stick (het strengst).",
       telemetry: "Telemetrie", telemetryD: "Geen. Metrics, crashrapporten en synchronisatie van Chromium staan uit via beleid; het journaal gaat alleen naar de Purser Security-agent op N1.", retention: "Bewaartermijn journaal", retentionD: "Langer bewaart meer bewijs; korter vraagt PIN en sleutel.", days: "dagen",
       recLede: "De herstelsleutel van de schijf opent de statuspartitie als de TPM dat niet doet (een gewijzigde start, een nieuw moederbord). Hij wordt één keer getoond bij de eerste start, en nooit meer.", recExists: "Er is een herstelsleutel ingeschreven", recMissing: "Er is geen herstelsleutel ingeschreven",
       keySlots: "Sleutelslots", reSplit: "Opnieuw splitsen: op de offline machine npm run key-split (2 van 3), appliance/KEYS.md deel 5. Een nieuwe maken: als operator run0 systemd-cryptenroll --wipe-slot=recovery --recovery-key op de rootpartitie, en die dan splitsen.",
       reset: "Fabrieksinstellingen", resetD: "Wist de versleutelde statuspartitie (sleutels, instellingen, logboeken) bij de volgende start en begint opnieuw met de eerste start. De image zelf blijft. Vraagt de PIN, de beveiligingssleutel en de naam van de machine, getypt.", typeName: "Typ de naam van de machine", resetBtn: "Wissen en herstarten",
-      authTitle: "Bevestigen met PIN en beveiligingssleutel", authLede: "Deze wijziging maakt de beveiliging van Purser OS soepeler. Ze wordt gelogd.", pinLabel: "PIN van de operator", touchStep: "Raak de beveiligingssleutel aan", pinStep: "PIN", go: "Bevestigen", cancel: "Annuleren",
-      touchNow: "Raak nu je beveiligingssleutel aan", pinWrong: "Verkeerde PIN. Pogingen tot blokkering: ", locked: "Geblokkeerd na te veel verkeerde PIN's, tot ", notTouched: "De beveiligingssleutel is niet aangeraakt: ", notEnrolled: "Er zijn geen PIN en sleutel van de operator ingeschreven: soepeler maken wordt geweigerd.",
+      authTitle: "Bevestigen met PIN en beveiligingssleutel", authLede: "Deze wijziging maakt de beveiliging van Purser OS soepeler. Ze wordt gelogd.", pinLabel: "PIN van de operator", touchStep: "Raak de beveiligingssleutel aan", pinStep: "Typ de PIN daar", codeStep: "Daarna de code van uw telefoon", screenHow: "Het scherm gaat naar het beveiligde scherm van Purser zelf. Daar ziet u deze wijziging. In dit venster vragen we nooit om uw PIN.", toScreen: "Naar het beveiligde scherm", sc_no_screen: "Het beveiligde scherm ging niet open. Er is niets gevraagd of gewijzigd.", sc_no_answer: "Er is niets bevestigd op het beveiligde scherm. Er is niets gewijzigd.", sc_wait: "Het beveiligde scherm is net gesloten zonder antwoord. Wacht een halve minuut en probeer het opnieuw.", go: "Bevestigen", cancel: "Annuleren",
+      pinWrong: "Verkeerde PIN. Pogingen tot blokkering: ", locked: "Geblokkeerd na te veel verkeerde PIN's, tot ", notTouched: "De beveiligingssleutel is niet aangeraakt: ", notEnrolled: "Er zijn geen PIN en sleutel van de operator ingeschreven: soepeler maken wordt geweigerd.",
       applied: "Toegepast", effectNext: "vanaf de volgende start", failed: "Geweigerd: ",
       offline: "Geen antwoord van de status van het apparaat.", offlineD: "Elke tegel blijft grijs tot purser-settingsd antwoordt; zonder dat wordt niets als veilig getoond.", noAnswer: "Geen antwoord", noAnswerD: "purser-status zei niets",
       lastVerified: "Laatste geverifieerde start", lastVerifiedD: "alle opstartcontroles geslaagd, daarna goedgekeurd", lastVerifiedNone: "Nog geen goedgekeurde start vastgelegd", never: "Nooit", lastUpdate: "Laatste update geïnstalleerd", lastUpdateD: "de nieuwste UKI op de ESP",
@@ -397,7 +397,7 @@
 
   /** Amber while no security key is enrolled: PIN + the phone's code stand in for the touch (settingsd provisional). */
   function provisional(st) {
-    return st && st.second_factor === "provisional" ? h("div", { class: "note warn", role: "status", "data-provisional": "1", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: st.banner || "PROVISIONAL: no security key" }), " Loosening a setting needs your PIN and the code from your phone's authenticator; what needs the key itself stays refused. Enrol the security key at the laptop's console: run0 purser-settingsd --enrol-key.")) : null;
+    return st && st.second_factor === "provisional" ? h("div", { class: "note warn", role: "status", "data-provisional": "1", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: st.banner || "PROVISIONAL: no security key" }), " Loosening a setting needs your PIN and the code from your phone's authenticator; what needs the key itself stays refused. Enrol the security key at the laptop's console: run0 /usr/libexec/purser/purser-settingsd --enrol-key.")) : null;
   }
   function offline(st) {
     return st && st.ok === false ? h("div", { class: "note warn", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: t("offline") }), " " + t("offlineD") + " (" + (st.message || st.code) + ")")) : null;
@@ -554,6 +554,12 @@
             : h("tr", null, h("td", { colspan: "4", class: "muted", text: t("none") }))))));
   }
 
+  /** P07-015: what the automatic security updates last did, in one word; a version that fell back asks for a person. */
+  function autoTile(a) {
+    var last = a && a.on && a.state && a.state.last;
+    return tile("autosec", t("autoNow"), !a || !a.on ? t("off") : last ? t("autoWhat")[last.what] : t("on"), !a || !a.on ? t("autoOff") : last ? (a.state.version || "") + (last.what === "hold" ? " · " + t("autoHold") : last.what === "wait" ? " · " + t("autoWait") : "") : hours(a.restart_hour), !a ? "unknown" : last && last.what === "hold" ? "bad" : a.on ? "ok" : "info");
+  }
+
   function viewUpdates(u) {
     u = u || {};
     var c = u.check, g = u.github;
@@ -575,6 +581,7 @@
         tile("cur", t("current"), u.current || "—", (u.slots || []).filter(function (s) { return s.version === u.current; }).map(function (s) { return s.tries; })[0] || "", u.current ? "ok" : "unknown"),
         tile("prev", t("previous"), u.previous ? u.previous.version : "—", u.previous ? u.previous.tries : "", u.previous ? "info" : "unknown"),
         tile("floor", t("floor"), u.floor || "—", t("channel") + ": " + (u.channel || "stable"), "info"),
+        autoTile(u.auto),
         // appliance/hardening: the release's signed timestamp (TUF-style freshness), as purser-update-verify last saw it.
         tile("fresh", t("freshness"), u.freshness ? (u.freshness.ok ? "v" + u.freshness.version + " · " + u.freshness.days_left + " d" : u.freshness.code) : "—", u.freshness ? (u.freshness.ok ? t("freshUntil") + " " + String(u.freshness.expires).slice(0, 10) : u.freshness.reason) : t("freshNone"), u.freshness ? (u.freshness.ok ? (u.freshness.days_left < 3 ? "warn" : "ok") : "bad") : "unknown"),
         tile("rebuilt", t("rebuilt"), u.rebuild ? (u.rebuild.rebuilt ? t("yes") : t("no")) : "—", u.rebuild ? u.rebuild.detail : "", u.rebuild ? (u.rebuild.rebuilt ? "ok" : "warn") : "unknown")),
@@ -767,12 +774,13 @@
       writes && writes.length ? h("div", { class: "writes" }, writes.map(function (w) { return h("span", { text: w }); })) : null), control);
   }
   function defWrites(st, key) { var d = (st.defs || []).filter(function (x) { return x.key === key; })[0]; return d ? d.writes : []; }
-  var SEGLABEL = { "lock.lid": "lid", "lock.idle_minutes": "idle", "time.min_sources": "minSources", "updates.channel": "chan", "privacy.journal_days": "retention" };
+  var SEGLABEL = { "lock.lid": "lid", "lock.idle_minutes": "idle", "time.min_sources": "minSources", "updates.channel": "chan", "updates.restart_hour": "restartHour", "privacy.journal_days": "retention" };
   function seg(key, options, current, fmt) {
     return h("div", { class: "seg", role: "group" }, options.map(function (o) {
       return h("button", { "aria-pressed": String(o === current), on: { click: function () { if (o !== current) change(key, o, t(SEGLABEL[key] || key) + ": " + fmt(current) + " → " + fmt(o)); } } }, fmt(o));
     }));
   }
+  function hours(v) { return ("0" + v).slice(-2) + ":00–" + ("0" + ((v + 3) % 24)).slice(-2) + ":00 UTC"; }
   function sw(key, on, label) { return h("button", { class: "switch", role: "switch", "aria-checked": String(on), "aria-label": label, on: { click: function () { change(key, !on, label + ": " + (on ? t("on") : t("off")) + " → " + (on ? t("off") : t("on"))); } } }); }
   function fixed(text) { return h("span", { class: "fixed" }, icon("lock"), text); }
 
@@ -857,6 +865,8 @@
     } else if (sub === "updates") {
       rows.appendChild(srow(t("chan"), t("chanD"), seg("updates.channel", ["stable", "candidate"], s.updates.channel, function (v) { return t(v); }), defWrites(st, "updates.channel")));
       rows.appendChild(srow(t("autoCheck"), t("autoCheckD"), sw("updates.auto_check", s.updates.auto_check, t("autoCheck")), []));
+      rows.appendChild(srow(t("autoSec"), t("autoSecD"), sw("updates.auto_security", s.updates.auto_security, t("autoSec")), defWrites(st, "updates.auto_security")));
+      if (s.updates.auto_security) rows.appendChild(srow(t("restartHour"), t("restartHourD"), seg("updates.restart_hour", [0, 2, 4, 12, 20, 22], s.updates.restart_hour, hours), []));
       var rh = h("input", { class: "input mono", value: s.updates.release_host, placeholder: "(USB)", spellcheck: "false", "aria-label": t("releaseHost") });
       rows.appendChild(srow(t("releaseHost"), t("releaseHostD"), h("div", { style: "display:flex;gap:8px" }, rh, h("button", { class: "btn", on: { click: function () { change("updates.release_host", rh.value.trim().toLowerCase(), (s.updates.release_host || "USB") + " → " + (rh.value.trim() || "USB")); } } }, t("save"))), defWrites(st, "updates.release_host")));
     } else if (sub === "privacy") {
@@ -938,6 +948,7 @@
     if (r.code === "locked") return t("locked") + r.until;
     if (r.code === "key_not_touched") return t("notTouched") + r.message;
     if (r.code === "not_enrolled") return t("notEnrolled");
+    if (r.code === "not_confirmed") return r.why ? t("sc_" + r.why) : r.message;
     return t("failed") + (r.message || r.code);
   }
   function done(r) {
@@ -953,35 +964,22 @@
       toast(explain(r), true);
     });
   }
-  /** totp: provisional (no security key enrolled yet): the PIN and the phone authenticator's code, no touch. */
+  /** The PIN is never typed in this window: settingsd shows the change on a screen of its own and asks for it there. */
   function authDialog(path, body, what, role, totp) {
-    var auditor = role === "auditor";
-    var code = totp ? h("input", { class: "input pin", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", "aria-label": "Code from your phone's authenticator" }) : null;
-    var pin = h("input", { class: "input pin", type: "password", inputmode: "numeric", autocomplete: "off", maxlength: "32", "aria-label": t("pinLabel") });
-    var err = h("div", { class: "err" });
-    var s1 = h("div", { class: "step on" }, h("span", { class: "dot info" }), "1 · " + t("pinStep"));
-    var s2 = h("div", { class: "step" }, h("span", { class: "dot" }), "2 · " + (totp ? "The 6-digit code from your phone's authenticator (provisional: no security key yet)" : auditor ? t("touchStepA") : t("touchStep")));
-    var touch = h("div", { class: "touchrow" }, h("div", { class: "touch" }, icon("fp")), h("div", { text: t("touchNow") }));
-    touch.style.display = "none";
-    var modal;
+    var auditor = role === "auditor", err = h("div", { class: "err" }), modal;
     function submit() {
-      if (!/^[0-9]{8,32}$/.test(pin.value)) { err.textContent = t("pinLabel") + ": 8–32"; return; }
-      if (code && !/^[0-9]{6}$/.test(code.value)) { err.textContent = "The authenticator's code: 6 digits"; return; }
-      go.disabled = true; s1.className = "step"; s2.className = "step on"; touch.style.display = code ? "none" : "flex"; err.textContent = "";
-      var b = JSON.parse(JSON.stringify(body)); b.pin = pin.value; pin.value = "";
-      if (code) { b.totp = code.value; code.value = ""; }
-      post(path, b).then(function (r) {
-        if (done(r)) { modal.remove(); return; }
-        go.disabled = false; s1.className = "step on"; s2.className = "step"; touch.style.display = "none"; err.textContent = explain(r);
-      });
+      go.disabled = true; err.textContent = "";
+      var b = JSON.parse(JSON.stringify(body)); b.on_screen = true;
+      post(path, b).then(function (r) { if (done(r)) { modal.remove(); return; } go.disabled = false; err.textContent = explain(r); });
     }
-    var go = h("button", { class: "btn primary", on: { click: submit } }, icon("fp"), t("go"));
+    var go = h("button", { class: "btn primary", on: { click: submit } }, icon("fp"), t("toScreen"));
     modal = h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
       h("div", { class: "card dialog" }, h("h3", { class: "dt", text: auditor ? t("authAuditor") : t("authTitle") }), h("div", { class: "muted", text: t("authLede") }),
-        h("div", { class: "what" }, what || ""), h("label", { class: "small muted", text: t("pinLabel") + (auditor ? " (auditor)" : "") }), pin, code ? h("label", { class: "small muted", text: "Code from your phone's authenticator" }) : null, code, h("div", { class: "steps" }, s1, s2), touch, err,
+        h("div", { class: "what" }, what || ""), h("div", { text: t("screenHow") }),
+        h("div", { class: "steps" }, h("div", { class: "step on" }, h("span", { class: "dot info" }), "1 · " + t("pinStep")), h("div", { class: "step on" }, h("span", { class: "dot info" }), "2 · " + (totp ? t("codeStep") : auditor ? t("touchStepA") : t("touchStep")))), err,
         h("div", { class: "actions" }, h("button", { class: "btn", on: { click: function () { modal.remove(); } } }, t("cancel")), go)));
-    pin.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); if (e.key === "Escape") modal.remove(); });
-    document.body.appendChild(modal); pin.focus();
+    modal.addEventListener("keydown", function (e) { if (e.key === "Escape") modal.remove(); });
+    document.body.appendChild(modal); go.focus();
   }
 
   // ---------------------------------------------------------------------------------------------------------------

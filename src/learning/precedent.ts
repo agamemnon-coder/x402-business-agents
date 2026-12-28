@@ -126,7 +126,8 @@ export function casesFromAudit(rows: readonly AuditLike[], facts: (proposalId: s
       out.push({ ref: r.subject, agent: String(p.agent), category: "card_purchase", counterparty: str(p.merchant), currency: str(p.currency), amountCents: centsOf(p.amount), outcome: "refused", reason: str(p.reason), at: r.ts, invoice: null });
       continue;
     }
-    if (r.event === "ap.checker_decided" && r.subject && p.overridden === true) {
+    // One used again on the same case (p.reused) is the case it was the first time.
+    if (r.event === "ap.checker_decided" && r.subject && p.overridden === true && p.reused !== true) {
       const f = facts(r.subject);
       out.push({ ref: r.subject, agent: r.actor, category: "invoice_check", counterparty: f?.counterparty ?? null, currency: f?.currency ?? null, amountCents: f?.amountCents ?? null, outcome: "overridden", reason: str(p.overridden_by) ?? str(p.why), at: r.ts, invoice: r.subject });
     }

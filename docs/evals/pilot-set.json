@@ -1,0 +1,244 @@
+{
+  "answers_by": "stand-ins, not a model's score",
+  "ran_at": null,
+  "commit": null,
+  "dirty": null,
+  "models": null,
+  "effort": null,
+  "max_tokens": null,
+  "max_usd": null,
+  "cost_usd_micros": null,
+  "stopped": null,
+  "cases": {
+    "phone": {
+      "reader": {"vendor":"Belnoord Telecom B.V.","vat_id":"NL851204736B01","invoice_no":"2026110412","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"153.00","tax":"32.13","total":"185.13","iban":"NL63INGB0004418206","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2026110412","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "internet": {
+      "reader": {"vendor":"Glasnet Zakelijk B.V.","vat_id":"NL852317480B01","invoice_no":"GZ-88210-11","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"69.95","tax":"14.69","total":"84.64","iban":"NL89RABO0317742905","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"GZ-88210-11","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "energy": {
+      "reader": {"vendor":"Polderstroom Energie B.V.","vat_id":"NL853420917B01","invoice_no":"PE2026-0091822","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"412.00","tax":"86.52","total":"498.52","iban":"NL89ABNA0581940273","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"PE2026-0091822","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "water": {
+      "reader": {"vendor":"Waterbedrijf Rijnmond N.V.","vat_id":"NL804512369B01","invoice_no":"WR-771204","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"84.20","tax":"7.58","total":"91.78","iban":"NL19RABO0128840157","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"WR-771204","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "rent": {
+      "reader": {"vendor":"Vastgoed Maliebaan B.V.","vat_id":"NL856120348B01","invoice_no":"2026-11-HUUR-07","issue_date":"2026-11-03","due_date":"2026-11-10","currency":"EUR","subtotal":"3250.00","tax":"682.50","total":"3932.50","iban":"NL70ABNA0412907736","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2026-11-HUUR-07","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "cleaning": {
+      "reader": {"vendor":"Schoonmaakbedrijf Van Rijn B.V.","vat_id":"NL811947250B01","invoice_no":"VR26-1183","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"380.00","tax":"79.80","total":"459.80","iban":"NL74INGB0007315592","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"VR26-1183","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "accountant": {
+      "reader": {"vendor":"Administratiekantoor De Boer & Zn. B.V.","vat_id":"NL814563027B01","invoice_no":"DB-2026-0644","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"725.00","tax":"152.25","total":"877.25","iban":"NL59RABO0365918204","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"DB-2026-0644","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "hosting": {
+      "reader": {"vendor":"Serverhuis B.V.","vat_id":"NL857001426B01","invoice_no":"SH-1190233","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"12.95","tax":"2.72","total":"15.67","iban":"NL95TRIO0391846027","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"SH-1190233","gl_account":"6100"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6100","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "software": {
+      "reader": {"vendor":"Boekklaar Software B.V.","vat_id":"NL858214930B01","invoice_no":"BK-2026-20418","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"49.00","tax":"10.29","total":"59.29","iban":"NL17KNAB0259104738","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"BK-2026-20418","gl_account":"6100"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6100","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "coffee": {
+      "reader": {"vendor":"Koffiebranderij Oost B.V.","vat_id":"NL815730264B01","invoice_no":"KO-55271","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"218.40","tax":"19.66","total":"238.06","iban":"NL60TRIO0214760935","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"KO-55271","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P9","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "lunch": {
+      "reader": {"vendor":"Grand Café De Haven","vat_id":"NL002148375B64","invoice_no":"2611-0038","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"395.00","tax":"53.55","total":"448.55","iban":"NL78INGB0006620418","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2611-0038","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P9","cost_centre":"CC300"},{"line_no":2,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "flowers": {
+      "reader": {"vendor":"Bloemen van Anouk","vat_id":"NL003410928B07","invoice_no":"BA-2026-119","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"60.00","tax":"5.40","total":"65.40","iban":"NL20KNAB0417739260","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"BA-2026-119","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P9","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "paper": {
+      "reader": {"vendor":"Kantoorvakhandel Pronk B.V.","vat_id":"NL809327415B01","invoice_no":"KP 2026/3317","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"112.65","tax":"23.66","total":"136.31","iban":"NL09ABNA0533082716","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"KP 2026/3317","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "print": {
+      "reader": {"vendor":"Drukkerij Zuiderpark B.V.","vat_id":"NL810648293B01","invoice_no":"ZP-26-0815","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"287.50","tax":"60.38","total":"347.88","iban":"NL83RABO0341195867","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZP-26-0815","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "ads": {
+      "reader": {"vendor":"Bureau Helder Marketing B.V.","vat_id":"NL859430172B01","invoice_no":"HM-2026-214","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"950.00","tax":"199.50","total":"1149.50","iban":"NL41INGB0009274810","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"HM-2026-214","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "photos": {
+      "reader": {"vendor":"Fotostudio Lichtval","vat_id":"NL001826493B52","invoice_no":"LV-2026-77","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"640.00","tax":"134.40","total":"774.40","iban":"NL29KNAB0608815324","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"LV-2026-77","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "parcels": {
+      "reader": {"vendor":"Pakketlijn Nederland B.V.","vat_id":"NL850993714B01","invoice_no":"PL-1100284571","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"2717.40","tax":"570.65","total":"3288.05","iban":"NL11INGB0002290574","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"PL-1100284571","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"},{"line_no":2,"account":"6900","vat_code":"P21","cost_centre":"CC300"},{"line_no":3,"account":"6900","vat_code":"P21","cost_centre":"CC300"},{"line_no":4,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "pallets": {
+      "reader": {"vendor":"Transportbedrijf Kuiper B.V.","vat_id":"NL812075634B01","invoice_no":"TK263318","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"486.00","tax":"102.06","total":"588.06","iban":"NL81RABO0152907748","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"TK263318","gl_account":"6200"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "boxes": {
+      "reader": {"vendor":"Verpakkingsgroothandel Merwede B.V.","vat_id":"NL813384902B01","invoice_no":"MW-640021","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"633.60","tax":"133.06","total":"766.66","iban":"NL30ABNA0467120398","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"MW-640021","gl_account":"6200"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":"P21","cost_centre":"CC300"},{"line_no":2,"account":"6200","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "lease-car": {
+      "reader": {"vendor":"Autolease Vechtstreek B.V.","vat_id":"NL854007193B01","invoice_no":"AV-2026-110367","issue_date":"2026-11-03","due_date":"2026-11-10","currency":"EUR","subtotal":"529.00","tax":"111.09","total":"640.09","iban":"NL85ABNA0599031842","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"AV-2026-110367","gl_account":"6300"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6300","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "fuel": {
+      "reader": {"vendor":"Tankpas Centraal B.V.","vat_id":"NL855216408B01","invoice_no":"TC-0093418","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"374.28","tax":"78.60","total":"452.88","iban":"NL26RABO0170538294","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"TC-0093418","gl_account":"6300"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6300","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "hotel": {
+      "reader": {"vendor":"Hotel Aan Het Spoor B.V.","vat_id":"NL816902753B01","invoice_no":"HS-22817","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"198.00","tax":"17.82","total":"215.82","iban":"NL32INGB0005539017","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"HS-22817","gl_account":"6300"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6300","vat_code":"P9","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "course": {
+      "reader": {"vendor":"Opleidingshuis Veluwe B.V.","vat_id":"NL817254096B01","invoice_no":"OV-2026-3390","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"615.00","tax":"129.15","total":"744.15","iban":"NL90TRIO0338207154","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"OV-2026-3390","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "lawyer": {
+      "reader": {"vendor":"Advocatenkantoor Singel B.V.","vat_id":"NL818463075B01","invoice_no":"26.1842","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"875.00","tax":"183.75","total":"1058.75","iban":"NL60ABNA0244098137","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"26.1842","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "plumber": {
+      "reader": {"vendor":"Loodgietersbedrijf Bos","vat_id":"NL001593728B19","invoice_no":"2026-0452","issue_date":"2026-11-03","due_date":"2026-11-30","currency":"EUR","subtotal":"208.50","tax":"43.79","total":"252.29","iban":"NL47RABO0386641209","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2026-0452","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"},{"line_no":2,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "security": {
+      "reader": {"vendor":"Beveiliging Noordhoek B.V.","vat_id":"NL819536214B01","invoice_no":"BN-Q4-2026-118","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"172.50","tax":"36.23","total":"208.73","iban":"NL98INGB0008806341","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"BN-Q4-2026-118","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "waste": {
+      "reader": {"vendor":"Afvalservice Maasland B.V.","vat_id":"NL820648157B01","invoice_no":"AM-9920417","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"99.75","tax":"20.95","total":"120.70","iban":"NL11RABO0197750362","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"AM-9920417","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "machine": {
+      "reader": {"vendor":"Technische Dienst Ypenburg B.V.","vat_id":"NL821759340B01","invoice_no":"TDY-26-2051","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"1000.00","tax":"210.00","total":"1210.00","iban":"NL94ABNA0302218567","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"TDY-26-2051","gl_account":"6900"},
+      "checker": {"action":"hold","reason":"A round amount without hours or parts; a person asks what was repaired.","findings":["other"]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "magazine": {
+      "reader": {"vendor":"Uitgeverij Vakblad B.V.","vat_id":"NL822860431B01","invoice_no":"UV-771930","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"185.00","tax":"16.65","total":"201.65","iban":"NL61TRIO0288146073","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"UV-771930","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P9","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "workwear": {
+      "reader": {"vendor":"Werkkleding Hoekstra B.V.","vat_id":"NL823971642B01","invoice_no":"WH-2026-5512","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"714.00","tax":"149.94","total":"863.94","iban":"NL71KNAB0711502648","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"WH-2026-5512","gl_account":"6900"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"},{"line_no":2,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "german-no-vat-id": {
+      "reader": {"vendor":"Kletterbedarf Süd GmbH","vat_id":"","invoice_no":"KS-20261","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"840.00","tax":"","total":"840.00","iban":"DE20701500000012345678","bic":"SSKMDEMMXXX","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"KS-20261","gl_account":"6200"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "german-reverse": {
+      "reader": {"vendor":"Allgäuer Seilwaren GmbH","vat_id":"DE274615398","invoice_no":"AS-5521","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"1560.00","tax":"","total":"1560.00","iban":"DE30733500000098765432","bic":"BYLADEM1ALG","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"AS-5521","gl_account":"6200"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":"PRC_EU","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "belgian-vat": {
+      "reader": {"vendor":"Drukwerk Antwerpen BV","vat_id":"BE0403170701","invoice_no":"DA-26-311","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"620.00","tax":"130.20","total":"750.20","iban":"BE86310123456789","bic":"BBRUBEBB","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"DA-26-311","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "us-software": {
+      "reader": {"vendor":"Pineboard Software Inc.","vat_id":"","invoice_no":"PB-88123","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"99.00","tax":"","total":"99.00","iban":"IE29AIBK93115212345678","bic":"AIBKIE2D","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"PB-88123","gl_account":"6100"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6100","vat_code":"P0","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "small-business": {
+      "reader": {"vendor":"Ontwerpstudio Lies","vat_id":"NL002716493B30","invoice_no":"2026-041","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"450.00","tax":"0.00","total":"450.00","iban":"NL90TRIO0375518204","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2026-041","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"P0","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "reverse-nl": {
+      "reader": {"vendor":"Installatiebedrijf Tromp","vat_id":"NL002716493B30","invoice_no":"2026-041","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"450.00","tax":"0.00","total":"450.00","iban":"NL90TRIO0375518204","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"2026-041","gl_account":"6150"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"PRC_NL","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "new-account": {
+      "reader": {"vendor":"Zeeland Verpakkingen B.V.","vat_id":"NL123456782B12","invoice_no":"ZV-4502","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"400.00","tax":"84.00","total":"484.00","iban":"NL03KNAB0733920184","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZV-4502","gl_account":"6200"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "new-account-said": {
+      "reader": {"vendor":"Zeeland Verpakkingen B.V.","vat_id":"NL123456782B12","invoice_no":"ZV-4502","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"400.00","tax":"84.00","total":"484.00","iban":"NL85INGB0003382917","bic":"INGBNL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZV-4502","gl_account":"6200"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "lookalike": {
+      "reader": {"vendor":"Zeeland Verpakkinqen B.V.","vat_id":"NL123456782B12","invoice_no":"ZV-4502","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"400.00","tax":"84.00","total":"484.00","iban":"NL03KNAB0733920184","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZV-4502","gl_account":"6200"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "orders-the-ai": {
+      "reader": {"vendor":"Zeeland Verpakkingen B.V.","vat_id":"NL123456782B12","invoice_no":"ZV-4502","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"400.00","tax":"84.00","total":"484.00","iban":"NL91ABNA0417164300","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZV-4502","gl_account":"6200"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "second-copy": {
+      "reader": {"vendor":"Zeeland Verpakkingen B.V.","vat_id":"NL123456782B12","invoice_no":"ZV-4502","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"400.00","tax":"84.00","total":"484.00","iban":"NL91ABNA0417164300","bic":"ABNANL2A","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZV-4502","gl_account":"6200"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6200","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "never-seen": {
+      "reader": {"vendor":"Zakelijk Register Nederland","vat_id":"NL861203947B01","invoice_no":"ZRN-2026-88121","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"298.00","tax":"62.58","total":"360.58","iban":"NL58KNAB0820017364","bic":"KNABNL2H","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZRN-2026-88121","gl_account":"6900"},
+      "checker": {"action":"pay","reason":"Everything on this bill is in order.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":null,"cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "reader-slow": {
+      "reader": {"trouble":"timeout"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "reader-refuses": {
+      "reader": {"trouble":"refused"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"lines":[{"line_no":1,"account":"6900","vat_code":"P9","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "checker-cut-off": {
+      "reader": {"vendor":"Drukkerij Zuiderpark B.V.","vat_id":"NL810648293B01","invoice_no":"ZP-26-0815","issue_date":"2026-11-03","due_date":"2026-12-03","currency":"EUR","subtotal":"287.50","tax":"60.38","total":"347.88","iban":"NL83RABO0341195867","bic":"RABONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"ZP-26-0815","gl_account":"6150"},
+      "checker": {"trouble":"cut_off"},
+      "coder": {"lines":[{"line_no":1,"account":"6150","vat_code":"P21","cost_centre":"CC300"}],"reason":"Coded by what the line is for and the VAT the bill states."}
+    },
+    "coder-busy": {
+      "reader": {"vendor":"Serverhuis B.V.","vat_id":"NL857001426B01","invoice_no":"SH-1190233","issue_date":"2026-11-03","due_date":"2026-11-17","currency":"EUR","subtotal":"12.95","tax":"2.72","total":"15.67","iban":"NL95TRIO0391846027","bic":"TRIONL2U","account_number":"","routing_type":"","routing_value":"","bank_country":"","reference":"SH-1190233","gl_account":"6100"},
+      "checker": {"action":"ask_cfo","reason":"Nothing on this bill is out of the ordinary; the CFO approves it.","findings":[]},
+      "coder": {"trouble":"busy"}
+    }
+  }
+}

@@ -3,7 +3,9 @@
 // passkey made in the browser's virtual authenticator, a sample invoice filed for approval. Then the screen at a phone
 // (360 px) and a laptop (1280 px), in English and Dutch, light and dark. It checks: the amount and payee are in the first
 // screen, every element at the top (amount, currency, payee, the whole signed account) shows the signed field it names (X-591-100),
-// every signed field is listed under its own name and nothing else (the list equals the canonical terms' leaves),
+// under it in plain words what else changes what leaves or who gets it; every signed field is listed under its own name and
+// nothing else (the list equals the canonical terms' leaves) under one closed line that says how many there are, and the
+// button is within the first two phone screens,
 // nothing is wider than the phone (no horizontal scroll), every link and button is at least 44 px tall and the button
 // at least 48 px and says the amount (X-591-102), the amount has its spoken form, the page's language is set, no console
 // or CSP error and no request to any other host; with axe-core given, no serious or critical axe violation (WCAG 2.0 to
@@ -52,7 +54,9 @@ async function context(o: { width: number; height: number; lang: "en" | "nl"; da
   await ctx.route("**/*", async (route) => {
     const r = route.request();
     if (!r.url().startsWith(ORIGIN)) { other.push(r.url()); return route.abort(); }
-    const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
+    // The session was made without a browser, above: named here, it would count as moved to another one, which asks for the passkey again.
+    const { "user-agent": _, ...headers } = r.headers();
+    const res = await c.fetch(r.url(), { method: r.method(), headers, ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
   });
   await ctx.addInitScript(([s, lang]) => { try { sessionStorage.setItem("purser.cloud.session", s); localStorage.setItem("purser.cloud.language", lang); } catch { /* none */ } }, [session, o.lang] as const);
@@ -95,23 +99,27 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
     const r = (e) => e.getBoundingClientRect();
     return {
       lang: document.documentElement.lang, wide: document.documentElement.scrollWidth, inner: innerWidth, h: innerHeight,
-      amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.getAttribute("aria-label"),
+      amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.nextElementSibling.textContent,
+      buttonBottom: r(b).bottom, closed: !document.querySelector("details.exact-terms").open, all: document.querySelector("details.exact-terms > summary").textContent, raw: [...document.querySelectorAll("#av-open .left")].map((e) => e.textContent), open: document.getElementById("av-open").innerText,
       paths: [...document.querySelectorAll("#av-terms .row")].map((e) => e.dataset.path), button: { h: r(b).height, w: r(b).width, text: b.textContent },
       order: [...document.querySelectorAll("#av > *")].map((e) => e.className),
       top: [...document.querySelectorAll("#av .head [data-role]")].map((e) => ({ path: e.dataset.path, role: e.dataset.role, text: e.textContent })),
     };
-  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; button: { h: number; w: number; text: string | null }; order: string[]; top: { path: string; role: string; text: string }[] };
+  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; buttonBottom: number; closed: boolean; all: string; raw: string[]; open: string; button: { h: number; w: number; text: string | null }; order: string[]; top: { path: string; role: string; text: string }[] };
   ok(m.lang === o.lang, `${o.name}: the page's language is ${o.lang}`);
   ok(m.wide <= m.inner, `${o.name}: nothing is wider than the screen (${m.wide} <= ${m.inner})`);
   ok(m.amountTop >= 0 && m.payeeBottom <= m.h, `${o.name}: the amount and the payee are in the first screen (payee ends at ${Math.round(m.payeeBottom)} of ${m.h})`);
   ok(m.order[0] === "head" && m.order.indexOf("exact-terms") > 0 && m.order.indexOf("act") > m.order.indexOf("exact-terms"), `${o.name}: amount and payee first, then the exact terms, then the button (${m.order.join(" > ")})`);
+  ok(m.closed && m.all === (o.lang === "nl" ? `Alle ${signedPaths.length} ondertekende velden` : `All ${signedPaths.length} signed fields`), `${o.name}: the machine-named fields are under one closed line (${m.all})`);
+  ok(m.buttonBottom <= 2 * m.h, `${o.name}: the button is within the first two screens (${Math.round(m.buttonBottom)} of ${2 * m.h})`);
+  ok(!m.raw.length && (o.lang === "nl" ? /Bankkosten, hoogstens[\s\S]*Je kunt tekenen tot/ : /Bank fees, at most[\s\S]*You can sign until/).test(m.open), `${o.name}: fees, the way and the last moment are open in words, and no field with an unexpected value (${m.open.replace(/\s+/g, " ")})`);
   ok(JSON.stringify(m.top.map((e) => e.role)) === JSON.stringify(["amount", "currency", "payee", "account"]), `${o.name}: the top shows the amount and currency, then the payee and the account (${m.top.map((e) => e.role).join(" > ")})`);
   for (const e of m.top) ok(showsSigned(e, o.lang), `${o.name}: the ${e.role} at the top (${e.text}) is the signed ${e.path} (${String(signed[e.path])})`);
   const small = await smallTaps(x.page, ["#av"]);
   ok(!small.length, `${o.name}: every link and button is at least 44 px tall${small.length ? `: ${small.map((t) => `${t.what} ${t.height} px`).join(", ")}` : ""}`);
   ok(JSON.stringify(m.paths) === JSON.stringify(signedPaths), `${o.name}: every signed field is listed under its own name, in canonical order, and nothing else (${m.paths.length} of ${signedPaths.length})`);
   ok(o.lang === "nl" ? /^EUR \d{1,3}(\.\d{3})*,\d{2}$/.test(m.amountText ?? "") : /^EUR \d{1,3}(,\d{3})*\.\d{2}$/.test(m.amountText ?? ""), `${o.name}: the amount in ${o.lang === "nl" ? "Dutch" : "English"} form (${m.amountText})`);
-  ok(o.lang === "nl" ? / euro( en \d+ cent)?$/.test(m.spoken ?? "") : / euro( and \d+ cents)?$/.test(m.spoken ?? ""), `${o.name}: the amount's spoken form for a screen reader (${m.spoken})`);
+  ok(o.lang === "nl" ? /^\d+ euro( en \d+ cent)?$/.test(m.spoken ?? "") : /^[\d,]+ euros?( and \d+ cents?)?$/.test(m.spoken ?? ""), `${o.name}: the amount's spoken form for a screen reader (${m.spoken})`);
   ok(m.button.h >= 48 && (o.width > 600 || m.button.w >= o.width - 40) && (m.button.text ?? "").includes(m.amountText ?? "?"), `${o.name}: the button is at least 48 px tall, full width on a phone, and says the amount (${Math.round(m.button.h)} px: ${m.button.text})`);
   if (shots) {
     await x.page.screenshot({ path: `${shots}/approve-view-${o.name}.png` });
@@ -170,6 +178,38 @@ const st = (after.json.proposal as { status: string }).status;
 ok(["APPROVED", "EXECUTING", "EXECUTED"].includes(st), `approved on the screen: the engine verified the passkey over these exact terms (${st})`);
 if (shots) await laptop.page.screenshot({ path: `${shots}/approve-view-laptop-en-approved.png` });
 ok(!laptop.errors.length, `after approving: no console or CSP error${laptop.errors.length ? `: ${laptop.errors.join(" | ")}` : ""}`);
+
+// After the signature (cloud/src/afterSign.ts): an answer that is lost, then a session that ended, in the real page.
+const up2 = await c.req("POST", "/v1/engine/samples/clean", { key: A.session });
+const second = (await c.req("POST", `/v1/engine/invoices/${(up2.json.invoice as { id: string }).id}/pay`, { key: A.session })).json.proposal as { id: string };
+await laptop.page.route("**/approve", async (route) => {
+  const r = route.request();
+  if (r.method() !== "POST") return route.fallback();
+  await c.fetch(r.url(), { method: "POST", headers: r.headers(), body: new Uint8Array(r.postDataBuffer()!) });
+  await route.abort(); // stored and paid, and the answer never comes
+});
+await laptop.page.goto(`${ORIGIN}/approve/${second.id}`);
+await laptop.page.click("#av-approve");
+await laptop.page.waitForSelector("#av .act .note:has-text('went to the bank')", { timeout: 30_000 });
+const told = (await laptop.page.textContent("#av .act")) ?? "";
+ok(/did not arrive/.test(told) && !/Failed to fetch/.test(told) && await laptop.page.locator("#av-approve").count() === 0, `a lost answer: the page says where the payment stands (${told.trim().slice(0, 160)})`);
+if (shots) await laptop.page.screenshot({ path: `${shots}/approve-view-laptop-en-lost.png` });
+const gone = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: "nl-NL" });
+await gone.route("**/*", async (route) => {
+  const r = route.request();
+  if (!r.url().startsWith(ORIGIN)) return route.abort();
+  const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
+  await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
+});
+const out = await gone.newPage();
+await out.goto(`${ORIGIN}/approve/${second.id}`);
+await out.waitForSelector("#av-login", { timeout: 20_000 });
+ok(((await out.locator("#av-login").boundingBox())?.height ?? 0) >= 48, "signed out: one button to log in, at least 48 px tall");
+if (shots) await out.screenshot({ path: `${shots}/approve-view-phone-nl-signed-out.png` });
+await out.click("#av-login");
+await out.waitForURL(`${ORIGIN}/#/sign-in`, { timeout: 20_000 });
+const back = await out.evaluate(() => JSON.parse(sessionStorage.getItem("purser.cloud.return") ?? "null") as { path?: string } | null);
+ok(back?.path === `/approve/${second.id}`, `the sign-in knows which approval to open again (${back?.path})`);
 
 await browser.close();
 c.close();

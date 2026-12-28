@@ -62,13 +62,19 @@ describe("a second key for high-risk payments, in Purser Cloud's engine", () => 
   });
 
   it("switches the rule on only with the CFO's Face ID on the policy change", async () => {
-    // As the console sends it: every trigger as it stands on screen; only what changes is proposed.
+    // The form that changes the rule is drawn from the rule in force.
+    const rule = async () => (await c.req("GET", "/v1/engine", { key: A.session })).json.second_key_rule;
+    const OFF = { "approval.second_key_eur": "", "approval.second_key_new_payee": "off", "approval.second_key_bank_changed": "off", "approval.second_key_new_country": "off" };
+    expect(await rule()).toEqual(OFF);
+    // A caller that sends every trigger as it stands: only what changes is proposed.
     const r = await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.second_key_eur", to: "1000.00" }, { key: "approval.second_key_new_payee", to: "off" }, { key: "approval.second_key_bank_changed", to: "off" }, { key: "approval.second_key_new_country", to: "off" }] } });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const change = r.json.proposal as Proposal;
     expect(change).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
     expect((await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.four_eyes_eur", to: "" }] } })).status).toBe(409);
+    expect(await rule(), "proposed is not in force").toEqual(OFF);
     expect((await approve(change, phone)).json).toMatchObject({ status: "approved" });
+    expect(await rule()).toEqual({ ...OFF, "approval.second_key_eur": "1000.00" });
     expect((await proposal(change.id)).status).toBe("EXECUTED");
   });
 
@@ -122,6 +128,10 @@ describe("two people's keys on one high-risk payment: each reads what is left fo
       };
       const own = await enrol(sa, a.phone);
       expect(own.status, JSON.stringify(own.json)).toBe(200);
+      // With a second CFO there from the start, the first approval key waits too: that CFO is told and may say no.
+      expect(own.json.cooling_until).toBeTruthy();
+      c2.clock.now = new Date(c2.clock.now.getTime() + 73 * 3_600_000); vi.setSystemTime(c2.clock.now);
+      await again();
       const second = await enrol(sb, b.phone, a.phone);
       expect(second.status, JSON.stringify(second.json)).toBe(200);
       c2.clock.now = new Date(c2.clock.now.getTime() + 73 * 3_600_000); vi.setSystemTime(c2.clock.now); // Carla's new key is past its cooling-off
@@ -136,6 +146,8 @@ describe("two people's keys on one high-risk payment: each reads what is left fo
       expect((await c2.req("POST", "/v1/engine/documents", { key: owner, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: b64(await pdfOf(EN)) } })).status).toBe(200);
       const paid = await c2.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: owner }), p = paid.json.proposal as Proposal;
       expect(p, JSON.stringify(paid.json)).toBeTruthy();
+      // Said before the first signature (27 Dec 2026): a page can tell its reader that theirs alone is not enough.
+      expect((p as { needs_two?: true }).needs_two).toBe(true);
       const sign2 = async (s: string, k: FakeAuthenticator) => (await c2.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s, body: { terms_sha256: p.terms_sha256, credential: by(k, p.challenge) } })).json;
       const read = async () => ((await c2.req("GET", `/v1/engine/proposals/${p.id}`, { key: sa })).json.proposal as Proposal).second_key as unknown as { message: string; message_new: string; people: { message: string; passkeys: string[] }[] };
       const { keyWords } = runInNewContext(`${KEY_STEP_JS};({keyWords})`, {}) as { keyWords(p: object, ids: string[]): string };

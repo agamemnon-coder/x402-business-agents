@@ -15,13 +15,13 @@
 export const TIMING_JS = String.raw`const movedOn=(p,q)=>q.status!=='PENDING_APPROVAL'||q.terms_sha256!==p.terms_sha256;
 const timingChanged=async(p,read)=>{let q;try{q=await read();if(!q)throw new Error('no proposal')}catch(e){if(e instanceof Expired)throw e;throw new Error(t('cs.eng.not_checked'))}
   return movedOn(p,q)||!!q.practice_now!==!!p.practice_now?q:null};
-// From "at once" to waiting: how long, unless no channel is set: then the page has its own line on what the payment waits for.
+${/* From "at once" to waiting: how long, unless no channel is set: then the page has its own line on what the payment waits for. */""}
 const changedWords=(p,q,eng)=>{const w=(eng&&eng.cancel_window)||{};return movedOn(p,q)?t('cs.eng.changed_open'):p.practice_now&&w.minutes>0&&eng.alert_channels!==0?t('cs.eng.timing_waits',{n:String(w.minutes)}):t('cs.eng.timing_changed')};`;
 
 export const SIGN_CARD_JS = String.raw`
-// --- About this signature (cloud/src/consoleSignCard.ts) ----------------------------------------------------------------
+${/* --- About this signature (cloud/src/consoleSignCard.ts) ---------------------------------------------------------------- */""}
 ` + TIMING_JS + String.raw`
-// o: p (the proposal), key (this person's approval key, or null), owner (approves as owner, no CFO), link (the approval screen), spc (how the browser asks).
+${/* o: p (the proposal), key (this person's approval key, or null), owner (approves as owner, no CFO), link (the approval screen), spc (how the browser asks). */""}
 function signFold(o){const p=o.p,line=(x)=>x?el('p','',x):null;
   const d=el('details','about-sign',[el('summary','',t('cs.eng.about_h')),el('p','',t('cs.eng.signs')),
     el('h3','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))]),

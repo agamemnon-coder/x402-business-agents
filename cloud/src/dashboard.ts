@@ -41,9 +41,12 @@ export async function openingCash(db: TenantDb, currency: string): Promise<numbe
 }
 
 const AGENTS = new Set(["sourcing", "support", "treasury", "checker", "coder", "payer", "reader", "claude"]);
+/** A supplier invoice's line in the spend: the CFO approved it, or Purser's code paid it within the limit to pay alone (the register's own word, approval.required). */
+export const invoiceSpend = (t: Pick<Tx, "approval">): { key: "invoices" | "invoices_alone"; label: string } =>
+  (t.approval.required ? { key: "invoices", label: "Supplier invoices, CFO-approved" } : { key: "invoices_alone", label: "Supplier invoices, paid by Purser within the limit" });
 export const agentOf = (t: Pick<Tx, "approval" | "description">): string | null => /\bthe (\w+) agent\b/i.exec(`${t.approval.authority} ${t.description}`)?.[1]?.toLowerCase() ?? null;
 const reasonWords: Record<string, string> = { LIMIT_EXCEEDED: "over the card's limit", MERCHANT_CATEGORY_NOT_ALLOWED: "a merchant category this card may not pay" };
-const who = (actor: string) => (actor === "human" ? "The CFO" : AGENTS.has(actor) && actor !== "claude" ? agentName(actor) : actor === "awx-executor" ? "Purser (Airwallex)" : "Purser's code");
+const who = (actor: string) => (actor === "human" ? "The CFO" : AGENTS.has(actor) && actor !== "claude" ? agentName(actor) : actor === "awx-executor" ? "Purser" : "Purser's code");
 
 // by: who acted, for the Overview's timeline icon (14 Nov): an agent, the CFO, Purser's code, or the rail (Airwallex:
 // what Purser carried out there, and what Airwallex declined).
@@ -133,13 +136,15 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
     if (ok) { s.cents += c; s.count++; } else s.declined++;
     spend.set(key, s);
   };
-  const parts = { inbox: { count: 0, cents: 0 }, outside: { count: 0, cents: 0 }, fees: 0 };
+  const none = () => ({ inbox: { count: 0, cents: 0 }, outside: { count: 0, cents: 0 }, fees: 0 });
+  const parts: Record<string, ReturnType<typeof none>> = { invoices: none(), invoices_alone: none() };
   for (const t of txs.filter((x) => x.direction === "out" && x.currency === currency)) {
     const fee = t.fee && t.fee.currency === currency ? cents(t.fee.amount) : 0;
     if (t.invoice) {
-      bump("invoices", "Supplier invoices, CFO-approved", cents(t.amount) + fee, t.moved);
+      const by = invoiceSpend(t);
+      bump(by.key, by.label, cents(t.amount) + fee, t.moved);
       // What the bar holds (jury review, 13 Nov): the inbox's paid invoices, invoice payments with no inbox invoice, fees.
-      if (t.moved) { const part = t.invoice.ap_id ? parts.inbox : parts.outside; part.count++; part.cents += cents(t.amount); parts.fees += fee; }
+      if (t.moved) { const held = parts[by.key]!, part = t.invoice.ap_id ? held.inbox : held.outside; part.count++; part.cents += cents(t.amount); held.fees += fee; }
     }
     else { const a = agentOf(t); bump(a ?? "other", a ? `${agentName(a)}, own card` : "Other", cents(t.amount) + fee, t.moved); }
   }
@@ -167,7 +172,8 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
   const credit = (r: { body_json: string }) => { try { return (JSON.parse(r.body_json) as { doc_kind?: unknown } | null)?.doc_kind === "credit_note"; } catch { return false; } };
   const invoices: Record<string, { count: number; amount: string }> = {};
   for (const k of ["paid", "waiting_cfo", "needs_vendor", "open", "stopped"]) invoices[k] = { count: 0, amount: "0.00" };
-  for (const r of inv.filter((x) => x.currency === currency)) { const k = state(r.status); invoices[k]!.count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + (credit(r) ? -cents(r.total) : cents(r.total))); }
+  // A bill a person said was paid another way is none of these: Purser did not pay it, and nothing is open.
+  for (const r of inv.filter((x) => x.currency === currency && x.status !== "paid_elsewhere")) { const k = state(r.status); invoices[k]!.count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + (credit(r) ? -cents(r.total) : cents(r.total))); }
   const duplicates = audit.filter((r) => r.event === "ap.duplicate_document").length;
 
   // The feed: the newest decisions, newest first; the counts from decisionLog, the one source the MCP tools use too.
@@ -183,7 +189,7 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
     money: { in: money(totalIn), out: money(totalOut), net: money(totalIn - totalOut), opening: money(opening), cash: money(opening + totalIn - totalOut), movements: main.length, other_currencies: [...byCur.keys()].filter((c) => c !== currency) },
     cash: days.map((d) => ({ day: d.day, in: money(d.in), out: money(d.out), net: money(d.net), balance: money(opening + d.net) })),
     spend: [...spend.values()].sort((a, b) => b.cents - a.cents).map((s) => ({ key: s.key, label: s.label, amount: money(s.cents), count: s.count, declined: s.declined,
-      ...(s.key === "invoices" ? { parts: { inbox: { count: parts.inbox.count, amount: money(parts.inbox.cents) }, outside: { count: parts.outside.count, amount: money(parts.outside.cents) }, fees: money(parts.fees) } } : {}) })),
+      ...(parts[s.key] ? { parts: { inbox: { count: parts[s.key]!.inbox.count, amount: money(parts[s.key]!.inbox.cents) }, outside: { count: parts[s.key]!.outside.count, amount: money(parts[s.key]!.outside.cents) }, fees: money(parts[s.key]!.fees) } } : {}) })),
     rails: [...rails.values()].sort((a, b) => b.cents - a.cents).map((r) => ({ rail: r.rail, amount: money(r.cents), count: r.count })),
     approvals: { weeks: [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ week: w.week, cfo: w.cfo, cfo_amount: money(w.cfo_cents), alone: w.alone, alone_amount: money(w.alone_cents) })),
       approved_by_cfo: approvedByCfo, waiting: invoices.waiting_cfo!.count },

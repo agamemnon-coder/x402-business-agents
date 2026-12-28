@@ -1,0 +1,51 @@
+// What the portal may weigh, as it travels (gzip, level 9), in bytes. Held by test/portal-budget.test.ts, which says by
+// how much a part is over; docs/portal-parts.md says what to do then. Measured 24 December 2026, with a tenth to spare.
+export const PORTAL_BUDGET = {
+  /** The page at /: its head, its first lines and the list of its files. */
+  document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
+  /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
+  shell: 212_000,
+  /** The shell's stylesheet. */
+  look: 36_500,
+  /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
+  screen: 12_000,
+  screens: {
+    // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
+    // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
+    // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
+    welcomeView: 16_500, sandboxView: 14_400, airwallexView: 13_500,
+    agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
+    // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
+    // now, and a person whose passkey goes sees which of their keys still work.
+    overviewView: 48_300, settingsView: 30_300,
+    pilotView: 29_000, invoicesView: 15_000,
+    // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
+    // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these
+    // screens and invoiceView carry some of that themselves.
+    exitView: 14_400, closingView: 17_900,
+    // 25 December 2026: the agreements with Purser's own providers and whom to call when a company's data may have leaked.
+    // 27 December 2026: the alarms of the last day, so the operator sees why security is not ok.
+    // The same day: the globe behind its log-in card (12,000), at the owner's word; only the platform's owner opens this page.
+    // And the pilots' notes by pilot, kind and page (was 36,000).
+    // 28 Dec 2026: the pilot requests came in here from the site's own inbox (./consolePilotAsks.ts); only the operator loads it.
+    platformView: 46_600,
+    // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
+    // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
+    // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
+    invoiceView: 62_400, suppliersView: 17_000, payeeView: 16_000,
+    // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
+    securityView: 21_900,
+    // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same
+    // day the access review says who may do what and has each person's own buttons, so a finding is acted on where it is read.
+    // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
+    recordsView: 17_000,
+    // The film of the opening (its own file: it is not in the first script).
+    openingView: 22_000,
+  } as Readonly<Record<string, number>>,
+  /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
+  requests: 7,
+  /** The same on a Dutch page: the server's sentences in Dutch are a file beside the shell since 25 December 2026, 9,000 bytes out of the first script. */
+  requestsInDutch: 8,
+  /** Files any one screen may need, so that opening it is one round trip and few answers. */
+  filesPerScreen: 4,
+} as const;

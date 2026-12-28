@@ -11,6 +11,12 @@
 /** The CSP directives every page with a script carries. */
 export const TT_CSP = "require-trusted-types-for 'script'; trusted-types default";
 
+/** The same for a page that writes to no such sink, or runs no script at all: no policy may be made there, none named. */
+export const TT_NONE_CSP = "require-trusted-types-for 'script'; trusted-types 'none'";
+
+/** A page's CSP with Trusted Types required: its own words when it says them already, else the ones that allow no policy. */
+export const withTrustedTypes = (csp: string): string => (/(?:^|;)\s*require-trusted-types-for\s+'script'/i.test(csp) ? csp : `${csp.replace(/;\s*$/, "")}; ${TT_NONE_CSP}`);
+
 /**
  * One of Purser's icons: an <svg> holding only shape elements, each attribute one of a fixed list of names, separated by
  * whitespace and quoted (security review, 11 Dec 2026: "<svg/onload=…>" used "/" as the separator and passed a test that

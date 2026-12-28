@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parsePublicKey, verifySums } from "../../../scripts/appliance-pq-sign.js";
+import { HSS_CONTEXTS, SIGNATURE_TAG, verifySignatureFile } from "../../../src/crypto/lms/signer.js";
 import { hssVerify } from "./hss.js";
 import type { Get, GetOptions } from "./net.js";
 import { verifyJsonl, type SigstoreTrust } from "./sigstore.js";
@@ -22,7 +23,7 @@ import { verifyJsonl, type SigstoreTrust } from "./sigstore.js";
 export const REPO = "agamemnon-coder/x402-business-agents";
 export const API_HOST = "api.github.com";
 export const ASSET_HOST = "release-assets.githubusercontent.com";
-export const KEYS = { slh: "/usr/lib/purser/appliance-release-key.pub", hss: "/usr/lib/purser/appliance-release-key.hss.pub", sigstore: "/usr/lib/purser/sigstore.json" } as const;
+export const KEYS = { slh: "/usr/lib/purser/appliance-release-key.pub", hss: "/usr/lib/purser/appliance-hss-key.pub", sigstore: "/usr/lib/purser/sigstore.json" } as const;
 
 const Asset = z.object({ id: z.number().int(), name: z.string().max(200), size: z.number().int(), url: z.string().url() }).passthrough();
 const Release = z.object({ tag_name: z.string().max(100), name: z.string().max(200).nullable(), body: z.string().max(200_000).nullable(), draft: z.boolean(), prerelease: z.boolean(), published_at: z.string().nullable(), html_url: z.string().url(), assets: z.array(Asset).max(200) }).passthrough();
@@ -30,7 +31,7 @@ const Release = z.object({ tag_name: z.string().max(100), name: z.string().max(2
 export interface Check { id: "sums" | "slh_dsa" | "hss" | "attestation" | "rollback"; label: string; ok: boolean; detail: string }
 export interface GithubCheck {
   checked_at: string; source: "github"; verified: boolean; detail: string;
-  release: { tag: string; version: string; published_at: string; prerelease: boolean; url: string; changelog: string } | null;
+  release: { tag: string; version: string; published_at: string; prerelease: boolean; url: string; changelog: string; security_version: number | null } | null;
   checks: Check[];
 }
 export interface Keys { slhPub: string | null; hssPub: Buffer | null; trust: SigstoreTrust | null }
@@ -41,6 +42,12 @@ const LABELS: Record<Check["id"], string> = {
   sums: "SHA256SUMS and the image manifest", slh_dsa: "SLH-DSA-SHA2-192s signature", hss: "HSS/LMS signature",
   attestation: "GitHub build attestation (Sigstore)", rollback: "Rollback floor and channel",
 };
+
+/** SHA256SUMS.hss.sig as sign-release.sh makes it (scripts/lms-sign.ts, under its context); a bare RFC 8554 signature too. */
+function hssOver(pub: Buffer, sig: Buffer, sums: Buffer): boolean {
+  if (sig.subarray(0, SIGNATURE_TAG.length).toString("latin1") !== SIGNATURE_TAG) return hssVerify(pub, sig, sums);
+  return verifySignatureFile(new Uint8Array(sums), sig.toString("utf8"), new Uint8Array(pub), HSS_CONTEXTS.applianceImage).ok;
+}
 
 /** The SHA-256 sha256sum lists for exactly `name` ("<64 lowercase hex>  <name>" on one line), or null. */
 export function sumsLine(text: string, name: string): string | null {
@@ -77,7 +84,7 @@ export function checkRelease(files: Record<string, Buffer | undefined>, o: { ver
   const hssSig = files["SHA256SUMS.hss.sig"];
   if (!o.keys.hssPub) add("hss", false, `no HSS key in this image (${KEYS.hss})`);
   else if (!sums || !hssSig) add("hss", false, "the release has no SHA256SUMS.hss.sig");
-  else { const ok = hssVerify(o.keys.hssPub, hssSig, sums); add("hss", ok, ok ? "verified under the image's HSS key" : "refused: the HSS signature does not verify"); }
+  else { const ok = hssOver(o.keys.hssPub, hssSig, sums); add("hss", ok, ok ? "verified under the image's HSS key" : "refused: the HSS signature does not verify"); }
   const att = Object.entries(files).find(([n]) => n.endsWith(".intoto.jsonl"))?.[1];
   if (!o.keys.trust) add("attestation", false, `no Sigstore trust in this image (${KEYS.sigstore})`);
   else if (!sums || !att) add("attestation", false, "the release has no build attestation (*.intoto.jsonl): refused");
@@ -88,6 +95,11 @@ export function checkRelease(files: Record<string, Buffer | undefined>, o: { ver
   else if (o.prerelease && o.channel !== "candidate") add("rollback", false, "a candidate release, and this machine follows stable");
   else add("rollback", true, `${o.version} is newer than ${o.current || "nothing"}${o.floor ? ` and not below the floor ${o.floor}` : ""}`);
   return out;
+}
+
+/** The signed image manifest's security version (its hash is in SHA256SUMS: the "sums" check); null when it has none. */
+export function securityVersionOf(manifest: Buffer | undefined): number | null {
+  try { return z.object({ security_version: z.number().int().min(1).max(64) }).parse(JSON.parse(manifest?.toString("utf8") ?? "")).security_version; } catch { return null; }
 }
 
 /** The whole check: list the releases, choose one, fetch its small files, check them. */
@@ -122,7 +134,7 @@ export async function githubCheck(get: Get, net: Omit<GetOptions, "headers" | "a
   return {
     checked_at, source: "github", verified,
     detail: verified ? `${version}: every check holds; the operator installs it (PIN and key).` : `${version}: ${checks.filter((c) => !c.ok).length} check(s) refuse it.`,
-    release: { tag: rel.tag_name, version, published_at: rel.published_at ?? "", prerelease: rel.prerelease, url: rel.html_url, changelog: (rel.body ?? "").slice(0, 8000) },
+    release: { tag: rel.tag_name, version, published_at: rel.published_at ?? "", prerelease: rel.prerelease, url: rel.html_url, changelog: (rel.body ?? "").slice(0, 8000), security_version: securityVersionOf(files[`purser-appliance_${version}.image.json`]) },
     checks,
   };
 }

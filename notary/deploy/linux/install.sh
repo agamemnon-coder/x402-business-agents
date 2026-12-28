@@ -50,5 +50,6 @@ systemctl enable --now purser-notary purser-notary-caddy
 for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/healthz >/dev/null 2>&1 && break; sleep 1; done
 curl -fsS http://127.0.0.1:8787/healthz
 echo "The notary's public keys, to pin in Purser (not secret):"
-NOTARY_DATA_DIR=/var/lib/purser-notary "$OPT/node/bin/node" "$OPT/app/dist/cli.js" keys
+# As the service's own user: the notary opens key files for no one else, root included.
+runuser -u purser-notary -- env NOTARY_DATA_DIR=/var/lib/purser-notary "$OPT/node/bin/node" "$OPT/app/dist/cli.js" keys
 echo "Next: back the key files up (docs/security/approval-notary.md, key backup); allow inbound TCP 443 only."

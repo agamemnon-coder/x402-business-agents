@@ -10,6 +10,7 @@ import { secureRandomB64u } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { AGENT_DISPLAY } from "../config/brand.js";
+import { noteOwnRefusedTry } from "../guard/refusedTries.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { revokeAgentTokens } from "./agentTokenStore.js";
 import { identityHook } from "./identityHook.js";
@@ -69,7 +70,8 @@ export const TOOL_REFUSED = "principal.tool_refused";
  * least privilege failed open for the Checker, the Payer, the Controller and the Books agent. "claude" is the
  * scorecard's Claude-alone arm (src/evals/scorecard.ts): stand-in tools in a throwaway ledger, measuring a model
  * without Purser's controls; none of them reaches a rail. "crypto-steward" (src/crypto/steward/briefing.ts) and
- * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over.
+ * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over. On watch
+ * (src/sentinel/watch.ts) the Sentinel also opens its own findings, read only.
  */
 export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel" | "purser-guard", string> = {
   checker: "supplier_on_file check_bank_details invoice_history verify_totals policy_limits expected_amount decide",
@@ -80,7 +82,8 @@ export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "bo
   // The advisory briefings (integration, 4 Dec 2026): each hands its answer over and changes nothing. Default deny had
   // left both with no list, so every briefing was refused and fell back to the deterministic report alone.
   "crypto-steward": "submit_briefing",
-  "purser-sentinel": "submit_briefing",
+  // On watch (src/sentinel/watch.ts, 25 Dec 2026): what it may open is what the round computed, and it hands proposals over for a person.
+  "purser-sentinel": "submit_briefing open_finding open_layer past_proposals recent_changes submit_proposals",
   // Sentinel Guard's triage (src/guard/triage.ts): hands its grouping and suggestions over; code's gate decides.
   "purser-guard": "submit_triage",
 };
@@ -140,6 +143,9 @@ export function principalActive(db: DB, id: string, now = new Date()): boolean {
 export function authorize(db: DB, id: string, need: Need, now = new Date()): string | null {
   const p = principal(db, id, now);
   if (!p) return null;
+  // It tries on after it was revoked: refused as always, and written down once a day (X-PLAN-050). An outside agent's try is
+  // counted where its call comes in (src/platform/mcpServer.ts).
+  if (p.status === "REVOKED" && p.kind === "internal") noteOwnRefusedTry(db, id, now);
   if (p.status === "REVOKED") return `principal_revoked: ${who(id)}'s identity was revoked${p.reason ? ` (${p.reason})` : ""}; it can do nothing`;
   if (p.expires_at && Date.parse(p.expires_at) <= now.getTime()) return `principal_expired: ${who(id)}'s identity expired at ${p.expires_at}`;
   const c = JSON.parse(p.capabilities_json) as Capabilities;

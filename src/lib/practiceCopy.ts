@@ -8,6 +8,8 @@
 export const COPY_RANGE = { min_cents: 10_000, max_cents: 500_000 } as const;
 
 export interface CopyOf { id: string; invoice_no: string; currency: string; total: string; due_date: string | null }
+/** The net and VAT a copy prints: the original's own. No rate where the original has none, or more than one. */
+export interface CopyVat { net_cents: number; vat_cents: number; pct: number | null }
 export interface CopySupplier { key: string; iban: string }
 export interface CopyLabel {
   /** Before the original's own number. The number is never copied bare: the same number and total from another supplier is what a copied invoice looks like, and the checks rightly hold it. */
@@ -18,8 +20,12 @@ export interface CopyLabel {
 }
 export type CopyInput = { supplier_key: string; invoice_no: string; amount: string; issue_date: string; due_date: string; iban: string; currency: string; note: string };
 
-/** A pilot company's copy: it says so in its number, so in the signed terms and in every list, and in its note. */
-export const PRACTICE: CopyLabel = { prefix: "Practice-copy-", own: "Practice-copy-", note: "Practice copy of an invoice you uploaded, made by Purser. Test money: this is not the real bill" };
+/**
+ * A pilot company's copy: it says so in its number, so in the signed terms and in every list, and above and under its page
+ * (src/engine/invoicePdf.ts). No note: a sentence about the copy is none of an invoice's own lines, so the checks held it
+ * back from "pays alone" for words Purser wrote itself (24 Dec 2026, the pilot walk).
+ */
+export const PRACTICE: CopyLabel = { prefix: "Practice-copy-", own: "Practice-copy-", note: "" };
 
 const LONGEST = 32;
 const cents = (s: string): number | null => { const m = /^(\d{1,9})\.(\d{2})$/.exec(s); return m ? Number(m[1]) * 100 + Number(m[2]) : null; };
@@ -36,6 +42,14 @@ export function copyRangeRefusal(inv: CopyOf): "amount" | "currency" | null {
   const c = cents(inv.total);
   if (c === null || c < COPY_RANGE.min_cents || c > COPY_RANGE.max_cents) return "amount";
   return inv.currency === "EUR" || inv.currency === "USD" ? null : "currency";
+}
+
+/** The original's own net and VAT, when they are read and add up to its total to the cent; null: the copy prints its total alone. */
+export function copyVat(inv: { subtotal: string; tax: string; total: string }): CopyVat | null {
+  const net = cents(inv.subtotal), vat = cents(inv.tax), total = cents(inv.total);
+  if (net === null || vat === null || total === null || net <= 0 || net + vat !== total) return null;
+  const pct = Math.round((vat * 100) / net);
+  return { net_cents: net, vat_cents: vat, pct: Math.abs(Math.round((net * pct) / 100) - vat) <= 1 ? pct : null };
 }
 
 /** What is filed, once per number to try: the same amount and currency, and the same due date where it is still ahead. */

@@ -1,6 +1,9 @@
 [Unit]
 Description=Purser guard pass (only tightens)
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=256
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-guard.mjs
 ProtectSystem=strict

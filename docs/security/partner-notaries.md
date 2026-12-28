@@ -79,7 +79,7 @@ enrolments, and its replay store.
 | --- | --- | --- |
 | The tenant reference | 32 random hex characters, its own | To find the CFO keys it pinned |
 | The CFO's passkeys | Public keys (SubjectPublicKeyInfo), credential ids, RP id, origin, an opaque person label (`person-1`) | To check the CFO's signature itself |
-| How many people must sign, the longest window | `min_people`, `max_window_hours` | Four eyes, and stale approvals |
+| How many people must sign, the longest window | `min_people`, `max_window_hours` | Four eyes (different passkeys of different people: one key under two ids, or one name written two ways, counts once), and stale approvals |
 | The bands it co-signs | The partner tiers' thresholds and currency (`EUR>5000.00`) | Its own scope |
 | Per payment: `terms_sha256` | SHA-256 of the exact terms | What the CFO signed, and what it co-signs |
 | Per payment: the request id | An opaque UUID derived from the company's secret key and the bill | Never pay twice |

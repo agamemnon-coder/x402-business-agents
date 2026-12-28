@@ -96,6 +96,12 @@ async function seedBills(t: TestTenant, prefix: string) {
     const body = { vendor: `${prefix} Supplier ${i}`, invoice_no: `${prefix}-${i}`, issue_date: "2026-11-01", due_date: "2026-12-01", currency: "EUR", subtotal: (Number(total) / 1.21).toFixed(2), tax: (Number(total) - Number(total) / 1.21).toFixed(2), total, gl_account: "4000", status: "waiting_cfo" };
     await c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
       [t.id, `AP-${prefix}-${i}`, body.vendor, body.invoice_no, body.due_date, "EUR", total, "waiting_cfo", "0".repeat(64), "2026-11-01T10:00:00Z", "2026-11-01T10:00:00Z", JSON.stringify(body), "0".repeat(64)]);
+    // Booked, as the ledger's feed posts it (src/ledger/feed.ts): a bill goes to Xero from its booked lines.
+    const net = Math.round(Number(body.subtotal) * 100), vat = Math.round(Number(body.tax) * 100);
+    const line = { currency: "EUR", cost_centre: null, vat_code: null, vat_cents: null, party: body.vendor, due_date: null, doc_ref: null, memo: null };
+    const entry = { entry_id: i, posting_date: "2026-11-01", doc_date: "2026-11-01", description: "x", source_key: `ap-accrual|AP-${prefix}-${i}`, doc_ref: null, doc_sha256: null, created_by: "purser-feed", reverses: null, created_at: "2026-11-01T10:00:00Z", prev_hash: "", entry_hash: "",
+      lines: [{ ...line, line_no: 1, account: "4000", debit_cents: net, credit_cents: 0, vat_code: "P21", vat_cents: vat }, { ...line, line_no: 2, account: "1510", debit_cents: vat, credit_cents: 0 }, { ...line, line_no: 3, account: "2100", debit_cents: 0, credit_cents: net + vat }] };
+    await c.env.sql.run("INSERT INTO ledger_entries (tenant_id, entry_id, posting_date, doc_date, description, entry_json, prev_hash, entry_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [t.id, i, "2026-11-01", "2026-11-01", "x", JSON.stringify(entry), "", ""]);
   }
 }
 
@@ -144,6 +150,25 @@ describe("each company connects its own Xero", () => {
     const ra = rows.find((r) => r.tenant_id === a.id)!;
     await c.env.sql.run("UPDATE books_connections SET access_sealed = ? WHERE tenant_id = ? AND provider = 'xero'", [ra.access_sealed, b.id]);
     expect((await c.req("GET", "/v1/connect/xero/token", { key: b.key })).status).toBe(409);
+  });
+
+  it("a bill still held is not sent, and the answer names it; one that Xero holds already is not named again", async () => {
+    await connect(a, "xero", ORG_A);
+    await seedBills(a, "A");
+    // Held: not in the books, as the ledger's feed leaves it (cloud/src/bookCodes.ts bookedBills).
+    const hold = async (on: boolean) => {
+      await c.env.sql.run("UPDATE invoices SET status = ? WHERE tenant_id = ? AND id = 'AP-A-2'", [on ? "needs_review" : "ready", a.id]);
+      await c.env.sql.run("UPDATE ledger_entries SET entry_json = json_set(entry_json, '$.source_key', ?) WHERE tenant_id = ? AND entry_id = 2", [on ? "other" : "ap-accrual|AP-A-2", a.id]);
+    };
+    await hold(true);
+    const one = await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} });
+    expect(one.json).toMatchObject({ pushed: [{ invoice_id: "AP-A-1" }], failed: [], remaining: 0, held: ["AP-A-2"] });
+    expect(f.bills).toHaveLength(1);
+    // Released and sent; held again later, it is in Xero all the same.
+    await hold(false);
+    expect((await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} })).json).toMatchObject({ pushed: [{ invoice_id: "AP-A-2" }], held: [] });
+    await hold(true);
+    expect((await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} })).json).toMatchObject({ pushed: [], held: [] });
   });
 
   it("sends each bill once, as a DRAFT ACCPAY with Purser's VAT, never authorised or paid", async () => {

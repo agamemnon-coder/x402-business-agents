@@ -7,6 +7,7 @@
 // npm run cards -- scenario                          S4 for demo:all: issue the cards, a plan inside the limit, one over it
 //                                                     (declined by Airwallex), and the agent's request for a raise
 // npm run cards -- poll                               record transactions Airwallex made that we have not seen yet
+// npm run cards -- webhook --finish                   ends the old signing secret after a --replace (both counted until then)
 // npm run cards -- webhook [--replace]                subscribe the relay to Airwallex's webhooks for every object Purser uses; the
 //                                                     signing secret goes to the keys dir and the Worker, never the screen
 // Sandbox only. The card number stays at Airwallex; this prints the last four digits.
@@ -21,9 +22,12 @@ import { fromCents } from "../lib/money.js";
 import { cardRows, cardSpendCents, pollCardTransactions, setupCards, syncCards } from "../policy/cards.js";
 import { approvalHint } from "./hint.js";
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { secretsOfFile } from "../lib/secretOverlap.js";
 import { resolve } from "node:path";
 import { Airwallex, fromEnv } from "../airwallex/client.js";
+import { setCardAsks, cardAskState, REMOTE_AUTH_SECRET_FILE } from "../airwallex/remoteAuthConfig.js";
+import { CARD_ASK_PATH } from "../../worker/src/cardAsk.js";
 import { createWebhook, deleteWebhook, listWebhooks, WEBHOOK_SECRET_FILE } from "../airwallex/webhooks.js";
 import { ALL_EVENTS } from "../policy/airwallexEvents.js";
 import { keyPath } from "../metal/agentCli.js";
@@ -124,12 +128,44 @@ if (cmd === "status") {
   const t = await buyPlan(db, need().sim, args[1]!);
   console.log(`${plan.agent} agent: ${plan.merchant}, ${plan.label}, ${fromCents(t.amountCents)} EUR -> ${t.approved ? "approved by Airwallex" : `DECLINED by Airwallex (${t.failureReason ?? t.status})`}`);
   if (!t.approved && t.failureReason === "LIMIT_EXCEEDED") console.log(`the card's limit held. To allow it, the agent asks the CFO: npm run cards -- raise ${plan.agent} <new limit> --reason "…"`);
+} else if (cmd === "remote-auth") {
+  // P13-026: whether Airwallex asks this company's runner before a card pays. on: with "no answer is a decline", read
+  // back; the shared secret goes to the Worker and the keys dir, never to the screen. Your Airwallex account manager
+  // switches the feature on for the account first.
+  const cfg = fromEnv(), what = args[1] ?? "status";
+  if (!cfg || !["on", "off", "status"].includes(what)) { console.error(cfg ? "usage: npm run cards -- remote-auth on | off | status" : "the Airwallex sandbox keys are not set; nothing was done"); process.exit(2); }
+  const api = new Airwallex(cfg), url = `${(await relayConfig()).url}${CARD_ASK_PATH}`, file = keyPath(REMOTE_AUTH_SECRET_FILE);
+  if (what === "status") console.log((await cardAskState(api, url)).words);
+  else {
+    const r = await setCardAsks(api, { on: what === "on", url, haveSecret: existsSync(file), keep: (secret) => {
+      const worker = resolve(import.meta.dirname, "../../worker");
+      const put = spawnSync(process.execPath, [resolve(worker, "node_modules/wrangler/bin/wrangler.js"), "secret", "put", "AIRWALLEX_REMOTE_AUTH_SECRET"], { cwd: worker, input: secret, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["pipe", "inherit", "inherit"] });
+      if (put.status !== 0) throw new Error("the Worker secret was not set");
+      writeFileSync(file, secret + "\n", { mode: 0o600 });
+    } });
+    console.log(r.words);
+    if (!r.ok) process.exit(1);
+    if (what === "on") console.log("restart npm run relay so the runner answers. While this is on, Airwallex asks about every card of the account, and Purser approves only an agent's own purchase window: a task card (Ask Purser) and a card Purser did not issue are declined");
+  }
 } else if (cmd === "webhook") {
   const cfg = fromEnv();
   if (!cfg) { console.error("the Airwallex sandbox keys are not set; nothing was done"); process.exit(2); }
   const api = new Airwallex(cfg);
   const url = `${(await relayConfig()).url}/hooks/airwallex`;
   const file = keyPath(WEBHOOK_SECRET_FILE);
+  const had = existsSync(file) ? secretsOfFile(readFileSync(file, "utf8"), WEBHOOK_SECRET_FILE) : [];
+  if (args.includes("--finish")) {
+    if (had.length !== 2) { console.error("no change of the webhook secret is under way: nothing was done"); process.exit(1); }
+    // The new value under the present name first, then the next name goes: in between they are one, and nothing is refused.
+    const cwd = resolve(import.meta.dirname, "../../worker"), wrangler = resolve(cwd, "node_modules/wrangler/bin/wrangler.js");
+    for (const [what, name, input] of [["put", "AIRWALLEX_WEBHOOK_SECRET", had[1]!], ["delete", "AIRWALLEX_WEBHOOK_SECRET_NEXT", "y\n"]] as const) {
+      if (spawnSync(process.execPath, [wrangler, "secret", what, name], { cwd, input, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["pipe", "inherit", "inherit"] }).status !== 0) { console.error(`wrangler secret ${what} ${name} failed: both secrets still count; run --finish again`); process.exit(1); }
+    }
+    writeFileSync(file, had[1]! + "\n", { mode: 0o600 });
+    console.log("the old webhook secret is over at the relay and here; restart npm run relay");
+    process.exit(0);
+  }
+  if (had.length === 2) { console.error("a change of the webhook secret is under way: npm run cards -- webhook --finish first"); process.exit(1); }
   const events = (process.env.AIRWALLEX_WEBHOOK_EVENTS ?? ALL_EVENTS.join(",")).split(",");
   const replace = args.includes("--replace");
   const existing = (await listWebhooks(api)).find((w) => w.url === url);
@@ -144,12 +180,12 @@ if (cmd === "status") {
       : `a webhook for ${url} exists (${existing.id}) but its secret is not in the keys dir; run with --replace to make a new one`);
     process.exit(1);
   }
-  // The new subscription first, its secret on the relay and the runner, and only then the old one goes: no gap in
-  // which Airwallex sends to a relay that cannot check the signature.
+  // The new subscription first; its secret beside the present one on the relay and the runner (P04-022), so events signed
+  // with either are taken; only then the old one goes. --finish ends the overlap, once the old one's last events are in.
   const w = await createWebhook(api, { url, events, version: process.env.AIRWALLEX_WEBHOOK_VERSION ?? "2025-11-11" });
   // The Worker's copy, through stdin like the relay token: never on a command line, never printed.
   const worker = resolve(import.meta.dirname, "../../worker");
-  const r = spawnSync(process.execPath, [resolve(worker, "node_modules/wrangler/bin/wrangler.js"), "secret", "put", "AIRWALLEX_WEBHOOK_SECRET"], { // node, not the .bin shim (Windows)
+  const r = spawnSync(process.execPath, [resolve(worker, "node_modules/wrangler/bin/wrangler.js"), "secret", "put", had.length ? "AIRWALLEX_WEBHOOK_SECRET_NEXT" : "AIRWALLEX_WEBHOOK_SECRET"], { // node, not the .bin shim (Windows)
     cwd: worker, input: w.secret, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["pipe", "inherit", "inherit"],
   });
   if (r.status !== 0) {
@@ -157,9 +193,9 @@ if (cmd === "status") {
     console.error("the Worker secret was not set, so the new subscription was deleted again; nothing changed");
     process.exit(1);
   }
-  writeFileSync(file, w.secret + "\n", { mode: 0o600 });
+  writeFileSync(file, [...had, w.secret].join("\n") + "\n", { mode: 0o600 });
   if (existing) await deleteWebhook(api, existing.id);
-  console.log(`subscribed ${w.id} to ${w.events.length} events (version ${w.version})${existing ? `; the old subscription ${existing.id} is deleted` : ""}; restart npm run relay so the runner checks them too`);
+  console.log(`subscribed ${w.id} to ${w.events.length} events (version ${w.version})${existing ? `; the old subscription ${existing.id} is deleted` : ""}; restart npm run relay so the runner checks them too${had.length ? "; then, after a day, npm run cards -- webhook --finish ends the old secret" : ""}`);
 } else if (cmd === "scenario") {
   const awx = need();
   console.log("GOAL             every agent its own company card, with the CFO policy's limits on the card itself");

@@ -137,12 +137,17 @@ function keygen(repo: string, keysDir: string, pub: string): void {
   expect(r.status, r.stderr).toBe(0);
 }
 
-function release(dir: string, o: { commit?: string } = {}): string {
+function release(dir: string, o: { commit?: string; without?: string; sbomFor?: string } = {}): string {
   const out = join(dir, "mkosi.output");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "purser-appliance_1.2.image.json"), JSON.stringify({ schema: "purser.appliance-image/v1", version: "1.2", source_commit: o.commit ?? "0123456789abcdef0123456789abcdef01234567", placeholders: false }));
   writeFileSync(join(out, "purser-appliance_1.2.esp.raw"), "esp partition stand-in\n");
-  const sums = exec("sha256sum", ["purser-appliance_1.2.esp.raw", "purser-appliance_1.2.image.json"], out);
+  // The whole of a release, as build.sh lists it (P06-044): the image, its UKI, its bill of materials, its cryptography.
+  writeFileSync(join(out, "purser-appliance_1.2.raw.zst"), "disk image stand-in\n");
+  writeFileSync(join(out, "purser-appliance_1.2.efi"), "UKI stand-in\n");
+  writeFileSync(join(out, "purser-appliance_1.2.cdx.json"), JSON.stringify({ bomFormat: "CycloneDX", metadata: { component: { version: o.sbomFor ?? "purser-appliance_1.2" } }, components: [{ name: "kernel-core" }] }));
+  writeFileSync(join(out, "purser-appliance_1.2.cbom.json"), "{}\n");
+  const sums = exec("sha256sum", readdirSync(out).filter((f) => f !== o.without).sort(), out);
   expect(sums.status).toBe(0);
   writeFileSync(join(out, "SHA256SUMS"), sums.stdout);
   return out;
@@ -194,6 +199,17 @@ describe.skipIf(!has("jq") || !has("sha256sum"))("appliance release signing and 
     const dev = exec(join(repo, "appliance/scripts/sign-release.sh"), [out3, join(keys, "appliance-release.secret")]);
     expect(dev.status).toBe(1);
     expect(dev.stderr).toMatch(/DEV, dirty or placeholder/);
+
+    // A release that leaves its image, UKI, bill of materials or cryptography out of what is signed, or names another
+    // image's bill, is never signed (P06-044).
+    for (const [o, why] of [[{ without: "purser-appliance_1.2.raw.zst" }, /does not list the disk image/], [{ without: "purser-appliance_1.2.efi" }, /does not list the UKI/], [{ without: "purser-appliance_1.2.cdx.json" }, /does not list the bill of materials/],
+      [{ without: "purser-appliance_1.2.cbom.json" }, /does not list the keys and algorithms/], [{ sbomFor: "purser-appliance_1.1" }, /not the bill of materials of purser-appliance_1\.2/]] as const) {
+      const part = release(temp("appliance-stick-"), o);
+      const r = exec(join(repo, "appliance/scripts/sign-release.sh"), [part, join(keys, "appliance-release.secret")]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(why);
+      expect(existsSync(join(part, "SHA256SUMS.slh-dsa.sig"))).toBe(false);
+    }
 
     // A key file inside a git working tree is refused before it is read.
     const tree = temp("appliance-tree-");

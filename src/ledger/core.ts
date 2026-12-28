@@ -27,6 +27,8 @@ export interface LineInput {
   due_date?: string;
   doc_ref?: string;
   memo?: string;
+  /** The company's own ledger account in its bookkeeping package, when a person booked the line there. */
+  own_account?: string;
 }
 
 export interface EntryInput {
@@ -58,6 +60,8 @@ export interface LedgerLine {
   due_date: string | null;
   doc_ref: string | null;
   memo: string | null;
+  /** Additive, like the entry's links: present only on a line that carries it, so every line before hashes as it did. */
+  own_account?: string;
 }
 
 export interface LedgerEntry {
@@ -88,6 +92,8 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CURRENCY = /^[A-Z]{3,4}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+/** A code of the company's own bookkeeping package: starts with a letter or digit, so it is never a formula in a file. */
+export const OWN_CODE = /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,19}$/;
 
 interface Links { approval_sha256?: string | null; rail_ref?: string | null }
 
@@ -147,10 +153,12 @@ function checkLines(lines: LineInput[]): LedgerLine[] {
     if (l.vat_code !== undefined && !(l.vat_code in VAT_CODES)) throw new LedgerRefused(`line ${i + 1}: unknown VAT code ${l.vat_code}`);
     if (l.vat_cents !== undefined && !Number.isInteger(l.vat_cents)) throw new LedgerRefused(`line ${i + 1}: VAT is whole cents`);
     if (l.due_date !== undefined) dayOf(l.due_date);
+    if (l.own_account !== undefined && !OWN_CODE.test(l.own_account)) throw new LedgerRefused(`line ${i + 1}: the own account is a code of at most 20 letters and digits`);
     return {
       line_no: i + 1, account: l.account, debit_cents: d, credit_cents: c, currency: l.currency, cost_centre: l.cost_centre ?? null,
       vat_code: l.vat_code ?? null, vat_cents: l.vat_code === undefined ? null : (l.vat_cents ?? 0), party: l.party ?? null,
       due_date: l.due_date ? dayOf(l.due_date) : null, doc_ref: l.doc_ref ?? null, memo: l.memo ?? null,
+      ...(l.own_account !== undefined ? { own_account: l.own_account } : {}),
     };
   });
   const sums = new Map<string, number>();
@@ -210,14 +218,18 @@ function write(db: DB, h: { docDay: string; description: string; source_key: str
     db.prepare(`INSERT INTO ledger_entries (entry_id, posting_date, doc_date, description, source_key, doc_ref, doc_sha256, created_by, reverses, created_at, prev_hash, entry_hash)
       VALUES (@entry_id, @posting_date, @doc_date, @description, @source_key, @doc_ref, @doc_sha256, @created_by, @reverses, @created_at, @prev_hash, @entry_hash)`).run({ ...entry, lines: undefined, entry_hash });
   }
-  const ins = db.prepare(`INSERT INTO ledger_lines (entry_id, line_no, account, debit_cents, credit_cents, currency, cost_centre, vat_code, vat_cents, party, due_date, doc_ref, memo)
-    VALUES (@entry_id, @line_no, @account, @debit_cents, @credit_cents, @currency, @cost_centre, @vat_code, @vat_cents, @party, @due_date, @doc_ref, @memo)`);
-  for (const l of lines) ins.run({ ...l, entry_id: entry.entry_id });
+  const ins = db.prepare(`INSERT INTO ledger_lines (entry_id, line_no, account, debit_cents, credit_cents, currency, cost_centre, vat_code, vat_cents, party, due_date, doc_ref, memo, own_account)
+    VALUES (@entry_id, @line_no, @account, @debit_cents, @credit_cents, @currency, @cost_centre, @vat_code, @vat_cents, @party, @due_date, @doc_ref, @memo, @own_account)`);
+  for (const l of lines) ins.run({ ...l, own_account: l.own_account ?? null, entry_id: entry.entry_id });
   return { entry_id: entry.entry_id, posting_date: entry.posting_date, duplicate: false };
 }
 
-/** Reverses an entry once: the same lines with debit and credit swapped, naming the entry it reverses. */
-export function reverseEntry(db: DB, entryId: number, reason: string, by: string, now = new Date()): Posted {
+/**
+ * Reverses an entry once: the same lines with debit and credit swapped, naming the entry it reverses. `docDay`: the day it
+ * is dated on instead of today, for a booking a person changed: it is taken back in the period it stood in, so a quarter
+ * never counts it twice. A closed month is never posted into, whatever the day (postingDay).
+ */
+export function reverseEntry(db: DB, entryId: number, reason: string, by: string, now = new Date(), docDay?: string): Posted {
   if (!reason.trim()) throw new LedgerRefused("a reversal needs a reason");
   return db.transaction((): Posted => {
     const key = `reverse:${entryId}`;
@@ -234,7 +246,7 @@ export function reverseEntry(db: DB, entryId: number, reason: string, by: string
       const h = db.prepare("SELECT COALESCE(SUM(qty_delta), 0) AS qty, COALESCE(SUM(value_delta_cents), 0) AS value FROM stock_moves WHERE sku = ?").get(m.sku) as { qty: number; value: number };
       if (h.qty - m.qty_delta < 0 || h.value - m.value_delta_cents < 0) throw new LedgerRefused(`entry ${entryId} moved ${m.qty_delta} x ${m.sku}; only ${h.qty} are on hand to take back`);
     }
-    const posted = write(db, { docDay: now.toISOString().slice(0, 10), description: `Reversal of entry ${entryId}: ${reason}`, source_key: key, doc_ref: orig.doc_ref, doc_sha256: orig.doc_sha256, created_by: by, reverses: entryId, ...linksOf(orig) }, lines, now);
+    const posted = write(db, { docDay: docDay ? dayOf(docDay) : now.toISOString().slice(0, 10), description: `Reversal of entry ${entryId}: ${reason}`, source_key: key, doc_ref: orig.doc_ref, doc_sha256: orig.doc_sha256, created_by: by, reverses: entryId, ...linksOf(orig) }, lines, now);
     const move = db.prepare("INSERT INTO stock_moves (sku, qty_delta, value_delta_cents, entry_id, at) VALUES (?, ?, ?, ?, ?)");
     for (const m of moves) move.run(m.sku, -m.qty_delta, -m.value_delta_cents, posted.entry_id, now.toISOString());
     return posted;
@@ -258,9 +270,9 @@ export function ledgerRows(db: DB): LedgerEntry[] {
   // The two links are columns added later: an entry without them reads back without the keys, as it was hashed.
   const entries = (db.prepare("SELECT * FROM ledger_entries ORDER BY entry_id").all() as (Omit<LedgerEntry, "lines" | "approval_sha256" | "rail_ref"> & Links)[])
     .map(({ approval_sha256, rail_ref, ...e }) => ({ ...e, ...(approval_sha256 ? { approval_sha256 } : {}), ...(rail_ref ? { rail_ref } : {}) }));
-  const lines = db.prepare("SELECT * FROM ledger_lines ORDER BY entry_id, line_no").all() as (LedgerLine & { entry_id: number })[];
+  const lines = db.prepare("SELECT * FROM ledger_lines ORDER BY entry_id, line_no").all() as (Omit<LedgerLine, "own_account"> & { entry_id: number; own_account?: string | null })[];
   const by = new Map<number, LedgerLine[]>();
-  for (const { entry_id, ...l } of lines) (by.get(entry_id) ?? by.set(entry_id, []).get(entry_id)!).push(l);
+  for (const { entry_id, own_account, ...l } of lines) (by.get(entry_id) ?? by.set(entry_id, []).get(entry_id)!).push(own_account ? { ...l, own_account } : l);
   return entries.map((e) => ({ ...e, lines: by.get(e.entry_id) ?? [] }));
 }
 

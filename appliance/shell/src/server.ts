@@ -27,7 +27,9 @@ export const CSP = [
   "style-src 'self'",
   "img-src 'self'",
   "connect-src 'self'",
-  "font-src 'none'",
+  // Same-origin fonts only (22 Dec 2026): the site's face, Mona Sans, served by the page's own server, as the site and
+  // Purser Cloud do; nothing from anywhere else.
+  "font-src 'self'",
   "media-src 'none'",
   "object-src 'none'",
   "frame-src 'none'",
@@ -73,7 +75,8 @@ export const socketBackend = (path: string): Backend => ({
     const s = connect(path);
     let buf = "";
     const done = (r: Reply) => { s.destroy(); resolve(r); };
-    s.setTimeout(60_000, () => done({ ok: false, code: "timeout", message: "settingsd did not answer" }));
+    // Long enough for the secure screen: two minutes for the PIN, two for the code, half a one for the key.
+    s.setTimeout(300_000, () => done({ ok: false, code: "timeout", message: "settingsd did not answer" }));
     s.on("connect", () => s.write(`${JSON.stringify(request)}\n`));
     s.on("data", (c) => { buf += c.toString("utf8"); const nl = buf.indexOf("\n"); if (nl >= 0) { try { done(JSON.parse(buf.slice(0, nl)) as Reply); } catch { done({ ok: false, code: "bad_reply", message: "settingsd answered nonsense" }); } } });
     s.on("error", () => done({ ok: false, code: "unavailable", message: "settingsd is not running" }));
@@ -109,9 +112,10 @@ export function loadAssets(uiDir: string, vendorDir = join(uiDir, "..", "vendor"
 }
 
 // totp: the provisional second factor (provisional.ts), six digits, passed through to settingsd, which checks it.
-const ChangeBody = z.object({ key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional(), totp: TotpCode.optional() }).strict();
+const ChangeBody = z.object({ key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional(), totp: TotpCode.optional(), on_screen: z.literal(true).optional() }).strict();
 
-export function createShell(o: { uiDir: string; backend: Backend; port?: number }): Server {
+/** secureScreen: this server never carries a PIN or a code (P06-026): settingsd asks for them on its own console. */
+export function createShell(o: { uiDir: string; backend: Backend; port?: number; secureScreen?: boolean }): Server {
   const port = o.port ?? PORT;
   const host = `127.0.0.1:${port}`;
   const origin = `http://${host}`;
@@ -148,14 +152,16 @@ export function createShell(o: { uiDir: string; backend: Backend; port?: number 
     const text = await body(req);
     let parsed: unknown;
     try { parsed = JSON.parse(text ?? ""); } catch { return json(res, 400, { ok: false, code: "bad_request", message: "Not JSON." }); }
+    if (o.secureScreen && typeof parsed === "object" && parsed !== null && ("pin" in parsed || "totp" in parsed)) return json(res, 400, { ok: false, code: "pin_not_here", message: "The PIN is typed on the secure screen only, never in this window." });
     if (url.pathname === "/api/change") {
       const c = ChangeBody.safeParse(parsed);
       return c.success ? json(res, 200, await o.backend.ask({ op: "change", ...c.data })) : json(res, 400, { ok: false, code: "bad_request", message: "Not a change." });
     }
     if (url.pathname === "/api/action") {
       const peeled = peelTotp(parsed);
-      const a = Request.safeParse({ ...(peeled.rest as object), op: "action" });
-      return a.success && !peeled.bad ? json(res, 200, await o.backend.ask({ ...a.data, ...(peeled.totp ? { totp: peeled.totp } : {}) } as typeof a.data)) : json(res, 400, { ok: false, code: "bad_request", message: "Not an action." });
+      const { on_screen, ...rest } = (peeled.rest ?? {}) as Record<string, unknown>;
+      const a = Request.safeParse({ ...rest, op: "action" });
+      return a.success && !peeled.bad && (on_screen === undefined || on_screen === true) ? json(res, 200, await o.backend.ask({ ...a.data, ...(peeled.totp ? { totp: peeled.totp } : {}), ...(on_screen ? { on_screen } : {}) } as typeof a.data)) : json(res, 400, { ok: false, code: "bad_request", message: "Not an action." });
     }
     return json(res, 404, { ok: false, code: "not_found", message: "No such call." });
   });
@@ -171,6 +177,6 @@ export function listenLocal(server: Server, host = "127.0.0.1", port = PORT): Se
 export function main(): void {
   // Production: settingsd's socket, always. Sample answers exist only in appliance/branding/sample.ts, which only the
   // screenshot renderer imports (test/purser-os-v2.test.ts holds every program's bundle to that).
-  const server = createShell({ uiDir: process.env.PURSER_SHELL_UI ?? "/usr/lib/purser/shell/ui", backend: socketBackend("/run/purser/settingsd.sock") });
+  const server = createShell({ uiDir: process.env.PURSER_SHELL_UI ?? "/usr/lib/purser/shell/ui", backend: socketBackend("/run/purser/settingsd.sock"), secureScreen: true });
   listenLocal(server);
 }

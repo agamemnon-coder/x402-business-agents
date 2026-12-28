@@ -6,7 +6,7 @@
 
 **Which recorded events are incidents, how severe, who acts and who is told, and the record each incident leaves.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![DORA Arts. 17 to 19](https://img.shields.io/badge/DORA-Arts._17_to_19-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![SOC 2 CC7.3, CC7.4](https://img.shields.io/badge/SOC_2-CC7.3%2C_CC7.4-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Reported to an authority: never, sandbox](https://img.shields.io/badge/reported_to_an_authority-never%2C_sandbox-46596a?style=flat-square&labelColor=0b1c2c)](#reporting-to-an-authority)
+[![Version 1.0](../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![DORA Arts. 17 to 19](../assets/badges/DORA-Arts._17_to_19-007f78.svg)](controls.md)&nbsp;[![SOC 2 CC7.3, CC7.4](../assets/badges/SOC_2-CC7.3~2C_CC7.4-007f78.svg)](controls.md)&nbsp;[![Reported to an authority: never, sandbox](../assets/badges/reported_to_an_authority-never~2C_sandbox-46596a.svg)](#reporting-to-an-authority)
 
 [Classes](#severity-classes) · [Runbook](#the-runbook) · [Roles](#roles) · [Communication](#communication-plan) · [Breaches](#personal-data-breaches) · [Authority](#reporting-to-an-authority) · [Template](#the-incident-record)
 
@@ -116,11 +116,24 @@ pack of the period (`npm run audit-pack`), the ledger check (`npm run verify`) a
 | The PSP or chain (Airwallex, Alta, Anthropic, Cloudflare) | SEV-1 or SEV-2 that involves their service | Incident lead | Their support channel ([third-parties.md](third-parties.md)) |
 | A security reporter | Within 3 working days of the report | Maintainer | As [SECURITY.md](../../SECURITY.md) says |
 | Users of the open-source project | A vulnerability in Purser itself | Maintainer | A GitHub security advisory |
-| Each company whose data a personal data breach in Purser Cloud touches | Without undue delay, within 48 hours of becoming aware | Purser's incident lead | E-mail to the company's contact in its data processing agreement, with the [template below](#template-telling-an-affected-company) |
+| Each company whose data a personal data breach in Purser Cloud touches | Without undue delay, within 48 hours of becoming aware | Purser's incident lead | Call and e-mail the contact on record: the platform page, **Whom to call about a data leak** (`GET /v1/admin/leak-contacts`; it works under the platform freeze), with the [template below](#template-telling-an-affected-company) |
 | The Autoriteit Persoonsgegevens | A breach of Purser's own activities: within 72 hours where feasible (GDPR Art. 33) | Purser's incident lead | The authority's online breach notification form |
 | An authority, for a company's data | Under the company's own law | The company (controller) | See below |
 
 ## Personal data breaches
+
+> Start here when something may have leaked: the breach desk, `/tools/breach-desk` (`cloud/src/breach/`). It asks four
+> questions, freezes what it can, keeps the record and says the one next step. On paper:
+> [Dutch](breach-card.nl.html), [English](breach-card.en.html). The rules with their sources:
+> [breach-law.md](breach-law.md). The practice runs: [breach-drill.md](breach-drill.md).
+>
+> A company is told in two ways, with **one record and one clock**. **Show** in the desk puts the notice in its portal
+> (`#/incident`) and opens the entry in its own record: its 72 hours run from then. The e-mail to every owner is
+> `POST /v1/admin/tenants/{id}/breach-notice`, with the case's number (`BR-YYYY-NNN`) as `reference`: it opens that same
+> entry, or, when the case was shown first, adds a line to it with `incident` (the refusal names it), and the case then
+> says that the company was told. While a company is in an open case, no other number is taken. A company told under an
+> `INC-` number before there was a case: send a further notice with that `incident` and the case's number first, then
+> show. Both work under the platform freeze.
 
 A personal data breach is a breach of security leading to the accidental or unlawful destruction, loss, alteration,
 unauthorised disclosure of, or access to, personal data (GDPR Art. 4(12)). Every one, notified or not, goes in the
@@ -167,9 +180,9 @@ flowchart LR
 Not legal advice; for the owner and an adviser to review before it is used.
 
 ```text
-Subject: Personal data breach in Purser Cloud affecting <company> (<INC-YYYY-NNN>)
+Subject: Personal data breach in Purser Cloud affecting <company> (<BR-YYYY-NNN>)
 
-To: <the company's contact for data protection, from its data processing agreement>
+To: <the company's contact on record: GET /v1/admin/leak-contacts>
 
 We are writing under clause 8 of our data processing agreement to tell you of a personal data breach that affects
 your data in Purser Cloud. You are the controller: whether to notify the Autoriteit Persoonsgegevens (Art. 33) and the
@@ -185,8 +198,12 @@ What we propose:         <measures to limit the effects, and what you may want t
 Not known yet:           <what we are still investigating; when we will write again>
 Our contact:             <incident lead's role and how to reach them>
 
-Purser (<processor's name once a company is registered>)
+Purser (eenmanszaak, KvK 99470160)
 ```
+
+A further notice on the same breach says when the company was first told and names the end of the 72 hours as its own
+record counts them; it never says that they start again. When the company had written down that it would not report, that
+choice is open again, and Home and the notice say so (`cloud/src/incidents.ts`).
 
 ## Reporting to an authority
 

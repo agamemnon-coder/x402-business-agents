@@ -50,7 +50,7 @@ export const proxiedRequest: Get = async (url, o) => {
     if (target.protocol !== "https:" || !allow.has(target.hostname)) throw new Error(`refused: ${target.protocol}//${target.hostname} is not an allowed host`);
     const port = Number(target.port || 443);
     const raw = await tunnel(o.proxy, target.hostname, port, o.timeoutMs);
-    const sock: Socket = o.insecureForTest ? raw : tlsConnect({ socket: raw, servername: target.hostname, ALPNProtocols: ["http/1.1"] });
+    const sock: Socket = o.insecureForTest ? raw : tlsConnect({ socket: raw, servername: target.hostname, minVersion: "TLSv1.2", rejectUnauthorized: true, ALPNProtocols: ["http/1.1"] });
     const headers: Record<string, string> = { "User-Agent": "purser-os", Accept: "application/json", ...(o.headers ?? {}) };
     // Never carry a credential to another host than the first.
     if (target.hostname !== new URL(url).hostname) { delete headers.Authorization; delete headers.authorization; }
@@ -87,7 +87,7 @@ export async function proxiedDownload(url: string, o: GetOptions, toPath: string
   for (let hop = 0; hop < 4; hop++) {
     if (target.protocol !== "https:" || !allow.has(target.hostname)) throw new Error(`refused: ${target.hostname} is not an allowed host`);
     const raw = await tunnel(o.proxy, target.hostname, Number(target.port || 443), o.timeoutMs);
-    const sock = tlsConnect({ socket: raw, servername: target.hostname });
+    const sock = tlsConnect({ socket: raw, servername: target.hostname, minVersion: "TLSv1.2", rejectUnauthorized: true });
     const headers: Record<string, string> = { "User-Agent": "purser-os", ...(o.headers ?? {}) };
     if (target.hostname !== new URL(url).hostname) { delete headers.Authorization; delete headers.authorization; }
     const r = await new Promise<{ status: number; location?: string; sha256: string; bytes: number }>((resolve, reject) => {

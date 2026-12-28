@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { Airwallex, AirwallexAmbiguous, fromEnv } from "./client.js";
 import { cents } from "./adapter.js";
 import { fromCents } from "../lib/money.js";
+import type { CardDispute, CardEvent } from "./cardEvents.js";
+import { cardReader } from "./cardReader.js";
 import { controlsUpdateBody, createControlsBody, limitsUpdateBody, type CardControls, type CardLimits, type CardMetadata } from "./cardBody.js";
 import { checkCardAccount } from "./binding.js";
 import { platformOn } from "./platform.js";
@@ -44,6 +46,12 @@ export interface CardTransaction {
   merchant: string;
   mcc: string | null;
   type: string;
+  /** Airwallex's event subtype and transaction category, where it gives them (a card transaction event does). */
+  subtype?: string;
+  category?: string;
+  /** The event's own id: one card transaction has several events. */
+  eventId?: string;
+  lifecycleId?: string;
   occurredAt: string;
 }
 
@@ -69,6 +77,10 @@ export interface IssuingRail {
   setCardStatus(cardId: string, status: "ACTIVE" | "INACTIVE", metadata?: CardMetadata): Promise<Card>;
   /** The card's transactions, in whatever order Airwallex lists them. */
   listCardTransactions(cardId: string): Promise<CardTransaction[]>;
+  /** Every transaction event of the card (src/airwallex/cardEvents.ts): what was settled, released or came back. */
+  listCardEvents?(cardId: string): Promise<CardEvent[]>;
+  /** One dispute with a merchant, as Airwallex has it now. */
+  getDispute?(disputeId: string): Promise<CardDispute>;
 }
 
 /**
@@ -94,6 +106,7 @@ type AwxTx = {
   transaction_id?: string; card_transaction_id?: string; card_transaction_data?: { card_transaction_id?: string };
   status?: string; process_result?: string; failure_reason?: string | null; created_at?: string;
   merchant?: { name?: string; category_code?: string };
+  id?: string; subtype?: string; transaction_category?: string; lifecycle_id?: string;
   transaction_type?: string; type?: string; transaction_date?: string; transacted_at?: string;
 };
 
@@ -153,6 +166,8 @@ export function toCardTransaction(t: AwxTx): CardTransaction {
     // The sandbox pads merchant names with underscores.
     merchant: (t.merchant?.name ?? "").replace(/_+$/, "").trim(), mcc: t.merchant?.category_code ?? null,
     type: t.transaction_type ?? t.type ?? "AUTHORIZATION", occurredAt: new Date(when).toISOString(),
+    ...(typeof t.subtype === "string" ? { subtype: t.subtype } : {}), ...(typeof t.transaction_category === "string" ? { category: t.transaction_category } : {}),
+    ...(typeof t.id === "string" && t.id !== id ? { eventId: t.id } : {}), ...(typeof t.lifecycle_id === "string" ? { lifecycleId: t.lifecycle_id } : {}),
   };
 }
 
@@ -271,6 +286,14 @@ export class IssuingRest implements IssuingRail, IssuingSim {
       if (!r.has_more) break;
     }
     return out;
+  }
+
+  async listCardEvents(cardId: string): Promise<CardEvent[]> {
+    return cardReader().events(this.api, cardId);
+  }
+
+  async getDispute(disputeId: string): Promise<CardDispute> {
+    return cardReader().dispute(this.api, disputeId);
   }
 
   async simulateCardCharge(a: { cardId: string; amountCents: number; currency: "EUR"; merchant: string; mcc: string }): Promise<CardTransaction> {

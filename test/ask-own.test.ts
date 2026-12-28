@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
+import { correctedStop } from "../src/lib/correctionFields.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
 import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/core.js";
 import type { AskModel, AskRequest } from "../cloud/src/ask/model.js";
 import { isDutch, PLAIN_TOPICS, plainAnswer } from "../cloud/src/ask/plain.js";
 import { COOLING_OFF_HOURS, DOCUMENT_MAX_BYTES } from "../cloud/src/engine/routes.js";
-import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
+import { CLOSE_DAYS, WAIT_DAYS } from "../cloud/src/pilotEnd.js";
 import { PILOT_DAYS } from "../cloud/src/pilotProgram.js";
 import { OFFBOARD_GRACE_DAYS } from "../cloud/src/privacy.js";
 import { EN, NL } from "./fakes/apInvoices.js";
@@ -162,6 +163,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("2. a payment that came back is not paid: held, still open and overdue, in both languages", async () => {
     await state({ status: "needs_review", paid_at: "2026-11-02T10:00:00Z", due: "2026-11-01" });
+    await audit("proposal.created", "P-ASK-1", { terms_sha256: "ab".repeat(32) }); // the request it was paid on, as the record holds it
     for (const [q, yes] of [[`Is ${aId} paid?`, /held/], [`Is ${aId} betaald?`, /vastgehouden|tegengehouden/]] as const) {
       const r = await own(q);
       expect(r.text, q).not.toMatch(/It is paid|Hij is betaald/);
@@ -182,9 +184,24 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     // A change counts only when a person signed it with a passkey and it ran.
     await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-LIM" });
     expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
-    await audit("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab".repeat(32) }); await audit("proposal.executed", "P-LIM", {});
+    // As the engine writes one: made, signed, begun, the change itself, done.
+    const change = async (id: string, key: string, to: string) => {
+      await audit("proposal.created", id, { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", id, { method: "passkey", terms_sha256: "ab".repeat(32) });
+      await audit("proposal.executing", id, { terms_sha256: "ab".repeat(32) }); await audit("policy.changed", key, { key, to, proposal_id: id }); await audit("proposal.executed", id, { changes: "1" });
+    };
+    await change("P-LIM2", "ap.alone_eur", "700.00");
     const signed = (await own("What is my limit?")).text;
     expect(signed).toMatch(/700\.00 by itself/); expect(signed).not.toMatch(/nobody signed/i);
+    // Taken away since; then the row of the old change copied into the log, and a default after it: neither is a limit.
+    await change("P-OFF", "ap.alone_eur", "");
+    await change("P-CARD", "card.sourcing.per_tx", "50.00");
+    for (const [to, id] of [["700.00", "P-LIM2"], ["9000.00", "P-LIM2"], ["9000.00", "P-CARD"]] as const) { // word for word, with another value, and under a signed change of something else
+      await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to, proposal_id: id });
+      const now = (await own("What is my limit?")).text;
+      expect(now, `${to} ${id}`).toMatch(/every payment needs a signature/); expect(now, `${to} ${id}`).not.toMatch(/9,?000/);
+    }
+    await audit("policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "500.00", label: "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
   });
 
   it("4. only people who can open the company are listed: nobody deactivated, erased or of another company", async () => {
@@ -199,7 +216,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("A and B. a held payment waits for a person and says why; one Purser pays alone is never called signed; a lost answer is not on its way", async () => {
     const cases: [(string | [string, object])[], string, RegExp, RegExp, RegExp | null][] = [
-      [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /no alert channel/i, /geen meldkanaal/i, /One payment is held/],
+      [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /signed, and it waits until you confirm it once more/i, /getekend, en wacht tot je hem nog een keer bevestigt/i, /One payment is held/],
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set"], "guard", /held by Purser's guard.*owner decides/i, /bewaker.*eigenaar beslist/i, /One payment is held/],
       [["proposal.approved", "guard.hold_set", "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
@@ -209,8 +226,12 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
-      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
-      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex"], "refused_there", /not paid: it was rejected at Airwallex/i, /niet betaald: hij is afgewezen bij Airwallex/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
       await state({ status: "waiting_cfo" }); for (const e of events) await audit(typeof e === "string" ? e : e[0], PID, typeof e === "string" ? {} : e[1]);
@@ -273,18 +294,86 @@ describe("what the reviewer found (22 Dec 2026)", () => {
   });
 });
 
+describe("spend and VAT are answered for the period that was asked", () => {
+  let P: TestTenant;
+  const SAY = async (q: string, body: Record<string, unknown> = {}) => (await own(q, P.session, body)).text.replace(/\u00a0/g, " ");
+  beforeAll(async () => {
+    P = await c.tenant("periods");
+    const pay = (id: string, day: string, amount: string, vendor: string) => c.env.sql.run("INSERT INTO transactions (tenant_id, id, at, rail, direction, currency, moved, reconciliation, sort_key, version, body_json, body_sha256) VALUES (?, ?, ?, 'airwallex_transfer', 'out', 'EUR', 1, 'ok', ?, 1, ?, '')",
+      [P.id, id, `${day}T10:00:00Z`, `${day}|${id}`, JSON.stringify({ id, at: `${day}T10:00:00Z`, direction: "out", counterparty: vendor, amount, currency: "EUR", moved: true, status: "PAID", invoice: { vendor } })]);
+    await pay("p0", "2025-12-31", "11.00", "Oude Haven BV"); await pay("p1", "2026-03-10", "5000.00", "Oude Haven BV"); await pay("p2", "2026-10-31", "700.00", "April Design BV"); await pay("p3", "2026-11-03", "30.00", "Oude Haven BV");
+    const inv = (id: string, vendor: string) => c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, '2026-11-01', 'EUR', '1.00', 'paid', ?, '2026-10-01T09:00:00Z', '2026-10-01T09:00:00Z', 1, ?, 'x')", [P.id, id, vendor, id, id, JSON.stringify({ id, vendor, invoice_no: id, status: "paid", currency: "EUR", total: "1.00", due_date: "2026-11-01" })]);
+    await inv("AP-P1", "April Design BV"); await inv("AP-P2", "Oude Haven BV");
+  });
+
+  it("a day, week, month, quarter or year, by its word or its name, in both languages, and the answer names it", async () => {
+    for (const [q, re] of [
+      ["How much did we spend this month?", /€ 30\.00 was paid this month/], ["Hoeveel hebben we deze maand uitgegeven?", /deze maand € 30,00/],
+      ["How much did we spend last month?", /€ 700\.00 was paid last month \(October 2026\)/], ["Hoeveel hebben we vorige maand uitgegeven?", /vorige maand \(oktober 2026\) € 700,00/],
+      ["How much did we spend in October?", /€ 700\.00 was paid in October 2026/], ["Hoeveel hebben we in oktober uitgegeven?", /in oktober 2026 € 700,00/],
+      ["How much did we spend in December?", /€ 11\.00 was paid in December 2025/], ["Hoeveel gaven we uit in maart 2026? Wat is uitgegeven in maart 2026?", /in maart 2026 € 5\.000,00/],
+      ["How much did we spend today?", /Nothing was paid today/], ["Hoeveel is er gisteren uitgegeven?", /gisteren niets betaald/],
+      ["How much did we spend last week?", /€ 700\.00 was paid last week \(26 October to 1 November 2026\)/],
+      ["How much did we spend last quarter?", /Nothing was paid last quarter \(Q3 2026\)/], ["Hoeveel is er uitgegeven in het eerste kwartaal?", /in kwartaal 1 van 2026 € 5\.000,00/],
+      ["How much did we spend this year?", /€ 5,730\.00 was paid this year \(2026\)/], ["Hoeveel hebben we vorig jaar uitgegeven?", /vorig jaar \(2025\) € 11,00/], ["What did we spend in 2025?", /€ 11\.00 was paid in 2025/],
+      ["What did we spend on 31 October?", /€ 700\.00 was paid on 31 October 2026/], ["What did we spend since October?", /€ 730\.00 was paid since 1 October 2026/], ["Wat is er de afgelopen 14 dagen uitgegeven?", /in de laatste 14 dagen € 730,00/],
+    ] as const) expect(await SAY(q), q).toMatch(re);
+  });
+
+  it("with no period asked, the total says it is of all the time there was", async () => {
+    expect(await SAY("What did we spend?")).toMatch(/€ 5,741\.00 was paid since you started/);
+    expect(await SAY("Wat hebben we tot nu toe uitgegeven?")).toMatch(/sinds je begon € 5\.741,00/);
+    expect(await SAY("What did we spend at Oude Haven?")).toMatch(/€ 5,041\.00 was paid to Oude Haven BV since you started/);
+  });
+
+  it("a period it cannot read is said to be one, never answered with another total", async () => {
+    for (const q of ["What did we spend next month?", "What did we spend last weekend?", "What did we spend between March and October?", "What did we spend until October?", "What did we spend per month?", "What did we spend on 2026-10-31?", "What did we spend in the last 3 months?"]) { const a = await SAY(q); expect(a, q).toMatch(/can't say it for that period/); expect(a, q).not.toMatch(/€|was paid/); }
+    for (const q of ["Wat hebben we volgende maand uitgegeven?", "Wat is er afgelopen zomer uitgegeven?", "Wat is er drie weken geleden uitgegeven?"]) { const a = await SAY(q); expect(a, q).toMatch(/Voor die periode kan ik het niet zeggen/); expect(a, q).not.toMatch(/€/); }
+  });
+
+  it("a month is no supplier, and a supplier named after a month is still one", async () => {
+    expect(await SAY("What did we spend in October at Oude Haven?")).toMatch(/Nothing was paid to Oude Haven BV in October 2026/);
+    expect(await SAY("What did we spend at April Design?")).toMatch(/€ 700\.00 was paid to April Design BV since you started/);
+    expect(await SAY("What did we spend in April?")).toMatch(/Nothing was paid in April 2026/);
+    expect(await SAY("What did we spend at Nergens Bekend?")).toMatch(/no supplier called Nergens Bekend/);
+  });
+
+  it("a follow-up is about its own period, not the one before it", async () => {
+    const after = (q: string) => ({ history: [{ role: "user", text: q }, { role: "assistant", text: "€ 30.00." }] });
+    expect(await SAY("And last month?", after("How much did we spend this month?"))).toMatch(/€ 700\.00 was paid last month/);
+    expect(await SAY("And last month?", after("How much did we spend this month"))).toMatch(/€ 700\.00 was paid last month/);
+  });
+
+  it("VAT is given for the quarter asked, and any other period is said to be none it can give", async () => {
+    expect(await SAY("How much VAT can we claim?")).toMatch(/^This quarter \(2026Q4\)/);
+    expect(await SAY("How much VAT can we claim for last quarter?")).toMatch(/^In 2026Q3 your books hold/);
+    expect(await SAY("Hoeveel btw was het in kwartaal 1?")).toMatch(/^In 2026Q1 staat er/);
+    expect(await SAY("What is the VAT of 2025Q4?")).toMatch(/^In 2025Q4/);
+    expect(await SAY("How much VAT can we claim for October?")).toMatch(/^I can only give VAT by the quarter\. This quarter \(2026Q4\)/);
+    expect(await SAY("Hoeveel btw was het vorig jaar?")).toMatch(/^Ik kan de btw alleen per kwartaal geven\. Dit kwartaal \(2026Q4\)/);
+  });
+});
+
 describe("the fixed answers say what the code does", () => {
   const all = (id: string) => { const t = PLAIN_TOPICS.find((x) => x.id === id)!; return [t.en, t.nl]; };
   it("the days, the hours and the size are the code's own", () => {
     for (const t of all("second")) expect(t).toContain(`${COOLING_OFF_HOURS} `);
-    for (const t of all("end")) { expect(t).toContain(`${PILOT_DAYS} da`); expect(t).toContain(`${CLOSE_DAYS} da`); expect(t.match(/\b\d+ (days|dagen)/g)!.at(-1)).toMatch(new RegExp(`^${OFFBOARD_GRACE_DAYS} `)); }
+    for (const t of all("end")) { expect(t).toContain(`${PILOT_DAYS} da`); expect(t).toContain(`${CLOSE_DAYS} da`); expect(t.match(/\b\d+ (days|dagen)/g)!.map((x) => parseInt(x, 10))).toEqual([PILOT_DAYS, CLOSE_DAYS, OFFBOARD_GRACE_DAYS, WAIT_DAYS]); }
     for (const t of all("leave")) expect(t).toContain(`${OFFBOARD_GRACE_DAYS} da`);
     for (const t of all("upload")) expect(t).toContain(`${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
   });
   it("starting again takes a signature, and what the bank has can't be called back; nothing says that only a signature pays", () => {
     const [en, nl] = all("stop");
     expect(en).toMatch(/starts payments again with a signature\. What the bank already has can't be called back/); expect(nl).toMatch(/met een handtekening weer aanzet\. Wat al bij de bank ligt, kun je niet terughalen/);
-    for (const t of all("misread")) expect(t).toMatch(/unless|tenzij/);
+    // A corrected invoice is the one that is never paid without a signature, whatever the limit: the code's own rule says so
+    // (correctedStop, asked by src/policy/approvals.ts). Of any other invoice the answer may say it only with its "unless".
+    expect(correctedStop({ document_corrected: {} })).toMatch(/the CFO signs it/); expect(correctedStop({})).toBeNull();
+    const corrected = [/After a correction an owner compares the invoice once more, and it is never paid without a signature\./, /Na een verbetering vergelijkt een eigenaar de factuur nog een keer, en zonder handtekening wordt hij nooit betaald\./];
+    all("misread").forEach((t, i) => {
+      expect(t).toMatch(corrected[i]!);
+      const rest = t.replace(corrected[i]!, "");
+      expect(/without (a|your) signature|zonder (jouw |een )?handtekening/i.test(rest) && !/unless|tenzij/.test(rest), rest).toBe(false);
+    });
   });
 });
 

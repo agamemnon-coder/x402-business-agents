@@ -8,6 +8,14 @@
 #   purser-attest activate <cred file>  answer N1's challenge: TPM2_ActivateCredential with the EK; prints the secret (hex)
 #   purser-attest quote <nonce hex>     the evidence for one attestation: a quote over PCRs 0,2,7,11 (and 10 with IMA)
 #                                       with that nonce, the PCR values and the IMA list, as JSON
+#   purser-attest quote <nonce hex> [--bios] [--recovery] [--boot-log] [--release] [--pcrs <list>]
+#                                       the same with what the engine asked for with its nonce, and only then:
+#                       --bios          this laptop's BIOS settings, bound into the quote (src/attest/biosEvidence.ts)
+#                       --recovery      the recoveries its TPM counted and their lines, bound into the quote
+#                                       (src/attest/recoveryEvidence.ts, purser-recovery-record)
+#                       --boot-log      the firmware's boot event log; it proves itself against the quoted PCRs
+#                       --release       the release key's own signature over the PCR 11 of this boot
+#                       --pcrs 0,2,4,7,11   the PCRs the laptop's pinned policy names, in place of the default
 #   purser-attest quote-stdin           the same, the nonce read as one line from stdin (purser-attest-quote@.service:
 #                                       notary N2 asks over its socket for N1's nonce; it never touches the TPM itself)
 # The verifier never trusts anything printed here: it checks the quote's signature, the nonce, every PCR against the
@@ -38,10 +46,33 @@ activate)
 quote|quote-stdin)
     if [ "$1" = quote-stdin ]; then IFS= read -r -t 10 -n 65 nonce || true; else nonce="${2:?nonce hex}"; fi; [[ "$nonce" =~ ^[0-9a-f]{64}$ ]] || { echo "the nonce is 32 bytes, hex" >&2; exit 2; }
     pcrs=0,2,7,11; ima=()
-    if [ -r /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ]; then pcrs=0,2,7,10,11; cp /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ima.txt; ima=(--ima ima.txt); fi
+    list=/sys/kernel/security/ima/ascii_runtime_measurements_sha256
+    if [ -r "$list" ]; then pcrs=0,2,7,10,11; fi
+    want_bios=; want_recovery=; more=()
+    if [ "$1" = quote ]; then
+        shift 2
+        while [ $# -gt 0 ]; do case "$1" in
+            --bios) want_bios=1 ;;
+            --recovery) want_recovery=1 ;;
+            --boot-log) if cp "${PURSER_BOOT_LOG:-/sys/kernel/security/tpm0/binary_bios_measurements}" boot.log 2>/dev/null; then more+=(--boot-log boot.log); else echo "purser-attest: the boot event log could not be read: quoting without it" >&2; fi ;;
+            --release) more+=(--release) ;;
+            --pcrs) pcrs="${2:-}"; shift; [[ "$pcrs" =~ ^[0-9]{1,2}(,[0-9]{1,2}){0,23}$ ]] || { echo "purser-attest: --pcrs is a list such as 0,2,7,11" >&2; exit 2; } ;;
+            *) echo "purser-attest: unknown option $1" >&2; exit 2 ;;
+        esac; shift; done
+    fi
+    case ",$pcrs," in *,10,*) if [ -r "$list" ]; then cp "$list" ima.txt; ima=(--ima ima.txt); fi ;; esac
+    # The settings and the record are read before the quote; when they cannot be read the quote is made without them, and
+    # the engine decides by its policy: a missing one never stops the laptop from attesting.
+    bios=()
+    if [ -n "$want_bios" ]; then
+        if bound="$(/usr/libexec/purser/purser-hardening attest-bios --nonce "$nonce" --out bios.json)" && [[ "$bound" =~ ^[0-9a-f]{64}$ ]]; then nonce="$bound"; bios=(--bios bios.json); else echo "purser-attest: the BIOS settings could not be bound: quoting without them" >&2; fi
+    fi
+    if [ -n "$want_recovery" ]; then
+        if bound="$(/usr/libexec/purser/purser-hardening attest-recovery --nonce "$nonce" --count "$(/usr/libexec/purser/purser-recovery-record count 2>/dev/null || echo unknown)" --out recovery.json)" && [[ "$bound" =~ ^[0-9a-f]{64}$ ]]; then nonce="$bound"; more+=(--recovery recovery.json); else echo "purser-attest: the recovery record could not be bound: quoting without it" >&2; fi
+    fi
     tpm2_readpublic -c "$AK" -f tss -o ak.pub >/dev/null
     tpm2_quote -c "$AK" -l "sha256:$pcrs" -q "$nonce" -m attest.bin -s sig.bin -o pcrs.bin -F values -g sha256 >/dev/null
-    /usr/libexec/purser/purser-hardening attest-evidence --ak ak.pub --attest attest.bin --sig sig.bin --pcrs pcrs.bin --pcrs-list "$pcrs" "${ima[@]}"
+    /usr/libexec/purser/purser-hardening attest-evidence --ak ak.pub --attest attest.bin --sig sig.bin --pcrs pcrs.bin --pcrs-list "$pcrs" "${ima[@]}" "${bios[@]}" "${more[@]}"
     ;;
-*) echo "usage: purser-attest enrol | activate <credential file> | quote <nonce hex> | quote-stdin" >&2; exit 2 ;;
+*) echo "usage: purser-attest enrol | activate <credential file> | quote <nonce hex> [--bios] [--recovery] [--boot-log] [--release] [--pcrs <list>] | quote-stdin" >&2; exit 2 ;;
 esac

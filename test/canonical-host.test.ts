@@ -158,6 +158,19 @@ describe("what stays on workers.dev", () => {
   });
 });
 
+describe("purseragent.com on another port", () => {
+  it("answers 301 to the same public page on the normal address, and leaves everything else and every other name alone", async () => {
+    for (const port of ["8443", "2053", "2096"]) for (const [path, method] of [["/", "GET"], ["/home?utm_source=x", "GET"], ["/business", "HEAD"]] as const) {
+      const r = canonicalHostResponse(req(`${SITE}:${port}${path}`, method))!;
+      expect({ port, path, status: r?.status, location: r?.headers.get("location") }).toEqual({ port, path, status: 301, location: `${SITE}${path}` });
+    }
+    const through = await worker.fetch(req(`${SITE}:8443/home`), env());
+    expect([through.status, through.headers.get("location")]).toEqual([301, `${SITE}/home`]);
+    for (const [path, method] of [["/health", "GET"], ["/approve/P-0001", "GET"], ["/?dashboard", "GET"], ["/home", "POST"], ["/api/pilot-request", "POST"]] as const) expect(canonicalHostResponse(req(`${SITE}:8443${path}`, method)), path).toBeNull();
+    for (const url of [`${SITE}:443/home`, "http://localhost:8443/home", "https://purseragent.com.evil.example:8443/home"]) expect(canonicalHostResponse(req(url)), url).toBeNull();
+  });
+});
+
 describe("other hosts", () => {
   it("purseragent.com, local hosts and a test's own name are never redirected or refused", () => {
     for (const origin of [SITE, "http://localhost:8787", "http://127.0.0.1:8787", "https://kit11.example", "https://relay.internal"]) {

@@ -7,7 +7,7 @@
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { ingestDocument, MAX_DOCUMENT_BYTES, type InboxDeps, type IngestResult } from "../ap/inbox.js";
+import { ingestDocument, mailSays, MAX_DOCUMENT_BYTES, type InboxDeps, type IngestResult, type MailSays } from "../ap/inbox.js";
 import { isPdf } from "../ap/pdfText.js";
 import { attachedDebit } from "../policy/directDebit.js";
 import { clean } from "./http.js";
@@ -54,12 +54,18 @@ export async function deliverToInbox(db: DB, deps: InboxDeps, files: FetchedFile
   const out: Delivery[] = [];
   // An e-invoice that came beside the PDF in the same message, by its message: UBL or CII.
   const beside = (f: FetchedFile) => (f.provider === "gmail" || f.provider === "outlook" ? attachedDebit(files.filter((x) => x.provider === f.provider && x.ref === f.ref)) : null);
+  // The words of a message with several files, read once: they are the same for each.
+  let last: { of: string; says: MailSays } | null = null;
+  const words = (f: FetchedFile): MailSays => {
+    const from = f.meta.from ?? "", subject = f.meta.subject ?? "", said = f.said ?? "", of = JSON.stringify([from, subject, said]);
+    if (last?.of !== of) last = { of, says: mailSays(from, subject, said) };
+    return last.says;
+  };
   for (const f of files) {
     const filename = clean(f.filename, 200) || "document";
     const meta: Record<string, string> = { ...Object.fromEntries(Object.entries(f.meta).map(([k, v]) => [k, clean(v, 200)])), via: f.provider, ref: clean(f.ref, 200) };
     // The message's own words, and its e-invoice's code: a bill the supplier collects itself is held (src/ap/inbox.ts).
-    const code = beside(f);
-    const mail = [f.meta.from, f.meta.subject, f.said].filter(Boolean).join("\n\n");
+    const code = beside(f), mail = words(f);
     const refuse = (reason: string) => {
       audit(db, "system", "workplace.file_refused", null, { via: f.provider, ref: meta.ref!, filename, reason: reason.slice(0, 300) });
       out.push({ ref: f.ref, filename, outcome: "refused", reason });

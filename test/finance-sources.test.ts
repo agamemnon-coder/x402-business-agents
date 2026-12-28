@@ -27,7 +27,7 @@ vi.mock("../src/airwallex/adapter.js", () => ({
   AirwallexRest: class {
     async getTransfer(id: string) {
       h.transfers.push(id);
-      return { id, status: "PAID", amountCents: 185_000, currency: "EUR", reference: "BTX-2026-11", fee: "13.47" };
+      return { id, status: "PAID", amountCents: 185_000, currency: "EUR", reference: "BTX-2026-11", fee: "13.47", beneficiaryId: "ben_1" };
     }
   },
 }));
@@ -89,8 +89,8 @@ describe("reconcileSourcesFromEnv", () => {
     h.issuing = { rail: { listCardTransactions }, sim: {} };
     vi.stubEnv("METAL_RPC_URL", "http://rpc.test");
     const src = reconcileSourcesFromEnv();
-    // Fails if: the transfer source passes more (or other) fields than status, amount and currency.
-    expect(await src.transfer!("tr_1")).toEqual({ status: "PAID", amountCents: 185_000, currency: "EUR" });
+    // Fails if: the transfer source passes more (or other) fields than status, amount, currency and the payee (compared with the signed one).
+    expect(await src.transfer!("tr_1")).toEqual({ status: "PAID", amountCents: 185_000, currency: "EUR", beneficiaryId: "ben_1" });
     expect(h.transfers).toEqual(["tr_1"]);
     // Fails if: card transactions are read for another card.
     expect(await src.cardTransactions!("card_9")).toEqual([{ cardId: "card_9", amountCents: 100 }]);

@@ -58,7 +58,7 @@ for (const [w, scheme, lang] of [[1280, "light", "en"], [1280, "dark", "nl"], [3
   await p.goto(`${ORIGIN}/#/overview`); await p.reload(); await p.waitForSelector("#news"); await p.waitForTimeout(500);
 
   // The line on Home: once, under what waits, closable from the keyboard.
-  const order = await p.evaluate(() => { const v = [...document.querySelectorAll("#view > *")], n = v.findIndex((x) => x.id === "news"); return { n, waits: v.map((x, i) => (/^td-(try|need|open|signed|held|ready|file)$/.test(x.id) || x.querySelector("[id^=td-need],[id^=td-held],[id^=td-open]") ? i : -1)).filter((i) => i >= 0), role: v[n]!.getAttribute("role"), focused: v[n]!.contains(document.activeElement) }; });
+  const order = await p.evaluate(() => { const v = [...document.querySelectorAll(".td-page > *")], n = v.findIndex((x) => x.id === "news"); return { n, waits: v.map((x, i) => (/^td-(try|need|open|signed|held|ready|file)$/.test(x.id) || x.querySelector("[id^=td-need],[id^=td-held],[id^=td-open]") ? i : -1)).filter((i) => i >= 0), role: v[n]!.getAttribute("role"), focused: v[n]!.contains(document.activeElement) }; });
   ok(order.waits.length && order.waits.every((i) => i < order.n) && !order.role && !order.focused, `${at}: the line is under what waits (${order.waits.join()} < ${order.n}) and asks for nothing`);
   await p.locator("#news").evaluate((e) => e.scrollIntoView({ block: "center" })); await sound("Home with the line"); await shot("home-line");
   await p.locator("#news button").focus(); await p.keyboard.press("Enter");
@@ -74,7 +74,7 @@ for (const [w, scheme, lang] of [[1280, "light", "en"], [1280, "dark", "nl"], [3
   await sound("What's new"); await shot("whats-new");
 
   // Every setting the search offers this owner is on the Settings page, and nothing on the page is missing from the search.
-  await p.goto(`${ORIGIN}/#/settings`); await p.waitForSelector("#set-danger"); await p.waitForTimeout(500);
+  await p.goto(`${ORIGIN}/#/settings`); await p.waitForSelector("#set-danger", { state: "attached" }); await p.waitForTimeout(500);
   const drawn = await p.evaluate(() => [...document.querySelectorAll("#view .set-sec")].map((x) => x.id.slice(4)));
   const onPage = new Set(await p.evaluate(() => [...document.querySelectorAll("#view [id]")].map((x) => x.id)));
   const find = async (q: string) => { await p.keyboard.press("Control+k"); await p.waitForSelector("dialog.kdlg[open]"); await p.fill("dialog.kdlg input", q); await p.waitForTimeout(350); return p.$$eval("dialog.kdlg ul.kr li[role=option]", (l) => l.map((x) => x.textContent!.trim())); };

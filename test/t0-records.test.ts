@@ -2,7 +2,7 @@
 // this process (no network). Every write needs the CFO's signed approval of the batch; a re-run makes 0 writes; a 429 and
 // a lost answer are retried without a second record. The request shapes are assumed (docs/t0.md).
 import { describe, expect, it } from "vitest";
-import { approvalFor, batchSha256, pendingRecords, plannedRecords, RecordsRefused, T0RecordsClient, writeRecords, type T0RecordRequest } from "../src/accounting/t0Records.js";
+import { approvalFor, batchSha256, pendingRecords, plannedRecords, recordKey, RecordsRefused, T0RecordsClient, writeRecords, type T0RecordData, type T0RecordRequest } from "../src/accounting/t0Records.js";
 import { termsHash, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import type { DB } from "../src/db/open.js";
 import { vaultWorld } from "./fakes/vaultWorld.js";
@@ -97,6 +97,16 @@ describe("T:0 records", () => {
     expect(await writeRecords(w.db, client(f))).toEqual({ written: 0, already: 0, records: [] });
     expect(f.posts()).toBe(posts);
     expect(pendingRecords(w.db)).toHaveLength(0);
+  }, 60_000);
+
+  it("a payment carries its day in the Netherlands, and one written before under the UTC day is not written again", async () => {
+    const w = await vaultWorld();
+    w.db.prepare("UPDATE transfers SET updated_at = '2026-12-31T23:30:00.000Z' WHERE status = 'PAID'").run();
+    const pay = pendingRecords(w.db).find((r) => r.request.record_type === "payment")!;
+    expect((pay.request.data as { date: string }).date).toBe("2027-01-01");
+    const before = recordKey({ ...pay.request, data: { ...(pay.request.data as T0RecordData["payment"]), date: "2026-12-31" } });
+    w.db.prepare("INSERT INTO t0_records (record_key, record_type, external_ref, t0_id, approval_sha256, written_at) VALUES (?, 'payment', ?, 'rec_1', ?, '2026-12-31T23:40:00.000Z')").run(before, pay.request.external_ref, "a".repeat(64));
+    expect(pendingRecords(w.db).map((r) => r.request.record_type).sort()).toEqual(["bill", "supplier"]);
   }, 60_000);
 
   it("retries a 429 and a 5xx, and resolves a lost answer by looking the record up: never a second record", async () => {

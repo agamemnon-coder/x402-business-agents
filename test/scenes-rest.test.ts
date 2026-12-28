@@ -23,7 +23,7 @@ describe("the globe", () => {
 /** Its exact steps, out of the script that is served, and a paper that never changes its size. */
 const helpers = [...(new Function(`const near1 ${/const near1 = [^\n]*/.exec(MOTION_JS)![0].slice(12)} return [near1, over1];`)() as unknown[]), () => () => ({ w: 1200, h: 530, left: 100 })];
 function note() {
-  const from = MOTION_JS.indexOf("const paper = (el, stop) => {"), to = MOTION_JS.indexOf("// ---- From the seal to the globe", from), draws: { time: number; roll: number }[] = []; let asked = 0;
+  const from = MOTION_JS.indexOf("const paper = (el, stop) => {"), to = MOTION_JS.indexOf("const entry = (el, from) => {", from), draws: { time: number; roll: number }[] = []; let asked = 0;
   const button = { hidden: true, textContent: "Pause", dataset: { pause: "Pause", play: "Play" }, click: () => {}, addEventListener(_: string, f: () => void) { this.click = f; } };
   const el = { clientWidth: 1200, clientHeight: 530, getBoundingClientRect: () => ({ left: 100 }), classList: { add() {}, remove() {}, toggle() {} } }, box = () => ({ style: {}, before() {}, remove() {}, setAttribute() {} });
   const seal = { kit: { inks: () => ({ dark: false }), fontsReady: async () => {}, platesSlowly: async () => ({}), slowly: async (job: Iterator<unknown>) => { while (!job.next().done); } }, at: () => ({ live: (f: ((x: object) => void) | null) => { if (f) f({ a: 1 }); } }) };

@@ -82,11 +82,23 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/payees/", b.payee!],
       // A supplier's contact person (governance, 22 Dec 2026): an id of B's form (another company's real one: test/governance-contact-person.test.ts).
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
+      // A call about a held bill (24 Dec 2026) names the bill: B's engine invoice.
+      ["/v1/engine/bill-calls/", b.engineInvoice!],
+      // A file the scan stopped (25 Dec 2026): an id of its form (another company's real one: test/stopped-files.test.ts).
+      ["/v1/engine/stopped-files/", "Q-bravoBRAVObravoBRAVObr"],
+      // A data breach in B's own record (24 Dec 2026): an id of its form (another company's real one: test/cloud-incidents.test.ts).
+      ["/v1/incidents/", "inc_bravo0001"],
+      // Governance, 24 Dec 2026: B's own setting that waits a day, and B's file with all proof of a month, in the making.
+      ["/v1/waiting/", b.waiting!], ["/v1/records/proof/", b.proof!],
+      // A difference with the bank (26 Dec 2026): an id of its form (another company's real one: test/cloud-recon-exceptions.test.ts).
+      ["/v1/engine/reconciliation/", "rx_00000000000000b0"],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
       ["/v1/payments/", b.proposal!],
+      // A data breach case: B was shown none here (one that B was shown: test/breach-desk.test.ts).
+      ["/v1/incident/", "BR-2026-001"],
       // Objects B holds none of here: an id of B's form, which must answer like a missing one.
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.
@@ -100,7 +112,9 @@ function bValue(path: string, param: string): string | null {
     return ID_BY_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? null;
   }
   const BY_NAME: Record<string, string> = {
-    credential: b.credential!, request: b.recovery!, sha256: b.sha256!, device: "bravo-laptop", product: "slack", provider: "airwallex",
+    credential: b.credential!, line: b.proposal!, request: b.recovery!, sha256: b.sha256!, device: "bravo-laptop", product: "slack", provider: "airwallex",
+    // An approval log's blinded id, of its form: what it answers names no company (test/cloud-approval-log.test.ts).
+    log: "b1".repeat(16),
     // An ended pilot's deletion receipt: one of its form; B is no pilot and has none.
     receipt: "rbravoBRAVObravoBRAVObravoBRAVO00",
     format: "xero", kind: "bills", name: "trial", view: "accounts", key: "bravo", seed: "bravo", part: "manifest", link: "bravo",
@@ -150,6 +164,11 @@ beforeAll(async () => {
   if (target.status >= 300) throw new Error(`B's alert target: ${JSON.stringify(target.json)}`);
   const change = await c.req("POST", "/v1/keys", { key: B.key, body: { name: "bravo proposed", scopes: ["read"] } });
   if (change.status !== 202) throw new Error(`B's pending change: ${change.status} ${JSON.stringify(change.json)}`);
+  await addPerson(c, "bravo", B.session, "owner", "Bravo second"); // with one owner alone nothing waits
+  const waits = await c.req("POST", "/v1/security/settings", { key: B.session, headers: bUp, body: { step_up: false } });
+  if (waits.status !== 202) throw new Error(`B's waiting change: ${waits.status} ${JSON.stringify(waits.json)}`);
+  const proof = await c.req("POST", "/v1/records/proof", { key: B.session, headers: bUp, body: { period: NOW.toISOString().slice(0, 7) } });
+  if (proof.status !== 201) throw new Error(`B's proof of a period: ${proof.status} ${JSON.stringify(proof.json)}`);
   const sessions = (await c.req("GET", "/v1/sessions", { key: B.session })).json as { items?: { id: string }[]; sessions?: { id: string }[] };
   const doc = await c.env.sql.first<{ sha256: string }>("SELECT sha256 FROM documents WHERE tenant_id = ?", [B.id]);
   const admins = await twoRecoveryAdmins(c);
@@ -159,7 +178,7 @@ beforeAll(async () => {
     invoice: "AP-BRAVO-1", key: bKey, mail: "m_bravo", engineInvoice, engineClone, payee, proposal: (filed.json.proposal as { id: string }).id,
     staged: String((staged.json as { id?: string; export?: { id: string } }).id ?? (staged.json as { export?: { id: string } }).export?.id),
     target: String((target.json as { id?: string; target?: { id: string } }).id ?? (target.json as { target?: { id: string } }).target?.id),
-    change: (change.json.change as { id: string }).id,
+    change: (change.json.change as { id: string }).id, waiting: (waits.json.waiting as { id: string }).id, proof: proof.json.id as string,
     session: String((sessions.items ?? sessions.sessions ?? [])[0]?.id),
     sha256: doc!.sha256, credential: B.ownerPasskey.credential_id,
     recovery: asked.json.request_id as string,

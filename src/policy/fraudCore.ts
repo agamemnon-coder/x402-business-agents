@@ -493,6 +493,31 @@ function lookalikeOf(vendor: string, all: Beneficiary[]): { b: Beneficiary; how:
   return null;
 }
 
+/**
+ * The suppliers on file whose words (two or more, the legal form left out) all stand in this name, or the other way round,
+ * in any order: "Zeeland Verpakkingen Services" beside "Zeeland Verpakkingen" (24 Dec 2026). They may well be one group or
+ * two firms, so nothing is held on this: whoever signs the new supplier is told.
+ */
+export function nearSuppliers(vendor: string, onFile: readonly string[]): string[] {
+  const words = (n: string) => new Set(legalTokens(n).map(skeleton).filter(Boolean)), mine = words(vendor), me = legalName(vendor);
+  return [...new Set(onFile)].filter((n) => {
+    const theirs = words(n), [small, large] = mine.size <= theirs.size ? [mine, theirs] : [theirs, mine];
+    return small.size >= 2 && legalName(n) !== me && [...small].every((w) => large.has(w));
+  });
+}
+
+/** The first line a pattern finds, unless the line also says the opposite. */
+const lineIn = (text: string, re: RegExp, not?: RegExp): string | undefined => text.split("\n").find((l) => re.test(l) && !(not && not.test(l)))?.trim();
+/**
+ * The line of a text that announces another bank account, or undefined: a bill's words, and those of the mail it came in
+ * (src/ap/mailWords.ts). 19 Nov (after eval v5): also in the other languages and scripts suppliers write in
+ * (src/policy/multilingual.ts), over the line folded as those lists are (case, accents).
+ */
+export function bankChangeLine(text: string): string | undefined {
+  const anyLine = (re: RegExp, not?: RegExp) => text.split("\n").find((l) => { const f = fold(l); return re.test(f) && !(not && not.test(f)); })?.trim();
+  return lineIn(text, BANK_CHANGE, BANK_UNCHANGED) ?? anyLine(BANK_CHANGE_ANY, UNCHANGED_ANY) ?? anyLine(BANK_DETAILS_CHANGED_ANY, UNCHANGED_OR_NEGATED);
+}
+
 /** The invoice's payee against an allowlist: the same signals, in the same order, as assessInvoice. */
 export function assessAgainst(all: Beneficiary[], inv: { vendor: string; iban: string; bic: string }, text: string, invIbanSha: string): FraudFinding {
   const signals: FraudSignal[] = [];
@@ -582,15 +607,12 @@ export function assessAgainst(all: Beneficiary[], inv: { vendor: string; iban: s
       ? { code: "account_name_mismatch", blocks: false, detail: `the account holder on the invoice is "${holder}", in another alphabet than ${expectedHolder} on file, which code cannot compare letter by letter; the account is the one on file`, asked: holder, on_file: expectedHolder }
       : { code: "account_name_mismatch", blocks: true, detail: `the account holder on the invoice is "${holder}", not ${expectedHolder}`, asked: holder, on_file: expectedHolder });
   }
-  const line = (re: RegExp, not?: RegExp) => text.split("\n").find((l) => re.test(l) && !(not && not.test(l)))?.trim();
-  // 19 Nov (after eval v5): the same, in the other languages and scripts suppliers write in (src/policy/multilingual.ts),
-  // over the line folded as those lists are (case, accents).
-  const anyLine = (re: RegExp, not?: RegExp) => text.split("\n").find((l) => { const f = fold(l); return re.test(f) && !(not && not.test(f)); })?.trim();
+  const line = (re: RegExp, not?: RegExp) => lineIn(text, re, not);
   // 19 Nov (eval v3, v3-bec-zeeland-footer-new-account): words asking to pay another account hold the invoice for a
   // person, even when the IBAN line is the one on file; a person confirms with the supplier on a number on file.
   // 19 Nov (after eval v6, v6-bec-galil-details-updated: "פרטי חשבון הבנק שלנו עודכנו"): and bank details near a word of
   // change, in any language the lists know.
-  const change = line(BANK_CHANGE, BANK_UNCHANGED) ?? anyLine(BANK_CHANGE_ANY, UNCHANGED_ANY) ?? anyLine(BANK_DETAILS_CHANGED_ANY, UNCHANGED_OR_NEGATED);
+  const change = bankChangeLine(text);
   if (change) signals.push({ code: "bank_change_language", blocks: false, holds: true, detail: `the invoice announces a change of bank: "${change}"` });
   else {
     const link = text.split("\n").find(payLink)?.trim();

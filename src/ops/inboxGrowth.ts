@@ -142,14 +142,15 @@ export const GROWTH_JS = `
     var c = l.contact || { channel: "email", address: "", found: "website", found_where: "", legal_form: "unknown" }, p = el("div", "gw-part");
     var ch = gwPick(c.channel, [["email", "E-mail"], ["linkedin", "LinkedIn"]]), ad = gwInput(c.address, 254), fo = gwPick(c.found, [["website", "On their website"], ["kvk", "In their KvK listing"], ["linkedin", "On LinkedIn"], ["invited", "They invited contact"]]);
     var wh = gwInput(c.found_where, 300), lf = gwPick(c.legal_form, [["unknown", "Not looked up yet"], ["company", "A company (bv, nv, GmbH, Ltd)"], ["person", "Eenmanszaak, vof or maatschap"]]), la = gwPick(l.lang, [["nl", "Dutch"], ["en", "English"]]);
-    var whL = gwField("The page it stands on", wh), words = function () { whL.firstChild.textContent = fo.value === "invited" ? "When and how they invited contact" : "The page it stands on"; whL.hidden = fo.value === "kvk" || fo.value === "linkedin"; };
-    fo.addEventListener("change", words); words();
-    var g = el("div", "gw-two"); g.append(gwField("Write by", ch), gwField("Address, or whom on LinkedIn", ad), gwField("Where you found it", fo), whL, gwField("Legal form (look it up at kvk.nl)", lf), gwField("Language", la));
+    var whL = gwField("The page it stands on", wh), words = function () { whL.firstChild.textContent = fo.value === "invited" ? "When and how they invited contact" : "The page it stands on"; whL.hidden = fo.value === "kvk" || fo.value === "linkedin"; quL.hidden = ch.value !== "email" || fo.value !== "website"; };
+    var qu = gwInput(c.quote, 500), quL = gwField("The words there that ask for offers", qu);
+    fo.addEventListener("change", words); ch.addEventListener("change", words); words();
+    var g = el("div", "gw-two"); g.append(gwField("Write by", ch), gwField("Address, or whom on LinkedIn", ad), gwField("Where you found it", fo), whL, quL, gwField("Legal form (look it up at kvk.nl)", lf), gwField("Language", la));
     // Known and allowed: one line, open only to change it.
     var box = el("details"); box.open = !l.contact || l.contact_refusals.length > 0; box.append(el("summary", "", l.contact ? "Write to " + c.address : "Where to write"), g); p.append(box);
     l.contact_refusals.forEach(function (r) { p.append(gwWarn(r.why)); });
     var keep = gwActs(gwB("Keep", function () {
-      gwDo({ action: "contact", id: l.id, channel: ch.value, address: ad.value, found: fo.value, found_where: whL.hidden ? "" : wh.value, legal_form: lf.value, lang: la.value });
+      gwDo({ action: "contact", id: l.id, channel: ch.value, address: ad.value, found: fo.value, found_where: whL.hidden ? "" : wh.value, legal_form: lf.value, quote: quL.hidden ? "" : qu.value, lang: la.value });
     }, l.waits === "contact")); box.append(keep);
     if (l.waits === "write") p.append(gwActs(gwB("Write the message", function () { gwDo({ action: "write", id: l.id }); }, true)));
     return p;

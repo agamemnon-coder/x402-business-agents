@@ -4,6 +4,9 @@
 Description=Purser OS Workstation: file integrity check (AIDE)
 ConditionPathExists=/var/lib/purser/integrity/aide.db.gz
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=1G
+TasksMax=128
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-integrity.mjs check
 Nice=19

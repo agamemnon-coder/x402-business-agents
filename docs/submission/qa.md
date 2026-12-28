@@ -97,11 +97,11 @@ the record, `agent_stats[].cost_usd_micros`.
 
 ### 9. Who pays for this, and how much?
 
-The finance team of a company on Airwallex that lets AI agents spend; the CFO decides. Our pilot pricing:
-Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. That is a hypothesis: we have not
-validated demand, and no customer has seen a price.
+The finance team of a company on Airwallex that lets AI agents spend; the CFO decides (a hypothesis: we have not
+validated demand, and no customer has seen a price). The price is
+<!-- PRICING-LINE -->not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.<!-- /PRICING-LINE -->
 
-**Evidence:** [docs/business/model.md](../business/model.md), "Pilot pricing (hypothesis)".
+**Evidence:** [docs/business/model.md](../business/model.md), "Price (not set yet)".
 
 ### 10. What if Airwallex builds this itself?
 
@@ -193,8 +193,9 @@ in `src/config/brand.ts`.
 Live, and labelled: on the first screen Claude Sonnet reads the supplier's invoice, Purser's code checks the reading
 and writes the terms from it, and Claude Opus advises as the Treasury agent; on "Try to trick the agent" Claude Sonnet
 reads each fake invoice live. When a live call cannot answer, the page says so, with a recorded real answer or code's
-own reading, labelled with the reason, never silently. All live calls on the page share a budget of USD 50 a day, with
-limits per address and a timeout of 8 s a call, and a switch on the server stops them all.
+own reading, labelled with the reason, never silently. All live calls on the page share a budget of USD 5 a day and
+USD 40 a month (USD 50 a day during the judging in November), with limits per address and a timeout of 8 s a call, and a
+switch on the server stops them all.
 
 **Evidence:** [/try/sign](https://kit11.max-31b.workers.dev/try/sign), "What's real?"; `worker/src/trySign.ts`;
 `worker/src/trick.ts`; `test/try-trick.test.ts`.

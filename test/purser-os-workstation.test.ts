@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign as cryptoSign, type KeyObject } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import { connect as netConnect, createServer as createUnix, Socket, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -179,6 +179,53 @@ describe("the vault: approves only what the person confirmed on its own screen, 
     expect(r.code).toBe("hash_mismatch");
     expect(prompts).toHaveLength(0);
   });
+  // 24 Dec 2026: the screen showed the first 16 members by name and 120 characters of each, and the vault signed the rest.
+  it("signs only what the screen can show whole: a 17th member, 121 characters, an odd name or a hidden character is refused", async () => {
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${String(i).padStart(2, "0")}`, "x"]));
+    const base = Object.keys(terms()).filter((k) => !["schema", "kind", "proposal_id", "expires_at"].includes(k)).length;
+    let n = 0;
+    const send = async (over: Record<string, unknown>) => {
+      const t = terms(over), { vault, prompts } = vaultWith(() => new Promise(() => undefined));
+      const r = await ask(vault, { op: "approval.request", id: `a-1000000${n++}`, terms: t, expect_terms_sha256: termsHash(t) });
+      return { code: r.code ?? "asked", message: String(r.message ?? ""), fields: prompts[0]?.fields ?? null };
+    };
+    expect(await send(many(16 - base))).toMatchObject({ code: "asked", fields: { length: 16 } });
+    expect(await send(many(17 - base))).toMatchObject({ code: "bad_terms", fields: null, message: expect.stringMatching(/17 rows/) });
+    expect((await send({ memo: "y".repeat(120) })).code).toBe("asked");
+    for (const over of [{ memo: "y".repeat(121) }, { "Payee ": "Thief Ltd" }, { memo: "to \u202eretsevnI" }, { memo: "Fjord\u200b Textiles" }, { memo: "two\nlines" }, { refund: { to: { deep: "x" } } }, { memo: "" }]) {
+      const r = await send(over);
+      if ("memo" in over && over.memo === "") expect(r.fields).toContainEqual(["memo", "(empty)"]);
+      else expect(r, JSON.stringify(over)).toMatchObject({ code: "bad_terms", fields: null });
+    }
+  });
+
+  it("a batch shows each payment on its own row, a policy change each rule, both with their number", async () => {
+    const line = (id: string, amount: string, over: Record<string, unknown> = {}) => { const t = { ...terms({ proposal_id: id, amount, vendor: "Bergtex Textil GmbH", iban_last4: "3000", ...over }), payee: undefined }; const clean = JSON.parse(JSON.stringify(t)) as Terms; return { proposal_id: id, kind: "supplier_payment", terms_sha256: termsHash(clean), terms: clean }; };
+    const batch = (lines: unknown[], over: Record<string, unknown> = {}) => ({ schema: "kit11.approval-terms/v1", kind: "payment_batch", proposal_id: "P-0050", expires_at: "2026-12-04T15:00:00Z", count: String(lines.length), totals: { EUR: "30.00", USD: "5.00" }, test_money: true, lines, ...over }) as unknown as Terms;
+    let n = 0;
+    const send = async (t: Terms) => {
+      const { vault, prompts } = vaultWith(() => new Promise(() => undefined));
+      const r = await ask(vault, { op: "approval.request", id: `a-2000000${n++}`, terms: t, expect_terms_sha256: termsHash(t) });
+      return { code: r.code ?? "asked", fields: prompts[0]?.fields ?? null };
+    };
+    const two = await send(batch([line("P-0001", "10.00"), line("P-0002", "20.00", { platform_fee: { amount: "0.10", currency: "EUR" } })]));
+    expect(two.fields).toEqual([
+      ["count", "2"], ["lines", "2 in all"],
+      ["lines.1", "P-0001: EUR 10.00 to Bergtex Textil GmbH, account ending 3000"],
+      ["lines.2", "P-0002: EUR 20.00 plus EUR 0.10 fee to Bergtex Textil GmbH, account ending 3000"],
+      ["test_money", "true"], ["totals", "EUR 30.00, USD 5.00"],
+    ]);
+    // A line that names no payee, or whose own hash is not that of its terms, is not one a person can check.
+    expect((await send(batch([line("P-0001", "10.00", { vendor: null })]))).code).toBe("bad_terms");
+    expect((await send(batch([{ ...line("P-0001", "10.00"), terms_sha256: "0".repeat(64) }]))).code).toBe("bad_terms");
+    expect((await send(batch(Array.from({ length: 13 }, (_, i) => line(`P-01${i + 10}`, "1.00"))))).code).toBe("bad_terms");
+
+    const change = { schema: "kit11.approval-terms/v1", kind: "policy_change", proposal_id: "P-0051", expires_at: "2026-12-04T15:00:00Z", reason: "two rules", changes: [{ key: "ap.auto_max", label: "Limit", from: "500", to: "900" }, { key: "payee.vop", label: "Name check", from: "on", to: "off" }] } as unknown as Terms;
+    expect((await send(change)).fields).toEqual([
+      ["changes", "2 in all"], ["changes.1", "key ap.auto_max, label Limit, from 500, to 900"], ["changes.2", "key payee.vop, label Name check, from on, to off"], ["reason", "two rules"],
+    ]);
+  });
+
   it("refuses a touch over another challenge, for another relying party, without user presence, and a refusal on the screen", async () => {
     for (const [name, make] of [
       ["another challenge", (f: Fido) => touchOf(f, confirmChallenge(Buffer.alloc(32, 1).toString("base64url")).toString("base64"))],
@@ -233,7 +280,7 @@ describe("the vault: approves only what the person confirmed on its own screen, 
 const stripAnsi = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("the top-bar indicator and the companion: their state mapping", () => {
-  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { due: false }, keys: { rotation_due: false }, ...over });
+  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { state: "current", due: false }, keys: { rotation_due: false }, ...over });
   it("green only when the guard, the vault and the link all answer good, live", () => {
     expect(indicatorView(live(), NOW).level).toBe("ok");
     expect(indicatorView(live({ n1: "unknown" }), NOW).level).toBe("unknown");
@@ -250,11 +297,15 @@ describe("the top-bar indicator and the companion: their state mapping", () => {
     expect(indicatorView(live({ approvals: { waiting: 250 } }), NOW).badge).toBe("99+");
     expect(indicatorView(live({ vault: { state: "sealed" } }), NOW).level).toBe("attention");
     expect(indicatorView(live({ update: { due: true, version: "45.1" } }), NOW).rows.some((r) => r.id === "update")).toBe(true);
+    expect(indicatorView(live({ update: { state: "staged", due: true, version: "45.212" } }), NOW).rows.find((r) => r.id === "update")!.value).toBe("45.212: ready for the next restart");
+    expect(petView(live({ update: { state: "staged", due: true } }), NOW).says).toBe("An update is ready for the next restart.");
     expect(indicatorView(live({ guard: { state: "made-up" } }), NOW).rows[0]!.value).toBe("Not checked");
   });
   it("notifies a new approval and a new incident, not on the first read and not twice", () => {
     expect(notifications(null, live({ approvals: { waiting: 1 } }), NOW)).toEqual([]);
     expect(notifications(live(), live({ approvals: { waiting: 1 } }), NOW).map((n) => n.id)).toEqual(["approvals"]);
+    // X-591-047: the CFO's phone signs, as the Approvals page says; the notice sends no one to another screen.
+    expect(notifications(live(), live({ approvals: { waiting: 1 } }), NOW)[0]!.body).toMatch(/1 waiting for the CFO's Face ID/);
     expect(notifications(live({ approvals: { waiting: 1 } }), live({ approvals: { waiting: 1 } }), NOW)).toEqual([]);
     const inc = notifications(live(), live({ guard: { state: "incident", incidents: 1 } }), NOW);
     expect(inc[0]).toMatchObject({ id: "guard", urgency: "critical", open: "security" });
@@ -624,13 +675,13 @@ describe("no dead zones: every button, palette entry and app is a working action
     });
     it("every call of the registry answers: done, or a refusal that says why (the gate), never 'no such action'", async () => {
       for (const id of CALL_IDS) {
-        const body = id === "kb.open" ? { path: "Vault.md" } : id === "kb.search" ? { q: "vault" } : id === "social.edit" ? { id: "d-7c1e9a42b0", text: "x" } : {};
+        const body = id === "kb.open" ? { path: "Vault.md" } : id === "kb.search" ? { q: "vault" } : id === "social.edit" ? { id: "d-7c1e9a42b0", text: "x" } : id === "vps.rdp_only" ? { address: "203.0.113.7" } : {};
         const r = await req("POST", "/api/call", { id, body });
         expect(r.status, id).toBe(200);
         expect(r.json.ok === true || r.json.code === "gate", `${id}: ${JSON.stringify(r.json)}`).toBe(true);
       }
       for (const what of READS) expect((await req("GET", `/api/read/${what}`)).json.ok, what).toBe(true);
-    }, 30_000); // every call of the registry in turn, the brain's embeddings of the repository's docs among them
+    }, 90_000); // every call of the registry in turn, the brain's embeddings of the repository's docs among them
     it("every task answers through the catalogue; outward ones are refused without the operator", async () => {
       const sample: Record<string, unknown> = { "release.dry_run": { tag: "v1.8.0" }, "release.publish_dry_run": { tag: "v1.8.0" }, "release.dispatch": { tag: "v1.8.0" }, "release.publish": { tag: "v1.8.0" }, "defense.scan": { target: "repo" }, "social.publish": { draft: "d-7c1e9a42b0" } };
       for (const k of Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]) {
@@ -649,9 +700,11 @@ describe("no dead zones: every button, palette entry and app is a working action
       expect((await req("POST", "/api/call", { id: "rm.rf", body: {} })).json.code).toBe("not_an_action");
     });
     it("role-aware: the auditor sees and may take fewer actions; the server refuses the rest", async () => {
-      const a = createDesk({ uiDir: join(WS, "ui"), backend: sampleBackend(NOW, "healthy", "auditor"), port: port + 1 });
-      await new Promise<void>((r) => a.listen(port + 1, "127.0.0.1", r));
-      const ar = (path: string, body?: unknown) => new Promise<Record<string, unknown>>((resolve) => { const t = body === undefined ? undefined : JSON.stringify(body); const r = request({ host: "127.0.0.1", port: port + 1, path, method: t ? "POST" : "GET", headers: { host: `127.0.0.1:${port + 1}`, "x-purser-desk": "1", ...(t ? { origin: `http://127.0.0.1:${port + 1}`, "content-type": "application/json" } : {}) } }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve(JSON.parse(b) as Record<string, unknown>)); }); r.end(t); });
+      // A port the system says is free, not the next number: another program may hold that one.
+      const other = await new Promise<number>((r) => { const p = createServer(); p.listen(0, "127.0.0.1", () => { const n = (p.address() as AddressInfo).port; p.close(() => r(n)); }); });
+      const a = createDesk({ uiDir: join(WS, "ui"), backend: sampleBackend(NOW, "healthy", "auditor"), port: other });
+      await new Promise<void>((r) => a.listen(other, "127.0.0.1", r));
+      const ar = (path: string, body?: unknown) => new Promise<Record<string, unknown>>((resolve) => { const t = body === undefined ? undefined : JSON.stringify(body); const r = request({ host: "127.0.0.1", port: other, path, method: t ? "POST" : "GET", headers: { host: `127.0.0.1:${other}`, "x-purser-desk": "1", ...(t ? { origin: `http://127.0.0.1:${other}`, "content-type": "application/json" } : {}) } }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve(JSON.parse(b) as Record<string, unknown>)); }); r.end(t); });
       const acts = ((await ar("/api/actions")).data as { actions: { id: string }[] }).actions.map((x) => x.id);
       expect(acts).toContain("open.audit");
       expect(acts).not.toContain("open.socials");

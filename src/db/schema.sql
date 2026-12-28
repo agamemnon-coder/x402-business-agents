@@ -66,10 +66,9 @@ CREATE TABLE IF NOT EXISTS sales (
   clearing_json TEXT
 );
 
--- A customer's mandate payment on its way (night batch, 2 November): written before the facilitator settles it on
--- chain, closed when the sale is recorded (DONE) or the settle fails (FAILED). Between Metal's block and the sale's
--- row the chain already counts the payment; this row is what lets the dashboard show it as pending instead of a spend
--- that differs from the chain without a reason. Keyed by payer and ERC-3009 nonce, as the settlement id ends.
+-- A customer's mandate payment on its way: written before the facilitator settles it on chain, closed when the sale is
+-- recorded (DONE) or the settle fails (FAILED), so the dashboard shows it as pending while only the chain counts it.
+-- Keyed by payer and ERC-3009 nonce, as the settlement id ends.
 -- CHARGED: the reconciliation found it settled with no sale behind it (charged, no delivery recorded): it counts as
 -- paid under the customer's mandate, as on chain, and is owed back unless a person finds it was delivered.
 CREATE TABLE IF NOT EXISTS sale_settlements (
@@ -98,9 +97,8 @@ CREATE TABLE IF NOT EXISTS disputes (
   created_at TEXT NOT NULL
 );
 
--- A dispute is decided once (agent run 1: a restart decided one twice). The decision is written before any refund is
--- paid or any proposal made; a restart carries out the rest of that decision and never decides again. The decision
--- itself cannot change or be deleted; only its progress (what is paid, which proposal) is filled in.
+-- A dispute is decided once: the decision is written before any refund is paid or any proposal made, and a restart
+-- carries out the rest of it. It cannot change or be deleted; only its progress (what is paid, which proposal) is filled in.
 CREATE TABLE IF NOT EXISTS dispute_decisions (
   dispute_id TEXT PRIMARY KEY,
   source TEXT NOT NULL CHECK (source IN ('claude', 'code')),
@@ -233,8 +231,8 @@ CREATE TABLE IF NOT EXISTS passkey_enrolments (
 );
 
 -- Every verified passkey signature over a proposal's terms, kept so `npm run verify` can check it again offline.
--- Refused passkey submissions, counted per hour and fixed reason code (src/passkey/failures.ts). Never the sender's
--- text: anyone can post to the relay, so unverified submissions stay out of the audit log but still show as a number.
+-- Refused passkey submissions, counted per hour and reason code (src/passkey/failures.ts), never the sender's text:
+-- anyone can post to the relay, so they stay out of the audit log.
 CREATE TABLE IF NOT EXISTS passkey_failures (
   hour TEXT NOT NULL,
   code TEXT NOT NULL,
@@ -318,6 +316,23 @@ CREATE TABLE IF NOT EXISTS fx_conversions (
   status TEXT NOT NULL,
   approval_sha256 TEXT NOT NULL
 );
+
+-- 24 Dec 2026: the form in which this ledger keeps the fingerprint of every account (src/db/accountMark.ts): no row, the
+-- plain SHA-256 as before; else the id of the company's key all of them are marked with. And the plain hash behind each
+-- mark, encrypted, for a statement a person signed over it. Made and filled by src/db/accountConvert.ts only.
+CREATE TABLE IF NOT EXISTS account_form (
+  id TEXT PRIMARY KEY CHECK (id = 'main'),
+  form TEXT NOT NULL CHECK (length(form) = 8),
+  since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_marks (
+  mark TEXT PRIMARY KEY,
+  sealed_sha TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS account_form_fixed BEFORE UPDATE ON account_form
+BEGIN SELECT RAISE(ABORT, 'the form of this ledger''s accounts is set once'); END;
+CREATE TRIGGER IF NOT EXISTS account_form_stays BEFORE DELETE ON account_form
+BEGIN SELECT RAISE(ABORT, 'the form of this ledger''s accounts is set once'); END;
 
 CREATE TABLE IF NOT EXISTS beneficiaries (
   beneficiary_id TEXT PRIMARY KEY,
@@ -410,6 +425,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_transfer_per_invoice ON transfers(inv
 -- the earlier trigger gets this one when it is opened (src/db/migrate.ts prepareDb).
 CREATE TRIGGER IF NOT EXISTS one_live_transfer_per_bill BEFORE INSERT ON transfers
 WHEN NEW.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM transfers t WHERE t.status <> 'CANCELLED' AND t.request_id <> NEW.request_id
+  AND t.invoice_no IN (SELECT COALESCE((SELECT json_extract(p.terms_json, '$.negotiation.original_invoice_no') FROM proposals p WHERE json_extract(p.terms_json, '$.invoice_no') = NEW.invoice_no AND json_extract(p.terms_json, '$.negotiation.original_invoice_no') IS NOT NULL LIMIT 1), NEW.invoice_no)
+    UNION SELECT json_extract(q.terms_json, '$.invoice_no') FROM proposals q WHERE json_extract(q.terms_json, '$.negotiation.original_invoice_no') = COALESCE((SELECT json_extract(p.terms_json, '$.negotiation.original_invoice_no') FROM proposals p WHERE json_extract(p.terms_json, '$.invoice_no') = NEW.invoice_no AND json_extract(p.terms_json, '$.negotiation.original_invoice_no') IS NOT NULL LIMIT 1), NEW.invoice_no))
   AND COALESCE((SELECT json_extract(p.terms_json, '$.negotiation.original_invoice_no') FROM proposals p WHERE json_extract(p.terms_json, '$.invoice_no') = t.invoice_no AND json_extract(p.terms_json, '$.negotiation.original_invoice_no') IS NOT NULL LIMIT 1), t.invoice_no)
     = COALESCE((SELECT json_extract(p.terms_json, '$.negotiation.original_invoice_no') FROM proposals p WHERE json_extract(p.terms_json, '$.invoice_no') = NEW.invoice_no AND json_extract(p.terms_json, '$.negotiation.original_invoice_no') IS NOT NULL LIMIT 1), NEW.invoice_no)
   AND NOT EXISTS (SELECT 1 FROM invoices a, invoices b WHERE a.invoice_no = t.invoice_no AND b.invoice_no = NEW.invoice_no
@@ -430,11 +447,9 @@ CREATE TABLE IF NOT EXISTS bank_files (
 );
 
 -- camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank says it booked for the bank files
--- above. A statement only records and flags: it never moves money, never resends a file, never changes a payout row or
--- terms. One row per statement file imported (its SHA-256: the same file again changes nothing) and one row per entry
--- line with its outcome (booked, pending, returned, or a flag); an entry seen in an earlier statement with the same
--- content (content_sha256) is not recorded twice, and one restated with other content is recorded as a flag beside it.
--- Who imported it is kept (imported_by). Full IBANs are not kept here: the counterparty's last four only.
+-- above. It only records and flags: no money, file, payout row or terms change. One row per statement file (its SHA-256)
+-- and one per entry line with its outcome (booked, pending, returned, or a flag); an entry seen before (content_sha256)
+-- is not recorded twice, one restated with other content is a flag beside it. The counterparty's last four only.
 CREATE TABLE IF NOT EXISTS bank_statements (
   statement_sha256 TEXT PRIMARY KEY,
   msg_id TEXT NOT NULL,
@@ -639,7 +654,40 @@ CREATE TABLE IF NOT EXISTS card_transactions (
   source TEXT NOT NULL CHECK (source IN ('simulation', 'poll', 'webhook')),
   occurred_at TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
-  policy_version INTEGER -- the policy version it was allowed under
+  policy_version INTEGER, -- the policy version it was allowed under
+  -- What became of an approved charge (src/policy/cardMoney.ts); null while only the authorisation is known.
+  lifecycle_id TEXT,
+  settled_cents INTEGER CHECK (settled_cents IS NULL OR settled_cents >= 0),
+  open_cents INTEGER CHECK (open_cents IS NULL OR open_cents >= 0),
+  money_state TEXT CHECK (money_state IS NULL OR money_state IN ('AUTHORISED', 'PART_SETTLED', 'SETTLED', 'RELEASED'))
+);
+-- Airwallex's transaction events that move or free a card's money, each once; money back is a row here, never a charge.
+CREATE TABLE IF NOT EXISTS card_money_events (
+  event_id TEXT PRIMARY KEY,
+  transaction_id TEXT NOT NULL,
+  lifecycle_id TEXT,
+  card_id TEXT NOT NULL REFERENCES cards(card_id),
+  agent TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('authorised', 'raised', 'part_settled', 'settled', 'released', 'refund', 'chargeback', 'payment_reversed', 'credit_taken_back', 'unknown')),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  currency TEXT NOT NULL,
+  merchant TEXT NOT NULL,
+  mcc TEXT,
+  occurred_at TEXT NOT NULL,
+  recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_money_events_tx ON card_money_events (transaction_id);
+CREATE TRIGGER IF NOT EXISTS card_money_events_no_update BEFORE UPDATE ON card_money_events
+BEGIN SELECT RAISE(ABORT, 'a card money event is recorded once and never changed'); END;
+-- A dispute with a merchant about a card charge, as Airwallex has it. It books nothing.
+CREATE TABLE IF NOT EXISTS card_disputes (
+  dispute_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('DRAFT', 'EXPIRED', 'SUBMITTED', 'REJECTED', 'CANCELED', 'IN_PROGRESS', 'WON', 'LOST')),
+  detailed_status TEXT,
+  reason TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  updated_at TEXT NOT NULL
 );
 
 -- Money moved into or out of Metal clearing, and balances read from the clearing service (prepaid budget).
@@ -947,6 +995,24 @@ CREATE TABLE IF NOT EXISTS ap_documents (
   received_at TEXT NOT NULL
 );
 
+-- The key of the account tokens this ledger sends to the cloud in the place of an account's hash (25 Dec 2026;
+-- src/ap/accountToken.ts): one random key, made on first use, never sent anywhere. Without it the tokens say nothing.
+CREATE TABLE IF NOT EXISTS account_token_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  key TEXT NOT NULL,
+  made_at TEXT NOT NULL
+);
+
+-- What the Finder read from a document to compare it with others (24 Dec 2026; src/finder/ledger.ts): its lines, the months
+-- it bills for, a discount, a renewal. Made from the document by code and made again when `basis` changes (the reader's
+-- version, or a person corrected the invoice): nothing else reads it. Encrypted where the ledger has a key (ledgerSeal.ts).
+CREATE TABLE IF NOT EXISTS ap_finder_facts (
+  doc_sha256 TEXT PRIMARY KEY,
+  basis TEXT NOT NULL,
+  facts TEXT NOT NULL,
+  read_at TEXT NOT NULL
+);
+
 -- A scanned invoice's two model readings (src/ap/scan.ts): whether they agree, on what they differ, and where on the
 -- page each field was read (boxes, 0..1 of the page) so a person checks each field against the image.
 CREATE TABLE IF NOT EXISTS ap_scan_readings (
@@ -1041,6 +1107,30 @@ CREATE TABLE IF NOT EXISTS ap_duplicate_clearances (
   PRIMARY KEY (invoice_id, twin_id)
 );
 
+-- A bill a person said was already paid another way (by card, by direct debit, from the company's own bank;
+-- src/ap/paidElsewhere.ts, 24 Dec 2026): it stays in the books and in the way of a copy, and Purser never pays it. While
+-- its record is open (reopened_at NULL) the invoice reads as paid_elsewhere; its row says blocked, so a build or a query
+-- that does not know this table reads a bill nothing pays. Records are kept: opening the bill again adds who, when and why.
+CREATE TABLE IF NOT EXISTS ap_paid_elsewhere (
+  record_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  how TEXT NOT NULL CHECK (how IN ('card', 'direct_debit', 'own_bank')),
+  -- The day the person says it was paid; NULL: not known.
+  paid_on TEXT,
+  -- The bill as the payment guard compares it: another payment of the same bill never runs.
+  invoice_no TEXT NOT NULL,
+  original_no TEXT,
+  vendor TEXT NOT NULL,
+  account_sha256 TEXT,
+  was TEXT NOT NULL,
+  closed_by TEXT NOT NULL,
+  closed_at TEXT NOT NULL,
+  reopened_by TEXT,
+  reopen_note TEXT,
+  reopened_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ap_paid_elsewhere_open ON ap_paid_elsewhere (invoice_id) WHERE reopened_at IS NULL;
+
 -- "I checked it, carry on": a person's passkey ended the hold on one invoice, for exactly these reasons and the invoice as
 -- it was then (src/ap/holdClearance.ts). One stands at a time; another reason or a changed invoice ends it.
 CREATE TABLE IF NOT EXISTS ap_hold_clearances (
@@ -1071,6 +1161,21 @@ CREATE TABLE IF NOT EXISTS ap_codings (
 );
 CREATE TRIGGER IF NOT EXISTS ap_codings_no_update BEFORE UPDATE ON ap_codings BEGIN SELECT RAISE(ABORT, 'a coding is stored once and never changed'); END;
 CREATE TRIGGER IF NOT EXISTS ap_codings_no_delete BEFORE DELETE ON ap_codings BEGIN SELECT RAISE(ABORT, 'a coding is stored once and never changed'); END;
+
+-- A person's change of how a bill is booked (src/ap/changeBooking.ts): the account, the cost centre and the VAT code of its
+-- lines, never an amount or a payee. The newest row is how the bill is booked; every earlier booking stays readable here.
+CREATE TABLE IF NOT EXISTS ap_booking_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  before_json TEXT NOT NULL,
+  coding_json TEXT NOT NULL,
+  changed_by TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  changed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ap_booking_changes_invoice ON ap_booking_changes (invoice_id, id);
+CREATE TRIGGER IF NOT EXISTS ap_booking_changes_no_update BEFORE UPDATE ON ap_booking_changes BEGIN SELECT RAISE(ABORT, 'a booking change is kept as it was made and never changed'); END;
+CREATE TRIGGER IF NOT EXISTS ap_booking_changes_no_delete BEFORE DELETE ON ap_booking_changes BEGIN SELECT RAISE(ABORT, 'a booking change is kept as it was made and never changed'); END;
 
 CREATE TABLE IF NOT EXISTS payee_adds (
   add_id TEXT PRIMARY KEY,

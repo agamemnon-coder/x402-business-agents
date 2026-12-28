@@ -167,10 +167,13 @@ describe("on the money path", () => {
 
   it("a stale list warns on /health and holds a payment above the limit to pay alone, not one within it", () => {
     const db = world();
+    // Filed and signed while the list was good: the execution guard still asks, with the list in force then.
+    useSanctionsList(fixtureList());
+    file(db, "P-0008", "Acme Supplies GmbH", "900.00");
+    file(db, "P-0010", "Acme Supplies GmbH", "120.00");
     useSanctionsList(fixtureList("2026-12-01T09:00:00.000Z")); // 20 days old: past the default 7
     expect(listState(7, NOW).status).toBe("stale");
     expect(health(db, NOW).alerts).toEqual(expect.arrayContaining([expect.objectContaining({ code: "sanctions_list_stale", severity: "warning" })]));
-    file(db, "P-0008", "Acme Supplies GmbH", "900.00");
     approveSigned(db, "P-0008", NOW);
     expect(() => beginExecution(db, "P-0008", () => {}, NOW)).toThrow(/sanctions_hold: the sanctions list was last updated 2026-12-01.*above the limit to pay alone/);
     expect(events(db, SANCTIONS_STALE_HELD).map((e) => e.subject)).toEqual(["P-0008"]);
@@ -179,7 +182,6 @@ describe("on the money path", () => {
     expect(() => beginExecution(db, "P-0009", () => {}, NOW)).not.toThrow();
     // The CFO's policy may hold every payment while the list is stale (sanctions.stale_hold "all").
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('sanctions.stale_hold', 'all', ?)").run(NOW.toISOString());
-    file(db, "P-0010", "Acme Supplies GmbH", "120.00");
     expect(alone(db, "P-0010")).toMatchObject({ ok: false, code: "sanctions" });
     // Updated, it runs.
     useSanctionsList(fixtureList("2026-12-21T08:00:00.000Z"));
@@ -189,10 +191,41 @@ describe("on the money path", () => {
   it("a list the runner could not load counts as missing: held as a stale one, never screened against nothing", async () => {
     const db = world();
     const { sanctionsListMissing } = await import("../src/compliance/sanctions/screen.js");
-    sanctionsListMissing("test: no file");
+    useSanctionsList(fixtureList());
     file(db, "P-0011", "Acme Supplies GmbH", "900.00");
+    sanctionsListMissing("test: no file");
     approveSigned(db, "P-0011", NOW);
     expect(() => beginExecution(db, "P-0011", () => {}, NOW)).toThrow(/sanctions_hold: no sanctions list could be loaded/);
+  });
+
+  it("terms a stale or missing list holds are not filed, in the hold's own words: nobody is asked to sign what the guard refuses", async () => {
+    const db = world();
+    const { sanctionsListMissing } = await import("../src/compliance/sanctions/screen.js");
+    const old = () => useSanctionsList(fixtureList("2026-12-01T09:00:00.000Z")), nothing = () => expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE proposal_id <> 'P-0020'").get()).toEqual({ n: 0 });
+    old();
+    expect(() => file(db, "P-0021", "Acme Supplies GmbH", "900.00")).toThrow(ProposalRefused);
+    expect(() => file(db, "P-0021", "Acme Supplies GmbH", "900.00")).toThrow(/sanctions_hold: the sanctions list was last updated 2026-12-01.*above the limit to pay alone waits until the list is updated.*nothing was filed/);
+    nothing();
+    sanctionsListMissing("test: no file");
+    expect(() => file(db, "P-0021", "Acme Supplies GmbH", "900.00")).toThrow(/sanctions_hold: no sanctions list could be loaded/);
+    nothing();
+    // What the guard lets through is still filed: within the limit; terms that pay nobody (the CFO's own rules).
+    file(db, "P-0020", "Acme Supplies GmbH", "120.00");
+    expect(status(db, "P-0020")).toBe("PENDING_APPROVAL");
+    // "all" holds that one too; "off" only warns.
+    const set = (v: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('sanctions.stale_hold', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(v, NOW.toISOString());
+    old();
+    set("all");
+    expect(() => file(db, "P-0022", "Acme Supplies GmbH", "120.00")).toThrow(/sanctions_hold: .*every payment waits/);
+    nothing();
+    set("off");
+    file(db, "P-0022", "Acme Supplies GmbH", "900.00");
+    expect(status(db, "P-0022")).toBe("PENDING_APPROVAL");
+    // The list updated: the same terms are filed.
+    set("above_limit");
+    useSanctionsList(fixtureList());
+    file(db, "P-0021", "Acme Supplies GmbH", "900.00");
+    expect(status(db, "P-0021")).toBe("PENDING_APPROVAL");
   });
 
   it("an agent's own card or Alta payment: exact hit refused, potential held, clean reserved", () => {

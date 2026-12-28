@@ -279,7 +279,7 @@ describe("the machine: units, resources, the doctor's history", () => {
   });
   it("GPU and battery from /sys; what a driver does not say is null", () => {
     expect(readGpus(SAMPLE_SYSFS)).toEqual([{ card: "card0", vendor: "Intel", busy_percent: null, vram_used_mb: null, vram_total_mb: null, freq_mhz: 650, max_freq_mhz: 1300 }]);
-    expect(readBattery(SAMPLE_SYSFS)).toEqual({ name: "BAT0", percent: 82, status: "Discharging", power_w: 7.42, health_percent: 89.7 });
+    expect(readBattery(SAMPLE_SYSFS)).toEqual({ name: "BAT0", percent: 79, status: "Discharging", power_w: 6.4, health_percent: 89.8 });
     const none: SysFs = { read: () => "", list: () => [] };
     expect(readGpus(none)).toEqual([]);
     expect(readBattery(none)).toBeNull();

@@ -34,14 +34,16 @@ import { personName, samePerson } from "../lib/personName.js";
 import { sameSigner, signerOf, type Signer } from "./samePeople.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { passkeyById } from "../passkey/ledger.js";
+import { stoppedModelRefusal } from "../passkey/modelStatus.js";
 import { enrolmentSealKey, sealOf, sealRefusal } from "../passkey/seal.js";
 import { assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
 import { secureTimes } from "../time/secureClock.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { signedBatchOf } from "./cooldown.js";
-import { fxConversionEur, supplierPaymentEur } from "./fourEyes.js";
+import { fxConversionEur, payeeTotals, supplierEurCents, totalCents } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { SECOND_CHANNEL_KEY } from "./paymentControlsRule.js";
+import { payoutUnderWay } from "./signedApproval.js";
 
 export { SECOND_CHANNEL_KEY };
 export const CONFIRM_TAG = "purser/confirm/v1";
@@ -111,18 +113,16 @@ export function confirmationChallenge(termsSha256: string, nonceHex: string): st
 
 /** One payment's value in euro cents for the threshold, or null when its terms state none (which counts as over). */
 function eurCents(kind: string, t: Record<string, unknown>): number | null {
-  const money = (v: unknown) => (typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? toCents(v) : null);
-  if (kind === "invoice_payment" || kind === "supplier_payment") {
-    const v = supplierPaymentEur(JSON.stringify(t));
-    return v === null ? null : toCents(v);
-  }
-  if (kind === "bank_file_payment") return money(t.amount);
-  if (kind === "mcp_firewall_call") return t.currency === "EUR" ? money(t.amount) : null;
   if (kind === "fx_conversion") {
     const v = fxConversionEur(JSON.stringify(t));
     return v === null ? null : toCents(v);
   }
-  return null;
+  return supplierEurCents(kind, t);
+}
+
+/** Whether a payment ran with a second confirmation, its own or its signed batch's. */
+function confirmed(db: DB, proposalId: string): boolean {
+  try { return !!db.prepare("SELECT 1 FROM second_channel_confirmations c JOIN proposals p ON p.proposal_id = c.proposal_id AND p.terms_sha256 = c.terms_sha256 WHERE c.proposal_id = ?").get(confirmedAs(db, proposalId)); } catch { return false; }
 }
 
 /** The threshold in cents, or null when the company has none (off). */
@@ -132,13 +132,16 @@ export function secondChannelThreshold(db: DB): number | null {
 }
 
 /** Whether these signed terms need a second confirmation under the company's threshold (at or above it). */
-export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: string }): boolean {
+export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: string }, now = new Date()): boolean {
   const threshold = secondChannelThreshold(db);
   if (threshold === null) return false;
   let t: Record<string, unknown>;
   try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return true; }
   // The kind the hash covers, not the column beside it.
   const kind = typeof t.kind === "string" ? t.kind : p.kind;
+  // With the earlier payments to the same payee within the split window that had no second confirmation (24 Dec 2026);
+  // not for one whose payout may be out: they were counted before it was sent, and it is looked up now.
+  if (!(typeof t.proposal_id === "string" && payoutUnderWay(db, t.proposal_id, { mine: true })) && payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
   if (kind === BATCH_KIND) {
     const lines = Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
     let sum = 0;
@@ -244,6 +247,9 @@ export function openSecondDeviceWindow(db: DB, input: unknown, actor: Actor, now
     if (!pk || pk.status !== "ACTIVE") return { refused: "the signing credential is not an active passkey that approves payments" };
     const sealed = sealRefusal(db, pk);
     if (sealed) return { refused: sealed };
+    // A key of a model reported unsafe lets no other device in (src/passkey/modelStatus.ts).
+    const unsafe = stoppedModelRefusal(db, pk.aaguid);
+    if (unsafe) return { refused: unsafe };
     const v = verifyStoredSignature(response, w.open_nonce, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: enrolmentChallenge(ENROL_OPEN_TAG, w.open_nonce) });
     if (!v.ok) return { refused: v.reason };
     const person = personName(pk.label);
@@ -281,6 +287,9 @@ export function registerSecondDevice(db: DB, input: unknown, actor: Actor, now =
   const out = db.transaction((): DeviceRow | { refused: string } => {
     const w = liveWindow(db, d.windowId, "OPEN", now);
     if (!w.opened_by || !w.device_nonce) throw new Error(`the enrolment window ${w.window_id} is not open`);
+    // The key that opened the window may have been stopped since (src/passkey/modelStatus.ts).
+    const unsafe = w.opener_credential ? stoppedModelRefusal(db, passkeyById(db, w.opener_credential)?.aaguid) : null;
+    if (unsafe) return { refused: `the key that opened the window lets no device in any more: ${unsafe}` };
     if (row.person !== w.opened_by) return { refused: `the window was opened by ${w.opened_by}'s passkey, for ${w.opened_by}'s own second device, not ${row.person}'s` };
     const v = verifyStoredSignature(response, w.device_nonce, { credential_id: row.credential_id, public_key: row.public_key, rp_id: row.rp_id, origin: row.origin }, { exact: enrolmentChallenge(ENROL_DEVICE_TAG, w.device_nonce) });
     if (!v.ok) return { refused: `the new device did not sign the window's challenge with the key it registers: ${v.reason}` };
@@ -474,8 +483,11 @@ export async function notifySecondDevices(db: DB, proposalId: string, deps: { se
 
 const ConfirmSchema = z.object({ nonce: z.string().regex(HEX64), response: AssertionSchema });
 
-/** Why this confirmation does not count for this proposal now, or null: the checks of the guard and of confirm alike. */
-function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: string; nonce: string; channel: Channel; credential_id: string; response: AuthenticationResponseJSON }, live: boolean): { problem: string } | { person: string } {
+/**
+ * Why this confirmation does not count for this proposal now, or null: the checks of the guard and of confirm alike.
+ * `signedAt`: when a stored one was recorded; one made before its key's model was reported unsafe stands.
+ */
+function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: string; nonce: string; channel: Channel; credential_id: string; response: AuthenticationResponseJSON; signedAt?: string }, live: boolean): { problem: string } | { person: string } {
   const signers = approvalSigners(db, c.proposal_id);
   if (signers.credentials.has(c.credential_id)) return { problem: "the credential that approved the payment cannot also confirm it: the second channel is another device or another person" };
   let key: PinnedKey & { person: string };
@@ -490,6 +502,8 @@ function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: str
     if (live && pk.status !== "ACTIVE") return { problem: "the second approver's passkey was revoked before the payment began" };
     const sealed = sealRefusal(db, pk);
     if (sealed) return { problem: sealed };
+    const unsafe = live ? stoppedModelRefusal(db, pk.aaguid, c.signedAt) : null;
+    if (unsafe) return { problem: unsafe };
     const person = personName(pk.label);
     // Another person: neither the same account nor the same name as an approver (./samePeople.ts).
     const me = signerOf(db, pk.credential_id, pk.label);
@@ -546,16 +560,16 @@ export function secondChannelRefusal(db: DB, proposalId: string, live = true): s
   const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(target) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p || !secondChannelNeeded(db, p)) return null;
   const threshold = secondChannelThreshold(db)!;
-  let rows: { nonce: string; terms_sha256: string; channel: Channel; credential_id: string; assertion_sha256: string; assertion_json: string }[] = [];
+  let rows: { nonce: string; terms_sha256: string; channel: Channel; credential_id: string; assertion_sha256: string; assertion_json: string; verified_at: string }[] = [];
   try {
-    rows = db.prepare("SELECT nonce, terms_sha256, channel, credential_id, assertion_sha256, assertion_json FROM second_channel_confirmations WHERE proposal_id = ? AND terms_sha256 = ?").all(target, p.terms_sha256) as typeof rows;
+    rows = db.prepare("SELECT nonce, terms_sha256, channel, credential_id, assertion_sha256, assertion_json, verified_at FROM second_channel_confirmations WHERE proposal_id = ? AND terms_sha256 = ?").all(target, p.terms_sha256) as typeof rows;
   } catch { rows = []; }
   let problem: string | null = null;
   for (const r of rows) {
     let response: AuthenticationResponseJSON;
     try { response = JSON.parse(r.assertion_json) as AuthenticationResponseJSON; } catch { problem ??= "the stored confirmation cannot be read"; continue; }
     if (assertionSha256(response) !== r.assertion_sha256 || response.id !== r.credential_id) { problem ??= "the stored confirmation was changed"; continue; }
-    const v = confirmationProblem(db, { proposal_id: target, terms_sha256: p.terms_sha256, nonce: r.nonce, channel: r.channel, credential_id: r.credential_id, response }, live);
+    const v = confirmationProblem(db, { proposal_id: target, terms_sha256: p.terms_sha256, nonce: r.nonce, channel: r.channel, credential_id: r.credential_id, response, signedAt: r.verified_at }, live);
     if ("person" in v) return null;
     problem ??= v.problem;
   }

@@ -71,7 +71,7 @@ export const SIMULATION_DAYS = 30;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Finding codes on an invoice that send it to the CFO whatever the limit (src/ap/checkerCore.ts codeRequires, src/ap/pay.ts payAlone). */
-export const CFO_FINDINGS = new Set(["instructions_in_document", "possible_split", "text_not_read", "unusual_amount", "text_under_picture", "unusual_for_supplier", "text_not_checked", "corrected", "read_from_scan", CLEARED_FINDING]);
+export const CFO_FINDINGS = new Set(["instructions_in_document", "possible_split", "text_not_read", "unusual_amount", "text_under_picture", "unusual_for_supplier", "text_not_checked", "corrected", "read_from_scan", "payees_unreadable", "opened_again", CLEARED_FINDING]);
 /** Who declined to pay alone for a reason that is not the CFO policy (src/ap/pay.ts AloneDeclined); "limit" and "anomaly" are replayed. */
 const FIXED_DECLINES: Record<string, string> = {
   code: "code's checks of the invoice", checker: "the Checker agent", payer: "the Payer agent", cash: "the cash check", mandate: "a task mandate", token: "a task token",
@@ -169,7 +169,7 @@ function decide(db: DB, p: Row, f: Facts, policy: Policy): SimDecision {
   const within = policy.limit ? aloneDecision(t.amount, t.currency, policy.limit) : "no_limit";
   if (within === "no_limit") return { outcome: "cfo", why: "no limit to pay alone: the CFO signs every payment" };
   if (within === "not_within") return { outcome: "cfo", why: `${String(t.currency)} ${String(t.amount)} is not within the ${policy.limit!.currency} ${policy.limit!.amount} the agent may pay alone` };
-  if (fourEyes(db, p, v)) return { outcome: "cfo", why: "two people sign it (four eyes)" };
+  if (fourEyes(db, p, v, new Date(p.created_at))) return { outcome: "cfo", why: "two people sign it (four eyes)" };
   const highRisk = paymentSecondKeyReasons(db, { ...t, kind: p.kind }, new Date(p.created_at), f.history, v);
   if (highRisk.length) return { outcome: "cfo", why: `high-risk (${highRisk.join("; ")}): the CFO signs it with two keys` };
   const odd = anomalyReasonsFrom(anomalyThresholdsFrom(v), p, f.history);

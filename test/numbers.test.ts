@@ -209,3 +209,12 @@ describe("invoices (readAmount) against the reader it replaced (property)", () =
   });
 });
 
+
+describe("what stands against a number counts (rule 7)", () => {
+  it("a word of scale or another script's digit makes it a different number, so it is refused", () => {
+    for (const t of ["€250k", "250k EUR", "€250 K", "250 EUR million", "€45 thousand", "45 grand", "€3 mln", "€3m", "2 hundred", "€2５0", "€25０"]) expect(moneyIn(t).every((m) => !m.reading.ok), t).toBe(true);
+  });
+  it("other words after a number leave it alone", () => {
+    for (const [t, c] of [["€250 max", 25000], ["€250 by Monday", 25000], ["€250 for Kim", 25000], ["€40/month", 4000], ["40 km", 4000]] as const) expect(moneyIn(t).map((m) => m.reading), t).toEqual([{ ok: true, value: c }]);
+  });
+});

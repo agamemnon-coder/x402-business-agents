@@ -8,6 +8,11 @@
 (function () {
   var words = {
     en: {
+      events: "What the guard found", eventsD: "The last findings on this computer. They are kept in a log that the security chip seals after every new line.", noEvents: "Nothing yet.",
+      logSealed: "The log is whole, up to event", logUnsealed: "The newest events are not sealed yet. The next minute tries again.", logSilent: "The security chip did not answer. Whether the log is whole is not known.", logNone: "No log yet.",
+      logChanged: "The log was changed or taken away. Do not trust what it says from before that moment.", logWas: "The log was found changed on",
+      e_usb: "A new USB device was blocked", e_pin: "Wrong PINs, one after the other", e_journal: "A log was changed or damaged", e_selftest: "A protection failed its own test", e_firewall: "Many connections were blocked", e_link: "The line to the notary dropped", e_defense: "The defence research found a weakness", e_honey: "Somebody opened a bait file", e_recovery: "The recovery record does not match the chip", e_version: "An older, unsafe version is running", e_drift: "A system setting was changed outside Settings", e_radio: "A radio went on by itself", e_lockdown: "Something got around Lockdown Mode", e_program: "An unknown program was stopped", e_off: "A protection was turned off", e_other: "A finding",
+      a_alert: "Told you", a_lock: "Locked the screen", a_usb: "Refused new USB devices", a_linkoff: "Closed the line to the notary", a_radios: "Turned the radios off",
       security: "Security Center", secLede: "Hardening from Qubes, GrapheneOS, secureblue, Apple's Lockdown Mode, Heads, Keylime and TUF. Turning a protection on is one click; turning it off needs the operator's PIN and security key.",
       lockdown: "Lockdown Mode", lockdownD: "No JIT in the browser, no previews (every document opens in a DisposableVM), no new USB device, no optional way out, optional services stopped.",
       lockOn: "Turn on Lockdown Mode", lockOff: "Turn off (PIN + key)", isOn: "On", isOff: "Off",
@@ -24,6 +29,11 @@
       k_shared: "Shared", k_sockets: "Socket", k_devices: "Device", k_filesystems: "Files", k_talk: "Talks to", overridden: "Changed here (override)",
     },
     nl: {
+      events: "Wat de bewaking vond", eventsD: "De laatste vondsten op deze computer. Ze staan in een logboek dat de beveiligingschip na elke nieuwe regel verzegelt.", noEvents: "Nog niets.",
+      logSealed: "Het logboek is heel, tot en met regel", logUnsealed: "De nieuwste regels zijn nog niet verzegeld. De volgende minuut probeert het opnieuw.", logSilent: "De beveiligingschip gaf geen antwoord. Of het logboek heel is, is niet bekend.", logNone: "Nog geen logboek.",
+      logChanged: "Het logboek is veranderd of weggehaald. Vertrouw niet wat het over de tijd daarvoor zegt.", logWas: "Het logboek bleek veranderd op",
+      e_usb: "Een nieuw USB-apparaat is geblokkeerd", e_pin: "Meerdere verkeerde pincodes achter elkaar", e_journal: "Een logboek is veranderd of beschadigd", e_selftest: "Een bescherming zakte voor haar eigen test", e_firewall: "Veel verbindingen zijn geblokkeerd", e_link: "De lijn naar de notaris viel weg", e_defense: "Het verdedigingsonderzoek vond een zwakke plek", e_honey: "Iemand opende een lokbestand", e_recovery: "Het herstelboek klopt niet met de chip", e_version: "Er draait een oudere, onveilige versie", e_drift: "Een systeeminstelling is buiten Instellingen om veranderd", e_radio: "Een radio ging vanzelf aan", e_lockdown: "Iets kwam langs de Lockdown-modus", e_program: "Een onbekend programma is tegengehouden", e_off: "Een bescherming is uitgezet", e_other: "Een vondst",
+      a_alert: "Gemeld", a_lock: "Scherm vergrendeld", a_usb: "Nieuwe USB-apparaten geweigerd", a_linkoff: "Lijn naar de notaris gesloten", a_radios: "Radio's uitgezet",
       security: "Beveiligingscentrum", secLede: "Verharding uit Qubes, GrapheneOS, secureblue, Apples Lockdown-modus, Heads, Keylime en TUF. Een bescherming aanzetten is één klik; uitzetten vraagt de pincode en beveiligingssleutel van de operator.",
       lockdown: "Lockdown-modus", lockdownD: "Geen JIT in de browser, geen voorbeelden (elk document opent in een wegwerp-VM), geen nieuw USB-apparaat, geen optionele uitweg, optionele diensten gestopt.",
       lockOn: "Lockdown-modus aanzetten", lockOff: "Uitzetten (pincode + sleutel)", isOn: "Aan", isOff: "Uit",
@@ -42,6 +52,24 @@
   };
   var HOURS = [6, 8, 12, 18, 24, 36, 48, 72, 0];
 
+  // The guard's kinds and actions in words. A kind this page does not know is "a finding", with its own text under it.
+  var KIND = { "usb-burst": "e_usb", "pin-burst": "e_pin", "journal-integrity": "e_journal", "selftest-regression": "e_selftest", "firewall-spike": "e_firewall", "link-drop": "e_link", "defense-finding": "e_defense", "honeyfile-read": "e_honey", "recovery-record": "e_recovery", "security-version": "e_version", "config-drift": "e_drift", "radio-unblocked": "e_radio", "lockdown-breach": "e_lockdown", "program-refused": "e_program", "protection-off": "e_off" };
+  var DID = { alert: "a_alert", lock_screen: "a_lock", block_usb: "a_usb", drop_link: "a_linkoff", block_radios: "a_radios" };
+  var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; };
+
+  /** The guard's log: what was found last, and whether the log itself can be trusted. Names in it are text, never markup. */
+  function eventsBody(api, ev) {
+    var h = api.h, t = api.t, st = ev && ev.status, last = (ev && ev.last) || [];
+    var when = function (at) { return String(at || "").replace("T", " ").slice(0, 16); };
+    var said = !st ? ["unknown", t("logNone")] : st.state === "sealed" ? ["ok", t("logSealed") + " " + st.up_to] : st.state === "not_sealed" ? ["warn", t("logUnsealed")] : st.state === "tpm_silent" ? ["warn", t("logSilent")] : ["bad", t("logChanged")];
+    return h("div", null, h("div", { class: "actions-row" }, h("span", { class: "pill " + said[0], text: said[1] })),
+      st && st.changed_at ? h("p", { class: "note warn", text: t("logWas") + " " + when(st.changed_at) + ". " + t("logChanged") }) : null,
+      last.length ? h("div", { class: "list" }, last.map(function (e) {
+        var name = e.type === "action" ? own(DID, e.kind) : own(KIND, e.kind);
+        return h("div", { class: "item" }, h("div", null, h("b", { text: t(name || "e_other") }), h("div", { class: "small", text: e.text }), h("div", { class: "small", text: when(e.at) })));
+      })) : h("p", { class: "small", text: t("noEvents") }));
+  }
+
   function view(api, res) {
     var h = api.h, t = api.t, d = res[0] || {}, fw = res[1] || {};
     var s = d.settings || { lockdown: false, auto_reboot_hours: 18, duress: { enabled: false, scope: "vault" }, apps: { network: {} } };
@@ -52,6 +80,8 @@
       h("span", { class: "pill " + (s.lockdown ? "ok" : "unknown"), text: s.lockdown ? t("isOn") : t("isOff") }),
       s.lockdown ? h("button", { class: "btn", on: { click: function () { set("lockdown", false, t("lockdown") + ": " + t("isOff")); } } }, api.icon("fp"), t("lockOff"))
         : h("button", { class: "btn primary", on: { click: function () { set("lockdown", true, t("lockdown")); } } }, t("lockOn"))));
+
+    var seen = card(t("events"), t("eventsD"), eventsBody(api, d.events));
 
     var totp = d.totp || {};
     var boot = card(t("bootCode"), t("bootCodeD"), h("span", { class: "pill " + (totp.enrolled ? "ok" : "warn"), text: totp.enrolled ? t("enrolled") : t("notEnrolled") }));
@@ -121,7 +151,7 @@
       .concat([[t("npu") + " · " + t("device"), npu.device ? t("isOn") : t("none2")], [t("npu") + " · " + t("model"), npu.model ? npu.model.slice(0, 16) + "…" : t("none2")]])));
 
     return h("div", null, h("h1", { class: "h1", text: t("security") }), h("p", { class: "lede", text: t("secLede") }),
-      lock, boot, h("div", { class: "two" }, reboot, duress), apps, files, firmware, machine, actions, kernel);
+      lock, seen, boot, h("div", { class: "two" }, reboot, duress), apps, files, firmware, machine, actions, kernel);
   }
 
   // The panic key from any screen (X-591-054): Ctrl+Alt+Shift+L asks settingsd for the panic lock, nothing else.

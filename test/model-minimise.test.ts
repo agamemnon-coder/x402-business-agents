@@ -11,6 +11,9 @@ import { buildAsk } from "../appliance/workstation/src/claude.js";
 import { askBody, type AskModel } from "../cloud/src/ask/model.js";
 import { askWithFallback, workersAiAskModel, type WorkersAi } from "../cloud/src/ask/fallback.js";
 import { runAgent, type AgentTool } from "../src/agents/loop.js";
+import { classifyDocument } from "../src/ap/classify.js";
+import { readDocument } from "../src/ap/read.js";
+import { ClaudeReader } from "../src/claude/reader.js";
 import { openDb } from "../src/db/open.js";
 import { MODEL_CALL_SITES, WORKERS_AI_CALL_SITES, minimiseForModel, minimiseModelBody } from "../src/lib/modelMinimise.js";
 import { actionBudget, claudeSpeak } from "../src/negotiate/claude.js";
@@ -47,6 +50,17 @@ describe("the rule", () => {
     const out = minimiseForModel(PERSONAL, { accounts: "keep" });
     expect(out).toContain(IBAN);
     expect(held(out)).toEqual([IBAN, "de89370400440532013000"]);
+  });
+
+  it("an invoice being read keeps what reading needs: its account, references and VAT ids; a person's own numbers go", () => {
+    const read = (t: string) => minimiseForModel(t, { accounts: "keep" });
+    // 4000 0000 0000 0002 passes a card's check: on a line that calls it a reference or an account it is one.
+    for (const t of ["Betalingskenmerk: 4000 0000 0000 0002", "Account number 4000000000000002, sort code 20-00-00", "Referenz 4000 0000 0000 0002", "Betalingskenmerk\n4000 0000 0000 0002", "IBAN of rekening:\r\n\r\n  4000 0000 0000 0002", "EAN 8712345678906", "BTW NL123456782B01", "USt-IdNr. DE123456789", "Steuernummer 12/345/67890", "KvK 12345678", "Geboren Advocaten B.V. factuur 2026-118"]) expect(read(t), t).toBe(t);
+    expect(read("Visa 4000 0000 0000 0002, exp 12/28")).toBe("Visa [card], exp 12/28");
+    for (const [t, want] of [["BSN: 123456782", "BSN: [personal number]"], ["burgerservicenummer 1234.56.782 van de klant", "burgerservicenummer [personal number] van de klant"], ["Geboortedatum: 01-02-1980", "Geboortedatum: [personal number]"], ["Steuer-ID 12 345 678 901", "Steuer-ID [personal number]"], ["Paspoortnummer NW1234567", "Paspoortnummer [personal number]"], ["Passport no. X1234567", "Passport no. [personal number]"], ["passport number: 123456789", "passport number: [personal number]"]] as const) {
+      expect(read(t), t).toBe(want);
+      expect(minimiseForModel(t), t).toBe(want);
+    }
   });
 
   it("takes out a Dutch number without a + where a task asks for it, and there only", () => {
@@ -95,6 +109,20 @@ describe("every call site sends the minimised prompt", () => {
     await claudeReadInvoice("test-key", r.f)(PERSONAL).catch(() => undefined);
     expect(held(r.bodies[0]!).filter((x) => !x.toLowerCase().startsWith("de89"))).toEqual([]);
     expect(r.bodies[0]).toContain(IBAN);
+  });
+
+  it("the runner's and the engine's reader (src/claude/reader.ts): a question sends no account; reading an invoice sends that alone", async () => {
+    const sent: string[] = [], reader = new ClaudeReader(openDb(":memory:"), { beta: { messages: { parse: async (b: unknown) => { sent.push(JSON.stringify(b)); throw new Error("no answer in this test"); } } } } as never);
+    const ask = (o: object = {}) => reader.ask({ task: "t", role: "act", actor: "treasury", schema: z.object({}), instruction: `Read it. ${PERSONAL}`, document: PERSONAL, ...o }, () => ({}));
+    await ask();
+    expect(held(sent[0]!)).toEqual([]);
+    await ask({ accounts: "keep" });
+    expect(held(sent[1]!)).toEqual([IBAN, "de89370400440532013000"]);
+    // The payables: the label and the note about a held invoice ask without it, the reading with it (src/ap/read.ts).
+    const seen: { task: string; accounts?: string }[] = [], asker = { ask: async (a: { task: string; accounts?: string }, f: () => unknown) => { seen.push(a); return { value: f(), source: "fallback", model: null, note: "x" }; } } as never;
+    await classifyDocument(openDb(":memory:"), asker, PERSONAL, "a".repeat(64));
+    await readDocument(openDb(":memory:"), asker, PERSONAL, "a".repeat(64));
+    expect(seen.map((a) => [a.task.split(":")[0], a.accounts])).toEqual([["ap.classify", undefined], ["ap.read", "keep"]]);
   });
 
   it("the negotiation (src/negotiate/claude.ts) and the talk round (worker/src/talkRound.ts)", async () => {

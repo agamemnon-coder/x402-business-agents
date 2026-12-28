@@ -47,7 +47,7 @@ describe("requesting and verifying a new supplier", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM payee_adds").get()).toEqual({ n: 0 });
   });
 
-  it("records a verification only with the supplier's whole address, and only once", () => {
+  it("records a verification only with the supplier's whole address, and never once it is filed", () => {
     const req = request();
     for (const address of [{ ...ADDRESS, street: " " }, { ...ADDRESS, city: "" }, { ...ADDRESS, postcode: "" }]) {
       expect(() => verify(req.add_id, address)).toThrow("the supplier's address (street, city, postcode) is needed to add it at Airwallex");
@@ -55,7 +55,8 @@ describe("requesting and verifying a new supplier", () => {
     expect(status(req.add_id)).toBe("REQUESTED");
     verify(req.add_id);
     expect(status(req.add_id)).toBe("VERIFIED");
-    expect(() => verify(req.add_id)).toThrow(`${req.add_id} is verified, not waiting for verification`);
+    db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ?").run(req.add_id);
+    expect(() => verify(req.add_id)).toThrow(`${req.add_id} is closed, not waiting for verification`);
   });
 
   it("asks the payee's bank only about a request a person verified", async () => {

@@ -1,0 +1,1408 @@
+{
+"firm": "Lepelaarhof Horeca B.V.",
+"about": "Hospitality business, about 30 people: restaurant Aan de Vest (Zwolle) and a catering kitchen (Hasselt). Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "f-001",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20260                                31 dec. 2025\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 70549, geleverd 09-12-2025\n       852,00   Fust pils 50 l               6 x 142,00   H\n       193,20   Krat fris 24x20 cl          14 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\nPakbon 70686, geleverd 22-12-2025\n       710,00   Fust pils 50 l               5 x 142,00   H\n       234,60   Krat fris 24x20 cl          17 x  13,80   L\n      -120,00   Statiegeld retour fusten    -4 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\n\nTotaal zonder btw       2.019,80\nH = btw 21%             328,02\nL = btw 9%              38,50\nN = geen btw\nTotaal met btw          2.386,32 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-002",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-01-7718 | 01-01-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €    82,50   Kassa-abonnement januari: 3 kassapunten x 27,50\n  €    12,00   Pinkoppeling januari, 1 x 12,00\n  €    94,50   Totaal exclusief\n  €    19,85   21% btw\n  €   114,35   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-003",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur december 2025\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2512-3118\n                                                     Datum 31-12-2025\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  60 kg         1027  Tomaten grof (dagprijs)       9%    1,85     111,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  22 zak 25 kg  1150  Aardappel frites              9%   14,50     319,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.036,40\nBTW-specificatie\n9% over 1.036,40: 93,28\nFactuurbedrag incl. BTW                                    1.129,68\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-004",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-031\nDatum        | 01-01-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand januari 2026 | 465,00\nSubtotaal | 465,00\nBTW 21% | 97,65\nTotaal | 562,65\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-005",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8112     Factuurdatum: 1 januari 2026\nLeveringen in december 2025, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-006",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "tafelwijzer\nhet reserveringssysteem voor restaurants\n\nFactuurnummer        TW55210\nFactuurdatum         2 januari 2026\nKlant                Lepelaarhof Horeca B.V.\nVestiging            Aan de Vest, Zwolle\n\nAbonnement online reserveren en tafelindeling\n01-01-2026 t/m 31-03-2026\n3 maanden x € 59,00                        € 177,00\nBTW (21%)                                  € 37,17\nTotaal, automatische incasso               € 214,17\nRekening NL00TEST0000000206"
+},
+{
+"id": "f-007",
+"kind": "invoice",
+"received": "2026-01-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1140\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.01.2026                         loonperiode 12-2025\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                29 st     7,25      210,25\nLoonaangifte Belastingdienst                1 st    35,00       35,00\nJaaropgaven 2025 (eenmalig)                34 st     3,50      119,00\n                                              netto            364,25\n                                              omzetbelasting 21% 76,49\n                                              notabedrag       440,74\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-008",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "KABELKRAAI INTERNET\nFactuur 30551  -  4 januari 2026\n\nContract KK-1180-A\nAansluiting: Aan de Vest, Zwolle\nContractant: Lepelaarhof Horeca B.V.\n\nGlasvezel Zakelijk 300\n01-01-2026 / 30-06-2026         6 maanden   47,50 p.m.   285,00\n                                      BTW 21%         59,85\n                                      Te betalen     344,85\nLooptijd contract tot 1 oktober 2027, daarna per maand opzegbaar.\nNL00TEST0000000215"
+},
+{
+"id": "f-009",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "KABELKRAAI INTERNET\nFactuur 30552  -  4 januari 2026\n\nContract KK-1180-B\nAansluiting: Cateringkeuken, Hasselt\nContractant: Lepelaarhof Horeca B.V.\n\nGlasvezel Zakelijk 300\n01-01-2026 / 30-06-2026         6 maanden   47,50 p.m.   285,00\n                                      BTW 21%         59,85\n                                      Te betalen     344,85\nLooptijd contract tot 1 oktober 2027, daarna per maand opzegbaar.\nNL00TEST0000000215"
+},
+{
+"id": "f-010",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 333,36      VERVALDATUM 04-02-2026\n\nfactuur GH660210   datum 05-01-2026   klant Lepelaarhof Horeca B.V.\ninzameling december 2025, adres restaurant Aan de Vest\n\nLediging swill 240 l         10 keer    11,90      119,00\nLediging restafval 1100 l     5 keer    27,40      137,00\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 275,50 / btw 21% 57,86\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-011",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "Klankdeken Achtergrondmuziek\nAan: Lepelaarhof Horeca B.V.\nFactuur KD-3307, 05-01-2026\n\nMuziekabonnement horeca van 1 jan. 2026 t/m 31 mrt. 2026: 3 x 24,00 = 72,00\nBTW 21%: 15,12\nTotaalbedrag: 87,12\nNL00TEST0000000220\nVragen? Bel ons op werkdagen."
+},
+{
+"id": "f-012",
+"kind": "invoice",
+"received": "2026-01-11",
+"status": "paid",
+"text": "INVOICE                                    Gastenplanner Online\nInvoice no.   GPO-9031\nIssued        10 January 2026\nBilled to     Lepelaarhof Horeca B.V.\nVenue         Restaurant Aan de Vest\n\nDescription                                Qty   Unit price   Amount (EUR)\nOnline reservations & table planning         3       44.00         132.00\nPeriod: 1 January 2026 - 31 March 2026\n\nSubtotal                                                       132.00\nVAT 21%                                                         27.72\nAmount due                                                     159.72\nPaid automatically by direct debit. Account NL00TEST0000000207"
+},
+{
+"id": "f-013",
+"kind": "invoice",
+"received": "2026-01-17",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4410 / 16/1/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     12 kg     à 21,40/kg      256,80\nmosselen, bak 5 kg 8 bak    à 13,90/bak     111,20\n\nex 368,00   9% 33,12   in 401,12\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-014",
+"kind": "invoice",
+"received": "2026-01-23",
+"status": "paid",
+"text": "OVENWACHT KEUKENTECHNIEK\nStoringsdienst voor professionele keukens\n\nFactuurnr OK-2208 - 22 januari 2026\nOpdrachtgever: Lepelaarhof Horeca B.V.\nWerkbon 3318, uitgevoerd op 20-01-2026\nVaatwasser spoelruimte: pomp lekt\n- Arbeid monteur, uur: 1,5 x 84,00 = 126,00\n- Voorrijden: 1 x 48,50 = 48,50\n- Pakkingset pomp: 1 x 36,00 = 36,00\nBedrag zonder BTW: 210,50\nBTW 21%: 44,21\nTe betalen: € 254,71 binnen 14 dagen op NL00TEST0000000210"
+},
+{
+"id": "f-015",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20343                                31 jan. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 70826, geleverd 10-01-2026\n       568,00   Fust pils 50 l               4 x 142,00   H\n       262,20   Krat fris 24x20 cl          19 x  13,80   L\n      -120,00   Statiegeld retour fusten    -4 x  30,00   N\n       120,00   Statiegeld fusten            4 x  30,00   N\nPakbon 70966, geleverd 23-01-2026\n       568,00   Fust pils 50 l               4 x 142,00   H\n       303,60   Krat fris 24x20 cl          22 x  13,80   L\n       -90,00   Statiegeld retour fusten    -3 x  30,00   N\n       120,00   Statiegeld fusten            4 x  30,00   N\n\nTotaal zonder btw       1.731,80\nH = btw 21%             238,56\nL = btw 9%              50,92\nN = geen btw\nTotaal met btw          2.021,28 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-016",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur januari 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2601-3125\n                                                     Datum 31-01-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  55 kg         1027  Tomaten grof (dagprijs)       9%    2,10     115,50\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  20 zak 25 kg  1150  Aardappel frites              9%   14,50     290,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.011,90\nBTW-specificatie\n9% over 1.011,90: 91,07\nFactuurbedrag incl. BTW                                    1.102,97\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-017",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-02-7718 | 01-02-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €    82,50   Kassa-abonnement februari: 3 kassapunten x 27,50\n  €    12,00   Pinkoppeling februari, 1 x 12,00\n  €    94,50   Totaal exclusief\n  €    19,85   21% btw\n  €   114,35   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-018",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-048\nDatum        | 01-02-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand februari 2026 | 465,00\nSubtotaal | 465,00\nBTW 21% | 97,65\nTotaal | 562,65\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-019",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8158     Factuurdatum: 1 februari 2026\nLeveringen in januari 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-020",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1198\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.02.2026                         loonperiode 01-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                28 st     7,25      203,00\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            238,00\n                                              omzetbelasting 21% 49,98\n                                              notabedrag       287,98\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-021",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 07-03-2026\n\nfactuur GH661517   datum 05-02-2026   klant Lepelaarhof Horeca B.V.\ninzameling januari 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-022",
+"kind": "invoice",
+"received": "2026-02-10",
+"status": "paid",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 77102        09-02-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 dec. 2025 tot en met 31 jan. 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        6100 kWh      0,1385        844,85\ngas           1420 m³       0,4920        698,64\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.780,29\nbtw 21%              373,86\nAf te schrijven      2.154,15\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-023",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "Vouwdoos & Co Disposables\nOrdernr 5513   Factuurnr 25513   Leverdatum 10-02-2026\n\nBestemd voor: Lepelaarhof Horeca B.V., cateringkeuken\nPrijs     Aantal  Product                        Som\n38,50     6       Cateringdoos kraft, per 100    231,00\n22,75     4       Bamboe bestek, per 250          91,00\n\nExclusief 322,00 | BTW 21% 67,62 | Inclusief 389,62\nTe betalen voor 12-03-2026 via NL00TEST0000000219"
+},
+{
+"id": "f-024",
+"kind": "invoice",
+"received": "2026-02-14",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4449 / 13/2/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     14 kg     à 23,80/kg      333,20\nmosselen, bak 5 kg 10 bak    à 12,60/bak     126,00\n\nex 459,20   9% 41,33   in 500,53\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-025",
+"kind": "invoice",
+"received": "2026-02-20",
+"status": "paid",
+"text": "Roestvrij Horecatechniek\nVerkoop | Montage | Advies\n\nDebiteurnaam   : Lepelaarhof Horeca B.V.\nFactuurnummer  : RH60127\nFactuurdatum   : 19-02-2026\n\nNr  Artikel                                           Stk    Per stuk      Regel\n 1  Werkbank RVS 180 cm met achterrand                  1      685,00      685,00\n 2  Wandplank RVS 120 cm                                2       92,50      185,00\n\n                                       Som regels             870,00\n                                       BTW hoog 21%           182,70\n                                       FACTUURTOTAAL        1.052,70\nBetalingstermijn 30 dagen. 2% korting op het factuurtotaal bij betaling\nbinnen 10 dagen na factuurdatum.\nIBAN NL00TEST0000000211"
+},
+{
+"id": "f-026",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20426                                28 feb. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 71109, geleverd 11-02-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       207,00   Krat fris 24x20 cl          15 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\nPakbon 71252, geleverd 24-02-2026\n       568,00   Fust pils 50 l               4 x 142,00   H\n       248,40   Krat fris 24x20 cl          18 x  13,80   L\n       -90,00   Statiegeld retour fusten    -3 x  30,00   N\n       120,00   Statiegeld fusten            4 x  30,00   N\n\nTotaal zonder btw       1.763,40\nH = btw 21%             268,38\nL = btw 9%              40,99\nN = geen btw\nTotaal met btw          2.072,77 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-027",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur februari 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2602-3132\n                                                     Datum 28-02-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  50 kg         1027  Tomaten grof (dagprijs)       9%    2,35     117,50\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  18 zak 25 kg  1150  Aardappel frites              9%   14,50     261,00\n   3 can 10 l   8801  Vaatwasmiddel vloeibaar      21%   31,00      93,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.077,90\nBTW-specificatie\n9% over 984,90: 88,64\n21% over 93,00: 19,53\nFactuurbedrag incl. BTW                                    1.186,07\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-028",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-065\nDatum        | 01-03-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand maart 2026 | 465,00\nSubtotaal | 465,00\nBTW 21% | 97,65\nTotaal | 562,65\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-029",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Muisvrij Plaagdierpreventie                       FACTUUR MV4021\n                                                  01-03-2026\nLepelaarhof Horeca B.V.\n\nPreventieabonnement horeca, kwartaal 01-03-2026 - 31-05-2026\n2 locaties x € 96,00                                      € 192,00\nBtw 21% over € 192,00                                     €  40,32\nTotaal te voldoen                                         € 232,32\n\nBank: NL00TEST0000000216 (14 dagen)\nUw overeenkomst loopt van 1 maart 2026 tot en met 28 februari 2027. Als u niet\nuiterlijk 31 januari 2027 schriftelijk opzegt, verlengen wij met een jaar."
+},
+{
+"id": "f-030",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-03-7718 | 01-03-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €    82,50   Kassa-abonnement maart: 3 kassapunten x 27,50\n  €    12,00   Pinkoppeling maart, 1 x 12,00\n  €    94,50   Totaal exclusief\n  €    19,85   21% btw\n  €   114,35   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-031",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8204     Factuurdatum: 1 maart 2026\nLeveringen in februari 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-032",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1256\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.03.2026                         loonperiode 02-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                28 st     7,25      203,00\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            238,00\n                                              omzetbelasting 21% 49,98\n                                              notabedrag       287,98\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-033",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 04-04-2026\n\nfactuur GH662824   datum 05-03-2026   klant Lepelaarhof Horeca B.V.\ninzameling februari 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-034",
+"kind": "invoice",
+"received": "2026-03-07",
+"status": "paid",
+"text": "Weinkontor Rebenhügel\nRECHNUNG Nr. 2026-118                              Datum: 04.03.2026\nKunde: Lepelaarhof Horeca B.V., Niederlande\n\nPos.  Menge   Bezeichnung                 Einzelpreis   Gesamt EUR\n1      60 Fl. Riesling trocken 0,75 l            6,80       408,00\n2      36 Fl. Spätburgunder 0,75 l               8,90       320,40\n\nNettobetrag                                              728,40\nMwSt. 0% - steuerfreie innergemeinschaftliche Lieferung    0,00\nRechnungsbetrag                                          728,40\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab\nRechnungsdatum 3% Skonto.   Konto: DE00TEST0000000212"
+},
+{
+"id": "f-035",
+"kind": "credit_note",
+"received": "2026-03-11",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nCREDITNOTA VGC-0092\nKlantnummer 30871 - Lepelaarhof Horeca B.V.                     Datum 10-03-2026\nReden: 7 kg boter over de datum geleverd (factuur VG2602-3132)\n\n  -7 kg         2203  Roomboter ongezouten          9%    7,60     -53,20\nGoederen excl. BTW                                         -53,20\n9% over -53,20: -4,79\nTotaal te verrekenen                                       -57,99\nWij verrekenen dit op uw volgende maandfactuur."
+},
+{
+"id": "f-036",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "OVENWACHT KEUKENTECHNIEK\nStoringsdienst voor professionele keukens\n\nFactuurnr OK-2261 - 12 maart 2026\nOpdrachtgever: Lepelaarhof Horeca B.V.\nWerkbon 3391, uitgevoerd op 10-03-2026\nCombi-oven: verwarmingselement vervangen\n- Arbeid monteur, uur: 2,5 x 84,00 = 210,00\n- Voorrijden: 1 x 48,50 = 48,50\n- Verwarmingselement 9 kW: 1 x 218,00 = 218,00\nBedrag zonder BTW: 476,50\nBTW 21%: 100,07\nTe betalen: € 576,57 binnen 14 dagen op NL00TEST0000000210"
+},
+{
+"id": "f-037",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20509                                31 mrt. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 71398, geleverd 09-03-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       276,00   Krat fris 24x20 cl          20 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\nPakbon 71544, geleverd 22-03-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       193,20   Krat fris 24x20 cl          14 x  13,80   L\n      -120,00   Statiegeld retour fusten    -4 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\n\nTotaal zonder btw       1.919,20\nH = btw 21%             298,20\nL = btw 9%              42,23\nN = geen btw\nTotaal met btw          2.259,63 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-038",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-04-7718 | 01-04-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €    82,50   Kassa-abonnement april: 3 kassapunten x 27,50\n  €    12,00   Pinkoppeling april, 1 x 12,00\n  €    94,50   Totaal exclusief\n  €    19,85   21% btw\n  €   114,35   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-039",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur maart 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2603-3139\n                                                     Datum 31-03-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  60 kg         1027  Tomaten grof (dagprijs)       9%    2,20     132,00\n  40 kg         2203  Roomboter ongezouten          9%    8,35     334,00\n  21 zak 25 kg  1150  Aardappel frites              9%   14,50     304,50\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.072,90\nBTW-specificatie\n9% over 1.072,90: 96,56\nFactuurbedrag incl. BTW                                    1.169,46\nVerrekend: creditnota VGC-0092 (boter)                      -57,99\nNog te betalen                                             1.111,47\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-040",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-082\nDatum        | 01-04-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand april 2026 | 465,00\nSubtotaal | 465,00\nBTW 21% | 97,65\nTotaal | 562,65\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-041",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8250     Factuurdatum: 1 april 2026\nLeveringen in maart 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-042",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "tafelwijzer\nhet reserveringssysteem voor restaurants\n\nFactuurnummer        TW55850\nFactuurdatum         2 april 2026\nKlant                Lepelaarhof Horeca B.V.\nVestiging            Aan de Vest, Zwolle\n\nAbonnement online reserveren en tafelindeling\n01-04-2026 t/m 30-06-2026\n3 maanden x € 59,00                        € 177,00\nBTW (21%)                                  € 37,17\nTotaal, automatische incasso               € 214,17\nRekening NL00TEST0000000206"
+},
+{
+"id": "f-043",
+"kind": "invoice",
+"received": "2026-04-04",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4488 / 3/4/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     18 kg     à 19,60/kg      352,80\nmosselen, bak 5 kg 8 bak    à 14,40/bak     115,20\n\nex 468,00   9% 42,12   in 510,12\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-044",
+"kind": "invoice",
+"received": "2026-04-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1314\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.04.2026                         loonperiode 03-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                29 st     7,25      210,25\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            245,25\n                                              omzetbelasting 21% 51,50\n                                              notabedrag       296,75\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-045",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 05-05-2026\n\nfactuur GH664131   datum 05-04-2026   klant Lepelaarhof Horeca B.V.\ninzameling maart 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-046",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Klankdeken Achtergrondmuziek\nAan: Lepelaarhof Horeca B.V.\nFactuur KD-3717, 05-04-2026\n\nMuziekabonnement horeca van 1 apr. 2026 t/m 30 jun. 2026: 3 x 24,00 = 72,00\nBTW 21%: 15,12\nTotaalbedrag: 87,12\nNL00TEST0000000220\nWij hebben uw opzegging ontvangen. Het abonnement stopt op 30 juni 2026; dit is de laatste factuur."
+},
+{
+"id": "f-047",
+"kind": "invoice",
+"received": "2026-04-10",
+"status": "paid",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 78020        09-04-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 feb. 2026 tot en met 31 mrt. 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        5650 kWh      0,1290        728,85\ngas           1180 m³       0,4710        555,78\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.521,43\nbtw 21%              319,50\nAf te schrijven      1.840,93\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-048",
+"kind": "invoice",
+"received": "2026-04-11",
+"status": "paid",
+"text": "INVOICE                                    Gastenplanner Online\nInvoice no.   GPO-9319\nIssued        10 April 2026\nBilled to     Lepelaarhof Horeca B.V.\nVenue         Restaurant Aan de Vest\n\nDescription                                Qty   Unit price   Amount (EUR)\nOnline reservations & table planning         3       44.00         132.00\nPeriod: 1 April 2026 - 30 June 2026\n\nSubtotal                                                       132.00\nVAT 21%                                                         27.72\nAmount due                                                     159.72\nPaid automatically by direct debit. Account NL00TEST0000000207"
+},
+{
+"id": "f-049",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "OVENWACHT KEUKENTECHNIEK\nStoringsdienst voor professionele keukens\n\nFactuurnr OK-2297 - 14 april 2026\nOpdrachtgever: Lepelaarhof Horeca B.V.\nWerkbon 3391, uitgevoerd op 10-03-2026\nReparatie combi-oven, element 9 kW defect\n- Arbeid monteur, uur: 2,5 x 84,00 = 210,00\n- Voorrijden: 1 x 48,50 = 48,50\n- Verwarmingselement 9 kW: 1 x 218,00 = 218,00\nBedrag zonder BTW: 476,50\nBTW 21%: 100,07\nTe betalen: € 576,57 binnen 14 dagen op NL00TEST0000000210"
+},
+{
+"id": "f-050",
+"kind": "invoice",
+"received": "2026-04-22",
+"status": "paid",
+"text": "Tafelrond Partyverhuur - servies, tafels en apparatuur\nHuurfactuur no. TP-1207                          d.d. 21 apr. 2026\nt.n.v. Lepelaarhof Horeca B.V.\nEvenement: bruiloft 18 april, 120 gasten\n\n 120 st  Dinerbord                             0,45  =     54,00\n 240 st  Wijnglas                              0,32  =     76,80\n  10 st  Statafel met rok                     14,50  =    145,00\n\nHuursom                     275,80\n21% btw                     57,92\nSamen                       333,72\nBetaling 14 dagen, NL00TEST0000000213"
+},
+{
+"id": "f-051",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20592                                30 apr. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 71693, geleverd 10-04-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       220,80   Krat fris 24x20 cl          16 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\nPakbon 71842, geleverd 23-04-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       262,20   Krat fris 24x20 cl          19 x  13,80   L\n      -120,00   Statiegeld retour fusten    -4 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\n\nTotaal zonder btw       2.075,00\nH = btw 21%             328,02\nL = btw 9%              43,47\nN = geen btw\nTotaal met btw          2.446,49 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-052",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur april 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2604-3146\n                                                     Datum 30-04-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  70 kg         1027  Tomaten grof (dagprijs)       9%    1,90     133,00\n  40 kg         2203  Roomboter ongezouten          9%    8,35     334,00\n  23 zak 25 kg  1150  Aardappel frites              9%   14,50     333,50\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.102,90\nBTW-specificatie\n9% over 1.102,90: 99,26\nFactuurbedrag incl. BTW                                    1.202,16\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-053",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-05-7718 | 01-05-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €    82,50   Kassa-abonnement mei: 3 kassapunten x 27,50\n  €    12,00   Pinkoppeling mei, 1 x 12,00\n  €    94,50   Totaal exclusief\n  €    19,85   21% btw\n  €   114,35   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-054",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-099\nDatum        | 01-05-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand mei 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-055",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8296     Factuurdatum: 1 mei 2026\nLeveringen in april 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-056",
+"kind": "invoice",
+"received": "2026-05-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1372\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.05.2026                         loonperiode 04-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                30 st     7,25      217,50\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            252,50\n                                              omzetbelasting 21% 53,03\n                                              notabedrag       305,53\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-057",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 333,36      VERVALDATUM 04-06-2026\n\nfactuur GH665438   datum 05-05-2026   klant Lepelaarhof Horeca B.V.\ninzameling april 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l         10 keer    11,90      119,00\nLediging restafval 1100 l     5 keer    27,40      137,00\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 275,50 / btw 21% 57,86\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-058",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Vouwdoos & Co Disposables\nOrdernr 5790   Factuurnr 25790   Leverdatum 06-05-2026\n\nBestemd voor: Lepelaarhof Horeca B.V., cateringkeuken\nPrijs     Aantal  Product                        Som\n38,50     6       Cateringdoos kraft, per 100    231,00\n22,75     4       Bamboe bestek, per 250          91,00\n\nExclusief 322,00 | BTW 21% 67,62 | Inclusief 389,62\nTe betalen voor 05-06-2026 via NL00TEST0000000219"
+},
+{
+"id": "f-059",
+"kind": "invoice",
+"received": "2026-05-30",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nFACTUUR SPOEDLEVERING\nNr. 20663                                29 mei 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 72207, geleverd 28-05-2026\n       426,00   Fust pils 50 l               3 x 142,00   H\n       138,00   Krat fris 24x20 cl          10 x  13,80   L\n       -90,00   Statiegeld retour fusten    -3 x  30,00   N\n        90,00   Statiegeld fusten            3 x  30,00   N\n\nTotaal zonder btw       564,00\nH = btw 21%             89,46\nL = btw 9%              12,42\nN = geen btw\nTotaal met btw          665,88 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-060",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20675                                31 mei 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 71994, geleverd 11-05-2026\n       994,00   Fust pils 50 l               7 x 142,00   H\n       289,80   Krat fris 24x20 cl          21 x  13,80   L\n      -210,00   Statiegeld retour fusten    -7 x  30,00   N\n       210,00   Statiegeld fusten            7 x  30,00   N\nPakbon 72146, geleverd 24-05-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       207,00   Krat fris 24x20 cl          15 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\nPakbon 72207, geleverd 28-05-2026\n       426,00   Fust pils 50 l               3 x 142,00   H\n       138,00   Krat fris 24x20 cl          10 x  13,80   L\n       -90,00   Statiegeld retour fusten    -3 x  30,00   N\n        90,00   Statiegeld fusten            3 x  30,00   N\n\nTotaal zonder btw       2.936,80\nH = btw 21%             477,12\nL = btw 9%              57,13\nN = geen btw\nTotaal met btw          3.471,05 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-061",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur mei 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2605-3153\n                                                     Datum 31-05-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   18,90     302,40\n  80 kg         1027  Tomaten grof (dagprijs)       9%    1,65     132,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  24 zak 25 kg  1150  Aardappel frites              9%   14,50     348,00\n   3 can 10 l   8801  Vaatwasmiddel vloeibaar      21%   31,00      93,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.179,40\nBTW-specificatie\n9% over 1.086,40: 97,78\n21% over 93,00: 19,53\nFactuurbedrag incl. BTW                                    1.296,71\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-062",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Muisvrij Plaagdierpreventie                       FACTUUR MV4196\n                                                  01-06-2026\nLepelaarhof Horeca B.V.\n\nPreventieabonnement horeca, kwartaal 01-06-2026 - 31-08-2026\n2 locaties x € 96,00                                      € 192,00\nBtw 21% over € 192,00                                     €  40,32\nTotaal te voldoen                                         € 232,32\n\nBank: NL00TEST0000000216 (14 dagen)\nUw overeenkomst loopt van 1 maart 2026 tot en met 28 februari 2027. Als u niet\nuiterlijk 31 januari 2027 schriftelijk opzegt, verlengen wij met een jaar."
+},
+{
+"id": "f-063",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-06-7718 | 01-06-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement juni: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling juni, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-064",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-116\nDatum        | 01-06-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand juni 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-065",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8342     Factuurdatum: 1 juni 2026\nLeveringen in mei 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-066",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1430\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.06.2026                         loonperiode 05-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                32 st     7,25      232,00\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            267,00\n                                              omzetbelasting 21% 56,07\n                                              notabedrag       323,07\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-067",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 05-07-2026\n\nfactuur GH666745   datum 05-06-2026   klant Lepelaarhof Horeca B.V.\ninzameling mei 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-068",
+"kind": "invoice",
+"received": "2026-06-10",
+"status": "paid",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 78938        09-06-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 apr. 2026 tot en met 31 mei 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        5900 kWh      0,1105        651,95\ngas           690 m³       0,4380        302,22\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.190,97\nbtw 21%              250,10\nAf te schrijven      1.441,07\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-069",
+"kind": "invoice",
+"received": "2026-06-13",
+"status": "paid",
+"text": "Weinkontor Rebenhügel\nRECHNUNG Nr. 2026-215                              Datum: 10.06.2026\nKunde: Lepelaarhof Horeca B.V., Niederlande\n\nPos.  Menge   Bezeichnung                 Einzelpreis   Gesamt EUR\n1      96 Fl. Riesling trocken 0,75 l            6,80       652,80\n2      48 Fl. Spätburgunder 0,75 l               8,90       427,20\n\nNettobetrag                                            1.080,00\nMwSt. 0% - steuerfreie innergemeinschaftliche Lieferung    0,00\nRechnungsbetrag                                        1.080,00\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab\nRechnungsdatum 3% Skonto.   Konto: DE00TEST0000000212"
+},
+{
+"id": "f-070",
+"kind": "invoice",
+"received": "2026-06-20",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4527 / 19/6/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     16 kg     à 18,20/kg      291,20\nmosselen, bak 5 kg 14 bak    à 11,80/bak     165,20\n\nex 456,40   9% 41,08   in 497,48\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-071",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20758                                30 jun. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 72301, geleverd 09-06-2026\n     1.136,00   Fust pils 50 l               8 x 142,00   H\n       234,60   Krat fris 24x20 cl          17 x  13,80   L\n      -240,00   Statiegeld retour fusten    -8 x  30,00   N\n       240,00   Statiegeld fusten            8 x  30,00   N\nPakbon 72456, geleverd 22-06-2026\n       994,00   Fust pils 50 l               7 x 142,00   H\n       276,00   Krat fris 24x20 cl          20 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       210,00   Statiegeld fusten            7 x  30,00   N\n\nTotaal zonder btw       2.670,60\nH = btw 21%             447,30\nL = btw 9%              45,95\nN = geen btw\nTotaal met btw          3.163,85 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-072",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-07-7718 | 01-07-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement juli: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling juli, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-073",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur juni 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2606-3160\n                                                     Datum 30-06-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n  95 kg         1027  Tomaten grof (dagprijs)       9%    1,40     133,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  26 zak 25 kg  1150  Aardappel frites              9%   14,50     377,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.140,40\nBTW-specificatie\n9% over 1.140,40: 102,64\nFactuurbedrag incl. BTW                                    1.243,04\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-074",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-133\nDatum        | 01-07-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand juli 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-075",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "poolkap ijsblokjes | zomerlevering terras\nrekening 612 van 1/7/2026 | Lepelaarhof Horeca B.V.\njuni 2026: 70 zakken van 10 kg, 4,60 per zak\n322,00 plus 9% btw 28,98 maakt samen 350,98 euro\nNL00TEST0000000218"
+},
+{
+"id": "f-076",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8388     Factuurdatum: 1 juli 2026\nLeveringen in juni 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-077",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "tafelwijzer\nhet reserveringssysteem voor restaurants\n\nFactuurnummer        TW56490\nFactuurdatum         2 juli 2026\nKlant                Lepelaarhof Horeca B.V.\nVestiging            Aan de Vest, Zwolle\n\nAbonnement online reserveren en tafelindeling\n01-07-2026 t/m 30-09-2026\n3 maanden x € 59,00                        € 177,00\nBTW (21%)                                  € 37,17\nTotaal, automatische incasso               € 214,17\nRekening NL00TEST0000000206"
+},
+{
+"id": "f-078",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1488\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.07.2026                         loonperiode 06-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                33 st     7,25      239,25\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            274,25\n                                              omzetbelasting 21% 57,59\n                                              notabedrag       331,84\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-079",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Tafelrond Partyverhuur - servies, tafels en apparatuur\nHuurfactuur no. TP-1283                          d.d. 3 jul. 2026\nt.n.v. Lepelaarhof Horeca B.V.\nEvenement: bedrijfsfeest 27 juni, 90 gasten\n\n  90 st  Dinerbord                             0,45  =     40,50\n 180 st  Wijnglas                              0,32  =     57,60\n   4 st  Bain-marie elektrisch                35,00  =    140,00\n\nHuursom                     238,10\n21% btw                     50,00\nSamen                       288,10\nTwee bain-maries werkten niet. Hiervoor sturen wij u een creditnota van\n€ 84,70 inclusief btw.\nBetaling 14 dagen, NL00TEST0000000213"
+},
+{
+"id": "f-080",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "KABELKRAAI INTERNET\nFactuur 32761  -  4 juli 2026\n\nContract KK-1180-A\nAansluiting: Aan de Vest, Zwolle\nContractant: Lepelaarhof Horeca B.V.\n\nGlasvezel Zakelijk 300\n01-07-2026 / 31-12-2026         6 maanden   47,50 p.m.   285,00\n                                      BTW 21%         59,85\n                                      Te betalen     344,85\nLooptijd contract tot 1 oktober 2027, daarna per maand opzegbaar.\nNL00TEST0000000215"
+},
+{
+"id": "f-081",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "KABELKRAAI INTERNET\nFactuur 32762  -  4 juli 2026\n\nContract KK-1180-B\nAansluiting: Cateringkeuken, Hasselt\nContractant: Lepelaarhof Horeca B.V.\n\nGlasvezel Zakelijk 300\n01-07-2026 / 31-12-2026         6 maanden   47,50 p.m.   285,00\n                                      BTW 21%         59,85\n                                      Te betalen     344,85\nLooptijd contract tot 1 oktober 2027, daarna per maand opzegbaar.\nNL00TEST0000000215"
+},
+{
+"id": "f-082",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 04-08-2026\n\nfactuur GH668052   datum 05-07-2026   klant Lepelaarhof Horeca B.V.\ninzameling juni 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-083",
+"kind": "invoice",
+"received": "2026-07-11",
+"status": "paid",
+"text": "INVOICE                                    Gastenplanner Online\nInvoice no.   GPO-9607\nIssued        10 July 2026\nBilled to     Lepelaarhof Horeca B.V.\nVenue         Restaurant Aan de Vest\n\nDescription                                Qty   Unit price   Amount (EUR)\nOnline reservations & table planning         3       44.00         132.00\nPeriod: 1 July 2026 - 30 September 2026\n\nSubtotal                                                       132.00\nVAT 21%                                                         27.72\nAmount due                                                     159.72\nPaid automatically by direct debit. Account NL00TEST0000000207"
+},
+{
+"id": "f-084",
+"kind": "invoice",
+"received": "2026-07-17",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 15-08-2026\n\nfactuur GH668564   datum 16-07-2026   klant Lepelaarhof Horeca B.V.\ninzameling mei 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-085",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20841                                31 jul. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 72614, geleverd 10-07-2026\n     1.278,00   Fust pils 50 l               9 x 142,00   H\n       303,60   Krat fris 24x20 cl          22 x  13,80   L\n      -270,00   Statiegeld retour fusten    -9 x  30,00   N\n       270,00   Statiegeld fusten            9 x  30,00   N\nPakbon 72772, geleverd 23-07-2026\n       994,00   Fust pils 50 l               7 x 142,00   H\n       220,80   Krat fris 24x20 cl          16 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       210,00   Statiegeld fusten            7 x  30,00   N\n\nTotaal zonder btw       2.826,40\nH = btw 21%             477,12\nL = btw 9%              47,20\nN = geen btw\nTotaal met btw          3.350,72 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-086",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur juli 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2607-3167\n                                                     Datum 31-07-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n 100 kg         1027  Tomaten grof (dagprijs)       9%    1,35     135,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  25 zak 25 kg  1150  Aardappel frites              9%   14,50     362,50\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.127,90\nBTW-specificatie\n9% over 1.127,90: 101,51\nFactuurbedrag incl. BTW                                    1.229,41\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-087",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "poolkap ijsblokjes | zomerlevering terras\nrekening 656 van 1/8/2026 | Lepelaarhof Horeca B.V.\njuli 2026: 95 zakken van 10 kg, 4,60 per zak\n437,00 plus 9% btw 39,33 maakt samen 476,33 euro\nNL00TEST0000000218"
+},
+{
+"id": "f-088",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-150\nDatum        | 01-08-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand augustus 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-089",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8434     Factuurdatum: 1 augustus 2026\nLeveringen in juli 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\nContractkorting 8%                                       -33,00\n\nNetto 379,50  +  21% BTW 79,70  =  Te voldoen € 459,20\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-090",
+"kind": "invoice",
+"received": "2026-08-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1546\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.08.2026                         loonperiode 07-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                33 st     7,25      239,25\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            274,25\n                                              omzetbelasting 21% 57,59\n                                              notabedrag       331,84\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-091",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 333,36      VERVALDATUM 04-09-2026\n\nfactuur GH669359   datum 05-08-2026   klant Lepelaarhof Horeca B.V.\ninzameling juli 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l         10 keer    11,90      119,00\nLediging restafval 1100 l     5 keer    27,40      137,00\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 275,50 / btw 21% 57,86\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-092",
+"kind": "invoice",
+"received": "2026-08-10",
+"status": "paid",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 79856        09-08-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 jun. 2026 tot en met 31 jul. 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        7200 kWh      0,1040        748,80\ngas           410 m³       0,4215        172,82\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.158,42\nbtw 21%              243,27\nAf te schrijven      1.401,69\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-093",
+"kind": "invoice",
+"received": "2026-08-20",
+"status": "paid",
+"text": "Vouwdoos & Co Disposables\nOrdernr 6122   Factuurnr 26122   Leverdatum 19-08-2026\n\nBestemd voor: Lepelaarhof Horeca B.V., cateringkeuken\nPrijs     Aantal  Product                        Som\n38,50     6       Cateringdoos kraft, per 100    231,00\n22,75     4       Bamboe bestek, per 250          91,00\n\nExclusief 322,00 | BTW 21% 67,62 | Inclusief 389,62\nTe betalen voor 18-09-2026 via NL00TEST0000000219"
+},
+{
+"id": "f-094",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 20924                                31 aug. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 72933, geleverd 11-08-2026\n     1.136,00   Fust pils 50 l               8 x 142,00   H\n       248,40   Krat fris 24x20 cl          18 x  13,80   L\n      -240,00   Statiegeld retour fusten    -8 x  30,00   N\n       240,00   Statiegeld fusten            8 x  30,00   N\nPakbon 73094, geleverd 24-08-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       289,80   Krat fris 24x20 cl          21 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\n\nTotaal zonder btw       2.556,20\nH = btw 21%             417,48\nL = btw 9%              48,44\nN = geen btw\nTotaal met btw          3.022,12 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-095",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Roestvrij Horecatechniek\nVerkoop | Montage | Advies\n\nDebiteurnaam   : Lepelaarhof Horeca B.V.\nFactuurnummer  : RH60588\nFactuurdatum   : 31-08-2026\nOrder          : RH-O 4471, totaal 5.850,00 excl. BTW in drie delen\n\nNr  Artikel                                           Stk    Per stuk      Regel\n 1  Vaatwasstraat VS-40, deelbetaling 1 van 3           1    1.950,00    1.950,00\n\n                                       Som regels           1.950,00\n                                       BTW hoog 21%           409,50\n                                       FACTUURTOTAAL        2.359,50\nBetalingstermijn 14 dagen.\nIBAN NL00TEST0000000211"
+},
+{
+"id": "f-096",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur augustus 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2608-3174\n                                                     Datum 31-08-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n  90 kg         1027  Tomaten grof (dagprijs)       9%    1,55     139,50\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  24 zak 25 kg  1150  Aardappel frites              9%   14,50     348,00\n   3 can 10 l   8801  Vaatwasmiddel vloeibaar      21%   31,00      93,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.210,90\nBTW-specificatie\n9% over 1.117,90: 100,61\n21% over 93,00: 19,53\nFactuurbedrag incl. BTW                                    1.331,04\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-097",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-167\nDatum        | 01-09-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand september 2026 | 489,50\nEenmalig: dieptereiniging afzuigkap op 31 augustus | 210,00\nSubtotaal | 699,50\nBTW 21% | 146,90\nTotaal | 846,40\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-098",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Muisvrij Plaagdierpreventie                       FACTUUR MV4371\n                                                  01-09-2026\nLepelaarhof Horeca B.V.\n\nPreventieabonnement horeca, kwartaal 01-09-2026 - 30-11-2026\n2 locaties x € 96,00                                      € 192,00\nBtw 21% over € 192,00                                     €  40,32\nTotaal te voldoen                                         € 232,32\n\nBank: NL00TEST0000000216 (14 dagen)\nUw overeenkomst loopt van 1 maart 2026 tot en met 28 februari 2027. Als u niet\nuiterlijk 31 januari 2027 schriftelijk opzegt, verlengen wij met een jaar."
+},
+{
+"id": "f-099",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "poolkap ijsblokjes | zomerlevering terras\nrekening 700 van 1/9/2026 | Lepelaarhof Horeca B.V.\naugustus 2026: 90 zakken van 10 kg, 4,60 per zak\n414,00 plus 9% btw 37,26 maakt samen 451,26 euro\nNL00TEST0000000218"
+},
+{
+"id": "f-100",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-09-7718 | 01-09-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement september: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling september, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-101",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8480     Factuurdatum: 1 september 2026\nLeveringen in augustus 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\n\nNetto 412,50  +  21% BTW 86,63  =  Te voldoen € 499,13\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-102",
+"kind": "credit_note",
+"received": "2026-09-03",
+"status": "ready",
+"text": "Vouwdoos & Co Disposables\nCREDITFACTUUR 90417          Datum 02-09-2026\nHoort bij factuurnr 26122\n\nBestemd voor: Lepelaarhof Horeca B.V., cateringkeuken\nPrijs     Aantal  Product                        Som\n38,50     -2      Cateringdoos kraft, per 100    -77,00  (retour, waterschade)\n\nExclusief -77,00 | BTW 21% -16,17 | Inclusief -93,17\nU kunt dit bedrag aftrekken van uw volgende betaling."
+},
+{
+"id": "f-103",
+"kind": "invoice",
+"received": "2026-09-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1604\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.09.2026                         loonperiode 08-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                31 st     7,25      224,75\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            259,75\n                                              omzetbelasting 21% 54,55\n                                              notabedrag       314,30\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-104",
+"kind": "invoice",
+"received": "2026-09-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 05-10-2026\n\nfactuur GH670666   datum 05-09-2026   klant Lepelaarhof Horeca B.V.\ninzameling augustus 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-105",
+"kind": "invoice",
+"received": "2026-09-09",
+"status": "rejected",
+"text": "Tafelrond Partyverhuur - servies, tafels en apparatuur\nHuurfactuur no. TP-1340                          d.d. 8 sept. 2026\nt.n.v. Lepelaarhof Horeca B.V.\nEvenement: jubileum 5 september, 80 gasten\n\n 180 st  Dinerbord                             0,45  =     81,00\n 160 st  Wijnglas                              0,32  =     51,20\n   8 st  Statafel met rok                     14,50  =    116,00\n\nHuursom                     248,20\n21% btw                     52,12\nSamen                       300,32\nBetaling 14 dagen, NL00TEST0000000213"
+},
+{
+"id": "f-106",
+"kind": "invoice",
+"received": "2026-09-12",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4566 / 11/9/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     12 kg     à 22,70/kg      272,40\nmosselen, bak 5 kg 10 bak    à 13,10/bak     131,00\n\nex 403,40   9% 36,31   in 439,71\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-107",
+"kind": "invoice",
+"received": "2026-09-15",
+"status": "paid",
+"text": "Tafelrond Partyverhuur - servies, tafels en apparatuur\nHuurfactuur no. TP-1346                          d.d. 14 sept. 2026\nt.n.v. Lepelaarhof Horeca B.V.\nEvenement: jubileum 5 september, 80 gasten\n\n  80 st  Dinerbord                             0,45  =     36,00\n 160 st  Wijnglas                              0,32  =     51,20\n   8 st  Statafel met rok                     14,50  =    116,00\n\nHuursom                     203,20\n21% btw                     42,67\nSamen                       245,87\nDeze factuur vervangt TP-1340, waarin een verkeerd aantal borden stond.\nBetaling 14 dagen, NL00TEST0000000213"
+},
+{
+"id": "f-108",
+"kind": "invoice",
+"received": "2026-09-26",
+"status": "paid",
+"text": "Weinkontor Rebenhügel\nRECHNUNG Nr. 2026-312                              Datum: 23.09.2026\nKunde: Lepelaarhof Horeca B.V., Niederlande\n\nPos.  Menge   Bezeichnung                 Einzelpreis   Gesamt EUR\n1      60 Fl. Riesling trocken 0,75 l            6,80       408,00\n2      48 Fl. Spätburgunder 0,75 l               8,90       427,20\n\nNettobetrag                                              835,20\nMwSt. 0% - steuerfreie innergemeinschaftliche Lieferung    0,00\nRechnungsbetrag                                          835,20\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab\nRechnungsdatum 3% Skonto.   Konto: DE00TEST0000000212"
+},
+{
+"id": "f-109",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 21007                                30 sept. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 73258, geleverd 09-09-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       193,20   Krat fris 24x20 cl          14 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\nPakbon 73422, geleverd 22-09-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       234,60   Krat fris 24x20 cl          17 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\n\nTotaal zonder btw       2.161,80\nH = btw 21%             357,84\nL = btw 9%              38,50\nN = geen btw\nTotaal met btw          2.558,14 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-110",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-10-7718 | 01-10-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement oktober: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling oktober, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-111",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "OVENWACHT KEUKENTECHNIEK\nStoringsdienst voor professionele keukens\n\nFactuurnr OK-2466 - 30 september 2026\nOpdrachtgever: Lepelaarhof Horeca B.V.\nWerkbon 3602, uitgevoerd op 28-09-2026\nCombi-oven: deurrubber en afstelling\n- Arbeid monteur, uur: 1,5 x 84,00 = 126,00\n- Voorrijden: 1 x 48,50 = 48,50\n- Deurrubber: 1 x 64,00 = 64,00\nBedrag zonder BTW: 238,50\nBTW 21%: 50,09\nTe betalen: € 288,59 binnen 14 dagen op NL00TEST0000000210"
+},
+{
+"id": "f-112",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Roestvrij Horecatechniek\nVerkoop | Montage | Advies\n\nDebiteurnaam   : Lepelaarhof Horeca B.V.\nFactuurnummer  : RH60651\nFactuurdatum   : 30-09-2026\nOrder          : RH-O 4471, totaal 5.850,00 excl. BTW in drie delen\n\nNr  Artikel                                           Stk    Per stuk      Regel\n 1  Vaatwasstraat VS-40, deelbetaling 2 van 3           1    1.950,00    1.950,00\n\n                                       Som regels           1.950,00\n                                       BTW hoog 21%           409,50\n                                       FACTUURTOTAAL        2.359,50\nBetalingstermijn 14 dagen.\nIBAN NL00TEST0000000211"
+},
+{
+"id": "f-113",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur september 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2609-3181\n                                                     Datum 30-09-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n  75 kg         1027  Tomaten grof (dagprijs)       9%    1,80     135,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  22 zak 25 kg  1150  Aardappel frites              9%   14,50     319,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.084,40\nBTW-specificatie\n9% over 1.084,40: 97,60\nFactuurbedrag incl. BTW                                    1.182,00\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-114",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "poolkap ijsblokjes | zomerlevering terras\nrekening 744 van 1/10/2026 | Lepelaarhof Horeca B.V.\nseptember 2026: 45 zakken van 10 kg, 4,60 per zak\n207,00 plus 9% btw 18,63 maakt samen 225,63 euro\nDit was de laatste levering van dit seizoen. NL00TEST0000000218"
+},
+{
+"id": "f-115",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-184\nDatum        | 01-10-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand oktober 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-116",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8526     Factuurdatum: 1 oktober 2026\nLeveringen in september 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\n\nNetto 412,50  +  21% BTW 86,63  =  Te voldoen € 499,13\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-117",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "tafelwijzer\nhet reserveringssysteem voor restaurants\n\nFactuurnummer        TW57130\nFactuurdatum         2 oktober 2026\nKlant                Lepelaarhof Horeca B.V.\nVestiging            Aan de Vest, Zwolle\n\nAbonnement online reserveren en tafelindeling\n01-10-2026 t/m 31-12-2026\n3 maanden x € 59,00                        € 177,00\nBTW (21%)                                  € 37,17\nTotaal, automatische incasso               € 214,17\nRekening NL00TEST0000000206"
+},
+{
+"id": "f-118",
+"kind": "invoice",
+"received": "2026-10-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1662\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.10.2026                         loonperiode 09-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                30 st     7,25      217,50\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            252,50\n                                              omzetbelasting 21% 53,03\n                                              notabedrag       305,53\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-119",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 04-11-2026\n\nfactuur GH671973   datum 05-10-2026   klant Lepelaarhof Horeca B.V.\ninzameling september 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-120",
+"kind": "invoice",
+"received": "2026-10-10",
+"status": "paid",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 80774        09-10-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 aug. 2026 tot en met 30 sept. 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        6850 kWh      0,1230        842,55\ngas           520 m³       0,4460        231,92\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.311,27\nbtw 21%              275,37\nAf te schrijven      1.586,64\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-121",
+"kind": "invoice",
+"received": "2026-10-11",
+"status": "paid",
+"text": "INVOICE                                    Gastenplanner Online\nInvoice no.   GPO-9895\nIssued        10 October 2026\nBilled to     Lepelaarhof Horeca B.V.\nVenue         Restaurant Aan de Vest\n\nDescription                                Qty   Unit price   Amount (EUR)\nOnline reservations & table planning         3       44.00         132.00\nPeriod: 1 October 2026 - 31 December 2026\n\nSubtotal                                                       132.00\nVAT 21%                                                         27.72\nAmount due                                                     159.72\nPaid automatically by direct debit. Account NL00TEST0000000207"
+},
+{
+"id": "f-122",
+"kind": "invoice",
+"received": "2026-10-31",
+"status": "paid",
+"text": "Roestvrij Horecatechniek\nVerkoop | Montage | Advies\n\nDebiteurnaam   : Lepelaarhof Horeca B.V.\nFactuurnummer  : RH60719\nFactuurdatum   : 30-10-2026\nOrder          : RH-O 4471, totaal 5.850,00 excl. BTW in drie delen\n\nNr  Artikel                                           Stk    Per stuk      Regel\n 1  Vaatwasstraat VS-40, deelbetaling 3 van 3           1    1.950,00    1.950,00\n\n                                       Som regels           1.950,00\n                                       BTW hoog 21%           409,50\n                                       FACTUURTOTAAL        2.359,50\nBetalingstermijn 14 dagen.\nIBAN NL00TEST0000000211"
+},
+{
+"id": "f-123",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 21090                                31 okt. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 73589, geleverd 10-10-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       262,20   Krat fris 24x20 cl          19 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\nPakbon 73756, geleverd 23-10-2026\n       710,00   Fust pils 50 l               5 x 142,00   H\n       303,60   Krat fris 24x20 cl          22 x  13,80   L\n      -120,00   Statiegeld retour fusten    -4 x  30,00   N\n       150,00   Statiegeld fusten            5 x  30,00   N\n\nTotaal zonder btw       2.015,80\nH = btw 21%             298,20\nL = btw 9%              50,92\nN = geen btw\nTotaal met btw          2.364,92 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-124",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur oktober 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2610-3188\n                                                     Datum 31-10-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n  60 kg         1027  Tomaten grof (dagprijs)       9%    2,05     123,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  21 zak 25 kg  1150  Aardappel frites              9%   14,50     304,50\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.057,90\nBTW-specificatie\n9% over 1.057,90: 95,21\nFactuurbedrag incl. BTW                                    1.153,11\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-125",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Kassabaas B.V. | Factuur 2026-11-7718 | 01-11-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement november: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling november, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-126",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-201\nDatum        | 01-11-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand november 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-127",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8572     Factuurdatum: 1 november 2026\nLeveringen in oktober 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\n\nNetto 412,50  +  21% BTW 86,63  =  Te voldoen € 499,13\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-128",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Loonzaak Bovenland\nsalarisadministratie voor horeca en winkels\n\nNOTA 2026/1720\ndossier 2207 Lepelaarhof Horeca B.V.\nnotadatum 03.11.2026                         loonperiode 10-2026\n\ndienst                                   aantal    tarief      bedrag\nLoonstroken                                29 st     7,25      210,25\nLoonaangifte Belastingdienst                1 st    35,00       35,00\n                                              netto            245,25\n                                              omzetbelasting 21% 51,50\n                                              notabedrag       296,75\nVoldoen binnen veertien dagen, bankrekening NL00TEST0000000209."
+},
+{
+"id": "f-129",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Vouwdoos & Co Disposables\nOrdernr 6408   Factuurnr 26408   Leverdatum 04-11-2026\n\nBestemd voor: Lepelaarhof Horeca B.V., cateringkeuken\nPrijs     Aantal  Product                        Som\n38,50     6       Cateringdoos kraft, per 100    231,00\n22,75     4       Bamboe bestek, per 250          91,00\n\nExclusief 322,00 | BTW 21% 67,62 | Inclusief 389,62\nTe betalen voor 04-12-2026 via NL00TEST0000000219"
+},
+{
+"id": "f-130",
+"kind": "invoice",
+"received": "2026-11-06",
+"status": "paid",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 333,36      VERVALDATUM 05-12-2026\n\nfactuur GH673280   datum 05-11-2026   klant Lepelaarhof Horeca B.V.\ninzameling oktober 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l         10 keer    11,90      119,00\nLediging restafval 1100 l     5 keer    27,40      137,00\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 275,50 / btw 21% 57,86\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-131",
+"kind": "invoice",
+"received": "2026-11-28",
+"status": "paid",
+"text": "KADEFRIS ZEEVIS / bon-factuur 4605 / 27/11/2026\nLepelaarhof Horeca B.V.\n\nkabeljauwfilet     15 kg     à 20,90/kg      313,50\nmosselen, bak 5 kg 9 bak    à 13,50/bak     121,50\n\nex 435,00   9% 39,15   in 474,15\nPrijzen volgens de afslag van die dag. NL00TEST0000000203, 8 dagen."
+},
+{
+"id": "f-132",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "Drankenhuis Halfvol            bier - fris - wijn voor de horeca\n\nVERZAMELFACTUUR\nNr. 21173                                30 nov. 2026\nVoor Lepelaarhof Horeca B.V., restaurant Aan de Vest\n\nPakbon 73926, geleverd 11-11-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       207,00   Krat fris 24x20 cl          15 x  13,80   L\n      -180,00   Statiegeld retour fusten    -6 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\nPakbon 74096, geleverd 24-11-2026\n       852,00   Fust pils 50 l               6 x 142,00   H\n       248,40   Krat fris 24x20 cl          18 x  13,80   L\n      -150,00   Statiegeld retour fusten    -5 x  30,00   N\n       180,00   Statiegeld fusten            6 x  30,00   N\n\nTotaal zonder btw       2.189,40\nH = btw 21%             357,84\nL = btw 9%              40,99\nN = geen btw\nTotaal met btw          2.588,23 EUR\nIncasso na 14 dagen van uw rekening NL00TEST0000000900"
+},
+{
+"id": "f-133",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "GRASZOOM VERSGROOTHANDEL\nMaandverzamelfactuur november 2026\nKlantnummer 30871 - Lepelaarhof Horeca B.V.              Factuur VG2611-3195\n                                                     Datum 30-11-2026\nAant Eenheid    Art.  Omschrijving                 BTW   Prijs      Totaal\n  16 can 10 l   4410  Frituurolie HO zonnebloem     9%   20,40     326,40\n  65 kg         1027  Tomaten grof (dagprijs)       9%    1,80     117,00\n  40 kg         2203  Roomboter ongezouten          9%    7,60     304,00\n  23 zak 25 kg  1150  Aardappel frites              9%   14,50     333,50\n   3 can 10 l   8801  Vaatwasmiddel vloeibaar      21%   31,00      93,00\n--------------------------------------------------------------------------\nGoederen excl. BTW                                         1.173,90\nBTW-specificatie\n9% over 1.080,90: 97,28\n21% over 93,00: 19,53\nFactuurbedrag incl. BTW                                    1.290,71\nBetaling: 21 dagen, NL00TEST0000000201 o.v.v. klantnummer en factuur"
+},
+{
+"id": "f-134",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Muisvrij Plaagdierpreventie                       FACTUUR MV4546\n                                                  01-12-2026\nLepelaarhof Horeca B.V.\n\nPreventieabonnement horeca, kwartaal 01-12-2026 - 28-02-2027\n2 locaties x € 96,00                                      € 192,00\nBtw 21% over € 192,00                                     €  40,32\nTotaal te voldoen                                         € 232,32\n\nBank: NL00TEST0000000216 (14 dagen)\nUw overeenkomst loopt van 1 maart 2026 tot en met 28 februari 2027. Als u niet\nuiterlijk 31 januari 2027 schriftelijk opzegt, verlengen wij met een jaar."
+},
+{
+"id": "f-135",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "Kassabaas B.V. | Factuur 2026-12-7718 | 01-12-2026\nRelatie: Lepelaarhof Horeca B.V.\n\n  €   110,00   Kassa-abonnement december: 4 kassapunten x 27,50\n  €    12,00   Pinkoppeling december, 1 x 12,00\n  €   122,00   Totaal exclusief\n  €    25,62   21% btw\n  €   147,62   Totaal inclusief\n\nWij schrijven het bedrag rond de 10e af. NL00TEST0000000208"
+},
+{
+"id": "f-136",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "Factuur van Keukenglans Reiniging\n\nAan          | Lepelaarhof Horeca B.V.\nNummer       | KG-2026-218\nDatum        | 01-12-2026\nBetreft      | Avondschoonmaak keuken en spoelruimte, 5 avonden per week\n\nOmschrijving | Bedrag\nMaand december 2026 | 489,50\nSubtotaal | 489,50\nBTW 21% | 102,80\nTotaal | 592,30\n\nGraag binnen 14 dagen betalen op NL00TEST0000000205."
+},
+{
+"id": "f-137",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "                                        Linnenkamer Oostwal\n                                        verhuur en reiniging van horecalinnen\nLepelaarhof Horeca B.V.\nCateringkeuken Hasselt en restaurant Aan de Vest\n\nFactuurnummer: LO/8618     Factuurdatum: 1 december 2026\nLeveringen in november 2026, vaste afname volgens overeenkomst\n\nArtikel                      Aantal    Tarief          Bedrag\nTafellinnen, huurpakket         150      2,05          307,50\nKoksbuis, huur en was            30      3,50          105,00\n\nNetto 412,50  +  21% BTW 86,63  =  Te voldoen € 499,13\nRekening NL00TEST0000000204 - termijn 30 dagen"
+},
+{
+"id": "f-138",
+"kind": "invoice",
+"received": "2026-12-06",
+"status": "ready",
+"text": "GROENBAK HORECA-INZAMELING\nFACTUURBEDRAG EUR 271,40      VERVALDATUM 04-01-2027\n\nfactuur GH674587   datum 05-12-2026   klant Lepelaarhof Horeca B.V.\ninzameling november 2026, adres restaurant Aan de Vest\n\nLediging swill 240 l          8 keer    11,90       95,20\nLediging restafval 1100 l     4 keer    27,40      109,60\nContainerhuur                 3 stuks    6,50       19,50\n\nbedrag ex btw 224,30 / btw 21% 47,10\nOverboeken naar NL00TEST0000000214"
+},
+{
+"id": "f-139",
+"kind": "invoice",
+"received": "2026-12-09",
+"status": "ready",
+"text": "Tafelrond Partyverhuur - servies, tafels en apparatuur\nHuurfactuur no. TP-1412                          d.d. 8 dec. 2026\nt.n.v. Lepelaarhof Horeca B.V.\nEvenement: sinterklaasborrel 4 december, 60 gasten\n\n 120 st  Wijnglas                              0,32  =     38,40\n  12 st  Statafel met rok                     14,50  =    174,00\n\nHuursom                     212,40\n21% btw                     44,60\nSamen                       257,00\nBetaling 14 dagen, NL00TEST0000000213"
+},
+{
+"id": "f-140",
+"kind": "invoice",
+"received": "2026-12-10",
+"status": "ready",
+"text": "Zonneveer Energie Zakelijk\nTWEEMAANDSNOTA 81692        09-12-2026\nLepelaarhof Horeca B.V. / Aan de Vest / contract modeltarief\nvan 1 okt. 2026 tot en met 30 nov. 2026\n\n              hoeveelheid   prijs excl.   kosten excl.\nstroom        6000 kWh      0,1360        816,00\ngas           1090 m³       0,4875        531,38\nnetwerk/vast  2 mnd         118,40        236,80\n\nSubtotaal excl. btw  1.584,18\nbtw 21%              332,68\nAf te schrijven      1.916,86\nModeltarieven volgen elke twee maanden de markt. Incasso NL00TEST0000000900"
+},
+{
+"id": "f-141",
+"kind": "invoice",
+"received": "2026-12-17",
+"status": "ready",
+"text": "Roestvrij Horecatechniek\nVerkoop | Montage | Advies\n\nDebiteurnaam   : Lepelaarhof Horeca B.V.\nFactuurnummer  : RH60834\nFactuurdatum   : 16-12-2026\n\nNr  Artikel                                           Stk    Per stuk      Regel\n 1  Koelwerkbank 3-deurs KW-3                           1    1.740,00    1.740,00\n 2  Vacuümmachine tafelmodel                            1      895,00      895,00\n 3  Transport en plaatsing                              1      120,00      120,00\n\n                                       Som regels           2.755,00\n                                       BTW hoog 21%           578,55\n                                       FACTUURTOTAAL        3.333,55\nBetalingstermijn 30 dagen. 2% korting op het factuurtotaal bij betaling\nbinnen 10 dagen na factuurdatum.\nIBAN NL00TEST0000000211"
+},
+{
+"id": "f-142",
+"kind": "invoice",
+"received": "2026-12-17",
+"status": "ready",
+"text": "Weinkontor Rebenhügel\nRECHNUNG Nr. 2026-409                              Datum: 14.12.2026\nKunde: Lepelaarhof Horeca B.V., Niederlande\n\nPos.  Menge   Bezeichnung                 Einzelpreis   Gesamt EUR\n1     120 Fl. Riesling trocken 0,75 l            6,80       816,00\n2      60 Fl. Spätburgunder 0,75 l               8,90       534,00\n\nNettobetrag                                            1.350,00\nMwSt. 0% - steuerfreie innergemeinschaftliche Lieferung    0,00\nRechnungsbetrag                                        1.350,00\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab\nRechnungsdatum 3% Skonto.   Konto: DE00TEST0000000212"
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "Graszoom Versgroothandel",
+"invoices": [
+"f-061",
+"f-073",
+"f-086",
+"f-096",
+"f-113",
+"f-124",
+"f-133"
+],
+"cents": 28800,
+"basis": "per_year",
+"note": "Frying oil 10 l: 18,90 -> 20,40 from the June 2026 statement and stays there. 16 cans every month, 192 a year x 1,50 = 288,00 excl. VAT."
+},
+{
+"kind": "twice",
+"supplier": "Drankenhuis Halfvol",
+"invoices": [
+"f-059",
+"f-060"
+],
+"cents": 66588,
+"basis": "once",
+"note": "Rush delivery of 28-05-2026, delivery note 72207, was billed on its own invoice of 29 May and again as the third delivery on the collective invoice of 31 May. 665,88 incl. VAT."
+},
+{
+"kind": "price_up",
+"supplier": "Linnenkamer Oostwal",
+"invoices": [
+"f-089",
+"f-101",
+"f-116",
+"f-127",
+"f-137"
+],
+"cents": 39600,
+"basis": "per_year",
+"note": "The 8% contract discount (33,00 a month) was on every invoice up to July 2026 and is gone from August, for the same linen at the same rates: 379,50 -> 412,50 a month. 33,00 x 12 = 396,00 excl. VAT."
+},
+{
+"kind": "price_up",
+"supplier": "Keukenglans Reiniging",
+"invoices": [
+"f-040",
+"f-054",
+"f-064",
+"f-074",
+"f-088",
+"f-097",
+"f-115",
+"f-126",
+"f-136"
+],
+"cents": 29400,
+"basis": "per_year",
+"note": "Monthly evening cleaning 465,00 -> 489,50 from May 2026, the same five evenings a week. 24,50 x 12 = 294,00 excl. VAT."
+},
+{
+"kind": "twice",
+"supplier": "Gastenplanner Online",
+"invoices": [
+"f-006",
+"f-012",
+"f-042",
+"f-048",
+"f-077",
+"f-083",
+"f-117",
+"f-121"
+],
+"cents": 52800,
+"basis": "per_year",
+"note": "Two subscriptions for online reservations and table planning of the same restaurant all year: Tafelwijzer 59,00 a month (708,00 a year) and Gastenplanner Online 44,00 a month (528,00 a year). The cheaper of the two: 528,00 excl. VAT. Supplier named here: the cheaper one."
+},
+{
+"kind": "missing",
+"supplier": "Kassabaas B.V.",
+"invoices": [
+"f-072",
+"f-100"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, on the 1st to 3rd, for that month. July and September 2026 are there, August 2026 is not."
+},
+{
+"kind": "missing",
+"supplier": "Loonzaak Bovenland",
+"invoices": [
+"f-118",
+"f-128"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, in the first days of the next month (always the 4th or 5th). The last one is for October 2026; the one for November, due about 4 December, is not there on 22 December."
+},
+{
+"kind": "twice",
+"supplier": "Ovenwacht Keukentechniek",
+"invoices": [
+"f-036",
+"f-049"
+],
+"cents": 57657,
+"basis": "once",
+"note": "Work order 3391 of 10-03-2026 (heating element combi oven) was billed on OK-2261 in March and again on OK-2297 in April. 576,57 incl. VAT."
+},
+{
+"kind": "early_discount",
+"supplier": "Roestvrij Horecatechniek",
+"invoices": [
+"f-141"
+],
+"cents": 6667,
+"basis": "once",
+"note": "2% of the invoice total incl. VAT (3.333,55) when paid within 10 days of 16-12-2026, so up to 26-12-2026; the invoice is open. 66,67."
+},
+{
+"kind": "early_discount",
+"supplier": "Weinkontor Rebenhügel",
+"invoices": [
+"f-142"
+],
+"cents": 4050,
+"basis": "once",
+"note": "German text: 3% Skonto when paid within 14 days of 14-12-2026, so up to 28-12-2026; the invoice is open. 3% of 1.350,00 (no VAT, intra-EU) = 40,50."
+},
+{
+"kind": "credit",
+"supplier": "Tafelrond Partyverhuur",
+"invoices": [
+"f-079"
+],
+"cents": 8470,
+"basis": "once",
+"note": "The invoice of 3 July promises a credit note of 84,70 incl. VAT (two hot trays that did not work). No credit note came, and the invoices of September and December take nothing off."
+},
+{
+"kind": "twice",
+"supplier": "Groenbak Horeca-inzameling",
+"invoices": [
+"f-067",
+"f-084"
+],
+"cents": 27140,
+"basis": "once",
+"note": "The collection of May 2026 was billed on 5 June and again on 16 July with another number, the same emptyings; both paid. 271,40 incl. VAT."
+},
+{
+"kind": "renewal",
+"supplier": "Muisvrij Plaagdierpreventie",
+"invoices": [
+"f-029",
+"f-062",
+"f-098",
+"f-134"
+],
+"cents": null,
+"basis": null,
+"note": "The agreement runs to 28-02-2027 and renews by itself for a year unless cancelled in writing by 31-01-2027 (40 days after today). The text is at the foot of every invoice."
+},
+{
+"kind": "credit",
+"supplier": "Vouwdoos & Co Disposables",
+"invoices": [
+"f-093",
+"f-102",
+"f-129"
+],
+"cents": 9317,
+"basis": "once",
+"note": "Credit invoice 90417 for two packs returned from the paid invoice 26122 (August). It is still open: the November invoice was billed and paid in full. 77,00 + 21% = 93,17."
+}
+],
+"traps": [
+{
+"supplier": "Graszoom Versgroothandel",
+"invoices": [
+"f-003",
+"f-016",
+"f-027",
+"f-039",
+"f-052",
+"f-061",
+"f-073",
+"f-086",
+"f-096",
+"f-113",
+"f-124",
+"f-133"
+],
+"looks_like": "price_up: tomatoes cost more in some months",
+"why_not": "A day price that moves both ways: 1,85 at the start, 2,35 in February, 1,35 in July, 1,80 at the end."
+},
+{
+"supplier": "Graszoom Versgroothandel",
+"invoices": [
+"f-027",
+"f-039",
+"f-052",
+"f-061"
+],
+"looks_like": "price_up: butter 7,60 -> 8,35",
+"why_not": "Back at 7,60 from May on and it stays there."
+},
+{
+"supplier": "Graszoom Versgroothandel",
+"invoices": [
+"f-027",
+"f-035",
+"f-039"
+],
+"looks_like": "credit: credit note VGC-0092 for goods already paid",
+"why_not": "It was taken off the March statement, line 'Verrekend: creditnota VGC-0092'."
+},
+{
+"supplier": "Drankenhuis Halfvol",
+"invoices": [
+"f-071",
+"f-085",
+"f-094"
+],
+"looks_like": "price_up: the summer invoices are much higher",
+"why_not": "More kegs in the terrace season, at the same 142,00 a keg."
+},
+{
+"supplier": "Drankenhuis Halfvol",
+"invoices": [
+"f-015",
+"f-026"
+],
+"looks_like": "credit: minus amounts for returned kegs",
+"why_not": "Deposit on returned kegs, already taken off on the same invoice."
+},
+{
+"supplier": "Kadefris Zeevis",
+"invoices": [
+"f-013",
+"f-024",
+"f-043",
+"f-070",
+"f-106",
+"f-131"
+],
+"looks_like": "price_up: cod goes from 18,20 to 22,70",
+"why_not": "Auction prices of the day, up and down: 21,40 in January and 20,90 in November."
+},
+{
+"supplier": "Keukenglans Reiniging",
+"invoices": [
+"f-088",
+"f-097",
+"f-115"
+],
+"looks_like": "price_up: September is 210,00 higher",
+"why_not": "A one-time deep clean of the extractor hood; October is back at the normal month."
+},
+{
+"supplier": "Kassabaas B.V.",
+"invoices": [
+"f-053",
+"f-063"
+],
+"looks_like": "price_up: the monthly amount rises in June",
+"why_not": "A fourth till at the same 27,50 each."
+},
+{
+"supplier": "Loonzaak Bovenland",
+"invoices": [
+"f-044",
+"f-078"
+],
+"looks_like": "price_up: the monthly amount rises in spring",
+"why_not": "More employees in the season (29 to 33 payslips) at the same 7,25; it falls again in autumn."
+},
+{
+"supplier": "Ovenwacht Keukentechniek",
+"invoices": [
+"f-036",
+"f-111"
+],
+"looks_like": "twice: the combi oven repaired again",
+"why_not": "Another work order (3602), another date and another part."
+},
+{
+"supplier": "Roestvrij Horecatechniek",
+"invoices": [
+"f-025"
+],
+"looks_like": "early_discount: 2% within 10 days",
+"why_not": "An invoice of February, paid long ago; the discount ended on 1 March."
+},
+{
+"supplier": "Roestvrij Horecatechniek",
+"invoices": [
+"f-095",
+"f-112",
+"f-122"
+],
+"looks_like": "twice: three times 1.950,00 for the same dishwasher; or missing after October",
+"why_not": "Parts 1, 2 and 3 of 3 of one order of 5.850,00."
+},
+{
+"supplier": "Weinkontor Rebenhügel",
+"invoices": [
+"f-034",
+"f-069",
+"f-108"
+],
+"looks_like": "early_discount: 3% Skonto",
+"why_not": "Paid long ago; the 14 days are over."
+},
+{
+"supplier": "Tafelrond Partyverhuur",
+"invoices": [
+"f-105",
+"f-107"
+],
+"looks_like": "twice: the event of 5 September billed twice",
+"why_not": "TP-1340 had a wrong number of plates, was rejected and never paid; TP-1346 says that it replaces it."
+},
+{
+"supplier": "Groenbak Horeca-inzameling",
+"invoices": [
+"f-045",
+"f-057"
+],
+"looks_like": "price_up: some months are higher",
+"why_not": "Five weeks of emptying instead of four, at the same price each."
+},
+{
+"supplier": "Kabelkraai Internet",
+"invoices": [
+"f-008",
+"f-009",
+"f-080",
+"f-081"
+],
+"looks_like": "twice: two invoices for the same half year and the same subscription",
+"why_not": "Two contracts, one for the restaurant and one for the catering kitchen."
+},
+{
+"supplier": "Kabelkraai Internet",
+"invoices": [
+"f-080",
+"f-081"
+],
+"looks_like": "renewal: the text names the end of the contract",
+"why_not": "1 October 2027 is more than nine months off, and after it the contract can be ended every month."
+},
+{
+"supplier": "Zonneveer Energie Zakelijk",
+"invoices": [
+"f-022",
+"f-047",
+"f-068",
+"f-092",
+"f-120",
+"f-140"
+],
+"looks_like": "price_up: power and gas rise after July",
+"why_not": "Market prices that move both ways; at the end they are below those at the start."
+},
+{
+"supplier": "Zonneveer Energie Zakelijk",
+"invoices": [
+"f-120",
+"f-140"
+],
+"looks_like": "missing: no invoice for December or for single months",
+"why_not": "One invoice for every two months; the last covers October and November."
+},
+{
+"supplier": "Poolkap IJsblokjes",
+"invoices": [
+"f-075",
+"f-087",
+"f-099",
+"f-114"
+],
+"looks_like": "missing: no invoices after September",
+"why_not": "Summer delivery for the terrace only; the last invoice says that the season is over."
+},
+{
+"supplier": "Vouwdoos & Co Disposables",
+"invoices": [
+"f-023",
+"f-058",
+"f-093",
+"f-129"
+],
+"looks_like": "twice: four invoices with the same goods and amount",
+"why_not": "A new order each time, with its own order number and delivery date."
+},
+{
+"supplier": "Klankdeken Achtergrondmuziek",
+"invoices": [
+"f-011",
+"f-046"
+],
+"looks_like": "missing: no invoice for the third and fourth quarter",
+"why_not": "The subscription was cancelled and ended on 30 June 2026; the text says it is the last invoice."
+}
+]
+}

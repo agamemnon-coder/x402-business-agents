@@ -16,13 +16,14 @@ const show = (s: string): Op => ["showText", glyphs(s)];
 const at = (y: number, x = 72): Op => ["setTextMatrix", [1, 0, 0, 1, x, y]];
 const FONT: Op = ["setFont", "F1", 12];
 const WHITE: Op = ["setFillRGBColor", "#ffffff"], BLACK: Op = ["setFillRGBColor", "#000000"];
-const rect = (x0: number, y0: number, x1: number, y1: number): Op => ["constructPath", OPS.fill, [], [x0, y0, x1, y1]];
+const rect = (x0: number, y0: number, x1: number, y1: number): Op => ["constructPath", OPS.fill, [[0, x0, y0, 1, x1, y0, 1, x1, y1, 1, x0, y1, 4]], [x0, y0, x1, y1]];
 
 const scan = (pages: { ops: Op[]; items: Item[] }[]) => scanPdfText(
   { getResolvedPDFJS: async () => ({ OPS }), extractText: async () => ({ text: "as the reader gives it", totalPages: pages.length }) },
   { numPages: pages.length, getPage: async (n) => ({ getOperatorList: async () => ({ fnArray: pages[n - 1]!.ops.map((o) => OPS[o[0]]), argsArray: pages[n - 1]!.ops.map((o) => o.slice(1)) }), getTextContent: async () => ({ items: pages[n - 1]!.items }) }) },
 );
-const why = async (ops: Op[]) => { const r = await scan([{ ops: [FONT, ["beginText"], ...ops], items: [] }]); expect(r.scanned).toBe(true); return r.hidden.map((h) => `${h.why}: ${h.text}`); };
+/** What it names as hidden; `sure`: whether it also says that it could follow the whole page (one it could not goes to a person). */
+const why = async (ops: Op[], sure = true) => { const r = await scan([{ ops: [FONT, ["beginText"], ...ops], items: [] }]); expect(r.scanned).toBe(sure); return r.hidden.map((h) => `${h.why}: ${h.text}`); };
 
 describe("where a text is and what it looks like", () => {
   it("a saved state gives its colour, size and mode back; a restore with nothing saved changes nothing", async () => {
@@ -64,18 +65,19 @@ describe("where a text is and what it looks like", () => {
 });
 
 describe("what it cannot tell it does not say", () => {
-  it("a colour it does not follow, for the text or for what is behind it, is not judged", async () => {
-    for (const op of ["setFillColorN", "setFillColor", "setFillGray", "setFillCMYKColor", "setFillColorSpace", "setFillTransparent"] as const) {
-      expect(await why([WHITE, [op, 1], at(700), show("of an unknown colour")]), op).toEqual([]);
-      expect(await why([[op, 1], rect(60, 690, 500, 720), WHITE, at(700), show("on an unknown band")]), op).toEqual([]);
+  it("a colour it does not follow, for the text or for what is behind it, is not judged, and it says that it could not tell", async () => {
+    for (const op of ["setFillColorN", "setFillColor", "setFillGray", "setFillCMYKColor", "setFillColorSpace"] as const) {
+      expect(await why([WHITE, [op, 1], at(700), show("of an unknown colour")], false), op).toEqual([]);
+      expect(await why([[op, 1], rect(60, 690, 500, 720), WHITE, at(700), show("on an unknown band")], false), op).toEqual([]);
     }
-    expect(await why([["setFillRGBColor", 255, 255, 255], at(700), show("not a hex colour")])).toEqual([]);
-    expect(await why([["setFillRGBColor", "white"], at(700), show("a named colour")])).toEqual([]);
+    expect(await why([WHITE, ["setFillTransparent"], at(700), show("drawn with nothing")])).toEqual(["transparent: drawn with nothing"]);
+    expect(await why([["setFillRGBColor", 255, 255, 255], at(700), show("not a hex colour")], false)).toEqual([]);
+    expect(await why([["setFillRGBColor", "white"], at(700), show("a named colour")], false)).toEqual([]);
   });
 
   it("a shape only outlined, without a box, see-through or elsewhere on the page hides nothing and is no background", async () => {
-    const box = [60, 690, 500, 720];
-    for (const shape of [["constructPath", OPS.stroke, [], box], ["constructPath", OPS.fill, [], null], ["constructPath", OPS.fill, [], [1, 2]]] as Op[]) {
+    const outlined = rect(60, 690, 500, 720).with(1, OPS.stroke);
+    for (const shape of [outlined, ["constructPath", OPS.fill, [], null], ["constructPath", OPS.fill, [], [1, 2]]] as Op[]) {
       expect(await why([BLACK, at(700), show("a person reads this"), shape])).toEqual([]);
       expect(await why([BLACK, shape, WHITE, at(700), show("white note")])).toEqual(["no_contrast: white note"]);
     }
@@ -86,7 +88,7 @@ describe("what it cannot tell it does not say", () => {
   it("a picture drawn over a text is not said to cover it, and one behind it is not a known background", async () => {
     const picture: Op[] = [["save"], ["transform", 400, 0, 0, 200, 60, 600], ["paintImageXObject", "img1"], ["restore"]];
     expect(await why([at(700), show("a person may read this"), ...picture])).toEqual([]);
-    expect(await why([...picture, WHITE, at(700), show("on the picture")])).toEqual([]);
+    expect(await why([...picture, WHITE, at(700), show("on the picture")], false)).toEqual([]);
     // Outside the picture the page is white again.
     expect(await why([...picture, WHITE, at(100), show("below the picture")])).toEqual(["no_contrast: below the picture"]);
   });
@@ -98,13 +100,13 @@ describe("over, under and too many shapes", () => {
   });
 
   it("invisible text on a page with a picture is a scan's text layer: read, and said to be one", async () => {
-    const r = await scan([{ ops: [FONT, ["paintImageXObject", "img1"], ["beginText"], ["setTextRenderingMode", 3], at(700), show("Total 100")], items: [item("Total 100", 700)] }]);
-    expect(r).toMatchObject({ hidden: [], layered: true, scanned: true });
+    const r = await scan([{ ops: [FONT, ["save"], ["transform", 595, 0, 0, 842, 0, 0], ["paintImageXObject", "img1"], ["restore"], ["beginText"], ["setTextRenderingMode", 3], at(700), show("Total 100")], items: [item("Total 100", 700)] }]);
+    expect(r).toMatchObject({ hidden: [], layered: true });
   });
 
   it("with more shapes and runs than it compares, colour is not judged, and what needs no shape still is", async () => {
     const shapes = Array.from({ length: 2_001 }, () => rect(500, 0, 501, 1)), text = Array.from({ length: 2_000 }, () => show("x"));
-    expect(await why([...shapes, at(700), ...text, WHITE, show("white note"), ["setGState", [["ca", 0]]], show("clear note")])).toEqual(["transparent: clear note"]);
+    expect(await why([...shapes, at(700), ...text, WHITE, show("white note"), ["setGState", [["ca", 0]]], show("clear note")], false)).toEqual(["transparent: clear note"]);
   });
 });
 

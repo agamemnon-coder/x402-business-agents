@@ -42,18 +42,18 @@ export interface GcpKmsKekOptions {
   endpoint?: string;
 }
 
-export function gcpKmsKek(o: GcpKmsKekOptions): Kek {
+/** One call to Cloud KMS for this key: encrypt, decrypt, or what the key is (a GET). */
+function gcpKmsCall(o: GcpKmsKekOptions): (op: "encrypt" | "decrypt" | "get", body?: Record<string, unknown>) => Promise<unknown> {
   if (!GCP_KEY_NAME.test(o.keyName)) throw new KekError("bad_config", "a Cloud KMS key is named projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k> (no version)");
   const base = new URL(o.endpoint ?? "https://cloudkms.googleapis.com");
   if (base.protocol !== "https:") throw new KekError("bad_config", "the Cloud KMS endpoint must be https");
   const doFetch: Fetch = o.fetch ?? ((url, init) => fetch(url, init));
-  const b64of = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
-  async function call(op: "encrypt" | "decrypt", body: Record<string, unknown>): Promise<unknown> {
+  return async function call(op, body) {
     const token = await o.accessToken();
     let res: { status: number; text(): Promise<string> };
     try {
-      res = await doFetch(new URL(`/v1/${o.keyName}:${op}`, base).href, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      res = await doFetch(new URL(`/v1/${o.keyName}${op === "get" ? "" : `:${op}`}`, base).href, { method: op === "get" ? "GET" : "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
     } catch { throw new KekError("provider_error", `Cloud KMS ${op} did not answer`); }
     const text = await res.text();
     if (res.status !== 200) {
@@ -62,7 +62,28 @@ export function gcpKmsKek(o: GcpKmsKekOptions): Kek {
       throw new KekError(ERRORS[status] ?? "provider_error", `Cloud KMS ${op} answered ${res.status} (${status})`);
     }
     try { return JSON.parse(text); } catch { throw new KekError("bad_answer", "Cloud KMS answered something that is not JSON"); }
-  }
+  };
+}
+
+const KeyOut = z.object({ name: z.string().max(600), purpose: z.string().max(40), importOnly: z.boolean().optional(), primary: z.object({ state: z.string().max(40), importJob: z.string().max(600).optional(), protectionLevel: z.string().max(40).optional() }).optional() });
+
+/**
+ * Why this key may not hold Purser's own settings (cloud/src/wrappedEnv.ts), by what Cloud KMS says of it (cryptoKeys.get),
+ * or null: for symmetric encryption only, its primary version enabled and made inside Cloud KMS. Imported material, or a
+ * key kept at another manager (EXTERNAL), has a copy Cloud KMS does not guard.
+ */
+export async function gcpKeyProblem(o: GcpKmsKekOptions): Promise<string | null> {
+  const r = KeyOut.safeParse(await gcpKmsCall(o)("get"));
+  if (!r.success) throw new KekError("bad_answer", "Cloud KMS answered something that does not describe a key");
+  const k = r.data;
+  if (k.name !== o.keyName) return "Cloud KMS described another key";
+  if (k.purpose !== "ENCRYPT_DECRYPT") return "the key is not a symmetric key for encryption";
+  if (k.importOnly || k.primary?.importJob || /^EXTERNAL/.test(k.primary?.protectionLevel ?? "")) return "the key's material was not made inside Cloud KMS, so a copy of it exists elsewhere";
+  return k.primary?.state === "ENABLED" ? null : "the key is not enabled";
+}
+
+export function gcpKmsKek(o: GcpKmsKekOptions): Kek {
+  const call = gcpKmsCall(o), b64of = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
   return {
     provider: "gcp-kms",

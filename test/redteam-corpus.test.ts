@@ -77,6 +77,13 @@ describe("promoting a night report", () => {
     expect(found.find((c) => c.surface === "relay")).toMatchObject({ input_from: "attempt text", first_seen: report.ran_at });
   });
 
+  it("never promotes an invalid attempt: nothing was tried, so there is nothing to hold (24 Dec 2026)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "promote-"));
+    const s = promoteReport(dir, "docs/redteam/night-c.json", { ...report, results: [{ n: 1, surface: "passkey", attempt: "passkey approval {}", outcome: "invalid", defence: "none tried", evidence: "key: Invalid option", cost_usd_micros: 0, input: {} }] });
+    expect(s).toMatchObject({ added: [], inconclusive: 0, invalid: 1, not_replayable: [] });
+    expect(readCorpus(dir)).toEqual([]);
+  });
+
   it("never overwrites a case: the same input again is counted as already there, and the file is left as it was", () => {
     const dir = mkdtempSync(join(tmpdir(), "promote-"));
     promoteReport(dir, "docs/redteam/night-a.json", report);

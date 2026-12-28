@@ -23,7 +23,7 @@ shows them; Read lets a key call a resource's GET endpoints, Write its GET and P
 |---|---|---|---|---|
 | `AIRWALLEX_API_KEY_READ` | reads only | none | Balances, Deposits, Global Accounts, Transfers, Beneficiaries, Conversion, Financial Transactions, Bills, Vendors, Authorizations and Transactions, Cards | reconciliation (`src/finance/sources.ts`), the check after each payout, `npm run reconcile`, `npm run verify`, `npm run health` |
 | `AIRWALLEX_API_KEY_PAYOUT` | the payout executors | Transfers, Beneficiaries, Conversion, Simulations (sandbox only) | Balances | the payout rail (`src/airwallex/adapter.ts` via `airwallexFromEnv`), the one Airwallex batch transfer, the sandbox's card-charge simulation |
-| `AIRWALLEX_API_KEY_ISSUING` | the agents' cards | Cards, Cardholders | Authorizations and Transactions | the card rail (`issuingFromEnv`): issue, limits, freeze, the card transactions |
+| `AIRWALLEX_API_KEY_ISSUING` | the agents' cards | Cards, Cardholders | Authorizations and Transactions, Transaction Disputes | the card rail (`issuingFromEnv`): issue, limits, freeze, the card transactions |
 | `AIRWALLEX_API_KEY_SPEND` | bills and vendors | Bills, Vendors, Upload Files | none | reserved: the bills sync (`AIRWALLEX_BILLS=on`) still uses the general key until it is wired to this role |
 
 Then, on the runner host (never in git), each key into the environment the runner reads, beside the existing
@@ -153,8 +153,8 @@ read back from GitHub's API on 30 November, and its required checks again on 2 D
 - **Restrict deletions** and **Block force pushes**.
 - **Require a pull request before merging**, with **Required approvals** `0` while the maintainer is alone (a review of
   your own pull request does not count).
-- **Require status checks to pass**, 13 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
-  `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review` (dependency-review.yml) and `verify-windows`
+- **Require status checks to pass**, 14 checks (read on 11 December 2026): `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
+  `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `change-ticket` (change-ticket.yml), `Dependency review` (dependency-review.yml) and `verify-windows`
   (windows.yml). `sign-off` ([dco.yml](../../.github/workflows/dco.yml)) is
   advisory: it must run, but it never fails while `BLOCKING` is `"false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)
   says why).
@@ -231,8 +231,10 @@ Since 22 December every company's files are encrypted under it too
    the alarm `sealing_key_mismatch`; put the old value back.
 2. Look whether a copy of its value exists offline (the password manager, a sealed envelope: [recovery-keys.md](recovery-keys.md)).
    Compare nothing by setting it. **If there is no copy**: change nothing. Cloudflare does not show it again, so never overwrite or
-   delete the secret, and never delete or recreate the Worker; then no company's file would open again. A way to move to a new key
-   from inside the Worker is proposed, not built.
+   delete the secret, and never delete or recreate the Worker; then no company's file would open again. The way to a new key, one
+   you do keep: `npm run sealing-key`, then `OAUTH_TOKEN_KEY_NEXT` and `OAUTH_TOKEN_KEY_NEXT_ID` beside the old one, and
+   the Worker moves everything ([key-management.md](key-management.md#changing-the-sealing-key-without-its-old-value)). Overwrite
+   the old one only when `GET /v1/admin/sealing-keys` says `may_go_now`.
 3. Rotate it only with the old value at hand: `OAUTH_TOKEN_KEY_PREVIOUS` first (the old value), then `OAUTH_TOKEN_KEY` (the new
    one), and keep the new one offline ([key-management.md](key-management.md#rotation)).
 4. If it is lost for good: `PURSER_SEALING_KEYS_LOST`, an act of its own with what it gives up
@@ -295,13 +297,13 @@ What only the owner can do for the programme of 4 December ([disclosure-policy.m
    (`npm run recovery-drill -- drill ... --out docs/evidence`) and commit its record. Then once a year.
 2. **Game days with people.** Run one scenario a quarter with the people who would respond, following its runbook by
    hand, and add their times to the record (`npm run gameday -- <scenario>`).
-3. **The domain, when bought.** The steps in [domain.md](domain.md#owner-steps-on-the-day-the-domain-is-bought): DNSSEC,
-   CAA, mail records, HSTS preload, a signed security.txt (an OpenPGP key for `security@<domain>`), the CT watch.
+3. **The domain.** DNSSEC, CAA and the mail records are set on purseragent.com since 15 December, and the CT watch is
+   scheduled daily ([domain.md](domain.md)). The rest of that page's owner steps, with the
+   registrar's settings, HSTS preload and a signed security.txt (an OpenPGP key for `security@<domain>`), are on its list.
 4. **Disclosure.** Read the safe harbour in [disclosure-policy.md](disclosure-policy.md) and, before real money, have a
    lawyer review it; keep the private vulnerability reporting switch on.
-5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write` and, once a domain
-   exists, a daily CT watch: each adds a CI job, so the pinned-action and Harden-Runner counts in
-   [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
+5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write`: it adds a CI job, so the
+   pinned-action and Harden-Runner counts in [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
 
 ## Monitoring, alerting, backups and log shipping (5 December)
 

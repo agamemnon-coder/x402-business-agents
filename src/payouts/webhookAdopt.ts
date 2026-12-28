@@ -59,7 +59,7 @@ export async function adoptRequested(db: DB, rail: AdoptRail, now = new Date()):
 /**
  * The same look-up and compare-and-set for one payout row, asked by the reconciliation instead of a webhook (Purser
  * Cloud's engine, src/payouts/reconcileOpen.ts): null when the row may not be adopted (no longer SUBMITTING with no
- * transfer id, a replacement or batch line, refused before). The transfer.adopted row says which asked (via).
+ * transfer id, a replacement, refused before). The transfer.adopted row says which asked (via).
  */
 export async function adoptByRequestId(db: DB, rail: AdoptRail, requestId: string, now = new Date(), via: AdoptVia = "reconciliation"): Promise<Adoption | null> {
   if (adoptionRefused(db, requestId)) return null;

@@ -1,19 +1,28 @@
 /**
- * Re-pin the base by robot (ROADMAP.md #763, #776): find the digest quay.io serves today for
- * quay.io/fedora/fedora-silverblue:45, check it end to end, and prepare the change the owner merges: the Containerfile's
- * `ARG BASE` line, the pin's record (base-pin.json: date, version, kernel, ostree commit, the package names) and a pull
- * request body with the package diff. quay.io prunes the untagged digests of a rolling tag within days ("manifest
- * unknown"), which broke the workstation-image build four times in December 2026; Fedora publishes no dated tags.
+ * The base image and its pin (ROADMAP.md #763, #776). quay.io prunes the untagged digests of Fedora's rolling tag within
+ * days ("manifest unknown"), and Fedora publishes no dated tags: a pin on quay.io broke the workstation-image build
+ * again and again in December 2026. So the build never pulls from quay.io. The owner starts
+ * .github/workflows/workstation-base-copy.yml: it takes what `quay.io/fedora/fedora-silverblue:45` is today (resolveBase
+ * below), copies its linux/amd64 image byte for byte, under the same digest, to this repository's own registry
+ * (ghcr.io/agamemnon-coder/fedora-silverblue, tagged with its version, kept) and signs that digest (Sigstore).
+ * The Containerfile pins the copy by digest; the build checks that signature before it uses it. The re-pin
+ * (resolveCopy, scripts/repin-base.ts) reads the newest copy and prepares the change a person merges: the
+ * Containerfile's `ARG BASE` line, the pin's record (base-pin.json: date, version, kernel, ostree commit, the package
+ * names) and a pull request body with the package diff.
  *
- * What the registry answers is data, never trusted as said:
- *   - only this repository and tag (`fedora/fedora-silverblue:45` on quay.io) are ever resolved; the Containerfile's line
- *     must already name it, or nothing is written;
+ * Fedora signs neither the tag nor the digest of this image (no cosign signature beside it, 25 Dec 2026): what vouches
+ * for the first step is TLS to quay.io and the hashes; from the copy on, the digest in git and our own signature.
+ *
+ * What a registry answers is data, never trusted as said:
+ *   - only these two repositories and the tag 45 are ever resolved; the Containerfile's line must already name the copy,
+ *     or nothing is written;
  *   - every manifest and the config are hashed here and must equal the digest they were asked by (a header is not proof);
- *   - only an OCI index or Docker manifest list with exactly one linux/amd64 manifest, whose config says it is a bootc
+ *   - Fedora's tag: only an OCI index or Docker manifest list with exactly one linux/amd64 manifest, whose config says it is a bootc
  *     image (`containers.bootc` = 1) of Fedora 45 (`org.opencontainers.image.version` 45.YYYYMMDD.N);
  *   - the version never goes backwards: a registry (or someone between) serving an older image than the recorded pin is
  *     refused (a rollback to a build with known holes), and so is the same version under another digest;
- *   - a bearer token is fetched only from quay.io itself, anonymously (the repository is public): no credential is sent.
+ *   - a bearer token is fetched only from the registry itself, anonymously (both repositories are public): no credential
+ *     is sent.
  *
  * The package diff: rpm-ostree's chunked images name each layer's packages in the annotation `ostree.components`, and a
  * layer holding one package names its NEVRA in the config's history. So added and removed packages are exact, and version
@@ -27,13 +36,28 @@ export const REGISTRY = "quay.io";
 export const REPOSITORY = "fedora/fedora-silverblue";
 export const TAG = "45";
 export const FEDORA_RELEASE = 45;
-export const BASE_LINE_RE = /^ARG BASE=quay\.io\/fedora\/fedora-silverblue:45@sha256:([0-9a-f]{64})$/m;
+export const COPY = "ghcr.io/agamemnon-coder/fedora-silverblue";
+export const COPY_WORKFLOW = "workstation-base-copy.yml";
+export const BASE_LINE_RE = /^ARG BASE=ghcr\.io\/agamemnon-coder\/fedora-silverblue:45@sha256:([0-9a-f]{64})$/m;
+
+/** The two registries ever asked, and the one place each may send us for an anonymous token. */
+interface Source { host: string; repository: string; realm: string; gone: string }
+const FEDORA: Source = { host: REGISTRY, repository: REPOSITORY, realm: "https://quay.io/v2/auth", gone: "pruned, or never there" };
+const OURS: Source = { host: "ghcr.io", repository: "agamemnon-coder/fedora-silverblue", realm: "https://ghcr.io/token", gone: "never copied" };
 const ACCEPT_INDEX = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json";
 const ACCEPT_MANIFEST = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 const MAX_BODY = 1 << 20;
 
 export class RepinError extends Error {}
 const fail = (why: string): never => { throw new RepinError(why); };
+/** Our copy is not in the registry (or not public yet): not an attack and not a bug, a step nobody took. */
+export class CopyMissing extends RepinError {}
+/** What a person reads when the copy is not there: what is missing, why, and the three steps. */
+export const copyMissing = (what: string): string => `the copy of the base image is not there yet: ${what}. `
+  + `Fedora deletes each daily image within days, so the build uses a copy in this repository's own registry. `
+  + `1) The owner starts ${COPY_WORKFLOW} on main (Actions, "Purser OS base copy", Run workflow). `
+  + `2) The first time only: make the package fedora-silverblue public (Packages, Package settings), so everyone can build. `
+  + `3) npx tsx appliance/workstation/scripts/repin-base.ts --write, and a pull request with the new pin.`;
 
 export interface FetchAnswer { status: number; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }
 export type Fetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal; redirect?: "follow" }) => Promise<FetchAnswer>;
@@ -63,9 +87,9 @@ const NEVRA_RE = /^([A-Za-z0-9][A-Za-z0-9._+-]{0,127})-((?:\d{1,9}:)?[A-Za-z0-9.
 
 /** The record of one pin, committed beside the Containerfile (appliance/workstation/base-pin.json). */
 export const BasePin = z.strictObject({
-  image: z.literal(`${REGISTRY}/${REPOSITORY}:${TAG}`),
+  image: z.literal(`${COPY}:${TAG}`),
+  copiedFrom: z.literal(`${REGISTRY}/${REPOSITORY}:${TAG}`),
   digest: Digest,
-  amd64: Digest,
   pinnedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   version: z.string().regex(VERSION_RE),
   linux: z.string().regex(/^[0-9][0-9A-Za-z._+-]{0,63}$/).nullable(),
@@ -88,18 +112,21 @@ function parseJson(b: Uint8Array, what: string): unknown {
   try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b)); } catch { return fail(`${what} is not JSON`); }
 }
 
-/** A registry client limited to one repository on quay.io; anonymous bearer tokens from quay.io only. */
-export function registry(fetchFn: Fetch, o: { timeoutMs?: number } = {}) {
+/** A registry client limited to one repository on one registry; anonymous bearer tokens from that registry only. */
+function client(fetchFn: Fetch, from: Source, o: { timeoutMs?: number } = {}) {
   let token: string | null = null;
-  const base = `https://${REGISTRY}/v2/${REPOSITORY}`;
+  const base = `https://${from.host}/v2/${from.repository}`;
   const timeout = () => AbortSignal.timeout(o.timeoutMs ?? 30_000);
+  const ours = from === OURS;
   async function anonymousToken(challenge: string | null): Promise<string> {
-    const m = /^Bearer\s+realm="(https:\/\/quay\.io\/v2\/auth)",\s*service="(quay\.io)"/i.exec(challenge ?? "");
-    if (!m) return fail("the registry asked for a token from somewhere other than quay.io: refused");
-    const r = await fetchFn(`${m[1]}?service=${m[2]}&scope=${encodeURIComponent(`repository:${REPOSITORY}:pull`)}`, { signal: timeout() });
-    if (r.status !== 200) fail(`quay.io gave no anonymous token (HTTP ${r.status})`);
-    const t = z.object({ token: z.string().min(8).max(8192).regex(/^[A-Za-z0-9._~+/=-]+$/) }).safeParse(parseJson(new Uint8Array(await r.arrayBuffer()).subarray(0, 16_384), "quay.io's token answer"));
-    return t.success ? t.data.token : fail("quay.io's token answer has no token");
+    const m = /^Bearer\s+realm="([^"]{1,200})",\s*service="([^"]{1,100})"/i.exec(challenge ?? "");
+    if (!m || m[1] !== from.realm || m[2] !== from.host) return fail(`the registry asked for a token from somewhere other than ${from.host}: refused`);
+    const r = await fetchFn(`${from.realm}?service=${from.host}&scope=${encodeURIComponent(`repository:${from.repository}:pull`)}`, { signal: timeout() });
+    // ghcr.io says DENIED for a package that does not exist and for one that is not public: it does not tell which.
+    if (ours && (r.status === 401 || r.status === 403)) throw new CopyMissing(copyMissing(`${COPY} does not exist, or is not public`));
+    if (r.status !== 200) fail(`${from.host} gave no anonymous token (HTTP ${r.status})`);
+    const t = z.object({ token: z.string().min(8).max(8192).regex(/^[A-Za-z0-9._~+/=-]+$/) }).safeParse(parseJson(new Uint8Array(await r.arrayBuffer()).subarray(0, 16_384), `${from.host}'s token answer`));
+    return t.success ? t.data.token : fail(`${from.host}'s token answer has no token`);
   }
   async function get(path: string, accept: string): Promise<Uint8Array> {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -107,8 +134,9 @@ export function registry(fetchFn: Fetch, o: { timeoutMs?: number } = {}) {
       if (token) headers.Authorization = `Bearer ${token}`;
       const r = await fetchFn(`${base}/${path}`, { headers, signal: timeout(), redirect: "follow" });
       if (r.status === 401 && !token) { token = await anonymousToken(r.headers.get("www-authenticate")); continue; }
-      if (r.status === 404) fail(`${REGISTRY}/${REPOSITORY}/${path.slice(0, 90)}: not found (pruned, or never there)`);
-      if (r.status !== 200) fail(`${REGISTRY}/${REPOSITORY}/${path.slice(0, 90)}: HTTP ${r.status}`);
+      if (r.status === 404 && ours) throw new CopyMissing(copyMissing(`${COPY} has no ${path.slice(0, 90)}`));
+      if (r.status === 404) fail(`${from.host}/${from.repository}/${path.slice(0, 90)}: not found (${from.gone})`);
+      if (r.status !== 200) fail(`${from.host}/${from.repository}/${path.slice(0, 90)}: HTTP ${r.status}`);
       if (Number(r.headers.get("content-length") ?? "0") > MAX_BODY) fail(`${path}: larger than ${MAX_BODY} bytes`);
       const body = new Uint8Array(await r.arrayBuffer());
       if (body.length > MAX_BODY) fail(`${path}: larger than ${MAX_BODY} bytes`);
@@ -125,17 +153,20 @@ export function registry(fetchFn: Fetch, o: { timeoutMs?: number } = {}) {
   /** Whether a digest is still served (the pinned one is pruned within days). */
   async function has(digest: string): Promise<boolean> {
     try { await byDigest("manifests", digest, `${ACCEPT_INDEX}, ${ACCEPT_MANIFEST}`); return true; }
-    catch (e) { if (e instanceof RepinError && /not found/.test(e.message)) return false; throw e; }
+    catch (e) { if (e instanceof CopyMissing || (e instanceof RepinError && /not found/.test(e.message))) return false; throw e; }
   }
   return { get, byDigest, has };
 }
+export const registry = (fetchFn: Fetch, o: { timeoutMs?: number } = {}) => client(fetchFn, FEDORA, o);
+export const copyRegistry = (fetchFn: Fetch, o: { timeoutMs?: number } = {}) => client(fetchFn, OURS, o);
 
+/** `digest`: what the tag names (Fedora's index; our copy's manifest). `amd64`: the image itself, which is what is pinned. */
 export interface Resolved {
   digest: string; amd64: string; version: string; linux: string | null; ostreeCommit: string | null;
   packages: string[]; versions: Record<string, string>;
 }
 
-/** What `fedora-silverblue:45` is today, every byte checked; or a RepinError saying why not. */
+/** What Fedora's `fedora-silverblue:45` is today, every byte checked; or a RepinError saying why not. */
 export async function resolveBase(fetchFn: Fetch, o: { timeoutMs?: number } = {}): Promise<Resolved> {
   const reg = registry(fetchFn, o);
   const tagBody = await reg.get(`manifests/${TAG}`, ACCEPT_INDEX);
@@ -144,7 +175,24 @@ export async function resolveBase(fetchFn: Fetch, o: { timeoutMs?: number } = {}
   if (!index.success) return fail("the tag is not an OCI index or a Docker manifest list (a single-architecture manifest is not pinned)");
   const amd = index.data.manifests.filter((m) => m.platform?.os === "linux" && m.platform.architecture === "amd64");
   if (amd.length !== 1) fail(`the index has ${amd.length} linux/amd64 manifests, not one`);
-  const manifest = Manifest.safeParse(parseJson(await reg.byDigest("manifests", amd[0]!.digest, ACCEPT_MANIFEST), "the amd64 manifest"));
+  return { digest, ...await readImage(reg, amd[0]!.digest, await reg.byDigest("manifests", amd[0]!.digest, ACCEPT_MANIFEST)) };
+}
+
+/** The newest copy in our own registry (the tag 45 there is the linux/amd64 image itself), checked the same way. */
+export async function resolveCopy(fetchFn: Fetch, o: { timeoutMs?: number } = {}): Promise<Resolved> {
+  const reg = copyRegistry(fetchFn, o);
+  const body = await reg.get(`manifests/${TAG}`, ACCEPT_MANIFEST);
+  const digest = sha256Digest(body);
+  return { digest, ...await readImage(reg, digest, body) };
+}
+
+/** The Containerfile's pin must be in our registry, byte for byte; CopyMissing (with the steps) when it is not. */
+export async function requireCopy(fetchFn: Fetch, digest: string, o: { timeoutMs?: number } = {}): Promise<void> {
+  await copyRegistry(fetchFn, o).byDigest("manifests", digest, ACCEPT_MANIFEST);
+}
+
+async function readImage(reg: ReturnType<typeof client>, amd64: string, manifestBytes: Uint8Array): Promise<Omit<Resolved, "digest">> {
+  const manifest = Manifest.safeParse(parseJson(manifestBytes, "the amd64 manifest"));
   if (!manifest.success) return fail("the amd64 manifest does not have an image manifest's shape");
   const cfgBytes = await reg.byDigest("blobs", manifest.data.config.digest, "application/vnd.oci.image.config.v1+json, application/vnd.docker.container.image.v1+json");
   const config = Config.safeParse(parseJson(cfgBytes, "the image config"));
@@ -162,7 +210,7 @@ export async function resolveBase(fetchFn: Fetch, o: { timeoutMs?: number } = {}
     if (comps.length === 1) { const n = NEVRA_RE.exec(history[i]?.created_by ?? ""); if (n && n[1] === comps[0]) versions[n[1]!] = `${n[2]}.${n[3]}`; }
   });
   if (packages.size < 100) fail(`the layers name only ${packages.size} packages: not a chunked rpm-ostree image, or the annotations changed`);
-  return { digest, amd64: amd[0]!.digest, version, linux: linux && /^[0-9][0-9A-Za-z._+-]{0,63}$/.test(linux) ? linux : null, ostreeCommit: commit && /^[0-9a-f]{64}$/.test(commit) ? commit : null, packages: [...packages].sort(), versions };
+  return { amd64, version, linux: linux && /^[0-9][0-9A-Za-z._+-]{0,63}$/.test(linux) ? linux : null, ostreeCommit: commit && /^[0-9a-f]{64}$/.test(commit) ? commit : null, packages: [...packages].sort(), versions };
 }
 
 /** `rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n'`, strictly: name -> evr.arch (epoch 0 dropped). */
@@ -195,7 +243,7 @@ export function diffPackages(before: Pick<BasePin, "packages" | "versions">, aft
 
 /** Refuse what must never be pinned: an older image than the record, or the same version under another digest. */
 export function checkAdvance(previous: BasePin | null, next: Resolved): void {
-  if (!previous || next.digest === previous.digest) return;
+  if (!previous || next.amd64 === previous.digest) return;
   const c = compareVersions(next.version, previous.version);
   if (c < 0) fail(`the registry serves ${next.version}, older than the pinned ${previous.version}: refused (a rollback)`);
   if (c === 0) fail(`the registry serves ${next.version} under a new digest: the same version must not change; refused`);
@@ -204,16 +252,16 @@ export function checkAdvance(previous: BasePin | null, next: Resolved): void {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The Containerfile with the new digest and the pin's date in its comment; refused unless the line names this base. */
 export function rewriteContainerfile(text: string, digest: string, date: string): string {
-  if (!BASE_LINE_RE.test(text)) fail("the Containerfile's ARG BASE does not name quay.io/fedora/fedora-silverblue:45@sha256:...: not rewritten");
+  if (!BASE_LINE_RE.test(text)) fail(`the Containerfile's ARG BASE does not name ${COPY}:${TAG}@sha256:...: not rewritten`);
   const hex = Digest.parse(digest).slice(7);
   const [y, mo, d] = date.split("-").map(Number) as [number, number, number];
-  const comment = `# Re-pinned ${d} ${MONTHS[mo - 1]} ${y} by scripts/repin-base.ts (record: base-pin.json): quay.io prunes the untagged digests of\n# its rolling tag within days (manifest unknown), and Fedora publishes no dated tags; this is fedora-silverblue:45 that day.\n`;
-  return text.replace(/^# Re-pinned [^\n]*\n# [^\n]*\n(?=ARG BASE=)/m, comment).replace(BASE_LINE_RE, `ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:${hex}`);
+  const comment = `# Re-pinned ${d} ${MONTHS[mo - 1]} ${y} by scripts/repin-base.ts (record: base-pin.json): our own copy of Fedora's image, same digest.\n# quay.io deletes Fedora's within days; "denied" or "manifest unknown" here: start workstation-base-copy.yml, then re-pin.\n`;
+  return text.replace(/^# Re-pinned [^\n]*\n# [^\n]*\n(?=ARG BASE=)/m, comment).replace(BASE_LINE_RE, `ARG BASE=${COPY}:${TAG}@sha256:${hex}`);
 }
 
 export function pinRecord(r: Resolved, date: string, rpm: Record<string, string> | null): BasePin {
   const versions = rpm ? Object.fromEntries(Object.entries(rpm).filter(([k]) => r.packages.includes(k)).sort(([x], [y]) => (x < y ? -1 : 1))) : r.versions;
-  return BasePin.parse({ image: `${REGISTRY}/${REPOSITORY}:${TAG}`, digest: r.digest, amd64: r.amd64, pinnedAt: date, version: r.version, linux: r.linux, ostreeCommit: r.ostreeCommit, packages: r.packages, versions });
+  return BasePin.parse({ image: `${COPY}:${TAG}`, copiedFrom: `${REGISTRY}/${REPOSITORY}:${TAG}`, digest: r.amd64, pinnedAt: date, version: r.version, linux: r.linux, ostreeCommit: r.ostreeCommit, packages: r.packages, versions });
 }
 
 const LIST_MAX = 60;
@@ -223,16 +271,15 @@ const list = (xs: string[]) => (xs.length ? `${xs.slice(0, LIST_MAX).map((x) => 
 export function prBody(previous: BasePin | null, next: BasePin, diff: PackageDiff | null): string {
   const short = (d: string | undefined) => (d ? `\`${d.slice(0, 19)}…\`` : "unknown");
   const lines = [
-    `Re-pins the Purser OS Workstation base to \`fedora-silverblue:45\` as quay.io serves it on ${next.pinnedAt} (appliance/workstation/ROADMAP.md #763).`,
+    `Re-pins the Purser OS Workstation base to our own copy of Fedora's \`fedora-silverblue:45\` (\`${COPY}\`), ${next.pinnedAt} (appliance/workstation/ROADMAP.md #763).`,
     "",
     "| | Before | After |", "|---|---|---|",
     `| Version | ${previous?.version ?? "unknown"} | ${next.version} |`,
-    `| Index digest | ${short(previous?.digest)} | ${short(next.digest)} |`,
-    `| amd64 manifest | ${short(previous?.amd64)} | ${short(next.amd64)} |`,
+    `| Digest (linux/amd64) | ${short(previous?.digest)} | ${short(next.digest)} |`,
     `| Kernel | ${previous?.linux ?? "unknown"} | ${next.linux ?? "unknown"} |`,
     `| Packages | ${previous?.packages.length ?? "unknown"} | ${next.packages.length} |`,
     "",
-    "Checked by `appliance/workstation/scripts/repin-base.ts`: the index, the amd64 manifest and the config each hash to their digest; the config says `containers.bootc=1` and a Fedora 45 version; the version moved forward (an older image is refused).",
+    "Checked by `appliance/workstation/scripts/repin-base.ts`: the manifest and the config each hash to their digest; the config says `containers.bootc=1` and a Fedora 45 version; the version moved forward (an older image is refused).",
     "",
   ];
   if (diff) {
@@ -244,7 +291,7 @@ export function prBody(previous: BasePin | null, next: BasePin, diff: PackageDif
       `- Versions not compared: ${diff.unknownVersions} (packages sharing an image layer; pass \`--rpm-list\` from the new image to compare them all)`, "");
   }
   lines.push("### Before merging", "",
-    "- [ ] `workstation-image` built this branch (the full profile) and `bootc container lint` passed",
+    "- [ ] `workstation-image` found the copy, checked its signature (made by workstation-base-copy.yml on main) and built this branch (the full profile) and `bootc container lint` passed",
     "- [ ] Nothing the Containerfile removes or checks for moved (the removed browser and terminal, `nodejs24-bin`, the shape of `gdm-password`)",
     "- [ ] A person merges; the robot never does",
     "", "Test money only: this changes the operating system's base image, not the money path.");

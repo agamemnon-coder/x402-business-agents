@@ -16,7 +16,7 @@ import {
   gatherFacts, identityKeyFacts, readCbom, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
 } from "../src/crypto/steward/facts.js";
 import { buildReport, computeFindings, formatReport, transitionStage, type StewardReport } from "../src/crypto/steward/findings.js";
-import { KEY_RULES, LIBRARY_RULES, NIST_IR_8547, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
+import { KEY_RULES, LIBRARY_RULES, NIST_IR_8547, ownHostsOn, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
 
 const NOW = new Date("2026-12-04T00:00:00.000Z");
 const ago = (days: number, from = NOW) => new Date(from.getTime() - days * 86_400_000).toISOString();
@@ -108,7 +108,7 @@ describe("findings from facts (deterministic, no model)", () => {
     const stale = computeFindings(facts({ tls: freshTls(new Date(NOW.getTime() - 20 * 86_400_000)) }), NOW);
     expect(stale.map((x) => `${x.kind} ${x.severity}`)).toEqual(Array(stale.length).fill("tls-unmeasured low"));
     // Every host watched on NOW (4 Dec): a partner host added later (its `since`) is not yet.
-    expect(stale).toHaveLength(TLS_RULES.ownHosts.length + TLS_RULES.partnerHosts.filter((p) => !("since" in p)).length);
+    expect(stale).toHaveLength(ownHostsOn(NOW).length + TLS_RULES.partnerHosts.filter((p) => !("since" in p)).length);
   });
 
   it("a partner host added later (AI Gateway, 21 Dec) is watched from its day on: unmeasured then, absent from an earlier day's record", () => {
@@ -233,7 +233,7 @@ describe("the repository's own facts", () => {
     const f = gatherFacts();
     expect(f.cbom.assets.length).toBeGreaterThanOrEqual(18);
     expect(f.cbom.assets.find((a) => a.ref === "crypto/protocol/tls-1.3")!.kexGroups).toEqual(["X25519MLKEM768"]);
-    for (const h of TLS_RULES.ownHosts) expect(f.tls.some((t) => t.host === h && t.result === "pq-hybrid")).toBe(true);
+    for (const h of ownHostsOn(NOW)) expect(f.tls.some((t) => t.host === h && t.result === "pq-hybrid")).toBe(true);
     expect(f.keys).toEqual([expect.objectContaining({ kind: "transparency", keyId: "c136f8a24c927af3", algorithm: "ECDSA P-256 SHA-256" })]);
     expect(f.libraries.map((l) => l.name)).toEqual(LIBRARY_RULES.map((l) => l.name));
     expect(f.libraries.find((l) => l.name === "@noble/post-quantum")).toMatchObject({ versions: ["0.7.1"], wanted: "0.7.1", advisories: null });
@@ -245,6 +245,13 @@ describe("the repository's own facts", () => {
     expect(committed.findings.filter((f) => TLS_RULES.ownHosts.includes(f.subject as never))).toEqual([]);
     expect(committed.findings.find((f) => f.id === "classical-asset:crypto/algorithm/ed25519")).toMatchObject({ severity: "low" });
     expect(looksLikeKeyMaterial(JSON.stringify(stewardAgentInput(committed)))).toBe(false);
+  });
+
+  it("a domain address is watched from the day it joined the check: never measured since, it is a finding; an older record stays as it was", () => {
+    const old = freshTls().filter((t) => !["purseragent.com", "app.purseragent.com"].includes(t.host)), joined = new Date("2026-12-26T00:00:00Z");
+    const never = (now: Date) => computeFindings(facts({ tls: old.map((t) => ({ ...t, at: ago(1, now) })) }, now), now).filter((x) => x.kind === "tls-unmeasured" && x.severity === "high").map((x) => x.subject).sort();
+    expect(never(NOW)).toEqual([]);
+    expect(never(joined)).toEqual(["app.purseragent.com", "purseragent.com"]);
   });
 
   it("watches the same own hosts as the nightly PQ TLS check", () => {

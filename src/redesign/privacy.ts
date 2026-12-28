@@ -20,6 +20,7 @@ import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from "./productPage.js";
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
+import { BASELINE_DAYS, MIN_SPAN_DAYS } from "../guard/behaviour.js";
 import { legalRegion } from "../lib/legalEntity.js";
 import { CLOUD_RUNS_LINE } from "../ui/more.js";
 
@@ -86,20 +87,24 @@ export const LEAVE_GRACE_DAYS = 30;
 
 /**
  * What the pages keep in the visitor's browser (30 Nov, compliance review item 1): no tracking cookie, nothing kept for
- * a count (20 Dec 2026: Cloudflare Web Analytics, when switched on, keeps nothing in the browser; WEB_ANALYTICS_LINE).
+ * a count unless they ask not to be counted (VISITS_LINE).
  * Each entry: the keys (a trailing "*" is a prefix), where, and why. test/privacy-page.test.ts holds every storage key
  * written in the pages' code to one of these, and holds the site's pages to no Set-Cookie.
  */
 export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string; what: string }[] = [
   { keys: ["purser.cloud.session", "purser.awl.ov"], store: "sessionStorage", what: "your Purser Cloud sign-in, for this tab only (15 minutes)" },
   { keys: ["purser.cloud.return"], store: "sessionStorage", what: "the Purser Cloud page you were on when your sign-in ended, to open it again after you sign in (this tab only, same company, 30 minutes; removed when you sign out)" },
-  { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
+  { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel", "purser.look"], store: "localStorage", what: "your settings: language, last company, sidebar, card design, light or dark and the size of the words" },
+  // 26 Dec 2026 (cloud/src/sameBrowser.ts): made once, and sent only with a signature under a payment.
+  { keys: ["purser.browser"], store: "localStorage", what: "a random mark of this browser, sent only when you sign a payment, so your company hears it when two people sign one payment on the same browser" },
   { keys: ["purser.oidc"], store: "sessionStorage", what: "a sign-in or a link with Google, Microsoft or GitHub that is under way (this tab only, ten minutes at most, removed when you come back)" },
   { keys: ["purser.cloud.wg.*", "purser.cloud.rest"], store: "localStorage", what: "how your Home page is laid out, on this device only" },
   { keys: ["purser.cloud.steps.*"], store: "localStorage", what: "the first steps you took in a test company, on this device only" },
   { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
+  // 27 Dec 2026: "Do not count my visits" on /cookies (src/business/pilotRequest.ts NO_COUNT_KEY).
+  { keys: ["purser.count.no"], store: "localStorage", what: "that you do not want your visits counted, only when you say so, and never sent" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
   // 21 Dec 2026 (surface review): the pilot form's sign-in sends the request only when this tab started it.
   { keys: ["purser.pilot-signin"], store: "sessionStorage", what: "which sign-in button you pressed on the pilot form, and when, so the form sends your request only for a sign-in this tab started (this tab only, read once, ten minutes)" },
@@ -130,10 +135,10 @@ export const COOKIES: readonly { name: string; source: string; constant: string;
 ];
 export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
 /**
- * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
- * WEB_ANALYTICS_TOKEN, and then on the public pages only. What its beacon sends, as read from it on 20 Dec 2026.
+ * How visits are counted (27 Dec 2026; before it Cloudflare's own script could count them): by the site itself, on two pages
+ * (src/business/pilotRequest.ts PILOT_VIEW_PAGES), and no page loads a script of another company (src/lib/pageAsMade.ts).
  */
-export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on a page where you sign with a passkey (Home and its live demo, /pilot, the approval pages), nor on the CFO's dashboard, /verify or /pilot-scope. On Home and /pilot we count views ourselves instead: the page's name and the day, nothing else.";
+export const VISITS_LINE = "Counting visitors: this site counts how often Home and Try your invoices are opened, by itself: the page's name and the day, nothing about you. No cookie, no id, and no script of another company on any page. You can say no on the cookie page; a browser that asks not to be tracked is not counted.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
 const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -161,7 +166,7 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
     // 22 Dec 2026: the demo and the trial share a database made with a location hint only (cloud/wrangler.try.jsonc).
     { id: "try", icon: "play", what: "The demo and the trial", where: "Western Europe asked for, not guaranteed", zone: "open", src: "cloud/wrangler.try.jsonc" },
-    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
+    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned yet", zone: "open", src: "cloud/wrangler.jsonc" },
     // 22 Dec 2026: Claude is on for a pilot and preselected in the trial, until the company says no (cloud/src/pilotReads.ts
     // companyClaudeOff); the page had it opt-in. The alerts are opt-in.
     { id: "ai", icon: "sparkles", what: "Claude", where: "United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser", zone: "out", src: INVENTORY_DOC },
@@ -277,10 +282,12 @@ export const DUTCH_SUMMARY: readonly string[] = [
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
   "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
   `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
+  "Met een pilotsleutel krijg je een testbedrijf. Purser telt welke stappen daar zijn gezet: hoeveel, wanneer en op hoeveel dagen, en je antwoord op één vraag. Zonder leverancier, bedrag of naam, en zonder cookie.",
   "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
-  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. We tellen zelf hoe vaak twee pagina's worden geopend, zonder cookies en zonder iets over jou. Op geen enkele pagina draait een script van een ander bedrijf.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
+  `Beveiliging in Purser Cloud telt hoe een persoon, sleutel of agent normaal werkt: uren, land, soort handeling en de hoogte van het hoogste bedrag. Alleen aantallen, over ${BASELINE_DAYS} dagen, elke dag opnieuw; geen beoordeling van iemands werk, nooit naar een AI-model.`,
   "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
   "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, op het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
   "Klacht? Bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).",
@@ -335,6 +342,9 @@ export const PRINCIPLES: readonly { icon: string; title: string; line: string }[
   { icon: "credit-card", title: "No card numbers", line: "None asked; documents read as sent" },
 ];
 
+/** How people normally act, counted for security (25 Dec 2026, src/guard/behaviour.ts): the same as "Your data" in Purser Cloud says (cloud/src/yourData.ts). It misses some, by its own measurement (docs/security/behaviour-eval.json), and judges nobody who is new: the line says both. */
+export const USUAL_WAY_LINE = `Security in Purser Cloud counts how a person, an API key or an agent normally works: on how many days at which hour, from which country, with which kinds of act, and roughly how high the highest amount was. So it can notice when somebody else acts in your name, but not always, and only after about ${MIN_SPAN_DAYS / 7} weeks of use. Then the owners are told, or an approval asks one more passkey check. Only counts, over ${BASELINE_DAYS} days, made anew every day; no judgement of anybody's work, never sent to an AI model, in your own data copy, and gone on erasure or leaving.`;
+
 /** What is kept, where and for how long: the retention rules in one table. */
 export function keptRows(): { icon: string; what: string; where: string; how: string }[] {
   const signin = BROWSER_STORAGE[0]!, minutes = /\((?:[^)]*?)(\d+ minutes)\)/.exec(signin.what)?.[1];
@@ -387,7 +397,7 @@ export function privacyPage(): string {
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
   const howLong = sec("how-long", "clock", "What is kept, and for how long", `<table class="sk-table pv-kept"><thead><tr><th scope="col">${esc("What")}</th><th scope="col">${esc("Where")}</th><th scope="col">${esc("How long")}</th></tr></thead><tbody>${keptRows().map((r) => `<tr><th scope="row"><span class="sk-ic">${icon(r.icon, 17)}</span>${esc(r.what)}</th><td class="m">${esc(r.where)}</td><td>${esc(r.how)}</td></tr>`).join("")}</tbody></table>
-    ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
+    ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, USUAL_WAY_LINE, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
   const group = (optional: boolean, title: string) => `<p class="pv-names"><span>${esc(title)}</span> ${SUBPROCESSORS.filter((s) => s.optional === optional).map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</p>`;
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
@@ -402,7 +412,7 @@ export function privacyPage(): string {
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
-    ${foldHtml("The trial", [...TRIAL_PRIVACY_LINES.map((l) => esc(l)), esc("With a pilot key you get a test company in Purser Cloud. Purser sees how far it got, to help you: which steps were taken, how many and when."), esc("That view never shows an amount, a supplier or a person. The records behind it are the company's own and go when the company goes.")])}
+    ${foldHtml("The trial", [...TRIAL_PRIVACY_LINES.map((l) => esc(l)), esc("With a pilot key you get a test company in Purser Cloud. Purser counts how far it got, to help you and to see whether the pilot works: which steps were taken, how many, when and on how many days, and your answer to one question (yes, maybe or no)."), esc("That count never holds an amount of yours, a supplier or a person, and sets no cookie. The records behind it are the company's own and go when the company goes.")])}
     ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
@@ -429,23 +439,23 @@ export function privacyPage(): string {
       ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
       ...COOKIES.map((c) => esc(`A cookie, ${c.name}, only when ${c.when}: it ${c.why}; ${c.lasts}.`)),
       esc("No other cookie: none for analytics, advertising or tracking, and each one above only after your own action, for what that action asked for."),
-      esc(WEB_ANALYTICS_LINE),
+      esc(VISITS_LINE),
       esc(LOGS_LINE),
     ])}`);
   // 21 Dec 2026 (the owner: a Dutch section): the page's facts in Dutch, folded; the English text is the full notice.
-  const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
+  const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><p><a class="pf" href="/nl/privacy" hreflang="nl">De hele verklaring</a></p><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
-    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
-    description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
+    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "/privacy-statement", label: "In plain words", primary: true, icon: "file-text" }, { href: "#flow", label: "What goes where", icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
+    description: "Where your data lives, who processes it, how long it is kept and how to have it deleted. Built in the Netherlands for the GDPR.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
       `Test money only. ${HELD_LINE}`,
-      `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser, and no data processing agreement with the services above is recorded yet.`,
+      `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser. Anthropic's and Cloudflare's own terms carry their data processing agreement, with the European Union's clauses or framework for the United States.`,
       CLOUD_RUNS_LINE,
     ],
   });

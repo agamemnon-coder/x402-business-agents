@@ -6,7 +6,7 @@
 
 **A stored general ledger fed from every movement of money Purser makes: balanced, append-only and hash-chained.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Every entry balanced per currency, or refused](https://img.shields.io/badge/entries-balanced_or_refused-007f78?style=flat-square&labelColor=0b1c2c)](#what-holds)&nbsp;[![The ledger: append-only, hash-chained](https://img.shields.io/badge/ledger-append--only_%C2%B7_hash--chained-007f78?style=flat-square&labelColor=0b1c2c)](#what-holds)&nbsp;[![Signed terms are booked only as signed](https://img.shields.io/badge/signed_terms-booked_only_as_signed-007f78?style=flat-square&labelColor=0b1c2c)](#what-holds)&nbsp;[![VAT: an overview for a person to check and file](https://img.shields.io/badge/VAT-an_overview%2C_not_a_filing-46596a?style=flat-square&labelColor=0b1c2c)](#not-yet)&nbsp;[![Realised FX: not wired into the feed yet](https://img.shields.io/badge/realised_FX-not_wired_in_yet-46596a?style=flat-square&labelColor=0b1c2c)](#fx-differences-and-token-financing)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Every entry balanced per currency, or refused](assets/badges/entries-balanced_or_refused-007f78.svg)](#what-holds)&nbsp;[![The ledger: append-only, hash-chained](assets/badges/ledger-append--only_~C2~B7_hash--chained-007f78.svg)](#what-holds)&nbsp;[![Signed terms are booked only as signed](assets/badges/signed_terms-booked_only_as_signed-007f78.svg)](#what-holds)&nbsp;[![VAT: an overview for a person to check and file](assets/badges/VAT-an_overview~2C_not_a_filing-46596a.svg)](#not-yet)&nbsp;[![Realised FX: not wired into the feed yet](assets/badges/realised_FX-not_wired_in_yet-46596a.svg)](#fx-differences-and-token-financing)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [Run it](#run-it) · [What holds](#what-holds) · [FX and token financing](#fx-differences-and-token-financing) · [For other parts](#for-other-parts-of-purser) · [Not yet](#not-yet)
 
@@ -61,8 +61,8 @@ once; run it as often as you like.
 | `npm run ledger -- vat --quarter 2026Q4` | Overview for the Dutch VAT return (rubrics 1a to 5c) |
 | `npm run ledger -- ageing receivables` / `payables` | Open customer and supplier invoices, by due date |
 | `npm run ledger -- cash` / `stock` | Cash per account and currency; stock at average cost |
-| `npm run ledger -- close --month 2026-11` | Locks a month and every month before it; a late item posts on the first day after the last closed month |
-| `npm run ledger -- close --year 2026` | Moves the year's result to retained earnings and locks the year |
+| `npm run ledger -- close --month 2026-11` | Locks a month and every month before it, for good: refused while the month is not over, and while an earlier month with entries is still open unless `--with-earlier` is added. A late item posts on the first day after the last closed month |
+| `npm run ledger -- close --year 2026` | Moves the year's result to retained earnings and locks the year, once it is over (the same two refusals) |
 | `npm run ledger -- export --csv` / `--json` | Every line; the JSON carries the chain check |
 | `npm run ledger -- verify` | Recomputes the ledger's hash chain from the first entry |
 | `npm run ledger -- serve` | All reports on a read-only page at http://127.0.0.1:4500/ |
@@ -110,6 +110,9 @@ goods at weighted average cost. The payables inbox and the company API call thes
 
 ## Not yet
 
+- **Open, for the first real accountant:** account 2210 holds both the VAT on sales and the VAT the company owes itself on
+  reverse-charged purchases (rubrics 2a, 4a and 4b). The VAT code on the line keeps them apart in the overview; whether
+  the second gets an account of its own, and which code of the Dutch reference chart (RGS) fits, is not decided.
 - Filing the VAT return: the overview is for a person to check and file; filing to the tax authority needs a
   certified connection (Digipoort/SBR).
 - One reporting currency: every report is per currency; revaluation is a later step.

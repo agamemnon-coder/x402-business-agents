@@ -13,7 +13,7 @@ import { setCompanyMode } from "../cloud/src/pilot.js";
 import { BadRequest } from "../cloud/src/read.js";
 import { STEP_UP_HEADER, StepUpRequired, stepUpToken } from "../cloud/src/stepUp.js";
 import { TenantDb } from "../cloud/src/tenant.js";
-import { addPerson, boundProof, stepUpHeaders, testCloud, type TestCloud } from "./support/cloud.js";
+import { aDayOn, addPerson, boundProof, stepUpHeaders, testCloud, type TestCloud } from "./support/cloud.js";
 
 type Json = Record<string, unknown>;
 const TENANT = "t_routebranch1", NOW = new Date("2026-11-20T10:00:00Z"), ISO = NOW.toISOString();
@@ -154,7 +154,7 @@ describe("a laptop's attestation", () => {
   });
   it("a quote that fails is answered ok false; one with no open nonce, or of a laptop reported lost, is a 409", async () => {
     const at = (out: unknown) => run({ path: attest, id: "laptop-a", body, caller: laptop("device-attest:laptop-a"), engine: engineOf({ notaryAttest: out }) });
-    expect(await at({ ok: true, at: ISO, max_age_seconds: 60 })).toMatchObject({ status: 200, json: { ok: true } });
+    expect(await at({ ok: true, at: ISO, max_age_seconds: 60, recoveries: [] })).toMatchObject({ status: 200, json: { ok: true } });
     expect(await at({ ok: false, reason: "PCR 7 differs" })).toMatchObject({ status: 200, json: { ok: false, reason: "PCR 7 differs" } });
     for (const reason of ["no open nonce for this device", "this device was reported lost"]) expect((await at({ ok: false, reason })).status).toBe(409);
     expect((await run({ path: nonce, id: "laptop-a", body: {}, caller: laptop("device-attest:laptop-a"), engine: engineOf({ notaryAttestNonce: { ok: false, reason: "eight are open" } }) })).status).toBe(409);
@@ -399,22 +399,29 @@ describe("with a real passkey, behind the cloud's own gates", () => {
   }, 60_000);
   it("the CFO, not the owner who asked, confirms a lost laptop's re-enrolment; the engine hears who is an owner now", async () => {
     const t = await c.tenant("laptop-co"), cfo = await addPerson(c, "laptop-co", t.session, "cfo");
-    const engine = engineOf({ notaryReenrolConfirm: { ok: true, device: "laptop-b", lost_device: "laptop-a", key_id: "ab".repeat(16), policy_id: "p", requested_by: t.owner } });
+    const id = `r${"A".repeat(22)}`;
+    let asked = c.clock.now.toISOString();
+    const engine = engineOf({ notaryReenrolments: () => [{ id, requested_by: t.owner, requested_at: asked }], notaryReenrolConfirm: { ok: true, device: "laptop-b", lost_device: "laptop-a", key_id: "ab".repeat(16), policy_id: "p", requested_by: t.owner } });
     c.env.engine = () => engine.api;
-    const path = `/v1/engine/notary/devices/reenrolments/r${"A".repeat(22)}/confirm`;
+    const path = `/v1/engine/notary/devices/reenrolments/${id}/confirm`;
     expect((await c.req("POST", path, { key: cfo.session, body: {} })).status).toBe(403);
+    // A CFO of today may be the asker's own second account: nobody new here is the second person.
+    expect((await c.req("POST", path, { key: cfo.session, body: {}, headers: await stepUpHeaders(c, cfo.session, cfo.passkey) })).status).toBe(409);
     expect(engine.names()).not.toContain("notaryReenrolConfirm");
+    await aDayOn(c, "laptop-co", t, cfo);
+    asked = c.clock.now.toISOString();
     expect((await c.req("POST", path, { key: cfo.session, body: {}, headers: await stepUpHeaders(c, cfo.session, cfo.passkey) })).status).toBe(200);
     expect(engine.calls.find((x) => x.name === "notaryReenrolConfirm")!.args[0]).toMatchObject({ by: { person: cfo.id }, owners: [t.owner] });
   }, 30_000);
 });
 
 describe("a re-enrolment, and pinning a laptop", () => {
-  const R = `r${"A".repeat(22)}`, body = { key_id: "ab".repeat(8), policy: {} };
+  const R = `r${"A".repeat(22)}`, pin = { key_id: "ab".repeat(8), policy: {} }, lost = { ...pin, ek_public: "QUJD", ak_public: "QUJD" };
+  const waiting = [{ id: R, requested_by: "u_owner", requested_at: ISO }];
   it("a malformed id is a 404 before the engine; the engine's no is a 409 told to nobody", async () => {
     for (const verb of ["confirm", "cancel"]) expect(await run({ path: `/v1/engine/notary/devices/reenrolments/{id}/${verb}`, id: "r1", body: {}, fresh: true })).toMatchObject({ status: 404, asked: [] });
-    for (const [path, id, call] of [["/v1/engine/notary/devices", undefined, "notaryDevice"], ["/v1/engine/notary/devices/reenrolments", undefined, "notaryReenrolRequest"], ["/v1/engine/notary/devices/reenrolments/{id}/confirm", R, "notaryReenrolConfirm"], ["/v1/engine/notary/devices/reenrolments/{id}/cancel", R, "notaryReenrolCancel"]] as const)
-      expect(await run({ path, id, body, fresh: true, engine: engineOf({ [call]: { ok: false, reason: "no" } }) }), path).toMatchObject({ status: 409, told: [] });
+    for (const [path, id, call, body] of [["/v1/engine/notary/devices", undefined, "notaryDevice", pin], ["/v1/engine/notary/devices/reenrolments", undefined, "notaryReenrolRequest", lost], ["/v1/engine/notary/devices/reenrolments/{id}/confirm", R, "notaryReenrolConfirm", {}], ["/v1/engine/notary/devices/reenrolments/{id}/cancel", R, "notaryReenrolCancel", {}]] as const)
+      expect(await run({ path, id, body, fresh: true, engine: engineOf({ notaryReenrolments: waiting, [call]: { ok: false, reason: "no" } }) }), path).toMatchObject({ status: 409, told: [] });
   });
 });
 

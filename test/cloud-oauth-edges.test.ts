@@ -66,7 +66,8 @@ describe("the token exchange", () => {
     const code = await codeFor("kLive00000001");
     expect(await refusal(exchange(sql, SECRET, ORIGIN, form({ code, grant_type: "refresh_token" }), NOW))).toBe("unsupported_grant_type: grant_type must be authorization_code");
     expect(await refusal(exchange(sql, SECRET, ORIGIN, form({ code, client_id: "pcc.forged.sig" }), NOW))).toMatch(/^invalid_client: /);
-    expect(await refusal(exchange(sql, SECRET, ORIGIN, new URLSearchParams({ grant_type: "authorization_code" }), NOW))).toMatch(/^invalid_client: /);
+    expect(await refusal(exchange(sql, SECRET, ORIGIN, new URLSearchParams({ grant_type: "authorization_code" }), NOW))).toMatch(/^invalid_request: /);
+    expect(await refusal(exchange(sql, SECRET, ORIGIN, new URLSearchParams({ grant_type: "authorization_code", code_verifier: VERIFIER }), NOW))).toMatch(/^invalid_client: /);
     expect(await refusal(exchange(sql, SECRET, ORIGIN, form({ code, resource: "https://other.example/mcp" }), NOW))).toBe(`invalid_target: resource must be ${ORIGIN}/mcp`);
     expect(await refusal(exchange(sql, SECRET, ORIGIN, form({ code, code_verifier: "short" }), NOW))).toBe("invalid_request: code_verifier: 43 to 128 characters");
     const noVerifier = form({ code });

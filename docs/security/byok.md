@@ -75,7 +75,8 @@ The company disables its key, schedules it for deletion, or takes Purser's grant
 - On enabling, Purser first makes and unwraps a data key under the key with the company's context (`customer_key_unusable`
   if it cannot: nothing is saved), then seals every existing secret of the company again under it (one value at a time,
   written only if the row still holds what was read), and when none is left under its own key marks the company
-  **enforced**. The daily job finishes a move that was interrupted.
+  **enforced**. The daily job finishes a move that was interrupted. Its papers (the KYB form, the terms of its asks) have a
+  mark of their own, set a day or two later: [key-management.md](key-management.md), "A company's papers".
 - Once enforced, a value under Purser's own key (v1, v2, or v4 under a data key it wraps), or a plain one, in that company's rows is **refused when
   read** (`CustomerKeyDowngrade`): someone with write access to the database cannot put back a value Purser's own key
   opens and have it used.
@@ -88,7 +89,7 @@ Cloud Audit Logs, with the tenant id in the context) and end all use at once.
 
 It does **not** make Purser blind while access is granted: the Worker unwraps a data key to use a secret (to call a
 bank, to sign a webhook), so code running in Purser's Worker at that moment sees the secret. BYOK is not end-to-end
-encryption. It covers the sealed secrets listed above and, since 22 December, the company's files: documents, received
+encryption. It covers the sealed secrets listed above, since 24 December the company's KYB form and the terms of its asks, and, since 22 December, the company's files: documents, received
 mail, the archive, staged exports and the documents its engine keeps (each file's key is wrapped again under the company's
 key, up to 100 at once and the rest by the daily job; from then on one under Purser's key is refused). An engine works with
 the key it fetched for a minute under BYOK; under HYOK it asks for every action and forgets it after. It does not cover the

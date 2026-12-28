@@ -1,0 +1,1387 @@
+{
+"firm": "Vlonderwaard Bouw & Installatie B.V.",
+"about": "Small construction and installation firm, about 30 people, yard and office in Gorinchem. Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "g-001",
+"kind": "invoice",
+"received": "2025-12-25",
+"status": "paid",
+"text": "Oude Werf Loodsverhuur\n\nBetreft: huur loods 3 met kantoor, Gorinchem\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nFactuur OW 412, 24 december 2025\n\nPeriode 01-01-2026 t/m 31-03-2026\nHuur, 3 maanden à 2.450,00      7.350,00\nVoorschot servicekosten, 3 maanden à 180,00      540,00\n\nTotaal ex BTW                   7.890,00\nBTW 21%                         1.656,90\nTe voldoen                      9.546,90\nOp rekening NL00TEST0000000311. Huurovereenkomst tot en met 31 december 2028."
+},
+{
+"id": "g-002",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-12-2025  4418        Schoonmaak kantoor en kantine,\n                        december 2025, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-003",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN JANUARI 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL88120      01-01-2026     6            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.472,00           21         519,12          2.991,12\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-004",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5100300      31-12-2025      tankbeurten 01-12-2025 t/m 31-12-2025\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel                980          1,412               1.383,76\nKaartkosten             6          1,50                9,00\nTotaal ex btw                                       1.392,76\nBtw 21%                                             292,48\nTotaal incl. btw                                    1.685,24\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-005",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0126-2290\n\nTotaal 83,49  (netto 69,00, btw 21% 14,49)\nFactuurdatum 02-01-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, januari 2026\n6 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-006",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 60277 | 05-01-2026 | januari 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         14,50        377,00\nBuiten de bundel                                       0,00\n\nBedrag   377,00\nBtw 21%  79,17\nSamen    456,17\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-007",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "LICHTBAKEN ENERGIE                       Voorschotnota\nNota 4400120    08-01-2026\nVlonderwaard Bouw & Installatie B.V.\nVoorschot 01-01-2026 - 31-03-2026\n3 maandtermijnen van 290,00                870,00\nBTW 21%                                    182,70\nAf te schrijven                          1.052,70\nEén keer per jaar rekenen wij af op uw werkelijke verbruik. NL00TEST0000000900"
+},
+{
+"id": "g-008",
+"kind": "invoice",
+"received": "2026-01-13",
+"status": "paid",
+"text": "Bronslok Waterkoelers, factuur 1833 d.d. 12-01-2026\nHuur waterkoeler kantoor en werkplaats, 1e kwartaal 2026\n2 stuks x 57,00 per kwartaal        114,00\nbtw 21%                              23,94\ntotaal                              137,94\nVlonderwaard Bouw & Installatie B.V.\nWij wensen u een gezond nieuw jaar.\nNL00TEST0000000321"
+},
+{
+"id": "g-009",
+"kind": "invoice",
+"received": "2026-01-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF260100   Datum 15-01-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 januari\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  150 m  |    8,45 |   1.267,50\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   40 m  |    2,15 |      86,00\n\nBelast bedrag 1.550,30      21% BTW 325,56      Eindbedrag EUR 1.875,86\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-010",
+"kind": "invoice",
+"received": "2026-01-28",
+"status": "paid",
+"text": "Polderhoed Verzekeringen\nPREMIENOTA                              Notanummer 910044\nVerzekeringnemer: Vlonderwaard Bouw & Installatie B.V.                   26-01-2026\nPolis BM-30715, doorlopende bouw- en montageverzekering\n\nPremie 01-02-2026 tot en met 30-04-2026       684,00\nAssurantiebelasting 21%                         143,64\nTotaal premienota                               827,64\nVrijgesteld van btw.\n\nContractvervaldatum 1 februari 2027. De verzekering wordt daarna telkens met\ntwaalf maanden verlengd. Opzegtermijn: één maand voor de contractvervaldatum.\nBetalen op NL00TEST0000000314"
+},
+{
+"id": "g-011",
+"kind": "invoice",
+"received": "2026-01-28",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2610044\nFactuurdatum    27-01-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n3      loodgieter   normaal           40,00   44,50   1.780,00\n4      loodgieter   normaal           32,00   44,50   1.424,00\n                                          Netto  3.204,00\n                                          Btw    672,84 (21%)\n                                          Bruto  3.876,84\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-012",
+"kind": "invoice",
+"received": "2026-01-31",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3051\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 30/1/2026\nWerkadres: Rietgors\n\n  Schaarhoogwerker 10 m, week 4                   1 x 395,00 = EUR 395,00\n  Schaarhoogwerker 10 m, week 5                   1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n\n  Totaal huur EUR 900,00\n  BTW 21,0% EUR 189,00\n  Totaal te betalen EUR 1.089,00\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-013",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n687,28 euro te betalen voor 21 februari 2026\n\nFactuur 1207/2026, opgemaakt 31-01-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand januari: 78,00\n\nZonder btw: 568,00. Btw 21%: 119,28.\nNL00TEST0000000307"
+},
+{
+"id": "g-014",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-01-2026  4445        Schoonmaak kantoor en kantine,\n                        januari 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-015",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5108421      31-01-2026      tankbeurten 01-01-2026 t/m 31-01-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1020          1,436               1.464,72\nKaartkosten             6          1,50                9,00\nTotaal ex btw                                       1.473,72\nBtw 21%                                             309,48\nTotaal incl. btw                                    1.783,20\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-016",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN FEBRUARI 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL88522      01-02-2026     6            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.472,00           21         519,12          2.991,12\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-017",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0226-2290\n\nTotaal 83,49  (netto 69,00, btw 21% 14,49)\nFactuurdatum 02-02-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, februari 2026\n6 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-018",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 61467 | 05-02-2026 | februari 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         14,50        377,00\nBuiten de bundel                                       0,00\n\nBedrag   377,00\nBtw 21%  79,17\nSamen    456,17\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-019",
+"kind": "invoice",
+"received": "2026-02-08",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-7703, 6 februari 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n04-02  40211  Nieuwbouw Rietgors   C20/25     6 m³ x 131,00      786,00\n                                  aanvoer mixer            85,00\n\nTotaal netto 871,00\nBTW 21% 182,91\nTotaal bruto 1.053,91\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-020",
+"kind": "invoice",
+"received": "2026-02-12",
+"status": "paid",
+"text": "LICHTBAKEN ENERGIE                       Jaarafrekening 2025\nNota 4401877    10-02-2026\nVlonderwaard Bouw & Installatie B.V.\nWerkelijk verbruik 01-01-2025 - 31-12-2025, stroom en gas     3.618,40\nReeds berekende voorschotten 2025, 12 x -290,00                -3.480,00\nVerschil exclusief BTW                       138,40\nBTW 21%                                       29,06\nBij te betalen                               167,46\nNL00TEST0000000900"
+},
+{
+"id": "g-021",
+"kind": "invoice",
+"received": "2026-02-13",
+"status": "paid",
+"text": "Factuur 26-1180                Kloffie & Klomp Werkkleding\n11 februari 2026                         Order 7714\nVoor: Vlonderwaard Bouw & Installatie B.V.\n\nArtikel                                   Prijs   Stk     Totaal\nWerkbroek met kniezakken                 49,95    12     599,40\nVeiligheidsschoen S3                     78,50     6     471,00\n\nTe betalen (incl. 224,78 btw 21% over 1.070,40)     1.295,18\nBetaaltermijn 30 dagen, rekening NL00TEST0000000306"
+},
+{
+"id": "g-022",
+"kind": "invoice",
+"received": "2026-02-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF260331   Datum 15-02-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 februari\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  120 m  |    8,90 |   1.068,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   35 m  |    2,15 |      75,25\nRV22  |Radiatorkraan recht 1/2       |   24 st |   11,40 |     273,60\n\nBelast bedrag 1.613,65      21% BTW 338,87      Eindbedrag EUR 1.952,52\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-023",
+"kind": "credit_note",
+"received": "2026-02-25",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nCREDITNOTA FC-2071   Datum 24-02-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nRetour ontvangen, factuur FF260331\n\nRV22  |Radiatorkraan recht 1/2       |   -5 st |   11,40 |     -57,00\n\nBelast bedrag -57,00      21% BTW -11,97      Tegoed EUR -68,97\nWordt verrekend met uw volgende factuur."
+},
+{
+"id": "g-024",
+"kind": "invoice",
+"received": "2026-02-26",
+"status": "paid",
+"text": "Klimrecht Keuringen\nkeuring van ladders, steigers en gereedschap\n\nREKENING K26-041\nAan Vlonderwaard Bouw & Installatie B.V.\n24.02.2026\n\n* Keuring ladder of trap (38 st. à 9,75) ... 370,50\n* Keuring rolsteiger (3 st. à 48,00) ... 144,00\n\nTotaal exclusief BTW ... 514,50\nBTW 21% ... 108,05\nTotaal inclusief BTW ... 622,55\n\nKeuringsstickers zijn aangebracht. De volgende keuring is aan te raden in\nfebruari 2027; u kunt daarvoor zelf een afspraak maken.\nGironummer: NL00TEST0000000310 (30 dagen)"
+},
+{
+"id": "g-025",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n390,83 euro te betalen voor 21 maart 2026\n\nFactuur 1236/2026, opgemaakt 28-02-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n1 x wisselen en verwerken bouwafval, 245,00 per keer: 245,00\n1 x huur container 10 m³, maand februari: 78,00\n\nZonder btw: 323,00. Btw 21%: 67,83.\nNL00TEST0000000307"
+},
+{
+"id": "g-026",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n28-02-2026  4472        Schoonmaak kantoor en kantine,\n                        februari 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-027",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN MAART 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL88924      01-03-2026     6            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.472,00           21         519,12          2.991,12\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-028",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5116542      28-02-2026      tankbeurten 01-02-2026 t/m 28-02-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel                960          1,468               1.409,28\nKaartkosten             6          1,50                9,00\nTotaal ex btw                                       1.418,28\nBtw 21%                                             297,84\nTotaal incl. btw                                    1.716,12\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-029",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Siteledger Software\nWork orders and planning for contractors\n\nInvoice SL-2026-704                 Invoice date: 2026-03-01\nCustomer: Vlonderwaard Bouw & Installatie B.V.\n\nSiteledger Pro, 1 March 2026 to 31 May 2026\n14 users x 3 months = 42 user-months at EUR 18.00          756.00\nVAT (21%)                                                  158.76\nTotal EUR                                                  914.76\n\nYour annual plan renews automatically on 1 March 2027 for another 12 months.\nTo cancel, give at least 30 days' notice before that date.\nBank account NL00TEST0000000308"
+},
+{
+"id": "g-030",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0326-2290\n\nTotaal 83,49  (netto 69,00, btw 21% 14,49)\nFactuurdatum 02-03-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, maart 2026\n6 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-031",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 62657 | 05-03-2026 | maart 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         14,50        377,00\nBuiten de bundel                                       0,00\n\nBedrag   377,00\nBtw 21%  79,17\nSamen    456,17\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-032",
+"kind": "invoice",
+"received": "2026-03-11",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2610431\nFactuurdatum    10-03-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n9      loodgieter   normaal           40,00   44,50   1.780,00\n9      loodgieter   overwerk 150%      6,00   66,75     400,50\n                                          Netto  2.180,50\n                                          Btw    457,91 (21%)\n                                          Bruto  2.638,41\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-033",
+"kind": "invoice",
+"received": "2026-03-12",
+"status": "paid",
+"text": "SLIJPGOED GEREEDSCHAP\nMachines - Onderdelen - Slijperij\n\nVerkocht aan:     Vlonderwaard Bouw & Installatie B.V.\nFactuur / datum:  S-90112 / 11 maart 2026\n\n4 x Accuboormachine 18V met 2 accu's\n        stukprijs 229,00     regeltotaal 916,00\n\nTussentelling  916,00\n21% BTW        192,36\nTotaal         1.108,36\n\nBetaling binnen 30 dagen. Wie voor 25 maart 2026 betaalt, krijgt 2% korting.\nIBAN NL00TEST0000000318"
+},
+{
+"id": "g-034",
+"kind": "invoice",
+"received": "2026-03-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF260562   Datum 15-03-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 maart\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  180 m  |    9,35 |   1.683,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   50 m  |    2,15 |     107,50\n\nBelast bedrag 1.987,30      21% BTW 417,33      Eindbedrag EUR 2.404,63\nMin creditnota FC-2071 van 24-02-2026: -68,97\nDoor u te betalen: 2.335,66\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-035",
+"kind": "invoice",
+"received": "2026-03-17",
+"status": "paid",
+"text": "Telraam Accountancy\n16 maart 2026, factuur 30218\n\nGeachte relatie Vlonderwaard Bouw & Installatie B.V.,\n\nVoor het samenstellen van de jaarrekening 2025 (afgesproken prijs 5.550,00\nexclusief btw) brengen wij u termijn 1 van 3 in rekening:\n\n        honorarium         1.850,00\n        21% btw              388,50\n        totaal             2.238,50\n\nWij ontvangen uw betaling graag binnen 21 dagen op NL00TEST0000000313."
+},
+{
+"id": "g-036",
+"kind": "invoice",
+"received": "2026-03-22",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-7748, 20 maart 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n17-03  40296  Nieuwbouw Rietgors   C20/25     6 m³ x 131,00      786,00\n                                  aanvoer mixer            85,00\n19-03  40303  Nieuwbouw Rietgors   C20/25     6 m³ x 131,00      786,00\n                                  aanvoer mixer            85,00\n\nTotaal netto 1.742,00\nBTW 21% 365,82\nTotaal bruto 2.107,82\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-037",
+"kind": "invoice",
+"received": "2026-03-25",
+"status": "paid",
+"text": "Oude Werf Loodsverhuur\n\nBetreft: huur loods 3 met kantoor, Gorinchem\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nFactuur OW 448, 24 maart 2026\n\nPeriode 01-04-2026 t/m 30-06-2026\nHuur, 3 maanden à 2.450,00      7.350,00\nVoorschot servicekosten, 3 maanden à 180,00      540,00\n\nTotaal ex BTW                   7.890,00\nBTW 21%                         1.656,90\nTe voldoen                      9.546,90\nOp rekening NL00TEST0000000311. Huurovereenkomst tot en met 31 december 2028."
+},
+{
+"id": "g-038",
+"kind": "invoice",
+"received": "2026-03-28",
+"status": "paid",
+"text": "Zandloper Stucwerk\nfactuur 26017 | 27-03-2026\nopdrachtgever Vlonderwaard Bouw & Installatie B.V.\n\nproject Lindehof, woning 11: wanden en plafonds, 124 m² x 17,50     2.170,00\nproject Lindehof, woning 12: wanden en plafonds, 124 m² x 17,50     2.170,00\n\ntotaal 4.340,00\nbtw verlegd naar de hoofdaannemer (0,00)\ngraag binnen 14 dagen overmaken, NL00TEST0000000315"
+},
+{
+"id": "g-039",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n687,28 euro te betalen voor 21 april 2026\n\nFactuur 1265/2026, opgemaakt 31-03-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand maart: 78,00\n\nZonder btw: 568,00. Btw 21%: 119,28.\nNL00TEST0000000307"
+},
+{
+"id": "g-040",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-03-2026  4499        Schoonmaak kantoor en kantine,\n                        maart 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-041",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5124663      31-03-2026      tankbeurten 01-03-2026 t/m 31-03-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1080          1,495               1.614,60\nKaartkosten             6          1,50                9,00\nTotaal ex btw                                       1.623,60\nBtw 21%                                             340,96\nTotaal incl. btw                                    1.964,56\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-042",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN APRIL 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL89326      01-04-2026     6            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.472,00           21         519,12          2.991,12\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-043",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0426-2290\n\nTotaal 83,49  (netto 69,00, btw 21% 14,49)\nFactuurdatum 02-04-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, april 2026\n6 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-044",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 63847 | 05-04-2026 | april 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-045",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "LICHTBAKEN ENERGIE                       Voorschotnota\nNota 4403430    08-04-2026\nVlonderwaard Bouw & Installatie B.V.\nVoorschot 01-04-2026 - 30-06-2026\n3 maandtermijnen van 290,00                870,00\nBTW 21%                                    182,70\nAf te schrijven                          1.052,70\nEén keer per jaar rekenen wij af op uw werkelijke verbruik. NL00TEST0000000900"
+},
+{
+"id": "g-046",
+"kind": "invoice",
+"received": "2026-04-11",
+"status": "paid",
+"text": "Fliesenlager Kachelgrund\nRechnung 71180                                   08.04.2026\nAn: Vlonderwaard Bouw & Installatie B.V. (NL)\n\nArtikel                               Menge         Preis         Summe\nFeinsteinzeug 60x60 grau              64 m²         23,60         1.510,40\nExpressfracht, einmalig               1             140,00        140,00\n\nSumme netto 1.650,40\nUmsatzsteuer 0,00 (Steuerschuldnerschaft des Leistungsempfängers)\nZu zahlen 1.650,40 EUR bis 08.05.2026\nDE00TEST0000000320"
+},
+{
+"id": "g-047",
+"kind": "invoice",
+"received": "2026-04-13",
+"status": "paid",
+"text": "Bronslok Waterkoelers, factuur 1925 d.d. 12-04-2026\nHuur waterkoeler kantoor en werkplaats, 2e kwartaal 2026\n2 stuks x 57,00 per kwartaal        114,00\nbtw 21%                              23,94\ntotaal                              137,94\nVlonderwaard Bouw & Installatie B.V.\nOp uw verzoek is de huur beëindigd per 30 juni 2026. De koelers zijn dan opgehaald; dit is de eindfactuur.\nNL00TEST0000000321"
+},
+{
+"id": "g-048",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2610818\nFactuurdatum    14-04-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n14     loodgieter   normaal           32,00   44,50   1.424,00\n15     loodgieter   normaal           40,00   44,50   1.780,00\n                                          Netto  3.204,00\n                                          Btw    672,84 (21%)\n                                          Bruto  3.876,84\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-049",
+"kind": "invoice",
+"received": "2026-04-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF260793   Datum 15-04-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 april\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  200 m  |    9,10 |   1.820,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   45 m  |    2,15 |      96,75\nCV24  |Expansievat 24 l              |    3 st |   58,00 |     174,00\n\nBelast bedrag 2.287,55      21% BTW 480,39      Eindbedrag EUR 2.767,94\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-050",
+"kind": "invoice",
+"received": "2026-04-25",
+"status": "paid",
+"text": "Zandloper Stucwerk\nfactuur 26024 | 24-04-2026\nopdrachtgever Vlonderwaard Bouw & Installatie B.V.\n\nproject Lindehof, woning 13: wanden en plafonds, 124 m² x 17,50     2.170,00\n\ntotaal 2.170,00\nbtw verlegd naar de hoofdaannemer (0,00)\ngraag binnen 14 dagen overmaken, NL00TEST0000000315"
+},
+{
+"id": "g-051",
+"kind": "invoice",
+"received": "2026-04-27",
+"status": "paid",
+"text": "Polderhoed Verzekeringen\nPREMIENOTA                              Notanummer 912121\nVerzekeringnemer: Vlonderwaard Bouw & Installatie B.V.                   25-04-2026\nPolis BM-30715, doorlopende bouw- en montageverzekering\n\nPremie 01-05-2026 tot en met 31-07-2026       684,00\nAssurantiebelasting 21%                         143,64\nTotaal premienota                               827,64\nVrijgesteld van btw.\n\nContractvervaldatum 1 februari 2027. De verzekering wordt daarna telkens met\ntwaalf maanden verlengd. Opzegtermijn: één maand voor de contractvervaldatum.\nBetalen op NL00TEST0000000314"
+},
+{
+"id": "g-052",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n983,73 euro te betalen voor 21 mei 2026\n\nFactuur 1294/2026, opgemaakt 30-04-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n3 x wisselen en verwerken bouwafval, 245,00 per keer: 735,00\n1 x huur container 10 m³, maand april: 78,00\n\nZonder btw: 813,00. Btw 21%: 170,73.\nNL00TEST0000000307"
+},
+{
+"id": "g-053",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n30-04-2026  4526        Schoonmaak kantoor en kantine,\n                        april 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-054",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN MEI 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL89728      01-05-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nVanaf deze maand inclusief het zevende voertuig (levering 1 mei 2026)."
+},
+{
+"id": "g-055",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5132784      30-04-2026      tankbeurten 01-04-2026 t/m 30-04-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1110          1,451               1.610,61\nKaartkosten             6          1,50                9,00\nTotaal ex btw                                       1.619,61\nBtw 21%                                             340,12\nTotaal incl. btw                                    1.959,73\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-056",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0526-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-05-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, mei 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-057",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 65037 | 05-05-2026 | mei 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-058",
+"kind": "invoice",
+"received": "2026-05-10",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-7812, 8 mei 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n06-05  40477  Aanbouw Molenkade    C20/25   4,5 m³ x 131,00      589,50\n                                  aanvoer mixer            85,00\n\nTotaal netto 674,50\nBTW 21% 141,65\nTotaal bruto 816,15\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-059",
+"kind": "invoice",
+"received": "2026-05-13",
+"status": "paid",
+"text": "Oude Werf Loodsverhuur\n\nBetreft: huur loods 3 met kantoor, Gorinchem\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nFactuur OW 465, 12 mei 2026\n\nAfrekening servicekosten 2025\nWerkelijke servicekosten 2025                2.322,00\nAf: betaalde voorschotten 2025, 12 x -180,00    -2.160,00\n\nTotaal ex BTW                     162,00\nBTW 21%                            34,02\nTe voldoen                        196,02\nOp rekening NL00TEST0000000311. Huurovereenkomst tot en met 31 december 2028."
+},
+{
+"id": "g-060",
+"kind": "invoice",
+"received": "2026-05-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF261024   Datum 15-05-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 mei\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  160 m  |    8,70 |   1.392,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   60 m  |    2,15 |     129,00\n\nBelast bedrag 1.717,80      21% BTW 360,74      Eindbedrag EUR 2.078,54\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-061",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "Telraam Accountancy\n18 mei 2026, factuur 30264\n\nGeachte relatie Vlonderwaard Bouw & Installatie B.V.,\n\nVoor het samenstellen van de jaarrekening 2025 (afgesproken prijs 5.550,00\nexclusief btw) brengen wij u termijn 2 van 3 in rekening:\n\n        honorarium         1.850,00\n        21% btw              388,50\n        totaal             2.238,50\n\nWij ontvangen uw betaling graag binnen 21 dagen op NL00TEST0000000313."
+},
+{
+"id": "g-062",
+"kind": "invoice",
+"received": "2026-05-23",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3148\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 22/5/2026\nWerkadres: Molenkade\n\n  Schaarhoogwerker 10 m, week 20                  1 x 395,00 = EUR 395,00\n  Schaarhoogwerker 10 m, week 21                  1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n\n  Totaal huur EUR 900,00\n  BTW 21,0% EUR 189,00\n  Totaal te betalen EUR 1.089,00\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-063",
+"kind": "invoice",
+"received": "2026-05-23",
+"status": "paid",
+"text": "Zandloper Stucwerk\nfactuur 26031 | 22-05-2026\nopdrachtgever Vlonderwaard Bouw & Installatie B.V.\n\nproject Lindehof, woning 14: wanden en plafonds, 138 m² x 17,50     2.415,00\n\ntotaal 2.415,00\nbtw verlegd naar de hoofdaannemer (0,00)\ngraag binnen 14 dagen overmaken, NL00TEST0000000315"
+},
+{
+"id": "g-064",
+"kind": "invoice",
+"received": "2026-05-30",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3155\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 29/5/2026\nWerkadres: Molenkade\n\n  Schaarhoogwerker 10 m, week 21                  1 x 395,00 = EUR 395,00\n  Schaarhoogwerker 10 m, week 22                  1 x 395,00 = EUR 395,00\n\n  Totaal huur EUR 790,00\n  BTW 21,0% EUR 165,90\n  Totaal te betalen EUR 955,90\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-065",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n687,28 euro te betalen voor 21 juni 2026\n\nFactuur 1323/2026, opgemaakt 31-05-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand mei: 78,00\n\nZonder btw: 568,00. Btw 21%: 119,28.\nNL00TEST0000000307"
+},
+{
+"id": "g-066",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-05-2026  4553        Schoonmaak kantoor en kantine,\n                        mei 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-067",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5140905      31-05-2026      tankbeurten 01-05-2026 t/m 31-05-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1190          1,418               1.687,42\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.697,92\nBtw 21%                                             356,56\nTotaal incl. btw                                    2.054,48\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-068",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Siteledger Software\nWork orders and planning for contractors\n\nInvoice SL-2026-1015                 Invoice date: 2026-06-01\nCustomer: Vlonderwaard Bouw & Installatie B.V.\n\nSiteledger Pro, 1 June 2026 to 31 August 2026\n14 users x 3 months = 42 user-months at EUR 18.00          756.00\nVAT (21%)                                                  158.76\nTotal EUR                                                  914.76\n\nYour annual plan renews automatically on 1 March 2027 for another 12 months.\nTo cancel, give at least 30 days' notice before that date.\nBank account NL00TEST0000000308"
+},
+{
+"id": "g-069",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN JUNI 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL90130      01-06-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-070",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0626-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-06-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, juni 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-071",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Factuur 26-1342                Kloffie & Klomp Werkkleding\n3 juni 2026                         Order 7950\nVoor: Vlonderwaard Bouw & Installatie B.V.\n\nArtikel                                   Prijs   Stk     Totaal\nPoloshirt met logo                       14,25    60     855,00\n\nTe betalen (incl. 179,55 btw 21% over 855,00)     1.034,55\nBetaaltermijn 30 dagen, rekening NL00TEST0000000306"
+},
+{
+"id": "g-072",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 66227 | 05-06-2026 | juni 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-073",
+"kind": "invoice",
+"received": "2026-06-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF261255   Datum 15-06-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 juni\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  140 m  |    8,25 |   1.155,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   24,60 |     196,80\nPV32  |PVC-buis 32 mm                |   40 m  |    2,15 |      86,00\nRV22  |Radiatorkraan recht 1/2       |   24 st |   11,40 |     273,60\n\nBelast bedrag 1.711,40      21% BTW 359,39      Eindbedrag EUR 2.070,79\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-074",
+"kind": "invoice",
+"received": "2026-06-19",
+"status": "paid",
+"text": "Klimrecht Keuringen\nkeuring van ladders, steigers en gereedschap\n\nREKENING K26-133\nAan Vlonderwaard Bouw & Installatie B.V.\n17.06.2026\n\n* Keuring elektrisch handgereedschap (64 st. à 6,25) ... 400,00\n\nTotaal exclusief BTW ... 400,00\nBTW 21% ... 84,00\nTotaal inclusief BTW ... 484,00\n\nAcht machines waren niet aanwezig maar zijn wel berekend. Wij sturen u hiervoor\neen creditnota van 60,50 inclusief BTW.\nGironummer: NL00TEST0000000310 (30 dagen)"
+},
+{
+"id": "g-075",
+"kind": "invoice",
+"received": "2026-06-20",
+"status": "paid",
+"text": "Zandloper Stucwerk\nfactuur 26038 | 19-06-2026\nopdrachtgever Vlonderwaard Bouw & Installatie B.V.\n\nproject Lindehof, woning 14: wanden en plafonds, 138 m² x 17,50     2.415,00\nproject Lindehof, woning 15: wanden en plafonds, 124 m² x 17,50     2.170,00\nproject Lindehof, woning 16: wanden en plafonds, 124 m² x 17,50     2.170,00\n\ntotaal 6.755,00\nbtw verlegd naar de hoofdaannemer (0,00)\ngraag binnen 14 dagen overmaken, NL00TEST0000000315"
+},
+{
+"id": "g-076",
+"kind": "invoice",
+"received": "2026-06-24",
+"status": "paid",
+"text": "Oude Werf Loodsverhuur\n\nBetreft: huur loods 3 met kantoor, Gorinchem\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nFactuur OW 484, 23 juni 2026\n\nPeriode 01-07-2026 t/m 30-09-2026\nHuur, 3 maanden à 2.450,00      7.350,00\nVoorschot servicekosten, 3 maanden à 180,00      540,00\n\nTotaal ex BTW                   7.890,00\nBTW 21%                         1.656,90\nTe voldoen                      9.546,90\nOp rekening NL00TEST0000000311. Huurovereenkomst tot en met 31 december 2028."
+},
+{
+"id": "g-077",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n687,28 euro te betalen voor 21 juli 2026\n\nFactuur 1352/2026, opgemaakt 30-06-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand juni: 78,00\n\nZonder btw: 568,00. Btw 21%: 119,28.\nNL00TEST0000000307"
+},
+{
+"id": "g-078",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2611205\nFactuurdatum    30-06-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n25     loodgieter   normaal           40,00   44,50   1.780,00\n25     loodgieter   overwerk 150%      4,00   66,75     267,00\n26     loodgieter   normaal           40,00   44,50   1.780,00\n                                          Netto  3.827,00\n                                          Btw    803,67 (21%)\n                                          Bruto  4.630,67\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-079",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN JULI 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL90532      01-07-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-080",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5149026      30-06-2026      tankbeurten 01-06-2026 t/m 30-06-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1240          1,386               1.718,64\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.729,14\nBtw 21%                                             363,12\nTotaal incl. btw                                    2.092,26\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-081",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0726-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-07-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, juli 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-082",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-7894, 3 juli 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n01-07  40718  Loods Broekdijk      C20/25     7 m³ x 131,00      917,00\n                                  aanvoer mixer            85,00\n\nTotaal netto 1.002,00\nBTW 21% 210,42\nTotaal bruto 1.212,42\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-083",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 67417 | 05-07-2026 | juli 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-084",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "LICHTBAKEN ENERGIE                       Voorschotnota\nNota 4406740    08-07-2026\nVlonderwaard Bouw & Installatie B.V.\nVoorschot 01-07-2026 - 30-09-2026\n3 maandtermijnen van 290,00                870,00\nBTW 21%                                    182,70\nAf te schrijven                          1.052,70\nEén keer per jaar rekenen wij af op uw werkelijke verbruik. NL00TEST0000000900"
+},
+{
+"id": "g-085",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "SLIJPGOED GEREEDSCHAP\nMachines - Onderdelen - Slijperij\n\nVerkocht aan:     Vlonderwaard Bouw & Installatie B.V.\nFactuur / datum:  S-90288 / 8 juli 2026\n\n12 x Zaagblad 190 mm\n        stukprijs 21,90     regeltotaal 262,80\n10 x Diamantschijf 125 mm\n        stukprijs 16,40     regeltotaal 164,00\n\nTussentelling  426,80\n21% BTW        89,63\nTotaal         516,43\n\nBetaling binnen 30 dagen.\nIBAN NL00TEST0000000318"
+},
+{
+"id": "g-086",
+"kind": "invoice",
+"received": "2026-07-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF261486   Datum 15-07-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 juli\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |   90 m  |    7,95 |     715,50\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   25 m  |    2,15 |      53,75\n\nBelast bedrag 984,05      21% BTW 206,65      Eindbedrag EUR 1.190,70\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-087",
+"kind": "invoice",
+"received": "2026-07-17",
+"status": "paid",
+"text": "Telraam Accountancy\n16 juli 2026, factuur 30310\n\nGeachte relatie Vlonderwaard Bouw & Installatie B.V.,\n\nVoor het samenstellen van de jaarrekening 2025 (afgesproken prijs 5.550,00\nexclusief btw) brengen wij u termijn 3 van 3 in rekening:\n\n        honorarium         1.850,00\n        21% btw              388,50\n        totaal             2.238,50\n\nWij ontvangen uw betaling graag binnen 21 dagen op NL00TEST0000000313. Dit is de laatste termijn."
+},
+{
+"id": "g-088",
+"kind": "invoice",
+"received": "2026-07-26",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-7921, 24 juli 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n01-07  40718  Loods Broekdijk      C20/25     7 m³ x 131,00      917,00\n                                  aanvoer mixer            85,00\n21-07  40756  Loods Broekdijk      C20/25     5 m³ x 131,00      655,00\n                                  aanvoer mixer            85,00\n\nTotaal netto 1.742,00\nBTW 21% 365,82\nTotaal bruto 2.107,82\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-089",
+"kind": "invoice",
+"received": "2026-07-28",
+"status": "paid",
+"text": "Polderhoed Verzekeringen\nPREMIENOTA                              Notanummer 914198\nVerzekeringnemer: Vlonderwaard Bouw & Installatie B.V.                   26-07-2026\nPolis BM-30715, doorlopende bouw- en montageverzekering\n\nPremie 01-08-2026 tot en met 31-10-2026       684,00\nAssurantiebelasting 21%                         143,64\nTotaal premienota                               827,64\nVrijgesteld van btw.\n\nContractvervaldatum 1 februari 2027. De verzekering wordt daarna telkens met\ntwaalf maanden verlengd. Opzegtermijn: één maand voor de contractvervaldatum.\nBetalen op NL00TEST0000000314"
+},
+{
+"id": "g-090",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n390,83 euro te betalen voor 21 augustus 2026\n\nFactuur 1381/2026, opgemaakt 31-07-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n1 x wisselen en verwerken bouwafval, 245,00 per keer: 245,00\n1 x huur container 10 m³, maand juli: 78,00\n\nZonder btw: 323,00. Btw 21%: 67,83.\nNL00TEST0000000307"
+},
+{
+"id": "g-091",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-07-2026  4607        Schoonmaak kantoor en kantine,\n                        juli 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-092",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5157147      31-07-2026      tankbeurten 01-07-2026 t/m 31-07-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel                830          1,402               1.163,66\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.174,16\nBtw 21%                                             246,57\nTotaal incl. btw                                    1.420,73\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-093",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN AUGUSTUS 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL90934      01-08-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-094",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0826-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-08-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, augustus 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-095",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 68607 | 05-08-2026 | augustus 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-096",
+"kind": "invoice",
+"received": "2026-08-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF261717   Datum 15-08-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 augustus\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  110 m  |    8,30 |     913,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   30 m  |    2,15 |      64,50\nCV24  |Expansievat 24 l              |    3 st |   58,00 |     174,00\n\nBelast bedrag 1.366,30      21% BTW 286,92      Eindbedrag EUR 1.653,22\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-097",
+"kind": "invoice",
+"received": "2026-08-29",
+"status": "rejected",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3260\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 28/8/2026\nWerkadres: Broekdijk\n\n  Schaarhoogwerker 10 m, week 34                  1 x 395,00 = EUR 395,00\n  Schaarhoogwerker 10 m, week 35                  1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n\n  Totaal huur EUR 900,00\n  BTW 21,0% EUR 189,00\n  Totaal te betalen EUR 1.089,00\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-098",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n390,83 euro te betalen voor 21 september 2026\n\nFactuur 1410/2026, opgemaakt 31-08-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n1 x wisselen en verwerken bouwafval, 245,00 per keer: 245,00\n1 x huur container 10 m³, maand augustus: 78,00\n\nZonder btw: 323,00. Btw 21%: 67,83.\nNL00TEST0000000307"
+},
+{
+"id": "g-099",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-08-2026  4634        Schoonmaak kantoor en kantine,\n                        augustus 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-100",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN SEPTEMBER 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL91336      01-09-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-101",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5165268      31-08-2026      tankbeurten 01-08-2026 t/m 31-08-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1150          1,429               1.643,35\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.653,85\nBtw 21%                                             347,31\nTotaal incl. btw                                    2.001,16\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-102",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Siteledger Software\nWork orders and planning for contractors\n\nInvoice SL-2026-1326                 Invoice date: 2026-09-01\nCustomer: Vlonderwaard Bouw & Installatie B.V.\n\nSiteledger Pro, 1 September 2026 to 30 November 2026\n14 users x 3 months = 42 user-months at EUR 18.00          756.00\nVAT (21%)                                                  158.76\nTotal EUR                                                  914.76\n\nYour annual plan renews automatically on 1 March 2027 for another 12 months.\nTo cancel, give at least 30 days' notice before that date.\nBank account NL00TEST0000000308"
+},
+{
+"id": "g-103",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R0926-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-09-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, september 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-104",
+"kind": "invoice",
+"received": "2026-09-05",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3268\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 4/9/2026\nWerkadres: Broekdijk\n\n  Schaarhoogwerker 10 m, week 35                  1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n\n  Totaal huur EUR 505,00\n  BTW 21,0% EUR 106,05\n  Totaal te betalen EUR 611,05\nVervangt factuur VH-3260; de machine is pas in week 35 geleverd.\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-105",
+"kind": "invoice",
+"received": "2026-09-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 69797 | 05-09-2026 | september 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-106",
+"kind": "invoice",
+"received": "2026-09-12",
+"status": "paid",
+"text": "Zandloper Stucwerk\nfactuur 26052 | 11-09-2026\nopdrachtgever Vlonderwaard Bouw & Installatie B.V.\n\nproject Lindehof, woning 17: wanden en plafonds, 138 m² x 17,50     2.415,00\n\ntotaal 2.415,00\nbtw verlegd naar de hoofdaannemer (0,00)\ngraag binnen 14 dagen overmaken, NL00TEST0000000315"
+},
+{
+"id": "g-107",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF261948   Datum 15-09-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 september\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  170 m  |    8,85 |   1.504,50\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   55 m  |    2,15 |     118,25\n\nBelast bedrag 1.837,55      21% BTW 385,89      Eindbedrag EUR 2.223,44\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-108",
+"kind": "invoice",
+"received": "2026-09-18",
+"status": "paid",
+"text": "Factuur 26-1519                Kloffie & Klomp Werkkleding\n16 september 2026                         Order 8203\nVoor: Vlonderwaard Bouw & Installatie B.V.\n\nArtikel                                   Prijs   Stk     Totaal\nWinterjas met reflectie                  92,00    14   1.288,00\nWerkbroek met kniezakken                 49,95     8     399,60\n\nTe betalen (incl. 354,40 btw 21% over 1.687,60)     2.042,00\nBetaaltermijn 30 dagen, rekening NL00TEST0000000306"
+},
+{
+"id": "g-109",
+"kind": "invoice",
+"received": "2026-09-23",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2611592\nFactuurdatum    22-09-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n37     loodgieter   normaal           40,00   44,50   1.780,00\n                                          Netto  1.780,00\n                                          Btw    373,80 (21%)\n                                          Bruto  2.153,80\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-110",
+"kind": "invoice",
+"received": "2026-09-24",
+"status": "paid",
+"text": "Oude Werf Loodsverhuur\n\nBetreft: huur loods 3 met kantoor, Gorinchem\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nFactuur OW 520, 23 september 2026\n\nPeriode 01-10-2026 t/m 31-12-2026\nHuur, 3 maanden à 2.450,00      7.350,00\nVoorschot servicekosten, 3 maanden à 180,00      540,00\n\nTotaal ex BTW                   7.890,00\nBTW 21%                         1.656,90\nTe voldoen                      9.546,90\nOp rekening NL00TEST0000000311. Huurovereenkomst tot en met 31 december 2028."
+},
+{
+"id": "g-111",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n992,81 euro te betalen voor 21 oktober 2026\n\nFactuur 1439/2026, opgemaakt 30-09-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n3 x wisselen en verwerken bouwafval, 245,00 per keer: 735,00\n1 x huur container 10 m³, maand september: 85,50\n\nZonder btw: 820,50. Btw 21%: 172,31.\nNL00TEST0000000307"
+},
+{
+"id": "g-112",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n30-09-2026  4661        Schoonmaak kantoor en kantine,\n                        september 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-113",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5173389      30-09-2026      tankbeurten 01-09-2026 t/m 30-09-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1210          1,447               1.750,87\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.761,37\nBtw 21%                                             369,89\nTotaal incl. btw                                    2.131,26\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-114",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN OKTOBER 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL91738      01-10-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-115",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R1026-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-10-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, oktober 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-116",
+"kind": "invoice",
+"received": "2026-10-04",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-8017, 2 oktober 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n30-09  41002  Garage Vlietzoom     C20/25     6 m³ x 131,00      786,00\n                                  aanvoer mixer            85,00\n\nTotaal netto 871,00\nBTW 21% 182,91\nTotaal bruto 1.053,91\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-117",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 70987 | 05-10-2026 | oktober 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-118",
+"kind": "invoice",
+"received": "2026-10-09",
+"status": "paid",
+"text": "Fliesenlager Kachelgrund\nRechnung 71820                                   06.10.2026\nAn: Vlonderwaard Bouw & Installatie B.V. (NL)\n\nArtikel                               Menge         Preis         Summe\nFeinsteinzeug 60x60 grau              48 m²         23,60         1.132,80\n\nSumme netto 1.132,80\nUmsatzsteuer 0,00 (Steuerschuldnerschaft des Leistungsempfängers)\nZu zahlen 1.132,80 EUR bis 05.11.2026\nDE00TEST0000000320"
+},
+{
+"id": "g-119",
+"kind": "credit_note",
+"received": "2026-10-09",
+"status": "ready",
+"text": "Creditnota 26-C044                Kloffie & Klomp Werkkleding\n7 oktober 2026                         Bij factuur 26-1519: 3 jassen retour, verkeerde maat\nVoor: Vlonderwaard Bouw & Installatie B.V.\n\nArtikel                                   Prijs   Stk     Totaal\nWinterjas met reflectie                  92,00    -3    -276,00\n\nAf te trekken (incl. -57,96 btw 21% over -276,00)     -333,96\nVerreken dit tegoed met een volgende betaling."
+},
+{
+"id": "g-120",
+"kind": "invoice",
+"received": "2026-10-09",
+"status": "paid",
+"text": "LICHTBAKEN ENERGIE                       Voorschotnota\nNota 4410050    08-10-2026\nVlonderwaard Bouw & Installatie B.V.\nVoorschot 01-10-2026 - 31-12-2026\n3 maandtermijnen van 290,00                870,00\nBTW 21%                                    182,70\nAf te schrijven                          1.052,70\nEén keer per jaar rekenen wij af op uw werkelijke verbruik. NL00TEST0000000900"
+},
+{
+"id": "g-121",
+"kind": "invoice",
+"received": "2026-10-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF262179   Datum 15-10-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 oktober\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  180 m  |    9,20 |   1.656,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   50 m  |    2,15 |     107,50\nRV22  |Radiatorkraan recht 1/2       |   24 st |   11,40 |     273,60\n\nBelast bedrag 2.251,90      21% BTW 472,90      Eindbedrag EUR 2.724,80\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-122",
+"kind": "invoice",
+"received": "2026-10-16",
+"status": "paid",
+"text": "Klimrecht Keuringen\nkeuring van ladders, steigers en gereedschap\n\nREKENING K26-218\nAan Vlonderwaard Bouw & Installatie B.V.\n14.10.2026\n\n* Keuring hijsband en ketting (22 st. à 8,50) ... 187,00\n\nTotaal exclusief BTW ... 187,00\nBTW 21% ... 39,27\nTotaal inclusief BTW ... 226,27\n\nKeuringsrapport per e-mail verstuurd.\nGironummer: NL00TEST0000000310 (30 dagen)"
+},
+{
+"id": "g-123",
+"kind": "invoice",
+"received": "2026-10-24",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3341\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 23/10/2026\nWerkadres: Vlietzoom\n\n  Schaarhoogwerker 10 m, week 43                  1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n  Eenmalige toeslag levering op zaterdag          1 x 75,00 = EUR 75,00\n\n  Totaal huur EUR 580,00\n  BTW 21,0% EUR 121,80\n  Totaal te betalen EUR 701,80\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-124",
+"kind": "invoice",
+"received": "2026-10-28",
+"status": "paid",
+"text": "Polderhoed Verzekeringen\nPREMIENOTA                              Notanummer 916275\nVerzekeringnemer: Vlonderwaard Bouw & Installatie B.V.                   26-10-2026\nPolis BM-30715, doorlopende bouw- en montageverzekering\n\nPremie 01-11-2026 tot en met 31-01-2027       684,00\nAssurantiebelasting 21%                         143,64\nTotaal premienota                               827,64\nVrijgesteld van btw.\n\nContractvervaldatum 1 februari 2027. De verzekering wordt daarna telkens met\ntwaalf maanden verlengd. Opzegtermijn: één maand voor de contractvervaldatum.\nBetalen op NL00TEST0000000314"
+},
+{
+"id": "g-125",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "BAKVOL CONTAINERDIENST\n\n696,36 euro te betalen voor 21 november 2026\n\nFactuur 1468/2026, opgemaakt 31-10-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand oktober: 85,50\n\nZonder btw: 575,50. Btw 21%: 120,86.\nNL00TEST0000000307"
+},
+{
+"id": "g-126",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n31-10-2026  4688        Schoonmaak kantoor en kantine,\n                        oktober 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-127",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN NOVEMBER 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL92140      01-11-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-128",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5181510      31-10-2026      tankbeurten 01-10-2026 t/m 31-10-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1230          1,421               1.747,83\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.758,33\nBtw 21%                                             369,25\nTotaal incl. btw                                    2.127,58\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-129",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Routeoog Voertuigvolgen          Factuur R1126-2290\n\nTotaal 97,41  (netto 80,50, btw 21% 16,91)\nFactuurdatum 02-11-2026\nKlant Vlonderwaard Bouw & Installatie B.V.\n\nVolgmodule en ritregistratie, november 2026\n7 voertuigen, 11,50 per voertuig per maand\n\nNL00TEST0000000317, betaling binnen 14 dagen"
+},
+{
+"id": "g-130",
+"kind": "invoice",
+"received": "2026-11-06",
+"status": "paid",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 72177 | 05-11-2026 | november 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-131",
+"kind": "invoice",
+"received": "2026-11-11",
+"status": "paid",
+"text": "VAKPLOEG UITZENDKRACHTEN\nOpdrachtgever   Vlonderwaard Bouw & Installatie B.V.\nFactuurnummer   2611979\nFactuurdatum    10-11-2026\n\nWeek   Functie      Soort uren        Uren  Tarief     Bedrag\n44     loodgieter   normaal           40,00   44,50   1.780,00\n44     loodgieter   overwerk 150%      8,00   66,75     534,00\n45     loodgieter   normaal           24,00   44,50   1.068,00\n                                          Netto  3.382,00\n                                          Btw    710,22 (21%)\n                                          Bruto  4.092,22\nBetaling binnen 14 dagen op NL00TEST0000000312"
+},
+{
+"id": "g-132",
+"kind": "invoice",
+"received": "2026-11-15",
+"status": "paid",
+"text": "Betonmortel Zandkreek\nFaktuur B-8063, 13 november 2026\nAfnemer: Vlonderwaard Bouw & Installatie B.V.\n\nDatum  Bonnr  Werk                 Soort   Hoeveelheid        Bedrag\n11-11  41139  Garage Vlietzoom     C20/25   3,5 m³ x 131,00      458,50\n                                  aanvoer mixer            85,00\n\nTotaal netto 543,50\nBTW 21% 114,14\nTotaal bruto 657,64\nBetaling 30 dagen na faktuurdatum op NL00TEST0000000302"
+},
+{
+"id": "g-133",
+"kind": "invoice",
+"received": "2026-11-16",
+"status": "paid",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF262410   Datum 15-11-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 november\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  150 m  |    8,75 |   1.312,50\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   40 m  |    2,15 |      86,00\n\nBelast bedrag 1.613,30      21% BTW 338,79      Eindbedrag EUR 1.952,09\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-134",
+"kind": "invoice",
+"received": "2026-11-20",
+"status": "paid",
+"text": "Factuur 26-1677                Kloffie & Klomp Werkkleding\n18 november 2026                         Order 8391\nVoor: Vlonderwaard Bouw & Installatie B.V.\n\nArtikel                                   Prijs   Stk     Totaal\nWerkhandschoen, paar                      4,35    48     208,80\nVeiligheidsschoen S3                     78,50     4     314,00\n\nTe betalen (incl. 109,79 btw 21% over 522,80)     632,59\nBetaaltermijn 30 dagen, rekening NL00TEST0000000306"
+},
+{
+"id": "g-135",
+"kind": "invoice",
+"received": "2026-11-28",
+"status": "paid",
+"text": "DIJKZICHT HOOGWERKERS\nVerhuurfactuur: VH-3390\nHuurder: Vlonderwaard Bouw & Installatie B.V.\nDatum: 27/11/2026\nWerkadres: Vlietzoom\n\n  Schaarhoogwerker 10 m, week 47                  1 x 395,00 = EUR 395,00\n  Schaarhoogwerker 10 m, week 48                  1 x 395,00 = EUR 395,00\n  Brengen en halen                                1 x 110,00 = EUR 110,00\n\n  Totaal huur EUR 900,00\n  BTW 21,0% EUR 189,00\n  Totaal te betalen EUR 1.089,00\nRekeningnr. NL00TEST0000000303, 14 dagen"
+},
+{
+"id": "g-136",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "BAKVOL CONTAINERDIENST\n\n696,36 euro te betalen voor 21 december 2026\n\nFactuur 1497/2026, opgemaakt 30-11-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand november: 85,50\n\nZonder btw: 575,50. Btw 21%: 120,86.\nNL00TEST0000000307"
+},
+{
+"id": "g-137",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "Blinkhoek Kantoorschoonmaak\n\nDatum       Factuur     Omschrijving                               Bedrag\n30-11-2026  4715        Schoonmaak kantoor en kantine,\n                        november 2026, tweemaal per week           318,00\n                        btw 21%                                     66,78\n                        totaal                                     384,78\n\nVlonderwaard Bouw & Installatie B.V. - voldoen binnen 30 dagen - NL00TEST0000000316"
+},
+{
+"id": "g-138",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Pompwijs Tankkaart  *  maandoverzicht en factuur\nVlonderwaard Bouw & Installatie B.V.\nFactuur 5189631      30-11-2026      tankbeurten 01-11-2026 t/m 30-11-2026\n\nProduct          Liters/stuks   Gem. prijs ex btw   Bedrag ex btw\nDiesel               1180          1,405               1.657,90\nKaartkosten             7          1,50                10,50\nTotaal ex btw                                       1.668,40\nBtw 21%                                             350,36\nTotaal incl. btw                                    2.018,76\nDe literprijs volgt de landelijke adviesprijs. Incasso op de 10e, NL00TEST0000000900"
+},
+{
+"id": "g-139",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Siteledger Software\nWork orders and planning for contractors\n\nInvoice SL-2026-1637                 Invoice date: 2026-12-01\nCustomer: Vlonderwaard Bouw & Installatie B.V.\n\nSiteledger Pro, 1 December 2026 to 28 February 2027\n14 users x 3 months = 42 user-months at EUR 18.00          756.00\nVAT (21%)                                                  158.76\nTotal EUR                                                  914.76\n\nYour annual plan renews automatically on 1 March 2027 for another 12 months.\nTo cancel, give at least 30 days' notice before that date.\nBank account NL00TEST0000000308"
+},
+{
+"id": "g-140",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "Wielwacht Zakelijke Lease\nLEASETERMIJN DECEMBER 2026\nContractant Vlonderwaard Bouw & Installatie B.V., mantelcontract 5506\n\nFactuurnr.   Factuurdatum   Voertuigen   Termijn per voertuig\nWL92542      01-12-2026     7            412,00\n\nLeasebedrag        BTW %      BTW-bedrag      Totaal\n2.884,00           21         605,64          3.489,64\n\nWordt automatisch geïncasseerd van NL00TEST0000000900\nSchade melden kan dag en nacht."
+},
+{
+"id": "g-141",
+"kind": "invoice",
+"received": "2026-12-06",
+"status": "ready",
+"text": "belbron mobiel\nNota voor Vlonderwaard Bouw & Installatie B.V.\nNotanr 73367 | 05-12-2026 | december 2026\n\nSimkaarten   Abonnement                 Per stuk     Totaal\n26           Zakelijk Onbeperkt         15,75        409,50\nBuiten de bundel                                       0,00\n\nBedrag   409,50\nBtw 21%  86,00\nSamen    495,50\nU hoeft niets te doen, wij incasseren van NL00TEST0000000900"
+},
+{
+"id": "g-142",
+"kind": "invoice",
+"received": "2026-12-11",
+"status": "ready",
+"text": "SLIJPGOED GEREEDSCHAP\nMachines - Onderdelen - Slijperij\n\nVerkocht aan:     Vlonderwaard Bouw & Installatie B.V.\nFactuur / datum:  S-90467 / 10 december 2026\n\n1 x Persmachine 32 kN met koffer\n        stukprijs 1.385,00     regeltotaal 1.385,00\n1 x Persbek set 15-22-28\n        stukprijs 412,00     regeltotaal 412,00\n\nTussentelling  1.797,00\n21% BTW        377,37\nTotaal         2.174,37\n\nBetaling binnen 30 dagen. Wie uiterlijk 31 december 2026 betaalt, krijgt 2,5%\nkorting over het bedrag exclusief BTW.\nIBAN NL00TEST0000000318"
+},
+{
+"id": "g-143",
+"kind": "invoice",
+"received": "2026-12-16",
+"status": "ready",
+"text": "FITTING & FLENS GROOTHANDEL                    installatiemateriaal\nFactuur FF262641   Datum 15-12-2026   Uw klantcode VLO-02\nVlonderwaard Bouw & Installatie B.V.\nAfhaalorders en leveringen t/m 15 december\n\nCode  |Artikel                       |  Aantal |   Prijs |     Bedrag\nKB15  |Koperbuis 15 mm               |  120 m  |    8,40 |   1.008,00\nMB100 |Montagebeugel M8, doos 100    |    8 ds |   26,85 |     214,80\nPV32  |PVC-buis 32 mm                |   35 m  |    2,15 |      75,25\nCV24  |Expansievat 24 l              |    3 st |   58,00 |     174,00\n\nBelast bedrag 1.472,05      21% BTW 309,13      Eindbedrag EUR 1.781,18\nBinnen 30 dagen naar NL00TEST0000000301. Koper wordt berekend tegen de prijs van de dag."
+},
+{
+"id": "g-144",
+"kind": "invoice",
+"received": "2026-12-19",
+"status": "ready",
+"text": "BAKVOL CONTAINERDIENST\n\n696,36 euro te betalen voor 8 januari 2027\n\nFactuur 1526/2026, opgemaakt 18-12-2026\nKlant Vlonderwaard Bouw & Installatie B.V., container op de werf\n\n2 x wisselen en verwerken bouwafval, 245,00 per keer: 490,00\n1 x huur container 10 m³, maand december: 85,50\n\nZonder btw: 575,50. Btw 21%: 120,86.\nNL00TEST0000000307"
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "Fitting & Flens Groothandel",
+"invoices": [
+"g-073",
+"g-086",
+"g-096",
+"g-107",
+"g-121",
+"g-133",
+"g-143"
+],
+"cents": 21600,
+"basis": "per_year",
+"note": "Mounting brackets M8, box of 100: 24,60 -> 26,85 from July 2026 and it stays. 8 boxes every month, 96 a year x 2,25 = 216,00 excl. VAT."
+},
+{
+"kind": "twice",
+"supplier": "Betonmortel Zandkreek",
+"invoices": [
+"g-082",
+"g-088"
+],
+"cents": 121242,
+"basis": "once",
+"note": "Delivery 40718 of 01-07 (7 m³ for Loods Broekdijk) is on B-7894 and again, next to a new delivery, on B-7921. 917,00 + 85,00 = 1.002,00 + 21% = 1.212,42."
+},
+{
+"kind": "twice",
+"supplier": "Dijkzicht Hoogwerkers",
+"invoices": [
+"g-062",
+"g-064"
+],
+"cents": 47795,
+"basis": "once",
+"note": "Rental week 21 of the same scissor lift at Molenkade is on VH-3148 (weeks 20 and 21) and again on VH-3155 (weeks 21 and 22). 395,00 + 21% = 477,95."
+},
+{
+"kind": "credit",
+"supplier": "Kloffie & Klomp Werkkleding",
+"invoices": [
+"g-108",
+"g-119",
+"g-134"
+],
+"cents": 33396,
+"basis": "once",
+"note": "Credit note 26-C044 for three jackets returned from the paid invoice 26-1519. Still open: the November invoice was billed and paid in full. 276,00 + 21% = 333,96."
+},
+{
+"kind": "price_up",
+"supplier": "Bakvol Containerdienst",
+"invoices": [
+"g-098",
+"g-111",
+"g-125",
+"g-136",
+"g-144"
+],
+"cents": 9000,
+"basis": "per_year",
+"note": "Monthly rent of the same 10 m³ container on the yard: 78,00 -> 85,50 from September 2026. 7,50 x 12 = 90,00 excl. VAT. The price of changing it (245,00) stays."
+},
+{
+"kind": "renewal",
+"supplier": "Siteledger Software",
+"invoices": [
+"g-029",
+"g-068",
+"g-102",
+"g-139"
+],
+"cents": null,
+"basis": null,
+"note": "The annual plan renews by itself on 1 March 2027 (69 days after today) for 12 months; notice of 30 days, so cancel by 30 January 2027. On every invoice."
+},
+{
+"kind": "price_up",
+"supplier": "Belbron Mobiel",
+"invoices": [
+"g-031",
+"g-044",
+"g-057",
+"g-072",
+"g-083",
+"g-095",
+"g-105",
+"g-117",
+"g-130",
+"g-141"
+],
+"cents": 39000,
+"basis": "per_year",
+"note": "The same plan per SIM card 14,50 -> 15,75 from April 2026, 26 cards all year. 1,25 x 26 x 12 = 390,00 excl. VAT."
+},
+{
+"kind": "credit",
+"supplier": "Klimrecht Keuringen",
+"invoices": [
+"g-074"
+],
+"cents": 6050,
+"basis": "once",
+"note": "The bill of 17 June promises a credit note of 60,50 incl. VAT for eight machines that were not there (8 x 6,25 = 50,00 + 21%). No credit note came, and the bill of October takes nothing off."
+},
+{
+"kind": "renewal",
+"supplier": "Polderhoed Verzekeringen",
+"invoices": [
+"g-010",
+"g-051",
+"g-089",
+"g-124"
+],
+"cents": null,
+"basis": null,
+"note": "The policy reaches its contract date on 1 February 2027 (41 days after today) and then renews for 12 months; notice one month before, so cancel by 1 January 2027 (31-12-2026 to be safe). On every premium note."
+},
+{
+"kind": "twice",
+"supplier": "Zandloper Stucwerk",
+"invoices": [
+"g-063",
+"g-075"
+],
+"cents": 241500,
+"basis": "once",
+"note": "Lindehof house 14 (138 m²) was billed on 26031 in May and again on 26038 in June together with houses 15 and 16. 138 x 17,50 = 2.415,00; VAT reverse-charged."
+},
+{
+"kind": "missing",
+"supplier": "Blinkhoek Kantoorschoonmaak",
+"invoices": [
+"g-066",
+"g-091"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice at the end of every month. May and July 2026 are there, June 2026 is not."
+},
+{
+"kind": "missing",
+"supplier": "Routeoog Voertuigvolgen",
+"invoices": [
+"g-115",
+"g-129"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, dated the 2nd, for that month. January to November 2026 are there; the one for December is not there on 22 December."
+},
+{
+"kind": "early_discount",
+"supplier": "Slijpgoed Gereedschap",
+"invoices": [
+"g-142"
+],
+"cents": 4493,
+"basis": "once",
+"note": "2,5% of the amount excl. VAT (1.797,00) when paid by 31-12-2026; the invoice is open. 44,93. The text gives the discount over the amount without VAT, so no VAT is added."
+}
+],
+"traps": [
+{
+"supplier": "Fitting & Flens Groothandel",
+"invoices": [
+"g-009",
+"g-022",
+"g-034",
+"g-049",
+"g-060",
+"g-073",
+"g-086",
+"g-096",
+"g-107",
+"g-121",
+"g-133",
+"g-143"
+],
+"looks_like": "price_up: copper pipe costs more in some months",
+"why_not": "A day price that moves both ways: 8,45 in January, 9,35 in March, 7,95 in July, 8,40 in December."
+},
+{
+"supplier": "Fitting & Flens Groothandel",
+"invoices": [
+"g-022",
+"g-023",
+"g-034"
+],
+"looks_like": "credit: credit note FC-2071 for paid goods",
+"why_not": "It was taken off the March invoice, line 'Min creditnota FC-2071'."
+},
+{
+"supplier": "Betonmortel Zandkreek",
+"invoices": [
+"g-019",
+"g-036"
+],
+"looks_like": "twice: 6 m³ for the same site three times",
+"why_not": "Three delivery notes on three days; each is another load."
+},
+{
+"supplier": "Dijkzicht Hoogwerkers",
+"invoices": [
+"g-097",
+"g-104"
+],
+"looks_like": "twice: week 35 at Broekdijk billed twice",
+"why_not": "VH-3260 was rejected and never paid; VH-3268 says that it replaces it."
+},
+{
+"supplier": "Dijkzicht Hoogwerkers",
+"invoices": [
+"g-123",
+"g-135"
+],
+"looks_like": "price_up: extra amount for delivery",
+"why_not": "A one-time Saturday surcharge; the next invoice does not have it."
+},
+{
+"supplier": "Wielwacht Zakelijke Lease",
+"invoices": [
+"g-042",
+"g-054"
+],
+"looks_like": "price_up: the lease rises in May",
+"why_not": "A seventh van at the same 412,00 each."
+},
+{
+"supplier": "Pompwijs Tankkaart",
+"invoices": [
+"g-004",
+"g-015",
+"g-028",
+"g-041",
+"g-055",
+"g-067",
+"g-080",
+"g-092",
+"g-101",
+"g-113",
+"g-128",
+"g-138"
+],
+"looks_like": "price_up: diesel rises from 1,386 to 1,447",
+"why_not": "Market price, both ways: 1,412 at the start, 1,495 in March, 1,405 at the end."
+},
+{
+"supplier": "Bakvol Containerdienst",
+"invoices": [
+"g-039",
+"g-052",
+"g-065"
+],
+"looks_like": "price_up: April is much higher",
+"why_not": "The container was changed three times instead of twice, at the same 245,00; May is back at two."
+},
+{
+"supplier": "Klimrecht Keuringen",
+"invoices": [
+"g-024"
+],
+"looks_like": "renewal: the text names February 2027",
+"why_not": "Advice to have the ladders checked again; the customer makes the appointment. There is no contract that renews."
+},
+{
+"supplier": "Oude Werf Loodsverhuur",
+"invoices": [
+"g-037",
+"g-059"
+],
+"looks_like": "twice: service costs billed again",
+"why_not": "The yearly settlement of 2025: only the difference between the real costs and the advances paid."
+},
+{
+"supplier": "Oude Werf Loodsverhuur",
+"invoices": [
+"g-001",
+"g-037",
+"g-076",
+"g-110"
+],
+"looks_like": "renewal: the text names the end of the lease",
+"why_not": "31 December 2028 is two years off."
+},
+{
+"supplier": "Vakploeg Uitzendkrachten",
+"invoices": [
+"g-032",
+"g-078",
+"g-131"
+],
+"looks_like": "price_up: a rate of 66,75 instead of 44,50",
+"why_not": "Overtime at 150% of the same 44,50; the normal rate never changes."
+},
+{
+"supplier": "Vakploeg Uitzendkrachten",
+"invoices": [
+"g-048",
+"g-078",
+"g-109",
+"g-131"
+],
+"looks_like": "missing: months without an invoice",
+"why_not": "Temporary plumbers when it is busy; there is no rhythm."
+},
+{
+"supplier": "Telraam Accountancy",
+"invoices": [
+"g-035",
+"g-061",
+"g-087"
+],
+"looks_like": "twice: three times 1.850,00 for the same annual accounts; or missing after July",
+"why_not": "Instalments 1 to 3 of 3 of one agreed price of 5.550,00."
+},
+{
+"supplier": "Zandloper Stucwerk",
+"invoices": [
+"g-038",
+"g-050"
+],
+"looks_like": "twice: the same 124 m² and 2.170,00 again and again",
+"why_not": "Houses 11, 12 and 13 are different houses of the same size."
+},
+{
+"supplier": "Routeoog Voertuigvolgen",
+"invoices": [
+"g-043",
+"g-056"
+],
+"looks_like": "price_up: the amount rises in May",
+"why_not": "Seven vans instead of six at the same 11,50."
+},
+{
+"supplier": "Slijpgoed Gereedschap",
+"invoices": [
+"g-033"
+],
+"looks_like": "early_discount: 2% before 25 March",
+"why_not": "Paid long ago; the date is past."
+},
+{
+"supplier": "Lichtbaken Energie",
+"invoices": [
+"g-007",
+"g-020"
+],
+"looks_like": "twice: energy billed again next to the quarterly note",
+"why_not": "The yearly settlement of 2025: real use minus the twelve advances; only the difference is billed."
+},
+{
+"supplier": "Fliesenlager Kachelgrund",
+"invoices": [
+"g-046",
+"g-118"
+],
+"looks_like": "twice: the same tiles again; or price: extra freight in April",
+"why_not": "Another order half a year later with other quantities, at the same price; the express freight was once only."
+},
+{
+"supplier": "Bronslok Waterkoelers",
+"invoices": [
+"g-008",
+"g-047"
+],
+"looks_like": "missing: no invoice for the third and fourth quarter",
+"why_not": "The rental was ended per 30 June 2026 at the customer's request; the text says it is the final invoice."
+}
+]
+}

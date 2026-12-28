@@ -31,6 +31,11 @@ describe("sealed findings", () => {
     expect(() => open(JSON.stringify({ ...o, data: d.toString("base64") }), key)).toThrow();
   });
 
+  it("takes the whole 16-byte tag only: a shorter one, right or guessed, is refused", () => {
+    const o = JSON.parse(seal(plain, key)) as { tag: string };
+    for (const n of [4, 8, 12, 15]) expect(() => open(JSON.stringify({ ...o, tag: Buffer.from(o.tag, "base64").subarray(0, n).toString("base64") }), key), `${n} bytes`).toThrow();
+  });
+
   it("takes only a 32-byte key in base64", () => {
     expect(keyFrom(key.toString("base64")).equals(key)).toBe(true);
     expect(() => keyFrom("")).toThrow(/AI_FINDINGS_KEY/);

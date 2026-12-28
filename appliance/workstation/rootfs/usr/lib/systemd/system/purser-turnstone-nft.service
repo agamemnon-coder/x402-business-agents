@@ -8,6 +8,9 @@ Description=Turnstone sandbox's network: its namespace and its nftables rules
 After=firewalld.service systemd-sysctl.service
 Before=purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=-/usr/sbin/ip netns delete purser-turnstone

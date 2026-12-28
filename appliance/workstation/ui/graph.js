@@ -37,7 +37,10 @@
       var id = "edge-" + n, path = s("path", { id: id, d: curve(a, b), class: "gedge" + (active[e.from] || active[e.to] ? " live" : "") });
       svg.appendChild(path);
       var mid = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.09, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.09];
-      var lab = text(mid[0], mid[1] - 6, e.data, "", "middle"); svg.appendChild(lab); lab.setAttribute("fill", "#6f7b93"); lab.setAttribute("font-size", "10.5"); lab.setAttribute("font-family", "Inter");
+      // A steep pair (the Payer and the Vault): the label in two lines right of its own curve, clear of the name under the node.
+      var steep = a[1] - b[1] > 100 && a[0] > b[0], cutAt = steep ? e.data.indexOf(" ", e.data.length / 2 - 1) : -1;
+      var lab = text(mid[0] + (steep ? 22 : 0), mid[1] - (steep ? 10 : 6), cutAt > 0 ? e.data.slice(0, cutAt) : e.data, "", steep ? "start" : "middle");
+      if (cutAt > 0) lab.appendChild(s("tspan", { x: mid[0] + 22, dy: 15 })).textContent = e.data.slice(cutAt + 1); svg.appendChild(lab); lab.setAttribute("fill", "#6f7b93"); lab.setAttribute("font-size", "12"); lab.setAttribute("font-family", "Inter");
       live.edges.push({ from: e.from, to: e.to, id: id, path: path });
       if (!reduced && (active[e.from] || active[e.to])) addPulse(svg, id);
     });
@@ -46,7 +49,7 @@
       var col = COLOR[n.group] || "#94a3b8", sel = n.id === selected;
       var g = s("g", { class: "gnode" + (sel ? " sel" : ""), transform: "translate(" + p[0] + "," + p[1] + ")", tabindex: "0", role: "button", "aria-label": n.label + ": " + n.state, "data-ui": "node", "data-node": n.id });
       g.appendChild(s("circle", { r: sel ? 66 : 52, fill: "url(#glow-" + n.group + ")" }));
-      g.appendChild(s("circle", { r: 31, fill: "#0d1528", stroke: col, "stroke-width": sel ? 2.6 : 1.5 }));
+      g.appendChild(s("circle", { r: 31, class: "ag-node", fill: "#0d1528", stroke: col, "stroke-width": sel ? 2.6 : 1.5 }));
       g.appendChild(s("circle", { r: 23, fill: "none", stroke: col, "stroke-opacity": ".35", "stroke-dasharray": "2 4" }));
       var dot = s("circle", { cx: 22, cy: -22, r: 6, fill: n.state === "running" ? "#6ea8ff" : n.state === "ok" || n.state === "ready" ? "#34d399" : n.state === "failed" || n.state === "down" ? "#f87171" : n.state === "waiting" ? "#f5b544" : "#94a3b8", stroke: "#05070d", "stroke-width": "2" });
       g.appendChild(dot);

@@ -62,7 +62,9 @@ describe("the TypeScript client", () => {
       expect(yaml).toContain(`operationId: ${id}\n`);
     }
     expect(Object.values(OPERATIONS).filter(([, p]) => /approve/.test(p))).toEqual([]);
-    expect(Object.getOwnPropertyNames(Purser.prototype).filter((n) => /approv/i.test(n))).toEqual([]);
+    // The one name with the word in it reads the log of approvals (25 Dec 2026).
+    expect(Object.getOwnPropertyNames(Purser.prototype).filter((n) => /approv/i.test(n))).toEqual(["getApprovalLog"]);
+    expect(OPERATIONS.getApprovalLog).toEqual(["GET", "/v1/engine/approval-log"]);
   });
 
   it("asks for an AI and talks to Purser (Headless, 13 Dec 2026): an ask waits for the CFO, never executed; talk reads or asks", async () => {

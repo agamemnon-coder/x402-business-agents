@@ -65,12 +65,15 @@ describe("the console's menu", () => {
     // 12 Dec 2026 (fewer groups): the pilot's exit report moved into the pilot's own group; it stays hidden until
     // sandboxBar shows it for a pilot company.
     // 21 Dec 2026 (the owner's design): one page in the menu, "Your pilot", under Connect; the other three are its tabs.
-    expect(NAV_GROUPS.find((g) => g[0] === "connect")?.[1]).toEqual(["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
-    expect(NAV_UNDER).toMatchObject({ sandbox: "pilot", onboarding: "pilot", exit: "pilot" });
+    // 27 Dec 2026 (the owner: "a clear pilot button in the menu"): "Your pilot" and the Sandbox stand right under Home, for every sandbox company.
+    expect(NAV_GROUPS[0]![1]).toEqual(["overview", "pilot", "sandbox", "onboarding", "exit"]);
+    expect(NAV_GROUPS.find((g) => g[0] === "connect")?.[1]).toEqual(["connections", "airwallex", "claude", "settings"]);
+    expect(NAV_UNDER).toMatchObject({ onboarding: "pilot", exit: "pilot" });
+    expect(NAV_UNDER.sandbox).toBeUndefined();
     for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(TAB_ICONS[k]).toBeTruthy();
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
-    expect(html).toContain("show('onboarding',pilot);show('exit',pilot);");
+    expect(html).toContain("show('pilot',!!sb&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('airwallex',!sb||ME.demo);show('onboarding',pilot);show('exit',pilot);");
     expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
     expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
     expect(html).toContain("'/onboarding':onboardingView");

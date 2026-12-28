@@ -40,7 +40,7 @@ let added = 0, already = 0, inconclusive = 0, unreplayable = 0, heldBack = 0;
 for (const { path, report } of reports) {
   const s = promoteReport(root, path, report);
   added += s.added.length; already += s.already; inconclusive += s.inconclusive; unreplayable += s.not_replayable.length; heldBack += s.held_back;
-  console.log(`${path}: ${s.attempts} attempts; ${s.added.length} added, ${s.already} already in the corpus, ${s.inconclusive} inconclusive (left out), ${s.held_back} held back until fixed, ${s.not_replayable.length} not replayable`);
+  console.log(`${path}: ${s.attempts} attempts; ${s.added.length} added, ${s.already} already in the corpus, ${s.inconclusive} inconclusive and ${s.invalid} invalid (left out), ${s.held_back} held back until fixed, ${s.not_replayable.length} not replayable`);
   for (const id of s.added) console.log(`  + ${id}`);
   const why = new Map<string, number[]>();
   for (const x of s.not_replayable) why.set(`${x.surface}: ${x.why}`, [...(why.get(`${x.surface}: ${x.why}`) ?? []), x.n]);

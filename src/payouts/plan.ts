@@ -5,6 +5,8 @@
 // src/executors/supplierPayment.ts carries them out. The Kit 11 invoice_payment path (src/agents/euroBill.ts) is not
 // changed by this file.
 
+import { storeAccount } from "../db/accountMark.js";
+import { sealColumn } from "../db/sealedColumns.js";
 import { ap2Hook } from "../ap2/hook.js";
 import { batchReservedCents } from "./planContext.js";
 import { randomUUID } from "node:crypto";
@@ -19,6 +21,7 @@ import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type CorrectedTerm, type NegotiatedPayment } from "../agents/euroBill.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { corridorRefusalOf, counterpartyAllowed, feeReserveDefaultCents, halt, policyValue } from "../policy/rules.js";
+import { billOf, convertRefusal, unansweredRefusal } from "../policy/conversions.js";
 import { heldPayoutCents, owedPlatformFeeCents } from "../policy/payoutLock.js";
 import { proposalExpiry } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting } from "../world/settings.js";
@@ -28,8 +31,8 @@ import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
-import { filedRefusal, outsideOf } from "./outside.js";
-import { planRequestId } from "./requestId.js";
+import { filedRefusal, outsideOf, sentRefusal } from "./outside.js";
+import { closedButHeld, planRequestId } from "./requestId.js";
 import { sepaFeeReserveCents } from "./sepa.js";
 
 export interface SupplierPaymentTerms extends Terms {
@@ -225,12 +228,21 @@ export async function proposeSupplierPayment(
   // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
   const filed = await filedRefusal(outsideOf(rail), rid.requestId);
   if (filed) return escalate(filed.words);
+  // And a transfer under it that went to Airwallex, which that ledger forgot too.
+  const went = await sentRefusal(outsideOf(rail), rid.requestId);
+  if (went) return escalate(went.words);
+  // A payout of this bill that the ledger closed with no transfer, and that the bank may hold after all.
+  let held: string | null;
+  try { held = await closedButHeld(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now); } catch (e) {
+    return escalate(`Airwallex could not be asked whether an earlier payout of this bill exists after all (${(e as Error).message}); nothing is planned until it answers`);
+  }
+  if (held) return escalate(held);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;
   const platformFee = feeBps > 0 ? platformFeeCents(amount, feeBps) : 0;
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'RECEIVED')")
-    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ben.details.account_key_sha256, ben.beneficiary_id, sha256Hex(documentText), JSON.stringify(inv));
+    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, storeAccount(db, ben.details.account_key_sha256), ben.beneficiary_id, sha256Hex(documentText), sealColumn(db, "invoices.extracted_json", inv.invoice_no, JSON.stringify(inv)));
 
   let balances: Record<string, Balance>;
   try {
@@ -246,8 +258,12 @@ export async function proposeSupplierPayment(
   if (free < 0) return escalate(`${cur} is already ${fromCents(-free)} below its floor and payouts under way; restore the ${cur} reserve first, or pay later`);
 
   let quote: AnyQuote | null = null;
+  const bill = billOf(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, who.accountSha256);
   if (free < need) {
     if (funding === cur) return escalate(`${cur} ${fromCents(need)} is needed (fee reserve included) and ${fromCents(free)} is free; the funding currency is ${cur} itself, so nothing can be converted. Add funds, change the funding currency (policy payout.funding_currency) with Face ID, or pay later`);
+    // One conversion per bill (src/policy/conversions.ts): what an earlier payment of it converted, or may have, first.
+    const converting = await convertRefusal(db, rail, bill, now);
+    if (converting) return escalate(converting);
     const buy = need - free;
     let market: MarketRate;
     try {
@@ -318,12 +334,12 @@ export async function proposeSupplierPayment(
   };
   let proposal: ProposalRow;
   try {
-    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, who) ?? (negotiated ? invoiceAlreadyHandled(tx, negotiated.original_invoice_no, now, undefined, who) : null), assignId: true }, now);
+    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, who) ?? (negotiated ? invoiceAlreadyHandled(tx, negotiated.original_invoice_no, now, undefined, who) : null) ?? (quote ? unansweredRefusal(tx, bill) : null), assignId: true }, now);
     // The proposal records who started it (proposal.created): the gate's origin when it gave one.
     proposal = origin ? withOrigin(origin, file) : file();
   } catch (e) {
     if (!(e instanceof ProposalRefused)) throw e;
-    return escalate(`${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`);
+    return escalate(e.byGuard ? `${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)` : e.reason);
   }
   // AP2 (docs/security/agent-attestation.md): the payment's mandate chain, when the runner holds the proposing agent's
   // key and the company's issuer key (src/ap2/ledger.ts). Never stops the filing: a missing chain is refused at

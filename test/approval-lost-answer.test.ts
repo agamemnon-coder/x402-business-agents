@@ -89,6 +89,15 @@ describe("the console, when the answer to an approval is lost (case 2)", () => {
     expect((await proposal(p.id)).status).toBe("EXECUTED");
   });
 
+  it("a payment that failed here while the bank has it, or may have it: never that the bank did not pay, and not to pay it by hand", () => {
+    const say = (again?: { state: string }) => H.whereWords({ why: "already", state: "failed", proposal: { status: "FAILED", ...(again ? { again } : {}) } } as never, en).text;
+    expect(say({ state: "at_bank" })).toBe(`${en("cs.eng.already_head")} ${en("cs.eng.where_at_bank")}`);
+    expect(say({ state: "unknown" })).toBe(`${en("cs.eng.already_head")} ${en("cs.eng.where_looking")}`);
+    expect(say({ state: "mismatch" })).toBe(`${en("cs.eng.already_head")} ${en("cs.eng.where_check")}`);
+    for (const state of ["at_bank", "unknown", "mismatch"]) expect(say({ state })).toMatch(/Do not pay it by hand/);
+    expect(say()).toBe(`${en("cs.eng.already_head")} ${en("cs.eng.where_failed")}`);
+  });
+
   it("the request never arrived: the console reads the proposal a bounded number of times, then says it still waits and that approving again is safe", async () => {
     const p = await invoiceToPay();
     const x = acts(p, async () => { throw noAnswer(); });

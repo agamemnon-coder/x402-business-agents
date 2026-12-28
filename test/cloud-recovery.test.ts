@@ -5,7 +5,7 @@
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud, stepUpHeaders } from "./support/cloud.js";
+import { addPerson, issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud, stepUpHeaders } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
@@ -40,6 +40,30 @@ function hooks(c: TestCloud): string[] {
 }
 
 describe("owner recovery", () => {
+  it("ends the auditor's links the recovered owner had made (whoever held the lost passkey could make one); another owner's goes on, and the recovered owner makes a new one", async () => {
+    const c = testCloud();
+    try {
+      const t = await c.tenant("acme");
+      const second = await addPerson(c, "acme", t.session, "owner", "Second Owner");
+      const make = async (session: string, p: Pk) => {
+        const r = await c.req("POST", "/v1/headless/auditor-links", { key: session, headers: await stepUpHeaders(c, session, p), body: { days: 30, label: "Audit" } });
+        expect(r.status, JSON.stringify(r.json)).toBe(201);
+        return new URL(r.json.url as string).pathname;
+      };
+      const open = async (path: string) => (await c.req("GET", path)).status;
+      const lost = await make(t.session, t.ownerPasskey), other = await make(second.session, second.passkey);
+      const r = await issue(c, t.id, t.owner);
+      const e = await startEnrol(c, r.json.recovery_key as string, t.owner);
+      // Until the recovery is finished nothing changes.
+      expect(await open(lost)).toBe(200);
+      const fresh = await redeem(c, "acme", e.json as { enrolment_id: string; token: string });
+      expect(fresh.status, JSON.stringify(fresh.json)).toBe(201);
+      expect(await open(lost)).toBe(404);
+      expect(await open(other)).toBe(200);
+      expect(await open(await make((await login(c, "acme", fresh)).session, fresh))).toBe(200);
+    } finally { c.close(); }
+  });
+
   it("a lost passkey: a recovery key enrols a new one, then the old passkeys and sessions end; every step recorded and sent", async () => {
     const c = testCloud();
     try {
@@ -50,6 +74,10 @@ describe("owner recovery", () => {
       // Whoever held the lost passkey linked an account of their own, and had one more link open at a provider.
       await c.env.sql.run("INSERT INTO identity_links (tenant_id, provider, issuer, subject, user_id, email, linked_at) VALUES (?, 'google', 'https://accounts.google.com', 'thief', ?, 'x@example.com', 'x'), (?, 'github', 'https://github.com', '7', 'u_other', NULL, 'x')", [t.id, t.owner, t.id]);
       await c.env.sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, browser_sha256, expires_at) VALUES ('s', 'link', ?, ?, 'github', 'n', 'b', 99999999999999)", [t.id, t.owner]);
+      // And made an auditor's link, which reads the company without signing in.
+      const link = await c.req("POST", "/v1/headless/auditor-links", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { days: 30, label: "x" } });
+      const readable = async () => (await c.req("GET", new URL(link.json.url as string).pathname)).status;
+      expect(await readable()).toBe(200);
       const r = await issue(c, t.id, t.owner);
       expect(r.status).toBe(201);
       const rk = r.json.recovery_key as string;
@@ -65,6 +93,7 @@ describe("owner recovery", () => {
       c.clock.now = new Date(c.clock.now.getTime() + 60_000);
       const fresh = await redeem(c, "acme", e.json as { enrolment_id: string; token: string });
       expect(fresh.status).toBe(201);
+      expect(await readable()).toBe(404);
       // The owner's linked accounts went with the old passkeys, and the answer and the event say so; nobody else's did.
       expect(fresh.json.accounts_unlinked).toEqual(["google"]);
       expect(await c.env.sql.all("SELECT user_id FROM identity_links WHERE tenant_id = ?", [t.id])).toEqual([{ user_id: "u_other" }]);

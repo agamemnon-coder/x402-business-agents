@@ -17,6 +17,7 @@
 
 import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
+import { secureTimes } from "../time/secureClock.js";
 
 /** The code of a seal refusal: in the refusal's words and in the audit row (transfer.held_before_create, code). */
 export const SUBMIT_SEAL = "submit_seal";
@@ -48,3 +49,6 @@ export function submitSealRefusal(db: DB, t: SealedTerms, sha: string, o: { stat
   }
   return null;
 }
+
+/** Why a payment whose approval window ended while it was being prepared (a read, a conversion) is not sent, or null: on the clock beginExecution judges it by, so a host clock set back meanwhile does not lengthen it. */
+export const windowOver = (db: DB, t: { expires_at: string }, at: Date): string | null => (Date.parse(t.expires_at) > secureTimes(db, at).expiry.getTime() ? null : `the approved terms expired at ${t.expires_at}; nothing is sent, it needs a new approval`);

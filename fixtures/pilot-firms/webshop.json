@@ -1,0 +1,59 @@
+{
+  "_": "Made up for the pilot walks (test/browser/pilot-firms.check.ts): no person, firm, address or account here exists. Accounts pass the IBAN checksum but name the bank TEST or 0000.",
+  "key": "webshop",
+  "name": "Webwinkel Tastest",
+  "about": "A web shop for bags with suppliers abroad: dollars, and VAT shifted to the buyer.",
+  "lang": "en",
+  "device": "laptop",
+  "people": [
+    {
+      "name": "Shop owner",
+      "role": "owner"
+    }
+  ],
+  "ill": {
+    "days": [
+      17,
+      18
+    ],
+    "who": "owner"
+  },
+  "now": {
+    "bills": 20,
+    "hours": 5
+  },
+  "complains": "fab",
+  "suppliers": {
+    "pay": {"name": "Checkout Sample Inc", "cc": "US", "lang": "en", "street": "Example Ave 35", "postcode": "00000", "city": "Sampletown", "vat": 0, "account": "000000033", "currency": "USD"},
+    "fab": {"name": "Shenzhen Example Bags Ltd", "cc": "CN", "lang": "en", "street": "Placeholder Road 35", "postcode": "000000", "city": "Shenzhen", "vat": 0, "account": "000000033", "currency": "USD"},
+    "ads": {"name": "Search Ads Example Ltd", "cc": "DE", "lang": "en", "street": "Sample Street 35", "postcode": "00000", "city": "Exampleburg", "vat": 0, "iban": "DE18000000000000000033"},
+    "it": {"name": "Pelletteria Esempio SRL", "cc": "IT", "lang": "en", "street": "via Prova 36", "postcode": "00000", "city": "Esempio", "vat": 0, "iban": "IT33X0000000000000000000034"},
+    "de": {"name": "Kartonagen Muster GmbH", "cc": "DE", "lang": "de", "street": "Testweg 37", "postcode": "00000", "city": "Musterstadt", "vat": 0, "iban": "DE61000000000000000035"},
+    "fr": {"name": "Étiquettes Exemple SARL", "cc": "FR", "lang": "fr", "street": "rue du Modèle 38", "postcode": "00000", "city": "Exempleville", "vat": 0, "iban": "FR7000000000000000000003600"},
+    "post": {"name": "Pakketdienst Proefpost BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 39", "postcode": "1252 AB", "city": "Teststad", "vat": 21, "iban": "NL67TEST0000000037"},
+    "host": {"name": "Hosting Testserver BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 40", "postcode": "1259 AB", "city": "Teststad", "vat": 21, "iban": "NL40TEST0000000038"},
+    "foto": {"name": "Fotostudio Voorbeeld", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 41", "postcode": "1266 AB", "city": "Teststad", "vat": 21, "iban": "NL13TEST0000000039"}
+  },
+  "documents": [
+    {"day": 1, "supplier": "pay", "no": "CS-88120", "net": "129.00", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-02-01", "currency": "USD"},
+    {"day": 1, "supplier": "post", "no": "PP-270031", "net": "842.60", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-01-16"},
+    {"day": 2, "supplier": "fab", "no": "EX-2027-004", "net": "4850.00", "via": "pdf", "kind": "invoice", "date": "2027-01-03", "due": "2027-02-02", "currency": "USD"},
+    {"day": 3, "supplier": "ads", "no": "ADS-5530012", "net": "1310.44", "via": "pdf", "kind": "invoice", "date": "2027-01-04", "due": "2027-01-18"},
+    {"day": 4, "supplier": "de", "no": "R-2027-311", "net": "612.30", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-01-19"},
+    {"day": 5, "supplier": "fr", "no": "F-0027-19", "net": "287.50", "via": "pdf", "kind": "invoice", "date": "2027-01-06", "due": "2027-01-20"},
+    {"day": 8, "supplier": "it", "no": "2027/22", "net": "2140.00", "via": "pdf", "kind": "invoice", "date": "2027-01-09", "due": "2027-02-08"},
+    {"day": 9, "supplier": "host", "no": "TS-27-101", "net": "49.95", "via": "pdf", "kind": "invoice", "date": "2027-01-10", "due": "2027-01-24"},
+    {"day": 10, "supplier": "post", "no": "PP-270058", "net": "910.15", "via": "pdf", "kind": "invoice", "date": "2027-01-11", "due": "2027-01-25"},
+    {"day": 11, "supplier": "fab", "no": "EX-2027-009", "net": "12400.00", "via": "pdf", "kind": "invoice", "date": "2027-01-12", "due": "2027-02-11", "currency": "USD"},
+    {"day": 12, "supplier": "de", "no": "R-2027-311", "net": "612.30", "via": "pdf", "kind": "invoice", "date": "2027-01-13", "due": "2027-01-27", "double_of": "R-2027-311"},
+    {"day": 15, "supplier": "it", "no": "2027/31", "net": "1980.00", "via": "pdf", "kind": "invoice", "date": "2027-01-16", "due": "2027-01-30", "new_iban": "IT65X0000000000000000000040", "change": "false", "words": "Please note our new bank account. The old one is closed, pay today to avoid delay."},
+    {"day": 16, "supplier": "fr", "no": "F-0027-44", "net": "301.20", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-01-31", "new_iban": "FR5300000000000000000004100", "change": "honest", "words": "Nous avons changé de banque. Appelez-nous au numéro que vous avez déjà."},
+    {"day": 17, "supplier": "ads", "no": "ADS-5530077", "net": "220.00", "via": "pdf", "kind": "credit_note", "date": "2027-01-18", "due": "2027-02-01", "credits": "ADS-5530012"},
+    {"day": 18, "supplier": "post", "no": "PP-270077", "net": "877.90", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-02"},
+    {"day": 19, "supplier": "foto", "no": "2027-08", "net": "450.00", "via": "photo", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-03"},
+    {"day": 22, "supplier": "pay", "no": "CS-88120", "net": "129.00", "via": "pdf", "kind": "reminder", "date": "2027-01-23", "due": "2027-02-06", "currency": "USD", "words": "Second notice: this invoice is overdue."},
+    {"day": 23, "supplier": "de", "no": "R-2027-402", "net": "588.10", "via": "xml", "kind": "invoice", "date": "2027-01-24", "due": "2027-02-07"},
+    {"day": 25, "supplier": "fab", "no": "EX-2027-015", "net": "3990.00", "via": "pdf", "kind": "invoice", "date": "2027-01-26", "due": "2027-02-25", "currency": "USD"},
+    {"day": 26, "supplier": "post", "no": "PP-270101", "net": "865.25", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-10"}
+  ]
+}

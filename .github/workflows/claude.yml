@@ -91,7 +91,7 @@ jobs:
             token.actions.githubusercontent.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so @claude does not answer (docs/ai-engineering.md)."
+        run: echo "::notice::@claude does not answer now; what this workflow needs is in docs/ai-engineering.md."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HAS_KEY == 'true'
         with:

@@ -49,3 +49,4 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @mount
 MemoryMax=2G
+TasksMax=64

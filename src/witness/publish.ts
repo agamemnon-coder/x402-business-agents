@@ -28,11 +28,12 @@ import { sign as cryptoSign, type KeyObject } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ProofStep } from "../anchor/merkle.js";
+import type { PqSigner } from "../audit/pq.js";
 import { verifyTimestampToken } from "../eidas/tsa.js";
 import { hashedRekord, keyId, type LogTrust, type RekorClient, type RekorEntry } from "../transparency/rekor.js";
 import { batchOf, headCommitment, latestHead, newCompanySalt, statementBytes, WitnessError, type BatchStatement } from "./heads.js";
 import { serializeDetached, stamp, type OtsCalendar } from "./ots.js";
-import { addCheckpointBody, checkpointText, consistencyProof, inclusionPath, leafHashOf, logSignatureLine, parseNote, parseVkey, readCheckpointText, treeHash, verifyNoteSig, type Vkey, type WitnessClient } from "./tlog.js";
+import { addCheckpointBody, checkpointText, consistencyProof, inclusionPath, leafHashOf, logPqSignatureLine, logSignatureLine, parseNote, parseVkey, readCheckpointText, treeHash, verifyNoteSig, type Vkey, type WitnessClient } from "./tlog.js";
 import { verifyRekorWitness } from "./verify.js";
 
 export const BATCH_RECORD_SCHEMA = "purser.witness-batch-record/v1";
@@ -67,7 +68,8 @@ export interface HeadReceipt {
   published_at: string;
 }
 
-export interface HeadLogState { origin: string; leaves: string[]; cosigned: Record<string, number> }
+/** `pq_from`: the tree size of the first head the log's ML-DSA-87 key signed too; every later one is signed with both. */
+export interface HeadLogState { origin: string; leaves: string[]; cosigned: Record<string, number>; pq_from?: number }
 
 /** One configured witness: a name of the owner's choosing, its add-checkpoint prefix, and its pinned vkey. */
 export interface WitnessEntry { label: string; url: string; vkey: string }
@@ -92,7 +94,7 @@ export interface PublishDeps {
   /** An RFC 3161 TSA: returns a TimeStampToken on a SHA-256 digest (src/eidas/tsa.ts requestTimestamp). */
   tsa?: { url: string; stamp: (digest: Buffer) => Promise<Buffer> };
   ots?: { calendars: OtsCalendar[] };
-  headLog?: { state: HeadLogState; key: KeyObject; witnesses: { client: WitnessClient; vkey: Vkey }[] };
+  headLog?: { state: HeadLogState; key: KeyObject; pq?: PqSigner; witnesses: { client: WitnessClient; vkey: Vkey }[] };
 }
 
 /** A tree head handed in for publication: whose, its number and identity, and the source's salt. */
@@ -107,7 +109,10 @@ async function witnessHeadLog(h: NonNullable<PublishDeps["headLog"]>, digest: st
   const leaves = [...h.state.leaves, digest];
   const hashes = leaves.map((l) => leafHashOf(Buffer.from(l, "hex")));
   const text = checkpointText(h.state.origin, leaves.length, treeHash(hashes));
-  let note = `${text}\n${logSignatureLine(h.state.origin, h.key, text)}`;
+  // Two keys once, two keys always: a head signed with Ed25519 alone after that would be what a forger of it writes.
+  if (h.state.pq_from !== undefined && !h.pq) throw new WitnessError(`the head log is signed with two keys from size ${h.state.pq_from}, and its ML-DSA key is not here (PURSER_HEAD_LOG_PQ_KEY_FILE)`);
+  let note = `${text}\n${logSignatureLine(h.state.origin, h.key, text)}${h.pq ? logPqSignatureLine(h.state.origin, h.pq, text) : ""}`;
+  const pqFrom = h.state.pq_from ?? (h.pq ? leaves.length : undefined);
   const cosigned = { ...h.state.cosigned };
   const cp = readCheckpointText(text)!;
   for (const w of h.witnesses) {
@@ -130,7 +135,7 @@ async function witnessHeadLog(h: NonNullable<PublishDeps["headLog"]>, digest: st
   }
   const index = leaves.length - 1;
   const took = h.witnesses.filter((w) => cosigned[w.client.name] === leaves.length).length;
-  return { took, state: { origin: h.state.origin, leaves, cosigned }, record: { origin: h.state.origin, index, size: leaves.length, path: inclusionPath(index, hashes).map((p) => p.toString("hex")), checkpoint: note } };
+  return { took, state: { origin: h.state.origin, leaves, cosigned, ...(pqFrom !== undefined ? { pq_from: pqFrom } : {}) }, record: { origin: h.state.origin, index, size: leaves.length, path: inclusionPath(index, hashes).map((p) => p.toString("hex")), checkpoint: note } };
 }
 
 /**

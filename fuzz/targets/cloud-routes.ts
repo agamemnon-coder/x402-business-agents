@@ -23,7 +23,8 @@ export async function fuzz(data: Buffer): Promise<void> {
   if (data.length < 3) return;
   const { c, t } = await setUp();
   const [sel, params, body] = fields(data, 3) as [Buffer, Buffer, Buffer];
-  const route = ROUTES[(sel[0] ?? 0) % ROUTES.length]!;
+  // Two bytes: one alone reaches the first 256 routes only. The second is the field's fourth, so older seeds stay the same.
+  const route = ROUTES[((sel[0] ?? 0) + 256 * (sel[3] ?? 0)) % ROUTES.length]!;
   const method = (sel[1] ?? 0) % 4 === 0 ? METHODS[(sel[1] ?? 0) % METHODS.length]! : route.method;
   const parts = params.toString("utf8").split("/");
   let k = 0;

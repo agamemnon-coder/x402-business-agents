@@ -20,10 +20,12 @@
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
+import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
-import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
-import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
+import { billsOf, checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
+import { claudeReadsUsed, claudeReadsView, companyClaudeOff, mayChooseClaude, PILOT_CLAUDE_READS } from "./pilotReads.js";
+import { ownMinutes, practiceMinutes, readTold, toldOf } from "./savings.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { toCents } from "./valueRoutes.js";
@@ -43,6 +45,8 @@ export const RELEASE_IN_REQUEST = 5;
 /** The manual baseline's default, in minutes per invoice: an assumption (entry, matching, approval prep), never measured. */
 export const MANUAL_MINUTES_DEFAULT = 12;
 export const ASSUMPTION_LABEL = "assumption, change it";
+/** The baseline when the company answered the two questions itself (./savings.ts): the statement uses the same. */
+export const TOLD_LABEL = "your own answer";
 /** The roles that start the programme, set its pace and its baseline: a person who runs the company's money. */
 export const PILOT_ROLES = ["owner", "cfo"] as const;
 
@@ -106,8 +110,7 @@ async function programOf(sql: Sql, tenantId: string): Promise<ProgramRow | null>
 }
 
 async function requirePilot(sql: Sql, tenantId: string): Promise<void> {
-  const mode = await companyMode(sql, tenantId);
-  if (!mode?.pilot || !mode.sandbox) throw new PilotRefused(403, "not_pilot", "this is not a pilot company: the pilot programme's 100 invoices are for a pilot company only (made by the platform with pilot)");
+  if (!(await mayChooseClaude(sql, tenantId))) throw new PilotRefused(403, "not_pilot", "this is not a pilot company: the pilot programme's 100 invoices are for a pilot company only (made by the platform with pilot)");
 }
 
 /** A signed-in owner or CFO of the company; anyone else (another role, a key) is refused. */
@@ -204,9 +207,9 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
       row = { filed: out.kind, invoice_id: out.invoice?.id ?? null, status: out.invoice?.status ?? null, payable: out.invoice ? (out.invoice.payable ? 1 : 0) : null, findings: codesOf(out), doc: /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null };
     } catch (e) {
       await give().catch(() => undefined);
-      const said = e instanceof Error ? e.message : String(e);
-      // The inbox refused it in its own words ("...; nothing was filed"): recorded and passed, never retried forever.
-      if (/nothing was filed$/.test(said)) row = { filed: "refused", invoice_id: null, status: null, payable: null, findings: "", doc: null };
+      // The inbox refused it: recorded and passed, never retried forever (only a virus check that does not answer is asked again).
+      const refused = inboxRefusal(e);
+      if (refused && refused.status !== 503) row = { filed: "refused", invoice_id: null, status: null, payable: null, findings: "", doc: null };
       else { await unclaim(); stopped = "failed"; break; }
     }
     await d.sql.run("INSERT OR REPLACE INTO pilot_releases (tenant_id, seq, released_at, scenario, fraud, filed, invoice_id, status, payable, findings, doc, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -222,11 +225,16 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
 
 /** The scheduled job: each pilot company whose drip has invoices left, released as they come due; one that fails is skipped. */
 export async function runPilotDrip(d: DripDeps, now: Date, log: (event: string, detail: Record<string, unknown>) => void = () => {}): Promise<{ companies: number; released: number }> {
+  // One stopped by the month's quota is asked again: the quota itself refuses it until the new month (or a higher quota).
   // The one query across companies: which have a programme running. Every query after it names its company.
-  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total AND (stopped IS NULL OR stopped NOT IN ('claude_allowance', 'invoice_quota')) ORDER BY updated_at LIMIT 200");
+  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total AND (stopped IS NULL OR stopped <> 'claude_allowance') ORDER BY updated_at LIMIT 200");
+  // A month's quota is no end: the next month has its own, and the intake refuses again until then.
   let released = 0;
   for (const r of rows) {
-    try { released += (await releaseDue(d, r.tenant_id, now)).released; } catch (e) {
+    try {
+      // Behind the others next time, whether something was due or not: the quiet ones never keep the rest waiting.
+      await d.sql.run("UPDATE pilot_program SET updated_at = ? WHERE tenant_id = ? AND id = 'main'", [now.toISOString(), r.tenant_id]);
+      released += (await releaseDue(d, r.tenant_id, now)).released; } catch (e) {
       log("pilot_drip_failed", { tenant: r.tenant_id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
     }
   }
@@ -285,11 +293,13 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const plannedFraud = p?.started_at ? planOf(tenantId, p.started_at.slice(0, 10), "-").slice(0, total).filter((x) => x.fraud).length : null;
   const fraud = await fraudFigures(d.sql, tenantId, invoices, plannedFraud);
   const measured = await measuredTime(d.sql, tenantId);
-  const manual = p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
+  // The company's own two answers when it gave them, as the statement (./savings.ts) reckons; else the assumption.
+  const told = await readTold(db), manual = told ? toldOf(told).minutes_per_invoice : p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
   // Invoices handled: every invoice in the company's records, its own and the practice ones apart.
   const handled = { all: checks.all.invoices, yours: checks.yours.invoices, practice: checks.practice.invoices };
-  const sy = minutesSaved(handled.yours, manual, measured.yours.mean_ms), sp = minutesSaved(handled.practice, manual, measured.practice.mean_ms);
-  const saved = { all: sy === null && sp === null ? null : (sy ?? 0) + (sp ?? 0), yours: sy, practice: sp };
+  // The company's own invoices as the statement counts them (./savings.ts): not measured while it told no hours or none was paid here.
+  const ownSaved = told ? ownMinutes(told, invoices) : null;
+  const practiceSaved = told ? practiceMinutes(told, invoices) : minutesSaved(handled.practice, manual, measured.practice.mean_ms);
   const signed = await db.count("audit_rows", { event: "proposal.approved" });
   const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
   const listed = await db.count("supplier_list");
@@ -313,21 +323,26 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     time_saved: {
       invoices_handled: handled.all,
       measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
-      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
-      minutes_saved: saved.all,
+      assumption: { manual_minutes_per_invoice: manual, label: told ? TOLD_LABEL : ASSUMPTION_LABEL, source: told ? "told" : "assumption",
+        what: told ? "Minutes a person takes per invoice by hand, from the invoices and hours you told us. Your answer, not a measurement" : "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
+      // On the practice invoices only.
+      minutes_saved: practiceSaved,
       // Your invoices and the practice ones apart: a buyer trusts its own numbers.
       groups: {
-        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: saved.yours },
-        practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: saved.practice },
+        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: ownSaved },
+        practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: practiceSaved },
       },
-      how: "invoices handled × the assumption − Purser's measured time, per group; a group whose time was not measured saves nothing here; invoices held for a person still take that person's time",
+      how: (told ? `${ownSaved === null ? "a practice" : "an"} invoice Purser paid saves all of its minutes, one a person signed all but one minute, one held for a person nothing` : "practice invoices handled × the assumption − Purser's measured time; invoices held for a person still take that person's time")
+        + (ownSaved === null ? "; the time saved on your own invoices is not measured yet, because a pilot pays test accounts only" : ""),
     },
     // The checks' figures (./pilotFigures.ts): held for review, of those stopped as fraud or duplicate, new supplier, other.
     checks,
-    // The amounts (./pilotFigures.ts moneyFigures): invoiced, stopped as fraud or duplicate, paid; per currency, in cents.
+    // The amounts (./pilotFigures.ts moneyFigures): invoiced, stopped as fraud or duplicate, paid, failed or back, credit notes; per currency, in cents.
     money: moneyFigures(invoices),
+    // The company's own invoices paid through a practice copy: the copy is under practice here, and the papers count it as the company's own.
+    copies_paid: invoices.filter((i) => i.copy_of && i.status === "paid" && invoices.some((o) => o.row.id === i.copy_of && o.group === "yours")).length,
     // Every invoice in the records by its status now (the page's picture of where invoices went).
-    statuses: invoices.reduce<Record<string, number>>((m, i) => { const k = /^[a-z_]{1,30}$/.test(i.status) ? i.status : "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
+    statuses: billsOf(invoices).reduce<Record<string, number>>((m, i) => { const k = /^[a-z_]{1,30}$/.test(i.status) ? i.status : "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
     read_rows: { invoices: invoices.length, partial },
     // Each fraud case the programme sent, followed to where it stands now; the ones not released yet are counted apart.
     fraud,

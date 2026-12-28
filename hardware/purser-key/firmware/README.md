@@ -9,6 +9,7 @@ on a board. Test money only.
 | [purser-key-core](purser-key-core/src/lib.rs) | yes, no allocator, no floating point | The decision to sign, the screen, the bytes signed |
 | [purser-key-app](purser-key-app/src/lib.rs) | yes | The authenticator as a Trussed app, the Purser ML-DSA extension and its backend |
 | [purser-key-emulator](purser-key-emulator/src/lib.rs) | no | The app on Trussed's service on a computer; PNG screens; framed stdio |
+| [p256-host](p256-host/src/lib.rs) | yes | P-256 for the emulator: the calls Trussed makes to `p256-cortex-m4`, on RustCrypto's `p256` 0.14 (RUSTSEC-2026-0387) |
 | [size-probe](size-probe/src/main.rs) | yes | Not firmware: a Cortex-M33 binary linked only to measure the core's flash size |
 | [stack-probe](stack-probe/src/main.rs) | yes | Not firmware: the core's jobs on an emulated Cortex-M33 (QEMU), peak stack by painting |
 | [targets/solo2](targets/solo2/README.md) | yes | The Purser app in the SoloKeys Solo 2 firmware (a Hacker key): patch, build script, flash steps, checklist |
@@ -17,6 +18,7 @@ on a board. Test money only.
 # On a shared machine, wait for 4 GB free (free -g) before building, and build with two jobs.
 cargo test -j2 --workspace                                        # core, app and emulator tests, screen snapshots
 cargo clippy -j2 --workspace --all-targets
+bash kani.sh                                                      # the bounded proofs of the core and their planted faults; writes kani-record.json
 cargo check -j2 -p purser-key-core --features ml-dsa,ml-dsa-87 --target thumbv8m.main-none-eabihf   # Cortex-M33
 cargo check -j2 -p purser-key-core --features ml-dsa,ml-dsa-87 --target thumbv7em-none-eabihf       # Cortex-M4F
 cargo check -j2 -p purser-key-app --target thumbv8m.main-none-eabihf                       # the app, without the backend

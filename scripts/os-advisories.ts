@@ -4,7 +4,9 @@
 // "Security updates"). An advisory for the kernel is marked: it needs the emergency path, a new UKI.
 //
 //   npm run os:advisories                    the newest updates compose on kojipkgs against the pinned one
-//   npm run os:advisories -- --check         exits 1 when a Critical or Important advisory affects the image
+//   npm run os:advisories -- --check         exits 1 when a Critical or Important advisory affects the image, 2 when
+//                                            Fedora's feed could not be read (nothing was looked at then)
+// .github/workflows/os-advisories.yml runs the check every week.
 //
 // The pinned compose's repomd.xml is checked against its pinned SHA-256, and each updateinfo against the checksum its
 // repomd.xml gives. The feed's text is data: only fixed fields and CVE ids are taken from it. Which packages the image
@@ -82,6 +84,9 @@ export function imagePackageNames(): Set<string> {
   return names;
 }
 
+/** Whether the pin has to move now: one advisory Fedora calls Critical or Important is enough. */
+export const due = (hit: readonly { severity: string }[]): boolean => hit.some((h) => h.severity === "Critical" || h.severity === "Important");
+
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 async function get(url: string): Promise<Buffer> {
   const r = await fetch(url, { signal: AbortSignal.timeout(120_000) });
@@ -126,7 +131,7 @@ async function main(): Promise<void> {
   };
   writeFileSync(OUT, `${JSON.stringify(record, null, 2)}\n`);
   console.log(`${OUT}: ${pinnedCompose} is ${record.days_behind} day(s) behind ${latestCompose}; ${fresh.length} security advisories since, ${hit.length} for the image's packages (${record.kernel.length} kernel)`);
-  if (process.argv.includes("--check") && hit.some((h) => h.severity === "Critical" || h.severity === "Important")) process.exit(1);
+  if (process.argv.includes("--check") && due(hit)) process.exit(1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main().catch((e: unknown) => { console.error(`not looked at: ${(e as Error).message}`); process.exit(2); });

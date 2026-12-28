@@ -143,6 +143,8 @@ async function walk(width: number, prf: boolean, lost: boolean, nl = false): Pro
   ok(ways.join() === "Google true,Microsoft true,GitHub true", `${tag}: three ways to sign in, each with its own logo`);
   await dutch("sign-in");
   await shot(page, `pilot-1-signin-${tag}`);
+  // The picture of a signed invoice: its words stay inside its card (Dutch ran out of it on a phone, 25 Dec 2026).
+  ok(await page.evaluate(() => { const c = document.querySelector(".sc-card")!, r = c.getBoundingClientRect().right; return [...c.querySelectorAll("li")].every((l) => { const t = document.createRange(); t.selectNodeContents(l); return t.getBoundingClientRect().right <= r; }); }), `${tag}: the words of the picture stay inside it`);
   await page.getByRole("link", { name: x("Continue with {n}").replace("{n}", "Google") }).click();
 
   // 2. Your limit, the company, who reads.

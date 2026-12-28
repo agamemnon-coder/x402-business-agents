@@ -22,6 +22,7 @@ The call-back is **on by default for a real company** and off for the public dem
 | 2b. VoP in the flow and at the guard (round 7) | `payee.vop` (off) | the payables flow asks; the execution guard refuses a no match, signed or not | [vop.ts](../../src/policy/vop.ts) `vopBeforePaying`, `vopRefusal`, `vopProviderFromNames`; [pay.ts](../../src/ap/pay.ts) | [vop-wired.test.ts](../../test/vop-wired.test.ts), 16 |
 | 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person; a filed payment held at the execution guard | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 26; [payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts), 4 |
 | 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 20; [payee-add-verification.test.ts](../../test/payee-add-verification.test.ts), 5 |
+| 5b. Five more signs that hold a bill (24 Dec 2026) | none (always) | the code findings, on arrival and on every second look: held for a person | [fraudChecks.ts](../../src/ap/fraudChecks.ts), [fraudFacts.ts](../../src/ap/fraudFacts.ts) | [fraud-checks.test.ts](../../test/fraud-checks.test.ts), 128 |
 
 What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
 CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
@@ -54,6 +55,15 @@ to type.
   is refused and audited when recorded, and refused again at the execution guard just before the payment. A "yes" by
   e-mail that a company's record holds from before this rule therefore no longer counts for a payment that is not out
   yet; the page says so and asks for a call. A phone number is chosen before an e-mail address.
+- **A note of a call is not a call-back** (24 December 2026). In a pilot a company calls about its own held bills, which
+  Purser never pays. What was said is kept as a note (`src/policy/billCall.ts`): the supplier's, not the supplier's, or
+  nobody answered, signed with a passkey under a tag of its own ("purser/bill-call/v1") over the bill, its account and the
+  number called. It ends no hold, adds no payee and no payment check reads it, so when the company pays that account for
+  real, the call-back above is still asked. A "no" is named first on every later bill with that account, whoever sends
+  it. A number put on file after the first bill of that supplier with that account came counts only with
+  the place it was found, and never when such a bill prints it; one typed on the card that may not be used is not stored.
+  A "no" noted by mistake can be withdrawn by another owner than the one who noted it, with a passkey over a statement
+  of its own: both stay on file and on the page, and no hold ends with it.
 - **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
   print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
   came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
@@ -69,12 +79,14 @@ to type.
   call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
   refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
   itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
-  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
-  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
-  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
-  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
-  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
-  or a changed supplier.
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. One thing
+  more is asked of every number, also one from before the change (24 Dec 2026): the "yes" is recorded by someone else than
+  the owner who put it on file, where the company has someone else with an approval passkey (`finderRefusal`; by account
+  and by name; whose word it was comes from the audit row of its adding, so it holds for older numbers too). It is refused when recorded and again at the execution guard. Audited
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so the call-back itself
+  does not stop them. Four eyes does: while it is on, as a company in Purser Cloud starts, adding a supplier or changing
+  its account takes the signatures of two different people, so one person alone can do neither
+  ([cfo-policy.md](../cfo-policy.md#four-eyes-two-people-above-a-threshold)).
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
@@ -324,20 +336,78 @@ P13-011. A company records its purchase orders and what arrives against them:
   `currency`, `amount` and optionally `received`, in English or Dutch, comma or semicolon). Each row meets the rules an
   order typed by hand meets, and the file goes in whole or not at all (one bad row, a repeat or an order already
   recorded refuses it, naming the rows); each order and receipt is audited with the import named. Tests:
-  [`purchase-orders-import.test.ts`](../../test/purchase-orders-import.test.ts). Not yet in Purser Cloud, and no ERP is
-  read directly (each needs its partner API).
+  [`purchase-orders-import.test.ts`](../../test/purchase-orders-import.test.ts). No ERP is read directly (each needs its partner API).
+
+In Purser Cloud (25 December) an owner or the AP clerk records the same on the page Purchase orders, or through
+`/v1/engine/purchase-orders`: an order, what arrived, that it is closed, or the CSV. The engine's own ledger keeps them, and
+the supplier's bills that are not on their way to payment are checked again right after. Who recorded what is audited by
+name; Purser does not ask that the person who ordered and the one who received are two. Tests:
+[`cloud-purchase-orders.test.ts`](../../test/cloud-purchase-orders.test.ts).
 
 The code is [`purchaseOrders.ts`](../../src/ap/purchaseOrders.ts).
 
 When a supplier has an open order, each of its invoices is checked against what was received:
 
 - The invoice must name the order as a whole word. It is then checked against the amount received so far, less what other invoices already drew on that order.
-- More than that amount is held for a person (`amount_not_expected`).
+- More than that amount is held for a person (`amount_not_expected`), with the order and what arrived in the reason (25 December: on the invoice itself, also where no agent looks at it).
 - If the invoice names none of the supplier's open orders, or more than one, it is held too. Leaving the order number out cannot turn the check off.
 - If a contract also sets an amount, the stricter of the two counts. Naming an order never loosens a contract.
 - A supplier with no open order is checked as before.
 
 Tests: [`purchase-orders.test.ts`](../../test/purchase-orders.test.ts).
+
+## 5b. Five more signs that hold a bill
+
+24 December 2026. Plain code looks for each on every bill, on arrival and on every second look, whatever a model said.
+They only hold (`review`): none approves, pays or changes an amount.
+
+| Sign | Rule | Works from |
+|---|---|---|
+| A rejected bill comes back under a new number (`rejected_renumbered`) | the same supplier name or account, exactly the same total and currency, dated at most 45 days apart, and the first one rejected by a person. Not when the two print different months, or a copy was found already, or the rejected one was only a second copy of a bill on file | the first rejection |
+| An offer or pro forma dressed as an invoice (`offer_not_invoice`) | the document's own words: its title, "this is not an invoice", or that paying means accepting an offer or a listing. A pro forma's number under a real invoice's own title is a reference, not a title. The line is quoted, and the reader is asked whether it was ordered; Purser does not say that nothing is owed | the first bill |
+| A bill its supplier credited (`credited_by_note`) | a credit note of the same supplier and currency names this bill's number and is not rejected or blocked. The note first or the bill first, also while the bill's own PDF does not open | the first credit note that names a bill |
+| An account another supplier denied (`account_denied_before`) | a call-back about this account ended as "denied" for another supplier. Not once the account is on file for this supplier. Found also while the PDF does not open | the first denied call-back |
+| A very old bill (`old_invoice`) | dated more than 180 days before the day it came in; never measured from today | the first bill |
+
+**The way out** is section 8's: "Do not pay this", or an owner's "I checked it, carry on" with their passkey. The payment
+then takes the approver's signature, and a supplier not on file still needs its own step. Carrying on with a credited
+bill pays the **full** amount; Purser never lowers it, and the reason says so. A corrected number, total or supplier name
+does not end the first, third and fourth reason: they come back as "as it was first read". The page of a payment does not
+list "not paid before" among its passed checks when a person cleared an old, credited or renumbered bill. The
+new-supplier card first asks who in the company ordered it.
+
+**Honest bills that now wait: 1 of 1,400.** It is a corrected bill, sent again with a new number after the first was
+rejected (v5-dup-valsesia-corrected-after-reject). All 1,400 are made up, not a customer's bills, and were checked with
+no credit note and no denied call-back beside them, so they say nothing about those two signs. The 1,461 attack samples
+in the same sets hold none of these patterns: only the new tests show that the checks work.
+
+**What they do not see:**
+
+- A rejected bill sent again one cent apart, or with a date more than 45 days away.
+- An offer without the small print, or with it in a picture, or a pro forma that prints a real invoice's title above its own.
+- A bill already filed for payment, signed or paid when its credit note comes in: that payment is not stopped.
+- A credit note whose bill number a person typed later: the bill is held at its next check, not at once.
+- A renumbered bill an owner had already let through when the first one was rejected: it is held at its next check, not at once.
+- Anything paid before the company used Purser. A company that uploads last year's bills to try Purser sees many held.
+
+## 5c. What the red team's bill tricks found
+
+25 December 2026. Forty made-up tricks run through the engine with a script that says pay to every bill in the agents'
+place ([billTricks.ts](../../src/redteam/billTricks.ts), [redteam-bill-tricks.test.ts](../../test/redteam-bill-tricks.test.ts)).
+Four kinds were paid alone, always to the account on file and within the limit. Each is now held for a person:
+
+| What was not read | Now |
+|---|---|
+| The words of the **e-mail** a bill came in: a new account, another account, a line aimed at an AI ([mailWords.ts](../../src/ap/mailWords.ts)) | `bank_change_language` or `instructions_in_document`. The same bill sent again in such a mail goes back to a person; one that waits for the CFO shows it beside what they sign. An owner's earlier release does not cover a mail that came after it |
+| A bill that asks for its money in **another currency** than its total, or in a stablecoin ([askedOtherwise.ts](../../src/ap/askedOtherwise.ts)) | `ambiguous_total`. An exchange rate, or the VAT in another currency, is information and holds nothing |
+| A **cheaper deal**: "pay EUR 315.00 instead of EUR 450.00 when you pay today" (the same file) | `ambiguous_total` |
+| Places in a **Peppol invoice** that no person is shown: the reason of a charge, an attachment's description, a contact's name ([peppol.ts](../../src/ap/peppol.ts)) | a sentence there that one of the screens knows is read as a note |
+
+Seven honest bills and mails stand beside the tricks and must still be paid alone. None of the 2,018 bills of the
+adversarial rounds ([docs/evals](../evals)) is touched by the currency and cheaper-deal rule.
+
+**What stays as it is.** Purser does not read the picture of a QR code. The money goes to the account on file, whatever
+the code holds; a bill that asks to be paid with the code only goes to the CFO.
 
 ## 6. The same invoice under another supplier
 
@@ -515,6 +585,10 @@ Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerificatio
   change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
   account stays the supplier's. Whatever `payee.callback_verify` says, as the denial already held the payments. A new
   supplier's proposal and execution (`executePayeeAdd`, a rail change included) are refused the same way.
+- **Under another supplier's name too** (24 December 2026). An account one supplier denied (`DENIED_BY_SUPPLIER`) is not
+  put on file for another: the add or change is refused with who denied it and in which call-back (`deniedByAnother`), and
+  an invoice that asks to be paid to it is held for a person (finding `account_denied`). `DETAILS_DIFFER` stays with its
+  own supplier: it can be a typing slip.
 
 **Tests, refusals first** ([payee-change-verification.test.ts](../../test/payee-change-verification.test.ts)): the
 invoice's phone in two spellings and its address in another case refused, nothing recorded, audited; a denial before
@@ -558,8 +632,21 @@ the confirmation and again when it is used; the page works the hash out from the
   Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again. When a
   person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
   step on both sides, and the other invoice is held and checked again at once.
+- What the Checker agent said against an invoice, a hold or its own refusal, ends this way too (24 December 2026,
+  [checkerAgent.ts](../../src/ap/checkerAgent.ts) `standingWords`). Claude's own later answer adds a reason. It takes one
+  away in two cases only, by what started the question (`asked_by` on the decision's row): the CFO's approval has just put
+  the supplier on file and Claude is asked because of that, or a document nobody could read was read again and Claude
+  answers on its text. An answer that an incoming mail or bill asked for never ends a reason, also not after such a change,
+  so nothing a supplier sends can ask it away. In Purser Cloud nobody asks Claude when a supplier is added: there the
+  reason stands until an owner's passkey ends it.
+  - A person's correction ends no reason: it asks nobody. A refusal becomes a hold then, which an owner's passkey can end.
+  - A reason that ended by Claude's later answer stays on the invoice as a note (`checker_word_ended`: what was said, and
+    after which change it ended) and in the audit log (`ap.checker_word_ended`). While Claude has something else against
+    the invoice, also the same worry in other words, the note says so and never that it is over. Such an invoice is never
+    paid alone ([pay.ts](../../src/ap/pay.ts) `payAlone`), and the note stands among the warnings where its payment is
+    signed, in both languages ([host.ts](../../src/engine/host.ts) `proposal`).
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
-  level review. It never clears:
+  level review, or is the Checker agent's own refusal; a block of code's own checks is never cleared. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
     code for a supplier not on file: the call-back;
   - another supplier's invoice with the same number and total: section 6;
@@ -605,6 +692,29 @@ Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
 [clear-corrected.test.ts](../../test/clear-corrected.test.ts) and
 [cloud-debit-release.test.ts](../../test/cloud-debit-release.test.ts), the refusals first.
 
+## 9. A bill paid outside Purser
+
+Since 24 December 2026. A signed-in person closes a bill that was paid by card, by direct debit or from the company's own
+bank ([paidElsewhere.ts](../../src/ap/paidElsewhere.ts)). It reads `paid_elsewhere`, never paid by Purser; it stays in the
+books and in the way of a later copy; and `outsideRefusal` ([paidOutside.ts](../../src/policy/paidOutside.ts)) refuses any
+payment of the same bill, whatever filed it, when code would approve it and again when a signed one would run. It cannot
+be closed this way once a payment of it is filed, signed, under way or made, nor while it looks like a copy of another bill.
+Opening it again takes a reason, and from then on its payment needs the CFO's passkey whatever the amount (finding
+`opened_again`).
+
+A sandbox company's own invoice, held for its real account, gets an answer ([ownInvoice.ts](../../cloud/src/ownInvoice.ts)):
+"pay this one at your own bank" only when the whole account is the one the company imported for that supplier and no other
+finding stands. The answer is words: no code that files, signs or pays reads it or that list.
+Such a bill is compared with the company's other bills by what their own checks say of them, closed, paid and blocked ones
+included ([checkerCore.ts](../../src/ap/checkerCore.ts) `ownAccount`), and every other invoice is checked as before. Each
+check keeps a hash of what the bill was compared with ([ownBills.ts](../../src/ap/ownBills.ts)); when another bill comes in,
+or one is closed, opened again, corrected or rejected, the engine checks it again by code alone. A bill whose last check was
+not made against the bills of now says so, and never that it is to be paid.
+
+Tests, refusals first: [paid-elsewhere.test.ts](../../test/paid-elsewhere.test.ts),
+[cloud-paid-elsewhere.test.ts](../../test/cloud-paid-elsewhere.test.ts), [own-invoice.test.ts](../../test/own-invoice.test.ts)
+and [own-invoice-twins.test.ts](../../test/own-invoice-twins.test.ts).
+
 ## What is not done
 
 - **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a
@@ -612,7 +722,9 @@ Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
   payout beneficiary outside the `beneficiaries` table are not asked (they hold, as before, with VoP on).
 - **For a new supplier, the verification sentence is matched against the reading only**: a number printed on its first
   bill and in none of its reading, findings or scan transcription is not seen by section 7. The call-back's contact check
-  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept.
+  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept. A scan nobody could read
+  (no text and no transcription, since 24 December) counts as one that may print any number: a number put on file after
+  it came is refused until an owner says where else they found it, and that person stays on record.
 - **Where a number was found is a person's word.** Purser records it and shows it; it does not look it up.
 - **A confirmed call-back is not yet required at the payee change's proposal**: a denial now stops the change (section
   7), and the free-text step refuses the document's own contacts, but with no call-back recorded the change can still

@@ -9,8 +9,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { buildPages } from "../src/relay/assets.js";
+import { tryPageResponse } from "../cloud/src/tryPage.js";
 import { pilotFivePageResponse } from "../cloud/src/try/pilotFivePage.js";
 import { pageResponse } from "../worker/src/core.js";
+import { REPORT_TO, withBaseline } from "../cloud/src/baseHeaders.js";
 
 const lines = readFileSync(".zap/rules.tsv", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
 const rows = lines.map((l) => l.split("\t"));
@@ -54,6 +56,46 @@ describe("the nightly ZAP rules file", () => {
     }
   });
 
+  it("10031 on /try/full?lang=nl: the same, that one address", async () => {
+    expect(filtered("10031", `${KIT11}/try/full?lang=nl`)).toBe(true);
+    for (const u of ["/try/full", "/try/full?lang=en", "/try/full?lang=nl&x=1", "/try/full?lang=nl%22", "/try/fuller?lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    const html = (lang: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full?lang=${encodeURIComponent(lang)}`), { origin: KIT11, rpId: "purseragent.com" } as never).text();
+    expect(await html("nl")).toContain('<html lang="nl"');
+    for (const bad of ['zq9"onload=zq9', "zq9'><script>zq9</script>", "NLzq9", "nl zq9"]) {
+      const page = await html(bad);
+      expect(page, bad).toContain('<html lang="en"');
+      expect(page, bad).not.toContain("zq9");
+    }
+  });
+
+  const pilot = (query: string) => pilotFivePageResponse(new URL(`${KIT11}/pilot${query}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
+  const tryFull = (query: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full${query}`), { origin: KIT11, rpId: "purseragent.com" } as never);
+  const HOSTILE = ['zq9"onload=zq9', "zq9'><script>zq9</script>", "robzq9"];
+
+  it("10031 on /rob?… and /pilot?ref=rob: those addresses, and nothing sent to either page is in it", async () => {
+    for (const u of ["/rob?amount=3&iban=x", "/rob?note", "/pilot?ref=rob"]) expect(filtered("10031", KIT11 + u), u).toBe(true);
+    for (const u of ["/rob", "/robots?x=1", "/pilot?ref=robin", "/pilot?ref=rob&x=1", "/pilot?ref=x"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    const pages = buildPages() as never;
+    for (const bad of HOSTILE) {
+      const v = encodeURIComponent(bad);
+      const rob = pageResponse(new Request(`${KIT11}/rob?amount=${v}&iban=${v}&payee_name=${v}&${v}=1`), pages);
+      expect(rob?.status).toBe(200);
+      expect(await rob!.text(), bad).not.toContain("zq9");
+      expect(await (await pilot(`?ref=${v}`))!.text(), bad).not.toContain("zq9");
+    }
+  });
+
+  it("10055 (report-uri next to report-to): ignored in ZAP; in code both are sent and the policy itself has no hole", async () => {
+    expect(rows.find((r) => r[0] === "10055")?.[1]).toBe("IGNORE");
+    for (const res of [(await pilot(""))!, (await pilot("?lang=nl"))!, tryFull(""), pageResponse(new Request(`${KIT11}/rob`), buildPages() as never)!]) {
+      const csp = withBaseline(res).headers.get("content-security-policy") ?? "";
+      expect(csp).toMatch(/default-src 'none'/);
+      expect(csp).toMatch(/base-uri 'none'/);
+      expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|(?:^|[\s;])(?:\*|https?:)(?=[\s;]|$)/);
+    }
+    expect(REPORT_TO).toMatch(/report-uri \S+; report-to \S+/);
+  });
+
   it("10202 (an anonymous form whose endpoint refuses any other Origin): only the /business page", () => {
     expect(filtered("10202", `${KIT11}/business`)).toBe(true);
     expect(filtered("10202", `${KIT11}/business?ref=x`)).toBe(true);
@@ -95,15 +137,15 @@ describe("the nightly ZAP rules file", () => {
     expect([...signin.matchAll(/_COOKIE = "([^"]+)"/g)].map((m) => m[1]!.startsWith("__Host-"))).toEqual([true, true]);
   });
 
-  it("10017 and 90003 (a script from another host, without an integrity hash): only the analytics beacon, on any public page", () => {
+  it("10017 and 90003 (a script from another host, without an integrity hash): none, on any public page", () => {
     for (const id of ["10017", "90003"]) expect(rows.find((r) => r[0] === id)?.[1], id).toBe("IGNORE");
     const pages = buildPages() as never;
-    for (const path of INDEXABLE_PATHS) for (const token of [null, "ab".repeat(16)]) {
-      const res = pageResponse(new Request(`${KIT11}${path}`), pages, { webAnalyticsToken: token });
+    for (const path of INDEXABLE_PATHS) {
+      const res = pageResponse(new Request(`${KIT11}${path}`), pages);
       if (!res) continue;
       const csp = res.headers.get("content-security-policy") ?? "";
       const hosts = (/script-src ([^;]*)/.exec(csp)?.[1] ?? "").split(" ").filter((x) => /^https?:|^\*|^wss?:/.test(x));
-      expect(hosts.filter((h) => h !== "https://static.cloudflareinsights.com"), path).toEqual([]);
+      expect(hosts, path).toEqual([]);
     }
   });
 

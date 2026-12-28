@@ -14,6 +14,11 @@
       <summary>Open the Purser launcher (apps, actions, a calculator and search)</summary>
       <description>Super+Space by default; GNOME's input-source switch moves to the keyboard's own key (dconf 00-purser).</description>
     </key>
+    <key name="shortcuts" type="as">
+      <default><![CDATA[['<Super>slash']]]></default>
+      <summary>Show every keyboard shortcut (Purser Settings, Keyboard)</summary>
+      <description>Super+/ (the key with ? on it) by default; inside a Purser app, ? or Ctrl+/ shows the same list.</description>
+    </key>
     <key name="launcher-mode" type="s">
       <choices>
         <choice value="palette"/>

@@ -6,7 +6,7 @@
 
 **Each agent's own card, limited at Airwallex and frozen at rest; selling by Metal clearing; and a month replayed in 90 seconds.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Agent cards: three virtual Visa cards from Airwallex Issuing](https://img.shields.io/badge/agent_cards-3_virtual_Visa_%C2%B7_Airwallex_Issuing-007f78?style=flat-square&labelColor=0b1c2c)](#company-cards-airwallex-issuing)&nbsp;[![Agent cards rest frozen (INACTIVE) at Airwallex](https://img.shields.io/badge/at_rest-frozen_%C2%B7_INACTIVE-007f78?style=flat-square&labelColor=0b1c2c)](#company-cards-airwallex-issuing)&nbsp;[![A card limit raise needs the CFO's Face ID](https://img.shields.io/badge/a_raise-needs_Face_ID-007f78?style=flat-square&labelColor=0b1c2c)](#company-cards-airwallex-issuing)&nbsp;[![Frozen by default and the hours: tested against the Issuing stand-in, not yet live](https://img.shields.io/badge/frozen_by_default%2C_hours-stand--in_only%2C_not_yet_live-46596a?style=flat-square&labelColor=0b1c2c)](#card-governance-per-agent-hours-merchants-currencies-and-a-trace-to-agent-task-and-policy-26-november)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-007f78?style=flat-square&labelColor=0b1c2c)](#selling-by-metal-clearing-prepaid-new-on-testnet)&nbsp;[![A month in 90 seconds: simulated](https://img.shields.io/badge/the_month-simulated-46596a?style=flat-square&labelColor=0b1c2c)](#a-month-in-90-seconds-simulated)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Agent cards: three virtual Visa cards from Airwallex Issuing](assets/badges/agent_cards-3_virtual_Visa_~C2~B7_Airwallex_Issuing-007f78.svg)](#company-cards-airwallex-issuing)&nbsp;[![Agent cards rest frozen (INACTIVE) at Airwallex](assets/badges/at_rest-frozen_~C2~B7_INACTIVE-007f78.svg)](#company-cards-airwallex-issuing)&nbsp;[![A card limit raise needs the CFO's Face ID](assets/badges/a_raise-needs_Face_ID-007f78.svg)](#company-cards-airwallex-issuing)&nbsp;[![Frozen by default and the hours: tested against the Issuing stand-in, not yet live](assets/badges/frozen_by_default~2C_hours-stand--in_only~2C_not_yet_live-46596a.svg)](#card-governance-per-agent-hours-merchants-currencies-and-a-trace-to-agent-task-and-policy-26-november)&nbsp;[![Alta (formerly Metal): testnet](assets/badges/Alta_~28formerly_Metal~29-testnet-007f78.svg)](#selling-by-metal-clearing-prepaid-new-on-testnet)&nbsp;[![A month in 90 seconds: simulated](assets/badges/the_month-simulated-46596a.svg)](#a-month-in-90-seconds-simulated)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [Company cards](#company-cards-airwallex-issuing) · [Card governance](#card-governance-per-agent-hours-merchants-currencies-and-a-trace-to-agent-task-and-policy-26-november) · [Metal clearing](#selling-by-metal-clearing-prepaid-new-on-testnet) · [A month in 90 seconds](#a-month-in-90-seconds-simulated) · [Cards run log](runs/2026-10-29-cards.md)
 
@@ -68,9 +68,23 @@ stateDiagram-v2
   is made inside the same immediate transaction, so two requests with one id at once get at most one approval, and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
   that throws or one reached after 1.5 seconds (even a synchronous one) is DECLINED, and each answer is audited
   (`card.remote_auth`). Tested with the
-  Issuing stand-in (`test/card-remote-auth.test.ts`). Not wired to a live endpoint: remote authorisation is a feature
-  Airwallex enables per account, and the relay passes webhooks on after answering them, so the synchronous route waits
-  on that.
+  Issuing stand-in (`test/card-remote-auth.test.ts`). **Wired on 25 December**, in the protocol Airwallex documents (payload version 2): the question comes in at the relay
+  (`/hooks/airwallex/card-authorization`, `worker/src/cardAsk.ts`), which hands it to the runner's request held open there
+  (`src/relay/cardAsks.ts`) and declines by itself after 2 seconds, inside Airwallex's 2.5. Airwallex signs a nonce and not
+  the body, so a nonce is good for one question; a second event of one charge and anything but a purchase is declined; an
+  approval that comes too late uses no window. `npm run cards -- remote-auth on` sets "no answer is a decline" at Airwallex,
+  whose own default is the opposite, reads it back and switches off again when it is anything else
+  (`src/airwallex/remoteAuthConfig.ts`, `test/card-asks.test.ts`). The setting is for the whole account: while it is on, a
+  task card (Ask Purser) and a card Purser did not issue are declined too. **Not used live yet**: Airwallex's account manager
+  switches the feature on for an account first.
+- **What a charge really cost (25 December, P13-034).** An authorisation is a promise. What the merchant took is read from
+  Airwallex's own transaction events (`src/airwallex/cardEvents.ts`, `src/policy/cardMoney.ts`); a webhook only asks for
+  that read. A charge taken in part is booked for that part, and the rest stays counted against the card's limit until it is
+  taken or released. A refund and a chargeback are entries of their own, never a charge and never a charge undone. A
+  dispute with the merchant is shown and books nothing, won or lost: only the money coming back does. More taken than
+  was authorised, more back than was taken, or an event Purser has no meaning for goes to a person. A charge released,
+  refunded or charged back keeps the purchase window it used, so nothing is bought again by itself. Tested with the
+  stand-in in the shapes Airwallex documents (`test/card-money.test.ts`), not yet against the live sandbox.
 - **The card is the guardrail.** The agent does not check its own limit before buying, on purpose: even an agent that
   ignores its policy cannot spend past the card. `npm run cards -- buy packwise-pro` (45.00 EUR on a 30.00 card)
   is declined by Airwallex with `LIMIT_EXCEEDED`. The decline is in the audit log and shown red on the dashboard.
@@ -118,10 +132,12 @@ back to the agent, the task and the policy. What Purser does for each, and who e
 - **Loosening needs the CFO's passkey; tightening counts at once.** Wider hours (or none), a new merchant category or a
   new currency loosens the policy (src/policy/loosens.ts; the phone page has the same rule). It is a `policy_change`
   proposal the CFO signs with the passkey; the phone may only tighten. As for a raised limit, the card sync checks
-  again that the exact value is signed (src/policy/cardRaise.ts `cardControlRefusal`): a wider value written straight
-  into the settings, or applied without a signature that verifies, stays off the card and is recorded once as
-  `card.loosening_refused`. Narrower hours count from the next purchase, before any sync; a removed merchant category
-  or currency reaches the card at the next sync.
+  again that the exact value is signed (src/policy/cardRaise.ts `cardControlRefusal`) and that the change ran: a wider
+  value written straight into the settings, signed but never run, or applied without a signature that verifies, stays
+  off the card and is recorded once as `card.loosening_refused`. That a change ran is read from the
+  proposal's status, a column no hash covers: whoever writes the ledger's file can mark a signed change that never ran
+  as run, and the card then gets a value the CFO signed but Purser never set. Narrower hours count from the next purchase, before
+  any sync; a removed merchant category or currency reaches the card at the next sync.
 - **Every card transaction names its agent, its task and the policy version behind it.** `card_transactions` has the
   agent, the purpose (the caller's, else the purchase window's) and, new, `policy_version`: the CFO policy version
   the purchase window was opened under (else the version in force when the transaction was recorded). The

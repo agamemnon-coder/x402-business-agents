@@ -102,7 +102,7 @@ describe("RT6-X staged exports and erasure", () => {
       c.env.exportPartRows = 50;
       const t = await c.tenant("acme");
       const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Jane Private", email: "jane@private.example", role: "viewer" } });
-      const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+      const s = await c.req("POST", "/v1/export/staged", { key: t.key });
       expect(s.status).toBe(201);
       const st0 = await c.req("GET", `/v1/export/staged/${s.json.id as string}`, { key: t.key });
       const m0 = await c.req("GET", relative(st0.json.manifest_url as string));

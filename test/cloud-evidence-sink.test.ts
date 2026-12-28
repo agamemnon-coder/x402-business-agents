@@ -16,7 +16,7 @@ import { exportTenant } from "../cloud/src/privacy.js";
 import { parseCheckpoint, signatureValid, type Checkpoint } from "../src/audit/checkpoint.js";
 import { resetCheckpointMemory } from "../src/audit/checkpointer.js";
 import { openDb } from "../src/db/open.js";
-import { addPerson, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
+import { addPerson, signIn, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 const ENDPOINT = "https://s3.eu-central-1.example-storage.com";
 const BUCKET = "acme-purser-evidence";
@@ -121,7 +121,10 @@ describe("setting the sink is an owner's act", () => {
   it("a new sink writes nothing before its wait ends, unless a second owner confirms it; every owner is told", async () => {
     c.env.targetActivationHours = 24;
     const b = await addPerson(c, "acme", t.session, "owner", "Bea");
-    expect((await setSink()).json.active_from).toBe("2026-11-09T12:00:00.000Z");
+    // An owner for more than a day: only then is she a second one (test/cloud-who-hears.test.ts holds the refusals).
+    c.clock.now = new Date("2026-11-09T13:00:00.000Z");
+    t.session = await signIn(c, "acme", t.ownerPasskey); b.session = await signIn(c, "acme", b.passkey);
+    expect((await setSink()).json.active_from).toBe("2026-11-10T13:00:00.000Z");
     expect(JSON.parse((await events("evidence_sink.set"))[0]!.detail_json).owners_told.split(" ").sort()).toEqual([t.owner, b.id].sort());
     expect((await forward()).sink.status).toBe("pending");
     expect(bucket.objects.size).toBe(0);
@@ -201,7 +204,7 @@ describe("what the sink receives", () => {
     await setSink();
     await forward();
     const ledger = openDb(":memory:");
-    const cp = await companyCheckpoints({ db: ledger, sql: c.env.sql, tenantId: t.id, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" }, now: () => c.clock.now });
+    const cp = await companyCheckpoints({ db: ledger, sql: c.env.sql, tenantId: t.id, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" }, otherLedger: null, now: () => c.clock.now });
     expect(cp.on).toBe(true);
     // The checkpoint, and since 5 Dec (L1) its anchor's signed statement beside it.
     expect((await c.env.sql.all("SELECT kind FROM evidence_outbox WHERE tenant_id = ? ORDER BY kind", [t.id]))).toEqual([{ kind: "audit.anchor" }, { kind: "audit.checkpoint" }]);

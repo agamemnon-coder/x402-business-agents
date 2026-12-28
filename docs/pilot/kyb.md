@@ -46,7 +46,7 @@ entity, but what a partner bank will ask, and the sanctions check that binds eve
 | An exact hit on the official list for the company or the signatory | `kyb_sanctions_hit` (403) |
 | A potential hit without `potential_hit_review` | `kyb_review_missing` |
 | A screening of other names, of another list than the deployment's, of a list older than seven days when screened, or older than 24 hours | `kyb_screening` |
-| Purser Cloud holds no sanctions list (upload it: `POST /v1/admin/sanctions`), or another list than the screening's; or a stated result that says less than Purser Cloud's own screening of the two names finds (it screens them again; an exact hit there is `kyb_sanctions_hit`) | `kyb_screening` |
+| Purser Cloud holds no sanctions list (upload it: `POST /v1/admin/sanctions`), or another list than the screening's that is not newer (its own renews itself every day), or a newer one that finds a listed name the screening does not name; or a stated result that says less than Purser Cloud's own screening of the two names finds (it screens them again; an exact hit there is `kyb_sanctions_hit`) | `kyb_screening` |
 | A signatory off the company's domain without `domain_mismatch_reason` | `kyb_domain_mismatch` |
 | A pilot switched on (or a company made a pilot) without a completed check | `pilot_kyb` |
 
@@ -58,6 +58,11 @@ any hit), the owner's words for a potential hit or a domain mismatch, who confir
 of the seventh year after the check, with the pilot agreement, then deleted by the daily job (`pruneKyb`;
 [retention](../privacy/retention.md)). It stays when the company is purged, for that period (`KEPT_PAST_PURGE` in
 [cloud/src/privacy.ts](../../cloud/src/privacy.ts)).
+
+**Encrypted** (since 24 December): the names, the registration number, the country, the domains, the screening and the
+owner's words are AES-256-GCM under a data key of Purser itself, not of the company, whose keys are deleted with it
+([cloud/src/sealedContent.ts](../../cloud/src/sealedContent.ts)). A record that does not open is no completed check: the pilot
+is not switched on (`kyb_does_not_open`).
 
 **In the company's export** (since 21 December; `EXPORT_EXTRA_COLUMNS` in
 [cloud/src/privacy.ts](../../cloud/src/privacy.ts)): only what the company supplied, its name, registration number,

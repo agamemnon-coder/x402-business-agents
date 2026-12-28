@@ -45,7 +45,7 @@ want appliance/shell/src/firewall.ts             "§9" "the firewall's read-only
 for f in index.html app.js app.css; do want "appliance/shell/ui/$f" "§9" "the shell's UI"; done
 want "$T/purser.plymouth"                        "§9" "the Plymouth theme purser"
 want "$T/purser.script"                          "§9" "the Plymouth theme's script"
-for f in backdrop.png grid.png mark.png glow.png halo.png ring.png comet.png trail.png wordmark.png bullet.png panel-pin.png panel-retry.png panel-recovery.png panel-token.png panel-generic.png panel-passphrase.png \
+for f in mark.png ring.png comet.png trail.png wordmark.png bullet.png panel-pin.png panel-retry.png panel-recovery.png panel-token.png panel-generic.png panel-passphrase.png \
     msg-tpm-unseal.png msg-tpm-ok.png msg-integrity-ok.png msg-integrity-fail.png msg-update-trial.png msg-update-fallback.png msg-update-blessed.png msg-shutdown.png msg-reboot.png; do
     want "$T/$f" "§9" "a boot splash picture (npx tsx appliance/branding/render.ts --assets)"
 done

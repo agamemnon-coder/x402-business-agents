@@ -6,6 +6,10 @@
 // payments waiting for an approval, and whether the audit and ledger hash chains still verify. GET /v1/autopilot shows
 // the company its digests.
 //
+// It also measures what a payment system must get right (P20-032, docs/ops/slo.md 4 to 6), from the company's own ledger:
+// a payment whose approval did not sign exactly what was paid, a bill paid twice, a reconciliation with a difference. Each
+// is an alarm in the company's security log that night, not a figure somebody may open one day (GET /v1/engine/slo).
+//
 // It never pays: no approval is made or used here, and the engine pays only with a passkey's signature over a
 // proposal's exact terms. Test money only, like the engine itself.
 //
@@ -21,6 +25,7 @@
 // does: the route takes the company from the caller only.
 import type { EngineApi, EngineStatus, InvoiceView, Settled } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
+import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { edgeSql } from "./schema.js";
 
@@ -46,11 +51,13 @@ export interface Digest {
   sync: { ledger_entries: number; archived: number; fed: boolean; error: string | null };
   /** Both hash chains recomputed tonight. */
   chains: { audit: boolean; ledger: boolean };
+  /** The money SLIs measured tonight (checkMoneySlo): all met or not; null when they could not be measured, absent before 26 Dec 2026. */
+  money_ok?: boolean | null;
 }
 
 export const OVERDUE_LISTED = 20;
 const DAY_MS = 86_400_000;
-const CLOSED = new Set(["paid", "rejected"]);
+const CLOSED = new Set(["paid", "rejected", "paid_elsewhere"]);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -118,6 +125,52 @@ export async function pruneAutopilot(sql: Sql, now: Date, keepDays = 90): Promis
   ]);
 }
 
+/**
+ * The money SLIs of one company, measured tonight; each kind that was missed is a finding: raised at once when it is new,
+ * then once a day while it stands (../securityLog.ts recordFinding). Counts only: the ids are read in the company's books.
+ * A company without a reconciliation in the window is not a miss here: nothing was wrong, nothing was measured.
+ */
+export async function checkMoneySlo(sql: Sql, tenantId: string, e: Pick<EngineApi, "moneySlo">, now: Date): Promise<string[]> {
+  const s = await e.moneySlo();
+  const missed: [string, string[]][] = [["approval", s.approval_correctness.misses], ["paid_twice", s.pay_once.paid_twice], ["reconciliation", s.reconciliation.with_differences]];
+  const out = missed.filter(([, ids]) => ids.length > 0);
+  for (const [which, ids] of out) await recordFinding(sql, { tenant: tenantId, what: `money_slo_${which}`, key: { ids: [...ids].sort().join(" ") },
+    event: { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: `money_slo_${which}`, count: ids.length, window_days: s.window.days } } }, now);
+  return out.map(([which]) => which);
+}
+
+/**
+ * A difference with the bank whose day passed (P25-027; ../../../src/finance/exceptions.ts): one alarm for each, told to the
+ * engine only once it is raised, so a night that failed says it the next. How many, never what: that stands under Payments.
+ */
+export async function checkOverdue(sql: Sql, tenantId: string, e: Pick<EngineApi, "exceptionsOverdue">, now: Date): Promise<number> {
+  const late = await e.exceptionsOverdue();
+  if (!late.length) return 0;
+  const ids = late.map((x) => x.id).sort();
+  await recordFinding(sql, { tenant: tenantId, what: "bank_difference_late", key: { ids: ids.join(" ") },
+    event: { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "bank_difference_late", count: ids.length, high: late.filter((x) => x.severity === "high").length } } }, now);
+  await e.exceptionsOverdue(ids);
+  return ids.length;
+}
+
+/** A company that used its engine is measured each night; two nights without a measurement are said. */
+const MEASURED_WITHIN_MS = 48 * 3_600_000;
+
+/**
+ * For the platform's own health (GET /v1/health, P20-032): whether every company that used its engine had its money SLIs
+ * measured in the last two nights, and met. ok: null while there is none. Yes or no and nothing else: anyone may read it,
+ * and neither a company nor how many there are is anyone's business. Which one missed stands in its own security log.
+ */
+export async function moneyHealth(sql: Sql, now: Date): Promise<{ ok: boolean | null; measured: boolean | null }> {
+  const since = new Date(now.getTime() - MEASURED_WITHIN_MS).toISOString();
+  const r = await edgeSql(sql).first<{ n: number; unmeasured: number; missed: number }>(
+    `SELECT COUNT(*) AS n, SUM(last IS NULL) AS unmeasured, SUM(last = 0) AS missed FROM (SELECT
+       (SELECT json_extract(r.digest_json, '$.money_ok') FROM autopilot_runs r WHERE r.tenant_id = e.tenant_id AND r.status = 'done' AND r.finished_at >= ? ORDER BY r.day DESC LIMIT 1) AS last
+     FROM engine_companies e JOIN tenants t ON t.id = e.tenant_id WHERE t.closed_at IS NULL AND e.first_at < ?)`, [since, since]);
+  if (!r || !r.n) return { ok: null, measured: null };
+  return { ok: r.unmeasured === 0 && r.missed === 0, measured: r.unmeasured === 0 };
+}
+
 /** Tonight's runs: every open company that used its engine and has no finished run today. */
 export async function runAutopilot(sql: Sql, engine: (tenantId: string) => EngineApi, o: AutopilotOptions): Promise<AutopilotReport> {
   sql = edgeSql(sql);
@@ -148,7 +201,12 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
       const digest = await within(o.timeoutMs ?? 60_000, async () => {
         const e = engine(tenant_id);
         const settled = await e.sync();
-        return digestOf(day, await e.invoices(), settled, await e.status());
+        const d = digestOf(day, await e.invoices(), settled, await e.status());
+        // A measurement that could not be made is said, and does not cost the company its digest.
+        d.money_ok = null;
+        try { d.money_ok = (await checkMoneySlo(sql, tenant_id, e, o.now)).length === 0; } catch (x) { logEvent("error", "money_slo_not_measured", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
+        try { await checkOverdue(sql, tenant_id, e, o.now); } catch (x) { logEvent("error", "bank_difference_not_told", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
+        return d;
       });
       await finish("done", digest, null);
       report.done.push(tenant_id);

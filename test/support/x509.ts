@@ -44,14 +44,18 @@ let serial = 1;
 
 /**
  * A certificate for `subject`'s key, signed by `issuer` (itself for a root). `ca`: basic constraints CA true;
- * `aaguid`: the FIDO AAGUID extension.
+ * `aaguid`: the FIDO AAGUID extension; `crlUri`: a CRL distribution point; `keyUsage`: its BIT STRING's byte; `dns`: its
+ * subject alternative names.
  */
-export function makeCert(o: { subject: Name; key: KeyObject; issuer?: Made; ca?: boolean; aaguid?: string; notBefore?: Date; notAfter?: Date }): Made {
+export function makeCert(o: { subject: Name; key: KeyObject; issuer?: Made; ca?: boolean; aaguid?: string; crlUri?: string; keyUsage?: number; dns?: string[]; notBefore?: Date; notAfter?: Date }): Made {
   const signer = o.issuer?.key ?? o.key;
   const { alg, hash } = sigAlg(signer);
   const spki = createPublicKey(o.key).export({ type: "spki", format: "der" });
   const exts: Buffer[] = [seq(oid("2.5.29.19"), tlv(0x01, Buffer.from([0xff])), octets(o.ca ? seq(tlv(0x01, Buffer.from([0xff]))) : seq()))];
   if (o.aaguid) exts.push(seq(oid("1.3.6.1.4.1.45724.1.1.4"), octets(octets(Buffer.from(o.aaguid.replace(/-/g, ""), "hex")))));
+  if (o.keyUsage !== undefined) exts.push(seq(oid("2.5.29.15"), tlv(0x01, Buffer.from([0xff])), octets(tlv(0x03, Buffer.from([0, o.keyUsage])))));
+  if (o.dns) exts.push(seq(oid("2.5.29.17"), octets(seq(...o.dns.map((d) => tlv(0x82, Buffer.from(d, "ascii")))))));
+  if (o.crlUri) exts.push(seq(oid("2.5.29.31"), octets(seq(seq(tlv(0xa0, tlv(0xa0, tlv(0x86, Buffer.from(o.crlUri, "ascii")))))))));
   const tbs = seq(
     explicit(0, int(Buffer.from([2]))), int(Buffer.from([0x10, serial++ & 0xff, (serial >> 8) & 0xff])), alg,
     name(o.issuer?.name ?? o.subject), seq(time(o.notBefore ?? new Date("2026-01-01T00:00:00Z")), time(o.notAfter ?? new Date("2036-01-01T00:00:00Z"))),

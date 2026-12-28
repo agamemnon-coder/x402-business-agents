@@ -4,7 +4,7 @@
 //                 may and may not do, its card limits as issued, the rails its money moved on, its status, and its newest
 //                 decisions with who decided (Claude, or Purser's code when no model answered)
 //   tokenisation  the invoice token on Alta testnet (mint, finance, settle), the agents' Airwallex cards and the Visa
-//                 credential via Airi, each labelled exactly as its record labels it, with record and explorer links
+//                 credential via Airi, each labelled exactly as its record labels it, with record links (a testnet hash as text: the network no longer returns it, src/ui/testnetNote.ts)
 //   bookings      which ledger entries book each supplier invoice (its accrual, and the payment that settled it)
 // Read only. Nothing here pauses, revokes, approves or writes.
 
@@ -77,8 +77,8 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
     const raised = [...mine].reverse().find((r) => r.event === "card.limit_changed");
     // A card resting frozen between approved purchases (src/policy/cards.ts, frozen by default) is not a paused agent.
     const statusRow = [...mine].reverse().find((r) => ["card.frozen", "card.thawed", "card.closed"].includes(r.event) && !(r.event === "card.frozen" && /^frozen by default/.test(String(payload(r).why ?? ""))));
-    // The CFO's pause or stop of this agent, or the emergency stop, as the newest synced policy row says (as stopRefusesCard
-    // in ./app.ts reads it): a pause writes no card event when the card already rests frozen (review 153).
+    // The CFO's pause or stop of this agent, or the emergency stop, as the newest synced policy row says (words
+    // only: whether a card may spend is asked in ./app.ts companyStop): a pause writes no card event when the card already rests frozen (review 153).
     const held = [`pause.${id}`, `stop.${id}`, "freeze"].map((k) => policyNow.get(k)).filter((r): r is Audit => !!r && payload(r).to === "on");
     const cardStatus = statusRow?.event === "card.closed" ? "revoked" : statusRow?.event === "card.frozen" ? "paused" : "active";
     const status = cardStatus === "active" && held.length ? "paused" : cardStatus;
@@ -115,7 +115,7 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
 /** Records and their labels, word for word as each record carries them. */
 export function tokenisation(): Json {
   const t = TOKENIZE as unknown as { labels: Json; recorded_at: string; invoice: { invoice_no: string; amount: string; currency: string; proposal_id: string; terms_sha256: string; approval: { approved_at: string } }; face_value: { amount: string; unit: string }; discount: { bps: number; price: string }; contract: string; token_id: string; transactions: { key: string; what: string; hash: string; explorer?: string; status: string; at: string }[]; verify: { ok: boolean; settled_on_chain?: boolean } };
-  const step = (keys: string[]) => t.transactions.filter((x) => keys.includes(x.key)).map((x) => ({ key: x.key, what: x.what, status: x.status, at: x.at, hash: x.hash, explorer: x.explorer ?? null }));
+  const step = (keys: string[]) => t.transactions.filter((x) => keys.includes(x.key)).map((x) => ({ key: x.key, what: x.what, status: x.status, at: x.at, hash: x.hash }));
   // The token's life in five stages (Tokenisation, 14 Nov), each the record's own transactions; on chain when every one succeeded.
   const stage = (key: string, label: string, keys: string[]) => { const txs = step(keys); return { key, label, at: txs[txs.length - 1]?.at ?? null, on_chain: txs.length > 0 && txs.every((x) => x.status === "success"), txs }; };
   const c = CARDS as unknown as { read_at: string; method: string; test_money: boolean; cards: { last4: string; nick_name: string; card_status: string; brand: string; form_factor: string; controls: { transaction_limits?: { currency: string; limits: { amount: number; interval: string }[] }; allowed_merchant_categories?: string[] } }[] };
@@ -158,14 +158,15 @@ export function tokenisation(): Json {
   };
 }
 
-/** For each supplier invoice, the ledger entries that book it: its accrual (ap-accrual|<id>) and the payment that settled it. */
+/** For each supplier invoice, the ledger entries that book it: its accrual (ap-accrual|<id>), each entry that took one back and the one after it (ap-accrual|<id>@v2: a booking a person changed), and the payment that settled it. */
 export async function bookingsOf(db: TenantDb): Promise<Record<string, number[]>> {
   const out: Record<string, number[]> = {};
+  const accrualOf = new Map<number, string>();
   const add = (id: string, e: number) => { const l = (out[id] ??= []); if (!l.includes(e)) l.push(e); };
   for (const e of await db.select<{ entry_id: number; entry_json: string }>("ledger_entries", {}, { order: ["entry_id"] })) {
-    const key = (JSON.parse(e.entry_json) as { source_key?: string | null }).source_key ?? "";
-    const m = /^ap-accrual\|([A-Za-z0-9_.:-]+)$/.exec(key);
-    if (m) add(m[1]!, e.entry_id);
+    const { source_key: key, reverses } = JSON.parse(e.entry_json) as { source_key?: string | null; reverses?: number | null };
+    const id = /^ap-accrual\|([A-Za-z0-9_.:-]+?)(?:@v\d+)?$/.exec(key ?? "")?.[1] ?? (reverses ? accrualOf.get(reverses) : undefined);
+    if (id) { accrualOf.set(e.entry_id, id); add(id, e.entry_id); }
   }
   for (const r of await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })) {
     const t = JSON.parse(r.body_json) as Tx;

@@ -30,3 +30,12 @@ export function aloneDecision(amount: unknown, currency: unknown, limit: { curre
   if (cents === null || currency !== limit.currency || cents > top) return "not_within";
   return "within";
 }
+
+/**
+ * What the bank gateway lets through without a signature, in hundredths of the payment's own currency: one payment, and one
+ * company's day. The gateway enforces it (worker/src/awxProof.ts); the engine asks for the signature above it as well
+ * (src/policy/aloneCap.ts), so it does not approve alone what the gateway would then refuse. The gateway's day counts calls:
+ * a replacement of a failed payout counts there again, and is refused when that day is full.
+ */
+export const ALONE_MAX = 2_500_00;
+export const ALONE_DAY = 10_000_00;

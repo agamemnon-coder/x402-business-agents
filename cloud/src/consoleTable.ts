@@ -10,10 +10,10 @@
 // (cloud/src/console.ts) and uses its el, ic, view and NL.
 
 export const TABLE_JS = String.raw`
-// --- One finish for every table (cloud/src/consoleTable.ts) ------------------------------------------------------------
+${/* --- One finish for every table (cloud/src/consoleTable.ts) ------------------------------------------------------------ */""}
 const GT_AMT=/^[−-]?\s*(?:[A-Z]{3}|€|\$|£)?\s*[−-]?\d[\d.,\u00a0\u202f ]*%?$/;
-// A cell's figure: "EUR 1,234.56", "€ 1.234,56", "−12", "40%": the last separator followed by one or two digits is the
-// decimal one, in either language's format.
+${/* A cell's figure: "EUR 1,234.56", "€ 1.234,56", "−12", "40%": the last separator followed by one or two digits is the */""}
+${/* decimal one, in either language's format. */""}
 function gtNum(s){const x=String(s).replace(/[\u00a0\u202f ]/g,'').replace(/^[^\d−-]*/,'');const neg=/^[−-]/.test(x)||/^[−-]/.test(String(s).trim());
   const d=x.replace(/[^\d.,]/g,'');const m=/[.,](\d{1,2})$/.exec(d);const n=m?Number(d.slice(0,-m[0].length).replace(/[.,]/g,'')+'.'+m[1]):Number(d.replace(/[.,]/g,''));
   return Number.isFinite(n)?(neg?-n:n):null}
@@ -38,8 +38,8 @@ function gtEnhance(root){
       if(filled.length&&filled.filter((c)=>GT_AMT.test((c.textContent||'').trim())).length/filled.length>=.6){th.classList.add('r');for(const c of cells)c.classList.add('r')}
       if(!spans&&tb.rows.length>1&&filled.length)gtSortable(table,th,i,(r,k)=>r.cells[k]?gtKey(r.cells[k]):null)})}}
 {const v=document.getElementById('view');if(v&&window.MutationObserver){let q=false;new MutationObserver(()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;gtEnhance(v)})}).observe(v,{childList:true,subtree:true})}}
-// A registry table: columns [{h, cls, sort}] (sort: false leaves a column unsorted) and rows [{cells, keys, cls, id}],
-// each cell text or a node, each key the value its column sorts by. Drawn as the console's table.table.
+${/* A registry table: columns [{h, cls, sort}] (sort: false leaves a column unsorted) and rows [{cells, keys, cls, id}], */""}
+${/* each cell text or a node, each key the value its column sorts by. Drawn as the console's table.table. */""}
 function gtable(cols,rows,cls){
   const t=el('table','table gt'+(cls?' '+cls:''),[el('thead','',el('tr','',cols.map((c)=>el('th',c.cls||'',c.h))))]);t.dataset.gt='1';
   const tb=el('tbody','');for(const r of rows){const tr=el('tr',r.cls||'',r.cells.map((c,i)=>el('td',cols[i].cls||'',c)));if(r.id)tr.id=r.id;tr._keys=r.keys||[];tb.append(tr)}t.append(tb);
@@ -48,7 +48,7 @@ function gtable(cols,rows,cls){
 `;
 
 export const TABLE_CSS = `
-/* One finish for every table (cloud/src/consoleTable.ts). */
+${/* One finish for every table (cloud/src/consoleTable.ts). */ ""}
 .table th button.gt-s { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .table th.r button.gt-s { flex-direction: row-reverse; }
 .table th button.gt-s:hover, .table th button.gt-s:focus-visible { color: var(--text); }

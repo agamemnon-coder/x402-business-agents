@@ -15,12 +15,14 @@ const h = vi.hoisted(() => ({
   mandates: [] as { path: string; hash: string; boundBlock: bigint; revoked: boolean }[],
   cli: [] as string[][],
   status: new Map<string, string[]>(),
+  fail: "",
 }));
 
 vi.mock("../src/metal/agentCli.js", () => ({
   keyPath: (name: string) => `${h.dir}/${name}`,
   metalAgent: (args: string[]) => {
     h.cli.push(args);
+    if (args[1] === h.fail) throw new Error(`no answer to ${h.fail}`);
     if (args[1] === "status") return { code: 0, fields: h.status, out: "" };
     return { code: 0, fields: new Map([["transaction", [`0xtx-${args[1]}`]]]), out: "" };
   },
@@ -41,6 +43,7 @@ vi.mock("@metalntwx/metal-pay/mandates", () => ({
 vi.mock("../src/metal/chain.js", () => ({ publicClient: () => ({}) }));
 
 const { LivePauseChain } = await import("../src/metal/pauseChain.js");
+const { NothingAsked } = await import("../src/policy/pause.js");
 
 const NOW = Math.floor(Date.now() / 1000);
 const mandate = (name: string, boundBlock: number, revoked: boolean, hash = `0x${name}`): Mandate => ({ path: `/keys/${name}.credential.json`, hash, boundBlock: BigInt(boundBlock), revoked });
@@ -61,6 +64,7 @@ beforeEach(() => {
   h.dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pause-chain-"));
   h.mandates = [];
   h.cli = [];
+  h.fail = "";
   chainSays();
 });
 afterEach(() => rmSync(h.dir, { recursive: true, force: true }));
@@ -169,5 +173,36 @@ describe("resuming binds a fresh mandate with the old limits and only what is le
     expect(existsSync(fresh)).toBe(true);
     await chain().resume("sourcing");
     expect(h.cli.map((a) => a.slice(0, 2).join(" "))).toEqual(["mandate status", "mandate bind"]);
+  });
+});
+
+describe("a resume whose answer was lost", () => {
+  const live = () => ({ ...mandate("x", 30, false), path: "/keys/sourcing.resume-P-0042.credential.json", hash: "0xresumed" });
+
+  it("only a failed bind leaves it open what the chain has: every refusal before it says that nothing was asked", async () => {
+    h.mandates = [mandate("old", 20, true)];
+    chainSays({ expiry: NOW + 30 });
+    await expect(chain().resume("sourcing")).rejects.toBeInstanceOf(NothingAsked);
+    chainSays();
+    h.fail = "bind";
+    const e: unknown = await chain().resume("sourcing").catch((x: unknown) => x);
+    expect([(e as Error).message, e instanceof NothingAsked]).toEqual(["no answer to bind", false]);
+  });
+
+  it("reads what it bound and what was spent before, and changes nothing", async () => {
+    h.mandates = [mandate("old", 20, true), live()];
+    expect(await chain().look("sourcing")).toEqual({ credential_hash: "0xresumed", spent_before: "1.25", budget: "2.75" });
+    expect(h.cli.map((a) => a[1])).toEqual(["status"]);
+    h.mandates = [mandate("old", 20, true)];
+    expect(await chain().look("sourcing")).toBeNull();
+  });
+
+  it("refuses to say when it cannot tell: two bound, one no resume bound, or no pause on record", async () => {
+    h.mandates = [mandate("a", 10, false), live()];
+    await expect(chain().look("sourcing")).rejects.toThrow("2 mandates bound; expected one");
+    h.mandates = [mandate("old", 20, false)];
+    await expect(chain().look("sourcing")).rejects.toThrow("not one a resume bound");
+    h.mandates = [mandate("old", 20, true), live()];
+    await expect(chain(null).look("sourcing")).rejects.toThrow("(none recorded)");
   });
 });

@@ -1,11 +1,11 @@
 {
   "schema": "purser.ws-release-notes/v1",
-  "title": "Updates you can trust",
+  "title": "Light by day, dark by night",
   "notes": [
-    "Updates page: the booted, staged and rollback images, each with whether the owner's key signed it.",
-    "A staged image whose signature does not verify, or whose security version is lower, is refused before the restart.",
-    "Staging and restarting wait for AC power or a charged battery, and never happen during a call.",
-    "Roll back with your PIN and key on the secure screen, bound to the exact previous image.",
-    "After the first boot of a new image, purser doctor runs; if it is red, the page offers the rollback."
+    "The look follows the sun in your time zone's city. Settings, Display changes it to fixed hours or turns it off; the lock screen stays dark.",
+    "New: Is this laptop safe? One page that says in plain words what is on, what is off and the one thing to do.",
+    "Devices says how long the battery lasts and how fast the laptop started, against a goal of 20 seconds.",
+    "A version that failed its health check here and was rolled back is not staged again by itself.",
+    "New wallpapers, and a start, PIN and shutdown screen in the same look."
   ]
 }

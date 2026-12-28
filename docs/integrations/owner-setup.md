@@ -61,7 +61,7 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | Cost | Email Routing: no charge known (check current price). |
 | Review / time | DNS: minutes to hours. |
 | What Purser does then | Each company gets `<company>@in.<domain>` (Settings, Company, Inbox). Each company forwards its own invoices there: [email-forwarding.md](email-forwarding.md). Gmail's confirmation code shows in Settings. |
-| Label | built; no domain routed yet, so not tested live. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
+| Label | built, not tested live. Done for app.purseragent.com on 18 December (`in.purseragent.com`, one rule per company, [cloud.md](../cloud.md)); no live invoice mail is on record. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 
 ### 1.2 Sign in with Google
 
@@ -215,7 +215,8 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 
 Airwallex (connect, `AIRWALLEX_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/airwallex/callback`), Moneybird
 (`MONEYBIRD_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/moneybird/callback`), approval alerts (Twilio:
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; Resend: `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; e-mail: Cloudflare's Email Sending, no key,
+or Resend with `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
 [real-customers.md](../real-customers.md) and [cloud.md](../cloud.md).
 
 ## Part 2: what each customer does in Purser Cloud (one click)

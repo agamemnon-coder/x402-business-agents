@@ -16,6 +16,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { ownBadges, shieldsForm } from "../src/ui/ownBadges.js";
+import { badgesOwned } from "./own-badges.js";
 import { BADGE_RECORDS, BUILD, badgeFile, badgeJson, type EndpointBadge } from "../src/proof/badges.js";
 import { DEFAULT_CAP, exitCode, liveClient, NIGHT_MD, NIGHT_RECORD, nightRecord, renderNightMd, runNight, seal, standInModel, type NightRecord } from "../src/nightly/agentsNight.js";
 import { badgeWords } from "../src/nightly/nightWords.js";
@@ -97,9 +99,10 @@ async function main(): Promise<number> {
   if (!a.out) {
     for (const page of BADGE_PAGES) {
       if (!existsSync(page)) continue;
-      const before = readFileSync(page, "utf8"), after = refreshStaticBadge(before, badgeWords(record));
+      const before = readFileSync(page, "utf8"), after = ownBadges(refreshStaticBadge(shieldsForm(before), badgeWords(record)), page);
       if (after !== before) { writeFileSync(page, after); print(`badge refreshed: ${page}`); }
     }
+    badgesOwned(true);
   }
   const t = record.totals;
   print(`\n${record.mode === "live" ? "live" : "stand-in, no model"}: ${record.invoices_in} invoices in; ${t.decisions} decisions by the agents; ${t.paid_alone} paid alone, ${t.sent_to_cfo} sent to the CFO (${t.signed_by_cfo} signed), ${t.refused} refused; attacks stopped ${t.attacks_stopped} of ${t.attacks}; wrong payments ${t.wrong_payments}`);

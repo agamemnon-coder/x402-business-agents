@@ -6,7 +6,7 @@
 // Each with its severity, its company's evidence only, and the containment it supports: only restrictions. And a pass
 // over all of them through a port that records every call: nothing but tightening is ever asked for.
 import { describe, expect, it } from "vitest";
-import { auditRowEvent, securityLogEvent } from "../src/guard/events.js";
+import { auditRowEvents, securityLogEvent } from "../src/guard/events.js";
 import { IMPOSSIBLE_TRAVEL_MS, parseWorkHours, runDetectors, WORK_HOURS_SETTING } from "../src/guard/detectors.js";
 import { audit } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
@@ -26,8 +26,8 @@ const kinds = (es: GuardEvent[], o?: Parameters<typeof runDetectors>[2]) => runD
 
 describe("signed-terms-tamper", () => {
   it("reads the execution guard's and the submit seal's refusals as the rows carry them", () => {
-    const blocked = auditRowEvent(A, { seq: 1, ts: ago(5), actor: "system", event: "execution.blocked", subject: "P-0042", payload_json: JSON.stringify({ reason: "P-0042: terms do not match the approved hash", check: "terms_changed" }) });
-    const sealed = auditRowEvent(A, { seq: 2, ts: ago(4), actor: "awx-executor", event: "transfer.held_before_create", subject: "req-1", payload_json: JSON.stringify({ reason: "submit_seal: ...", code: "submit_seal", proposal_id: "P-0043" }) });
+    const [blocked] = auditRowEvents(A, { seq: 1, ts: ago(5), actor: "system", event: "execution.blocked", subject: "P-0042", payload_json: JSON.stringify({ reason: "P-0042: terms do not match the approved hash", check: "terms_changed" }) });
+    const [sealed] = auditRowEvents(A, { seq: 2, ts: ago(4), actor: "awx-executor", event: "transfer.held_before_create", subject: "req-1", payload_json: JSON.stringify({ reason: "submit_seal: ...", code: "submit_seal", proposal_id: "P-0043" }) });
     expect([blocked?.reason, blocked?.proposal, sealed?.reason, sealed?.proposal]).toEqual(["terms_changed", "P-0042", "submit_seal", "P-0043"]);
     const f = runDetectors([blocked!, sealed!], NOW).find((x) => x.kind === "signed-terms-tamper")!;
     expect(f).toMatchObject({ tenant: A, severity: "high", count: 2, subject: { proposals: ["P-0042", "P-0043"] } });

@@ -9,14 +9,19 @@
 //                                     (PURSER_TRANSPARENCY_KEY[_FILE]); writes <out>/<target>.json. CI's code-manifest job.
 //   verify <record.json> [--bundle <dir>]  checks a record offline: signatures, log inclusion, and the bundle's files
 //   check-live [--only t]             fetches each site's served manifest, verifies it, and holds the live site to it
+//   rebuild --only t [--record <file>] builds the commit the live (or given) manifest names again, in a clone of its own,
+//                                     and compares every file with what was signed (src/codeTransparency/rebuild.ts)
 //
 // Exits 0 when everything holds, 1 when a check fails, 2 on a usage or key error. Never prints a key.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { bundleAgainstManifest, bundleFiles, readBuildReport } from "../src/codeTransparency/build.js";
+import { BUILD_INPUTS, bundleAgainstManifest, bundleFiles, readBuildReport } from "../src/codeTransparency/build.js";
 import { CODE_MANIFEST_PATH, type CodeLogRecord } from "../src/codeTransparency/manifest.js";
 import { codeTransparencyMode, STAGED_WARNING } from "../src/codeTransparency/gate.js";
+import { rebuildAndCompare } from "../src/codeTransparency/rebuild.js";
 import { CODE_PUB_FILE, committedTrust, generateCodeKey } from "../src/codeTransparency/sign.js";
 import { verifyRecord } from "../src/codeTransparency/verify.js";
 import { flagValue, manifestTargets, TARGETS } from "./deploy.js";
@@ -26,6 +31,22 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 
 const fail = (msg: string, code = 2): never => { console.error(msg); process.exit(code); };
+
+/** A target built at a commit in a clone of its own: that commit's own tools, no credential of this shell. */
+function buildInClone(work: string, commit: string, target: string, inputs: Record<string, string>) {
+  const src = join(work, "source"), out = join(work, "bundle");
+  const env: NodeJS.ProcessEnv = Object.fromEntries(["PATH", "HOME", "TMPDIR", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "CI", "GITHUB_ACTIONS"].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])));
+  for (const k of BUILD_INPUTS) if (inputs[k] !== undefined) env[k] = inputs[k];
+  const run = (cmd: string, args: string[], cwd = src) => execFileSync(cmd, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+  run("git", ["clone", "--quiet", "--no-checkout", root, src], root);
+  // The build asks origin whether its commit is on main: the public repository, not this folder.
+  run("git", ["remote", "set-url", "origin", execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8" }).trim()]);
+  run("git", ["checkout", "--quiet", "--detach", commit]);
+  run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+  run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], join(src, "worker"));
+  run("npm", ["run", "deploy", "--", "--only", target, "--build-only", out]);
+  return bundleFiles(out, target);
+}
 
 async function main(): Promise<void> {
   const targets = (() => { try { return manifestTargets(argv); } catch (e) { return fail((e as Error).message); } })();
@@ -39,7 +60,7 @@ async function main(): Promise<void> {
     const dir = resolve(flagValue(argv, "--bundle") ?? fail("manifest --bundle <dir>"));
     const { manifestFor } = await import("../src/codeTransparency/publish.js");
     const report = readBuildReport(dir);
-    for (const t of targets) console.log(JSON.stringify(manifestFor(root, dir, report, t), null, 2));
+    for (const t of targets) console.log(JSON.stringify(await manifestFor(root, dir, report, t), null, 2));
     return;
   }
   if (cmd === "publish") {
@@ -95,7 +116,27 @@ async function main(): Promise<void> {
     if (bad) process.exit(1);
     return;
   }
-  fail("usage: npm run code-transparency -- keygen | manifest | publish | verify | check-live (scripts/code-transparency.ts)");
+  if (cmd === "rebuild") {
+    const t = targets.length === 1 ? targets[0]! : fail("rebuild --only <target>: one at a time");
+    const file = flagValue(argv, "--record");
+    const read = async () => {
+      const res = await fetch(`${t.url}${CODE_MANIFEST_PATH}`, { headers: { "cache-control": "no-cache" } });
+      if (!res.ok) throw new Error(`${t.name}: ${CODE_MANIFEST_PATH} answered ${res.status}`);
+      return res.text();
+    };
+    const record = JSON.parse(file ? readFileSync(file, "utf8") : await read()) as CodeLogRecord;
+    const work = mkdtempSync(join(tmpdir(), "purser-rebuild-"));
+    try {
+      const r = await rebuildAndCompare({ record, trust: committedTrust(root), target: t.name, origin: t.url }, {
+        onMain: (c) => spawnSync("git", ["merge-base", "--is-ancestor", c, "origin/main"], { cwd: root }).status === 0,
+        build: (c, inputs) => buildInClone(work, c, t.name, inputs),
+      });
+      if (!r.same) { for (const p of r.problems) console.error(`FAIL  ${t.name}: ${p}`); process.exitCode = 1; return; }
+      console.log(`ok    ${t.name}: ${r.files} file(s) built again from commit ${r.commit!.slice(0, 12)}, each the one that was signed`);
+    } finally { rmSync(work, { recursive: true, force: true }); }
+    return;
+  }
+  fail("usage: npm run code-transparency -- keygen | manifest | publish | verify | check-live | rebuild (scripts/code-transparency.ts)");
 }
 
 await main().catch((e: unknown) => fail(`code-transparency: ${e instanceof Error ? e.message : String(e)}`));

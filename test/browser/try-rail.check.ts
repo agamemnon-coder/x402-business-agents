@@ -96,22 +96,19 @@ function moduleChecks(g: Geo, tag: string) {
   ok(g.visa && /rgb\(255, 255, 255\)/.test(g.visa.bg), `${tag}: Visa Intelligent Commerce in a white pill (${g.visa?.bg})`);
 }
 
-// 1. Public /try at 1280: the agent pays the EUR 120.00 invoice alone.
+// 1. The frame at 1280 (recording mode since 24 Dec 2026): the agent pays the EUR 120.00 invoice alone.
 {
-  const { ctx, page } = await open("/try/full", 1280, 800);
+  const { ctx, page } = await open("/try/full?present=1", 1280, 800);
   await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: /A small invoice inside the agent's limit/ }).first().click();
   await page.getByRole("button", { name: /File this invoice|Give it to the AI agent/ }).click();
   await page.getByRole("button", { name: "See the agent pay it" }).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(800);
-  // 21 Dec 2026 (the owner's quieter design): the rail is a closed drawer under the step at this width too; beside the step
-  // in recording mode only (below). Opened, it holds everything it held.
+  // 24 Dec 2026: the public page is the one slip and has no rail (test/browser/one-slip.check.ts); this frame is recording
+  // mode's, where the rail stands beside the step at this width (a drawer on a phone, below).
   let g = await geo(page);
-  ok(g.rail?.shown && !g.rail.side && !g.rail.open && g.sw <= g.iw, "/try 1280 (checks done): the rail is a closed drawer in the page");
-  await page.locator(".pv-rail-h").click();
-  await page.waitForTimeout(300);
-  g = await geo(page);
+  sideChecks(g, "/try 1280 (checks done)");
   moduleChecks(g, "/try 1280 (checks done)");
   ok(/Auto-pay ≤ EUR 500\.00/.test(g.text), `/try 1280: the mandate reads "Auto-pay ≤ EUR 500.00"`);
   ok(/amount <= agent_limit/.test(g.text) && /120\.00/.test(g.text), "/try 1280: the code window shows amount <= agent_limit with 120.00");
@@ -128,7 +125,7 @@ function moduleChecks(g: Geo, tag: string) {
   await page.waitForFunction(() => /within_limit/.test(document.querySelector(".pv-rail")?.textContent ?? ""), null, { timeout: 60_000 }).catch(() => {});
   await page.waitForTimeout(800);
   g = await geo(page);
-  ok(g.rail?.open && g.sw <= g.iw, "/try 1280 (paid): the drawer stays open on the next step");
+  sideChecks(g, "/try 1280 (paid)");
   ok(/within_limit/.test(g.text), "/try 1280 (paid): the code window shows the within_limit audit entry");
   ok(/Auto-pay ≤ EUR 500\.00/.test(g.text), "/try 1280 (paid): the mandate stays auto-pay");
   await page.screenshot({ path: join(shots, "desktop-1280-paid.png") });
@@ -158,7 +155,7 @@ function moduleChecks(g: Geo, tag: string) {
 
 // 3. Phone: a closed drawer under the step, opened by a tap.
 {
-  const { ctx, page } = await open("/try/full", 390, 844);
+  const { ctx, page } = await open("/try/full?present=1", 390, 844);
   // 19 Nov 2026 (live review: the button started at y≈926 on a 390 x 844 phone): the main button is on the first screen.
   const launch = await page.getByRole("button", { name: /Start: Pay an invoice/ }).boundingBox();
   ok(launch && launch.y >= 0 && launch.y + launch.height <= 844, `390 x 844: the Start of "Pay an invoice" is on the first screen (bottom ${launch ? Math.round(launch.y + launch.height) : "none"} ≤ 844)`);
@@ -212,7 +209,7 @@ function moduleChecks(g: Geo, tag: string) {
     ]);
     await route.fulfill({ response: res, json: { ...j, items: [...items, ...add].sort((a, b) => a.seq - b.seq) } });
   });
-  await gotoLoaded(page, `${ORIGIN}/try/full`);
+  await gotoLoaded(page, `${ORIGIN}/try/full?present=1`);
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.locator(".samples button[aria-pressed]").first().waitFor({ timeout: 30_000 });
@@ -223,7 +220,6 @@ function moduleChecks(g: Geo, tag: string) {
   // polls once a second; until then the rail says what the start's mode said. Wait on that state, not on a fixed time
   // (21 Nov: a 1.2 s wait failed now and then in the judge job): the rail naming Purser's code as the reader, in its
   // header and its code window. If it never does, the checks below fail as before.
-  await page.locator(".pv-rail-h").click();
   await page.waitForFunction(() => { const t = document.querySelector<HTMLElement>(".pv-rail")?.innerText ?? ""; return /Purser’s code read the invoice in this run/.test(t) && /what Purser’s code read/.test(t); }, undefined, { timeout: 20_000 }).catch(() => undefined);
   const g = await geo(page);
   const body = await page.evaluate(() => document.body.innerText);
@@ -264,7 +260,7 @@ function moduleChecks(g: Geo, tag: string) {
     const add = items.filter((e) => e.event === "ap.received" && e.fields?.amount === "1850.00").map((e) => ({ ...e, seq: e.seq - 0.5, event: "claude.read", fields: { source: "claude", model: "claude-haiku-5-5", request_id: "req_0123456789abcdef", cost_usd_micros: 1234, latency_ms: 900 } }));
     await route.fulfill({ response: res, json: { ...j, items: [...items, ...add].sort((a, b) => a.seq - b.seq) } });
   });
-  await gotoLoaded(page, `${ORIGIN}/try/full`);
+  await gotoLoaded(page, `${ORIGIN}/try/full?present=1`);
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.locator(".samples button[aria-pressed]").first().waitFor({ timeout: 30_000 });
@@ -272,8 +268,6 @@ function moduleChecks(g: Geo, tag: string) {
   await page.getByRole("button", { name: /File this invoice|Give it to the AI agent/ }).click();
   await page.getByRole("button", { name: /Send to CFO for approval/ }).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1200);
-  await page.locator(".pv-rail-h").click();
-  await page.waitForTimeout(300);
   const g = await geo(page);
   ok(/1 Claude call this run/.test(g.text) && /Reader agent/.test(g.text) && /Claude reads the PDF/.test(g.text), `live 1280: one Claude call counted and the live words kept (${g.text.replace(/\s+/g, " ").slice(0, 120)})`);
   ok(await page.locator(".pv-paused").count() === 0, "live 1280: no \"paused\" notice when Claude read the invoice");

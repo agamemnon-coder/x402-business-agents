@@ -215,7 +215,10 @@ describe("/status and /status.json on the site", () => {
     const filled = withChecks(page, s);
     expect(filled).toContain("&lt;b&gt;Home&lt;/b&gt;");
     expect(filled).toContain("100.00%");
-    expect(filled.replace(/<!--status-checks-->[\s\S]*<!--\/status-checks-->/, "")).toBe(page.replace(/<!--status-checks-->[\s\S]*<!--\/status-checks-->/, ""));
+    // Nothing but its two places changes: the checks' card and the first card's line on Purser Cloud (24 Dec 2026).
+    const rest = (html: string) => html.replace(/<!--status-(checks|cloud)-->[\s\S]*?<!--\/status-\1-->/g, "");
+    expect(rest(page)).not.toBe(page);
+    expect(rest(filled)).toBe(rest(page));
     expect(withChecks(page, null)).toContain("The hourly checks could not be read just now.");
   });
 

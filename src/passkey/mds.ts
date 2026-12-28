@@ -9,7 +9,8 @@
 //   - a BLOB past its nextUpdate is stale and refused (the spec: fetch the next one), unless the caller allows a grace;
 //   - the certificate revocation lists the spec asks for (P08-007, 12 Dec 2026): given `crls` (DER, as each CA's CRL
 //     distribution point serves them), every certificate of the x5c chain needs a current CRL from its issuer (the next
-//     certificate, or the pinned root), signed by that issuer, that does not list its serial. `requireCrls` refuses a
+//     certificate, or the pinned root), signed by that issuer, that covers it (../attest/crlScope.ts: its issuing
+//     distribution point, no critical extension unread) and does not list its serial. `requireCrls` refuses a
 //     BLOB checked without them; refreshMds (./pqSecurityKeyLeg.ts), the path that applies a new BLOB to the enrolled
 //     legs, always requires them.
 //
@@ -19,7 +20,10 @@
 
 import { createHash, verify as cryptoVerify, X509Certificate } from "node:crypto";
 import { z } from "zod";
+import { crlScopeRefusal, crlUris } from "../attest/crlScope.js";
 import { certParts, crlParts } from "../attest/der.js";
+import { ecdsaRawToDer } from "../eidas/der.js";
+import { ZERO_AAGUID } from "./mdsWhere.js";
 
 /**
  * FIDO's MDS3 root, GlobalSign Root CA - R3 (the BLOB at https://mds3.fidoalliance.org/ chains to it), as published by
@@ -77,9 +81,16 @@ const Payload = z.object({
   entries: z.array(Entry).max(20_000),
 }).passthrough();
 
-export interface MdsBlob { no: number; nextUpdate: string; entries: MdsEntry[]; signer: string; rootSha256: string }
+export interface MdsBlob {
+  no: number; nextUpdate: string; entries: MdsEntry[]; signer: string; rootSha256: string;
+  /** Where each certificate of the signing chain says its issuer's CRL is, leaf first ([]: it names none). */
+  crlUris?: string[][];
+}
 
-export class MdsError extends Error {}
+export class MdsError extends Error {
+  /** "payload": signed well, but no metadata BLOB; "stale": past its next update; "unverified": anything about its chain or signature. */
+  constructor(message: string, readonly code: "unverified" | "payload" | "stale" = "unverified") { super(message); }
+}
 
 const b64url = (s: string) => Buffer.from(s, "base64url");
 export const certSha256 = (c: X509Certificate) => createHash("sha256").update(c.raw).digest("hex");
@@ -137,10 +148,14 @@ function crlRefusal(chain: X509Certificate[], root: X509Certificate, crls: reado
       && (() => { try { return cryptoVerify(CRL_HASH[p.signatureAlgorithm]!, p.tbs, issuer.publicKey, p.signature); } catch { return false; } })());
     const who = `certificate ${i} (${c.subject.replace(/\n/g, ", ").slice(0, 80)})`;
     if (!from.length) return `no CRL signed by the issuer of ${who}`;
-    const current = from.filter((p) => p!.thisUpdate.getTime() <= now.getTime() && p!.nextUpdate !== null && now.getTime() <= p!.nextUpdate.getTime());
-    if (!current.length) return `the issuer's CRL for ${who} is not current at ${now.toISOString()}: fetch it again`;
+    const scope = from.map((p) => crlScopeRefusal(p!, new Uint8Array(c.raw), new Uint8Array(issuer.raw)));
+    const covering = from.filter((_, n) => scope[n] === null);
+    // A list that does list it is heeded whatever it covers besides: a revocation is never argued away by its scope.
     const serial = certParts(new Uint8Array(c.raw)).serial;
-    if (current.some((p) => p!.revoked.includes(serial))) return `${who} is revoked by its issuer's CRL`;
+    if (from.some((p) => p!.revoked.includes(serial))) return `${who} is revoked by its issuer's CRL`;
+    if (!covering.length) return `the issuer's CRL does not cover ${who}: ${scope[0]}`;
+    const current = covering.filter((p) => p!.thisUpdate.getTime() <= now.getTime() && p!.nextUpdate !== null && now.getTime() <= p!.nextUpdate.getTime());
+    if (!current.length) return `the issuer's CRL for ${who} is not current at ${now.toISOString()}: fetch it again`;
   }
   return null;
 }
@@ -151,16 +166,21 @@ export function certificate(text: string): X509Certificate {
   return new X509Certificate(t.startsWith("-----BEGIN") ? t : Buffer.from(t, "base64"));
 }
 
-/**
- * Verifies an MDS3 BLOB (the JWS text) against pinned roots, at `now`. A BLOB past nextUpdate is refused unless
- * `graceDays` allows it. Throws MdsError with the reason.
- */
-export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: Date; graceDays?: number; crls?: readonly Uint8Array[]; requireCrls?: boolean }): MdsBlob {
-  const parts = jws.trim().split(".");
-  if (parts.length !== 3) throw new MdsError("the MDS BLOB is not a compact JWS");
-  const [h, p, s] = parts as [string, string, string];
+interface VerifyOptions { roots?: readonly string[]; now: Date; crls?: readonly Uint8Array[]; requireCrls?: boolean }
+/** A BLOB whose chain and signature verified, its payload not read yet: its bytes, and where the payload stands in them. */
+interface SignedBlob { bytes: Buffer; from: number; to: number; signer: string; rootSha256: string; crlUris: string[][] }
+
+/** Checks the header, the chain (with `crls`: its CAs' revocation lists too) and the signature. Nothing of the payload is read. */
+function signedBlob(jws: string | Uint8Array, o: VerifyOptions): SignedBlob {
+  let bytes = typeof jws === "string" ? Buffer.from(jws, "utf8") : Buffer.from(jws.buffer, jws.byteOffset, jws.byteLength);
+  let end = bytes.length, start = 0;
+  while (end > start && bytes[end - 1]! <= 0x20) end--;
+  while (start < end && bytes[start]! <= 0x20) start++;
+  bytes = bytes.subarray(start, end);
+  const one = bytes.indexOf(0x2e), two = one < 0 ? -1 : bytes.indexOf(0x2e, one + 1);
+  if (two < 0 || bytes.indexOf(0x2e, two + 1) >= 0) throw new MdsError("the MDS BLOB is not a compact JWS");
   let header: { alg?: unknown; x5c?: unknown; typ?: unknown };
-  try { header = JSON.parse(b64url(h).toString("utf8")) as typeof header; } catch { throw new MdsError("the MDS BLOB's header is not JSON"); }
+  try { header = JSON.parse(b64url(bytes.toString("latin1", 0, one)).toString("utf8")) as typeof header; } catch { throw new MdsError("the MDS BLOB's header is not JSON"); }
   if (!Array.isArray(header.x5c) || !header.x5c.length || header.x5c.length > 5 || !header.x5c.every((x) => typeof x === "string")) throw new MdsError("the MDS BLOB's header has no x5c chain (an x5u is not fetched offline)");
   let chain: X509Certificate[];
   try { chain = (header.x5c as string[]).map(certificate); } catch { throw new MdsError("the MDS BLOB's x5c holds a certificate that cannot be read"); }
@@ -172,24 +192,120 @@ export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: 
     const why = crlRefusal(chain, c.root, o.crls, o.now);
     if (why) throw new MdsError(`the MDS BLOB's signing chain: ${why}`);
   }
-  const data = Buffer.from(`${h}.${p}`, "ascii");
-  const sig = b64url(s);
+  const data = bytes.subarray(0, two);
+  const sig = b64url(bytes.toString("latin1", two + 1));
   const key = chain[0]!.publicKey;
   let ok: boolean;
   try {
     if (header.alg === "RS256") ok = cryptoVerify("sha256", data, key, sig);
-    else if (header.alg === "ES256") ok = cryptoVerify("sha256", data, { key, dsaEncoding: "ieee-p1363" }, sig);
+    // As DER: Cloudflare's runtime takes no key object beside dsaEncoding (test/cloud-key-models-workerd.test.ts).
+    else if (header.alg === "ES256") ok = sig.length === 64 && cryptoVerify("sha256", data, key, ecdsaRawToDer(sig));
     else throw new MdsError(`the MDS BLOB is signed with ${String(header.alg).slice(0, 20)}, which this verifier does not take (RS256, as FIDO signs it; ES256)`);
   } catch (e) {
     if (e instanceof MdsError) throw e;
     ok = false;
   }
   if (!ok) throw new MdsError("the MDS BLOB's signature does not verify");
+  return { bytes, from: one + 1, to: two, signer: chain[0]!.subject.replace(/\n/g, ", "), rootSha256: certSha256(c.root),
+    crlUris: chain.filter((x) => !x.raw.equals(c.root.raw)).map((x) => crlUris(new Uint8Array(x.raw))) };
+}
+
+const notABlob = (e: unknown): MdsError => new MdsError(`the MDS BLOB's payload is not a metadata BLOB${e instanceof z.ZodError ? ` (${e.issues.slice(0, 2).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})` : ""}`, "payload");
+function refuseStale(p: { no: number; nextUpdate: string }, now: Date, graceDays = 0): void {
+  if (now.getTime() > Date.parse(`${p.nextUpdate}T00:00:00Z`) + graceDays * 86_400_000) throw new MdsError(`the MDS BLOB (no ${p.no}) is stale: its next update was due ${p.nextUpdate}; fetch the current one`, "stale");
+}
+
+/**
+ * Verifies an MDS3 BLOB (the JWS text) against pinned roots, at `now`. A BLOB past nextUpdate is refused unless
+ * `graceDays` allows it. Throws MdsError with the reason.
+ */
+export function verifyMdsBlob(jws: string, o: VerifyOptions & { graceDays?: number }): MdsBlob {
+  const b = signedBlob(jws, o);
   let payload: z.infer<typeof Payload>;
-  try { payload = Payload.parse(JSON.parse(b64url(p).toString("utf8"))); } catch (e) { throw new MdsError(`the MDS BLOB's payload is not a metadata BLOB${e instanceof z.ZodError ? ` (${e.issues.slice(0, 2).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})` : ""}`); }
-  const stale = Date.parse(`${payload.nextUpdate}T00:00:00Z`) + (o.graceDays ?? 0) * 86_400_000;
-  if (o.now.getTime() > stale) throw new MdsError(`the MDS BLOB (no ${payload.no}) is stale: its next update was due ${payload.nextUpdate}; fetch the current one`);
-  return { no: payload.no, nextUpdate: payload.nextUpdate, entries: payload.entries, signer: chain[0]!.subject.replace(/\n/g, ", "), rootSha256: certSha256(c.root) };
+  try { payload = Payload.parse(JSON.parse(b64url(b.bytes.toString("latin1", b.from, b.to)).toString("utf8"))); } catch (e) { throw notABlob(e); }
+  refuseStale(payload, o.now, o.graceDays);
+  return { no: payload.no, nextUpdate: payload.nextUpdate, entries: payload.entries, signer: b.signer, rootSha256: b.rootSha256, crlUris: b.crlUris };
+}
+
+/** Where the certificates of a BLOB's signing chain say their issuers' CRLs are, once the chain and the signature verified. */
+export const mdsCrlUris = (jws: Uint8Array, o: Pick<VerifyOptions, "roots" | "now">): string[][] => signedBlob(jws, o).crlUris;
+
+/** A model the BLOB reports revoked or compromised (UNTRUSTED_STATUSES), as ./modelStatus.ts keeps it. */
+export interface BadModel { aaguid: string; status: string; description: string | null }
+/** The entry's model when its status refuses it whole. A compromise that names one attestation certificate says nothing of a key without that certificate (statusRefusal). */
+export function badModel(e: MdsEntry): BadModel | null {
+  if (!e.aaguid || e.aaguid === ZERO_AAGUID || !statusRefusal(e)) return null;
+  const r = e.statusReports.filter((x) => (UNTRUSTED_STATUSES as readonly string[]).includes(x.status)).at(-1);
+  return { aaguid: e.aaguid, status: r?.status ?? "REVOKED", description: e.metadataStatement?.description ?? null };
+}
+
+/**
+ * Only what a BLOB says of the models it reports unsafe, for a place with little memory (Purser Cloud: a Worker has
+ * 128 MB; on 26 Dec 2026 the BLOB was 11.6 MB, 561 entries, one of them such a model). The same checks as
+ * verifyMdsBlob, CRLs required, then the payload is decoded over its own bytes and its entries are parsed one at a time.
+ * `jws` is used up: its bytes are overwritten.
+ */
+export function badModelsInBlob(jws: Uint8Array, o: VerifyOptions & { crls: readonly Uint8Array[] }): { no: number; nextUpdate: string; entries: number; models: BadModel[] } {
+  const b = signedBlob(jws, { ...o, requireCrls: true });
+  // Three bytes come out of every four, so what is written never reaches what is still to be read.
+  let w = b.from;
+  for (let r = b.from; r < b.to; r += 65_536) w += Buffer.from(b.bytes.toString("latin1", r, Math.min(b.to, r + 65_536)), "base64url").copy(b.bytes, w);
+  const models: BadModel[] = [];
+  let n = 0;
+  try {
+    const head = eachEntry(b.bytes.subarray(b.from, w), (text) => {
+      if (++n > 20_000) throw new Error("too many entries");
+      const m = badModel(Entry.parse(JSON.parse(text)));
+      if (m) models.push(m);
+    });
+    const p = Payload.parse(JSON.parse(head));
+    refuseStale(p, o.now);
+    return { no: p.no, nextUpdate: p.nextUpdate, entries: n, models };
+  } catch (e) { throw e instanceof MdsError ? e : notABlob(e); }
+}
+
+/**
+ * Hands each object of the payload's top-level "entries" to `take`, as its own text, and answers the payload's text with
+ * that list empty. What it cuts is parsed by JSON.parse, so it only has to find where strings and objects end.
+ */
+function eachEntry(json: Buffer, take: (text: string) => void): string {
+  const space = (i: number): number => { while (json[i] === 0x20 || json[i] === 0x0a || json[i] === 0x0d || json[i] === 0x09) i++; return i; };
+  const afterString = (i: number): number => { for (i++; i < json.length; i++) { if (json[i] === 0x5c) i++; else if (json[i] === 0x22) return i + 1; } throw new Error("a string does not end"); };
+  /** Past the object or list that begins at i. */
+  const afterObject = (i: number): number => {
+    for (let depth = 0; i < json.length;) {
+      const c = json[i]!;
+      if (c === 0x22) { i = afterString(i); continue; }
+      if (c === 0x7b || c === 0x5b) depth++;
+      else if ((c === 0x7d || c === 0x5d) && --depth === 0) return i + 1;
+      i++;
+    }
+    throw new Error("an object does not end");
+  };
+  let i = space(0), cut: [number, number] | null = null;
+  if (json[i] !== 0x7b) throw new Error("not an object");
+  for (i++; i < json.length;) {
+    const c = json[i]!;
+    if (c === 0x7b || c === 0x5b) { i = afterObject(i); continue; }
+    if (c !== 0x22) { i++; continue; }
+    const from = i;
+    i = afterString(i);
+    const colon = space(i);
+    if (json[colon] !== 0x3a || JSON.parse(json.toString("utf8", from, i)) !== "entries") continue;
+    i = space(colon + 1);
+    if (cut || json[i] !== 0x5b) throw new Error("the entries are not one list");
+    const open = i;
+    for (i = space(i + 1); json[i] !== 0x5d;) {
+      if (json[i] !== 0x7b) throw new Error("an entry is not an object");
+      const end = afterObject(i);
+      take(json.toString("utf8", i, end));
+      i = space(end);
+      if (json[i] === 0x2c) { i = space(i + 1); if (json[i] !== 0x7b) throw new Error("an entry is missing"); } else if (json[i] !== 0x5d) throw new Error("the entries do not end");
+    }
+    cut = [open, ++i];
+  }
+  if (!cut) throw new Error("no entries");
+  return `${json.toString("utf8", 0, cut[0])}[]${json.toString("utf8", cut[1])}`;
 }
 
 /** The entry for an AAGUID, or null (not in MDS). */

@@ -20,15 +20,27 @@ src="${1:?usage: purser-update <release directory>}"
 [ -f "$src/SHA256SUMS" ] || die "$src/SHA256SUMS is missing"
 [ -f "$src/SHA256SUMS.slh-dsa.sig" ] || die "$src/SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
 
+# One at a time: a second one (by hand while an automatic one runs) would put its own, unverified files under the first.
+exec 9>/run/purser-update.lock
+flock -n 9 || die "another update is being installed; nothing was changed"
+
 stage=/run/purser-update/staging
 umount /run/purser-update 2>/dev/null || true
 rm -rf /run/purser-update
 install -d -m 0700 /run/purser-update
 mount -t tmpfs -o mode=0700,size=16G tmpfs /run/purser-update
+# The staging copy is several GB of memory: it goes when this ends, also when the release is refused.
+trap 'umount /run/purser-update 2>/dev/null || true' EXIT
 install -d -m 0700 "$stage"
 
 # Copy first, verify the copy: what is verified is what is installed (the stick cannot change it in between).
 cp --no-preserve=all -- "$src/SHA256SUMS" "$src/SHA256SUMS.slh-dsa.sig" "$stage/"
+# The other signed files SHA256SUMS cannot list. Copied when the release has them: purser-update-verify refuses the
+# release when one it needs is missing (the timestamp, snapshot and targets always; the second signature and the release
+# attestation once this image pins their keys).
+for f in "$src/timestamp.json" "$src/snapshot.json" "$src/targets.json" "$src/SHA256SUMS.hss.sig" "$src"/*.purser-attestation; do
+    if [ -f "$f" ]; then cp --no-preserve=all -- "$f" "$stage/"; fi
+done
 awk '{print $2}' "$stage/SHA256SUMS" | while read -r f; do
     case "$f" in */*|.*|"") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
     cp --no-preserve=all -- "$src/$f" "$stage/$f"
@@ -36,7 +48,39 @@ done
 
 chmod -R a-w "$stage"
 new="$(/usr/libexec/purser/purser-update-verify "$stage")" || die "the release did not pass its checks (above); nothing was written"
+# While the running version is on trial (its boot file still counts tries), the other slot holds the only version that is
+# known to be good, and that is the slot this would write over.
+for f in "${PURSER_ESP:-/efi}/EFI/Linux/purser-appliance_$(sed -n 's/^IMAGE_VERSION=//p' "${PURSER_OS_RELEASE:-/usr/lib/os-release}" | tr -d '"')"+*.efi; do
+    [ ! -e "$f" ] || die "the running version is still on trial: wait until it was kept, then try again; nothing was written"
+done
+# P05-006: a release signed with another PCR key does not open the disk with the PIN until its key has a slot there. The
+# note is left before the slot is written: cut off in between, it asks for a step too many, never too few. While it is
+# there, nothing restarts into the new release by itself (purser-hardening auto-update).
+next=/var/lib/purser/next-disk-key.pem
+key="$(jq -r '.pcr_public_key // ""' "$stage/purser-appliance_$new.image.json")"
+key_print() { openssl pkey -pubin -outform DER 2>/dev/null | sha256sum; }
+new_disk_key=0
+if [ -n "$key" ] && [ "$(key_print <<<"$key")" != "$(key_print </usr/lib/purser/tpm2-pcr-public-key.pem)" ]; then
+    openssl pkey -pubin -noout <<<"$key" 2>/dev/null || die "the release names a disk key that is not a public key; nothing was written"
+    # Not only the disk is sealed to that key: notary N2's key pair and the approver's passkey are too, and nothing seals
+    # them anew. Under another key N2 does not start, so the version would never be kept, and the passkey does not open.
+    [ ! -e "${PURSER_CREDSTORE:-/etc/credstore.encrypted}/purser-notary-n2-ed25519.pem.cred" ] ||
+        die "the release has another PCR key, and notary N2's key and the approver's passkey here are sealed to this system's: they would not open in it. Take a release with the same key, or install it afresh (INSTALL.md, part C); nothing was written"
+    install -d -m 0755 "${next%/*}"
+    printf '%s\n' "$key" >"$next.part" && sync "$next.part" && mv "$next.part" "$next" && sync "${next%/*}"
+    new_disk_key=1
+else
+    rm -f "$next"
+fi
 cur="$(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/os-release | tr -d '"')"
+# Only the running version stays before the new one comes; the other slot is written over in any case. Without this an
+# update that was cut off between two parts is not finished by the next run: the part that was done holds the only free
+# place, and systemd-sysupdate finds none (test/purser-os-update-cut.test.ts).
+systemd-sysupdate --definitions=/usr/lib/sysupdate.d --instances-max=1 vacuum
 systemd-sysupdate --definitions=/usr/lib/sysupdate.d update "$new"
 echo "purser-update: $new is installed in the inactive slot. Reboot to use it (systemctl reboot); if it fails its"
 echo "boot checks three times, systemd-boot returns to $cur by itself."
+if [ "$new_disk_key" = 1 ]; then
+    echo "This release has a new disk key. BEFORE the restart: run0 /usr/libexec/purser/purser-disk-key add. Once the new"
+    echo "release was kept: run0 /usr/libexec/purser/purser-disk-key retire. Without the first, it asks for the recovery key."
+fi

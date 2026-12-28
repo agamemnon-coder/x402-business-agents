@@ -2,7 +2,7 @@
 // many bad rows, is refused whole with nothing written; records that do not parse are left out and counted, never guessed;
 // only a person's own action counts as the company's decision; and an account that differs from the listed one is said.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aloneLimitOf, amountCents, csvRows, fromCents, MARKS_MAX, SUPPLIERS_MAX, toCents, accountSha } from "../cloud/src/valueRoutes.js";
+import { aloneLimitOf, amountCents, csvRows, fromCents, MARKS_MAX, SUPPLIERS_MAX, toCents } from "../cloud/src/valueRoutes.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -170,17 +170,16 @@ describe("the supplier list", () => {
     expect((await suppliers(A, "name,iban,country\nOld 1,4300,NL\n")).json).toMatchObject({ added: 0, unchanged: 1 });
   });
 
-  it("says when the last invoice's account differs from the listed one, by hash first, then by its last four", async () => {
+  it("says when the last invoice's account differs from the listed one; the same last four digits say so only of a supplier listed by them alone", async () => {
     expect((await suppliers(A, `name,iban,country\nHash BV,${IBAN},\nSwapped BV,${IBAN},NL\nFour BV,4300,NL\nOther Four BV,4300,NL\nNo Account BV,4300,NL\nQuiet BV,4300,NL\n`)).json).toMatchObject({ added: 6 });
-    const sha = await accountSha(IBAN);
-    await invoice(A, "AP-1", { vendor: "HASH  bv", body: { iban_last4: "9999", reading: { account_sha256: sha } } });
-    // The same last four, another account: the hash tells.
+    await invoice(A, "AP-1", { vendor: "HASH  bv", body: { iban_last4: "9999", reading: { account_sha256: H("d") } } });
+    // Listed with its whole IBAN and read with the same last four: without a key to compare them with, four digits do not tell (with one: test/cloud-account-marks.test.ts).
     await invoice(A, "AP-2", { vendor: "Swapped BV", body: { iban_last4: "4300", reading: { account_sha256: H("e") } } });
     await invoice(A, "AP-3", { vendor: "Four BV", body: { iban_last4: "4300" } });
     await invoice(A, "AP-4", { vendor: "Other Four BV", body: { iban_last4: "4301" } });
     await invoice(A, "AP-5", { vendor: "No Account BV", body: "{broken" });
     const r = (await c.req("GET", "/v1/suppliers/summary", { key: A.session })).json as unknown as { items: { name: string; listed: { account: string } | null }[] };
-    expect(Object.fromEntries(r.items.map((i) => [i.name, i.listed?.account]))).toEqual({ "Hash BV": "matches", "Swapped BV": "differs", "Four BV": "matches", "Other Four BV": "differs", "No Account BV": "not_compared", "Quiet BV": "not_compared" });
+    expect(Object.fromEntries(r.items.map((i) => [i.name, i.listed?.account]))).toEqual({ "Hash BV": "differs", "Swapped BV": "not_compared", "Four BV": "matches", "Other Four BV": "differs", "No Account BV": "not_compared", "Quiet BV": "not_compared" });
   });
 
   it("counts a total it cannot read apart, takes the newest invoice as the last, and names no one who was erased", async () => {

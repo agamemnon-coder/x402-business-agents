@@ -171,6 +171,41 @@ describe("the check screens the names again against the list Purser Cloud holds 
     expect(refusal(() => checkKyb(testKyb("Acme Pilot B.V.", NOW), "o", NOW, LIST, cloud))).toBe("kyb_screening");
     expect(refusal(() => checkKyb(body("Acme Pilot B.V."), "o", NOW, list, cloud))).toBe("recorded");
   });
+
+  // Since 24 December 2026 Purser Cloud renews its list every day, so it is normally newer than the deployment's.
+  describe("the cloud's own list is newer than the one the owner screened with", () => {
+    const later = "2026-11-09T03:17:00.000Z";
+    async function renewed(newBuilt = later) {
+      const { list, body } = await held();
+      const sql = sqliteSql(":memory:");
+      const added = { id: "EU.9002.02", list: "EU" as const, type: "entity" as const, names: ["Belmarsk Marine Trading"], countries: [] };
+      await seedFixtureSanctionsList(sql, { ...fixture, version: "EU 2026-11-09 fixture", built_at: newBuilt, entries: [...fixture.entries, added] });
+      return { list, body, cloud: await cloudScreen(sql) };
+    }
+
+    it("a clear name on both lists is recorded; a name only the newer list has is refused", async () => {
+      const { list, body, cloud } = await renewed();
+      expect(refusal(() => checkKyb(body("Acme Pilot B.V."), "o", NOW, list, cloud))).toBe("recorded");
+      expect(refusal(() => checkKyb(body("Belmarsk Marine Trading"), "o", NOW, list, cloud))).toBe("kyb_sanctions_hit");
+      expect(refusal(() => checkKyb(body("Belmarsk Marine Tradin"), "o", NOW, list, cloud))).toBe("kyb_screening");
+    });
+
+    it("a review of one listed name does not cover another that only the newer list has", async () => {
+      const { list, body, cloud } = await renewed();
+      const why = "Different company: KvK 12345678, Dutch, founded 2019, no link to the listed entity.";
+      const other = body("Belmarsk Marine Tradin");
+      expect(refusal(() => checkKyb({ ...other, screening: { ...other.screening, result: "potential", hits: [hit("potential")] }, potential_hit_review: why }, "o", NOW, list, cloud))).toBe("kyb_screening");
+      const same = body("Zarnovia Heavy Industrie");
+      expect(refusal(() => checkKyb({ ...same, screening: { ...same.screening, result: "potential", hits: [hit("potential")] }, potential_hit_review: why }, "o", NOW, list, cloud))).toBe("recorded");
+    });
+
+    it("refused: another list here that is not newer (older, or of the same moment)", async () => {
+      for (const at of ["2026-11-07T09:00:00.000Z", built]) {
+        const { list, body, cloud } = await renewed(at);
+        expect(refusal(() => checkKyb(body("Acme Pilot B.V."), "o", NOW, list, cloud))).toBe("kyb_screening");
+      }
+    });
+  });
 });
 
 describe("retention", () => {

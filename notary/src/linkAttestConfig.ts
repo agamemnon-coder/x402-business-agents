@@ -15,6 +15,9 @@
 //                                  when it changes; required with the policies (an empty list is "[]")
 //   NOTARY_LOST_NOTICES_DIR        optional: <peer>.json, the owner-signed lost reports to forward to that laptop
 //
+// With NOTARY_TRUST_LIST=1 (./trustList.ts) the signed list counts beside that file: a laptop on it is refused, one that
+// measured something on it is refused, and while the list is missing or too old no laptop is relayed anything.
+//
 // Fail closed: a malformed file, a missing verifier, a device peer without a policy, a policy for a peer the hub does
 // not know: an error at start, and nothing is served.
 import { createHash } from "node:crypto";
@@ -23,17 +26,18 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { PeerAttestation } from "./dialoutHub.js";
+import type { TrustListHolder } from "./trustList.js";
 
 const Policy = z.object({ schema: z.literal("purser.device-attestation-policy/v1"), device: z.string().regex(/^[a-z0-9-]{1,64}$/) }).passthrough();
 const Revocations = z.array(z.object({ key_id: z.string(), kind: z.enum(["notary", "vault", "device"]), device: z.string(), company: z.string(), revoked_at: z.string(), report_sha256: z.string() }).strict()).max(10_000);
 type Revocation = z.infer<typeof Revocations>[number];
 
 /** What the verifier module exports (structural: src/attest/linkAttestation.ts linkAttestation). */
-type Factory = (o: { policies: Record<string, unknown>; company: string; revocations: () => readonly Revocation[]; log?: (e: Record<string, unknown>) => void }) => PeerAttestation;
+type Factory = (o: { policies: Record<string, unknown>; company: string; revocations: () => readonly Revocation[]; withdrawn?: () => readonly string[]; refusal?: () => string | null; log?: (e: Record<string, unknown>) => void }) => PeerAttestation;
 
 export interface LinkAttestationSetup { attestation?: PeerAttestation; lostNotices?: (peer: string) => Record<string, unknown>[] }
 
-export async function linkAttestationFrom(env: NodeJS.ProcessEnv, peers: Record<string, string>, log: (e: Record<string, unknown>) => void, load: (path: string) => Promise<unknown> = (p) => import(pathToFileURL(p).href)): Promise<LinkAttestationSetup> {
+export async function linkAttestationFrom(env: NodeJS.ProcessEnv, peers: Record<string, string>, log: (e: Record<string, unknown>) => void, load: (path: string) => Promise<unknown> = (p) => import(pathToFileURL(p).href), trust?: TrustListHolder): Promise<LinkAttestationSetup> {
   const devicePeers = (env.NOTARY_DIALOUT_DEVICE_PEERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   const out: LinkAttestationSetup = {};
   if (env.NOTARY_LOST_NOTICES_DIR) {
@@ -77,7 +81,7 @@ export async function linkAttestationFrom(env: NodeJS.ProcessEnv, peers: Record<
   }
   const mod = (await load(env.NOTARY_ATTEST_VERIFIER)) as { linkAttestation?: unknown };
   if (typeof mod.linkAttestation !== "function") throw new Error("NOTARY_ATTEST_VERIFIER does not export linkAttestation");
-  out.attestation = (mod.linkAttestation as Factory)({ policies, company, revocations, log });
+  out.attestation = (mod.linkAttestation as Factory)({ policies, company, log, revocations: trust ? () => [...revocations(), ...trust.revocations()] : revocations, ...(trust ? { withdrawn: () => trust.withdrawn(), refusal: () => trust.refusal() } : {}) });
   for (const p of devicePeers) if (!out.attestation.required(p)) throw new Error(`the verifier does not require ${p} to attest: refused to start`);
   return out;
 }

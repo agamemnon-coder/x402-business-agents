@@ -2,8 +2,10 @@
 // each figure is counted again here from its record, so a chart cannot drift from what it plots.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 
 /** The ✅ count per status column of docs/controls.md's control tables, and the number of controls. */
 export function controlCounts(md = read("docs/controls.md")): { controls: number; yes: Record<string, number>; na: Record<string, number> } {

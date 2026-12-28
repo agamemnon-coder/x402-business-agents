@@ -1,12 +1,13 @@
 // The people of a company in the tests that run the Worker in local workerd (test/cloud-*-workerd.test.ts), where no
 // test writes a row: an owner signed in with a passkey, and a platform admin who records the signed agreement in
-// person, each over the cloud's own routes. Made-up names and keys.
+// person, each over the cloud's own routes; only a final text has no route yet (./workerdSeed.ts). Made-up names and keys.
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../../cloud/src/adminPasskeys.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInAssertion } from "./cloud.js";
 
+interface AdminIn { key: string; headers: Record<string, string> }
 interface Answer { status: number; json: Record<string, unknown> }
 type Req = (method: string, path: string, o?: { key?: string; body?: unknown; headers?: Record<string, string> }) => Promise<Answer>;
 
@@ -19,17 +20,24 @@ const person = () => {
 /** The admin's entry for the Worker's ADMIN_KEYS, and what the people do. */
 export function workerdPeople(req: Req) {
   const made = newAdminKey({ id: "workerd-test", scopes: ["tenants", "recovery", "read", "try"], days: 30, now: new Date() }), admin = person();
-  let session: Promise<{ key: string; headers: Record<string, string> }> | null = null;
-  const adminIn = async () => {
+  let session: { until: number; at: Promise<AdminIn> } | null = null, registered: Promise<unknown> | null = null;
+  const register = async () => {
     const { p, ...pub } = admin, key = await made;
     const reg = must(await req("POST", "/v1/admin/passkey/challenge", { key: key.key, body: { purpose: "register" } }), 200, "admin passkey challenge");
     must(await req("POST", "/v1/admin/passkey", { key: key.key, body: { challenge_id: reg.challenge_id, ...pub, assertion: signInAssertion(p, reg.challenge as string) } }), 201, "admin passkey");
+  };
+  const signIn = async (): Promise<AdminIn> => {
+    await (registered ??= register());
+    const { p, ...pub } = admin;
     const ch = must(await req("POST", "/v1/admin/signin/challenge"), 200, "admin sign-in challenge");
     const s = must(await req("POST", "/v1/admin/signin", { body: { challenge_id: ch.challenge_id, credential_id: pub.credential_id, assertion: signInAssertion(p, ch.challenge as string) } }), 200, "admin sign-in");
     return { key: s.session as string, headers: { [ADMIN_STEP_UP_HEADER]: s.step_up as string } };
   };
+  /** The admin's session and a fresh passkey step-up, as a deployed Worker asks of every platform action. A step-up lasts five minutes: a new sign-in after four. */
+  const adminIn = (): Promise<AdminIn> => (session && session.until > Date.now() ? session : (session = { until: Date.now() + 4 * 60_000, at: signIn() })).at;
   return {
     adminKeys: made.then((k) => k.entry),
+    admin: adminIn,
     /** The owner of a company just made (`starter`: its first key), signed in. */
     async owner(slug: string, owner: string, starter: string): Promise<string> {
       const { p, ...pub } = person();
@@ -40,8 +48,10 @@ export function workerdPeople(req: Req) {
     },
     /** The company's signed agreement recorded: before it, no own invoice goes in (docs/pilot/agreement-gate.md). */
     async agreement(tenantId: string): Promise<void> {
-      const a = await (session ??= adminIn());
-      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "1.0", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true } }), 201, "agreement");
+      const a = await adminIn();
+      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "0.2", language: "en", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true, leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" } } }), 201, "agreement");
+      // The text recorded above is a draft, which opens nothing: a final one, and Purser's own agreements (./workerdSeed.ts).
+      must(await req("POST", `/__test/agreement/${tenantId}`), 201, "final agreement");
     },
   };
 }

@@ -61,7 +61,7 @@ const PERSON = { user: { id: "u_1" }, demo: null, sees: ["engine"] };
 
 describe("the line on Home", () => {
   it("shows once for a release, for this person, and stays on the page until it is closed", () => {
-    const store = new Map<string, string>(), a = load(store), line = a.newsLine(PERSON)!;
+    const store = new Map<string, string>([["purser.cloud.news.u_1", "2026-01-01"]]), a = load(store), line = a.newsLine(PERSON)!;
     expect(text(line)).toBe("Purser was updated. See what's new");
     expect(flat(line).find((e) => e.tag === "a")!.href).toBe("#/whats-new");
     expect([...store]).toEqual([["purser.cloud.news.u_1", NEWS[0]!.date]]);
@@ -72,14 +72,20 @@ describe("the line on Home", () => {
     x.onclick!();
     expect([line.gone, a.h1.focused, a.newsLine(PERSON)]).toEqual([true, true, null]);
     expect(load(store).newsLine(PERSON)).toBeNull();
-    // Somebody else on this computer, and the next release.
-    expect(load(store).newsLine({ user: { id: "u_2" } })).not.toBeNull();
+    // Somebody else on this computer has their own; and the next release.
+    store.set("purser.cloud.news.u_2", "2026-01-01"); expect(load(store).newsLine({ user: { id: "u_2" } })).not.toBeNull();
     store.set("purser.cloud.news.u_1", "2026-01-01");
     expect(load(store, true).newsLine(PERSON)!.kids.map(text).join("")).toContain("Purser is bijgewerkt.");
   });
 
-  it("shows again when the browser keeps nothing, and never fails on it", () => {
-    for (let i = 0; i < 2; i++) expect(load(null).newsLine(PERSON)).not.toBeNull();
+  it("says nothing at a first visit, when all of it is new; from then on the next release is told", () => {
+    // 27 Dec 2026: a pilot read "Purser was updated" minutes after their first sign-in.
+    const store = new Map<string, string>(), a = load(store);
+    expect(a.newsLine(PERSON)).toBeNull(); expect(a.newsLine(PERSON)).toBeNull(); expect([...store]).toEqual([["purser.cloud.news.u_1", NEWS[0]!.date]]);
+  });
+
+  it("never fails where the browser keeps nothing", () => {
+    for (let i = 0; i < 2; i++) expect(load(null).newsLine(PERSON)).toBeNull();
   });
 
   it("is not for a guest of the demo", () => {

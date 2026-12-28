@@ -237,14 +237,13 @@ describe("a held invoice whose document stops opening", () => {
 });
 
 describe("what was found once keeps holding", () => {
-  it("a mail that says the supplier collects the bill, when the bill was filed but never read: it is held once it is read", async () => {
+  it("a mail that says the supplier collects the bill, when the bill was filed but never read: it is read now, and held", async () => {
     const pdf = await pdfOf(EN);
     await ingestDocument(db, deps, { bytes: pdf, filename: "a.pdf", source: "folder" });
     db.pragma("foreign_keys = OFF");
     db.prepare("DELETE FROM ap_invoices").run();
     const [again] = await ingestEmail(db, deps, emlWith(pdf, "a.pdf", "This invoice will be collected from your bank account by direct debit on 16 November."), { sender_auth: "pass" });
-    expect(again).toMatchObject({ kind: "duplicate_document", invoice_id: null });
-    const out = await ingestDocument(db, deps, { bytes: pdf, filename: "a.pdf", source: "folder" }, 0, { resumeUnread: true });
+    const out = again!;
     if (out.kind !== "invoice") throw new Error(out.kind);
     expect(out.invoice.status).toBe("needs_review");
     expect(codes(out.invoice.id)).toContain("direct_debit");

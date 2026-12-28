@@ -8,8 +8,15 @@ After=local-fs.target systemd-tmpfiles-setup.service
 Before=systemd-udev-trigger.service usbguard.service greetd.service purser-egress.service chronyd.service sysinit.target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=128
 Type=oneshot
 RemainAfterExit=yes
+# P06-016: this step writes the configuration of the whole machine through other programs. purser_settingsd_t
+# (hardening/selinux/purser.te) is written for the daemon and allows none of that, and this unit, the only one of them
+# without NoNewPrivileges, would enter it: every setting would be refused at boot. Named here until a domain fits it.
+SELinuxContext=-system_u:system_r:unconfined_service_t:s0
 ExecStart=/usr/libexec/purser/purser-settingsd --apply
 
 [Install]

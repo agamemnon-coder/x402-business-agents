@@ -1,9 +1,11 @@
 // `npm run mcp:firewall -- --upstream <url or stdio command>` (src/cli/mcpFirewall.ts): how it reads its arguments and
-// its configuration, and what it hands a stdio upstream. Breaks if Purser's own keys (the ledger path, Airwallex keys,
-// PURSER_*) reach a third-party MCP server's process, if a token is taken from the command line instead of the
+// its configuration, and what it hands a stdio upstream. Breaks if anything but the short list a program needs to run,
+// and the names the owner lists, reaches a third-party MCP server's process, if one of Purser's own keys can be listed
+// there, if a token is taken from the command line instead of the
 // environment, or if a configuration that does not parse is used instead of refused.
 import { describe, expect, it } from "vitest";
 import { parseFirewallArgs, parseFirewallConfig, upstreamEnv } from "../src/cli/mcpFirewall.js";
+import { RUNNER_SECRETS } from "../src/ops/startGate.js";
 
 describe("mcp:firewall's arguments", () => {
   it("takes an http(s) URL or a stdio command, quoted parts kept together", () => {
@@ -25,8 +27,28 @@ describe("mcp:firewall's arguments", () => {
     expect(() => parseFirewallConfig('{"terms":{"x":{"amount_unit":"pennies"}}}')).toThrow();
   });
 
-  it("hands a stdio upstream the environment without Purser's own keys", () => {
-    const env = upstreamEnv({ PATH: "/usr/bin", HOME: "/home/x", BANK_MCP_TOKEN: "t", KIT11_DB: "/ledger.db", PURSER_FIREWALL_UPSTREAM_TOKEN: "u", AIRWALLEX_API_KEY: "k", AIRWALLEX_CLIENT_ID: "c", METAL_RPC_URL: "r", ANTHROPIC_API_KEY: "a" });
-    expect(env).toEqual({ PATH: "/usr/bin", HOME: "/home/x", BANK_MCP_TOKEN: "t" });
+  // 24 Dec 2026: a list of Purser's own prefixes was left out and everything else passed on, among it the bookkeeping,
+  // Cloudflare and Google secrets of RUNNER_SECRETS. Now a short list passes, and what the owner names.
+  it("hands a stdio upstream only what a program needs to start, and the names the owner lists", () => {
+    const own = { PATH: "/usr/bin", HOME: "/home/x", LC_ALL: "C.UTF-8" };
+    const secrets = Object.fromEntries([...RUNNER_SECRETS, "SOME_NEW_VENDOR_SECRET", "BANK_MCP_TOKEN", "HTTPS_PROXY", "NODE_OPTIONS", "KIT11_DB"].map((n) => [n, "x"]));
+    expect(upstreamEnv({ ...own, ...secrets })).toEqual(own);
+    expect(upstreamEnv({ ...own, ...secrets }, ["BANK_MCP_TOKEN", "NOT_SET"])).toEqual({ ...own, BANK_MCP_TOKEN: "x" });
+  });
+
+  it("one of Purser's own secrets is refused also when the owner lists it", () => {
+    for (const n of [...RUNNER_SECRETS, "KIT11_DB", "purser_ledger_key"]) expect(() => upstreamEnv({ [n]: "x" }, [n]), n).toThrow(/never handed/);
+    expect(parseFirewallConfig(JSON.stringify({ env: ["BANK_MCP_TOKEN"] }))).toEqual({ env: ["BANK_MCP_TOKEN"] });
+    expect(() => parseFirewallConfig(JSON.stringify({ env: ["BANK*"] }))).toThrow();
+  });
+
+  it("passes a name the owner lists for that server, and refuses one of Purser's own there too", () => {
+    const { env } = parseFirewallConfig('{"env":["BANK_MCP_TOKEN","NOT_SET_HERE"]}');
+    expect(upstreamEnv({ PATH: "/usr/bin", BANK_MCP_TOKEN: "t", OTHER_TOKEN: "o" }, env)).toEqual({ PATH: "/usr/bin", BANK_MCP_TOKEN: "t" });
+    for (const own of ["KIT11_DB", "PURSER_FIREWALL_UPSTREAM_TOKEN", "AIRWALLEX_API_KEY", "ERP_MONEYBIRD_TOKEN", "RELAY_TOKEN", "CLOUDFLARE_API_TOKEN", "OWNERS_DONOR_KEY", "OAUTH_TOKEN_KEY", "anthropic_api_key"]) {
+      expect(() => parseFirewallConfig(JSON.stringify({ env: [own] })), own).toThrow(/Purser's own/);
+      expect(() => upstreamEnv({ [own]: "k" }, [own]), own).toThrow(/Purser's own/);
+    }
+    expect(() => parseFirewallConfig('{"env":["BANK_*"]}')).toThrow();
   });
 });

@@ -6,7 +6,7 @@
 
 **The code a page runs is the code that was published: each Worker built twice and identical, each deploy's code manifest signed (Ed25519 + ML-DSA-65) and in a public log, and a client that refuses to sign when the page's scripts are not in it.**
 
-[![Builds: two, identical, file for file](https://img.shields.io/badge/builds-two%2C_identical_file_for_file-007f78?style=flat-square&labelColor=0b1c2c)](#reproducible-builds)&nbsp;[![Manifest: Ed25519 + ML-DSA-65](https://img.shields.io/badge/manifest-Ed25519_%2B_ML--DSA--65-007f78?style=flat-square&labelColor=0b1c2c)](#the-code-manifest)&nbsp;[![Log: Sigstore Rekor](https://img.shields.io/badge/log-Sigstore_Rekor-007f78?style=flat-square&labelColor=0b1c2c)](#the-log-and-the-witness-hand-off)&nbsp;[![Status: owner steps left](https://img.shields.io/badge/status-owner_steps_left-46596a?style=flat-square&labelColor=0b1c2c)](#owner-steps)
+[![Builds: two, identical, file for file](../assets/badges/builds-two~2C_identical_file_for_file-007f78.svg)](#reproducible-builds)&nbsp;[![Manifest: Ed25519 + ML-DSA-65](../assets/badges/manifest-Ed25519_~2B_ML--DSA--65-007f78.svg)](#the-code-manifest)&nbsp;[![Log: Sigstore Rekor](../assets/badges/log-Sigstore_Rekor-007f78.svg)](#the-log-and-the-witness-hand-off)&nbsp;[![Status: owner steps left](../assets/badges/status-owner_steps_left-46596a.svg)](#owner-steps)
 
 [The risk](#the-risk) · [Like Code Verify](#like-code-verify) · [Reproducible builds](#reproducible-builds) · [The code manifest](#the-code-manifest) · [Keys](#keys) · [The log](#the-log-and-the-witness-hand-off) · [The deploy gate](#the-deploy-gate) · [Staged until the key exists](#staged-until-the-key-exists) · [After a deploy](#after-a-deploy) · [The verifier's contract](#the-verifiers-contract) · [Limits](#what-it-does-not-do) · [Owner steps](#owner-steps)
 
@@ -78,6 +78,14 @@ two builds file by file before anything else happens (`src/codeTransparency/buil
   (`--no-bundle` sends the script and its modules only): `README.md`, which names the time of the build, and the source
   maps (`*.map`), whose `sourceRoot` is the absolute output folder. Both are removed (`normaliseBundle`) and named in
   the build report.
+
+**Built again elsewhere** (P17-015). Two builds on one machine do not show a machine that adds something. The nightly
+`release-verify` workflow has a job per Worker that takes the manifest the live site serves, checks both signatures and its
+place in the log, builds the commit it names from the public source on another machine, and compares every file by SHA-384
+with what was signed. Anyone can do the same: `npm run code-transparency -- rebuild --only kit11` in a clone with its
+history (`--record <file>` for a manifest you kept). The only files that may differ are in `MAY_DIFFER`
+(`src/codeTransparency/build.ts`), each with the reason, and neither is ever uploaded. Before anything is built it refuses
+a manifest that is unsigned or not in the log, another site's, a commit that is not on `main`, and an unknown build input.
 
 **What is reproducible now** (4 December, this branch, measured by building both Workers twice in two folders with the
 pinned environment): both bundles came out identical, file for file. purser-try: 17 files (`entry.js`, 8,633,171
@@ -218,6 +226,12 @@ difference:
 - every file of the bundle that has a URL answers there with exactly its bytes (SHA-384 and size);
 - every approval page answers, every script it runs passes the client's own check (`verifyPageAgainstManifest`), and
   each `<script src>` carries the integrity attribute of the bytes listed.
+
+A Worker's own code is never served, so this alone does not see it change. `src/codeTransparency/liveScript.ts` (`npm run
+cloud:drift`, with a read-only Cloudflare token) asks Cloudflare which version answers and what its modules are, and holds
+them to the same manifest: one version alone at 100%, stamped with the manifest's commit, every module's SHA-384 as
+listed, the commit on `main` and not older than the last deployment GitHub has on record. Both run daily
+(`.github/workflows/live-watch.yml`; docs/runbook.md, "Is what runs what we shipped?").
 
 What it proves: what the site serves now, to the machine that checks. A server that answers this check one way and a
 phone another is what the client's check is for.

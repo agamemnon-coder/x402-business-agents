@@ -21,8 +21,9 @@ export interface AdoptableRow {
  * The payout row under this request_id in this company's ledger, if a webhook may have it looked up for adoption: still
  * SUBMITTING with no transfer id (the create's answer was lost, or the process died before it was written), and written
  * by exactly one invoice or supplier payment whose signed terms name this request_id and whose hash the row carries.
- * Anything else (no such row, a row closed or already holding a transfer, a replacement or batch line, two proposals
- * under one id) is null: the webhook stays checked as before.
+ * Anything else (no such row, a row closed or already holding a transfer, a replacement, two proposals
+ * under one id) is null: the webhook stays checked as before. A line of a batch
+ * is such a payment too: whether its batch is one transfer at Airwallex is ../policy/awxBatchLink.ts's to say.
  */
 export function adoptableRow(db: DB, requestId: string): AdoptableRow | null {
   const row = db.prepare("SELECT request_id, invoice_no, status, transfer_id, approval_sha256 FROM transfers WHERE request_id = ?").get(requestId) as

@@ -27,15 +27,15 @@ const row = (t: TestTenant, ts: string, event: string, subject: string | null, p
 const november = (t = A) => buildDigest(c.env.sql, t.id, "2026-11");
 
 describe("payments that did not go through", () => {
-  it("a refused and a failed payment are held with their reason, oldest first; one refused in another month is not", async () => {
+  it("two refused payments are held with their reason, oldest first; one refused in another month is not", async () => {
     for (const id of ["1", "2", "3"]) await invoice(A, id, "ready", "2026-11-20T10:00:00Z", { proposal_id: `P-${id}` });
     await row(A, "2026-11-12T10:00:00Z", "payment.rationale", "P-1", { proposal_id: "P-1", outcome: "refused", refused: "the terms changed after the signature", amount: "75.50", currency: "USD", payee: "Example Payee" });
-    // Written without its proposal id: the row's subject names it. Without a reason or its own amount: the invoice's.
-    await row(A, "2026-11-05T10:00:00Z", "payment.rationale", "P-2", { outcome: "failed" });
-    await row(A, "2026-10-31T23:59:59Z", "payment.rationale", "P-3", { outcome: "refused", refused: "October's" });
+    // Written without its proposal id: the row's subject names it. Without a reason or its own amount: the outcome, and the invoice's.
+    await row(A, "2026-11-05T10:00:00Z", "payment.rationale", "P-2", { outcome: "refused" });
+    await row(A, "2026-10-31T22:59:59Z", "payment.rationale", "P-3", { outcome: "refused", refused: "October's" });
     const d = await november();
     expect(d.held).toEqual([
-      { invoice: "2", payee: "Example Supplies BV", amount: "100.00", currency: "EUR", why: "failed", at: "2026-11-05T10:00:00Z" },
+      { invoice: "2", payee: "Example Supplies BV", amount: "100.00", currency: "EUR", why: "refused", at: "2026-11-05T10:00:00Z" },
       { invoice: "1", payee: "Example Payee", amount: "75.50", currency: "USD", why: "the terms changed after the signature", at: "2026-11-12T10:00:00Z" },
     ]);
     expect([d.paid, d.paid_total]).toEqual([[], {}]);
@@ -43,9 +43,9 @@ describe("payments that did not go through", () => {
     expect((await november(B)).held).toEqual([]);
   });
 
-  it("the month ends at its last instant: a payment at midnight on the first is the next month's", async () => {
-    await invoice(A, "1", "paid", "2026-12-01T00:00:00.000Z", { paid_at: "2026-12-01T00:00:00.000Z" });
-    await invoice(A, "2", "paid", "2026-11-30T23:59:59.999Z", { paid_at: "2026-11-30T23:59:59.999Z" });
+  it("the month is a month in Amsterdam and ends at its last instant: a payment at midnight there is the next month's", async () => {
+    await invoice(A, "1", "paid", "2026-11-30T23:00:00.000Z", { paid_at: "2026-11-30T23:00:00.000Z" });
+    await invoice(A, "2", "paid", "2026-11-30T22:59:59.999Z", { paid_at: "2026-11-30T22:59:59.999Z" });
     expect((await november()).paid.map((p) => p.invoice)).toEqual(["2"]);
     expect((await buildDigest(c.env.sql, A.id, "2026-12")).paid.map((p) => p.invoice)).toEqual(["1"]);
     await expect(buildDigest(c.env.sql, A.id, "2026-13")).rejects.toThrow("month is YYYY-MM");
@@ -91,13 +91,13 @@ describe("what the owners are told", () => {
     expect(await runMonthlyDigests({ ...env, sql: noLog }, NOW)).toBe(2);
     expect((await keptDigest(c.env.sql, A.id, "2026-11"))!.digest.reads).toBeNull();
     expect(mails.map((m) => m.to)).toEqual(["owner@example.com"]);
-    expect(mails[0]!.text).toContain("0 paid, 0 held, 2 limit changes, 0 supplier changes, exports of data not known.");
+    expect(mails[0]!.text).toMatch(/Betaald: 0\n[\s\S]*Grens, leverancier gewijzigd: 2\nExports van gegevens: niet bekend/);
     // Run again: kept once, nobody told twice.
     expect(await runMonthlyDigests(env, NOW)).toBe(0);
     expect(mails).toHaveLength(1);
   });
 
-  it("one of each is said in the singular", async () => {
+  it("a limit and a supplier changed are counted together, and an export by itself", async () => {
     await c.env.sql.run("UPDATE users SET email = 'owner@example.com' WHERE tenant_id = ? AND role = 'owner'", [A.id]);
     await row(A, "2026-11-03T00:00:00Z", "policy.changed", "k", { from: "1", to: "2" });
     await row(A, "2026-11-03T00:00:00Z", "payee.added", "k", {});
@@ -105,7 +105,7 @@ describe("what the owners are told", () => {
     expect((await november()).reads).toEqual([{ what: "export", route: "GET /v1/transactions/export.csv", by: "someone", at: "2026-11-04T00:00:00Z" }]);
     expect((await november(B)).reads).toEqual([]);
     await runMonthlyDigests(env, NOW);
-    expect(mails[0]!.text).toContain("1 limit change, 1 supplier change, 1 export of data.");
+    expect(mails[0]!.text).toMatch(/Grens, leverancier gewijzigd: 2\nExports van gegevens: 1(\n|$)/);
   });
 
   it("switching the mail back on is told too; when the telling fails, no owner is counted as told", async () => {

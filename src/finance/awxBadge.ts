@@ -56,10 +56,12 @@ export function badgeOf(rec: ReconcileLike | null | undefined, now: Date): AwxBa
   if (!rec || rec.source !== "airwallex-sandbox" || !rec.data || rec.data.computed !== true) return grey;
   const checked = count(rec.data.checked), matched = count(rec.data.matched), differences = count(rec.data.differences);
   const unknown = Array.isArray(rec.data.unknown_at_airwallex) ? rec.data.unknown_at_airwallex.length : null;
+  // Rows no record holds are counted by the gateway, never shown (worker/src/awxRead.ts): unmatched all the same.
+  const hidden = rec.data.unknown_not_shown === undefined ? 0 : count(rec.data.unknown_not_shown);
   // Every figure must be there and add up; anything else is no badge at all.
-  if (checked === null || matched === null || differences === null || unknown === null || checked === 0 || matched + differences !== checked) return grey;
+  if (checked === null || matched === null || differences === null || unknown === null || hidden === null || checked === 0 || matched + differences !== checked) return grey;
   const readAt = typeof rec.read_at === "string" && !Number.isNaN(Date.parse(rec.read_at)) ? rec.read_at : null;
-  const unmatched = differences + unknown;
+  const unmatched = differences + unknown + hidden;
   if (unmatched === 0) return { ...grey, state: "matched", matched, checked, unmatched, read_at: readAt, text: `all ${checked} matched` };
   return { ...grey, state: "unmatched", matched, checked, unmatched, read_at: readAt, text: `${unmatched} unmatched`, list_url: AWX_BADGE_LIST_URL };
 }

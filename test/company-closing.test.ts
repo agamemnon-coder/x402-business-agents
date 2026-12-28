@@ -233,7 +233,7 @@ describe("told counts only an active owner", () => {
   it("a deactivated owner's address does not; an active owner's beside it does", async () => {
     await c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, 'x', 'x', 'x') ON CONFLICT (tenant_id, user_id) DO UPDATE SET deactivated_at = 'x'", [p.id, p.owner]);
     await run(30);
-    expect(mails.length).toBeGreaterThan(0);
+    expect(mails).toEqual([]); // They left: no company mail reaches them (24 Dec 2026).
     expect(await pilotsNotTold(c.env.sql)).toHaveLength(1);
     expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 0 });
     await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, email, created_at) VALUES (?, 'u_new', 'New owner', 'owner', 'new@pilot.example', 'x')", [p.id]);

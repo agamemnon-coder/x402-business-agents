@@ -1,3 +1,4 @@
+import { sameForm } from "./accountForm.js";
 import { CONFUSABLES, skeleton } from "../policy/fraudCore.js";
 
 /** Any dash, with the spaces around it: one "-" in an invoice number as compared. */
@@ -130,7 +131,9 @@ export function sameLedgerInvoice(a: string, aParty: LedgerParty, b: string, bPa
   const yv = y.vendor ?? bParty.vendor ?? null;
   if (!xv || !yv) return true;
   if (skeleton(xv) === skeleton(yv)) return true;
-  return !!aParty.accountSha256 && aParty.accountSha256 === bParty.accountSha256;
+  if (!aParty.accountSha256 || !bParty.accountSha256) return false;
+  // 24 Dec 2026: two fingerprints written in two forms (./accountForm.ts) cannot be told apart from one account's.
+  return aParty.accountSha256 === bParty.accountSha256 || !sameForm(aParty.accountSha256, bParty.accountSha256);
 }
 
 /** The one ledger read negotiatedOriginal makes (a better-sqlite3 handle; no import, so the Worker bundles this file). */
@@ -146,6 +149,30 @@ export function negotiatedOriginal(db: LedgerReader, invoiceNo: string): string 
     WHERE kind IN ('invoice_payment', 'supplier_payment') AND json_extract(terms_json, '$.invoice_no') = ?
       AND json_extract(terms_json, '$.negotiation.original_invoice_no') IS NOT NULL LIMIT 1`).get(invoiceNo) as { o?: unknown } | undefined;
   return typeof r?.o === "string" && r.o ? r.o : null;
+}
+
+/**
+ * negotiatedOriginal for a whole list: every negotiation is read once, at the first number asked, not once for each
+ * (P10-032: with 2,000 bills on file the difference is seconds a payment). For one pass over a list, never kept after it.
+ */
+export function negotiatedOriginals(db: { prepare(sql: string): { all(...params: unknown[]): unknown[] } }): (invoiceNo: string) => string | null {
+  let by: Map<string, string | null> | null = null;
+  return (invoiceNo) => {
+    if (!by) {
+      by = new Map();
+      for (const r of db.prepare(`SELECT json_extract(terms_json, '$.invoice_no') AS no, json_extract(terms_json, '$.negotiation.original_invoice_no') AS o FROM proposals
+        WHERE kind IN ('invoice_payment', 'supplier_payment') AND json_extract(terms_json, '$.negotiation.original_invoice_no') IS NOT NULL ORDER BY rowid`).all() as { no: unknown; o: unknown }[])
+        // The first one of a number speaks for it, as there.
+        if (typeof r.no === "string" && !by.has(r.no)) by.set(r.no, typeof r.o === "string" && r.o ? r.o : null);
+    }
+    return by.get(invoiceNo) ?? null;
+  };
+}
+
+/** Who the payment ledger says an invoice number is from: its invoices row's supplier and account hash, if any. */
+export function partyOf(db: LedgerReader, invoiceNo: string): LedgerParty {
+  const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
+  return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
 }
 
 /** One entry of the payment ledger as the duplicate guards compare it: its number, who it is from, and its bill's original number when it is an agreed invoice. */

@@ -4,6 +4,7 @@
 // conversion per signed request id. Breaks if a suggestion converts on its own, if a rate that moved past the signed
 // maximum still converts, or if a retry converts twice.
 import { describe, expect, it } from "vitest";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { openDb, type DB } from "../src/db/open.js";
 import type { AnyQuote, Balance, Conversion } from "../src/airwallex/port.js";
 import { executeFxConversion } from "../src/executors/fxConversion.js";
@@ -141,6 +142,19 @@ describe("a suggested conversion", () => {
   });
   // Review of 26 Nov: the floor is judged on what is free under the payout lock, the maximum is held, and the holds are
   // checked again right before the create.
+  it("keeps what a lost conversion holds while a retry's look-up fails", async () => {
+    const { db, f, advice } = world();
+    const p = proposeFxConversion(db, advice.suggestions[0]!, f, now), rail = new FakeFx(), make = rail.createConversionAny.bind(rail);
+    approveSigned(db, p.proposal_id, now);
+    rail.createConversionAny = async (a) => { await make(a); throw new AirwallexAmbiguous("/fx/conversions/create", new Error("socket hang up")); };
+    const held = () => db.prepare("SELECT cents FROM payout_reservations WHERE status = 'HELD'").pluck().all();
+    await expect(executeFxConversion(db, rail, p.proposal_id, () => now)).rejects.toThrow(AirwallexAmbiguous);
+    expect(held()).toEqual([46_460]);
+    rail.findConversionByRequestId = async () => { throw new Error("the bank is down"); };
+    await expect(executeFxConversion(db, rail, p.proposal_id, () => now)).rejects.toThrow("the bank is down");
+    expect(held()).toEqual([46_460]);
+  });
+
   it("counts what a supplier payment executing at the same time holds: below the floor, nothing is quoted or converted", async () => {
     const { db, f, advice } = world();
     const p = proposeFxConversion(db, advice.suggestions[0]!, f, now);

@@ -10,11 +10,13 @@
 //   GET  /v1/engine/export          the company in the product's sync format, as a file (pretty JSON, a readme first)
 //   GET  /v1/engine/export.pdf      the same records as an A4 PDF a person reads (14 Nov, owner)
 // Only the engine's interface is imported (types): nothing of the engine reaches the Worker's bundle through this file.
+import { cappedText } from "../../../src/lib/cappedBody.js";
 import { z } from "zod";
 import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import type { Sql } from "../store.js";
 import { BadRequest } from "../read.js";
+import { inboxRefusal } from "../engine/inboxRefusal.js";
 import type { EngineApi } from "../engine/api.js";
 import type { EngineCtx, EngineKit, EngineRoute } from "../engine/routes.js";
 import { tallyFiled, tallyPay } from "./counter.js";
@@ -37,6 +39,7 @@ export const EXPORTS_PER_COMPANY = 5;
 export const EXPORT_README = "Purser's sync format, purser.cloud-sync/v1: this test company's records as a runner's push would send them to an empty Purser Cloud. "
   + "'company' names it and 'made_at' is when this file was made (UTC). 'batches' holds, in order, the documents (each invoice's file in base64, with its SHA-256), "
   + "then the suppliers, invoices, payments, transactions, the ledger's entries and the audit log; each ledger entry and each audit row is chained to the one before it by its hash. "
+  + "Each audit row also names, as a fingerprint inside its hash, the company it was written for: another company's Purser Cloud takes the rest and refuses those rows. "
   + "Test company: made-up data, test money, a simulated bank; nothing real moved. The same records as a PDF a person reads: GET /v1/engine/export.pdf.";
 /** 16 KB since 4 Dec: room for both signatures of a company with a post-quantum leg (an ML-DSA-87 leg alone is about 6.6 KB). */
 export const PAY_BODY_MAX_BYTES = 16_000;
@@ -59,13 +62,9 @@ async function sandboxCalls(sql: Sql, tenant: string, proposalId: string, since:
   } catch { return 0; }
 }
 
-/** What the inbox refuses (not a PDF, too large, the company's document cap) is said in its own words, as a 400. */
+/** What the inbox refuses (not a PDF, too large, the company's document cap, the malware scan) is said as such, never a 500. */
 async function filed<T>(run: () => Promise<T>): Promise<T> {
-  try { return await run(); } catch (x) {
-    const said = x instanceof Error ? x.message : String(x);
-    if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
-    throw x;
-  }
+  try { return await run(); } catch (x) { throw inboxRefusal(x) ?? x; }
 }
 
 /** The counter's tallies and who read the invoice (./counter.ts, ./metrics.ts); neither ever fails the request. */
@@ -114,8 +113,8 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, 
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       // Optional: { credential }, the demo passkey over the challenge a first press answered with (code passkey_needed),
       // when another supplier's invoice names this one as a possible copy (round 7).
-      const raw = (await c.req.text()).slice(0, 16_001);
-      if (raw.length > 16_000) return err(413, "the body is too large");
+      const raw = await cappedText(c.req, 16_000);
+      if (raw === null) return err(413, "the body is too large");
       let credential: unknown;
       try { credential = raw.trim() ? (JSON.parse(raw) as { credential?: unknown }).credential : undefined; } catch { return err(400, "the body is not JSON"); }
       const out = await e.rejectHold(c.params[0]!, credential);
@@ -134,10 +133,15 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, 
       if ("refused" in out) return json(400, { error: out.refused.message, code: `invalid_${out.refused.field}`, message: out.refused.message, field: out.refused.field });
       return json(200, out);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; for a signed-in person who may approve also payee_on_file, one answer for each payment, never part of what is signed: { state (match, differs, none), account (the supplier's whole account number on file, only when it is the account in the terms) }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number.", need: "read", run: on(async (c, e) => {
       const t = await e.terms(c.params[0]!);
       if (t) ownAccountGate(c.caller!, String(t.terms.kind));
-      return t ? json(200, t) : err(404, "no proposal");
+      if (!t) return err(404, "no proposal");
+      // The payee's whole account number on file, beside the terms and never in them: only for a signed-in person who may
+      // sign (never a key, nor a sign-in that reads only). Without it the page says it could not be read; it stops no one.
+      const who = c.caller!, signs = who.kind === "session" && !!who.user && !who.via && who.scopes.has("approve");
+      const file = signs ? await e.payeeOnFile(c.params[0]!).catch(() => null) : null;
+      return json(200, file ? { ...t, payee_on_file: file } : t);
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/pay", summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit.", need: "approve", run: on(async (c, e) => {
       if (!isTryTenant(c.caller!.tenantId)) throw new AuthError(403, "only a test company of the hands-on demo pays through this route; approve pays at once elsewhere");

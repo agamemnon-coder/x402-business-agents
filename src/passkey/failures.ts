@@ -10,13 +10,16 @@ export const FAILURE_CODES = [
   // approvals, rejections and phone policy changes
   "malformed", "unknown_proposal", "not_pending", "terms_tampered", "other_option_approved", "unknown_passkey",
   "revoked_passkey", "unsealed_passkey", "bad_signature", "verify_error", "owner_signing_off", "wrong_account", "not_owner", "store_error",
-  "terms_hash_mismatch", "policy_invalid", "policy_exists", "policy_loosens", "not_device_bound", "not_browser_confirmed",
+  "terms_hash_mismatch", "policy_invalid", "policy_exists", "policy_loosens", "not_device_bound", "not_browser_confirmed", "model_revoked",
   // enrolment
   "no_enrol_window", "wrong_enrol_code", "enrol_verify_failed", "enrol_credential_mismatch", "enrol_store_error", "owner_needs_es256", "aaguid_not_allowed",
   // a credential that carried the passkey's PRF output (the hybrid post-quantum approval's key; src/passkey/pqLegGuard.ts)
   "prf_output_sent",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
+
+/** The refusals that say the signature itself was not a right one of a right key: what Purser Cloud logs as a failed passkey check. */
+export const FORGED_FAILURES: ReadonlySet<FailureCode> = new Set<FailureCode>(["unknown_passkey", "revoked_passkey", "unsealed_passkey", "bad_signature", "terms_hash_mismatch"]);
 
 /** This many refusals in an hour raise the passkey_failures_spike alert. */
 export const PASSKEY_FAILURE_SPIKE = 10;

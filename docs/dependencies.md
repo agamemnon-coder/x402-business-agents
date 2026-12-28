@@ -19,6 +19,30 @@ dependencies, 25 with provenance, one to look at: `pdfkit@0.21.0`, published by 
 replaced the maintainer who published 0.17 to 0.20 (`blikblum`). `test/dependency-provenance.test.ts` holds the signals
 and that every direct dependency is in the record. No scheduled job refreshes it yet.
 
+## Every package, signed and accounted for (25 December, P17-003, X-591-016)
+
+`npm run npm-trust` answers one question about all npm packages the products lock (the runner, the relay, the notary and
+the browser extension; 601 on 25 December): is each one what npm published, by hands we know? It needs no network: it reads
+[security/npm-registry.json](security/npm-registry.json), taken by `npm run npm-trust -- --update`.
+
+| It refuses, whatever is written | It fails until a person says why it is right |
+|---|---|
+| A package nobody has looked up yet, so every version that changes, or one npm gives no day for | Published by someone who neither published nor could publish the version before |
+| Another file than the registry's, or one from another place | The version before proved its build, this one does not |
+| No signature by npm, or one that does not hold under npm's two keys, pinned in the code | Built in another repository than the package or the version before names |
+| Build provenance that does not hold | Someone can publish it now who could not at the last look |
+| | Published less than five days before it was looked up |
+| | It runs a script when it is installed |
+
+"The version before" is the one npm published just before it, and the one Purser locked before it: whoever takes a package
+over can put out two versions in a row. The reasons are in [security/npm-registry-explained.json](security/npm-registry-explained.json), one for one version and
+one change: 22 on 25 December, among them `pdfkit` and six packages under it. 273 of the 601 prove which repository and
+workflow built them; the certificate must be Sigstore's, and the statement about exactly that file. Sigstore's
+transparency log is not read here (`npm audit signatures` does that). npm's signatures are checked again at every run;
+the publishers and the provenance are as whoever took the record found them, so a person reads its diff. Whoever raises
+a package runs `--update` and commits the result, as with the SBOM; `test/npm-trust.test.ts` fails otherwise. Rules and
+code: `src/advisories/npmTrust.ts`, `src/lib/npmProvenance.ts`.
+
 ## Overrides
 
 | Package | Version | Why | Look again |

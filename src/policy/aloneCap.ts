@@ -8,13 +8,15 @@
 //   ap.alone_hour_count  at most this many payments approved alone in any hour: the bank payouts' velocity (default 5)
 // Over any of them the payment is not approved alone: it goes to the CFO with the reason (approveWithinLimit), and the
 // hold is recorded (payment.alone_cap_held). CFO policy: raising or removing a cap loosens (src/policy/loosens.ts).
+// Where the bank is reached through the gateway (useGatewayAloneCap), its own ceiling for a payment without a signature
+// stands beside these, whatever limit the CFO signed (gatewayAloneRefusal): above it the gateway would refuse the call.
 // A payment approved alone that may still move money counts: approved, executing, executed or failed (as the split check).
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { policyValue } from "./rules.js";
 import { POLICY_METHOD } from "./signedApproval.js";
-import { plainCents } from "./withinLimit.js";
+import { ALONE_DAY, ALONE_MAX, plainCents } from "./withinLimit.js";
 
 export const ALONE_HOUR_KEY = "ap.alone_hour_eur";
 export const ALONE_DAY_KEY = "ap.alone_day_eur";
@@ -69,4 +71,19 @@ export function aloneCapRefusal(db: DB, a: { proposalId: string; amount: string;
   const day = approvedAlone(db, a.proposalId, cur, DAY, now);
   if (day.cents + cents > caps.dayCents) return `${cur} ${fromCents(day.cents + cents)} approved alone in the last 24 hours across all payees, above the company's ${cur} ${fromCents(caps.dayCents)} a day: the CFO signs it`;
   return null;
+}
+
+const viaGateway = new WeakMap<DB, () => boolean>();
+/** Told by the host whose bank calls go through the gateway: whether the payment being planned does (Purser Cloud's engine). */
+export const useGatewayAloneCap = (db: DB, on: () => boolean): void => { viaGateway.set(db, on); };
+
+/**
+ * Why the bank gateway would not let this payment out without a signature, in words; null when it would, or when no
+ * gateway is asked. Its day is a calendar day; the 24 hours before now hold today's.
+ */
+export function gatewayAloneRefusal(db: DB, proposalId: string, amount: string, currency: string, now: Date): string | null {
+  if (!viaGateway.get(db)?.()) return null;
+  const cents = plainCents(amount) ?? 0, one = cents > ALONE_MAX;
+  return one || approvedAlone(db, proposalId, currency, DAY, now).cents + cents > ALONE_DAY
+    ? `the bank gateway lets no more than ${currency} ${fromCents(one ? ALONE_MAX : ALONE_DAY)} a ${one ? "payment" : "day"} through without a signature: the CFO signs it` : null;
 }

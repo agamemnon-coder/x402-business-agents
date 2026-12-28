@@ -29,6 +29,8 @@ export interface FirewallConfig {
   payee?: string[];
   block?: string[];
   terms?: Record<string, ArgMap>;
+  /** Names of environment variables a stdio upstream needs (its own token); nothing else beyond the basics reaches it. */
+  env?: string[];
 }
 
 export interface UpstreamTool {

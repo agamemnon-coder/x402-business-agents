@@ -17,6 +17,7 @@
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { passkeySignedChange } from "./aloneLimit.js";
 import { plainCents } from "./withinLimit.js";
 import { checkTaskToken, revokeTaskTokens, TASK_TOKEN_REFUSED } from "./taskTokens.js";
@@ -47,7 +48,7 @@ const payloadOf = (json: string): Record<string, unknown> => { try { return JSON
 /**
  * The mandate `id` as the record puts it in force just before audit row `beforeSeq` (now, when omitted): granted or last
  * widened by a passkey-signed policy change, then only narrowed. Null when there is none, or when any write to it does
- * not follow from the one before (a hand-written setting, a widening without the CFO). Reads the ledger only.
+ * not follow from the one before (a hand-written setting, a widening without the CFO, the row of an old grant written again). Reads the ledger only.
  */
 export function mandateRecord(db: DB, id: string, beforeSeq = Number.MAX_SAFE_INTEGER): MandateRecord | null {
   const key = mandateKey(id);
@@ -59,7 +60,7 @@ export function mandateRecord(db: DB, id: string, beforeSeq = Number.MAX_SAFE_IN
     const p = payloadOf(r.payload_json);
     const to = parsed(p.to);
     if (r.event === "policy.changed") {
-      const signed = to ? passkeySignedChange(db, key, p) : null;
+      const signed = to && !repeatsEarlierChange(rows, r) ? passkeySignedChange(db, key, p) : null;
       now = signed && to ? { id, mandate: to, value: p.to as string, granted_by: signed, seq: r.seq } : null;
     } else if (r.event === MANDATE_NARROWED || r.event === MANDATE_REVOKED) {
       const was = now as MandateRecord | null;

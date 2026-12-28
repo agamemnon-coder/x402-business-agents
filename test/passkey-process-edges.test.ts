@@ -116,7 +116,7 @@ describe("taking a line out of a batch", () => {
       current = batchRow((JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'batch.line_removed' ORDER BY seq DESC LIMIT 1").get() as { payload_json: string }).payload_json) as { next_batch: string }).next_batch);
     }
     const out = await processAssertion(db, removal(auth, current, last), now);
-    expect(out).toEqual({ status: "removed", proposalId: current.proposal_id, message: `${last} taken out; nothing is left in the batch` });
+    expect(out).toEqual({ status: "removed", proposalId: current.proposal_id, nextBatch: null, message: `${last} taken out; nothing is left in the batch` });
     const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'batch.line_removed' ORDER BY seq DESC LIMIT 1").get() as { payload_json: string };
     expect(JSON.parse(row.payload_json)).toMatchObject({ line: last, next_batch: null });
     expect(statusOf(current.proposal_id)).toBe("SUPERSEDED");

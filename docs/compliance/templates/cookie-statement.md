@@ -6,7 +6,7 @@
 
 **No tracking cookies, no advertising, no cookie banner: the few cookies Purser sets are strictly necessary for a sign-in you start yourself, visitor counting is cookieless, and your browser keeps your settings on your own device.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Tracking cookies: none](https://img.shields.io/badge/tracking_cookies-none-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-short)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-cookieverklaring-007f78?style=flat-square&labelColor=0b1c2c)](cookieverklaring.md)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Tracking cookies: none](../../assets/badges/tracking_cookies-none-007f78.svg)](#1-in-short)&nbsp;[![Nederlands](../../assets/badges/Nederlands-cookieverklaring-007f78.svg)](cookieverklaring.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027, and when a cookie is added | No | At `/cookies`, always |
+| The maintainer | 1.1 | 27 December 2026 | 21 June 2027, and when a cookie is added | No | At `/cookies`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** Each cookie below is one the code sets; test/legal-contracts.test.ts
@@ -45,9 +45,9 @@ Dutch Telecommunications Act).
 
 ## 3. Counting visitors without cookies
 
-When switched on, Cloudflare Web Analytics counts views of the public pages. It sets no cookie and keeps nothing in
-your browser; Purser sees only counts. The [privacy statement](https://purseragent.com/privacy) says exactly what is
-sent.
+The site counts by itself how often two pages are opened, Home and Try your invoices: the page's name and the day, and
+nothing about you. It sets no cookie, and no page loads a script of another company. You can say no with the switch on
+this page. A browser that sends Global Privacy Control or Do Not Track is not counted.
 
 ## 4. What your browser keeps
 

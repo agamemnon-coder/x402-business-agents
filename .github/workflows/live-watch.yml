@@ -1,0 +1,189 @@
+# The live service held to the repository, daily (P10-005, P10-020; docs/runbook.md, "Is what runs what we shipped?").
+# - served: the files, pages and scripts the three sites serve, against the signed code manifest (npm run
+#   code-transparency -- check-live). Public addresses only: no secret.
+# - account: what Cloudflare runs against the wrangler configs and the zone's settings, and the running code against the
+#   signed manifest (npm run cloud:drift). It asks Cloudflare with a read-only token from the environment live-watch, and
+#   does so only when the owner has put one there; the deploy's token is never here, since it can write.
+# - activity: who changed something at Cloudflare or GitHub since the last look: a new token, a rule, a key, a member
+#   (npm run account:activity, P20-009). Whatever is not on its short list of ordinary acts is a red run.
+# The served job also reads the register of security findings for a day that has passed (npm run findings).
+# All only read. A difference is a red run, and GitHub's failure notice reaches the owner. This log is public, so the
+# account and the activity job say how many differences there are and of what kind (--brief), not which.
+# Every step blocks outbound traffic to anything but the hosts listed (Harden-Runner egress-policy: block).
+name: live-watch
+on:
+  schedule:
+    - cron: "52 4 * * *" # daily, 04:52 UTC
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  served:
+    name: what the sites serve
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository, nothing more
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the Node download), npm, and the three sites.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            purser-try.max-31b.workers.dev:443
+            kit11.max-31b.workers.dev:443
+            app.purseragent.com:443
+            purseragent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Every served file, page and script against the signed manifest
+        run: npm run code-transparency -- check-live
+      # Asked as a browser asks: Cloudflare writes its own script only into a browser's page (src/lib/pageAsMade.ts keeps it out).
+      - name: No script of another company where a person signs
+        if: ${{ !cancelled() }}
+        run: npx tsx scripts/signing-pages-check.ts
+      # P20-037: a finding past its day to be fixed, or to be looked at again (docs/security/findings.md).
+      - name: No security finding past its day
+        if: ${{ !cancelled() }}
+        run: npm run findings
+
+  account:
+    name: what Cloudflare runs
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: live-watch
+      deployment: false
+    permissions:
+      contents: read # check out the repository
+      deployments: read # the last deployment on record of each target
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # As the job above, and Cloudflare's API.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            api.cloudflare.com:443
+            purser-try.max-31b.workers.dev:443
+            kit11.max-31b.workers.dev:443
+            app.purseragent.com:443
+      - name: Is there a read token to ask Cloudflare with?
+        id: asked
+        env:
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_READ_TOKEN" ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; echo "::notice title=live-watch::Cloudflare was not asked in this run (docs/runbook.md)"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.asked.outputs.go == 'yes'
+        with:
+          fetch-depth: 0 # each Worker is held to its config at the commit it runs, which must be on main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.asked.outputs.go == 'yes'
+        with:
+          node-version-file: .nvmrc
+      - if: steps.asked.outputs.go == 'yes'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The settings against the configs, and the running code against the signed manifest
+        if: steps.asked.outputs.go == 'yes'
+        env:
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run cloud:drift -- --brief
+
+  activity:
+    name: who changed something
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: live-watch
+      deployment: false
+    permissions:
+      contents: read # check out the repository; its events and rulesets
+      actions: read # where the last look ended (an artifact of an earlier run)
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            api.cloudflare.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # The next look begins where the last whole one ended, so no act is told twice and none falls between two runs. With
+      # no earlier one (the first run, or a month without), the last 32 hours. Only a mark that main's own run left counts: a
+      # run of a fork or of a branch can leave a file of the same name.
+      - name: Where the last look ended
+        id: from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/last" "$RUNNER_TEMP/mark"
+          run="$(gh api "repos/$REPO/actions/artifacts?name=account-activity-until&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')"
+          if [ -n "$run" ]; then gh run download "$run" -R "$REPO" -n account-activity-until -D "$RUNNER_TEMP/last"; fi
+          since="$(cat "$RUNNER_TEMP/last/until.txt" 2>/dev/null || date -u -d '32 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "::error::the mark of the last look is not a time"; exit 1; }
+          # Six hours back: GitHub says an event may show up that much later than it happened.
+          until="$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "$until" > "$RUNNER_TEMP/mark/until.txt"
+          { echo "since=$since"; echo "until=$until"; } >> "$GITHUB_OUTPUT"
+      - name: Every act since then against the ordinary ones
+        id: look
+        env:
+          SINCE: ${{ steps.from.outputs.since }}
+          UNTIL: ${{ steps.from.outputs.until }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER_READ_TOKEN: ${{ secrets.OWNER_READ_TOKEN }}
+        run: npm run account:activity -- --since "$SINCE" --until "$UNTIL" --brief
+      - name: Mark where this look ended (only when all of it was read)
+        if: always() && steps.look.outputs.read == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: account-activity-until
+          path: ${{ runner.temp }}/mark
+          if-no-files-found: error
+          retention-days: 30

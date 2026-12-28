@@ -31,16 +31,21 @@
 // unsent) that a restore forgot leaves the restored ledger one id behind, and that id is new to Airwallex. Since 10 Dec
 // the supplier and invoice payment executors look up the bill's next LOOKAHEAD_ATTEMPTS ids at Airwallex before an id's
 // first send and before any money step (refuseIfLedgerBehind): a later attempt there stops the send and the bill's
-// planning (transfer.ledger_behind). Not covered: more forgotten attempts in a row than that; the one replacement of a
-// failed payout (src/executors/replaceFailed.ts) and open-banking payments (src/openBanking/pis.ts), which do not look
-// ahead. Payouts planned before 30 Nov carry random ids. A conversion's request id
+// planning (transfer.ledger_behind); the one replacement of a failed payout (src/executors/replaceFailed.ts) looks ahead
+// the same way. Not covered: more forgotten attempts in a row than that; open-banking payments (src/openBanking/pis.ts),
+// which do not look ahead. Payouts planned before 30 Nov carry random ids. A conversion's request id
 // stays random per plan: it moves money only between the company's own balances, and keying it to the bill would let a
-// later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check).
+// later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check). A bill is
+// still converted for once: no plan converts while an earlier conversion of the same bill has no answer or its money is
+// not in yet (src/policy/conversions.ts), and one that was made is in the balance the next plan pays from.
 
+import { sameForm } from "../lib/accountForm.js";
 import { createHash } from "node:crypto";
+import type { Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { fromCents } from "../lib/money.js";
+import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, negotiatedOriginals, partyOf, sameBill } from "../lib/invoiceKey.js";
 import { skeleton } from "../policy/fraudCore.js";
 
 /** A UUID in version 5's shape (SHA-256, version and variant bits set): what Airwallex takes as a request_id. */
@@ -85,13 +90,23 @@ export async function laterAttemptHeld(rail: { findTransferByRequestIdStrict(id:
  * The look-ahead as the executors run it: before any money step of a payout whose request id has no row yet (its first
  * send), so a refusal here leaves no step started and a retry is judged afresh (floors, commitments, holds). A later
  * attempt held: transfer.ledger_behind recorded, and thrown. A failed look-up throws as it is. Writes no payout row.
+ * 24 Dec: the bill's closed payouts are looked up with it (closedButHeld): one the bank holds after all is this bill's
+ * payment. `again`: a row is there and nothing was found under it, so the same is asked before it is sent once more: a
+ * restored ledger may hold an old attempt as unanswered whose bill a later one paid.
  */
-export async function refuseIfLedgerBehind(db: DB, rail: { findTransferByRequestIdStrict(id: string): Promise<{ status: string } | undefined> }, requestId: string, approvalSha256: string): Promise<void> {
-  if (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(requestId)) return;
+export async function refuseIfLedgerBehind(db: DB, rail: ClosedLookup, requestId: string, approvalSha256: string, bill: PayoutBill, o: { again?: true } = {}): Promise<void> {
+  if (!o.again && db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(requestId)) return;
+  const held = await closedButHeld(db, rail, bill, new Date());
+  if (held) throw new Error(held);
   const later = await laterAttemptHeld(rail, requestId);
   if (!later) return;
-  audit(db, "awx-executor", "transfer.ledger_behind", requestId, { request_id: requestId, later: later.requestId, status: later.status, approval_sha256: approvalSha256 });
+  recordLedgerBehind(db, requestId, later, approvalSha256);
   throw new Error(ledgerBehindWords(later));
+}
+
+/** The bill's plan under `requestId` is held for a person (planRequestId): the bank holds `later`, which this ledger does not. */
+export function recordLedgerBehind(db: DB, requestId: string, later: { requestId: string; status: string }, approvalSha256: string): void {
+  audit(db, "awx-executor", "transfer.ledger_behind", requestId, { request_id: requestId, later: later.requestId, status: later.status, approval_sha256: approvalSha256 });
 }
 
 /** The refusal when a later attempt is held (see laterAttemptHeld). */
@@ -114,16 +129,66 @@ function billKey(b: PayoutBill): string {
   return `${skeleton(p.vendor ?? b.vendor)}\n${invoiceKeyLoose(p.no)}`;
 }
 
-const partyOf = (db: DB, invoiceNo: string): LedgerParty => {
-  const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
-  return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
-};
-
-/** How many of this bill's payouts the ledger holds closed (CANCELLED): the attempt the next payout is. */
-export function closedAttempts(db: DB, b: PayoutBill): number {
+/** This bill's payouts the ledger holds closed (CANCELLED). */
+interface ClosedRow { request_id: string; invoice_no: string; transfer_id: string | null; method: string; failure_type: string | null }
+function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
   const mine = { no: b.invoice_no, party: { ...partyOf(db, b.invoice_no), vendor: b.vendor }, original: b.negotiation?.original_invoice_no ?? negotiatedOriginal(db, b.invoice_no) };
-  return (db.prepare("SELECT invoice_no FROM transfers WHERE status = 'CANCELLED'").all() as { invoice_no: string }[])
-    .filter((r) => sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine)).length;
+  const originalOf = negotiatedOriginals(db);
+  return (db.prepare("SELECT request_id, invoice_no, transfer_id, method, failure_type FROM transfers WHERE status = 'CANCELLED'").all() as ClosedRow[])
+    .filter((r) => {
+      const party = partyOf(db, r.invoice_no);
+      // The attempt names the request id: one counted too many is an id the bank has never seen. So no guess here.
+      if (party.accountSha256 && mine.party.accountSha256 && !sameForm(party.accountSha256, mine.party.accountSha256)) throw new Error(`whether ${r.invoice_no} is an earlier payout of this bill cannot be told (its account is kept in another form); nothing is planned`);
+      return sameBill({ no: r.invoice_no, party, original: originalOf(r.invoice_no) }, mine);
+    });
+}
+
+/** Those with no transfer id: the bank may hold one after all, so it is asked before the bill is planned or paid again. */
+export const closedUnsent = (db: DB, b: PayoutBill): ClosedRow[] => closedRows(db, b).filter((r) => r.transfer_id === null);
+
+/** How many of them: the attempt the next payout is. */
+export const closedAttempts = (db: DB, b: PayoutBill): number => closedRows(db, b).length;
+
+/** Whether an owner threw a file of this bill away (./thrownAway.ts) or gave it back (./ownBank.ts givesBack): a person signs its next payment. */
+export const fileThrownFor = (db: DB, b: PayoutBill): boolean => closedRows(db, b).some((r) => r.failure_type === "file_thrown_away" || r.failure_type === "bank_file_given_back");
+
+/** The one read a look-up of a closed payout needs. */
+export type ClosedLookup = { findTransferByRequestIdStrict(id: string): Promise<Transfer | undefined> };
+
+/**
+ * Another payout of this payout's bill that was sent, is on its way, or was closed too and turned out to be at the bank as
+ * this one: then the bill may have been paid twice, and that is what is said.
+ */
+export function alsoPaidUnder(db: DB, r: { request_id: string; invoice_no: string }): { request_id: string; status: string } | undefined {
+  const mine = { no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) };
+  const originalOf = negotiatedOriginals(db);
+  return (db.prepare(`SELECT request_id, invoice_no, status FROM transfers t WHERE request_id <> ? AND (status <> 'CANCELLED'
+      OR EXISTS (SELECT 1 FROM audit_log WHERE event IN ('transfer.found_after_close', 'bank_statement.after_thrown_away') AND json_extract(payload_json, '$.request_id') = t.request_id))`).all(r.request_id) as { request_id: string; invoice_no: string; status: string }[])
+    .find((x) => sameBill({ no: x.invoice_no, party: partyOf(db, x.invoice_no), original: originalOf(x.invoice_no) }, mine));
+}
+
+/** The bank holds a transfer under a payout this ledger closed with no transfer id: recorded once, loudly, for a person. */
+export function recordFoundAfterClose(db: DB, r: { request_id: string; invoice_no: string }, tr: Pick<Transfer, "id" | "status" | "currency" | "amountCents">, now: Date): void {
+  if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.found_after_close' AND subject = ?").get(tr.id)) return;
+  audit(db, "awx-executor", "transfer.found_after_close", tr.id, { request_id: r.request_id, invoice_no: r.invoice_no, status: tr.status, amount: `${tr.currency} ${fromCents(tr.amountCents)}` }, now);
+  audit(db, "system", "airwallex.disagrees", r.request_id, { event: "a payout closed as never sent", object: "transfer", outcome: `the bank holds transfer ${tr.id} (${tr.status}) under a payout the ledger closed` }, now);
+  const other = alsoPaidUnder(db, r);
+  if (other) audit(db, "system", "transfer.maybe_paid_twice", tr.id, { request_id: r.request_id, invoice_no: r.invoice_no, status: tr.status, amount: `${tr.currency} ${fromCents(tr.amountCents)}`, other_request_id: other.request_id, other_status: other.status }, now);
+}
+
+/**
+ * Why this bill is not paid again, or null: the bank holds a transfer under one of its payouts that the ledger closed with
+ * no transfer id (refused at create, held, or closed as never sent, ./neverSent.ts). Asked strictly before the bill is
+ * planned and again before anything is sent; a look-up that fails throws, and nothing is planned or sent.
+ */
+export async function closedButHeld(db: DB, rail: ClosedLookup, b: PayoutBill, now: Date): Promise<string | null> {
+  for (const r of closedUnsent(db, b)) {
+    const tr = await rail.findTransferByRequestIdStrict(r.request_id);
+    if (!tr) continue;
+    recordFoundAfterClose(db, r, tr, now);
+    return `Airwallex holds transfer ${tr.id} (${tr.currency} ${fromCents(tr.amountCents)}, ${tr.status}) under the payout ${r.request_id} that the ledger closed for invoice ${r.invoice_no}; the bill is not paid again, a person checks it now (npm run reconcile)`;
+  }
+  return null;
 }
 
 /** The request id of this bill's next payout in this company's ledger (see the header). */

@@ -6,7 +6,7 @@
 
 **How to report a vulnerability in Purser, the rules you follow, what we promise in return (an answer within 3 working days, no legal action when you follow the rules, credit), and the safe harbour: coordinated vulnerability disclosure as the Dutch NCSC describes it.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Published: always](https://img.shields.io/badge/published-always-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-kwetsbaarheid_melden-007f78?style=flat-square&labelColor=0b1c2c)](kwetsbaarheid-melden.md)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Published: always](../../assets/badges/published-always-007f78.svg)](#document-control)&nbsp;[![Nederlands](../../assets/badges/Nederlands-kwetsbaarheid_melden-007f78.svg)](kwetsbaarheid-melden.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027 | No | At `/responsible-disclosure`, always |
+| The maintainer | 1.1 | 24 December 2026 | 21 June 2027 | No | At `/responsible-disclosure`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** The public, short form of
@@ -46,7 +46,7 @@ protections are meant to hold as if they were.
 - Purser Cloud's test deployment (`purser-try.max-31b.workers.dev`), including `/try`, `/mcp` and the console.
 - The code in the public repository and the packages published from it.
 
-Out of scope: the systems of our partners and providers (Airwallex, Alta, Anthropic, Cloudflare, GitHub and the others
+Out of scope: the systems of the providers we use (Airwallex, Alta, Anthropic, Cloudflare, GitHub and the others
 on our [subprocessors](https://purseragent.com/subprocessors) page): report to them. Also out of scope: findings that
 need someone else's device, account or passkey.
 
@@ -79,7 +79,7 @@ When you investigate, you:
 
 ## 6. What this cannot promise
 
-We cannot bind others. Our promise does not cover our partners' or providers' systems, and the Public Prosecution
+We cannot bind others. Our promise does not cover our providers' systems, and the Public Prosecution
 Service (Openbaar Ministerie) decides independently whether to prosecute; following this policy and its rules is what
 it looks at.
 

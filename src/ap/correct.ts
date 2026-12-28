@@ -13,6 +13,9 @@
 //     and a new supplier asked for with the old name or account. One already before the CFO is decided there first.
 //
 // This file: the refusals, the record, and what the checks add for a corrected invoice.
+import { accountMark } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { ibanSha } from "../agents/invoice.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -131,9 +134,13 @@ export function correctionState(db: DB, inv: ApInvoiceRow, now: Date): { why: st
     ? no(`${inv.id} is signed and waits to be sent: cancel the payment first`, "cancel_payment")
     : no(`${inv.id} waits for a signature or for the bank: what is signed is never changed, and rejecting it closes this invoice`);
   if (inv.status === "paid" || inv.status === "rejected") return no(`${inv.id} is ${inv.status}: it is closed`);
+  if (inv.status === "paid_elsewhere") return no(`${inv.id} is closed as paid another way: open it again first`);
   if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return no(`${inv.id} is no invoice or credit note, so there is nothing of it to correct`);
   const p = inv.proposal_id ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined) : undefined;
   if (p && !OVER.has(p.status)) return no(["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`);
+  // A file of it was made and thrown away (src/payouts/thrownAway.ts) or given back (src/payouts/ownBank.ts givesBack): it may still turn up at the bank under what it was made on.
+  if (db.prepare(`SELECT 1 FROM audit_log a JOIN proposals p ON p.proposal_id = json_extract(a.payload_json, '$.proposal_id') JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id')
+    WHERE a.event = 'ap.status' AND a.subject = ? AND t.status = 'CANCELLED' AND t.failure_type IN ('file_thrown_away', 'bank_file_given_back') LIMIT 1`).get(inv.id)) return no(`a file for your own bank was made of ${inv.id} and given back or thrown away: what it was made on is never changed. If it was read wrongly, reject it and upload it again`);
   // One whose time ran out unsigned can never be signed any more, also before the engine marked it so.
   const add = (db.prepare(ADDING).all(inv.id) as { add_id: string; status: string; expires_at: string }[]).find((x) => x.status !== "PENDING_APPROVAL" || !pastExpiry(db, x, now));
   if (add) return add.status === "PENDING_APPROVAL" ? no(`the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first`, "reject_supplier") : no(`the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`);
@@ -176,12 +183,12 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
     if (!changed.length) throw new Error("nothing was changed: these are the values as they stand");
     const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_corrections WHERE invoice_id = ?").get(id) as { n: number }).n + 1;
     db.prepare("INSERT INTO ap_corrections (invoice_id, n, by_person, note, at, before_json, after_json, changed_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, n, by, (a.note ?? "").trim().slice(0, 500), now.toISOString(), JSON.stringify(flat(was)), JSON.stringify({ ...flat(next), typed: ORDER.filter((k) => fits.data[k] !== undefined) }), JSON.stringify(changed));
+      .run(id, n, by, (a.note ?? "").trim().slice(0, 500), now.toISOString(), sealColumn(db, "ap_corrections.before_json", [id, n], JSON.stringify(flat(was))), sealColumn(db, "ap_corrections.after_json", [id, n], JSON.stringify({ ...flat(next), typed: ORDER.filter((k) => fits.data[k] !== undefined) })), JSON.stringify(changed));
     const r = next.reading;
     // A credit note a person accepted was accepted for the amount it had: that word does not carry over to another.
     db.prepare(`UPDATE ap_invoices SET doc_kind = ?, vendor = ?, invoice_no = ?, issue_date = ?, due_date = ?, currency = ?, subtotal = ?, tax = ?, total = ?, iban_last4 = ?, bic = ?, reading_json = ?, credits_no = ?,
       read_by = CASE WHEN doc_kind = 'unread' THEN 'person' ELSE read_by END, credit_accepted_at = NULL, credit_accepted_by = NULL, review_note = NULL, review_by = NULL, updated_at = ? WHERE id = ?`)
-      .run(next.kind, r.vendor, r.invoice_no, r.issue_date, r.due_date, r.currency, r.subtotal, r.tax, r.total, r.iban.slice(-4), r.bic, JSON.stringify(r), next.credits_no, now.toISOString(), id);
+      .run(next.kind, r.vendor, r.invoice_no, r.issue_date, r.due_date, r.currency, r.subtotal, r.tax, r.total, r.iban.slice(-4), r.bic, sealColumn(db, "ap_invoices.reading_json", id, JSON.stringify(r)), next.credits_no, now.toISOString(), id);
     // What it drew on a purchase order is drawn again on the corrected values, when it is checked (src/ap/purchaseOrders.ts).
     db.prepare("DELETE FROM purchase_order_invoices WHERE invoice_id = ?").run(id);
     // A person said it is no copy of another as both stood then: that word ends, on both sides, and the pair is asked about again.
@@ -249,17 +256,56 @@ function together(rows: Stored[]): Correction {
   };
 }
 
+/** Whether a person ever corrected this invoice: nothing is opened for it, so it answers without the key too. */
+export const wasCorrected = (db: DB, id: string): boolean => hasTable(db) && !!db.prepare("SELECT 1 FROM ap_corrections WHERE invoice_id = ?").get(id);
+
+/** Throws where a correction does not open. The invoice is `unopened` then (./store.ts): ask that first. */
 export function correctionOf(db: DB, id: string): Correction | null {
   if (!hasTable(db)) return null;
-  const rows = db.prepare("SELECT * FROM ap_corrections WHERE invoice_id = ? ORDER BY n").all(id) as Stored[];
+  const rows = (db.prepare("SELECT * FROM ap_corrections WHERE invoice_id = ? ORDER BY n").all(id) as Stored[]).map((r) => opened(db, r));
   return rows.length ? together(rows) : null;
 }
 
-/** Every corrected invoice of the ledger, by its id. */
-export function corrections(db: DB): Map<string, Correction> {
+const opened = (db: DB, r: Stored): Stored => ({ ...r,
+  before_json: openColumn(db, "ap_corrections.before_json", [r.invoice_id, r.n], r.before_json), after_json: openColumn(db, "ap_corrections.after_json", [r.invoice_id, r.n], r.after_json) });
+
+/** What is still known of an invoice whose corrections do not open now, for the checks of other invoices. */
+export interface Remains {
+  /** As Correction has them. */
+  identityAt: string | null;
+  unread: boolean;
+  /** Every field a person changed. */
+  changed: CorrectedField[];
+  /** The number, supplier, amount and currency as first read, where a person changed them; null: changed, and what was read is not to be read anywhere now. */
+  first: Partial<Record<"vendor" | "invoice_no" | "currency" | "total", string | null>>;
+}
+
+/**
+ * 24 Dec 2026: which fields were changed and when stands readable beside the correction, and what each was read as in the
+ * audit log (ap.corrected, written with it). So another copy of the document is still found by what it was first read as.
+ */
+export function remainsOf(db: DB, id: string): Remains {
+  const rows = (db.prepare("SELECT n, at, changed_json FROM ap_corrections WHERE invoice_id = ? ORDER BY n").all(id) as { n: number; at: string; changed_json: string }[]).map((r) => ({ ...r, changed: JSON.parse(r.changed_json) as CorrectedField[] }));
+  const log = new Map((db.prepare("SELECT payload_json FROM audit_log WHERE subject = ? AND event = 'ap.corrected' ORDER BY seq").all(id) as { payload_json: string }[])
+    .map((x) => JSON.parse(x.payload_json) as { n?: unknown; typed?: unknown; fields?: unknown }).map((p) => [p.n, p] as const));
+  const first: Remains["first"] = {};
+  for (const k of ["vendor", "invoice_no", "currency", "total"] as const) {
+    const at = rows.find((r) => r.changed.includes(k));
+    if (!at) continue;
+    const said = log.get(at.n)?.fields, from = (Array.isArray(said) ? said as ({ field?: unknown; from?: unknown } | null)[] : []).find((f) => f?.field === k)?.from;
+    // The log keeps at most 200 characters of a value: one that long may be cut, so it is not known.
+    first[k] = typeof from === "string" && from.length < 200 ? from : null;
+  }
+  return { identityAt: rows.filter((r) => r.changed.some((k) => IDENTITY.includes(k))).at(-1)?.at ?? null, unread: log.get(rows[0]?.n)?.typed === true, changed: ORDER.filter((k) => rows.some((r) => r.changed.includes(k))), first };
+}
+
+/** Every corrected invoice of the ledger, by its id; null for one whose corrections do not open now (remainsOf says what is left of it). */
+export function corrections(db: DB): Map<string, Correction | null> {
   const by = new Map<string, Stored[]>();
   if (hasTable(db)) for (const r of db.prepare("SELECT * FROM ap_corrections ORDER BY invoice_id, n").all() as Stored[]) by.set(r.invoice_id, [...(by.get(r.invoice_id) ?? []), r]);
-  return new Map([...by].map(([id, rows]) => [id, together(rows)]));
+  return new Map([...by].map(([id, rows]) => {
+    try { return [id, together(rows.map((r) => opened(db, r)))]; } catch (e) { if (e instanceof DocUnopenable) return [id, null]; throw e; }
+  }));
 }
 
 /** What the page and the CFO's approval show: each field a person changed, as it was read and as it is now, and who corrected it when. */
@@ -291,7 +337,7 @@ export function correctedFinding(c: Correction): Finding {
 }
 
 /** What the first reading was held for that no correction of it ends. */
-const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "payee_blocked"]);
+const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "payee_blocked", "rejected_renumbered", "credited_by_note", "account_denied", "account_denied_before"]);
 /** The signals of a suspected fraud that are about the account and its holder, not only about how the supplier is written. */
 const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
 const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");
@@ -358,7 +404,7 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
   }
   // Told once where the corrected values say the very same.
   for (const f of before) if (aboutAccount(f) && !out.some((x) => x.code === f.code && x.detail === f.detail)) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
-  const account = payableAccount(inv.reading), sha = account ? ibanSha(account) : null;
+  const account = payableAccount(inv.reading), sha = account ? accountMark(db, ibanSha(account)) : null;
   const onFile = !!sha && suppliersOnFile(db).some((s) => s.iban_sha256 === sha && sameName(s.name, inv.vendor));
   const read = asksAsRead(c);
   for (const f of typed) {

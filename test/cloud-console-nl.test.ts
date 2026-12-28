@@ -4,6 +4,7 @@
 // run the page's own translator (NL_JS) on the activity feed's and the records' templates, and check the chart's account
 // names, the payment's rationale and Ask Purser's panel in Dutch. The browser walk (test/browser/console.check.ts,
 // dutchPass) checks the pages themselves.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ROSTER } from "../cloud/src/agentRoster.js";
 import { ASK_PAGE_COPY, ASK_SKILLS, askPage } from "../cloud/src/ask/page.js";
@@ -65,7 +66,7 @@ describe("every sentence Purser's code writes for the console has its Dutch", ()
 
 describe("the page's translator on the records' templates", () => {
   const row = (event: string, payload: Record<string, unknown>, subject: string | null = null, actor = "treasury") => feedLine({ seq: 1, ts: "2026-11-10T09:00:00Z", actor, event, subject, payload_json: JSON.stringify(payload) })!;
-  it("the activity feed: each kind of line in Dutch, its ids and amounts as they are", () => {
+  it("the activity feed: each kind of line in Dutch, its ids as they are and its amounts with a comma", () => {
     const lines = [
       row("card.charge_approved", { amount: "19.99", currency: "EUR", merchant: "Packwise" }),
       row("card.charge_declined", { amount: "45.00", currency: "EUR", merchant: "Packwise", reason: "LIMIT_EXCEEDED" }),
@@ -91,7 +92,8 @@ describe("the page's translator on the records' templates", () => {
       const nl = english(f.text);
       expect(nl, f.text).not.toBe(f.text);
       expect(bare(nl), f.text).not.toMatch(EN);
-      for (const id of f.text.match(/\b[A-Z]+-[\d-]+\b|\d+\.\d{2}/g) ?? []) expect(nl).toContain(id);
+      // An id as it is; an amount with its Dutch comma (26 Dec 2026).
+      for (const id of f.text.match(/\b[A-Z]+-[\d-]+\b|\d+\.\d{2}/g) ?? []) expect(nl).toContain(/^\d/.test(id) ? id.replace(".", ",").replace(/^(\d)(\d{3},)/, "$1.$2") : id);
     }
     expect(english(row("card.decline_met", { proposal_id: "P-0001", source: "fallback" }).text)).toMatch(/ \(code's fallback, no model\)$/);
     // Each detail src/agents/receivables.ts audits now, without the customer's name.
@@ -101,15 +103,15 @@ describe("the page's translator on the records' templates", () => {
       const nl = english(d);
       expect(nl, d).not.toBe(d);
       expect(bare(nl), d).not.toMatch(EN);
-      for (const id of d.match(/\b[A-Z]+-[\d-]+\b|\d+\.\d{2}/g) ?? []) expect(nl).toContain(id);
+      for (const id of d.match(/\b[A-Z]+-[\d-]+\b|\d+\.\d{2}/g) ?? []) expect(nl).toContain(/^\d/.test(id) ? id.replace(".", ",").replace(/^(\d)(\d{3},)/, "$1.$2") : id);
     }
     expect(english("The CFO")).toBe("De CFO");
     expect(english("Purser's code")).toBe("De code van Purser");
   });
 
-  it("a whole answer: the strings change, the keys, codes and numbers do not", () => {
+  it("a whole answer: the strings change, the keys, codes and figures of their own do not", () => {
     const v = page.nxAll({ status: "active", kind: "sandbox", amount: "19.99", name: "Sourcing agent", label: "prototype · Alta testnet · test money · financier simulated", rows: [{ what: "Purchases on its own company card", in_all: "EUR 100.00 a month" }] }, ["name", "label", "rows[].what", "rows[].in_all"]);
-    expect(v).toEqual({ status: "active", kind: "sandbox", amount: "19.99", name: "Inkoopagent", label: "prototype · Alta-testnet · testgeld · financier nagebootst", rows: [{ what: "Aankopen met de eigen bedrijfskaart", in_all: "EUR 100.00 per maand" }] });
+    expect(v).toEqual({ status: "active", kind: "sandbox", amount: "19.99", name: "Inkoopagent", label: "prototype · Alta-testnet · testgeld · financier nagebootst", rows: [{ what: "Aankopen met de eigen bedrijfskaart", in_all: "EUR 100,00 per maand" }] });
     expect(english("Northwind Outdoor (demo company)")).toBe("Northwind Outdoor (demobedrijf)");
     expect(english("this deployment has no Airwallex gateway")).toBe("deze omgeving heeft geen Airwallex-gateway");
   });
@@ -131,20 +133,20 @@ describe("the page's translator on the records' templates", () => {
 describe("the page's translator leaves synced text as it is", () => {
   const row = (event: string, payload: Record<string, unknown>, subject: string | null = null, actor = "sourcing") => feedLine({ seq: 1, ts: "2026-11-27T10:00:00Z", actor, event, subject, payload_json: JSON.stringify(payload) })!.text;
   it("a marker in a merchant's, a payee's or a reason's text is shown as written and translates nothing", () => {
-    expect(english(row("card.charge_approved", { amount: "249.00", currency: "EUR", merchant: "⟦The CFO⟧" }))).toBe("249.00 EUR betaald bij ⟦The CFO⟧ met de eigen kaart, binnen de limiet");
-    expect(english(row("card.charge_approved", { amount: "249.00", currency: "EUR", merchant: "⟦Purser's code⟧" }))).toBe("249.00 EUR betaald bij ⟦Purser's code⟧ met de eigen kaart, binnen de limiet");
+    expect(english(row("card.charge_approved", { amount: "249.00", currency: "EUR", merchant: "⟦The CFO⟧" }))).toBe("249,00 EUR betaald bij ⟦The CFO⟧ met de eigen kaart, binnen de limiet");
+    expect(english(row("card.charge_approved", { amount: "249.00", currency: "EUR", merchant: "⟦Purser's code⟧" }))).toBe("249,00 EUR betaald bij ⟦Purser's code⟧ met de eigen kaart, binnen de limiet");
     expect(english(row("payee.added", { vendor: "⟦Treasury agent⟧ Ltd" }, null, "awx-executor"))).toBe("⟦Treasury agent⟧ Ltd toegevoegd als begunstigde na goedkeuring van de CFO");
-    expect(english(row("card.charge_declined", { amount: "9.99", currency: "EUR", merchant: "Shop", reason: "LIMIT_EXCEEDED: ⟦still waiting⟧ 1000.00" }))).toBe("Airwallex weigerde 9.99 EUR bij Shop: LIMIT_EXCEEDED: ⟦still waiting⟧ 1000.00");
+    expect(english(row("card.charge_declined", { amount: "9.99", currency: "EUR", merchant: "Shop", reason: "LIMIT_EXCEEDED: ⟦still waiting⟧ 1000.00" }))).toBe("Airwallex weigerde 9,99 EUR bij Shop: LIMIT_EXCEEDED: ⟦still waiting⟧ 1000.00");
     expect(english("⟦⟦The CFO⟧⟧")).toBe("⟦⟦The CFO⟧⟧");
     expect(english("⟦1850.00⟧")).toBe("⟦1850.00⟧");
     // Purser's own markers still work: a proposal's kind and a reason in its sentence.
-    expect(english(row("card.charge_declined", { amount: "9.99", currency: "EUR", merchant: "Shop", reason: "LIMIT_EXCEEDED" }))).toBe("Airwallex weigerde 9.99 EUR bij Shop: boven de limiet van de kaart");
+    expect(english(row("card.charge_declined", { amount: "9.99", currency: "EUR", merchant: "Shop", reason: "LIMIT_EXCEEDED" }))).toBe("Airwallex weigerde 9,99 EUR bij Shop: boven de limiet van de kaart");
   });
 
   it("only an answer's sentence fields: a merchant named Other or Metal stays Other and Metal", () => {
     const dash = { feed: [{ who: "Sourcing agent", text: row("card.charge_approved", { amount: "1.00", currency: "EUR", merchant: "Other" }) }, { who: "The CFO", text: row("card.charge_approved", { amount: "2.00", currency: "EUR", merchant: "Metal" }) }], spend: [{ key: "x", label: "Other" }], merchant: "Other", vendor: "Metal" };
     const nl = page.nxAll(dash, page.nlFields("/v1/dashboard"));
-    expect(nl.feed.map((f) => f.text)).toEqual(["1.00 EUR betaald bij Other met de eigen kaart, binnen de limiet", "2.00 EUR betaald bij Metal met de eigen kaart, binnen de limiet"]);
+    expect(nl.feed.map((f) => f.text)).toEqual(["1,00 EUR betaald bij Other met de eigen kaart, binnen de limiet", "2,00 EUR betaald bij Metal met de eigen kaart, binnen de limiet"]);
     expect(nl.feed.map((f) => f.who)).toEqual(["Inkoopagent", "De CFO"]);
     expect({ merchant: nl.merchant, vendor: nl.vendor }).toEqual({ merchant: "Other", vendor: "Metal" });
     const rails = { label: "Airwallex sandbox · test money", t0: { bookings: [{ counterparty: "Other", what: "x" }, { counterparty: "Stockline (test payee)" }, { counterparty: "⟦The CFO⟧ (test payee)" }] }, tokens: [{ events: [{ merchant: "Metal", outcome: "approved" }] }], refusals: [{ code: "Other", detail: "Metal" }] };
@@ -156,13 +158,25 @@ describe("the page's translator leaves synced text as it is", () => {
     const agents = { agents: [{ id: "sourcing", name: "Sourcing agent", decisions: [{ text: row("card.charge_approved", { amount: "1.00", currency: "EUR", merchant: "Other" }), precedent: { cases: [{ counterparty: "Other", kind: "card purchase" }] } }] }] };
     const na = page.nxAll(agents, page.nlFields("/v1/agents"));
     expect(na.agents[0]!.name).toBe("Inkoopagent");
-    expect(na.agents[0]!.decisions[0]!.text).toBe("1.00 EUR betaald bij Other met de eigen kaart, binnen de limiet");
+    expect(na.agents[0]!.decisions[0]!.text).toBe("1,00 EUR betaald bij Other met de eigen kaart, binnen de limiet");
     expect(na.agents[0]!.decisions[0]!.precedent.cases[0]!.counterparty).toBe("Other");
     expect(page.nxAll({ supplier: "Other (simulated supplier)" }, page.nlFields("/v1/negotiation/recorded")).supplier).toBe("Other (nagebootste leverancier)");
   });
 
   // v1.5.4: on the Agents page, a task mandate with one payee shows that payee alone as the authority map's "to", and a
   // payee named Metal or Other was shown as the catalogue's word. A task mandate's payees are names; other rows' "to" stay sentences.
+  it("what the CFO signs whatever the amount: every part the policy can write, alone in front and all together", () => {
+    const body = /function supplierAsks\(db: DB\): string \{([\s\S]*?)\n\}/.exec(readFileSync("src/policy/authorityMap.ts", "utf8"))![1]!;
+    const parts = [...body.matchAll(/out\.push\((?:`([^`]*)`|"([^"]*)")\)/g)].map((m) => (m[1] ?? m[2])!.replace(/\$\{[^}]*\}/g, "3"));
+    expect(parts.length).toBe(5);
+    const last = parts.at(-1)!;
+    for (const s of [...parts.slice(0, -1).map((p) => `anything above the limit; ${p}; ${last}`), `anything above the limit; ${parts.join("; ")}`]) {
+      expect(bare(english(s)), s).not.toMatch(EN);
+      expect(english(s), s).toMatch(/een nieuwe begunstigde of gewijzigde bankgegevens$/);
+      expect(english(s), s).not.toMatch(/\b(first|above|people|security)\b/);
+    }
+  });
+
   it("a task mandate's payee on the authority map stays as synced, and only a label after it is translated", () => {
     const task = (to: string) => ({ what: "Task: restock (supplier payment)", rail: "Airwallex", per_payment: "x", in_all: "x", from: "x", to, when: "x", under: "task_mandate.m1, granted by cfo (passkey)", needs_cfo: "x" });
     const map = { authority_map: { agents: [{ agent: "treasury", name: "Treasury agent", rows: [
@@ -222,5 +236,61 @@ describe("Ask Purser's panel in Dutch", () => {
     for (const k of ["juryHead", "juryLine", "placeholder", "privacy", "forPage", "newChat", "close"] as const) { expect(html).toContain(ASK_PAGE_COPY_NL[k]); expect(html).not.toContain(`>${ASK_PAGE_COPY[k]}<`); }
     expect(html).toContain('data-q="Which invoices wait for the CFO&#39;s Face ID?"');
     expect(askPage("n", { embed: true })).toContain('<html lang="en">');
+  });
+});
+
+describe("the refusals of a company's first week (24 Dec 2026)", () => {
+  // Each: the file that says it, a piece of its source (so a changed sentence fails here), the sentence, its Dutch.
+  const ROWS: [string, string, string, string][] = [
+    ["cloud/src/accessReviewSign.ts", "the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign", "the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign", "de lijst is veranderd sinds je hem opende (iemand is toegevoegd, verwijderd of kreeg een andere rol, of er veranderde een sleutel, een link of een plek waar gegevens heen gaan, of Claude werd aan- of uitgezet): kijk opnieuw en teken dan"],
+    ["cloud/src/accessReviewSign.ts", "the passkey's signature is not over this list (", "the passkey's signature is not over this list (challenge mismatch)", "De handtekening van je passkey hoort niet bij deze lijst. Open de lijst opnieuw en teken dan"],
+    ["src/payouts/ownBank.ts", "so no bank file is planned from it: a person checks which one is right", "Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right", "in Pursers betaalgegevens staat een eerdere versie van deze factuur (een ander bedrag, een andere dag, een andere rekening of een ander document), dus er komt geen bankbestand: een mens controleert welke klopt"],
+    ["src/ap/inbox.ts", "is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed", "rekening.docx is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed", "rekening.docx is geen pdf. Purser neemt pdf's, foto's (JPEG of PNG), Peppol-facturen (XML) en e-mails (.eml) met een bijlage aan. Er is niets ingediend"],
+    ["src/ap/inbox.ts", "MB; nothing was filed`", "scan.pdf is larger than 15 MB; nothing was filed", "scan.pdf is groter dan 15 MB. Er is niets ingediend"],
+    ["cloud/src/engine/routes.ts", "the document is larger than ${", "the document is larger than 15 MB", "Het bestand is groter dan 15 MB. Er is niets ingediend"],
+    ["src/ap/scan.ts", "a page needs; nothing was filed", "the image is 9000 by 6000 pixels: wider or taller than the 8000 a page needs; nothing was filed", "De foto is 9000 bij 6000 pixels. Dat is te groot: hooguit 8000 breed en hoog. Er is niets ingediend"],
+    ["src/ap/scan.ts", "HEIC/AVIF photos are not taken in yet: ", "HEIC/AVIF photos are not taken in yet: export the photo as JPEG (on an iPhone: Settings, Camera, Formats, Most Compatible) or send a PDF; nothing was filed", "Purser leest nog geen HEIC- of AVIF-foto's. Bewaar de foto als JPEG, of stuur een pdf. Er is niets ingediend"],
+    ["src/ap/correct.ts", "is not one amount: type it with two decimals, for example 1234.56", "the total \"12\" is not one amount: type it with two decimals, for example 1234.56", "Dit is geen bedrag: \"12\". Typ het met twee decimalen, bijvoorbeeld 1234,56"],
+    ["src/ap/correct.ts", "is empty`", "the supplier is empty", "Vul de leverancier in"],
+    ["src/ap/correct.ts", "has a minus: only a credit note takes one", "the VAT has a minus: only a credit note takes one", "Er staat een min voor de btw. Dat kan alleen bij een creditnota"],
+    ["src/ap/correct.ts", "is no calendar date (year-month-day)", "the due date \"31-12\" is no calendar date (year-month-day)", "Dit is geen datum: \"31-12\". Typ jaar-maand-dag, bijvoorbeeld 2026-12-31"],
+    ["src/ap/correct.ts", "the account is no IBAN: its length or its check digits are wrong", "the account is no IBAN: its length or its check digits are wrong", "Dit is geen geldig IBAN. Controleer het nummer"],
+    ["src/ap/correct.ts", "too: Purser could not read it", "type the total too: Purser could not read it", "Typ ook het totaal: Purser kon dat niet lezen"],
+    ["src/ap/correct.ts", "nothing was changed: these are the values as they stand", "nothing was changed: these are the values as they stand", "Er is niets veranderd: dit zijn de waarden zoals ze al waren"],
+    ["cloud/src/people.ts", "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first", "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first", "Er moet een eigenaar overblijven die kan inloggen. Voeg eerst een andere eigenaar met een passkey toe"],
+    ["cloud/src/people.ts", "no other CFO of this company signs yet, so this would take the CFO's say away: erase them (that waits 72 hours, and the CFO can stop it), or wait until another CFO has an approval key that works", "no other CFO of this company signs yet, so this would take the CFO's say away: erase them (that waits 72 hours, and the CFO can stop it), or wait until another CFO has an approval key that works", "Er is nog geen andere CFO die tekent. Wis deze persoon (dat wacht 72 uur en de CFO kan het stoppen), of wacht tot de goedkeuringssleutel van een andere CFO werkt"],
+    ["cloud/src/cfoGone.ts", "the removal of this CFO waits already", "the removal of this CFO waits already: it happens at 2026-11-11T12:00:00.000Z, unless the CFO stops it", "Deze CFO verwijderen wacht al. De CFO kan het nog stoppen"],
+    ["cloud/src/ownerNotice.ts", "nobody can be told: no owner or CFO has an e-mail address here. Add yours in Settings, People, and ask again 72 hours later", "nobody can be told: no owner or CFO has an e-mail address here. Add yours in Settings, People, and ask again 72 hours later", "Niemand kan een bericht krijgen: geen eigenaar of CFO heeft hier een e-mailadres. Vul het jouwe in bij Instellingen, Mensen, en vraag dit 72 uur later opnieuw"],
+    ["cloud/src/ownerNotice.ts", "nobody can be told: this Purser Cloud sends no e-mail, so one person alone cannot start this", "nobody can be told: this Purser Cloud sends no e-mail, so one person alone cannot start this", "Niemand kan een bericht krijgen: deze Purser Cloud stuurt geen e-mail. Daarom kan één persoon dit niet alleen starten"],
+    ["cloud/src/ownerNotice.ts", "an owner's or the CFO's e-mail address changed less than 72 hours ago, so the notice might not reach them: ask again from ${", "an owner's or the CFO's e-mail address changed less than 72 hours ago, so the notice might not reach them: ask again from 2026-11-14 13:00 UTC", "Een e-mailadres van een eigenaar of de CFO is net veranderd, dus het bericht komt misschien niet aan. Vraag het opnieuw vanaf 2026-11-14 13:00 UTC"],
+    ["cloud/src/cfoGone.ts", "the CFO's e-mail address changed less than 72 hours ago, so the notice might not reach them: ask again from ", "the CFO's e-mail address changed less than 72 hours ago, so the notice might not reach them: ask again from 2026-11-14 13:00 UTC", "Een e-mailadres van een eigenaar of de CFO is net veranderd, dus het bericht komt misschien niet aan. Vraag het opnieuw vanaf 2026-11-14 13:00 UTC"],
+    ["cloud/src/app.ts", "The CFO could not be told by e-mail, so nothing was started.", "The CFO could not be told by e-mail, so nothing was started. Ask again in a moment. If it goes on, correct their e-mail address in Settings, People.", "De CFO kreeg geen e-mail, dus er is niets gestart. Vraag het zo opnieuw. Lukt het niet? Verbeter dan het e-mailadres bij Instellingen, Mensen"],
+    ["cloud/src/engine/routes.ts", "The CFO could not be told by e-mail, so the new approval key was stopped. Add it again in a moment. If it goes on, correct their e-mail address in Settings, People.", "The CFO could not be told by e-mail, so the new approval key was stopped. Add it again in a moment. If it goes on, correct their e-mail address in Settings, People.", "De CFO kreeg geen e-mail, dus de nieuwe goedkeuringssleutel is gestopt. Voeg hem zo opnieuw toe. Lukt het niet? Verbeter dan het e-mailadres van de CFO bij Instellingen, Mensen"],
+    ["cloud/src/engine/routes.ts", "The new approval key still waits, but the CFO could not be told by e-mail. Stop it in Settings and add it again.", "The new approval key still waits, but the CFO could not be told by e-mail. Stop it in Settings and add it again.", "De nieuwe goedkeuringssleutel wacht nog, maar de CFO kreeg geen e-mail. Stop de sleutel bij Instellingen en voeg hem opnieuw toe"],
+    ["cloud/src/privacy.ts", "nothing was erased: the company's owners or CFOs changed at this moment.", "nothing was erased: the company's owners or CFOs changed at this moment. Look again, and ask again", "Er is niemand gewist: iets veranderde op dit moment. Kijk opnieuw en vraag het nog een keer"],
+    ["cloud/src/engine/routes.ts", "Not every owner and CFO could be told by e-mail, so nothing was started. Ask for it again in a moment.", "Not every owner and CFO could be told by e-mail, so nothing was started. Ask for it again in a moment.", "Niet elke eigenaar en CFO kreeg de e-mail, dus er is niets gestart. Probeer het zo opnieuw"],
+    ["src/passkey/pqLegRecovery.ts", "this approval key is of a kind reported unsafe, so it takes no new post-quantum key: first get a new approval key (Settings says how), and ask for this again once that one approves", "this approval key is of a kind reported unsafe, so it takes no new post-quantum key: first get a new approval key (Settings says how), and ask for this again once that one approves", "Deze goedkeuringssleutel is van een onveilige soort. Daar kan geen nieuwe post-kwantumsleutel bij. Zorg eerst voor een nieuwe goedkeuringssleutel (bij Instellingen staat hoe). Keurt die goed, vraag dit dan opnieuw"],
+    ["src/passkey/pqLegRecovery.ts", "no other approval key confirmed this one, so it takes no new post-quantum key: first add another approval key, and confirm it with this one; ask for this again once that one approves", "no other approval key confirmed this one, so it takes no new post-quantum key: first add another approval key, and confirm it with this one; ask for this again once that one approves", "Deze goedkeuringssleutel is niet door een andere goedkeuringssleutel bevestigd. Daar kan geen nieuwe post-kwantumsleutel bij. Voeg eerst nog een goedkeuringssleutel toe en bevestig die met deze. Keurt die goed, vraag dit dan opnieuw"],
+    ["src/passkey/pqLegRecovery.ts", "a recovery of a post-quantum key already runs in this company: wait for it to end, or stop it first", "a recovery of a post-quantum key already runs in this company: wait for it to end, or stop it first", "Er wordt al een post-kwantumsleutel vervangen. Wacht tot dat klaar is, of stop het eerst"],
+    ["src/payouts/ownBank.ts", "the invoice shows no valid IBAN, so no bank file can be made for ${inv.vendor}", "the invoice shows no valid IBAN, so no bank file can be made for The Paid Card Co", "Op de factuur staat geen geldig IBAN, dus er kan geen bankbestand komen voor The Paid Card Co"],
+    ["src/engine/awxActions.ts", "Purser cannot tell at which bank its payments were planned, so nothing of it was signed or sent. Cancel the batch and pay the invoices again", "P-0010: Purser cannot tell at which bank its payments were planned, so nothing of it was signed or sent. Cancel the batch and pay the invoices again", "P-0010: Purser weet niet meer bij welke bank deze betalingen zijn klaargezet. Er is niets getekend of verstuurd. Annuleer de batch en betaal de facturen opnieuw."],
+    ["cloud/src/app.ts", "too many requests; wait a minute", "too many requests; wait a minute", "Te veel aanvragen. Wacht een minuut"],
+    ["cloud/src/storageQuota.ts", "this company's file storage is full (${", "this company's file storage is full (20000 files, 2048 MB at most); nothing was stored", "De opslag van dit bedrijf is vol (hooguit 20000 bestanden, 2048 MB). Er is niets bewaard"],
+    ["cloud/src/storageQuota.ts", "Purser cannot store more files right now; nothing was stored. Purser is told of it. Try again later.", "Purser cannot store more files right now; nothing was stored. Purser is told of it. Try again later.", "Purser kan nu geen bestanden meer bewaren. Er is niets bewaard. Purser heeft hier een melding van. Probeer het later opnieuw."],
+    // Never that nothing was saved: after an internal error the server does not know it.
+    ["cloud/src/app.ts", "internal error (reference ${ref})", "internal error (reference ab12cd)", "Er ging iets mis bij Purser (code ab12cd). Blijft het gebeuren, geef deze code dan door"],
+    ["cloud/src/app.ts", "another change for this company landed at the same time; nothing of this request was written: send it again", "another change for this company landed at the same time; nothing of this request was written: send it again", "Er kwam net een andere wijziging tussendoor. Er is niets bewaard. Probeer het opnieuw"],
+  ];
+  it("each sentence stands in its source as tested, and reads in Dutch, before any general pattern takes it", () => {
+    for (const [file, piece, en, nl] of ROWS) {
+      expect(readFileSync(file, "utf8"), file).toContain(piece);
+      expect(english(en), en).toBe(nl);
+    }
+  });
+  it("every sentence a refused correction can say has its Dutch (src/ap/correct.ts made)", () => {
+    const src = readFileSync("src/ap/correct.ts", "utf8").match(/function made[\s\S]*?\n}\n/)![0];
+    const said = [...src.matchAll(/new Error\((["`])([\s\S]*?)\1\)/g)].map((m) => m[2]!.replace("${what}", "the supplier").replace(/\$\{NAMES\[k\]\}/, m[2]!.includes("calendar") ? "the due date" : "the total").replace(/\$\{JSON[^}]*\}/, "\"x\""));
+    expect(said.length).toBeGreaterThan(9);
+    for (const s of said) expect(english(s), s).not.toBe(s);
   });
 });

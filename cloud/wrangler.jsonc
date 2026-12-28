@@ -35,6 +35,10 @@
     // The zone that holds it (an id, not a secret): with the secret MAIL_ROUTE_TOKEN, a new company's address is routed
     // here when it is made (cloud/src/mailRoute.ts).
     "MAIL_ZONE_ID": "d0236fa7e8a6918d1ea0d2a88d02304a",
+    // 26 Dec 2026: who Purser's own mails come from (the binding ALERT_EMAIL below; cloud/src/mailOut.ts).
+    "ALERT_EMAIL_SENDER": "notices@purseragent.com",
+    // 27 Dec 2026: where the platform owner's one-time code goes (cloud/src/adminMail.ts). Public already (docs/security/domain.md).
+    "ADMIN_MAIL": "max@purseragent.com",
     // 10 Dec 2026 (owner, the pilot programme): the engine is on, on test money only: "test_money" is the only mode there
     // is (cloud/src/engine/client.ts), so every payment runs on the stand-in bank or the shared Airwallex sandbox through
     // AWX_GATEWAY below, under the admin's switch awx_act and its caps and each pilot's own caps (docs/cloud.md, Sandbox
@@ -47,11 +51,18 @@
     // (cloud/src/ask) and the security triage (GUARD_TRIAGE) ask Claude too.
     "ENGINE_CLAUDE": "on"
   },
+  // 26 Dec 2026: Purser's own e-mail (a payment waits, notices to the owners and the CFO, the monthly report) through
+  // Cloudflare's Email Sending, as kit11 sends (docs/security/domain.md): no key, any recipient, only this one sender.
+  // With RESEND_API_KEY and ALERT_EMAIL_FROM set, Resend sends instead (cloud/src/mailOut.ts). Never in the try site's
+  // config: visitors' test companies mail nobody.
+  "send_email": [{ "name": "ALERT_EMAIL", "allowed_sender_addresses": ["notices@purseragent.com"] }],
   // The Airwallex sandbox for the pilots' test money (10 Dec 2026): kit11's named entrypoint AwxGateway (worker/src/index.ts),
   // the one holder of the sandbox key, as purser-try binds it. Not an HTTP route; no key in this Worker. Nothing moves there
   // until the switch awx_act and the daily caps are set in this database's try_switches and kit11 has AWX_GATEWAY_WRITE=on.
   "services": [
-    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" }
+    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" },
+    // 28 Dec 2026: who asked for a pilot, for the platform's own page (cloud/src/pilotAsks.ts): the desk keeps them, sealed.
+    { "binding": "PILOT_INBOX", "service": "kit11", "entrypoint": "PilotInbox" }
   ],
   // The engine: one Durable Object per company (cloud/src/engine/object.ts), on its own SQLite. A class is SQLite-backed
   // only from its first deploy, and a deploy with a migration cannot be rolled back past it.
@@ -67,7 +78,9 @@
   // fontkit too (26 Nov, the bundle at 3,064 KiB gzipped of Cloudflare's 3,072): pdfkit calls it only to embed a font
   // file, and every PDF the engine writes uses pdfkit's standard fonts (Helvetica, Courier), which pdfkit lays out from
   // its own metrics without fontkit. Swapping it drops fontkit and its brotli dictionary from the Worker.
-  "alias": { "playwright": "./src/engine/stub.ts", "better-sqlite3": "./src/engine/stub.ts", "fontkit": "./src/engine/stub.ts" },
+  "alias": { "playwright": "./src/engine/stub.ts", "better-sqlite3": "./src/engine/stub.ts", "fontkit": "./src/engine/stub.ts",
+    // zod without its messages in fifty languages, which nothing reads (26 Dec 2026; ./src/zodAll.ts).
+    "zod": "./src/zodLean.ts", "zod/v4": "./src/zodLean.ts" },
   // The engine's schema (src/db/schema.sql, src/db/ledger.sql) as text modules.
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
   // Static assets (30 Nov): run_worker_first is the list of what the Worker answers itself (cloud/src/edgeAssets.ts
@@ -75,7 +88,7 @@
   // Worker), pdf.js (read through the binding, with its own CORS headers) and the font. Anything else is looked up in
   // cloud/public first: the icons and logos are served at the edge with cloud/public/_headers, not through the placement
   // next to D1; a path with no file reaches the Worker. npm run cloud:pdfjs fills cloud/public before a deploy.
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/sign-in", "/signin", "/login", "/signup", "/sign-up", "/console", "/start", "/overview", "/pdfview", "/try", "/try/*", "/manifest.webmanifest", "/sw.js", "/offline", "/ask", "/ask/*", "/card/*", "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai", "/companies/*", "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2", "/assets/sanctions-list.json"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/sign-in", "/signin", "/login", "/signup", "/sign-up", "/console", "/start", "/overview", "/pdfview", "/try", "/try/*", "/manifest.webmanifest", "/sw.js", "/offline", "/ask", "/ask/*", "/card/*", "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai", "/companies/*", "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2", "/assets/sanctions-list.json", "/assets/demo-company.json"] },
   // Workers Logs (ASVS V1.7.2): every log line, the request lines and the security.* events among them, leaves the
   // isolate for Cloudflare's log store, every request kept; queried in the dashboard (test/workers-observability.test.ts).
   // No invocation logs (30 Nov): each records the full URL, and an OAuth callback's code and state and a signed export

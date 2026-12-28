@@ -2,7 +2,7 @@
 
 <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The money path: 7 invariants Claude never weakens](https://img.shields.io/badge/money_path-7_invariants-be123c?style=flat-square&labelColor=1f2937)](#never-weaken-these-the-money-path)&nbsp;[![@claude: OWNER, MEMBER, COLLABORATOR only](https://img.shields.io/badge/%40claude-OWNER_%C2%B7_MEMBER_%C2%B7_COLLABORATOR-5996f9?style=flat-square&labelColor=1f2937)](docs/ai-engineering.md#claude-in-issues-and-pull-requests)&nbsp;[![Merges: a person, never an AI](https://img.shields.io/badge/merges-a_person%2C_never_an_AI-15803d?style=flat-square&labelColor=1f2937)](GOVERNANCE.md#the-model-a-single-maintainer)&nbsp;[![Money: test only, sandbox and testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-purser-is)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The money path: 7 invariants Claude never weakens](docs/assets/badges/money_path-7_invariants-be123c.svg)](#never-weaken-these-the-money-path)&nbsp;[![@claude: OWNER, MEMBER, COLLABORATOR only](docs/assets/badges/~40claude-OWNER_~C2~B7_MEMBER_~C2~B7_COLLABORATOR-5996f9.svg)](docs/ai-engineering.md#claude-in-issues-and-pull-requests)&nbsp;[![Merges: a person, never an AI](docs/assets/badges/merges-a_person~2C_never_an_AI-15803d.svg)](GOVERNANCE.md#the-model-a-single-maintainer)&nbsp;[![Money: test only, sandbox and testnet](docs/assets/badges/money-test_only-d97706.svg)](#what-purser-is)
 
 [What Purser is](#what-purser-is) · [The money path](#never-weaken-these-the-money-path) · [Checks](#checks-to-run-before-you-push) · [How changes land](#how-changes-land)
 
@@ -18,7 +18,7 @@ The AI around the code, and its limits: [docs/ai-engineering.md](docs/ai-enginee
 
 ## What Purser is
 
-Agentic banking for a company's money out. Claude agents read supplier invoices and propose payments (Reader, Checker,
+Software that pays a company's supplier invoices (never call it a bank or banking: Wft Art. 3:7). Claude agents read supplier invoices and propose payments (Reader, Checker,
 Coder, Payer under `src/ap/`); Purser's code checks every proposal; above the CFO's limit the CFO signs SHA-256 of the
 exact terms with a passkey (Face ID); the executor pays only terms whose hash matches that signature. Rails: the
 Airwallex sandbox and the Alta (formerly Metal) testnet. **Test money only**: never add a live key, a production

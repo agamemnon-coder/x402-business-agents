@@ -49,6 +49,6 @@ Purser Cloud for small businesses, the books in Moneybird, which ran in its sand
 
 ## 8. How do you make money?
 
-A monthly plan per company, plus a small fee per payout made through Airwallex connected accounts. These are pilot prices for design partners, and nobody has paid us yet.
+The price is not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.
 
 **Source:** `src/config/pricing.ts`; [docs/runs/2026-11-10-platform-e2e.md](../../runs/2026-11-10-platform-e2e.md)

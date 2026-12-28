@@ -1,9 +1,10 @@
 # Purser OS Workstation's desktop defaults (dconf update compiles these at image build).
+# One picture for the light look and one for the dark; purser-daynight.timer moves between the two (src/dayNight.ts).
 [org/gnome/desktop/background]
-picture-uri='file:///usr/share/backgrounds/purser/purser-globe.xml'
-picture-uri-dark='file:///usr/share/backgrounds/purser/purser-globe.xml'
+picture-uri='file:///usr/share/backgrounds/purser/purser-globe-day.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/purser/purser-globe-night.jpg'
 picture-options='zoom'
-primary-color='#05070d'
+primary-color='#07121d'
 
 [org/gnome/desktop/screensaver]
 picture-uri='file:///usr/share/backgrounds/purser/purser-login.jpg'
@@ -23,8 +24,9 @@ disable-lock-screen=false
 # The "Purser" icon theme: GNOME's and Fedora's own apps drawn as Purser tiles, the app grid's button and the logo
 # Purser's (Adwaita for everything else).
 icon-theme='Purser'
+# The look at the very first sign-in, until purser-daynight.timer has looked at the sun (seconds).
 color-scheme='prefer-dark'
-accent-color='blue'
+accent-color='teal'
 font-name='Inter 11'
 document-font-name='Inter 11'
 monospace-font-name='JetBrains Mono 11'

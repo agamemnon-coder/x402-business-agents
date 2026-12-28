@@ -3,7 +3,10 @@
 // gathers the raw answers (live.ts), this decides what they mean, and test/purser-os-ws-hardening.test.ts holds it to
 // the rules: green only on a live, good answer; red when a protection is off or something changed; grey when nothing
 // answered ("not checked", never "fine").
-import type { IntegrityState } from "./integrity.js";
+import { biosVerdict } from "../../hardening/src/biosSettings.js";
+import type { BootHealthState } from "./bootHealth.js";
+import { type IntegrityState, systemFiles } from "./integrity.js";
+import { type UpdatesRead, updatesNow } from "./updates.js";
 import type { StatusFile } from "./uptime.js";
 import type { z } from "zod";
 
@@ -17,17 +20,21 @@ export interface PostureInputs {
   firewall: { state: string; zone: string; perService: string };
   /** `bootctl status` (its "Secure Boot:" and "TPM2 Support:" lines), /sys/kernel/security/lockdown, /proc/cmdline. */
   boot: { bootctl: string; lockdown: string | null; cmdline: string };
-  updates: { booted: { version: string; signed: boolean } | null; staged: { version: string } | null; timer: string; lastCheck: string; available: string | null };
+  updates: UpdatesRead & { booted: { version: string; signed: boolean; image?: string | null } | null; timer: string };
   vault: { vault: string; n2: string; measured: boolean; fido2: string } | null;
   usbguard: string;
   auditd: string;
   selinux: string;
   integrity: IntegrityState | null;
   seal: { state: string; changed: string[]; at?: string } | null;
-  /** Users with a key in /etc/security/purser-u2f-keys (the screen lock's key requirement). */
+  /** The keys of who is signed in, in /etc/security/purser-u2f-keys (pam_u2f lets a user without one in: nouserok). */
   unlockKeys: number;
   /** The connected VPN's key exchange (src/vpn.ts withPq): null when no VPN is up; left out, no row. */
   vpnPq?: { mode: "pq-psk" | "classical-only" | "unknown"; detail: string } | null;
+  /** purser-boot-health's state (src/bootHealth.ts) and this boot's id (/proc/sys/kernel/random/boot_id); left out, no rows. */
+  bootHealth?: { state: BootHealthState | null; bootId: string | null };
+  /** The guard's drift check of the last minutes (src/drift.ts): the paths, null when unknown; left out, no row. */
+  drift?: string[] | null;
 }
 
 const line = (text: string, label: string) => new RegExp(`^\\s*${label}:\\s*(.+)$`, "m").exec(text)?.[1]?.trim() ?? null;
@@ -54,8 +61,8 @@ export function posture(i: PostureInputs, nowMs: number): Posture {
   const ld = lockdownMode(i.boot.lockdown);
   rows.push({ id: "lockdown", label: "Kernel lockdown", value: ld ?? "Not reported", level: ld === null ? "off" : ld === "none" ? "bad" : "ok", detail: /\blockdown=integrity\b/.test(i.boot.cmdline) ? "lockdown=integrity on the command line" : "the image's kernel arguments are not applied yet" });
   // Updates.
-  const b = i.updates.booted;
-  rows.push({ id: "updates", label: "Updates", value: !b ? "Not reported" : !b.signed ? "Booted image NOT signed" : i.updates.staged ? `${i.updates.staged.version} staged` : i.updates.available ? `${i.updates.available} available` : "Up to date", level: !b ? "off" : !b.signed ? "bad" : i.updates.staged || i.updates.available ? "warn" : i.updates.timer.trim() === "active" ? "ok" : "warn", detail: `${b ? `booted ${b.version}` : "rpm-ostree did not answer"}; automatic staging ${i.updates.timer.trim() === "active" ? "on" : "OFF"}; last check ${i.updates.lastCheck}` });
+  const b = i.updates.booted, up = updatesNow(i.updates, nowMs);
+  rows.push({ id: "updates", label: "Updates", value: !b ? "Not reported" : !b.signed ? "Booted image NOT signed" : { staged: `${up.version} staged`, waiting: `${up.version ?? "A newer version"} available`, rolled_back: `${up.version ?? "The newest"} rolled back here`, current: "Up to date", not_checked: "Not checked" }[up.state], level: !b ? "off" : !b.signed ? "bad" : up.state === "not_checked" && i.updates.timer.trim() === "active" ? "off" : up.state === "current" && i.updates.timer.trim() === "active" ? "ok" : "warn", detail: `${b ? `booted ${b.version}` : "rpm-ostree did not answer"}; automatic staging ${i.updates.timer.trim() === "active" ? "on" : "OFF"}; last check ${i.updates.lastCheck}` });
   // The vault.
   const v = i.vault;
   rows.push({ id: "vault", label: "Vault", value: !v ? "No answer" : v.vault === "ready" ? "Ready, measured" : v.vault, level: !v ? "bad" : v.vault === "ready" && v.measured ? "ok" : v.vault === "sealed" ? "warn" : "bad", detail: v ? `N2 ${v.n2}; security key ${v.fido2}` : "the broker did not answer" });
@@ -64,17 +71,45 @@ export function posture(i: PostureInputs, nowMs: number): Posture {
   rows.push({ id: "usbguard", label: "USBGuard", value: active(i.usbguard) ? "Security keys only" : "NOT running", level: active(i.usbguard) ? "ok" : "bad", detail: "new devices blocked; enrol one with purser-usb-enrol" });
   rows.push({ id: "auditd", label: "Audit", value: active(i.auditd) ? "Recording" : "NOT running", level: active(i.auditd) ? "ok" : "bad", detail: "the vault, the keys, ptrace; rules locked until reboot" });
   rows.push({ id: "selinux", label: "SELinux", value: i.selinux.trim() || "Not reported", level: i.selinux.trim() === "Enforcing" ? "ok" : i.selinux.trim() ? "bad" : "off", detail: "Fedora's targeted policy" });
-  const ig = i.integrity;
-  rows.push({ id: "integrity", label: "File integrity", value: !ig ? "Not checked" : { ok: "No change", changed: "CHANGED", no_baseline: "No baseline", error: "Check failed" }[ig.state], level: !ig ? "off" : ig.state === "ok" ? "ok" : ig.state === "changed" ? "bad" : "warn", detail: ig ? `${ig.aide.changed.length} changed, ${ig.aide.added.length} added, ${ig.aide.removed.length} removed; ostree ${ig.ostree.ok === null ? "not run" : ig.ostree.ok ? "ok" : "FAILED"}` : "purser-integrity has not run" });
+  // "No change" only when both checks answered: AIDE's daily one and ostree's weekly one over the system's own files.
+  const ig = i.integrity, sys = ig ? systemFiles(ig.ostree, nowMs) : "unread", part = ig?.state === "ok" && sys !== "good";
+  rows.push({ id: "integrity", label: "File integrity", value: !ig ? "Not checked" : part ? (sys === "bad" ? "CHANGED" : "Partly checked") : { ok: "No change", changed: "CHANGED", no_baseline: "No baseline", error: "Check failed" }[ig.state], level: !ig ? "off" : part ? (sys === "bad" ? "bad" : sys === "old" ? "warn" : "off") : ig.state === "ok" ? "ok" : ig.state === "changed" ? "bad" : "warn", detail: ig ? `${ig.aide.changed.length} changed, ${ig.aide.added.length} added, ${ig.aide.removed.length} removed; ostree ${ig.ostree.ok === null ? "not run" : ig.ostree.ok ? `ok${ig.ostree.at ? ` on ${ig.ostree.at.slice(0, 10)}` : ""}` : "FAILED"}` : "purser-integrity has not run" });
   const sl = i.seal;
   rows.push({ id: "seal", label: "Tamper seal", value: !sl || sl.state === "no_seal" ? "No seal" : sl.state === "ok" ? "Matches" : "CHANGED", level: !sl || sl.state === "no_seal" ? "warn" : sl.state === "ok" ? "ok" : "bad", detail: sl && sl.state === "changed" ? `PCR ${sl.changed.join(", ")} changed: compare the screws with your photo` : "purser-seal: PCRs 0, 2, 4, 7 at boot" });
-  rows.push({ id: "unlock", label: "Unlock needs the key", value: i.unlockKeys > 0 ? "On" : "Not enrolled", level: i.unlockKeys > 0 ? "ok" : "warn", detail: i.unlockKeys > 0 ? "login and the lock screen need a touch" : "run0 purser-unlock-enrol <you>" });
+  rows.push({ id: "unlock", label: "Unlock needs the key", value: i.unlockKeys > 0 ? "On" : "Not enrolled", level: i.unlockKeys > 0 ? "ok" : "warn", detail: i.unlockKeys > 0 ? "login and the lock screen need a touch" : "Settings, Your key" });
   // The VPN's key exchange: post-quantum only with a fresh ML-KEM pre-shared key; "classical only" is said, never hidden.
   if (i.vpnPq !== undefined) {
     const q = i.vpnPq;
     rows.push({ id: "vpn_pq", label: "VPN key exchange", value: !q ? "No VPN up" : q.mode === "pq-psk" ? "Post-quantum" : q.mode === "unknown" ? "Not known" : "Classical only", level: !q || q.mode === "unknown" ? "off" : q.mode === "pq-psk" ? "ok" : "warn", detail: q ? q.detail : "no VPN or WireGuard connection is up" });
   }
+  if (i.drift !== undefined) rows.push({ id: "drift", label: "Protection settings", value: i.drift === null ? "Not checked" : i.drift.length ? "CHANGED" : "As the image made them", level: i.drift === null ? "off" : i.drift.length ? "bad" : "ok", detail: i.drift === null ? "the guard has not compared them in the last minutes" : i.drift.length ? `${i.drift.slice(0, 3).join(", ")}${i.drift.length > 3 ? ` and ${i.drift.length - 3} more` : ""}: put a file back with run0 cp -a /usr/etc/… /etc/…; take away what /etc/systemd or /run/systemd has too much` : "compared with the image every minute" });
+  if (i.bootHealth !== undefined) rows.push(...bootRows(i.bootHealth.state, i.bootHealth.bootId));
   const alert = rows.some((r) => r.level === "bad"), attention = rows.some((r) => r.level === "warn");
   const allOff = rows.every((r) => r.level === "off");
   return { overall: allOff ? "unknown" : alert ? "alert" : attention ? "attention" : "ok", rows };
+}
+
+const ACTION_TEXT: Record<BootHealthState["action"], string> = {
+  none: "", rollback_queued: "Rolled back at next restart", rollback_failed: "Rollback FAILED", rollback_needs_owner: "Failing: roll back from Updates",
+  no_known_good: "Failing: roll back from Updates", no_rollback: "Failing, no previous image", known_good_failing: "Protections NOT running",
+  already_queued: "Rollback queued", unknown_image: "Protections NOT running", not_a_regression: "Protections NOT running",
+  rolled_back_before: "Failing, kept by you", update_staged: "Failing, update staged", report_only: "Failing (report only)",
+};
+/** The health check's two rows: this boot's image, and the kernel's hardening read back. Another boot's answer is grey. */
+export function bootRows(s: BootHealthState | null, bootId: string | null): PostureRow[] {
+  const thisBoot = !!s && !!bootId && s.boot_id === bootId.trim();
+  if (!s || !thisBoot) {
+    const why = !s ? "purser-boot-health has not run yet" : "its answer is from another boot; it runs three minutes after each";
+    return [
+      { id: "boot_health", label: "Boot health", value: "Not checked this boot", level: "off", detail: why },
+      { id: "kernel", label: "Kernel hardening", value: "Not checked this boot", level: "off", detail: why },
+      { id: "bios", label: "BIOS settings", value: "Not checked this boot", level: "off", detail: why },
+    ];
+  }
+  const k = s.kernel, f = s.firmware, bv = f && f.level !== "off" ? biosVerdict(f) : null;
+  return [
+    { id: "boot_health", label: "Boot health", value: s.healthy ? "Passed" : ACTION_TEXT[s.action], level: s.healthy ? "ok" : s.action === "rollback_queued" || s.action === "already_queued" ? "warn" : "bad", detail: s.detail },
+    { id: "kernel", label: "Kernel hardening", value: !k ? "Not read" : k.level === "ok" ? "As the image sets it" : k.level === "bad" ? "WEAKENED" : "Partly checked", level: !k ? "off" : k.level, detail: k ? k.summary : "the image's sysctl, kernel arguments or module files could not be read" },
+    { id: "bios", label: "BIOS settings", value: !bv ? "Not reported" : { locked: "Locked", open: "OPEN", partly: "Partly locked", unread: "Partly read" }[bv.state], level: !bv ? "off" : { locked: "ok" as const, open: "bad" as const, partly: "warn" as const, unread: bv.off.length ? "warn" as const : "off" as const }[bv.state], detail: !f ? "not a ThinkPad, or think-lmi is not loaded" : bv?.unread.length ? `not reported: ${bv.unread.join(", ")}; ${f.summary}` : f.summary },
+  ];
 }

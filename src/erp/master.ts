@@ -28,6 +28,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { executeInvoicePayment } from "../executors/invoicePayment.js";
 import { limitRule } from "../ap/checkerCore.js";
+import { businessDay } from "../lib/businessDay.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { approveWithinLimit, cancelApproved } from "../policy/approvals.js";
 import { aloneLimit, getSetting, setSetting } from "../world/settings.js";
@@ -279,7 +280,7 @@ export async function writeBack(db: DB, source: ErpBillSource, now = new Date())
     const t = db.prepare("SELECT amount, currency, status, updated_at FROM transfers WHERE transfer_id = ?").get(r.transfer_id) as { amount: string; currency: string; status: string; updated_at: string } | undefined;
     if (!t || t.status !== "PAID") continue;
     try {
-      const id = await source.recordPayment(r.erp_id, { transactionId: r.transfer_id!, date: t.updated_at.slice(0, 10), amountCents: toCents(t.amount), currency: t.currency });
+      const id = await source.recordPayment(r.erp_id, { transactionId: r.transfer_id!, date: businessDay(t.updated_at), amountCents: toCents(t.amount), currency: t.currency });
       put(db, { ...r, status: "written_back", erp_payment_id: id }, now);
       audit(db, "treasury", "erp_master.written_back", `${source.name}:${r.erp_id}`, { number: r.number, transfer_id: r.transfer_id, erp_payment_id: id }, now);
       out.push({ erp_id: r.erp_id, number: r.number, step: "written_back", detail: `payment ${id} in ${source.name}` });

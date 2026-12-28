@@ -246,7 +246,8 @@ describe("Claude's spend under 20 parallel actions (lane A's ledger, cloud/src/e
       [{ cap_company_micros: "300000", cap_addr_micros: "3000000", cap_day_micros_public: "30000000", cap_all_micros: "78000000" }, { tenantId: "t_try_a", pool: "public", address: "h1" }, 3],
       [{ cap_company_micros: "1000000", cap_addr_micros: "400000", cap_day_micros_public: "30000000", cap_all_micros: "78000000" }, { tenantId: "t_try_b", pool: "public", address: "h2" }, 4],
       [{ cap_company_micros: "1000000", cap_day_micros_jury: "500000", cap_all_micros: "78000000" }, { tenantId: "t_try_c", pool: "jury", address: null }, 5],
-      [{ cap_company_micros: "1000000", cap_day_micros_event: "30000000", cap_all_micros: "200000" }, { tenantId: "t_try_d", pool: "event", address: null }, 2],
+      // Of all time, a visitor's work gets three quarters (24 Dec 2026): two actions of 0.10 under 0.225.
+      [{ cap_company_micros: "1000000", cap_day_micros_event: "30000000", cap_all_micros: "300000" }, { tenantId: "t_try_d", pool: "event", address: null }, 2],
     ];
     for (const [more, who, expected] of scenarios) {
       const d = testCloud();

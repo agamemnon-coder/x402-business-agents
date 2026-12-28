@@ -114,7 +114,7 @@ async function tryClip(b: Browser, dir: string) {
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  await page.goto(`${KIT}/try/full`);
+  await page.goto(`${KIT}/try/full?present=1`);
   await page.waitForSelector(`h1:text-is("${START.heading}")`);
   const from = since(t0);
   await pause(page, 1800);
@@ -143,7 +143,7 @@ async function tryClip(b: Browser, dir: string) {
   await pause(page, 800);
   const to = since(t0);
   const raw = await finish(ctx, page);
-  clip("try-flow", raw, { from, to, source: `${KIT}/try/full`, caption: "The hands-on demo, end to end: a test company files a sample invoice, Claude reads it, Pay, the approval passkey (Chromium's virtual authenticator: a test passkey, no person or phone), paid on the simulated bank, booked and filed. Test money." });
+  clip("try-flow", raw, { from, to, source: `${KIT}/try/full?present=1`, caption: "The hands-on demo, end to end: a test company files a sample invoice, Claude reads it, Pay, the approval passkey (Chromium's virtual authenticator: a test passkey, no person or phone), paid on the simulated bank, booked and filed. Test money." });
 }
 
 async function cloudClip(b: Browser, dir: string) {

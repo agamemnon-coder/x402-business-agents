@@ -6,9 +6,9 @@
 
 **The 2-minute path, what is real and what is sandbox, how to verify it yourself, and the honest limits.**
 
-[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-46596a?style=flat-square&labelColor=0b1c2c)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-46596a?style=flat-square&labelColor=0b1c2c)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-46596a?style=flat-square&labelColor=0b1c2c)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](https://img.shields.io/badge/T%3A0-sandbox_ledger-46596a?style=flat-square&labelColor=0b1c2c)](docs/t0.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-real-and-what-is-sandbox)&nbsp;[![Tests: from docs/assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-15726%20passing-007f78?style=flat-square&labelColor=0b1c2c)](docs/assets/test-summary.json)
+[![Airwallex: sandbox](docs/assets/badges/Airwallex-sandbox-46596a.svg)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](docs/assets/badges/Alta_~28formerly_Metal~29-testnet-46596a.svg)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](docs/assets/badges/Visa_via_Airi-sandbox-46596a.svg)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](docs/assets/badges/T~3A0-sandbox_ledger-46596a.svg)](docs/t0.md)&nbsp;[![Test money only](docs/assets/badges/money-test_only-46596a.svg)](#what-is-real-and-what-is-sandbox)&nbsp;[![Tests: from docs/assets/test-summary.json](docs/assets/badges/tests~2C_last_full_run-15726_passing-007f78.svg)](docs/assets/test-summary.json)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Verify: offline, no keys](https://img.shields.io/badge/verify-offline%2C_no_keys-007f78?style=flat-square&labelColor=0b1c2c)](#how-to-verify-it-yourself)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-007f78?style=flat-square&labelColor=0b1c2c)](LICENSE)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Verify: offline, no keys](docs/assets/badges/verify-offline~2C_no_keys-007f78.svg)](#how-to-verify-it-yourself)&nbsp;[![License: MIT](docs/assets/badges/license-MIT-007f78.svg)](LICENSE)
 
 **1 · [Take the tour on /judge](https://kit11.max-31b.workers.dev/judge)** &nbsp;·&nbsp; **2 · [Try it on /try](https://kit11.max-31b.workers.dev/try)** (test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://kit11.max-31b.workers.dev/proof)**
 
@@ -73,7 +73,7 @@ The entry you judged is the tag **[`v1.1-submission`](https://github.com/agamemn
 (15 November 2026, the end of the build phase). The repository kept going after it, in the open, in tagged releases. Every
 figure below is from the records at that tag or on `main`; nothing after the tag was part of the entry.
 
-| | At `v1.1-submission` (15 Nov) | On `main` now ([`v2.0.0`](docs/releases/v2.0.0.md), 13 Dec) |
+| | At `v1.1-submission` (15 Nov) | On `main` now ([`v2.1.1`](docs/releases/v2.1.1.md), 27 Dec) |
 |---|---|---|
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |

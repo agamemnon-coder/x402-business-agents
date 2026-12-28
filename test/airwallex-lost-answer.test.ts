@@ -23,6 +23,8 @@ function fakeAwx(o: { dup?: { status: number; code: string }; second?: boolean; 
     switch (key) {
       case "POST /authentication/login": return j(201, { token: "t", expires_at: "2099-01-01T00:00:00Z" });
       case "GET /beneficiaries": return j(200, { has_more: false, items: [{ id: "ben-1", beneficiary: { company_name: MANUFACTURER.name, bank_details: { iban: MANUFACTURER.iban, swift_code: MANUFACTURER.bic, account_currency: "EUR" } } }] });
+      // The read right before a create (src/policy/payeeAtBank.ts).
+      case "GET /beneficiaries/ben-1": return j(200, { id: "ben-1", transfer_methods: ["SWIFT"], beneficiary: { company_name: MANUFACTURER.name, bank_details: { iban: MANUFACTURER.iban, swift_code: MANUFACTURER.bic, account_currency: "EUR" } } });
       case "GET /balances/current": return j(200, [{ currency: "EUR", available_amount: 50_000, pending_amount: 0, reserved_amount: 0 }, { currency: "USD", available_amount: 0 }]);
       case "POST /transfers/create": {
         const rid = String(b.request_id);
@@ -76,7 +78,7 @@ describe("the lost-answer check, in memory", () => {
     expect(lostAnswerPassed(rec)).toBe(true);
     // The calls the outage stopped never reached Airwallex: none of them is noted.
     // Since 10 Dec (P07-023) the first send is preceded by the look-ahead at the bill's next 3 attempts' request ids.
-    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "GET /transfers", "GET /transfers", "GET /transfers", "POST /transfers/create"]);
+    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "GET /transfers", "GET /transfers", "GET /transfers", "GET /beneficiaries/ben-1", "POST /transfers/create"]);
   });
 
   it("a rail that would make a second transfer under the request id is not shown as paid once", async () => {

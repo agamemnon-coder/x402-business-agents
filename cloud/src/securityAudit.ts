@@ -10,6 +10,9 @@
 //   the console (GET /v1/security/events) and an event to the company's alert webhook when one is set.
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
+import { alarmsSeen, sendAlarmPushes } from "./alarmPush.js";
+import { credentialOf } from "./dpop.js";
+import { logEvent } from "./log.js";
 import { bump, keyIdOf } from "./auth.js";
 import { endAllSessions } from "./sessions.js";
 import { windowStart } from "../../src/lib/securityEvents.js";
@@ -18,14 +21,18 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "operatorSecond" | "plantedTokens" | "honeytokenIds"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
+  /** Turned away by Cloudflare's address limit, before anything else: counted, not written one by one (./securityLog.ts refusedAtEdge). */
+  atEdge?: true;
   tenant?: string | null;
   actor?: string | null;
   /** The platform admin key that made the request (its id; "legacy" for the old single token). */
   admin?: string | null;
+  /** The admin came in with a code by e-mail (./adminMail.ts): only what that may do. */
+  adminByMail?: boolean;
   /** Whether the route needs the platform admin (set from the route table). */
   platform?: boolean;
   detail?: Record<string, unknown>;
@@ -37,6 +44,8 @@ export interface Audit {
   noAlarm?: string;
   /** A planted honeytoken's id, when the request carried one (X-PLAN-051). */
   honeytoken?: string;
+  /** An approval that was answered (200) and refused: the signature was not a right one of a right key, or anything else. "unread": decided already, so nobody looked at the signature. */
+  refused?: "signature" | "other" | "unread";
   /** The person whose own live session made the request (P08-033: only their failures can sign them out). */
   sessionUser?: string | null;
 }
@@ -63,6 +72,9 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/users/{id}/passkeys/{credential}": "passkey.removed",
   "POST /v1/keys": "key.created",
   "DELETE /v1/keys/{id}": "key.revoked",
+  // An auditor's link opens the approvals record to its holder: the owners hear of one made or ended, as of a key.
+  "POST /v1/headless/auditor-links": "key.created",
+  "POST /v1/headless/auditor-links/{id}/revoke": "key.revoked",
   "POST /v1/claude/connectors": "key.created",
   "DELETE /v1/claude/connectors/{id}": "key.revoked",
   "DELETE /v1/users/{id}/identities/{provider}": "access.change",
@@ -72,11 +84,13 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
   "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
+  "POST /v1/auth/cfo-stop": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
-  "GET /v1/access-review.csv": "data.export",
+  "GET /v1/access-review.csv": "data.export", "POST /v1/records/proof": "data.export",
   // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
   "GET /v1/me/data": "data.export",
+  "GET /v1/users/{id}/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",
@@ -84,6 +98,11 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/sessions/{id}": "access.change",
   "POST /v1/webhook": "policy.change",
   "DELETE /v1/webhook": "policy.change",
+  "POST /v1/webhook/secret": "policy.change",
+  "POST /v1/headless/channels": "policy.change",
+  "POST /v1/headless/channels/{id}/remove": "policy.change",
+  "POST /v1/headless/email-senders": "policy.change",
+  "POST /v1/headless/email-senders/{id}/remove": "policy.change",
   "POST /v1/security/settings": "policy.change",
   "POST /v1/security/guard/{id}/undo": "policy.change",
   "POST /v1/alerts/targets": "policy.change",
@@ -103,10 +122,13 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/transactions/export.csv": "data.export",
   "GET /v1/engine/export": "data.export",
   "GET /v1/engine/export.pdf": "data.export",
+  "GET /v1/sandbox/report.pdf": "data.export",
+  "GET /v1/sandbox/accountant.pdf": "data.export",
+  "GET /v1/sandbox/time.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
-    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw",
+    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
     "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
   // A Claude connector's tools read the same records (cloud/src/claude/).
@@ -114,16 +136,18 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
 };
 
 /** Routes whose 401 is a passkey that did not verify, and inbound webhooks whose 401 is a bad signature. */
-const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/lines/{line}/remove", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
 const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/airwallex/webhook"]);
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);
 /** Routes that tell every owner themselves, with what changed (cloud/src/engine/routes.ts): not told twice here. */
-const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish",
+  // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
+  "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {
-  const t = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
+  const t = credentialOf(authorization).token;
   if (!t) return authorization ? "malformed" : "none";
   return t.startsWith("pck_") ? "api_key" : t.startsWith("pcs.") ? "session" : t.startsWith("pca.") ? "access_token" : t.startsWith("pak_") ? "admin_key" : "other";
 }
@@ -139,12 +163,20 @@ export function securityKindOf(method: string, pattern: string, status: number, 
   // An API key's proposal (./pendingChanges.ts, A4f): nothing changed yet, so not the route's own kind (a key created,
   // a person added); the route's kind is recorded when an owner confirms it.
   if (status === 202 && typeof audit.detail?.pending_change === "string" && typeof audit.detail?.proposed === "string") return "access.change";
+  if (status === 200 && audit.refused === "unread") return null;
+  if (status === 200 && audit.refused) return audit.refused === "signature" ? "passkey.failure" : "access.denied";
   if (status >= 200 && status < 300) return audit.platform ? "admin.action" : SECURITY_ROUTES[key] ?? null;
   return null;
 }
 
 /** Records the request's security event, if it is one; never throws. */
-export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date): Promise<void> {
+export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date, times = 1): Promise<void> {
+  // A platform admin signed in with their passkey: the alarms on their phone have been seen (./alarmPush.ts). The answer
+  // names the admin the passkey belongs to; the request cannot.
+  if (req.method === "POST" && pattern === "/v1/admin/signin" && res.status === 200) {
+    const admin = await res.clone().json().then((b: unknown) => (b as { admin?: unknown } | null)?.admin, () => null);
+    if (typeof admin === "string" && admin) await alarmsSeen(env.sql, admin, now);
+  }
   const kind = securityKindOf(req.method, pattern, res.status, audit);
   if (!kind) return;
   // Claude's connector first asks /mcp without a token to learn where to sign in: that is the protocol, not a failure.
@@ -156,21 +188,31 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
   // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
   // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
-  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+  // Since 24 Dec 2026 also where an API key read or exported from: a key used from two countries is an early sign of a
+  // leak (src/breach/signs.ts). The country only, and never of a person's own reading.
+  const byKey = (kind === "data.access" || kind === "data.export") && /^k[A-Za-z0-9]{12}$/.test(audit.actor ?? "");
+  if (kind === "passkey.success" || kind === "passkey.enrolled" || byKey) {
     const cc = req.headers.get("cf-ipcountry");
     if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
   }
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
-    const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);
+    const keyId = keyIdOf(credentialOf(req.headers.get("authorization")).token);
     if (keyId) detail.key_id = keyId;
     try { const body = await res.clone().json() as { error?: unknown; code?: unknown }; if (typeof body.error === "string") detail.reason = body.error; } catch { /* not JSON */ }
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
-  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail };
+  // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
+  const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
+  if (planted) detail.planted = true;
+  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail, times,
+    // Only a key the owner planted, by their own list, reaches their phone.
+    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
+  if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
+    if (kind === "tamper.alarm" || kind === "honeytoken.used" || kind === "admin.action") await sendAlarmPushes(env, now);
     if (TOLD_TO_OWNERS.has(kind) && audit.tenant && !TELLS_ITSELF.has(`${req.method} ${pattern}`)) await tellOwners(env, audit.tenant, kind, actor, pattern, audit.detail, now);
     if (kind === "passkey.failure" && audit.tenant && audit.sessionUser) await autoRevoke(env, audit.tenant, audit.sessionUser, now);
   })();
@@ -187,7 +229,8 @@ async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKin
   // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
   // enrolled it.
   const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
+  // A removed passkey's event names whose it was: ./deciders.ts counts who could still look within the last day.
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids, ...(kind === "passkey.removed" && person ? { person } : {}) }, hook: `security.${kind}`, person }, now);
 }
 
 /**

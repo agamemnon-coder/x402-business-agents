@@ -94,7 +94,7 @@ describe("Purser's mark: the header's, in every icon", () => {
     }
     expect(linked).toBeGreaterThan(20);
     expect(ICON_LINKS).toBe(`<link rel="icon" href="/favicon.svg?v=${ICON_VERSION}" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=${ICON_VERSION}" sizes="32x32 48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${ICON_VERSION}">`);
-    expect(adminPageHtml("n")).toContain(ICON_LINKS);
+    expect(adminPageHtml("n", { rpId: "app.example" })).toContain(ICON_LINKS);
     const c = testCloud({ engine: true, tryIt: { claude: false } as never });
     try {
       expect((await (await c.fetch(`${ORIGIN}/try/full`)).text()).includes(ICON_LINKS)).toBe(true);

@@ -19,7 +19,9 @@ export const RAIL_LABELS: Record<Rail, string> = {
 };
 
 export const RECONCILIATION_WORDS: Record<Reconciliation, string> = {
-  matched: "Booked and matched",
+  // The payment and its booking have the same amount. It says nothing about an invoice: money in that no invoice explains
+  // is booked too (on a suspense account), so "matched" would be untrue there (24 Dec 2026).
+  matched: "Booked for the same amount",
   missing_booking: "Not booked",
   missing_rail_record: "No proof from the rail",
   amount_mismatch: "Booking differs",

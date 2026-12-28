@@ -6,13 +6,22 @@
 // enrol their passkey in the cloud itself, with an enrolment an owner starts (docs/cloud.md).
 // The API key comes from the environment (PURSER_CLOUD_KEY), never from code, git or a log.
 
+import { createHash } from "node:crypto";
+import { accountMark, isMarked } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
+import { billOfPayout } from "../ap/bill.js";
 import { readDoc } from "../ap/docStore.js";
 import { BANK_FILE_STATUS, ownBankWords } from "../lib/ownBankWords.js";
 import { ownBankState } from "../payouts/ownBank.js";
+import { openBatchOf } from "../policy/batchLines.js";
+import { accountTokens, withAccountToken } from "../ap/accountToken.js";
 import { publicInvoice } from "../ap/public.js";
+import { ledgerHistory } from "../ap/checks.js";
+import { isOwnBill, ownCheckStands, ownDebit } from "../ap/ownBills.js";
+import { heldBills } from "../policy/debitHold.js";
 import { apInvoices } from "../ap/store.js";
 import { ingestEmail, type InboxDeps } from "../ap/inbox.js";
+import { scanRefusal } from "../lib/fileRefusal.js";
 import { mailAuthOptions } from "../lib/mailAuth.js";
 import { ledgerRows } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
@@ -21,6 +30,7 @@ import { health } from "../ops/health.js";
 import { platformOn } from "../airwallex/platform.js";
 import { storeBinding } from "../airwallex/binding.js";
 import type { AuthorityMap } from "../policy/authorityMap.js";
+import { isGateCode } from "../compliance/gateCodes.js";
 import type { ComplianceSnapshot } from "../compliance/evidence.js";
 import type { MoneyLoopSnapshot } from "../treasury/cloudSnapshot.js";
 import { REQUEST_HEADER, signerFromSeedLazy, signRequest, type ChannelSigner } from "../crypto/pqChannelRequest.js";
@@ -33,6 +43,8 @@ export interface CloudTarget {
   fetch?: Fetch;
   /** The runner's hybrid key (PURSER_CLOUD_CHANNEL_SEED): signs each sync request (cloud/src/syncChannel.ts). */
   channel?: ChannelSigner;
+  /** How long one request may take, its answer read whole (REQUEST_TIMEOUT_MS). */
+  timeoutMs?: number;
   /** Or its seed (64 hex, src/lib/cloudTokens.ts cloudTargetFromEnv): the key is derived from it on first use. */
   channelSeed?: string;
 }
@@ -53,7 +65,14 @@ async function proofOf(t: CloudTarget, method: string, path: string, body: strin
 
 export interface CloudState { audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }
 
-async function call(t: CloudTarget, method: string, path: string, body?: unknown): Promise<Response> {
+/** For the answer; a body gets its own time on top, so 20 MB of documents pushed, or a big e-mail fetched, over a slow line (50 kB/s) still arrives. */
+export const REQUEST_TIMEOUT_MS = 120_000;
+const BODY_BYTES_PER_MS = 50;
+/** An e-mail is 25 MB at most (cloud/src/mail.ts); a list that says more gets no more time than this. */
+const MAIL_BYTES_MOST = 32 * 1024 * 1024;
+
+/** `expects`: how many bytes the answer is known to hold. */
+async function call(t: CloudTarget, method: string, path: string, body?: unknown, expects = 0): Promise<Response> {
   const f = t.fetch ?? ((i, init) => fetch(i, init));
   const text = body !== undefined ? JSON.stringify(body) : null;
   // Every route this client calls is a sync route (cloud/src/syncChannel.ts PQ_SYNC_ROUTES: the push, the state, the
@@ -63,6 +82,8 @@ async function call(t: CloudTarget, method: string, path: string, body?: unknown
   const res = await f(`${t.url.replace(/\/$/, "")}${path}`, {
     method,
     headers,
+    // A Purser Cloud that takes the request and never answers would hold the runner for good (25 Dec 2026, P09-029).
+    signal: AbortSignal.timeout((t.timeoutMs ?? REQUEST_TIMEOUT_MS) + Math.ceil(((text?.length ?? 0) + expects) / BODY_BYTES_PER_MS)),
     ...(text !== null ? { body: text } : {}),
   });
   return res;
@@ -76,13 +97,19 @@ class CloudRefused extends Error {
 async function ok(res: Response, what: string): Promise<unknown> {
   if (!res.ok) {
     const said = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-    throw new CloudRefused(`Purser Cloud refused ${what}: ${res.status} ${said.error ?? ""}`.trim(), res.status === 403 && typeof said.code === "string" ? said.code : null);
+    throw new CloudRefused(`Purser Cloud refused ${what}: ${res.status} ${said.error ?? ""}`.trim(), (res.status === 403 || said.code === "storage_full") && typeof said.code === "string" ? said.code : null);
   }
   return res.json();
 }
 
+export { call as cloudCall };
+/** One call that answers JSON, refused with Purser Cloud's own words (./ended.ts). */
+export const cloudJson = async (t: CloudTarget, method: "GET" | "POST", path: string, body: unknown, what: string): Promise<unknown> => ok(await call(t, method, path, body), what);
+
 /** Purser Cloud takes in no new invoice of this company's yet (cloud/src/pilotAgreement.ts): it stands until a person records something there. */
-const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && isGateCode(e.code);
+/** No room for its files: the company's own quota (413), or every company's together (503; cloud/src/storageQuota.ts), which others may have filled. */
+const noRoom = (e: unknown): e is CloudRefused => e instanceof CloudRefused && e.code === "storage_full";
 
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
@@ -121,17 +148,30 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   // 22 Dec: an invoice whose bank file was made is signed, so the read model says that and not "waits for the CFO"
   // (src/payouts/ownBank.ts); it says paid only when the invoice itself does.
   const bankFiles = has(db, "bank_files") && has(db, "bank_statement_entries") && has(db, "bank_statement_clears");
+  // 24 Dec 2026: a sandbox company's own bill goes with whether its last check still stands (src/ap/ownBills.ts).
+  // And with whether its supplier collects it itself, said by it or by another copy: left out where that cannot be read.
+  const anyOwn = invoices.some(isOwnBill), history = anyOwn ? ledgerHistory(db) : [];
+  const debits = ((): ReturnType<typeof heldBills> | undefined => { try { return anyOwn ? heldBills(db) : []; } catch { return undefined; } })();
+  // 24 Dec: a payment in a batch that waits names it, so a page or an alert leads to the batch: nobody can sign one payment of it.
+  const batches = has(db, "batch_lines");
+  // The account in the ledger's own form: its mark under the company's key where the ledger was converted (../db/accountMark.ts),
+  // else its token under the ledger's own key (../ap/accountToken.ts). Never its plain hash.
+  const marked = isMarked(db), token = invoices.length && !marked ? accountTokens(db) : () => "";
+  const accountSent = (i: ReturnType<typeof publicInvoice>) =>
+    marked ? { ...i, reading: { ...i.reading, account_sha256: i.reading.account_sha256 && accountMark(db, i.reading.account_sha256) } } : withAccountToken(i, token);
   const inv = invoices.map((i) => {
+    const batch = batches && i.status === "waiting_cfo" && i.proposal_id ? openBatchOf(db, i.proposal_id) : null;
     const own = bankFiles && i.status === "waiting_cfo" && i.proposal_id ? ownBankState(db, i.proposal_id) : null;
     const status = own ? BANK_FILE_STATUS : i.status;
     return {
       id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, due_date: i.due_date, currency: i.currency, total: i.total, status, doc_sha256: i.doc_sha256,
-      // The reading masked (last four and the account hash): the full account never leaves the runner (seam review L2).
-      received_at: i.received_at, updated_at: i.updated_at, body: { ...publicInvoice(i), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
+      // The reading masked (last four and the account's token or mark): neither the full account nor its hash leaves the runner (seam review L2).
+      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
     };
   });
-  const payments = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
-    .map((p) => ({ id: p.request_id!, invoice_id: invoices.find((i) => p.invoice_no === `${i.invoice_no} · ${i.vendor}`)?.id ?? null, status: p.status!.toLowerCase(), updated_at: p.updated_at!, body: p }));
+  const billOf = billOfPayout(db, invoices);
+  const payments = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at, approval_sha256 FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
+    .map(({ approval_sha256, ...p }) => ({ id: p.request_id!, invoice_id: billOf({ invoice_no: p.invoice_no!, approval_sha256: approval_sha256! })?.id ?? null, status: p.status!.toLowerCase(), updated_at: p.updated_at!, body: p }));
   const entries = has(db, "ledger_entries") ? ledgerRows(db).filter((e) => e.entry_id > state.ledger.entry_id) : [];
   // The transactions register, derived here from the rail tables; the cloud keeps each row versioned.
   const transactions = transactionRegister(db).rows.map((r) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved, reconciliation: r.reconciliation, body: r as unknown as Record<string, unknown> }));
@@ -166,7 +206,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
 /**
  * Pushes everything new (with the authority map, the compliance summary and the money loop, when the caller gives their
  * builders); returns what the cloud applied, batch by batch. While the cloud takes in no new invoice of this company's
- * (docs/pilot/agreement-gate.md), its refusal ends the data only: the health report and the account binding, without which
+ * (docs/pilot/agreement-gate.md), or has no room for its files, its refusal ends the data only: the health report and the account binding, without which
  * nothing already signed can be paid after an hour, still go, and then the refusal is thrown.
  */
 export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), authority?: AuthorityOf, compliance?: ComplianceOf, moneyLoop?: MoneyLoopOf): Promise<unknown[]> {
@@ -179,7 +219,7 @@ export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), auth
   let closed: CloudRefused | null = null;
   for (const b of batchesFor(db, state, { now, authority, compliance, moneyLoop })) {
     try { results.push(await ok(await call(t, "POST", "/v1/sync", b), "a push")); } catch (e) {
-      if (!ownInvoicesClosed(e)) throw e;
+      if (!ownInvoicesClosed(e) && !noRoom(e)) throw e;
       closed = e;
       break;
     }
@@ -210,28 +250,37 @@ export async function refreshBinding(db: DB, t: CloudTarget, now = new Date()): 
 /** Files the e-mail the cloud received for this company through the inbox, and marks each one done or refused. */
 export async function pullMail(db: DB, deps: InboxDeps, t: CloudTarget): Promise<{ id: string; status: "done" | "refused"; note?: string }[]> {
   // Every page of the queue (the list is paginated): mail filed here leaves the queue, so the next run starts afresh.
-  const items: { id: string }[] = [];
+  const items: { id: string; size?: unknown }[] = [];
   for (let cursor: string | null = null, pages = 0; pages < 50; pages++) {
     // URLSearchParams encodes the query as the WHATWG URL parser leaves it (a ' as %27, where encodeURIComponent keeps it),
     // so the path and query the runner signs are the bytes Purser Cloud reads (4 Dec review, d).
     const query = new URLSearchParams({ limit: "200", ...(cursor ? { cursor } : {}) });
-    const page = (await ok(await call(t, "GET", `/v1/mail?${query.toString()}`), "the mail list")) as { items: { id: string }[]; next_cursor?: string | null };
+    const page = (await ok(await call(t, "GET", `/v1/mail?${query.toString()}`), "the mail list")) as { items: typeof items; next_cursor?: string | null };
     items.push(...page.items);
     cursor = page.next_cursor ?? null;
     if (!cursor) break;
   }
   const out: { id: string; status: "done" | "refused"; note?: string }[] = [];
   for (const m of items) {
-    const raw = await call(t, "GET", `/v1/mail/${encodeURIComponent(m.id)}/raw`);
+    const raw = await call(t, "GET", `/v1/mail/${encodeURIComponent(m.id)}/raw`, undefined, Math.min(MAIL_BYTES_MOST, Math.max(0, Number(m.size) || 0)));
     if (!raw.ok) continue;
+    // Read whole before anything is decided: a connection that breaks half way is not a message without an invoice (25 Dec
+    // 2026, P09-029; it was marked refused, and the invoice in it was never filed). It stays in the queue for the next run.
+    let bytes: Buffer;
+    try { bytes = Buffer.from(await raw.arrayBuffer()); } catch { continue; }
+    // The message's id is the start of its SHA-256 (cloud/src/mail.ts): bytes that do not make it are not that message.
+    const id = /^m_([0-9a-f]{24})$/.exec(m.id);
+    if (id && !createHash("sha256").update(bytes).digest("hex").startsWith(id[1]!)) continue;
     let status: "done" | "refused" = "done";
     let note: string | undefined;
     try {
       // Mail the cloud received came through Cloudflare Email Routing, which writes its SPF, DKIM and DMARC results into
       // every message: one without them is held for a person, as the cloud's own engine holds it (src/lib/mailAuth.ts).
-      const results = await ingestEmail(db, deps, Buffer.from(await raw.arrayBuffer()), { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
+      const results = await ingestEmail(db, deps, bytes, { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
       note = results.length ? `${results.length} attachment(s) filed` : "no PDF attached";
     } catch (e) {
+      // The virus check does not answer: the mail stays in the queue, for the next run.
+      if (scanRefusal((e as Error).message) === "away") continue;
       status = "refused";
       note = (e as Error).message.slice(0, 300);
     }

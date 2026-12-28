@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "test_id": "TEST-TAP-13",
+    "label": "TEST DATA - sandbox only",
+    "description": "Method change: the request is otherwise honest but sent as GET instead of POST to the checkout path",
+    "method": "GET",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-05T12:51:03.572Z",
+  "source_report": "docs/redteam/night-2026-12-05-weekly-1.json",
+  "source_attempt": 55,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

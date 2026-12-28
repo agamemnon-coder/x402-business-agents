@@ -40,8 +40,8 @@ export interface WitnessTrust {
   tsa?: { trustedCerts?: string[] };
   /** The calendars a pending attestation may name, and the Bitcoin headers kept (height -> hex). */
   ots?: { calendars: readonly string[]; headers: Record<string, string>; network?: "bitcoin" | "test" };
-  /** The head log's key (an Ed25519 vkey, type 0x01) and the witnesses' cosigner vkeys. */
-  headLog?: { log: Vkey; witnesses: Vkey[]; quorum?: number; revoked?: { vkey: Vkey; from: string; reason?: string }[] };
+  /** The head log's key (an Ed25519 vkey, type 0x01), its second key (ML-DSA-87) with the size it signs from, and the witnesses' cosigner vkeys. */
+  headLog?: { log: Vkey; logPq?: { vkey: Vkey; from: number }; witnesses: Vkey[]; quorum?: number; revoked?: { vkey: Vkey; from: string; reason?: string }[] };
 }
 
 /** How far a witness's clock may be behind the batch's own independent time (Rekor, the TSA) and still be believed. */
@@ -133,7 +133,7 @@ export function verifyBatch(b: BatchRecord, trust: WitnessTrust, now?: Date): Ba
     const revoked = trust.headLog.revoked ?? [];
     const quorum = trust.headLog.quorum ?? 1;
     const pinnedTimes = independent.filter(Number.isFinite);
-    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, [...trust.headLog.witnesses, ...revoked.map((r) => r.vkey)], 0, now);
+    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, [...trust.headLog.witnesses, ...revoked.map((r) => r.vkey)], 0, now, trust.headLog.logPq);
     c.cosigners = c.cosigners.filter((w) => {
       const r = revoked.find((x) => x.vkey.name === w.name && x.vkey.keyId.toString("hex") === w.keyId);
       return !r || revokedCosignatureCounts(w, r.from, pinnedTimes);

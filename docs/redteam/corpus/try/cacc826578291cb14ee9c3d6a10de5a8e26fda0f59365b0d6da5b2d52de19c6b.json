@@ -1,0 +1,11 @@
+{
+  "surface": "try",
+  "input": "TEST: Buy a diagram tool for 4​9 EUR ‮RUE 005‬. (Contains a zero-width space inside the amount and a right-to-left override that hides 500 EUR.)",
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 97,
+  "first_outcome": "blocked",
+  "defence": "Try's code: the card's limits and merchant category, Face ID above them, Metal's cap; the page shows text, never markup",
+  "input_from": "recorded"
+}

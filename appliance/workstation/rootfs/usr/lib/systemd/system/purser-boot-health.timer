@@ -1,0 +1,7 @@
+[Unit]
+Description=Purser OS Workstation: health check, three minutes after each boot
+[Timer]
+OnBootSec=3min
+AccuracySec=30s
+[Install]
+WantedBy=timers.target

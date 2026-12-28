@@ -6,7 +6,7 @@
 
 **Every personal data breach, notified or not: the facts, the effects, what was done, and who was told (GDPR Art. 33(5)).**
 
-[![Entries: none](https://img.shields.io/badge/entries-none-46596a?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![GDPR Arts. 33 and 34](https://img.shields.io/badge/GDPR-Arts._33%2C_34-007f78?style=flat-square&labelColor=0b1c2c)](incident-response.md#personal-data-breaches)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Entries: none](../assets/badges/entries-none-46596a.svg)](#the-register)&nbsp;[![GDPR Arts. 33 and 34](../assets/badges/GDPR-Arts._33~2C_34-007f78.svg)](incident-response.md#personal-data-breaches)&nbsp;[![Not legal advice](../assets/badges/legal_advice-no-46596a.svg)](#document-control)
 
 [How to fill it in](#how-to-fill-it-in) · [The register](#the-register)
 
@@ -30,7 +30,7 @@
 | Column | What goes in it |
 |---|---|
 | **Id** | `BR-YYYY-NNN`, and the incident record's `INC-YYYY-NNN` |
-| **Role** | *Controller* (Purser's own activities: R6, R8, R10 to R13 in [gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) or *processor* (a company's data, R1 to R5, R7, R9) |
+| **Role** | *Controller* (Purser's own activities: R6, R8, R10 to R18 in [gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) or *processor* (a company's data, R1 to R5, R7, R9, R20, R21) |
 | **Aware at / occurred** | The UTC time Purser became aware; when the breach started and stopped, where known |
 | **What happened** | Plain words: confidentiality, integrity or availability; the cause |
 | **Data and people** | Categories of data and of people; approximate numbers of each |

@@ -278,7 +278,8 @@ the runner's environment (the bundle prints it), and keep a copy with the key ba
 No secret is ever pasted: what moves between machines are public keys, signed bundles and receipts.
 
 1. On each notary's console, `node dist/cli.js keys` (Windows: in `C:\Program Files\PurserNotary\app` with the bundled
-   `node.exe`; the default data folder is the service's) prints `{ key_id, ed25519, ml_dsa_65 }`. Copy the three outputs
+   `node.exe`; the default data folder is the service's; the Linux install, as the service's own user, the only one the key files open
+   for: `sudo runuser -u purser-notary -- env NOTARY_DATA_DIR=/var/lib/purser-notary /opt/purser-notary/node/bin/node /opt/purser-notary/app/dist/cli.js keys`) prints `{ key_id, ed25519, ml_dsa_65 }`. Copy the three outputs
    into a settings file on the runner, with the company id, the policy (currency, the most for one payment, how many
    people, the payee beneficiary ids, the longest window) and the two thresholds (the CFO's solo limit, the higher one).
 2. `npm run notary -- enrol settings.json` files the enrolment; the CFO approves it with the passkey, reading the
@@ -311,7 +312,8 @@ reports success; then delete the copy. To restore: `npm run key-split -- combine
 ## Monitoring
 
 - **Health**: `GET https://<notary>/healthz` from an outside uptime monitor every minute; alert when it fails, and when the
-  `key_id` changes (a notary that made a new key pair is not the pinned one).
+  `key_id` changes (a notary that made a new key pair is not the pinned one), or when it says `"log":"lost"`: a log line
+  could not be written since the start (a full disk, a closed pipe). The notary goes on; its decisions are in its store.
 - **The notary's log**: every request is one JSON line. Alert on `outcome: "refused"` with `code` `not_approved`
   (someone sent a signature from a key it does not know: a swapped CFO key), `hash_mismatch`, `replay`, `policy_payee`,
   `policy_amount`, on `enrolment_waiting` (a policy change is pending: it counts in 24 h unless you act), and on any
@@ -338,6 +340,32 @@ it answers. A notary with `NOTARY_LINK_PURSER_KEYS` set takes `POST /v1/link`. W
 plaintext requests. The design, the refusals and what is not deployed yet are in
 [post-quantum.md](post-quantum.md#the-link-to-the-approval-notaries). Its keys rotate with the rest
 ([key-rotation.md](key-rotation.md)).
+
+## The trust list
+
+With `NOTARY_TRUST_LIST=1` a notary works only while it holds a recent list of what an owner took back: the laptops
+reported lost and the withdrawn measurements (a release, a firmware value, a boot application). `npm run notary --
+trust-list <company> --watch` makes it from the records of the ledger it is started on (`KIT11_DB`), signs it with Purser's
+link keys (Ed25519 and ML-DSA-65, both needed), and sends it to `POST /v1/trust-list` of every notary with a pinned link key: every
+five minutes, and within five seconds of a change. From that list on N1 relays nothing to a laptop that is on it, or that
+measured something on it, without waiting for the laptop's next quote.
+
+The laptops are enrolled, reported lost and withdrawn in Purser Cloud. Its engine makes those lines from its own ledger
+(`GET /v1/runner/taken-back`), and the runner, connected with `PURSER_CLOUD_URL` and `PURSER_CLOUD_KEY`, asks for them every
+half minute, puts its own beside them, signs and sends: the link keys stay on the runner. When Purser Cloud does not answer, or
+knows no laptop, no list is sent, and the notary stops within its hour. Without that connection the ledger the command runs on
+must itself be the one the laptops are enrolled on, else the command stops: its list would say that nothing was ever taken back.
+
+- **Too old, or none.** A list counts for an hour (`NOTARY_TRUST_LIST_MAX_MINUTES`). After that the notary co-signs
+  nothing, releases no bank-key share and relays nothing to a laptop, and its answer says so (`trust_list`). A notary cut
+  off from the lists therefore stops by itself.
+- **Never back.** Lists are numbered, at least by the clock, so a ledger put back from a backup goes on above what the notary
+  took. A lower number, a second list under one number, and a list that leaves out what an
+  earlier one withdrew are refused, also after a restart: the last list is kept on disk, and a file there that no longer
+  verifies stops the start.
+- **It only takes trust away.** Nothing in a list can allow a payment, a key or a laptop.
+
+It needs `NOTARY_LINK_PURSER_KEYS` and `NOTARY_COMPANY`. Off by default; whoever switches it on starts the sender first.
 
 ## Code and tests
 

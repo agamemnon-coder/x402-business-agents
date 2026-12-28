@@ -4,7 +4,7 @@
 //
 // Now the Worker secret ADMIN_KEYS lists one entry per key, "id:sha256:scopes:last-day", separated by commas, spaces or
 // lines: the key's id names its holder (a person, "max-2026q4"), the SHA-256 is of the whole key (the key itself is never
-// stored), the scopes say what it may do, and it stops working on its last day (at most 90 days after it was made). A
+// stored), the scopes say what it may do, and it stops working after its last day, UTC (at most 90 days after it was made). A
 // key is "pak_<id>_<43 random characters>", shown once by npm run cloud:admin-key or the browser page /tools/admin-key
 // (src/ops/adminKeyPage.ts, the same function: adminKeyOf below). Its hash is compared in constant
 // time; every use is an admin.action in the security log under platform:<id>, every refusal an admin.auth_failure (its
@@ -21,13 +21,16 @@
 // no lower than any seen before (admin_keys_config). An isolate still on the old secret during a rotation, a rollback,
 // a typo'd entry, or ADMIN_KEYS empty or unset adds what it lists but never removes a key: it cannot tell a removal
 // from not knowing yet. The same serial seen with other keys is logged as an error and removes nothing.
-// Migration: while ADMIN_TOKEN_SHA256 is still set, the old token keeps working with every scope, logged as
-// platform:legacy with a warning on each use; deleting that secret ends it.
+// The old single token: while ADMIN_TOKEN_SHA256 is still set it is known here, logged as platform:legacy with a warning on
+// each use; both deployed Workers then refuse it (./adminPasskeys.ts, 25 Dec 2026). Wherever it is set, it stops the moment a
+// named admin registers a passkey (26 Dec 2026), and removing that admin later does not bring it back. Deleting that
+// secret ends it.
 import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
-import { adminSessionOf } from "./adminPasskeys.js";
+import { FACE_NEEDED, MAIL_ROUTES, mailSessionOf } from "./adminMail.js";
+import { adminSessionOf, anyAdminPasskey } from "./adminPasskeys.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
 export const ADMIN_SCOPES = ["tenants", "recovery", "read", "try"] as const;
@@ -37,20 +40,35 @@ export const ADMIN_KEY_MAX_DAYS = 90;
 /** Each platform route's scope, by "METHOD path". A platform route not listed here takes every scope (fails closed). */
 /** "any": a route every live named key may call whatever its scopes (its own passkey ceremonies, ./adminPasskeys.ts). */
 export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
+  "GET /v1/admin/feedback": "read",
   "POST /v1/admin/passkey/challenge": "any",
   "POST /v1/admin/passkey": "any",
   "POST /v1/admin/step-up": "any",
   "POST /v1/admin/tenants": "tenants",
   "POST /v1/admin/tenants/{id}/starter-link": "tenants",
+  "POST /v1/admin/tenants/{id}/remove-access": "tenants",
   "POST /v1/admin/tenants/{id}/pilot": "tenants",
   "POST /v1/admin/tenants/{id}/pilot/window": "tenants",
   "POST /v1/admin/tenants/{id}/mail-route": "tenants",
   "POST /v1/admin/tenants/{id}/recovery": "recovery",
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
+  "GET /v1/admin/tenants/{id}/books": "read",
+  "POST /v1/admin/tenants/{id}/books/repair": "recovery",
+  "GET /v1/admin/tenants/{id}/gateway-record": "read",
+  "POST /v1/admin/tenants/{id}/gateway-record": "recovery",
   "GET /v1/admin/companies": "read",
+  "GET /v1/admin/pilot/ends": "read",
+  "POST /v1/admin/tenants/{id}/pilot/next/{request}/done": "tenants",
   "GET /v1/admin/progress": "read",
   "GET /v1/admin/progress/{id}": "read",
   "GET /v1/admin/security-log": "read",
+  "GET /v1/admin/pilot-requests": "read",
+  "GET /v1/admin/pilot-requests/{reference}/invoice": "read",
+  "POST /v1/admin/pilot-requests/{reference}": "tenants",
+  "POST /v1/admin/pilot-requests/{reference}/erase": "tenants",
+  "GET /v1/admin/browser-reports": "read",
+  "GET /v1/admin/acts": "read",
+  "GET /v1/admin/look-backs": "read",
   "GET /v1/admin/freeze": "read",
   "POST /v1/try/ops": "read",
   "POST /v1/try/admin": "try",
@@ -193,15 +211,18 @@ export async function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | und
 
 const removedSinceWords = (day: string) => `this admin key was removed from ADMIN_KEYS on ${day.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`;
 
+/** Whether a key's last day (YYYY-MM-DD, UTC) is over: it works all of that day, as the page that made it says. */
+const pastLastDay = (lastDay: string, now: Date): boolean => now.toISOString().slice(0, 10) > lastDay;
+
 /** A live admin key's SHA-256 for this admin id (in ADMIN_KEYS, unexpired, never removed), or null: what a passkey sign-in binds to. */
 export async function liveAdminKeySha(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql }, adminId: string, now: Date): Promise<string | null> {
   const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === adminId);
-  if (!key || `${key.expires}T00:00:00.000Z` <= now.toISOString()) return null;
+  if (!key || pastLastDay(key.expires, now)) return null;
   if (cfg.sql && (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256)) return null;
   return key.sha256;
 }
 
-export type AdminDecision = { ok: true; id: string } | { ok: false; status: 401 | 403; why: string; id: string | null };
+export type AdminDecision = { ok: true; id: string; /** A code by e-mail let them in (./adminMail.ts): MAIL_ROUTES only, and no passkey is asked for. */ via?: "mail" } | { ok: false; status: 401 | 403; why: string; id: string | null };
 
 /**
  * Whether a request's bearer is a live admin key with the route's scope (or, while it is set, the legacy token). The
@@ -213,18 +234,20 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
   // 18 Dec 2026: an admin session from a sign-in with the admin's passkey alone (./adminPasskeys.ts adminSignIn). It is
   // as good as the key it is bound to, and no better: that key's entry must still be in ADMIN_KEYS, unchanged (the same
   // SHA-256), unexpired and never removed; its scopes are the key's.
-  if (token.startsWith("pas.")) {
-    const s = cfg.sessionSecret ? await adminSessionOf(cfg.sessionSecret, token, now) : null;
+  const mailed = token.startsWith("pam.");
+  if (mailed || token.startsWith("pas.")) {
+    const s = cfg.sessionSecret ? await (mailed ? mailSessionOf : adminSessionOf)(cfg.sessionSecret, token, now) : null;
     if (!s) return { ok: false, status: 401, why: "the admin session is not valid or has ended: sign in again with your passkey", id: null };
+    if (mailed && !MAIL_ROUTES.has(route)) return { ok: false, status: 403, why: FACE_NEEDED, id: s.a };
     const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === s.a);
     if (!key || !sameString(key.sha256, s.h)) return { ok: false, status: 401, why: "this admin's key changed or was removed: sign in again (a new key comes with a new passkey)", id: s.a };
     const day = cfg.sql ? (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256) ?? null : null;
     if (day) return { ok: false, status: 401, why: removedSinceWords(day), id: key.id };
-    if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
+    if (pastLastDay(key.expires, now)) return { ok: false, status: 401, why: `this admin key expired after its last day, ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
     const scope = ADMIN_ROUTE_SCOPES[route];
     const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((x) => key.scopes.has(x)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
-    return { ok: true, id: key.id };
+    return { ok: true, id: key.id, ...(mailed ? { via: "mail" as const } : {}) };
   }
   const hash = await sha256Hex(token);
   // A key removed from the configuration earlier stays refused, whatever the configuration lists now. D1 is read only
@@ -240,7 +263,7 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
     if (!key || !sameString(hash, key.sha256)) return { ok: false, status: 401, why: "platform admin only", id: m[1]! };
     const day = await gone();
     if (day) return { ok: false, status: 401, why: removedSince(day), id: key.id };
-    if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
+    if (pastLastDay(key.expires, now)) return { ok: false, status: 401, why: `this admin key expired after its last day, ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
     const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((s) => key.scopes.has(s)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
     return { ok: true, id: key.id };
@@ -249,6 +272,11 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
   if (cfg.adminTokenSha256 && sameString(hash, cfg.adminTokenSha256)) {
     const day = await gone();
     if (day) return { ok: false, status: 401, why: removedSince(day), id: null };
+    // A named admin has a passkey here (26 Dec 2026): the shared token is over, for good.
+    if (cfg.sql && await anyAdminPasskey(cfg.sql)) {
+      logEvent("error", "admin.legacy_token_refused", { route, note: "a named admin has a passkey: the shared token no longer works; delete ADMIN_TOKEN_SHA256" }, now);
+      return { ok: false, status: 401, why: "the shared admin token no longer works: a named admin has a passkey here; use that admin's key or passkey", id: "legacy" };
+    }
     logEvent("warn", "admin.legacy_token_used", { route, note: "move to ADMIN_KEYS (docs/runbook.md, Platform admin keys) and delete ADMIN_TOKEN_SHA256" }, now);
     return { ok: true, id: "legacy" };
   }

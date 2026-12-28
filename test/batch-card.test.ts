@@ -14,6 +14,7 @@ import { BATCH_CARD_JS, MOVES_NOTHING } from "../cloud/src/batchCard.js";
 import { consolePage } from "../cloud/src/console.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
+import { endedNote } from "../src/ap/checkerAgent.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly, termsFacts, type ProposalView } from "../src/engine/host.js";
 import { noticeFor, slackPayload } from "../src/integrations/approvalNotify.js";
@@ -131,7 +132,7 @@ const world = (lang: "en" | "nl" = "en") => {
   const file = (t: T, sha = termsHash(t as Terms)) => db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'PENDING_APPROVAL', ?, '2026-12-22T09:00:00Z')").run(t.proposal_id, t.kind, JSON.stringify(t), sha, at);
   const fileBatch = (t: T, sha?: string) => { const ls = t.lines as { proposal_id: string; terms_sha256: string; terms: T }[]; for (const l of ls) file(l.terms); file(t, sha);
     ls.forEach((l, i) => db.prepare("INSERT INTO batch_lines (batch_id, proposal_id, position, terms_sha256) VALUES (?, ?, ?, ?)").run(t.proposal_id, l.proposal_id, i, l.terms_sha256)); return () => host.proposal(String(t.proposal_id))!; };
-  return { db, host, fileBatch };
+  return { db, host, file, fileBatch };
 };
 /** An invoice as the inbox files it, for the payment `n`. */
 const invoice = (db: DB, n: number, o: { findings?: T[]; read_by?: string; total?: string } = {}) => {
@@ -143,6 +144,48 @@ const invoice = (db: DB, n: number, o: { findings?: T[]; read_by?: string; total
   const use = cols.map((c) => c.name).filter((c) => c in row);
   db.prepare(`INSERT INTO ap_invoices (${use.join(", ")}) VALUES (${use.map(() => "?").join(", ")})`).run(...use.map((k) => row[k]));
 };
+
+describe("what the checks noted on one invoice, where its payment is signed", () => {
+  const REASON = "This supplier never bills <b>consulting</b>.";
+  const NOTE = endedNote({ action: "hold", reason: REASON, decision_seq: 1, after: "supplier_added" }, false);
+  const SPLIT = { code: "possible_split", level: "warn", detail: "possible split invoice: with AP-0040 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 the agent may pay alone, so the CFO decides" };
+
+  it("one payment: the approver reads, in both languages and above the button, that the Checker held it before and why", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const w = world(lang), t = pay(1), other = lang === "en" ? "nl" : "en";
+      w.file(t);
+      invoice(w.db, 1);
+      const clean = w.host.proposal("P-101")!;
+      expect(clean.warnings.join(" ")).not.toContain("Checker");
+      w.db.prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = 'AP-1'").run(JSON.stringify([NOTE]));
+      const p = w.host.proposal("P-101")!, said = { [lang]: p.warnings, [other]: p.other_language!.warnings } as Record<"en" | "nl", string[]>;
+      expect(p.warnings).toHaveLength(clean.warnings.length + 1);
+      expect(said.en.at(-1)).toBe(`The Checker agent held this invoice for a person earlier: ${REASON} After the supplier was added it was asked again, and it no longer does`);
+      expect(said.nl.at(-1)).toMatch(/^De Checker, een AI-agent, hield deze factuur eerder tegen/);
+      expect(said.nl.at(-1)).toContain(`“${REASON}”`);
+      // What is signed is the same: the note is beside the terms, never in them.
+      expect([p.terms_sha256, p.facts]).toEqual([clean.terms_sha256, clean.facts]);
+      const r = await approvePage(p, t, lang);
+      expect(r.button).toBe(true);
+      expect(r.text).toContain(p.warnings.at(-1));
+      expect(r.warn).toContain(p.warnings.at(-1));
+      // Signed, cancelled or paid: no longer a question to anyone.
+      w.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = 'P-101'").run();
+      expect(w.host.proposal("P-101")!.warnings.join(" ")).not.toContain("Checker");
+    }
+  });
+
+  it("a line of a batch, for a Dutch reader: the other bill's number, the sum, the Checker's reason and any figure the check gives", () => {
+    const w = world("nl"), get = w.fileBatch(batch([pay(1), pay(2)]));
+    const unusual = { code: "unusual_amount", level: "warn", detail: "EUR 1002.02 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
+    invoice(w.db, 1, { findings: [NOTE as unknown as T, SPLIT] }); invoice(w.db, 2, { findings: [unusual] });
+    const [one, two] = get().batch_card!.lines;
+    expect(one!.warnings).toHaveLength(2);
+    expect(one!.warnings[0]).toContain(REASON);
+    for (const x of ["AP-0040", "BTX-2026-40", "EUR 1850.00", "samen"]) expect(one!.warnings[1]).toContain(x);
+    expect(two!.warnings).toEqual(["EUR 1002,02 is meer dan 3 keer wat deze leverancier meestal rekent: EUR 100,00 (het midden van 4 eerdere facturen)"]);
+  });
+});
 
 describe("a batch, as the engine answers it", () => {
   it("one cent changed in what is stored, in the batch or in a line: no button, and why, in both languages", () => {
@@ -209,7 +252,7 @@ function statementLine(db: DB, amount: string): void {
 // --- The pages, by their own script over the plainest of documents --------------------------------------------------------
 class Node { kids: (Node | string)[] = []; dataset: T = {}; hidden = false; id = ""; onclick: unknown = null; constructor(readonly tag: string, readonly cls = "") {}
   append(...k: (Node | string)[]) { this.kids.push(...k); } setAttribute() { /* not read here */ } get classList() { return { add: () => undefined }; }
-  replaceChildren(...k: (Node | string)[]) { this.kids = k; } get childNodes() { return this.kids; }
+  replaceChildren(...k: (Node | string)[]) { this.kids = k; } querySelectorAll(q: string): Node[] { return this.all(q.slice(1)); } get childNodes() { return this.kids; }
   get text(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.text)).join(" "); }
   all(cls: string): Node[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [...(k.cls.split(" ").includes(cls) ? [k] : []), ...k.all(cls)])); } }
 const el = (tag: string, cls?: string, kids?: unknown) => { const e = new Node(tag, cls ?? ""); for (const k of [kids].flat(9)) if (k !== null && k !== undefined && k !== false) e.append(k as Node); return e; };
@@ -243,7 +286,7 @@ describe("the message to Slack or Teams", () => {
 
 describe("what stands above the button", () => {
   it("Pay all ready and Pay selected: the whole card, then the button; no button when it cannot be signed or a copy is held", () => {
-    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s) }));
+    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), mayFree: () => false, signTerms: () => undefined, fileSlots: () => [] }));
     const sign = el("button", "sign", "Sign"), p = view(twenty), n = above(p, { sign, wait: el("p", "wait", "waits") });
     complete(n, p.batch_card!);
     expect(n.text.indexOf("Sign")).toBeGreaterThan(n.text.indexOf("Supplier 20 B.V."));
@@ -308,9 +351,9 @@ describe("what stands above the button", () => {
 });
 
 /** The approval page's whole script, run as the browser runs it, over the engine's own answer: what stands on the screen. */
-async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[] }> {
+async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[]; warn: string[]; links: string[] }> {
   class N { kids: (N | string)[] = []; dataset: T = {}; className = ""; id = ""; type = ""; dir = ""; isConnected = true; hidden = false; constructor(readonly tag: string) {}
-    append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } remove() { /* not read here */ }
+    append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } removeAttribute() { /* not read here */ } addEventListener() { /* nothing is pressed here */ } querySelectorAll(): N[] { return []; } querySelector(): N | null { return null; } remove() { /* not read here */ }
     set textContent(v: string) { this.kids = [v]; } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(" "); }
     all(): N[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [k, ...k.all()])); } }
   const html = approveViewPage("n", { origin: ORIGIN, rpId: RPID }), main = new N("main"), words = new N("script"), id = p.id;
@@ -320,14 +363,14 @@ async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ 
   const answers: Record<string, unknown> = { [`/v1/engine/proposals/${id}`]: { proposal: p }, [`/v1/engine/proposals/${id}/terms`]: { proposal_id: id, status: p.status, terms_sha256: p.terms_sha256, canonical: canonicalTerms(t as Terms), expires_at: at },
     "/v1/engine": { my_passkey: { credential_id: "AAAA", label: "Test CFO" }, my_passkeys: [{ credential_id: "AAAA" }], cancel_window: null, alert_channels: 1 }, "/v1/me": { scopes: ["approve"] } };
   const store = { getItem: (k: string) => (k === "purser.cloud.session" ? JSON.stringify({ token: "t", exp: Date.now() + 60_000 }) : k === "purser.cloud.language" ? lang : null), setItem: () => undefined, removeItem: () => undefined };
-  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? words : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: {}, title: "",
+  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? words : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: { dataset: {} }, body: new N("body"), querySelectorAll: () => [], title: "",
     querySelector: (q: string) => (q.includes("purser-approve") ? { content: meta, getAttribute: () => meta } : null), addEventListener: () => undefined };
   const g: T = { document, sessionStorage: store, localStorage: store, location: { pathname: `/approve/${id}`, origin: ORIGIN, hash: "" }, navigator: { language: lang, credentials: {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Date, btoa, atob, setTimeout, clearTimeout, URL, addEventListener: () => undefined, console,
     fetch: (path: string) => Promise.resolve({ ok: path in answers, status: path in answers ? 200 : 404, statusText: "none", json: () => Promise.resolve(JSON.parse(JSON.stringify(answers[path] ?? { error: path }))) }) };
-  g.window = g; g.self = g;
+  g.window = g; g.self = g; g.matchMedia = () => ({ matches: false }); g.MutationObserver = class { observe() { /* the focus and what is said: test/browser/everyone.check.ts */ } };
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   for (let n = 0; n < 200 && !main.all().some((e) => e.className === "act"); n++) await new Promise((r) => setTimeout(r, 5));
-  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent) };
+  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent), warn: main.all().filter((e) => e.className === "note warn").map((e) => e.textContent), links: main.all().filter((e) => e.tag === "a").map((e) => (e as N & { href?: string }).href ?? "") };
 }
 
 describe("the approval page, by its own script", () => {
@@ -339,6 +382,33 @@ describe("the approval page, by its own script", () => {
       const r = await show(twenty, lang);
       expect(r).toMatchObject({ button: true, bad: [] });
       for (let n = 1; n <= 20; n++) expect(r.text).toContain(`Supplier ${n} B.V.`);
+    }
+  });
+
+  it("each payment of a batch that waits leads to where it is taken out; an account that is not the one on file leaves no button to sign", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const t = batch([pay(1), pay(2)]), ids = (t.lines as { proposal_id: string }[]).map((l) => l.proposal_id), removals = ids.map((line) => ({ line, challenge: "x" }));
+      const r = await show(t, lang, { removals });
+      expect(r.button).toBe(true);
+      expect(r.links.filter((h) => h.startsWith("/#/batch/")).map((h) => h.split("/").at(-1))).toEqual(ids);
+      const other = await show(t, lang, { removals, account_differs: true });
+      expect(other).toMatchObject({ button: false, bad: [expect.stringMatching(lang === "en" ? /not the one on file now, so nobody can sign it/ : /Niemand kan dit tekenen/)] });
+      expect(other.links.filter((h) => h.startsWith("/#/batch/"))).toHaveLength(2);
+      expect((await show(t, lang)).links.filter((h) => h.startsWith("/#/batch/"))).toEqual([]);
+    }
+  });
+
+  it("a payment in a waiting batch has no button on its own page: it leads to the batch, which is signed as one", async () => {
+    const t = pay(1), hash = termsHash(t as Terms);
+    for (const lang of ["en", "nl"] as const) {
+      const one = (over: Partial<ProposalView> = {}) => approvePage(view(t, { id: t.proposal_id, terms_sha256: hash, challenge: challengeFor(hash), ...over }), t, lang);
+      expect(await one()).toMatchObject({ button: true });
+      const r = await one({ in_batch: "P-0099" });
+      expect(r).toMatchObject({ button: false, bad: [] });
+      expect(r.text).toContain(lang === "en" ? "This payment is in batch P-0099, which is signed or cancelled as one." : "Deze betaling zit in batch P-0099. Die onderteken of annuleer je als geheel.");
+      expect(r.links).toContain("/approve/P-0099");
+      // Decided already: its status is said, and no batch waits for it.
+      expect((await one({ status: "EXECUTED" })).links).toEqual(["/#/invoices"]);
     }
   });
 
@@ -449,5 +519,49 @@ describe("every kind a person can sign", () => {
   it("the card is carried by every page that signs, and draws no HTML", () => {
     expect(BATCH_CARD_JS).not.toMatch(/innerHTML|insertAdjacent/);
     for (const s of [approveViewPage("n", { origin: "https://a.example.invalid", rpId: "a.example.invalid" }), consolePage("n", { origin: "https://a.example.invalid", rpId: "a.example.invalid" } as never)]) expect(s).toContain("function noSign(p,lang)");
+  });
+});
+
+// An earlier payment request of the same invoice (cloud/src/billState.ts). Known to be out: no button. Not known: the button stays, with one line above it.
+describe("beside the button that signs: an earlier payment of the same invoice", () => {
+  const W = { en: { out: "An earlier payment for this invoice is already on its way. Do not pay it again.", unknown: "An earlier payment for this invoice has no answer yet. Look at the bank before you sign.", b_out: "An earlier payment for an invoice in this batch is already on its way. Do not sign this batch.", b_unknown: "An earlier payment for an invoice in this batch has no answer yet. Look at the bank before you sign." },
+    nl: { out: "Een eerdere betaling voor deze factuur is al onderweg. Betaal hem niet nog eens.", unknown: "Een eerdere betaling voor deze factuur heeft nog geen antwoord. Kijk bij de bank voor je tekent.", b_out: "Een eerdere betaling voor een factuur in deze batch is al onderweg. Teken deze batch niet.", b_unknown: "Een eerdere betaling voor een factuur in deze batch heeft nog geen antwoord. Kijk bij de bank voor je tekent." } };
+  const eng = { my_passkey: { credential_id: "AAAA", label: "Test CFO" }, my_passkeys: [{ credential_id: "AAAA" }], cancel_window: null, alert_channels: 1 };
+  const cards = (lang: "en" | "nl") => { const payCard = runPage<(o: object) => FakeElement>(consolePage("n", { origin: ORIGIN, rpId: RPID, engine: true } as never), "payCard", { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": lang, "purser.cloud.session": JSON.stringify({ token: "test", exp: Date.now() + 3_600_000 }) } });
+    return (inv: object, unsettled: object[] | undefined, o: object = {}) => { const box = payCard({ inv: { id: "AP-1", currency: "EUR", ...inv }, eng, approve: true, write: false, moved: () => undefined, unsettled: () => unsettled, ...o }), all = box.descendants(); return { text: textOf(box), buttons: all.filter((e) => e.tagName === "button").length, sign: all.filter((e) => e.tagName === "button" && e.classList.contains("sign")).length, all }; }; };
+  const U = (why: string, proposal_id = "P-0") => ({ proposal_id, why });
+  it.each(["en", "nl"] as const)("the payment card (%s)", (lang) => {
+    const card = cards(lang), p = view(pay(1), termsFacts(pay(1), lang)), wait = { status: "waiting_cfo", proposal: p };
+    for (const none of [[], [U("unread", p.id)]]) { const c = card(wait, none); expect(c.sign).toBe(2); for (const w of Object.values(W[lang])) expect(c.text).not.toContain(w); }
+    for (const own of [undefined, [U("out", p.id)], [U("sent", p.id)], [U("another", p.id)]]) { const c = card(wait, own); expect([c.sign, c.text.includes(W[lang].unknown)], JSON.stringify(own)).toEqual([2, true]); }
+    const out = card(wait, [U("another"), U("out", "P-9")]);
+    expect([out.buttons, out.text.includes(W[lang].out), out.text.includes(W[lang].unknown)]).toEqual([0, true, false]);
+    expect(out.text).not.toMatch(/Face ID/);
+    for (const why of ["sent", "another", "unread"]) {
+      const c = card(wait, [U(why)]); expect([c.sign, c.text.includes(W[lang].unknown)], why).toEqual([2, true]);
+const note = c.all.findIndex((e) => e.classList.contains("note-warn") && textOf(e) === W[lang].unknown), acts = c.all.findIndex((e) => e.classList.contains("acts")); expect(note, "directly above the button").toBeGreaterThan(0); expect(c.all.slice(note, acts).every((e) => c.all[note] === e || c.all[note]!.descendants().includes(e))).toBe(true);
+    }
+  });
+  it.each(["en", "nl"] as const)("an invoice that is ready: nothing files a new payment over one that is out (%s)", (lang) => {
+    const card = cards(lang), ready = { status: "ready", payable: true };
+    expect(card(ready, [], { write: true }).buttons).toBeGreaterThan(0);
+    const out = card(ready, [U("out")], { write: true }); expect([out.buttons, out.text.includes(W[lang].out)]).toEqual([0, true]);
+    const un = card(ready, [U("sent")], { write: true }); expect(un.buttons).toBeGreaterThan(0); expect(un.text).toMatch(lang === "en" ? /Look at the bank before you/ : /Kijk bij de bank voor je/);
+  });
+  it("a batch: said at its line, and no button for a batch with one that is out", () => {
+    const above = (p: ProposalView, lang: "en" | "nl") => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: lang === "nl", L: { lang }, ME: null, S: {}, p, o: { sign: el("button", "sign", "Sign") }, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), mayFree: () => false, signTerms: () => undefined, fileSlots: () => [] }));
+    const id = view(twenty).batch_card!.lines[3]!.id;
+    for (const lang of ["en", "nl"] as const) for (const state of ["out", "unknown"] as const) {
+      const n = above(view(twenty, { ...termsFacts(twenty, lang), batch_card: view(twenty).batch_card, earlier: [{ proposal_id: id, state }] } as never), lang);
+      expect(n.all("sign")).toHaveLength(state === "out" ? 0 : 1);
+      expect(n.all("bt-line").map((l) => l.text.includes(W[lang][state]))).toEqual(twenty.lines ? (twenty.lines as unknown[]).map((_, i) => i === 3) : []);
+      expect(n.text).toContain(W[lang][`b_${state}`]);
+    }
+  });
+  it.each(["en", "nl"] as const)("the phone's approval page (%s)", async (lang) => {
+    const p = view(pay(1), { id: String(pay(1).proposal_id), ...termsFacts(pay(1), lang), terms_sha256: termsHash(pay(1) as Terms), challenge: challengeFor(termsHash(pay(1) as Terms)) }), page = (state?: string) => approvePage({ ...p, ...(state ? { earlier: [{ proposal_id: p.id, state }] } : {}) } as ProposalView, pay(1), lang);
+    const base = await page(); expect(base.button, base.text).toBe(true);
+    const out = await page("out"); expect([out.button, out.bad]).toEqual([false, [W[lang].out]]);
+    const un = await page("unknown"); expect([un.button, un.text.includes(W[lang].unknown)]).toEqual([true, true]);
   });
 });

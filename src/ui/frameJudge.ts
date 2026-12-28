@@ -23,16 +23,16 @@
  */
 export const FRAME_JUDGE_JS = `const frameJudge = (sharp) => {
   const FULL = 1000 / 120, MANY = 30, LOOK = 400, LEAST = sharp >= 2 ? 1.5 : Math.min(1, sharp); let ratio = sharp, gaps = [], sum = 0, late = 0, before = 0, cost = 0, settled = false, screen = 0, doubt = false;
-  /** The shortest gap that comes back: a few of them within a tenth of each other. */
+  ${/** The shortest gap that comes back: a few of them within a tenth of each other. */ ""}
   const steady = (s) => { const n = Math.max(3, s.length >> 3); for (let i = 0; i + n <= s.length; i++) if (s[i] > 2 && s[i + n - 1] <= s[i] * 1.12) return s[i + (n >> 1)]; return 0; };
   const learn = (s) => { const v = steady(s); if (v && (!screen || v < screen)) screen = v; return v; };
   return {
     ratio: () => ratio, screen: () => screen,
-    /** Another drawing begins: what was found out about the ones before it does not speak for it. A try under way is taken back. */
+    ${/** Another drawing begins: what was found out about the ones before it does not speak for it. A try under way is taken back. */ ""}
     fresh: () => { if (before) ratio = before; before = 0; settled = doubt = false; gaps = []; sum = 0; },
-    /** The screen's beat with nothing drawn: a dozen empty frames. */
+    ${/** The screen's beat with nothing drawn: a dozen empty frames. */ ""}
     probe: () => { let last = 0, n = 0; const s = [], f = (at) => { if (last) s.push(at - last); last = at; if (++n < 14) requestAnimationFrame(f); else learn(s.sort((a, b) => a - b)); }; requestAnimationFrame(f); },
-    /** One gap between two frames, in ms. Answers "ratio" when the sharpness changed, "stop" when this machine cannot follow, else "". */
+    ${/** One gap between two frames, in ms. Answers "ratio" when the sharpness changed, "stop" when this machine cannot follow, else "". */ ""}
     see: (ms) => {
       late = ms > 240 ? late + 1 : 0; if (late > 3) return "stop";
       gaps.push(ms); sum += ms; if (gaps.length < MANY || sum < LOOK) return "";

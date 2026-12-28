@@ -47,20 +47,28 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 ## The first steps
 
 With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
-[roles.md](../security/roles.md)). The Welcome page (`#/welcome`) then takes them through it:
+[roles.md](../security/roles.md)). The first minute then plays over the whole screen (`cloud/src/consoleOpening.ts`): the
+company's own card, ten practice invoices that come in, and what the engine did with each, read from the company's record:
+stopped with the reason, waiting for a signature, or small enough for Purser to pay once that is switched on. Nothing is
+said to be paid that is not. It can be skipped at any moment, plays once, and is under Help to see again; with less motion
+or without WebGL it is a still picture. The Welcome page (`#/welcome`) goes on from there:
 
-- **What invoices cost you today.** Two questions: how many invoices, and how many hours (`POST /v1/sandbox/time`).
-- **Practice invoices.** Ten of them. Claude reads each one, and the page shows the tokens it used, counted from the
-  company's own audit log (`GET /v1/sandbox/claude`).
+- **Practice invoices.** Ten of them, already in when the first minute has played. Claude reads each one, and the page
+  shows the tokens it used, counted from the company's own audit log (`GET /v1/sandbox/claude`).
 - **Small ones go alone, a big one waits for Face ID.** Whoever approves switches the practice limit on with a passkey:
   Purser then pays a practice invoice it made itself, up to EUR 500.00, at the made-up bank, at most 60 in all
   (`POST /v1/sandbox/practice-limit`, [assurance.md](../assurance.md)). The Sandbox page switches it off again. Every
   other invoice asks for the signature.
 - **Follow the money.** A paid invoice shows its whole way: the document, the checks, who signed, the bank's own
   reference and the entry in the books.
+- **What invoices cost you today.** Two questions: how many invoices, and how many hours (`POST /v1/sandbox/time`).
+  Asked just before the report, and it can be skipped.
 - **What it saved.** The hours saved on the invoices Purser finished, against the company's own answer, as a statement
   to download (`GET /v1/sandbox/time.pdf`). An invoice a person still had to decide on counts for less, and one that
   waits counts for nothing (`cloud/src/savings.ts`).
+- **What stays on the desk.** At the end, two papers for people who never opened the portal: the report of the month,
+  for whoever decides (`GET /v1/sandbox/report.pdf`), and one page for the accountant (`GET /v1/sandbox/accountant.pdf`).
+  Every figure in them comes from the company's own records; one that is not on record is left out.
 
 ## Bring your own AI
 
@@ -85,9 +93,9 @@ Part 2, started 12 Dec 2026 (`cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.
 - **Claude reads 100.** Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for
   its own, so practice never uses them all up (`OWN_RESERVED`, `cloud/src/pilotReads.ts`). After that,
   Purser's parser and checks read the rest, each one marked, and the programme stops releasing.
-- **Time saved, with its assumption shown.** Invoices handled times the minutes a person would take by hand, minus
-  the time Purser measured. The minutes by hand are an assumption (12 by default); the owner or the CFO changes it on
-  the page. It is never presented as measured.
+- **Time saved, on practice invoices.** By the company's own two answers when it gave them, as on the statement. Before
+  that: the minutes by hand are an assumption (12 by default, changed on the page), less the time Purser measured. On the
+  company's own invoices it is not measured yet, and the pages say so.
 - **What the page shows.** The reads used, the 30 days released against scheduled, the fraud and duplicate cases
   stopped, the path each invoice took (read, checks, the CFO's passkey, paid, books), and links to the invoices, the
   books, the transactions and cash.
@@ -104,6 +112,28 @@ in; practice invoices and payments go on until the 30 days end. Only the platfor
 and at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the
 portal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'
 receipt page says the day they went ([retention.md](../privacy/retention.md)).
+
+A company that asked to go on or to talk is not closed while nobody answered it: it stays open to read, nothing is
+deleted, and the platform's owner is told every 3 days. Once answered it has at least 7 days more. The upper limit is 60
+days after the day it would have closed, however often it asks; its pages and the notice of the end say that day. A
+request still open at the limit stays on the Companies page until the company's data is deleted
+([pilotEnd.ts](../../cloud/src/pilotEnd.ts)). If the person who asked is erased, their address and words go and the request
+itself waits on.
+
+A note in the Pilot desk (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
+last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser ticks it as answered.
+
+From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
+invoices and the practice ones apart, the statement as a PDF, and three choices.
+
+- **Go on, or talk to Max.** A short form for a signed-in owner or CFO (`POST /v1/pilot/next`): what they want next, mail
+  or phone, a time that suits, one question. The owner of Purser is told that somebody asked, and answers in person. Nothing is
+  mailed to the company, bought or switched on by it.
+- **Stop.** The ways that existed already: Settings, Your data, or doing nothing.
+- **Three questions**, each optional. A quote is no unless they say yes, and is published only on a separate written yes.
+
+The owner of Purser reads the requests on the Companies page (`GET /v1/admin/pilot/ends`), with what to do next and a text to
+send by hand.
 
 ## Not built yet
 

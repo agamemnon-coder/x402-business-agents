@@ -1,16 +1,11 @@
-// Pilot pricing (12 Nov), in one place. One model, said the same everywhere: a monthly plan by the number of supplier
-// invoices, plus a small fee per payout. /pricing (src/redesign/pricing.ts), the business lines (PRICE_LINE in
-// src/config/brand.ts: the README, /proof, the deck, the form), the unit economics (src/business/unitEconomics.ts) and
-// the tests read every figure from here, so no price is typed into a page or a doc by hand. These are pilot prices;
-// nothing is on sale yet and no customer has seen a price. Amounts are whole euro cents, never floats.
+// What Purser costs, in one place: not set yet (the owner, 27 December 2026). The pilot prices of 12 November are gone:
+// no customer had seen them. The business lines (PRICE_LINE in src/config/brand.ts: the README in full, /proof, the
+// deck), docs/business/model.md and the tests read the one sentence from here, so no page can say a price of its own.
+// When a price is decided it is put here, in whole euro cents, never floats.
 
 import { FEE_BPS_CAP } from "../airwallex/platform.js";
 
 export const PRICING = {
-  /** Starter: a monthly price with a number of invoices included, then a price per extra invoice. */
-  starter: { name: "Starter", monthlyCents: 4900, invoicesIncluded: 100, extraInvoiceCents: 25 },
-  /** Business: a starting price a month; what it adds is listed, not priced one by one. */
-  business: { name: "Business", fromMonthlyCents: 24900, includes: ["Several companies", "Four-eyes approval", "Bookkeeping connectors"] },
   /**
    * The platform fee: a small fee per payout, collected through Airwallex connected accounts. Its rate is not a price
    * set here: it is a percentage in the policy the CFO signs (platform.fee_bps, src/policy/rules.ts), and code never
@@ -30,22 +25,15 @@ export const PRICING = {
   },
 } as const;
 
-/** Whole cents as a euro price: "€49" when the cents are zero, else "€0.25". */
-export function euro(cents: number): string {
-  if (!Number.isInteger(cents) || cents < 0) throw new Error(`not a whole, positive number of cents: ${cents}`);
-  const whole = Math.floor(cents / 100), rest = cents % 100;
-  return `€${whole.toLocaleString("en-US")}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
-}
-
 /** Basis points as a percentage with two decimals: 50 is "0.50%". */
 export function percentOfBps(bps: number): string {
   if (!Number.isFinite(bps) || bps < 0) throw new Error(`not a rate in basis points: ${bps}`);
   return `${(bps / 100).toFixed(2)}%`;
 }
 
-/** What the prices are called wherever they are said: pilot prices, not a price list. */
-export const PRICING_LABEL = "Pilot pricing";
-/** The one model in one sentence, built from the figures above. Said word for word wherever a price is given. */
-export const PRICING_LINE = `${PRICING.starter.name} ${euro(PRICING.starter.monthlyCents)} a month (${PRICING.starter.invoicesIncluded} invoices, then ${euro(PRICING.starter.extraInvoiceCents)} each); ${PRICING.business.name} from ${euro(PRICING.business.fromMonthlyCents)} a month; a small fee per payout.`;
-/** The sentence with its label, as the README, docs/business/model.md and docs/after-the-kit.md state it. */
+/** What the line about the price is called wherever it is said. */
+export const PRICING_LABEL = "Price";
+/** The one sentence about the price. Said word for word wherever the price comes up; it holds no figure. */
+export const PRICING_LINE = "not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.";
+/** The sentence with its label, as docs/business/model.md and docs/after-the-kit.md state it. */
 export const PRICING_STATEMENT = `${PRICING_LABEL}: ${PRICING_LINE}`;

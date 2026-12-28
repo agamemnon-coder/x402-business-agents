@@ -58,6 +58,9 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => c.close());
 
+/** The process stops between filing a document and storing its invoice. Each time that point is reached: a check that throws once is no stop, that document is held for a person (src/ap/inbox.ts ingestDocument). */
+const stops = (p: string): void => { if (p === "ap.ingest:filed") throw new Error("the process stopped"); };
+
 describe("a supplier's agent key", () => {
   it("is made by a signed-in owner with a fresh passkey assertion, in a sandbox or pilot company only; never by a key", async () => {
     // A key is refused (the route is session-only: a stolen key cannot hand a supplier a door).
@@ -253,7 +256,7 @@ describe("the card, the code and the integrator's guide say the same", () => {
   it("names the supplier's skills on the card with their own scheme, and every A2A skill and error in docs/integrations/a2a.md", () => {
     const card = agentCard("https://cloud.test") as { additionalInterfaces: { url: string }[]; supportsAuthenticatedExtendedCard: boolean; securitySchemes: Record<string, unknown> };
     const supplierSkills = AGENT_SKILLS.filter((s) => JSON.stringify(s.security ?? []).includes("supplierAgentKey"));
-    expect(supplierSkills.map((s) => s["x-purser"].a2a)).toEqual([...COUNTERPARTY_SKILLS]);
+    expect(supplierSkills.map((s) => s.id)).toEqual([...COUNTERPARTY_SKILLS]);
     for (const s of supplierSkills) expect(s["x-purser"].operations).toEqual(["counterpartyAgentMessage"]);
     expect(card.additionalInterfaces.map((i) => i.url)).toEqual(["https://cloud.test/v1/agents/a2a", "https://cloud.test/v1/a2a"]);
     expect(card.supportsAuthenticatedExtendedCard).toBe(true);
@@ -421,7 +424,7 @@ describe("findings 4 and 5: what a refusal tells the supplier, and the limits", 
     const T = await pilot("a2a-rate");
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
     for (let i = 0; i < 30; i++) expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error!.code).toBe(A2A_ERRORS.taskNotFound);
-    expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error).toMatchObject({ code: A2A_ERRORS.invalidRequest, data: { code: "rate_limited" } });
+    expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error).toMatchObject({ code: A2A_ERRORS.notTaken, data: { code: "rate_limited", retry_after_seconds: expect.any(Number) } });
   }, 60_000);
 
   it("refuses a body over 40,000 bytes, and files nothing", async () => {
@@ -503,7 +506,7 @@ describe("second review: a filed invoice is never called not filed, and none is 
   it("A3: stopped between filing the document and reading it: never 'rejected'; the same message reads it once", async () => {
     const T = await pilot("a2a-r2-unread");
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stops;
     let first;
     try { first = await send(k, { skill: "invoice_submit", invoice: invoice("R2U-10") }, "r2u"); } finally { chaos.at = null; }
     expect(first.json.result!.status!.state).toBe("submitted");
@@ -688,7 +691,7 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     expect(await filedAs(T, "R3C-10")).toBe(1);
 
     // The engine has the first document, filed and not read: another one is never filed beside it.
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stops;
     try { await submit(k, "R3C-20", "changed-2"); } finally { chaos.at = null; }
     const renamed = <D extends { supplier: { street: string } }>(doc: D): D => ({ ...doc, supplier: { ...doc.supplier, street: "Another name on the paper 1" } });
     let filedMore = 0;
@@ -835,9 +838,9 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     const T = await pilot("a2a-r4-held");
     const k = await supplierKey(T, "Stockline Data GmbH");
     await lostAfter(k.key, "R4H-10", "held-read");
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stops;
     try { await submit(k.key, "R4H-20", "held-unread"); } finally { chaos.at = null; }
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stops;
     try { await submit(k.key, "R4H-30", "held-renamed"); } finally { chaos.at = null; }
     for (const mid of ["held-read", "held-unread", "held-renamed"]) await callFailed(T, mid);
     const binding = (await supplierBinding("Stockline Data GmbH"))!, at = c.clock.now.toISOString();
@@ -871,7 +874,7 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
     await neverArrived(k, "R5P-20", "not-filed");
     for (const [no, mid] of [["R5P-10", "polled"], ["R5P-30", "polled-failed"]] as const) {
-      chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+      chaos.at = stops;
       try { await submit(k, no, mid); } finally { chaos.at = null; }
     }
     await callFailed(T, "polled-failed");

@@ -26,7 +26,7 @@ not `v` followed by `package.json`'s version, or when `server.json` says another
 Two checks hold the published interfaces to that rule (30 November 2026). CI's `static` job compares
 `openapi/purser.yaml` with the latest release tag's copy using `oasdiff breaking` (oasdiff 1.41.0, pinned by version
 and SHA-256): a breaking change fails it unless `package.json`'s major version is past the tag's, or it is a line of
-[`openapi/accepted-breaking.txt`](../openapi/accepted-breaking.txt): a payment check made stricter, with its reason. And
+[`openapi/accepted-breaking.txt`](../openapi/accepted-breaking.txt): a payment check made stricter, or words of the specification that change while no caller stops working, each with its reason. And
 `test/mcp-tools-snapshot.test.ts` holds every MCP tool's input and output schema to `fixtures/mcp-tools/schemas.json`
 within a major version: any change to them, a tool added or removed included, fails until the major version moves;
 only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run test/mcp-tools-snapshot.test.ts`).
@@ -158,6 +158,9 @@ secret, a size budget) and runs the README's example from the tarball in an empt
   main with every required check passed (job `gate`, `scripts/release-gate.ts` as in release.yml). Then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
   --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
   on a registry is skipped, never replaced.
+- Then `installed` (26 December) takes each package from its registry as anyone would: the exact version, byte for byte the
+  file the build job made, with provenance (`npm audit signatures`, PyPI's attestation), installed in an empty folder and
+  loaded; a version that does not show up within ten minutes is red (`scripts/registry-check.ts`).
 - No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm
   signs provenance with it. Every action is pinned by commit SHA and each job starts with Harden-Runner: `build` and
   `npm` block every host they do not list; `pypi` still audits, because `pypa/gh-action-pypi-publish` pulls a container
@@ -340,11 +343,16 @@ check. When any of it fails, its `report` job opens an issue labelled `nightly-f
 still open) naming each failed suite, its seed, the commands that replay it and the run's link
 (`scripts/nightly-issue.ts`); it is the only job there with a write permission, `issues: write`.
 
+Since 26 December its job `figures` collects two things by itself: how many tests are flaky, over the runs of CI whose
+reports GitHub still holds (3 days; `scripts/test-trend.ts`), and how the security findings stand (`npm run
+security-metrics`, from the full history). Both are kept as the artifact `nightly-figures`; a test that is flaky since last
+night, or a security figure that rose, turns the job red and is named in the same issue (`scripts/nightly-figures.ts`).
+
 The browser checks, by where they run (30 November 2026; 36 in all):
 
 - **On every pull request** (ci.yml: judge, try-walk, webkit, firefox): pages, trace, trysign, trysign-webkit,
   approve-design, console, awx-proof, awx-live, try-passkey, try-nav, try-rail, judge-try, connector, partner-live,
-  try, proof.
+  try, proof, and since 25 December 2026 trusted-types.
 - **Nightly** (`browser-extended`), each passing locally on 30 November: agent-cards, ask, awx-act, headers,
   partner-rails, partner-strips, proof-chain, proof-wall, readme-demo, stage, test-controller.
 - **Not run in CI, and why:**

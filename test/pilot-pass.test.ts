@@ -13,7 +13,7 @@ import { DEMO_PATH } from "../src/ui/more.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_SIGNIN_PATH, signinStartPath } from "../src/business/pilotRequest.js";
 
 const PAGE = businessPage();
-const dialog = /<div class="bzr" id="pilot" popover>[\s\S]*?<\/main>/.exec(PAGE)![0];
+const dialog = /<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">[\s\S]*?<\/main>/.exec(PAGE)![0];
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 

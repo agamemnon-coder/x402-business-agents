@@ -6,7 +6,7 @@
 
 **Supplier invoices in as PDFs: read, checked in code, paid after the CFO's Face ID and booked, every step in the audit log.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Models: Claude Haiku labels, Sonnet reads, Opus writes the note](https://img.shields.io/badge/models-Haiku_%C2%B7_Sonnet_%C2%B7_Opus-007f78?style=flat-square&labelColor=0b1c2c)](#what-happens-to-an-invoice)&nbsp;[![21 currencies paid](https://img.shields.io/badge/currencies-21_paid-007f78?style=flat-square&labelColor=0b1c2c)](#paying-suppliers-abroad)&nbsp;[![Up to 50 invoices per Face ID](https://img.shields.io/badge/batch-up_to_50_per_Face_ID-007f78?style=flat-square&labelColor=0b1c2c)](#one-face-id-for-many-invoices-batch)&nbsp;[![Money: test only, the Airwallex sandbox](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-real-what-is-not-in-v1)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Models: Claude Haiku labels, Sonnet reads, Opus writes the note](assets/badges/models-Haiku_~C2~B7_Sonnet_~C2~B7_Opus-007f78.svg)](#what-happens-to-an-invoice)&nbsp;[![21 currencies paid](assets/badges/currencies-21_paid-007f78.svg)](#paying-suppliers-abroad)&nbsp;[![Up to 50 invoices per Face ID](assets/badges/batch-up_to_50_per_Face_ID-007f78.svg)](#one-face-id-for-many-invoices-batch)&nbsp;[![Money: test only, the Airwallex sandbox](assets/badges/money-test_only-46596a.svg)](#what-is-real-what-is-not-in-v1)
 
 [Run it](#run-it) · [An invoice's steps](#what-happens-to-an-invoice) · [Abroad](#paying-suppliers-abroad) · [Needs a person](#what-still-needs-a-person) · [Batch](#one-face-id-for-many-invoices-batch) · [Real or not](#what-is-real-what-is-not-in-v1)
 
@@ -70,9 +70,65 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    `data/ap/docs/<sha256>.pdf`; the same file twice is recognised by its hash.
 2. **What is it?** Claude Haiku labels it (invoice, credit note, receipt, reminder, other); code accepts only those five,
    else keyword rules decide. Only an invoice, a credit note or a reminder is read in full.
+
+   **A bill in other words** (`src/ap/billWords.ts`): a paper labelled "other" whose heading is plainly a bill (a
+   huurnota, a declaratie, "Factuurnr", a fee note, a Honorarnote), with an amount and a sender who is not the company
+   itself, is filed as an invoice and always held: "We think this is a bill. Is it?" (`maybe_a_bill`). Code never pays it
+   alone, at any amount or under any mandate; after a person's yes the CFO still signs the payment. The hold comes from
+   how the paper was filed (`classified_by`), not from its text, so nothing written in the paper ends it. All other
+   checks run as on any invoice. Scans are left as they are (`test/bill-words.test.ts`).
 3. **Read.** Claude Sonnet reads the fields and suggests an expense account. Its reading is used only when the invoice
    number, the total and the IBAN are written in the document and agree with the parser; else the parser's reading is
    used and the audit log says why. The account is accepted only from the chart.
+
+   **Text a person does not see** on the page is not read as part of the invoice (`src/ap/pdfHidden.ts`): in the
+   colour behind it (fill or outline), without opacity, too small, pressed flat or to no width, its letters on one
+   heap, under a shape or a line of any form, outside the clip path it is drawn in, or on a layer that is switched
+   off. The invoice waits for a person, who is told what was hidden and how. What lies behind the letters and over
+   them is worked out from its colours, see-through panels one over the other and ink laid in Multiply or Darken as
+   well: what counts is the contrast that is left, so a yellow marker hides nothing and a black block in Multiply
+   hides all. A gradient counts as the darkest and the lightest colour found along it, a picture under the letters as its
+   own dots there; any colour that is not known (a pattern, a mesh, a picture that did not load, a gradient so much longer
+   than the page that a band of it may lie between two places it is read at) counts as black and as white.
+   Text counts as seen only where it stands out against all of it. Where the drawing does not say whether a person sees
+   all of the text (letters on a gradient or a picture as light as they are in one place, on a pattern, a picture laid
+   over it as ink, Darken over something see-through, another blend, thin lines side by side or a broken line over it),
+   or where there is more laid on the page than the check may walk through, the agent never pays it alone: the CFO signs,
+   whatever the amount (`text_not_checked`).
+   It is not a renderer: a band thinner than a letter inside a gradient, what a font draws for a letter, a letter drawn over another one, and what a picture shows, it
+   does not know.
+
+   **Words cut off at the edge of a cell**, as a spreadsheet prints a description longer than its column or lines in a row
+   too low for them, are left out of the reading, whole words at a time: half a number is never read as a number. What they
+   say decides the rest (`src/ap/cutOff.ts`):
+   - a figure (an amount, an account, a date, four digits or more) or, when most of the line is cut off, a word about the
+     payment: held for a person, who reads it;
+   - a word about the payment at the end of a line a person sees ("Totaal te bet"), or a line in a language or an alphabet
+     the checks hold no words of: the CFO signs (`text_not_checked`);
+   - any other words ("rug en borst"): nothing; they are on the record (`ap.hidden_text`).
+
+   A piece may say nothing by itself: of "reeds voldaan per pin" only "voldaan per pin" may be cut off. So the checks
+   also run on the text with the cut-off words back in their lines, and on lines that go on in the next one: already
+   paid, a direct debit, pressure, another account, an order to its reader, a credit note, a reminder, a receipt. What
+   they find there and not in what a person sees holds the invoice too, and the finding quotes it. A line with cut-off
+   words in a language the checks do not hold, or a sentence about the payment (below the totals: any sentence) that
+   is none of an invoice's own: the CFO signs. Words of the till, cash and settling ("aan de kassa afgerekend", "settled at
+   the till") are about the payment, in Dutch, English, German, French, Spanish, Italian and Portuguese. Not seen: a sentence above the totals that no check knows and that says
+   nothing of the payment; it is on the record.
+
+   So an honest spreadsheet invoice still waits for a person when an amount or a date does not fit its column, and when 40 or
+   more pieces are cut off.
+
+   **A text far longer than an invoice's** (a line of more than 4,000 characters, more than 100,000 characters or 5,000
+   lines, `src/ap/textBounds.ts`) is not read and never cut. A PDF nobody could read waits for a person as "not read in
+   full", and its payment is refused until a person has typed it. Where the amounts were read all the same, they stand: an
+   e-invoice's own fields (its general terms may fill the note), or a PDF filed before these bounds were there. That one is
+   held as `not_read_in_full` beside whatever else holds it (the lines it bills count as not known, so a copy of it a few euros
+   dearer on the same day is still asked about), its payment is refused, and a person who read the whole
+   document ends the hold with their passkey, for exactly the reasons shown; the CFO then signs the payment, whatever the
+   amount. What an e-invoice's fields say (another payee, two accounts, a broken rule) is read from its XML on every check.
+   A check that stops on a document, or a mail whose reading was stopped, ends the same way: held for a person, never paid
+   and never lost.
 
    **A scan or a photo** (a PDF with no text layer, or a JPEG/PNG kept as a one-page PDF; HEIC is refused with how to
    export a JPEG) is read by Claude Sonnet from the pages (`src/ap/scan.ts`), twice, with the fields asked in a different
@@ -96,7 +152,13 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
 4. **Checked.** Blocks: a duplicate (also a reminder for an invoice already filed or paid), possible fraud (the existing
    check: changed bank details, a lookalike name, another account holder), an IBAN that fails its checksum, an account
    number or routing code that fails its country's format (an ABA checksum, an 8-digit UK account, a 6-digit sort
-   code), a total that is not subtotal plus tax. A person: a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
+   code), a total that is not the subtotal plus every VAT, shipping, deposit and discount line printed above it, to the cent
+   (a line code cannot name keeps it blocked, and so does one that begins with the tax's name and is no VAT: "BTW-vrije
+   diensten", "Tax handling"). An amount that is the printed rate of the subtotal, or of what the line says it is over, is VAT,
+   and one no rate explains, 0% with an amount or 71.00 over 100.00, is not. Two kinds of words come before that arithmetic. A
+   line that says no VAT is charged ("vrij", "verlegd", "exempt") is never VAT. A line that names a fee is VAT only where the fee
+   is what the VAT is over ("VAT @ 20% on our fees", "BTW 21% op advies") and its rate makes the amount to the cent; "Tax
+   insurance 21%", whose rate fits too, waits for a person (`vat_unclear`). A person: an invoice that mentions a reminder, a credit note or a receipt, one that says a payment came in, a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
    pay or a bank country it has no payout guide for, a credit note, a receipt. Waits: a supplier not on file. Warns: an amount over twice the supplier's usual, a passed due date.
 5. **A note.** On every irregular invoice Claude Opus writes a short note for the person who decides (the code's own
    reasons without a key). Advisory only: it is shown on the page and with the payment proposal and never changes a
@@ -120,12 +182,18 @@ in by e-mail is checked for who sent it, from the results the receiving mail ser
 it reads what the receiving server found. One implementation, `src/lib/mailAuth.ts`, serves Purser Cloud's Worker
 (`cloud/src/mailAuth.ts` re-exports it) and the runner's intake (`ingestEmail` in `src/ap/inbox.ts`).
 
-- **Whose result counts.** The newest result only: the highest ARC instance, else the topmost Authentication-Results.
-  It counts as a pass only when a trusted receiving server wrote it: Cloudflare Email Routing (`mx.cloudflare.net`)
+- **Whose result counts.** The topmost result only, by its place and never by its ARC number: each server writes on top
+  of what came in, so anything lower may be the sender's own (24 December 2026). A chain of ARC results that is full or
+  has a gap counts for nothing, and where the topmost ARC result and the topmost Authentication-Results differ, the
+  worse one counts. It counts as a pass only when a trusted receiving server wrote it: Cloudflare Email Routing (`mx.cloudflare.net`)
   always, plus the servers the company names in `PURSER_MAIL_AUTHSERV` (comma-separated authserv-ids, for example its
   own mail server, or `mx.google.com` for a Gmail mailbox). A result a sender wrote lower down, or one in another
   server's name, never counts as a pass.
-- **Pass.** DMARC passed, or SPF and DKIM both passed where the domain publishes no DMARC policy. A pass lowers no
+- **Pass.** DMARC passed; or, where the domain publishes no DMARC policy, SPF and DKIM both passed and at least one of
+  them for the From line's own domain (the same domain, or one a subdomain of the other). SPF and DKIM alone pass for
+  whatever domain the sender owns, so they say nothing about another name in the From line. The mail needs one From line
+  with one address. Purser carries no public suffix list: where a shared name such as `co.uk` or `github.io` could be
+  what two domains have in common, they do not count as the same, and a person looks. A pass lowers no
   other check: the verdict only ever adds a finding, so every other check runs and holds as before (the test files a
   duplicate and a changed account with a pass: both are still held, `test/ap-mail-auth.test.ts`).
 - **Fail.** Anything else a trusted server said, and an explicit `fail`, `softfail` or `permerror` from any server
@@ -137,8 +205,8 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 - **Recorded.** Each document filed from the e-mail keeps the result in `ap_documents.meta_json`: `mail_auth` in words,
   and `mail_auth_by`, `mail_spf`, `mail_dkim`, `mail_dmarc` and `mail_auth_trusted` when the message carried a result.
 
-Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): no mail domain is
-routed yet, so this has not been checked against live mail. The header names and Cloudflare's authserv-id are from
+Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): the mail
+domain is routed since 18 December, and no live invoice mail is on record, so this is not checked against live mail. The header names and Cloudflare's authserv-id are from
 Cloudflare's documentation and the RFCs. Test money only.
 
 ## Paying suppliers abroad
@@ -281,9 +349,21 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
   (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --
   quarantine` lists them for a person, who deletes one or keeps it as evidence (`-- quarantine delete|keep <Q-id> --by
-  <name> --note "<why>"`). Nothing releases one into the payables: the supplier sends a clean copy. Held files are
-  purged after 30 days, kept ones after a year, and at most 200 are held (the oldest go first).
-  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`.
+  <name> --note "<why>"`). The way on is a clean copy from the supplier. Held files are purged
+  after 30 days, kept ones after a year, and at most 200 files and 200 MB are held (the oldest go first).
+  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`. A file that only could not be checked in full (another file
+  inside it, a lock) may be let in on the runner since 26 December, signed: `-- quarantine let-in <Q-id> --note "<why>"` prints a
+  statement that names the file by its SHA-256, a passkey enrolled here signs it, and the same command with `--signed` checks it.
+  Its invoice is held all the same and its payment needs its own signature; a file in which something was found is never let in
+  (`src/ap/letInSigned.ts`). The hold ends when the bill is rejected or gone, or when a person looked and carries on:
+  `-- quarantine carry-on <AP-id> --note "<how you checked it>"` prints what holds the bill, a passkey enrolled here signs exactly
+  that, and the same command with `--signed` checks it. The bill can then be paid, only with the CFO's own signature. Letting one
+  file in opens no other: every other file, also one that looks the same, is stopped and kept apart as before. **In Purser Cloud (25 December)** the bytes are kept in
+  the company's engine, encrypted as its documents are, and Invoices has a page "Stopped files": each with why in plain
+  words and the day it is deleted (a visitor's test company has no such page: only that a file was refused is written down, its bytes are not kept). An owner may let one in, with a fresh passkey check, only where the file could not be
+  checked in full (another file inside it, a lock, a part that does not open). Its invoice is then always held (finding
+  `released_file`), on every later check, until an owner's passkey ends that hold. A virus, a file that does things by
+  itself or one that is two files at once is never let in. `test/stopped-files.test.ts`.
 - **E-mail:** at most 20 PDFs per e-mail (the rest refused with the reason), one bad attachment does not stop the others,
   an e-mail inside an e-mail is not opened. A PDF over 200 pages or taking over 10 s is refused; models get at most
   50,000 characters (the checks still read the whole text).
@@ -304,6 +384,17 @@ person; nothing is guessed.
   first; a bare "Total" last). Total lines with different amounts (a deposit, an early-payment discount, a line item
   that starts with "Total") go to a person with every amount named (`ambiguous_total`). "Total excl. VAT" is a
   subtotal, "Total VAT" a tax line.
+- **Digits grouped by a space** (24 Dec 2026): "Total 1 450.00" can be 1,450.00, or a count of one beside 450.00 in a
+  table. The larger figure is used only with proof a count cannot give (the bill's own currency right before the
+  digits, a tail nobody writes such as "1 000,00", the same figure in a clear form on another line that says what to
+  pay, or a net and VAT or lines that add up to it and to no smaller one). A sum the bill takes off (a deposit, an
+  earlier payment, or an amount in words code does not know between the net and the total) is counted in that sum
+  however it is written ("EUR 1,000.00", "€ 1.000", "1 000"): the net and VAT less a printed deposit prove the balance,
+  and where taking such a sum off gives the smaller figure, or a deposit is named without its amount, nothing is proven.
+  Beside a deposit, neither the lines nor the same figure elsewhere prove the balance. Else it waits for a person with both figures named
+  (`ambiguous_total`), whichever of them a model read. The price of that rule: of 200 made-up bills with one item, no
+  VAT and the currency after the amount, 176 wait; of 200 with a net and its VAT, none (Polish, 23%) or 12 (French,
+  20%); with a printed deposit of 30% after the VAT, 4; with the currency before the amount, none (`test/spaced-amounts.test.ts`).
 - **Lookalike numbers:** the loose duplicate key folds lookalike letters (the fraud check's confusables: Cyrillic
   "В"), every script's digits ("٢٠٢٦") and O/0, I/l/1. A number the document's own lines cannot read is never taken
   from a model. The same supplier and total within 45 days (was a week) waits for a person as a possible duplicate.
@@ -315,16 +406,33 @@ person; nothing is guessed.
   one that was not shown. An invoice held this way hides nothing: it is itself compared with the next copy, and once
   cleared or checked again it is also compared with later invoices that are ready, wait for the CFO or are paid.
 - **Credit notes and reminders** are flagged when either the keyword rules or the model say so: a model that calls a
-  "Gutschrift" or a reminder an invoice cannot make it payable. A minus after the amount (`1,850.00-`), `CR`, and every
+  "Gutschrift" or a reminder an invoice cannot make it payable. A reminder, credit note or receipt by its own subject or
+  heading ("Betreft: herinnering openstaande factuur 88") is never payable, whatever a person clears. A line with no verb is
+  a heading, whatever else it says ("Overdue invoices reminder", "Herinnering (kosteloos)", "Factura de abono"). Only an
+  invoice whose small print names one (a sentence, "bij te late betaling volgt een aanmaning", or a table of fees below its
+  amounts) is held for a person who can end the hold; where the words around it are not known, it counts as the reminder
+  itself (`src/ap/classify.ts`). A line that says a payment came in ("Payment received", "Betaling ontvangen via iDEAL") always
+  holds the invoice, also when the model called it one, by the first amount after the words, in cents or in whole euros. All of the total,
+  or no amount at all: a receipt, which no look ends. Less than the total, or an amount code cannot read: a person checks what is
+  still owed, and the hold names the amount, because Purser would pay the total. Only a payment of nothing right after the
+  words ("Betaling ontvangen: € 0,00") and a year's total are no such line. "Voldaan per iDEAL", "Betaald per pin" and "Paid by
+  card" are a claim that it is paid (`src/policy/paidClaim.ts`), which holds it for a person too. A minus after the amount (`1,850.00-`), `CR`, and every
   Unicode dash before it mark a credit; so do avoir, nota di credito, abono, refund and rimborso.
-- **PDFs** are read in a worker thread with a 256 MB heap, stopped after 10 s (a busy pdf.js cannot be interrupted on
-  the main thread). Before that, the compressed streams are inflated against a budget (64 MB together, deflate inside
+- **PDFs** are never read in the runner's own process: a busy pdf.js cannot be interrupted there. Before a PDF is read, the compressed streams are inflated against a budget (64 MB together, deflate inside
   deflate included): a deflate bomb is refused with the reason and the process stays up. The watched folder checks a
-  file's size before reading it. With `PURSER_PDF_READER=process` (12 Dec, P11-026) each PDF is read in its own Node
-  process instead: an empty environment (no key of the runner's reaches it), Node's permission model (it may read only
-  the PDF library's files, write nothing, start no process, generate no code from strings), the same heap limit, killed
+  file's size before reading it. Each PDF is read in its own Node process
+  (12 Dec, P11-026; the default since 25 Dec, `src/ap/pdfReaderChoice.ts`): an empty environment (no key of the runner's reaches it), Node's permission model (it may read only
+  the PDF library's files, write nothing, start no process, generate no code from strings), a 256 MB heap, killed
   after 10 s, and its one-line answer parsed with zod (`src/ap/pdfTextProcess.ts`, `test/pdf-process-reader.test.ts`).
   Node 22's permission model does not restrict the network; Purser OS reads PDFs in a DisposableVM, which has none.
+  `PURSER_PDF_READER=thread` reads them in a worker thread with the same limits, for a machine where Node may start no
+  process. A company's engine in Purser Cloud can start neither: it reads in its own isolate, one company's documents at a
+  time, inside the same budget of inflated bytes.
+- **Office files, archives and programs** (25 Dec, P11-026) are never opened: a Word file, a spreadsheet, a zip or a
+  program is known by its content, whatever it is called, and refused in words that say what it is
+  (`src/lib/closedFormats.ts`; of a zip only the names in its directory are read). Attached to an e-mail, one is kept
+  apart in the quarantine, so an invoice sent as a Word file is seen by a person and not lost. A PDF or a photo with a
+  zip behind it is two files at once and refused by the malware scan. `test/closed-formats.test.ts`.
 - **The page:** a malformed file name is a 400; a document is served with `default-src 'none'; sandbox`. Recording that
   a person verified a new supplier's bank details needs a code shown only in the terminal that runs the page
   (`POST .../verify-code`, six digits, ten minutes, three tries, used once) and the IBAN's last four characters typed
@@ -353,8 +461,8 @@ person; nothing is guessed.
 ## What is real, what is not in v1
 
 - Real: the reading and checks, the documents and the ledger, the payments in the Airwallex sandbox, Face ID.
-- Not yet: paying without Face ID under a limit; a live mailbox (the cloud's e-mail intake is built, no mail domain is
-  set: [go-live.md](go-live.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
+- Not yet: paying without Face ID under a limit; a live mailbox (the cloud's e-mail intake is built and its mail domain
+  routed since 18 December, with no live invoice mail on record: [go-live.md](go-live.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
   Central and Odoo are built in `src/erp` and tested against the vendors' documented shapes only: [erp.md](erp.md));
   several approvers per supplier; FX booking for the Kit 11 EUR invoice payment's conversions (they are in
   the treasury ledger, not in the payables books).
@@ -362,8 +470,8 @@ person; nothing is guessed.
 ## Where the next parts plug in
 
 - **A live mailbox:** a poller hands each message's raw bytes to `ingestEmail` (`src/ap/inbox.ts`); the MIME parsing is
-  its own function, `parseEml` (`src/ap/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
-  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no mail domain is set yet.
+  its own function, `parseEml` (`src/lib/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
+  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no live invoice mail is on record yet.
 - **Bookkeeping packages:** the ERP connectors in `src/erp` ([erp.md](erp.md)) read the inbox's invoices; the CSV file
   sink (`BookkeepingSink`, `src/ap/books.ts`) stays for a plain export. A sink that fails is logged and never stops the
   inbox or a payment.
@@ -390,6 +498,8 @@ own total line); the CFO signs the batch hash once.
   second waiting batch. The phone lists the batch, not its lines.
 - **Taking a line out**: the passkey signs `batchRemovalSha256(batch hash, line)`; the batch and that line are
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
+  The bill of the line taken out can be paid again, on its own or in a later batch, and the CFO signs it: code never pays
+  it alone afterwards, also within the limit (`src/policy/refusedBefore.ts`). It is the same rule as after a person's no.
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
   running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed

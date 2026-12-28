@@ -1,0 +1,63 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-programs: which programs may start from the places anyone can write to (P06-024; /etc/fapolicyd/rules.d).
+#   purser-programs list              the owner's list, and whether the guard on programs is on
+#   run0 purser-programs allow FILE   this exact file may start (its SHA-256; a changed file is refused again)
+#   run0 purser-programs remove FILE  not any more
+#   run0 purser-programs home on|off  also in the rest of the home: only listed programs start (off unless you ask)
+#   run0 purser-programs off|on       stop or start the whole thing (programs then run as on any Linux)
+set -euo pipefail
+trust=/etc/fapolicyd/trust.d/purser-owner
+home_rules=/etc/fapolicyd/rules.d/31-purser-home.rules
+die() { echo "purser-programs: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || die "this needs your password: run0 purser-programs $*"; }
+reload() { fagenrules >/dev/null && fapolicyd-cli --check-rules >/dev/null || die "the rules do not read; nothing was loaded"; systemctl try-restart fapolicyd.service; }
+# The list without one path (the lines are "path size sha256"; the file itself may be gone already).
+unlist() {
+    [ -e "$trust" ] || return 1
+    F="$1" awk '/^#/ { print; next } { l = $0; sub(/ [0-9]+ [0-9a-f]+$/, "", l); if (l == ENVIRON["F"]) n++; else print } END { exit n ? 0 : 1 }' "$trust" >"$trust.part" && s=0 || s=1
+    mv -f "$trust.part" "$trust"; return "$s"
+}
+file_of() {
+    [ $# = 1 ] && [ -n "$1" ] || die "which file?"
+    f=$(realpath -e -- "$1") || die "there is no file $1"
+    [ -f "$f" ] || die "$f is not a file"
+    case "$f" in *[[:cntrl:]]*) die "that name cannot be in the list";; esac
+}
+
+case "${1:-list}" in
+list)
+    if systemctl -q is-active fapolicyd.service; then echo "On: only listed programs start from Downloads, temporary folders and sticks."; else echo "Off: programs start from anywhere."; fi
+    if [ -e "$home_rules" ]; then echo "The rest of your home: only listed programs too."; else echo "The rest of your home: every program."; fi
+    echo "Your list:"
+    if [ -r "$trust" ]; then grep -v '^#' "$trust" | grep . || echo "  nothing yet"; elif [ -e "$trust" ]; then echo "  (run0 purser-programs list shows it)"; else echo "  nothing yet"; fi
+    ;;
+allow)
+    need_root "$@"; shift; file_of "$@"
+    unlist "$f" || true
+    fapolicyd-cli --file add "$f" --trust-file purser-owner >/dev/null || die "$f could not be added"
+    if systemctl -q is-active fapolicyd.service; then fapolicyd-cli --update >/dev/null; fi
+    echo "May start: $f"; echo "SHA-256:   $(sha256sum -- "$f" | cut -d' ' -f1)"
+    ;;
+remove)
+    need_root "$@"; shift; [ $# = 1 ] || die "which file?"
+    f=$(realpath -m -- "$1")
+    unlist "$f" || die "$f was not in the list"
+    if systemctl -q is-active fapolicyd.service; then fapolicyd-cli --update >/dev/null; fi
+    echo "No longer in the list: $f"
+    ;;
+home)
+    need_root "$@"
+    case "${2:-}" in
+    on)
+        printf '%s\n' "# The owner's choice (purser-programs home on): in the home too, only listed programs start." \
+            "deny_syslog perm=execute all : dir=/home/" "deny_syslog perm=execute all : dir=/var/home/" >"$home_rules"
+        reload; echo "In your home, only listed programs start now." ;;
+    off) rm -f "$home_rules"; reload; echo "In your home, every program starts again (Downloads stays closed)." ;;
+    *) die "home on, or home off" ;;
+    esac
+    ;;
+off) need_root "$@"; systemctl disable --now fapolicyd.service; echo "Off: programs start from anywhere." ;;
+on) need_root "$@"; systemctl enable --now fapolicyd.service; echo "On." ;;
+*) die "list, allow FILE, remove FILE, home on|off, on, off" ;;
+esac

@@ -25,6 +25,11 @@ export interface LedgerSeal {
   on(): boolean;
   /** True once every transcription from before is encrypted: a plain one found after that was put there, and is refused. */
   plainRefused?(): boolean;
+  /**
+   * HMAC-SHA-256 of `text` under the company's account key `kid` (null: the current one), for ./accountMark.ts. Throws
+   * where no key is at hand, or `kid` is not one of those that are.
+   */
+  mark?(kid: string | null, text: string): { kid: string; hex: string };
 }
 
 /** What marks an encrypted value: a control character first, which no transcription (src/ap/scan.ts) or key begins with. */
@@ -33,6 +38,9 @@ export const LEDGER_SEALED = "\u0001purser-sealed/1:";
 const seals = new WeakMap<object, LedgerSeal>();
 /** Names the seal of one ledger. */
 export function useLedgerSeal(db: DB, seal: LedgerSeal): void { seals.set(db, seal); }
+
+/** The seal of a ledger, or undefined where its process named none. */
+export const ledgerSealOf = (db: DB): LedgerSeal | undefined => seals.get(db);
 
 export function sealLedgerText(db: DB, plain: string, aad: string): string {
   const s = seals.get(db);
@@ -48,8 +56,13 @@ export function openLedgerText(db: DB, stored: string, aad: string): string {
   return s.open(stored.slice(LEDGER_SEALED.length), aad);
 }
 
+/** Whether a value stands plain where this ledger encrypts: one from before its key, or one put there. */
+export const plainWhereSealed = (db: DB, stored: string): boolean => !stored.startsWith(LEDGER_SEALED) && seals.get(db)?.on() === true;
+
 /** What a scan's transcription is bound to. */
 export const transcriptionAad = (docSha256: string): string => `ap_scan_readings.transcription|${docSha256}`;
+/** What the Finder's facts of one document are bound to (src/finder/ledger.ts). */
+export const finderAad = (docSha256: string): string => `ap_finder_facts.facts|${docSha256}`;
 /** What the key of a text beside the audit chain is bound to. */
 export const auditKeyAad = (keyId: string): string => `audit_blob_keys.key|${keyId}`;
 

@@ -43,7 +43,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
   it("each anchor in D1 carries its statement signed by the company's checkpoint key, both halves", async () => {
     await loadPq();
     const s = setup();
-    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
     expect(cp.on).toBe(true);
     audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
     expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
@@ -66,14 +66,14 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
     await loadPq();
     for (const tamper of ["move", "sig"] as const) {
       const s = setup();
-      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
       expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
       await cp.anchor();
       if (tamper === "move") await s.sql.run("UPDATE engine_checkpoint_anchors SET n = n + 3 WHERE tenant_id = ?", [T]);
       else await s.sql.run("UPDATE engine_checkpoint_anchor_sigs SET sig = ? WHERE tenant_id = ?", [Buffer.alloc(64, 7).toString("base64url"), T]);
       resetCheckpointMemory();
-      const again = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const again = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       expect(again.on, tamper).toBe(false);
       expect(checkpointRefusal(s.ledger, "payment", s.now()), tamper).toMatch(/carries no signature this deployment's keys verify/);
       expect(checkpointHealth(s.ledger, s.now()).state, tamper).toBe("broken");
@@ -86,7 +86,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
     await loadPq();
     for (const tamper of [false, true]) {
       const s = setup();
-      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
       expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
       await cp.anchor();
@@ -94,7 +94,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
       await s.sql.run("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [T]);
       if (tamper) await s.sql.run("UPDATE engine_checkpoint_anchors SET checkpoint_id = ? WHERE tenant_id = ?", ["0".repeat(64), T]);
       resetCheckpointMemory();
-      const again = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const again = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       expect(again.on, String(tamper)).toBe(!tamper);
       if (tamper) {
         expect(checkpointRefusal(s.ledger, "payment", s.now())).toMatch(/carries no signature this deployment's keys verify/);
@@ -107,18 +107,45 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
     }
   });
 
+  it("an engine whose company key is not accepted starts no checkpoints afresh and writes no anchor, and tells nobody, until it is", async () => {
+    await loadPq();
+    for (const before of ["no anchor", "n 0"] as const) {
+      const s = setup(), key = { other: true };
+      const start = () => companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, otherLedger: async () => (key.other ? "another key" : null) });
+      const rows = async (q: string) => (await s.sql.all(q, []).catch(() => [])).length;
+      const written = async () => [await rows("SELECT 1 FROM engine_checkpoint_anchors WHERE n > 0"), await rows("SELECT 1 FROM engine_checkpoint_anchor_sigs"), await rows("SELECT 1 FROM engine_checkpoint_resets")];
+      if (before === "n 0") {
+        await companyCheckpoints({ db: openDb(":memory:"), sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, otherLedger: null });
+        for (const q of ["UPDATE engine_checkpoint_anchors SET n = 0", "DELETE FROM engine_checkpoint_anchor_sigs", "DELETE FROM engine_checkpoint_resets"]) await s.sql.run(q, []);
+      }
+      await start();
+      const cp = await start();
+      audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
+      expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
+      await cp.anchor();
+      expect(await written(), before).toEqual([0, 0, 0]);
+      key.other = false;
+      await Promise.all([cp.anchor(), cp.anchor()]);
+      expect(await written(), before).toEqual([1, 1, 1]);
+      resetCheckpointMemory();
+      expect((await start()).on).toBe(true);
+      expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
+      expect(await written(), before).toEqual([1, 1, 1]);
+    }
+  });
+
   it("an owner's reset (n 0) or a deleted anchor, then a new anchor, then a restart: the company pays", async () => {
     await loadPq();
     for (const how of ["owner_reset", "anchor_missing"] as const) {
       const s = setup();
-      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       for (const r of ["r1", "r2", "r3"]) { audit(s.ledger, "treasury", "refund.paid", r, { amount: "5.00", origin: null }, s.now()); expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull(); }
       await cp.anchor();
       expect((await sigRow(s.sql))!.n).toBeGreaterThan(1);
       if (how === "owner_reset") await s.sql.run("UPDATE engine_checkpoint_anchors SET n = 0 WHERE tenant_id = ?", [T]);
       else { await s.sql.run("DELETE FROM engine_checkpoint_anchors WHERE tenant_id = ?", [T]); s.ledger.exec("DELETE FROM engine_audit_checkpoints"); }
       resetCheckpointMemory();
-      const fresh = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const fresh = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       expect(fresh.on, how).toBe(true);
       audit(s.ledger, "treasury", "refund.paid", "r4", { amount: "5.00", origin: null }, s.now());
       expect(checkpointRefusal(s.ledger, "payment", s.now()), how).toBeNull();
@@ -126,7 +153,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
       const anchor = (await s.sql.first<{ n: number; checkpoint_id: string }>("SELECT n, checkpoint_id FROM engine_checkpoint_anchors WHERE tenant_id = ?", [T]))!;
       expect(await sigRow(s.sql), how).toMatchObject({ n: anchor.n, checkpoint_id: anchor.checkpoint_id });
       resetCheckpointMemory();
-      const restarted = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+      const restarted = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
       expect(restarted.on, how).toBe(true);
       audit(s.ledger, "treasury", "refund.paid", "r5", { amount: "5.00", origin: null }, s.now());
       expect(checkpointRefusal(s.ledger, "payment", s.now()), how).toBeNull();
@@ -135,7 +162,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
 
   it("without the checkpoint secret, the ledger fails closed with the reason; never off in silence", async () => {
     const s = setup();
-    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: {}, now: s.now });
+    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: {}, otherLedger: null, now: s.now });
     expect(cp.on).toBe(false);
     audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
     expect(checkpointRefusal(s.ledger, "payment", s.now())).toContain(KEY_NOT_SET);
@@ -146,7 +173,7 @@ describe("signed anchors (L1)", { timeout: 60_000 }, () => {
   it("signs a quiet ledger on the schedule: a checkpoint at least every hour while the engine is used or opened by the job", async () => {
     await loadPq();
     const s = setup();
-    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now });
+    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now });
     const count = () => (s.ledger.prepare("SELECT COUNT(*) AS n FROM engine_audit_checkpoints").get() as { n: number }).n;
     await cp.anchor();
     const first = count();
@@ -186,7 +213,7 @@ describe("Purser's anchor key in AWS KMS (B4)", { timeout: 60_000 }, () => {
     expect(signer).not.toBeInstanceOf(Error);
     expect(signer.signer).toBe(`aws-kms:${arn(1)}`);
     const s = setup();
-    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: signer });
+    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: signer });
     audit(s.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s.now());
     expect(checkpointRefusal(s.ledger, "payment", s.now())).toBeNull();
     await cp.anchor();
@@ -200,7 +227,7 @@ describe("Purser's anchor key in AWS KMS (B4)", { timeout: 60_000 }, () => {
     expect(signs.map((r) => r.body.MessageType).sort()).toEqual(["EXTERNAL_MU", "EXTERNAL_MU", "RAW", "RAW"]);
     // The next start trusts the KMS key's anchor.
     resetCheckpointMemory();
-    expect((await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: signer })).on).toBe(true);
+    expect((await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: signer })).on).toBe(true);
   });
 
   it("refuses a KMS that answers with another key, or a signature that does not verify; the ledger then fails closed", async () => {
@@ -210,14 +237,14 @@ describe("Purser's anchor key in AWS KMS (B4)", { timeout: 60_000 }, () => {
     const r = await anchorSignerFrom({ ...env, PURSER_SIGNER_ED25519_SHA256: "0".repeat(64) }, access);
     expect(r).toBeInstanceOf(Error);
     const s = setup();
-    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s.now, anchorSigner: r as Error });
+    const cp = await companyCheckpoints({ db: s.ledger, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: r as Error });
     expect(cp.on).toBe(false);
     expect(checkpointRefusal(s.ledger, "payment", s.now())).toMatch(/PURSER_SIGNER\) cannot be used/);
     // A KMS whose Sign answers a bad signature: the anchor is not moved, and nothing unsigned is written.
     const good = kms();
     const signer = await anchorSignerFrom(good.env, good.access) as AnchorSigner;
     const s2 = setup();
-    const cp2 = await companyCheckpoints({ db: s2.ledger, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, now: s2.now, anchorSigner: signer });
+    const cp2 = await companyCheckpoints({ db: s2.ledger, sql: s2.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s2.now, anchorSigner: signer });
     const before = await sigRow(s2.sql);
     good.k.misbehave = "bad-signature";
     audit(s2.ledger, "treasury", "refund.paid", "r1", { amount: "5.00", origin: null }, s2.now());

@@ -1,3 +1,5 @@
+import { PILOT_TERMS } from "../cloud/src/pilotAgreement.js";
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { createHash } from "node:crypto";
 // Purser Cloud's console (cloud/src/console.ts): one page under a strict, per-response nonce policy, its script parses
@@ -58,6 +60,8 @@ describe("the way in says only what is open", () => {
     } finally { c.close(); keyless.close(); }
     expect(SIGNIN_JS).toContain("siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])");
     expect(SIGNIN_JS).toContain("/business#pilot");
+    // No key is mailed when a pilot is asked for: a person reads the request, and an owner's start link is passed on by hand.
+    for (const w of [SIGNIN_WORDS.en, SIGNIN_WORDS.nl]) expect(w.su_p).not.toMatch(/mail/i);
     expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");
     expect(SIGNIN_WORDS.nl.lang).toBe("English");
     expect(SIGNIN_JS).toContain("if(siKeep)history.replaceState(null,'',siKeep);useLanguage(");
@@ -80,8 +84,9 @@ describe("the console page", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/unsafe-(inline|eval)/);
     const html = await a.text();
-    expect(html).toContain(`<script type="module" nonce="${n}">`);
-    expect(html).toContain(`<style nonce="${n}">`);
+    // Two short scripts of its own and one stylesheet by its address, each under the nonce; no other (cloud/src/parts/page.ts).
+    expect(html.match(/<script[^>]*>/gi)).toEqual([`<script nonce="${n}">`, `<script nonce="${n}">`]);
+    expect(html.match(/<link[^>]*rel="stylesheet"[^>]*>|<style[^>]*>/g)).toEqual([expect.stringMatching(new RegExp(`^<link id="look" rel="stylesheet" nonce="${n.replace(/[\\+/]/g, "\\$&")}" href="/assets/portal/look\\.[0-9a-f]{12}\\.css" integrity="sha384-[^"]+" crossorigin="anonymous">$`))]);
     expect(a.headers.get("x-content-type-options")).toBe("nosniff");
     expect(a.headers.get("referrer-policy")).toBe("no-referrer");
     expect(a.headers.get("permissions-policy")).toContain("publickey-credentials-get=(self)");
@@ -154,13 +159,13 @@ describe("the console of a cloud with an engine", () => {
     // such request leaves a page whose config says false).
     // 21 Dec 2026: which providers sign in, the demo, whether e-mail and push are set up: names and yes or no, never a value.
     const said = { idps: [], guest: true, trial: false, tells: { email: false, push: false }, site: SITE_ORIGIN };
-    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
+    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, ...said });
     const withEngine = testCloud({ engine: true });
     try {
       const page = await withEngine.fetch(`${ORIGIN}/`);
-      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
+      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, ...said });
       const csp = page.headers.get("content-security-policy")!;
-      expect(csp).toBe(consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!));
+      expect(csp).toBe(`${consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!)}; ${REPORT_TO}`);
     } finally { withEngine.close(); }
     // A caller that says nothing of an engine gets a page that has none.
     expect(config(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" })).engine).toBeUndefined();
@@ -211,7 +216,7 @@ describe("the console of a cloud with an engine", () => {
       expect(js, k).toContain(`t('${k}'`);
     }
     expect(MESSAGES.en["cs.eng.pay"]).toBe("Read and sign");
-    expect(MESSAGES.en["cs.eng.setup"]).toBe("Set up approval on this device");
+    expect(MESSAGES.en["cs.eng.setup"]).toBe("Make my passkey for signing");
     expect(MESSAGES.en["cs.eng.approve"]).toBe("Approve with passkey");
     // The honesty line beside the phone page's facts (which name the Airwallex fee): this payment never reaches Airwallex.
     expect(MESSAGES.en["cs.eng.stand_in"]).toMatch(/stand-in bank inside Purser.*test money.*Nothing is sent to Airwallex/);
@@ -271,7 +276,11 @@ describe("the console of a cloud with an engine", () => {
     expect(js).toContain("excludeCredentials:(s.exclude||[]).map(");
     // The approver's own keys (GET /v1/engine my_passkeys; 2 Dec: a person may hold more than one, the phone and a security
     // key from the safe): each approver signs with their own (docs/security/roles.md), never another person's.
-    expect(js).toContain("allowCredentials:myAllow(eng,mine)");
+    // A payment and a policy change are asked for in one place (approvalCredential), over this person's keys or, once
+    // their Face ID is in, their own security key; the emergency stop over this person's keys.
+    expect(js).toContain("allow=key?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);");
+    expect(js).toContain("const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);");
+    expect(js).toContain("allowCredentials:myAllow(eng,eng.my_passkey)");
     expect(js).toContain("function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];");
     expect(js.match(/userVerification:'required'/g)!.length).toBeGreaterThanOrEqual(4);
     // What the passkey signed is sent as @simplewebauthn/server reads it.

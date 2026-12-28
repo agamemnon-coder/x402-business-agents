@@ -4,9 +4,9 @@
 
 # Service level objectives
 
-**Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
+**The objectives for Purser Cloud, their error budgets, the probe that runs, and the paid monitor that does not.**
 
-[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Monitor: built, not deployed](https://img.shields.io/badge/monitor-built%2C_not_deployed-46596a?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
+[![SLOs: 6, targets](../assets/badges/SLOs-6~2C_targets-007f78.svg)](#the-objectives)&nbsp;[![Probe: runs](../assets/badges/probe-runs-007f78.svg)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](../assets/badges/money-test_only-007f78.svg)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 
@@ -16,10 +16,12 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer | 1.0 | 30 November 2026 | After the first full month measured, and at least on 30 May 2027 |
+| The maintainer | 1.1: the probe runs | 30 November 2026; 24 December 2026 | After the first full month measured, and at least on 30 May 2027 |
 
 > [!IMPORTANT]
-> **Objectives, not promises, and not measured yet.** No monitor runs and no month has been measured. Purser Cloud's
+> **Objectives, not promises.** A probe runs every five minutes, and its results are public as data at
+> [purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); the page
+> [/status](https://purseragent.com/status) shows other checks, once an hour. No full month has been written up here. Purser Cloud's
 > public test preview carries no service level agreement and no customer relies on it. These objectives are what the
 > owner would watch before a pilot; a contract may promise less ([templates/pilot-agreement.md](../compliance/templates/pilot-agreement.md)
 > promises none).
@@ -42,7 +44,12 @@ Why 4 to 6 (P20-032): they are what a payment system must get right, so their ob
 budget; `npm run slo:money` reads them from the ledger and exits 1 on a miss, naming the ids. The runner measures them
 itself too (12 Dec): an hour after it starts, then daily, recorded as `ops.money_sli` in the audit log; a miss raises
 the critical alarm `money_sli_missed` on `/health`, naming the ids, until a later measurement meets every one
-(`src/cli/relay.ts` sloTick, `test/money-sli.test.ts`). No production month is measured yet. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
+(`src/cli/relay.ts` sloTick, `test/money-sli.test.ts`). In Purser Cloud the nightly autopilot measures them for every
+company that used its engine (25 Dec): a miss is an alarm in that company's security log the same night, again once a day
+while it stands (`cloud/src/edge/autopilot.ts` checkMoneySlo, `test/money-slo-nightly.test.ts`). A night that did
+not measure is seen too (26 Dec): `GET /v1/health` answers `money: { ok, measured }`, `measured` false when a company
+that used its engine had no measurement for two nights and `ok` false when one missed; a yes or a no, never which company
+or how many. No production month is measured yet. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
 the first thing every AI client connected to Purser's MCP server does; `/try` is the page a prospect opens first.
 
 ## Error budget policy
@@ -55,8 +62,9 @@ the first thing every AI client connected to Purser's MCP server does; `/try` is
 
 ## The monitor that runs (5 December)
 
-Built and tested, not deployed yet. The kit11 Worker probes both hosts every five minutes and the GitHub probe every
-15 minutes (`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
+Both run (seen on 24 December 2026). The kit11 Worker probes both hosts every five minutes. The GitHub probe is a
+second look from outside Cloudflare, on GitHub's schedule; the objectives are judged on the five-minute probe alone
+(`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
 `/v1/health`. It judges, per host, **objective 1** above (availability 99.5% over 30 days, its error budget, and the
 budget's burn over 6 hours above 6x), and per address a p95 latency over 24 hours of **2.5 s** for pages and **5 s**
 for APIs, set from what `/status.json` measured from the same Worker over 7 days (pages 0.3 to 1.6 s, APIs 3.0 s at
@@ -115,7 +123,7 @@ Notes for whoever sets it up:
 
 | Month | Availability (1) | MCP initialize p95 (2) | `/try` p95 (3) | Budget left | Notes |
 |---|---|---|---|---|---|
-| *not measured yet* | | | | | |
+| December 2026 | *not measured yet* | *not measured yet* | *not measured yet* | | The five-minute probe started this month; a row here takes a whole one |
 
 ## See also
 

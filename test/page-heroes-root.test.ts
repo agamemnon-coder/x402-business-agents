@@ -10,8 +10,10 @@ import { describe, expect, it } from "vitest";
 import { C, pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, INTENT_LINES, ROOT_PAGES, chipDate, rootSvgs } from "../scripts/page-heroes/root.js";
 import { TOUR_STOPS } from "../src/redesign/tour.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 
@@ -98,13 +100,14 @@ describe("the site's colours, none of the old look", () => {
 });
 
 describe("what the pictures and the badges state is the code's and the records'", () => {
-  it("GOVERNANCE.md: the 13 required checks are CI jobs, one code owner, the DCO check advisory, the second maintainer vacant", () => {
+  it("GOVERNANCE.md: the 14 required checks are CI jobs, as the record of the settings names them, one code owner, the DCO check advisory, the second maintainer vacant", () => {
     const md = read("GOVERNANCE.md").replace(/\s+/g, " ");
     const g = FACTS.governance;
     expect(md).toContain(`requires ${g.requiredChecks.length} checks: ${g.requiredChecks.slice(0, -1).map((c) => `\`${c}\``).join(", ")} and \`${g.requiredChecks.at(-1)}\``);
     // A check is named by its job's id, or by its name: where one is set (dependency-review.yml's "Dependency review").
-    const jobs = ["ci", "dco", "threat-model", "dependency-review", "windows"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$|^ {4}name: (.+)$/gm)].map((m) => (m[1] ?? m[2])!.trim()));
-    expect(g.requiredChecks).toHaveLength(13);
+    const jobs = ["ci", "dco", "threat-model", "change-ticket", "dependency-review", "windows"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$|^ {4}name: (.+)$/gm)].map((m) => (m[1] ?? m[2])!.trim()));
+    expect(g.requiredChecks).toHaveLength(14);
+    expect([...g.requiredChecks].sort()).toEqual([...(JSON.parse(read("docs/evidence/github-settings.json")) as { main: { required_checks: string[] } }).main.required_checks].sort());
     for (const c of g.requiredChecks) expect({ c, job: jobs.includes(c) }).toEqual({ c, job: true });
     const owners = new Set(read(".github/CODEOWNERS").split("\n").filter((l) => l.trim() && !l.startsWith("#")).flatMap((l) => l.trim().split(/\s+/).slice(1)));
     expect([...owners]).toEqual([g.owner]);
@@ -152,7 +155,7 @@ describe("what the pictures and the badges state is the code's and the records'"
     const scripts = json<{ scripts: Record<string, string> }>("package.json").scripts;
     for (const c of FACTS.judges.commands) expect({ c, there: c in scripts && read("JUDGES.md").includes(`npm run ${c}`) }).toEqual({ c, there: true });
     const t = json<{ passed: number }>("docs/assets/test-summary.json");
-    expect(read("JUDGES.md")).toContain(`-${t.passed}%20passing-`);
+    expect(read("JUDGES.md")).toContain(`-${t.passed}_passing-`);
   });
 
   it("docs/airwallex.md: P-0005 in the main run's record and Airwallex's read-back: terms, quote, signature, the same hash, the fee", () => {

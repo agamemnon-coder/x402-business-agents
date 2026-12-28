@@ -178,17 +178,17 @@ describe("the sensors, on fixtures", () => {
     expect(killSwitchSensor([]).findings.map((f) => [f.kind, f.severity])).toEqual([["no-suite", "high"]]);
   });
 
-  it("CI: an unpinned action is critical, a Linux job without Harden-Runner high (Windows exempt), auditing egress low, no permissions medium", () => {
+  it("CI: an unpinned action is critical, a Linux job without Harden-Runner high (Windows and macOS exempt), auditing egress low, no permissions medium", () => {
     const d = tmp();
     const sha = "a".repeat(40);
-    put(d, ".github/workflows/good.yml", `name: g\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: step-security/harden-runner@${sha} # v2.23.0\n        with:\n          egress-policy: block\n      - uses: actions/checkout@${sha} # v7.0.1\n  w:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@${sha} # v7.0.1\n`);
+    put(d, ".github/workflows/good.yml", `name: g\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: step-security/harden-runner@${sha} # v2.23.0\n        with:\n          egress-policy: block\n      - uses: actions/checkout@${sha} # v7.0.1\n  w:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@${sha} # v7.0.1\n  m:\n    runs-on: macos-latest\n    steps:\n      - uses: actions/checkout@${sha} # v7.0.1\n`);
     put(d, ".github/workflows/bad.yml", `name: b\njobs:\n  x:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n  y:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: step-security/harden-runner@${sha}\n        with:\n          egress-policy: audit\n`);
     const s = ciSensor(d);
     expect(s.findings.map((f) => [f.id, f.severity])).toEqual([
       ["ci-unpinned:bad.yml:actions/checkout@v4", "critical"], ["ci-permissions:bad.yml", "medium"], ["ci-unhardened:bad.yml:x", "high"],
       ["ci-version-comment", "low"], ["ci-egress-audit", "low"],
     ]);
-    expect(s.facts).toMatchObject({ workflows: 2, actions: 5, pinned_by_sha: 4, with_version_comment: 3, harden_runner_steps: 2, jobs: 4, jobs_blocking_egress: 1, jobs_auditing_egress: 1 });
+    expect(s.facts).toMatchObject({ workflows: 2, actions: 6, pinned_by_sha: 5, with_version_comment: 4, harden_runner_steps: 2, jobs: 5, jobs_blocking_egress: 1, jobs_auditing_egress: 1 });
   });
 });
 

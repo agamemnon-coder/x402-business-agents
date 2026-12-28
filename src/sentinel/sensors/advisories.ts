@@ -8,9 +8,16 @@
 // an OSV output), an advisory whose CVE is in KEV is critical whatever its CVSS, one whose EPSS is at least
 // EPSS_HIGH is at least high, and the findings are ranked by exploitation: KEV first, then EPSS, then severity. The
 // feeds are data: parsed with zod, matched on CVE ids only, never followed.
+//
+// Without a file handed over, the committed snapshots of docs/security/advisories/ are read (25 December): every
+// lockfile, ranked the same way, each open advisory with the day it must be fixed by (../advisories/rank.ts). A day
+// before the snapshots were taken knows nothing of them, so an older record still comes out as it was; snapshots past
+// their two weeks are themselves a finding.
 
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { advisoryLine, rankRepository } from "../advisories/rank.js";
+import { DIR, readSnapshots, snapshotAge } from "../advisories/snapshot.js";
 import type { Finding, SensorResult, Severity } from "../types.js";
 import { APPROVED_BY, readJson, rel, unmeasured } from "./util.js";
 
@@ -57,13 +64,45 @@ export function cvssSeverity(score: string | undefined): Severity {
   return n >= 9 ? "critical" : n >= 7 ? "high" : n >= 4 ? "medium" : "low";
 }
 
-export function advisoriesSensor(root: string, osvPath: string | null, vexPath: string, intel: { kev?: string | null; epss?: string | null } = {}): SensorResult {
+/** The open advisories of the committed snapshots on a day; null when there are none yet on that day. */
+export function snapshotSensor(root: string, day: string): SensorResult | null {
+  const s = readSnapshots(root);
+  if (!s || s.asOf > day) return null;
+  const r = rankRepository(root, s, day), age = snapshotAge(s.asOf, day);
+  const findings: Finding[] = r.open.map((o) => ({
+    id: `advisory:${o.package}@${o.version}:${o.id}`, layer: "supply-chain", sensor: "advisories", kind: "dependency-advisory", severity: o.level, subject: `${o.package}@${o.version}`,
+    title: `${o.exploited ? "Known exploited: " : ""}${o.package} ${o.version} has an open advisory, ${o.id}: ${o.days_left < 0 ? `its day to be fixed by, ${o.fix_by}, has passed` : `to be fixed by ${o.fix_by}`}`,
+    evidence: [advisoryLine(o), `in ${o.lockfiles.join(", ")}; snapshots ${age.words}`, ...(o.waiting ? [`waiting: ${o.waiting.why}`] : [])],
+    proposal: {
+      action: "update-dependency", summary: o.fixed.length ? `Update ${o.package} to ${o.fixed.join(" or ")} or later${o.waiting ? ", once its parent allows it" : ""}` : `Replace ${o.package}, or record why it does not reach Purser`,
+      steps: ["Read the advisory and whether Purser's use reaches the vulnerable code", "Update it, the lockfile and its tests in a reviewed pull request, or add an OpenVEX statement saying why it does not apply", "npm run open-advisories -- --update"], approvedBy: APPROVED_BY.pr,
+    },
+  }));
+  if (age.old) findings.push({
+    id: "advisories-snapshot-old", layer: "supply-chain", sensor: "advisories", kind: "advisories-old", severity: "medium", subject: DIR, title: `The advisory snapshots are ${age.days} days old: what became known since ${s.asOf} is not in them`,
+    evidence: [`${DIR}/pins.json: ${age.words}`], proposal: { action: "check-advisories", summary: "Take the snapshots again", steps: ["npm run open-advisories -- --update"], approvedBy: APPROVED_BY.ownerCommand },
+  });
+  if (r.changed.length) findings.push({
+    id: "advisories-lockfiles-changed", layer: "supply-chain", sensor: "advisories", kind: "advisories-unknown", severity: "info", subject: r.changed.join(", "), title: `${r.changed.length} lockfile${r.changed.length === 1 ? " has" : "s have"} changed since the advisory snapshots: what came in was not looked up`,
+    evidence: r.changed.slice(0, 30), proposal: { action: "check-advisories", summary: "Take the snapshots again", steps: ["npm run open-advisories -- --update"], approvedBy: APPROVED_BY.ownerCommand },
+  });
+  const epss = r.open.map((o) => o.epss ?? 0);
+  return {
+    sensor: "advisories", measured: true, sources: ["osv.json", "kev.json", "epss.json", "pins.json"].map((f) => `${DIR}/${f}`),
+    facts: { snapshots_of: s.asOf, days_old: age.days, packages_scanned: s.packages, open_advisories: r.open.length, past_their_day: r.open.filter((o) => o.days_left < 0).length, held_by_vex: r.held.length, known_exploited: r.open.filter((o) => o.exploited).length, epss_max: epss.length ? Number(Math.max(...epss).toFixed(4)) : 0 },
+    findings, note: null,
+  };
+}
+
+export function advisoriesSensor(root: string, osvPath: string | null, vexPath: string, intel: { kev?: string | null; epss?: string | null } = {}, day: string | null = null): SensorResult {
   const unknown: Finding = {
     id: "advisories-unknown:lockfile", layer: "supply-chain", sensor: "advisories", kind: "advisories-unknown", severity: "info", subject: "package-lock.json",
     title: "Dependency advisories unknown offline: no OSV-Scanner output was given",
     evidence: ["no OSV database is in the repository; .github/workflows/osv-scanner.yml checks package-lock.json daily and sends its results to code scanning"],
     proposal: { action: "check-advisories", summary: "Run OSV-Scanner over the lockfile and hand its output to the sentinel", steps: ["osv-scanner --format json --lockfile=package-lock.json > osv.json", "npm run purser-security -- --osv osv.json"], approvedBy: APPROVED_BY.ownerCommand },
   };
+  const committed = !osvPath && day ? snapshotSensor(root, day) : null;
+  if (committed) return committed;
   if (!osvPath) return unmeasured("advisories", "no OSV-Scanner output was given", [unknown]);
   const osv = Osv.parse(JSON.parse(readFileSync(osvPath, "utf8")));
   const vex = Vex.safeParse(readJson(vexPath));

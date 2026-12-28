@@ -44,7 +44,7 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 export async function encryptPush(plain: string, p256dh: string, auth: string, o: { salt?: Uint8Array; ephemeral?: CryptoKeyPair } = {}): Promise<Uint8Array> {
   const ua = unb64u(p256dh), secret = unb64u(auth);
   if (ua.length !== 65 || ua[0] !== 4 || secret.length !== 16) throw new HeadlessRefused(400, "bad_subscription", "the subscription's keys are not a P-256 key and a 16-byte secret");
-  const eph = o.ephemeral ?? (await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair);
+  const eph = o.ephemeral ?? (await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]) as CryptoKeyPair);
   const asPub = new Uint8Array(await subtle().exportKey("raw", eph.publicKey));
   const uaKey = await subtle().importKey("raw", ua as BufferSource, { name: "ECDH", namedCurve: "P-256" }, false, []);
   const shared = new Uint8Array(await subtle().deriveBits({ name: "ECDH", public: uaKey }, eph.privateKey, 256));
@@ -53,6 +53,7 @@ export async function encryptPush(plain: string, p256dh: string, auth: string, o
   const cek = await hkdf(salt, ikm, utf8("Content-Encoding: aes128gcm\0"), 16);
   const nonce = await hkdf(salt, ikm, utf8("Content-Encoding: nonce\0"), 12);
   const key = await subtle().importKey("raw", cek as BufferSource, "AES-GCM", false, ["encrypt"]);
+  for (const b of [shared, ikm, cek]) b.fill(0);
   const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: nonce as BufferSource }, key, cat(utf8(plain), new Uint8Array([2])) as BufferSource));
   const rs = new Uint8Array([0, 0, 16, 0]); // 4096
   return cat(salt, rs, new Uint8Array([65]), asPub, ct);

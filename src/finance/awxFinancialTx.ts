@@ -55,8 +55,9 @@ export function ledgerMovementsFromDb(db: DB): LedgerMovement[] {
     const fee = t.fee_actual && t.fee_actual.startsWith(`${t.currency} `) ? toCents(t.fee_actual.slice(t.currency.length + 1)) : null;
     out.push({ kind: "payout", sourceId: t.transfer_id, label: t.invoice_no, currency: t.currency, amountCents: toCents(t.amount), feeCents: fee });
   }
-  for (const c of db.prepare("SELECT conversion_id, buy_amount, sell_amount FROM fx_conversions WHERE sell_amount IS NOT NULL").all() as { conversion_id: string; buy_amount: string; sell_amount: string }[]) {
-    out.push({ kind: "conversion", sourceId: c.conversion_id, label: `conversion ${c.conversion_id.slice(0, 8)}`, buyCurrency: "EUR", buyCents: toCents(c.buy_amount), sellCurrency: "USD", sellCents: toCents(c.sell_amount) });
+  for (const c of db.prepare("SELECT c.conversion_id, c.buy_amount, c.sell_amount, q.pair FROM fx_conversions c JOIN fx_quotes q ON q.quote_id = c.quote_id WHERE c.sell_amount IS NOT NULL").all() as { conversion_id: string; buy_amount: string; sell_amount: string; pair: string }[]) {
+    const [sell, buy] = c.pair.split("/") as [string, string];
+    out.push({ kind: "conversion", sourceId: c.conversion_id, label: `conversion ${c.conversion_id.slice(0, 8)}`, buyCurrency: buy, buyCents: toCents(c.buy_amount), sellCurrency: sell, sellCents: toCents(c.sell_amount) });
   }
   // Money received (13 November): each SETTLED deposit to a global account the ledger recorded (src/airwallex/deposits.ts).
   for (const d of settledDeposits(db)) out.push({ kind: "deposit", sourceId: d.id, label: d.label, currency: d.currency, amountCents: d.amountCents });

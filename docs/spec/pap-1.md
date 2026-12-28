@@ -720,8 +720,10 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser.notary-link/v1` | a link message | `src/notary/link.ts` |
 | `purser.transparency-statement.hybrid/v1` | the hybrid co-signature on a transparency statement logged in Rekor | `src/transparency/hybridCosign.ts` |
 | `purser.dispute-evidence/v1` | a payment's dispute evidence pack, ML-DSA beside Ed25519 by the audit checkpoint key | `src/evidence/disputePack.ts` |
+| `purser.payment-dossier/v1` | a payment's whole authorisation dossier, by the audit checkpoint key, ML-DSA beside Ed25519 when the key has that half | `src/dossier/signature.ts` |
 | `purser.keylog.entry/v1` | (schema) an approver-key log entry | `src/keylog/entry.ts` |
 | `purser.keylog.head/v1` | an approver-key log head | `src/keylog/head.ts` |
+| `purser.approval-log.head/v1` | an approval log head | `src/approvallog/log.ts` |
 | `purser.checkpoint/v1` | an audit checkpoint | `src/audit/pq.ts` |
 | `purser.signed-manifest/v1` | a signed manifest | same |
 | `purser.checkpoint-intent/v1` | a money row's intent | same |
@@ -730,6 +732,8 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser.engine-image-manifest/v1` | the measured engine's image manifest | same |
 | `purser.key-rotation/v1` | a key rotation | same |
 | `purser.key-rotation.head/v1` | a key-rotation log head | same |
+| `purser.head-log/v1` | the head log's own checkpoint, beside its Ed25519 signature | same |
+| `purser.agents-night/v1` | the nightly agent run's record | same |
 | `purser.agent-request/v2` | an agent's request envelope | `src/crypto/agentIdentitySuite.ts` |
 | `purser.agent-offer/v2` | an agent's offer envelope | same |
 | `purser.agent-key-rotation/v1` | an agent key rotation | same |

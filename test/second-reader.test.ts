@@ -53,6 +53,26 @@ describe("the comparison, as plain code", () => {
     expect(compareSecond(FIRST, SONNET, claude({ ...SAME, iban: "" })).differ).toEqual(["second_reader_account"]);
   });
 
+  // 24 Dec 2026: a pilot's scans waited for a person because one model wrote "Bakker B.V." and the other "bakker bv".
+  it("one name written two ways agrees: capitals, dots, spaces and the legal form say nothing; another letter does", () => {
+    const names = (a: string, b: string) => compareSecond({ ...FIRST, vendor: a }, SONNET, claude({ ...SAME, supplier: b })).differ;
+    for (const [a, b] of [["Bakker B.V.", "bakker bv"], ["Bakker B.V.", "Bakker"], ["BERGTEX TEXTIL GMBH", "Bergtex Textil GmbH"], ["Van den Berg B.V.", "van denBerg BV"]] as const) expect(names(a, b), `${a} / ${b}`).toEqual([]);
+    for (const [a, b] of [["Acme B.V.", "Acrne B.V."], ["Bakker B.V.", "Bakkers B.V."], ["Bakker B.V.", "Bakker N.V."], ["Bergtex Textil GmbH", "Bergtex Textil GmbH & Co"], ["Bergtex Textil GmbH", "Bergt\u0435x Textil GmbH"], ["Bakker B.V.", ""]] as const) expect(names(a, b), `${a} / ${b}`).toEqual(["second_reader_supplier"]);
+    // The figures stay exact.
+    expect(compareSecond(FIRST, SONNET, claude({ ...SAME, amount: "1190" })).differ).toEqual(["second_reader_amount"]);
+  });
+
+  it("a difference carries both readings for the person who checks it, an account by its last four only", () => {
+    const off = compareSecond(FIRST, SONNET, claude({ ...SAME, supplier: "Acrne\u202e GmbH", iban: "DE89370400440532019000", amount: "1910.00", due_date: "" }));
+    expect(off.values).toEqual([
+      { field: "supplier", first: "Bergtex Textil GmbH", second: "Acrne GmbH" },
+      { field: "account", first: "ending 3000", second: "ending 9000" },
+      { field: "amount", first: "1190.00", second: "1910.00" },
+      { field: "due date", first: "2026-11-30", second: "nothing" },
+    ]);
+    expect(compareSecond(FIRST, SONNET, claude({ ...SAME, iban: "DE89370400440532093000" })).values).toEqual([{ field: "account", first: "ending 3000", second: "ending 3000, and different before that" }]);
+  });
+
   it("an account number and routing (no IBAN) are compared as a bank reads them", () => {
     const us = { ...FIRST, iban: "", account_number: "50001121", routing_value: "021000021" };
     expect(compareSecond(us, SONNET, claude({ ...SAME, iban: "", account_number: "5000 1121", routing_value: "021000021" })).agreed).toBe(true);
@@ -86,6 +106,22 @@ describe("secondRead", () => {
     const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.scan_second_read'").get() as { payload_json: string };
     expect(JSON.parse(row.payload_json)).toMatchObject({ agreed: false, timed_out: true });
     expect(row.payload_json).not.toContain(IBAN);
+  });
+
+  it("asks once more after a timeout, never a third time, and uses that answer", async () => {
+    const db = openDb(":memory:");
+    let n = 0;
+    const late = { ask: async () => { throw new Error("unused"); }, askPdf: () => (n++ === 0 ? new Promise(() => {}) : Promise.resolve(claude(SAME))) } as unknown as Asker;
+    expect(await secondRead(db, late, new Uint8Array([1]), "c".repeat(64), FIRST, SONNET, now, { timeoutMs: 200 })).toMatchObject({ agreed: true });
+    let asked = 0;
+    const never = { ask: async () => { throw new Error("unused"); }, askPdf: () => { asked++; return new Promise(() => {}); } } as unknown as Asker;
+    expect(await secondRead(db, never, new Uint8Array([1]), "d".repeat(64), FIRST, SONNET, now, { timeoutMs: 20 })).toMatchObject({ agreed: false });
+    expect(asked).toBe(2);
+    // A refusal or a failure is an answer: it is not asked again.
+    let failed = 0;
+    const no = { ask: async () => { throw new Error("unused"); }, askPdf: async (_a: unknown, fb: () => unknown) => { failed++; return { value: fb(), source: "fallback", model: null, note: "declined" }; } } as unknown as Asker;
+    await secondRead(db, no, new Uint8Array([1]), "e".repeat(64), FIRST, SONNET, now);
+    expect(failed).toBe(1);
   });
 
   it("a reader that throws holds", async () => {
@@ -135,6 +171,9 @@ describe("a scan through the inbox with the second reader", () => {
     expect(inv.findings.find((f) => f.code === "read_from_scan")).toMatchObject({ level: "review", detail: expect.stringMatching(/second reader \(another model\) does not agree on account/) });
     const [again] = await recheck(db, { now: () => now }, [inv.id]);
     expect(again!.status).toBe("needs_review");
+    // Both readings are shown, on the first check and on every later one, in the same words.
+    expect(inv.findings.find((f) => f.code === "read_from_scan")!.detail).toMatch(/What was read: account: read “ending \d{4}”, the second time “ending \d{4}[^”]*”$/);
+    expect(again!.findings.find((f) => f.code === "read_from_scan")).toEqual(inv.findings.find((f) => f.code === "read_from_scan"));
   });
 
   it("an amount disagreement holds", async () => {

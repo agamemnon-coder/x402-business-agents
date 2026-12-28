@@ -4,7 +4,7 @@
 // and descendant chains ("header .sub"). Text is what the page put there, joined as textContent joins it.
 
 type Listener = (e: FakeEvent) => unknown;
-export interface FakeEvent { type: string; target: FakeElement; isTrusted: boolean; preventDefault(): void }
+export interface FakeEvent { type: string; target: FakeElement; currentTarget: FakeElement; isTrusted: boolean; preventDefault(): void }
 
 export class FakeText {
   parentElement: FakeElement | null = null;
@@ -66,6 +66,7 @@ export class FakeElement {
 
   setAttribute(k: string, v: string): void { this.attributes.set(k, String(v)); }
   getAttribute(k: string): string | null { return this.attributes.get(k) ?? null; }
+  removeAttribute(k: string): void { this.attributes.delete(k); }
   hasAttribute(k: string): boolean { return this.attributes.has(k); }
 
   private adopt(n: FakeNode | string): FakeNode {
@@ -96,7 +97,7 @@ export class FakeElement {
   addEventListener(type: string, fn: Listener): void { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
   /** Runs the listeners as a person's own event would, and returns what they returned (async handlers' promises). */
   dispatch(type: string, isTrusted = true): unknown[] {
-    const e: FakeEvent = { type, target: this, isTrusted, preventDefault: () => undefined };
+    const e: FakeEvent = { type, target: this, currentTarget: this, isTrusted, preventDefault: () => undefined };
     return (this.listeners.get(type) ?? []).map((fn) => fn(e));
   }
   /** A press: awaits the click handlers (async ones included). */

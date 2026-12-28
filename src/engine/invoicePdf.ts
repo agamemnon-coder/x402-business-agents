@@ -10,34 +10,25 @@
 //
 // Host-agnostic: pdfkit only, no node: import (the cloud's engine renders a composed invoice in its Worker).
 import PDFDocument from "pdfkit";
-import type { InvoiceFields } from "../config/trySample.js";
+import { DEMO_FOOTER, eur, LINE_ITEMS, longDate, OTHER_LINE_ITEM, vatSplit, type InvoiceFields } from "../config/trySample.js";
+import type { CopyVat } from "../lib/practiceCopy.js";
+// How a demo invoice writes its dates, amounts and lines is data (src/config/trySample.ts): /rob prints the same bill without this writer.
+export { vatSplit } from "../config/trySample.js";
 
 const INK = "#0b1220", MUTED = "#586174", LINE = "#e3e6ec", ACCENT = "#4382e8", BAND = "#f1f3f7";
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const longDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number) as [number, number, number]; return `${d} ${MONTHS[m - 1]} ${y}`; };
-export const eur = (cents: number, currency = "EUR") => `${currency} ${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
 const groups = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
-
-/** What each seeded supplier sells: the one line of its invoice (test data). */
-export const LINE_ITEMS: Record<string, string> = { bergtex: "Linen fabric, natural, as ordered", stockline: "Stock data licence, monthly" };
-/** The VAT rate on the demo's invoices (a German supplier's 19%). */
-export const VAT_RATE = 0.19;
-
-/** Net and VAT of a gross amount at 19%, the VAT line being what is left: the same split as invoiceText. */
-export function vatSplit(grossCents: number): { net: number; vat: number } {
-  const net = Math.round(grossCents / (1 + VAT_RATE));
-  return { net, vat: grossCents - net };
-}
 
 export interface InvoiceDoc {
   fields: InvoiceFields; supplierKey: string; billTo: string;
   /** A practice copy of a company's own invoice (src/lib/practiceCopy.ts): said above the title and in the footer. */
   practice?: boolean;
+  /** The practice copy's net and VAT: the original's own, null where it had none that add up (then the total alone). Absent: 19%. */
+  vat?: CopyVat | null;
 }
 
 /** The invoice as a PDF, laid out like an enterprise invoice; deterministic (its dates come from the invoice). */
 export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
-  const f = d.fields, { net, vat } = vatSplit(f.amountCents), cur = f.currency ?? "EUR";
+  const f = d.fields, own = d.vat, { net, vat } = own ? { net: own.net_cents, vat: own.vat_cents } : own === null ? { net: f.amountCents, vat: 0 } : vatSplit(f.amountCents), cur = f.currency ?? "EUR";
   const at = new Date(`${f.issueDate}T00:00:00Z`);
   const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: "Test invoice (fake)", Author: f.supplier.name, Creator: "Purser demo", Producer: "Purser demo", CreationDate: at, ModDate: at } });
   const chunks: Buffer[] = [];
@@ -77,7 +68,7 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   doc.text("AMOUNT", L + 410, y + 7, { width: W - 420, align: "right", lineBreak: false });
   y += 30;
   doc.font("Helvetica").fontSize(10).fillColor(INK);
-  doc.text(LINE_ITEMS[d.supplierKey] ?? "Goods and services as agreed", L + 10, y, { width: 260, lineBreak: false });
+  doc.text(LINE_ITEMS[d.supplierKey] ?? OTHER_LINE_ITEM, L + 10, y, { width: 260, lineBreak: false });
   doc.text("1", L + 280, y, { width: 40, align: "right", lineBreak: false });
   doc.text(eur(net, cur), L + 330, y, { width: 75, align: "right", lineBreak: false });
   doc.text(eur(net, cur), L + 410, y, { width: W - 420, align: "right", lineBreak: false });
@@ -87,8 +78,10 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   // The totals, right: each one run of text, so the reading sees "Subtotal EUR …" on one line.
   y += 12;
   const total = (t: string, bold = false) => { doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 12 : 10).fillColor(INK).text(t, 300, y, { width: R - 300, align: "right" }); y = doc.y + 5; };
-  total(`Subtotal ${eur(net, cur)}`);
-  total(`VAT 19% ${eur(vat, cur)}`);
+  if (own !== null) {
+    total(`Subtotal ${eur(net, cur)}`);
+    total(`VAT ${own ? (own.pct === null ? "" : `${own.pct}% `) : "19% "}${eur(vat, cur)}`);
+  }
   doc.moveTo(330, y).lineTo(R, y).strokeColor(INK).lineWidth(0.8).stroke();
   y += 6;
   total(`Total due ${eur(f.amountCents, cur)}`, true);
@@ -110,7 +103,7 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   }
 
   // The footer: what this document is.
-  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(d.practice ? "Practice copy, test money. Made by Purser from an invoice you uploaded; it is not the real bill." : "Demo · test money. A test invoice made by Purser's hands-on demo; no real supplier, no real money.", L, 780, { width: W, align: "center", lineBreak: false });
+  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(d.practice ? "Practice copy, test money" : DEMO_FOOTER, L, 780, { width: W, align: "center", lineBreak: false });
   doc.end();
   return done;
 }

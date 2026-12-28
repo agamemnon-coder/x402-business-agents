@@ -11,6 +11,8 @@ Requires=purser-turnstone-egress.socket purser-turnstone-nft.service
 After=purser-turnstone-nft.service
 
 [Service]
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_egress_t:s0
 ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-turnstone.mjs egress
 DynamicUser=yes
 User=purser-turnstone-egress

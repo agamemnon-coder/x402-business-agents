@@ -71,7 +71,7 @@ Tools: `invoice_lines`, `chart_of_accounts`, `vat_codes`, `cost_centres`, `codin
 
 Cannot: It cannot post: code checks each line's account, VAT code and amount, and falls back to its own coding when the answer does not fit.
 
-Eval: `npm run coder-evals`, [evals/coder.json](evals/coder.json), 2026-11-12 at `4898ab3ac07f`: cases 35, correct 35, accuracy 1. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run coder-evals`, [evals/coder.json](evals/coder.json), 2026-11-12 at `4898ab3ac07f`: cases 35, correct 24, accuracy 0.6857, account right 33, vat code right 24, cost centre right 35. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
 
 ### controller
 
@@ -203,11 +203,13 @@ These run through the same agent loop (one model, no server-side fallback, the a
 - the Crypto Steward's briefing (`src/cli/cryptoSteward.ts`): advisory only (npm run crypto-steward -- --brief): it reads code's findings about Purser's cryptography, stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; no eval record in docs/evals/ yet.
 - Purser Sentinel's analyst (Purser Security) (`src/cli/purserSecurity.ts`): advisory only (npm run purser-security -- --brief): it reads code's scored findings across Purser's defence layers (a research run's flags, never its transcript), stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; it cannot add, drop or re-grade a finding; no eval record in docs/evals/ yet.
 - Purser Sentinel's advisor (`src/cli/sentinel.ts`): advisory only (npm run sentinel -- --advise): it reads the finished posture record's layers, scores and drift alarms and recent change subject lines, stripped of anything key-shaped, and explains the weakest layers through one tool that changes nothing; no status or score is computed from its answer; no eval record in docs/evals/ yet.
+- Purser Sentinel on watch (`src/cli/sentinelWatch.ts`): advisory only (npm run sentinel:watch, started by a person): when a finding is new or worse it opens findings read only, stripped of anything key-shaped, and proposes at most three for a person, each with the step code wrote; it approves and changes nothing. Its made-up rounds run on every change (docs/evals/agent-gate.json); no live eval record in docs/evals/ yet.
 - Sentinel Guard's triage (`src/cli/autopilot.ts`): advisory only (the runner's autopilot loop, every 5 minutes, with a model key): it reads one company's findings as code typed them, scrubbed of key material, and groups and explains them through one tool; an action it suggests runs only where a detector finding of the same kind and severity supports it, the guard only tightens, and the emergency stop is proposed for the CFO's passkey; no eval record in docs/evals/ yet.
 - the separation red team's obeying reader (`src/agentSeparation/redteam.ts`): a red-team harness, not a product path: a script plays the model (no model is asked) and obeys each adversarial invoice, so the agent loop's capability separation is shown to refuse every call that is not a no-input lookup or the typed verdict (npm run aidefense, docs/security/ai-redteam.md).
 
 ## Known failure modes
 
+- coder: 11 of 35 eval cases not passed on `claude-haiku-5-5` (2026-11-12; [evals/coder.json](evals/coder.json)).
 - books: 1 of 17 eval cases not passed on `claude-sonnet-5-5` (2026-11-12; [evals/ledger-agents.json](evals/ledger-agents.json)).
 - schedule: 1 of 16 eval cases not passed on `claude-sonnet-5-5` (2026-11-12; [evals/ledger-agents.json](evals/ledger-agents.json)).
 - When an agent was wrong, what it wanted and what stopped it, case by case: [agent-was-wrong.md](agent-was-wrong.md).
@@ -223,6 +225,6 @@ These run through the same agent loop (one model, no server-side fallback, the a
 
 ## Data sent to Anthropic
 
-- What: Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser (Restricted). The agents' prompts and tool results are redacted of secrets before they are sent (`src/agents/loop.ts`, `src/lib/redact.ts`); a document the reader reads is sent as written, without its own tags (`src/lib/untagged.ts`), and may hold bank details. The AI policy's rule: no card number, CVV or secret is given to a model.
+- What: Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser, the security findings Sentinel Guard has it sort (the supplier, payment, agent or passkey they are about, never invoice text) (Restricted). The agents' prompts and tool results are redacted of secrets before they are sent (`src/agents/loop.ts`, `src/lib/redact.ts`); a document the reader reads is sent as written, without its own tags (`src/lib/untagged.ts`), and may hold bank details. The AI policy's rule: no card number, CVV or secret is given to a model.
 - Where: United States (docs/privacy/data-inventory.md). Contract: none: a developer API key on Anthropic's standard terms.
 - Data retention and zero data retention (ZDR): **to confirm by owner**. The question: "For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)?" ([third-parties.md](compliance/third-parties.md#to-confirm-by-the-owner))

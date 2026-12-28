@@ -13,6 +13,8 @@ Purser Cloud; the API refuses every key there, and this client has no method for
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import random
@@ -24,8 +26,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
-__all__ = ["Purser", "PurserError", "OPERATIONS"]
-__version__ = "2.0.0"
+__all__ = ["Purser", "PurserError", "OPERATIONS", "verify_webhook"]
+__version__ = "2.1.1"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {
@@ -39,6 +41,7 @@ OPERATIONS: Dict[str, tuple] = {
     "getPaymentDossier": ("GET", "/v1/engine/proposals/{id}/dossier"),
     "runShadowMode": ("POST", "/v1/engine/shadow"),
     "getKeyLog": ("GET", "/v1/engine/keylog"),
+    "getApprovalLog": ("GET", "/v1/engine/approval-log"),
     # Headless Purser (13 Dec 2026): an AI asks, the CFO decides. None of these approves.
     "proposeHeadlessAsk": ("POST", "/v1/headless/asks"),
     "listHeadlessAsks": ("GET", "/v1/headless/asks"),
@@ -66,12 +69,36 @@ def _delay(attempt: int, retry_after: Optional[str]) -> float:
     return base / 2 + random.random() * base / 2
 
 
+_SIGNATURE = re.compile(r"t=([0-9]{1,12}),v1=([0-9a-f]{64})")
+
+
+def verify_webhook(raw_body: Any, signature: Optional[str], secret: str, now: Optional[float] = None, tolerance: float = 300) -> bool:
+    """Whether a webhook is from your Purser.
+
+    raw_body: the body exactly as it came (bytes, or its text), before any JSON parsing. signature: the
+    x-purser-signature header, "t=<seconds>,v1=<HMAC-SHA256 hex of t.body>". secret: your webhook's. False for a changed
+    byte, a header that is missing or does not read, another secret, or a time more than five minutes off; compared in
+    constant time. True says who sent it, not that anything is approved or paid now: read the ask or the proposal before
+    you act, and ignore an event you had before.
+    """
+    m = _SIGNATURE.fullmatch(signature or "")
+    if not m or not secret:
+        return False
+    at = time.time() if now is None else now
+    if not abs(at - int(m.group(1))) <= tolerance:
+        return False
+    body = raw_body.encode("utf-8") if isinstance(raw_body, str) else bytes(raw_body)
+    want = hmac.new(secret.encode("utf-8"), m.group(1).encode("ascii") + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, m.group(2))
+
+
 class PurserError(Exception):
     """An answer that was not 2xx (the API's sentence for a person and its stable code for a program), or a 2xx answer
     the client cannot use: not_json, or repeated_cursor and repeated_page while paging (invoices())."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, retry_after: Optional[str] = None) -> None:
         super().__init__(message)
+        self.retry_after = retry_after
         self.status = status
         self.code = code
 
@@ -148,7 +175,7 @@ class Purser:
                     body = json.loads(raw)
                 except ValueError:
                     body = {}
-                raise PurserError(e.code, body.get("code", "error"), body.get("error", f"HTTP {e.code}")) from None
+                raise PurserError(e.code, body.get("code", "error"), body.get("error", f"HTTP {e.code}"), e.headers.get("retry-after")) from None
         try:
             return json.loads(text)
         except ValueError:
@@ -240,6 +267,15 @@ class Purser:
             raise ValueError("from_size is the size of a tree head you saw: a whole number, 0 or more")
         return self._call("getKeyLog", query={"from": from_size, "credential": credential})
 
+    def get_approval_log(self, after: Optional[int] = None, limit: Optional[int] = None, proofs: bool = False) -> Dict[str, Any]:
+        """The company's approval log (a read key): every decision on a payment with its opened leaf, oldest first from
+        after (0 for the first), and the signed head over all of them; next is the after of the next page, None at the
+        end. It reads only. The checks of the log itself are in the TypeScript client (purser-client/approval-log)."""
+        for n in (after, limit):
+            if n is not None and (not isinstance(n, int) or isinstance(n, bool) or n < 0):
+                raise ValueError("after and limit are whole numbers, 0 or more")
+        return self._call("getApprovalLog", query={"after": after, "limit": limit, "proofs": 1 if proofs else None})
+
     def ask(self, kind: str, terms: Any, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """Ask (a propose key): kind is payment ({"invoice_id": "AP-0004"}), supplier, limit_change, rule or pause_agent.
         The answer is the ask, its terms' SHA-256 and the CFO's signing link; executed is always False. Only the CFO's
@@ -250,8 +286,35 @@ class Purser:
                           content_type="application/json")["ask"]
 
     def get_ask(self, ask_id: str) -> Dict[str, Any]:
-        """One ask, by its id: where it stands (waiting, filed, rejected, expired)."""
+        """One ask, by its id: where it stands (waiting, filed, rejected, expired) and, once filed, where its payment
+        stands (payment: status, status_words, paid; paid None means not known now, never "not paid")."""
         return self._call("getHeadlessAsk", ask_id)["ask"]
+
+    def wait_for_ask(self, ask_id: str, timeout: float = 600.0, every: float = 5.0) -> Dict[str, Any]:
+        """Reads an ask until it is decided: paid, rejected, expired, cancelled or failed (an ask that pays nothing: until a person
+        filed or rejected it). People decide in between, so this can take days: it gives up after timeout seconds with a
+        PurserError wait_timeout, and the ask goes on waiting. It only reads; it approves nothing."""
+        until = time.monotonic() + timeout
+        every = max(0.01, every)
+        while True:
+            wait = every
+            try:
+                a = self.get_ask(ask_id)
+                pay = a.get("payment")
+                if a["status"] in ("rejected", "expired"):
+                    return a
+                if a["status"] == "filed" and (pay["status"] in ("paid", "rejected", "expired", "cancelled", "failed") if pay else a["kind"] != "payment"):
+                    return a
+            except PurserError as e:
+                # Too many questions, or the server's fault: ask again when it says. Anything else is the caller's to hear.
+                if not _retryable(e.status):
+                    raise
+                if e.retry_after:
+                    wait = max(every, _delay(1, e.retry_after))
+            left = until - time.monotonic()
+            if left <= 0:
+                raise PurserError(0, "wait_timeout", f"the ask {ask_id} is not decided yet: ask again later, it goes on waiting")
+            time.sleep(min(wait, left))
 
     def list_asks(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
         """The company's asks, newest first; status narrows them."""

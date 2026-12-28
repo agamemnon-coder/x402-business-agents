@@ -66,9 +66,57 @@ export function authenticatorData(rpId: string, counter: number): Buffer {
   return Buffer.concat([createHash("sha256").update(rpId).digest(), Buffer.from([0x05]), c]);
 }
 
-/** Top-level string fields of the terms, as the prompt shows them (sorted; the schema and the shown-elsewhere ones out). */
+/** The rows the trusted screen has room for (purser-vault-prompt draws no more), and the characters of one value. */
+export const MAX_ROWS = 16;
+export const MAX_VALUE = 120;
+/** Terms the trusted screen cannot show whole: nothing is asked and nothing is signed. */
+export class NotShowable extends Error {}
+const ROW_NAME = /^[a-z][a-z0-9_.]{0,40}$/;
+/** What a person cannot see, or that turns the text round: control, format (direction, zero width), separator and unassigned characters. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * Every member of the terms as a row of the trusted screen, sorted by name; the four the screen shows itself (or that say
+ * nothing to a person) out. What does not fit whole is refused, never cut or left out (24 Dec 2026): the signature is
+ * over all of it. A list is its number and one row an entry; a batch's payment is its amount, fee, payee and account.
+ */
 export function promptFields(terms: Record<string, unknown>): [string, string][] {
-  return Object.keys(terms).filter((k) => !["schema", "kind", "proposal_id", "expires_at"].includes(k) && /^[a-z][a-z0-9_.]{0,40}$/.test(k)).sort().slice(0, 16).map((k) => [k, printable(terms[k])]);
+  const rows: [string, string][] = [];
+  const row = (name: string, value: string): void => {
+    if (!ROW_NAME.test(name)) throw new NotShowable("a member's name cannot be shown on the trusted screen");
+    if (value.length > MAX_VALUE) throw new NotShowable(`${name} is ${value.length} characters; the trusted screen shows ${MAX_VALUE}`);
+    if (HIDDEN.test(value)) throw new NotShowable(`${name} holds a character a person cannot see`);
+    rows.push([name, value.trim() === "" ? "(empty)" : value]);
+  };
+  const one = (name: string, v: unknown): string => {
+    if (typeof v === "string") return v;
+    if (v === null || typeof v === "boolean") return String(v);
+    throw new NotShowable(`${ROW_NAME.test(name) ? name : "a member"} holds more than the trusted screen can show`);
+  };
+  /** A small object in one line: every member, by name. */
+  const inLine = (name: string, o: Record<string, unknown>): string => Object.entries(o).map(([k, v]) => { if (!ROW_NAME.test(k)) throw new NotShowable("a member's name cannot be shown on the trusted screen"); return `${k} ${one(name, v) || "(empty)"}`; }).join(", ");
+  for (const k of Object.keys(terms).filter((x) => !["schema", "kind", "proposal_id", "expires_at"].includes(x)).sort()) {
+    const v = terms[k];
+    if (Array.isArray(v)) {
+      row(k, `${v.length} in all`);
+      v.forEach((x: unknown, i) => row(`${k}.${i + 1}`, isObject(x) ? (k === "lines" && isObject(x.terms) ? paymentLine(x) : inLine(k, x)) : one(k, x)));
+    } else if (k === "totals" && isObject(v)) row(k, Object.entries(v).map(([c, a]) => { if (!/^[A-Z]{3,5}$/.test(c)) throw new NotShowable("a total's currency cannot be shown on the trusted screen"); return `${c} ${one(k, a)}`; }).join(", "));
+    else if (isObject(v)) for (const m of Object.keys(v).sort()) row(`${k}.${m}`, one(k, v[m]));
+    else row(k, one(k, v));
+  }
+  if (rows.length > MAX_ROWS) throw new NotShowable(`these terms take ${rows.length} rows; the trusted screen shows ${MAX_ROWS}`);
+  return rows;
+}
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** One payment of a batch in words. Its own terms must hash to the hash beside them, and name an amount and a payee. */
+function paymentLine(l: Record<string, unknown>): string {
+  const t = l.terms as Record<string, unknown>, text = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+  const fee = t.platform_fee, to = text(t.vendor) ? t.vendor : t.beneficiary_name;
+  if (termsHash(t as unknown as Terms) !== l.terms_sha256 || t.proposal_id !== l.proposal_id || t.kind !== l.kind) throw new NotShowable("a payment of the batch is not the one its hash names");
+  if (!text(t.amount) || !text(t.currency) || !text(to) || !text(l.proposal_id)) throw new NotShowable("a payment of the batch names no amount or no payee");
+  if (fee !== undefined && !(isObject(fee) && text(fee.amount) && text(fee.currency))) throw new NotShowable("a payment of the batch has a fee that cannot be shown");
+  return `${l.proposal_id}: ${t.currency} ${t.amount}${isObject(fee) ? ` plus ${String(fee.currency)} ${String(fee.amount)} fee` : ""} to ${to}${text(t.iban_last4) ? `, account ending ${t.iban_last4}` : ""}`;
 }
 
 export function createVault(d: VaultDeps): { handle: (line: string) => Promise<string>; pending: () => number } {
@@ -88,12 +136,12 @@ export function createVault(d: VaultDeps): { handle: (line: string) => Promise<s
     return { state: "approved", terms_sha256: termsSha, assertion: { credential_id: d.config.credential_id, client_data_json: clientData.toString("base64url"), authenticator_data: auth.toString("base64url"), signature: Buffer.from(sig).toString("base64url"), alg: -49, terms_sha256: termsSha } };
   };
 
-  const ask = async (requestId: string, p: Pending, terms: Record<string, unknown>) => {
+  const ask = async (requestId: string, p: Pending, terms: Record<string, unknown>, fields: [string, string][]) => {
     const sha = p.state.terms_sha256;
     const expected = confirmChallenge(p.challenge);
     let raw: unknown;
     try {
-      raw = await d.prompt({ request: requestId, kind: String(terms.kind), proposal_id: String(terms.proposal_id), expires_at: String(terms.expires_at), fields: promptFields(terms), terms_sha256: sha, phrase: d.config.phrase, credential_id: d.touchKey!.credential_id, confirm_challenge: expected.toString("base64") });
+      raw = await d.prompt({ request: requestId, kind: String(terms.kind), proposal_id: String(terms.proposal_id), expires_at: String(terms.expires_at), fields, terms_sha256: sha, phrase: d.config.phrase, credential_id: d.touchKey!.credential_id, confirm_challenge: expected.toString("base64") });
     } catch {
       raw = null;
     }
@@ -144,13 +192,16 @@ export function createVault(d: VaultDeps): { handle: (line: string) => Promise<s
         let sha: string;
         try { sha = termsHash(r.terms as unknown as Terms); } catch (e) { return out(refusal(r.id, "bad_terms", `the terms do not canonicalise: ${(e as Error).message}`)); }
         if (sha !== r.expect_terms_sha256) return out(refusal(r.id, "hash_mismatch", "the terms do not hash to what the desktop said: nothing is shown or signed"));
+        // What the screen cannot show whole is not signed: it is approved with a passkey in Purser Cloud instead.
+        let fields: [string, string][];
+        try { fields = promptFields(r.terms); } catch (e) { return out(refusal(r.id, "bad_terms", e instanceof NotShowable ? `not shown whole, so not signed here: ${e.message}` : "the terms cannot be shown")); }
         const expires = Date.parse(r.terms.expires_at);
         if (!(expires > now())) return out(refusal(r.id, "expired", "the terms have expired"));
         if (waiting() >= MAX_PENDING) return out(refusal(r.id, "busy", `at most ${MAX_PENDING} approvals wait at once`));
         const p: Pending = { state: { state: "waiting", terms_sha256: sha }, challenge: await approvalChallengeOf(sha), expires };
         book.set(r.id, p);
         log({ event: "vault.approval", request: r.id, terms_sha256: sha, state: "waiting" });
-        void ask(r.id, p, r.terms);
+        void ask(r.id, p, r.terms, fields);
         return out({ ok: true, id: r.id, request: r.id, approval: p.state });
       }
       case "approval.result": {

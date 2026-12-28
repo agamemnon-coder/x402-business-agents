@@ -185,10 +185,10 @@ try {
   }
 
   // 1. Launch: a fresh test company.
-  await page.goto(`${BASE}/try/full`, { waitUntil: "load" });
+  await page.goto(`${BASE}/try/full?present=1`, { waitUntil: "load" });
   // Which build of /try answered: the site shows no version, so the SHA-256 of the page as served, its per-answer
   // nonces taken out (the same build gives the same hash; 19 Nov, purser-try was redeployed during the mega run).
-  site_build.try_page_sha256 = await page.request.get(`${BASE}/try/full`).then(async (r) => createHash("sha256").update((await r.text()).replace(/nonce[-=]["']?[A-Za-z0-9+/=_-]+/g, "nonce")).digest("hex"), () => null);
+  site_build.try_page_sha256 = await page.request.get(`${BASE}/try/full?present=1`).then(async (r) => createHash("sha256").update((await r.text()).replace(/nonce[-=]["']?[A-Za-z0-9+/=_-]+/g, "nonce")).digest("hex"), () => null);
   const startAns = answer(page, /^\/v1\/try\/start$/);
   let t = await press(page, /Start: Pay an invoice/);
   const st = await startAns;
@@ -306,7 +306,8 @@ try {
   await v.locator("#v-verdict").waitFor({ state: "visible", timeout: 30_000 });
   steps.verify_ms = since(t);
   await v.waitForTimeout(300);
-  const verdict = (await v.locator("#v-verdict").innerText()).replace(/\s+/g, " ").trim();
+  // The stamp is one word since 24 Dec 2026; the whole verdict is in the status line a screen reader hears.
+  const verdict = ((await v.locator("#v-status").textContent()) ?? "").replace(/\s+/g, " ").trim();
   const checks = await v.locator("#v-checks li").count();
   ok(validVerdict(verdict), `/verify, the downloaded proof: ${verdict}`);
   const cli = await verifyProofBundle(JSON.parse(readFileSync(file, "utf8")));
@@ -314,11 +315,12 @@ try {
   let pastedVerdict: string | null = null;
   if (spBody?.proof) {
     await v.reload({ waitUntil: "load" });
+    await v.locator("details:has(#v-paste)").evaluateAll((ds) => ds.forEach((d) => d.setAttribute("open", ""))); // behind a closed line since 24 Dec 2026
     await v.locator("#v-paste").fill(JSON.stringify(spBody.proof));
     await v.locator("#v-check").click();
     await v.locator("#v-verdict").waitFor({ state: "visible", timeout: 30_000 });
     await v.waitForTimeout(300);
-    pastedVerdict = (await v.locator("#v-verdict").innerText()).replace(/\s+/g, " ").trim();
+    pastedVerdict = ((await v.locator("#v-status").textContent()) ?? "").replace(/\s+/g, " ").trim();
     ok(validVerdict(pastedVerdict), `/verify, the paid proof pasted: ${pastedVerdict}`);
   }
   await v.close();
@@ -334,7 +336,7 @@ try {
   watch(p2, "cash");
   await throttle(ctx, p2, NETWORK);
   if (passkey === "cdp-virtual-authenticator") await (await ctx.newCDPSession(p2)).send("WebAuthn.enable");
-  await p2.goto(`${BASE}/try/full`, { waitUntil: "load" });
+  await p2.goto(`${BASE}/try/full?present=1`, { waitUntil: "load" });
   const st2 = answer(p2, /^\/v1\/try\/start$/);
   await press(p2, /Start: Pay an invoice/);
   ok((await st2).status() === 201, "cash sample: a test company of its own");

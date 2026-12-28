@@ -25,12 +25,13 @@
 // row in the company's security events (./audit.ts): who, which tool, when, the question's SHA-256, the model and the
 // prompt's SHA-256; never the question's or the answer's text.
 import { callerOf } from "../auth.js";
+import { credentialOf } from "../dpop.js";
 import { z } from "zod";
 import type { AskChunk } from "../../../src/ask/chunk.js";
 import type { Blobs, Sql } from "../store.js";
 import { AI_GENERATED_HEADER } from "../aiMark.js";
 import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./attach.js";
-import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
+import { askProvenance, auditAskAnswer, auditAskTool, signAnswer, type SignedAnswer, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
 import { ownInvoicesRefusal } from "../pilotAgreement.js";
 import { on } from "../try/switches.js";
@@ -38,11 +39,13 @@ import { companyClaudeOff } from "../pilotReads.js";
 import type { AiStop } from "../../../src/lib/aiChain.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
-import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, type OffReason, type Turn } from "./core.js";
+import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, uncited, type OffReason, type Turn } from "./core.js";
+import { promptSize } from "../../../src/lib/promptSize.js";
 import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, setAskCompanyLive, type AskReservation } from "./limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, type ApiMessage, type AskModel, type Block, type ToolDef } from "./model.js";
 import { cardOf, demoDetail } from "./cards.js";
 import { ASK_CONTEXT_KINDS, CONTEXT_ID, contextLine, ownContextLine, parseContext, type AskContext } from "./context.js";
+import { checkAnswer } from "./check.js";
 import { ownAnswer } from "./own.js";
 import { langOf, OWN_COPY, plainAnswer, type AskLang } from "./plain.js";
 import { ASK_TOOLS, COMPANY_TOOLS, localRead, resultForPeople, runAskTool, TOOLS_PER_QUESTION, TOOLS_PER_ROUND, type ToolCtx } from "./tools.js";
@@ -75,6 +78,7 @@ const CompanyBody = z.object({
   context: z.object({ kind: z.enum(ASK_CONTEXT_KINDS), id: z.string().regex(CONTEXT_ID).optional() }).strict().optional(),
 }).strict();
 const SettingsBody = z.object({ live: z.boolean() }).strict();
+const CheckBody = z.object({ text: z.string().min(1).max(20_000), signed: z.record(z.string(), z.unknown()).optional() }).strict();
 
 /** caller: the authenticated caller the router set (a signed-in company's routes); its tenant is the only one they read. */
 export interface AskCtx { env: { sql: Sql; sessionSecret?: string; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null; kind?: string; role?: string; via?: string } | null }
@@ -115,23 +119,23 @@ function fixed(c: AskCtx, mode: Mode, text: string, sources: readonly Src[], liv
 async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; lastUser: string; lang: AskLang; context: AskContext | null; owner: boolean }): Promise<Response> {
   const copy = OWN_COPY[o.lang];
   const plain = plainAnswer(o.question, o.lang);
+  // Code's answers stand in the record with their hash as a model's do, so "Did Purser say this?" knows them (X-PLAN-064).
+  const wrote = async (mode: string, tools: number, text: string) => { await auditAskAnswer(who, { mode, tools, answerSha256: await sha256Hex(text) }); return text; };
   if (plain) {
     await askTally(c.env.sql, "docs", c.now);
-    await auditAskAnswer(who, { mode: "docs", tools: 0 });
-    return fixed(c, "docs", `${plain.text} [1]`, [{ n: 1, title: plain.title, url: plain.url, kind: "doc" }], false);
+    return fixed(c, "docs", await wrote("docs", 0, `${plain.text} [1]`), [{ n: 1, title: plain.title, url: plain.url, kind: "doc" }], false);
   }
   const ctx = { sql: c.env.sql, tenantId: who.tenantId, owner: o.owner, now: c.now, origin: c.env.origin ?? "" };
   try {
-    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)} ${o.question}`, o.lang, o.context) : null);
+    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)}\n${o.question}`, o.lang, o.context) : null);
     if (!got) {
       await askTally(c.env.sql, "docs", c.now);
-      await auditAskAnswer(who, { mode: "docs", tools: 0 });
-      return fixed(c, "docs", copy.unknown, [], false);
+      return fixed(c, "docs", await wrote("docs", 0, copy.unknown), [], false);
     }
     await auditAskTool(who, got.tool, true);
-    await auditAskAnswer(who, { mode: "records", tools: 1 });
+    const text = await wrote("records", 1, maskAccounts(got.text));
     await askTally(c.env.sql, "records", c.now);
-    const text = maskAccounts(got.text), src: Src = { n: 1, title: got.source.title, url: got.source.url, kind: "data" };
+    const src: Src = { n: 1, title: got.source.title, url: got.source.url, kind: "data" };
     return streamed(c, async (line) => {
       line({ type: "meta", mode: "records", ai_generated: false, sources: [src], live: false });
       line({ type: "step", id: "s1", tool: got.tool, args: "", label: got.label, detail: "", state: "done", ok: true });
@@ -145,7 +149,7 @@ async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; las
 
 const docsText = (why: OffReason, chunks: readonly AskChunk[], lead = "") => `${lead ? `${lead} ` : ""}${ASK_COPY.docsOnly(OFF_WORDS[why])}\n${docsAnswer(chunks)}`;
 /** Characters of a prompt as tokens, generously (3 characters a token). */
-const tokensOf = (s: string) => Math.ceil(s.length / 3);
+const tokensOf = (s: string) => Math.ceil(promptSize(s) / 3);
 
 /** What a live answer needs: the question and its passages, the model, its reservation, and the rules and tools it runs with. */
 interface LiveOpts {
@@ -169,7 +173,7 @@ interface LiveOpts {
    * throw fails it closed (the words shown are taken back and it ends as failed); for a refusal or a failure, whose words
    * hold nothing the tools read, it is counted as stopped.
    */
-  onDone?: (mode: Mode | "failed", steps: number, answerSha256?: string, fallbackModel?: string) => Promise<string | void>;
+  onDone?: (mode: Mode | "failed", steps: number, answerSha256?: string, fallbackModel?: string) => Promise<string | { record: string; signed: SignedAnswer | null } | void>;
 }
 
 /** A live answer: Claude reads with its tools, round by round, and every sentence is checked before it is shown. */
@@ -178,16 +182,16 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
   const sql = c.env.sql;
   const fixedTokens = tokensOf(o.system + JSON.stringify(o.tools));
   // X-PLAN-064: the record's id, when it holds the answer's SHA-256 (a live answer of a signed-in company).
-  let record: string | null = null;
+  let record: string | null = null, signed: SignedAnswer | null | undefined;
   const recorded = async (mode: Mode | "failed", steps: number, answerSha256?: string, fallbackModel?: string): Promise<boolean> => {
-    try { const id = await o.onDone?.(mode, steps, answerSha256, fallbackModel); record = typeof id === "string" ? id : null; return true; } catch { return false; }
+    try { const id = await o.onDone?.(mode, steps, answerSha256, fallbackModel); record = typeof id === "string" ? id : id?.record ?? null; signed = typeof id === "object" ? id.signed : undefined; return true; } catch { return false; }
   };
   return async (line) => {
     const sources: Src[] = pub(chunks);
     const seen = new Set(chunks.map((x) => x.id));
     line({ type: "meta", mode: "live", ai_generated: true, sources, live: true });
     const ctxLine = o.contextLine !== undefined ? o.contextLine : context ? contextLine(context) : null;
-    const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${o.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text" });
+    const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${o.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text", ...(fileOk ? {} : { cited: chunks.map((x) => `${x.title}\n${x.text}`) }) });
     const messages: ApiMessage[] = promptMessages(history, o.question, chunks, fileOk?.block ?? null, ctxLine) as ApiMessage[];
     const rounds = fileOk ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS;
     let said = "", spent = 0, calls = 0, steps = 0, outOfBudget = false, sessionEnded = false;
@@ -246,8 +250,9 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
             if (x.chunk) seen.add(x.chunk.id);
             line({ type: "source", source: src });
           }
-          if (!r.isError) gate.learn(r.text);
-          line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: r.step.label, detail: r.step.detail, state: "done", ok: r.step.ok });
+          // Each new source with its own words, so a citation is checked against the one it names (a passage), or the read it came from (a record).
+          if (!r.isError) gate.learn(r.text, r.sources.map((x) => (x.chunk ? `${x.chunk.title}\n${x.chunk.text}` : r.text)), r.sources.map((x) => !!x.chunk));
+          line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: maskAccounts(r.step.label), detail: maskAccounts(r.step.detail), state: "done", ok: r.step.ok });
           // The rows it read, as a card the page draws (./cards.ts): the demo company's records, as returned.
           if (!toolCtx.tenant && !r.isError && r.data) { const card = await cardOf(u.name, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null); if (card) line({ type: "card", card }); }
           results.push({ type: "tool_result", tool_use_id: u.id, content: r.text, ...(r.isError ? { is_error: true } : {}) });
@@ -281,6 +286,13 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     }
     if (gate.dropped) await askTally(sql, "trimmed", c.now, gate.dropped);
     await askTally(sql, "live", c.now);
+    // X-PLAN-110: an answer that names no source for anything it says is not shown: Ask says it does not know. A visitor's
+    // own file is cited as "your file", not by a number.
+    if (!fileOk && !outOfBudget && uncited(said, sources.length)) {
+      await askTally(sql, "trimmed", c.now);
+      said = "";
+      line({ type: "reset", text: "" });
+    }
     // A model wrote the answer unless nothing it said was kept and code put its own words in (ai_generated false).
     const modelWrote = !!said.trim();
     if (!said.trim()) { const t = outOfBudget ? ASK_COPY.budgetSpent : o.words.unknown; line({ type: "delta", text: t }); said = t; }
@@ -293,7 +305,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
       line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
       return;
     }
-    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, ...(fallbackModel ? { fallback_model: fallbackModel } : {}), provenance: { ...o.provenance, ...(fallbackModel ? { model: fallbackModel } : {}), answer_sha256: answerSha256, ...(record ? { record } : {}) } });
+    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, ...(fallbackModel ? { fallback_model: fallbackModel } : {}), provenance: { ...o.provenance, ...(fallbackModel ? { model: fallbackModel } : {}), answer_sha256: answerSha256, ...(record ? { record } : {}), ...(signed === undefined ? {} : { signed }) } });
   };
 }
 
@@ -371,7 +383,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
             const card = await cardOf(records.tool, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null);
             return streamed(c, async (line) => {
               line({ type: "meta", mode: "records", ai_generated: false, sources: src, live: false });
-              line({ type: "step", id: "s1", tool: r.step.tool, args: maskAccounts(argWords(records.args)), label: r.step.label, detail: r.step.detail, state: "done", ok: true });
+              line({ type: "step", id: "s1", tool: r.step.tool, args: maskAccounts(argWords(records.args)), label: maskAccounts(r.step.label), detail: maskAccounts(r.step.detail), state: "done", ok: true });
               if (card) line({ type: "card", card });
               line({ type: "delta", text });
               line({ type: "done", mode: "records", ai_generated: false, cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });
@@ -444,7 +456,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const context = parseContext(b.context), plain = plainAnswer(screen.question, lang);
       if (plain) chunks = [plainChunk(plain), ...chunks.slice(0, TOP_K - 1)];
       const isOwner = caller.kind === "session" && caller.role === "owner" && !caller.via;
-      const got = model && (await askDayOpen(sql, s, c.now)) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0)) : null;
+      const got = model && (await askDayOpen(sql, s, c.now, "company")) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0), "company") : null;
       if (!model || !got || !got.ok) {
         return ownByCode(c, who, { question: screen.question, lastUser, lang, context, owner: isOwner });
       }
@@ -456,9 +468,23 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
         system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance, stop: noAi, contextLine: context ? ownContextLine(context) : null,
         words: { money: own.money, injection: own.rules, unknown: own.unknown, failed: plain ? `${plain.text} [1]` : own.unread },
-        stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
+        stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", credentialOf(c.req.headers.get("authorization")).bearer, c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
-        onDone: (mode, steps, answerSha256, fallbackModel) => auditAskAnswer(who, { mode, tools: steps, provenance: fallbackModel ? { ...provenance, model: fallbackModel } : provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);
+        onDone: async (mode, steps, answerSha256, fallbackModel) => {
+          const ran = fallbackModel ? { ...provenance, model: fallbackModel } : provenance, record = await auditAskAnswer(who, { mode, tools: steps, provenance: ran, ...(answerSha256 ? { answerSha256 } : {}) });
+          // Signed at once (X-PLAN-064). A signature that cannot be made takes no answer back: it is given as unsigned.
+          let signed: SignedAnswer | null = null;
+          if (answerSha256) try { signed = signAnswer(who.tenantId, { record, answerSha256, provenance: ran, at: who.now }); } catch { /* unsigned */ }
+          return { record, signed };
+        } }), true);
+    },
+  }, {
+    method: "POST" as const, path: "/v1/ask/company/check", need: "read" as const,
+    summary: "Whether these words are an answer Ask Purser gave this company: { text } (exactly the words shown, at most 20,000 characters), and with { signed }, the signature the answer came with, whether this company's own key made it (signature_holds). Answers { on_record, answer_sha256 } and, when they are, { record, at, model, prompt_sha256, signed: { checkpoint, at } or null with unsigned_why } from the company's own security events, whose daily checkpoints are signed with Ed25519 and ML-DSA-65. The words are not kept, and who asked is not said. It says the answer was given, never that it is right.",
+    run: async (c: C): Promise<Response> => {
+      const caller = c.caller!;
+      if (caller.user === GUEST_USER || isDemoTenant(caller.tenantId)) return kit.json(403, { error: ASK_COPY.companyGuest, code: "guest", message: ASK_COPY.companyGuest });
+      return kit.json(200, await checkAnswer(c.env.sql, caller.tenantId, ...(await kit.body(c, CheckBody, 100_000).then((b): [string, unknown] => [b.text, b.signed]))));
     },
   }, {
     method: "GET" as const, path: "/v1/ask/settings", need: "read" as const,

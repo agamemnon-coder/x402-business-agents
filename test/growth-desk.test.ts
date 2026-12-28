@@ -2,6 +2,7 @@
 // page reader: no network, made-up companies only. The refusals first: not the owner, on the do-not-contact list, after a
 // stop, a person's address or an eenmanszaak without an invitation, an unsupported claim, an order planted in a page, the
 // agents switched off or out of budget. Then: erase really erases, and no log line ever holds a word of a lead.
+import { waitsFor } from "../src/growth/brief.js";
 import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -44,7 +45,7 @@ function setup(o: Setup = {}) {
 type S = ReturnType<typeof setup>;
 const sealedRows = (db: Database.Database) => ["growth_leads", "growth_drafts", "growth_sent", "growth_blocked"].flatMap((table) => (db.prepare(`SELECT sealed FROM ${table}`).all() as { sealed: string }[]).map((r) => ({ table, sealed: r.sealed })));
 const check = (s: S, over: Record<string, unknown> = {}) => s.post({ action: "check", company: "Molenaar Techniek", website: SITE, lang: "en", ...over });
-const CONTACT = { action: "contact", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", lang: "en" };
+const CONTACT = { action: "contact", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", quote: "Suppliers can send their proposal to this address.", lang: "en" };
 /** A lead checked, with its contact and its first draft. */
 async function drafted(o: Setup = {}): Promise<{ s: S; id: string; lead: LeadView }> {
   const s = setup(o), id = (await check(s)).j.lead!;
@@ -165,6 +166,8 @@ describe("Writer", () => {
   it.each([
     ["a person's address", { address: `jan@${SITE}` }, "Do 2"],
     ["an eenmanszaak", { legal_form: "person" }, "Do 2"],
+    ["a plain info@ address without the words that ask for offers", { quote: undefined }, "Do 1"],
+    ["an empty quote", { quote: "" }, "Do 1"],
     ["an address without its page", { found_where: "" }, "Do 5"],
   ])("refuses %s without an invitation before any agent is asked", async (_what, over, rule) => {
     const s = setup(), id = (await check(s)).j.lead!;
@@ -174,6 +177,14 @@ describe("Writer", () => {
     const invited = await s.post({ ...CONTACT, id, ...over, found: "invited", found_where: "asked at the fair, 3 December" });
     expect(invited.j.state.leads[0]!.waits).toBe("write");
     expect((await s.post({ action: "write", id })).status).toBe(200);
+  });
+  it("a draft to an address the rules no longer allow waits for a contact, never to be sent", () => {
+    const l = { state: "open", fit: "fit", contact: CONTACT, contact_refusals: [{ rule: "Do 1", why: "No consent." }], sent: [], next: null, draft: { ready: true } } as unknown as Parameters<typeof waitsFor>[0];
+    expect(waitsFor(l)).toBe("contact");
+    expect(waitsFor({ ...l, contact_refusals: [] })).toBe("draft");
+    const later = { ...l, draft: null, sent: [{}], next: { from: null } } as unknown as Parameters<typeof waitsFor>[0];
+    expect(waitsFor(later)).toBe("contact");
+    expect(waitsFor({ ...later, contact_refusals: [] })).toBe("follow_up");
   });
   it("refuses to write to a company that does not fit", async () => {
     const s = setup({ answers: [{ ...FIT, size: { answer: "no", quote: "We are 85 people." } }] }), id = (await check(s)).j.lead!;

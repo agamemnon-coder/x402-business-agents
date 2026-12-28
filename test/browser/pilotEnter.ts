@@ -1,12 +1,25 @@
 // How a person of a pilot gets in, for the walks (23 Dec 2026): the key alone opens the company on its Welcome page, and
-// the passkey is made at the first step that needs one, in the page's own window.
+// the passkey is made at the first step that needs one, in the page's own window. The first minute (cloud/src/consoleOpening.ts)
+// plays over it; these walks skip it. Its ten invoices stay: they came in while it played.
 import type { Page } from "playwright";
 
-/** The key is in (typed, or in the link that was opened): wait for the Welcome page. No passkey may be asked on the way. */
+/** The key is in (typed, or in the link that was opened): skip the first minute, wait for the Welcome page. No passkey may be asked on the way. */
 export async function onWelcome(page: Page): Promise<void> {
-  await page.waitForSelector(".wl-s .now", { timeout: 30_000 });
+  // 27 Dec 2026: the terms first. The key is filled in already, the button waits for the box, and nothing is open before it.
+  await page.waitForSelector("#terms-ok, #opening .po-skip, .hu-steps", { timeout: 30_000 });
+  if (await page.locator("#terms-ok").count()) {
+    if (!(await page.isDisabled("#start-go")) || await page.isChecked("#terms-ok")) throw new Error("the terms were accepted for somebody");
+    await acceptTerms(page);
+  }
+  // It plays once in a browser: whoever comes back with the same link lands on the page itself.
+  await page.waitForSelector("#opening .po-skip, .hu-steps", { timeout: 30_000 });
+  if (await page.locator("#opening").count()) { await page.click("#opening .po-skip"); await page.waitForSelector("#opening", { state: "detached" }); }
+  await page.waitForSelector(".hu-steps", { timeout: 30_000 });
   if (await page.locator("dialog.pkdlg").count()) throw new Error("a passkey was asked before the first step that needs one");
 }
+
+/** The box for the terms, ticked by the person, and Continue. */
+export async function acceptTerms(page: Page): Promise<void> { await page.check("#terms-ok"); await page.click("#start-go"); }
 
 /** The first passkey, in the window every step that needs one opens. */
 export async function makePasskey(page: Page): Promise<void> {

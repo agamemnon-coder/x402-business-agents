@@ -1,0 +1,8 @@
+// X-591-134: NetworkManager turns Wi-Fi and mobile data on as root for whoever asks at the seat (nmcli radio wifi on), so
+// /dev/rfkill being the gate's was not enough: any program running as the owner could ask it. No one but root may now;
+// the owner turns a radio on in Settings (PIN and key) and off with one press, both through the gate. The action has one
+// name for on and off, so the switch in GNOME's own menu does nothing: Purser's does.
+polkit.addRule(function (action, subject) {
+  if (["org.freedesktop.NetworkManager.enable-disable-wifi", "org.freedesktop.NetworkManager.enable-disable-wwan", "org.freedesktop.NetworkManager.enable-disable-wimax"].indexOf(action.id) < 0) return polkit.Result.NOT_HANDLED;
+  return subject.user === "root" ? polkit.Result.NOT_HANDLED : polkit.Result.NO;
+});

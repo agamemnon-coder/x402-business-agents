@@ -145,7 +145,7 @@ describe("a payment that failed before anything was written, and its invoice let
     expect(awx.transfers).toHaveLength(1);
   });
 
-  it("its conversion's answer was lost: the invoice waits for that payment while it can be tried again, and is given back once its time is over", async () => {
+  it("its conversion's answer was lost: the invoice waits for that payment while it can be tried again, and is given back once the bank has answered", async () => {
     const { inv, id, rid } = await signed();
     const create = awx.createConversion.bind(awx);
     awx.createConversion = async (c) => { await create(c); throw lost("/conversions/create"); };
@@ -156,9 +156,12 @@ describe("a payment that failed before anything was written, and its invoice let
     await syncPayments(db, { now: () => now });
     expect(apInvoice(db, inv)!.status).toBe("waiting_cfo");
     expect(status(id)).toBe("FAILED");
-    // Never tried again: once its time is over it is closed, and the invoice is not left waiting for good.
+    // Never tried again: its time being over is no answer (src/policy/conversions.ts); once the bank gives one it is
+    // closed, and the invoice is not left waiting for good.
     const later = new Date(now.getTime() + 24 * 3600_000);
     await syncPayments(db, { now: () => later });
+    expect([apInvoice(db, inv)!.status, status(id)]).toEqual(["waiting_cfo", "FAILED"]);
+    await syncPayments(db, { now: () => later, rail: awx });
     expect(apInvoice(db, inv)!.status).toBe("ready");
     expect(status(id)).toBe("NEEDS_REAPPROVAL");
   });

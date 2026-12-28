@@ -28,17 +28,17 @@ export const KYB_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const KYB_JS = String.raw`
-// --- The business identity check of a new pilot company (cloud/src/consoleKyb.ts) ---------------------------------------
+${/* --- The business identity check of a new pilot company (cloud/src/consoleKyb.ts) --------------------------------------- */""}
 const KY_W=` + json(KYB_WORDS) + String.raw`;
 const kyw=(k,v)=>{let s=KY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** One word of a shell command, whatever is in it: single quotes, and a quote inside closes, escapes and opens again. */
+${/** One word of a shell command, whatever is in it: single quotes, and a quote inside closes, escapes and opens again. */ ""}
 const shWord=(s)=>"'"+String(s).replace(/[\u0000-\u001f\u007f]/g,' ').trim().split("'").join("'\\''")+"'";
 const kybCommand=(company,signatory)=>'npm run sanctions:screen -- --company '+shWord(company)+' --signatory '+shWord(signatory);
-/** The request's kyb from what was typed, or {error,field}: the shape only. Whether it is good enough is the API's to say. Pure. */
+${/** The request's kyb from what was typed, or {error,field}: the shape only. Whether it is good enough is the API's to say. Pure. */ ""}
 function kybBody(f){const out={};
   for(const k of ['company_name','registration_number','country','signatory_name','signatory_email','company_domain']){const v=String(f[k]||'').trim();if(!v)return {error:kyw('e_missing',{field:kyw(k)}),field:k};out[k]=k==='country'?v.toUpperCase():v}
   let s=null;const raw=String(f.screening||'').trim();if(!raw)return {error:kyw('e_missing',{field:kyw('screening')}),field:'screening'};
-  // npm prints two lines of its own above the JSON; what stands outside the braces is left out.
+  ${/* npm prints two lines of its own above the JSON; what stands outside the braces is left out. */""}
   try{s=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1))}catch(e){}
   if(!s||typeof s!=='object'||typeof s.result!=='string')return {error:kyw('e_json'),field:'screening'};out.screening=s;
   for(const k of ['potential_hit_review','domain_mismatch_reason']){const v=String(f[k]||'').trim();if(v)out[k]=v}
@@ -46,10 +46,10 @@ function kybBody(f){const out={};
   if(f.confirmed!==true)return {error:kyw('e_confirm'),field:'confirmed'};
   out.confirmed=true;return {body:out}}
 const KY_ORDER=['company_name','registration_number','country','signatory_name','signatory_email','company_domain','screening','potential_hit_review','confirmed'];
-/** Whether one field is right now, whatever the others are: kybBody names the first that is not. Pure. */
+${/** Whether one field is right now, whatever the others are: kybBody names the first that is not. Pure. */ ""}
 const kybRight=(f,k)=>{const r=kybBody(f);return !r.error||KY_ORDER.indexOf(r.field)>KY_ORDER.indexOf(k)};
-/** The fields; read() gives kybBody's answer, refused(code) opens the question a refusal asks for. right(): the field the
- *  last answer named is right now, so what was said about it goes. */
+${/** The fields; read() gives kybBody's answer, refused(code) opens the question a refusal asks for. right(): the field the
+ *  last answer named is right now, so what was said about it goes. */ ""}
 function kybForm(name,right){const F={},W={};let wrong=null;
   const add=(k,tag,o)=>{const i=el(tag||'input','field');i.id='pf-kyb-'+k.split('_').join('-');i.autocomplete='off';Object.assign(i,o||{});const l=el('label','ky-f',[el('span','',kyw(k)),i]);F[k]=i;W[k]=l;return l};
   const cmd=el('code','cmd'),cp=btn(kyw('copy'),'r','copy'),line=el('div','ky-cmd',[cmd,cp]),wait=el('p','fine',kyw('screen_wait'));cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(cmd.textContent)};
@@ -58,7 +58,7 @@ function kybForm(name,right){const F={},W={};let wrong=null;
     el('div','ky-g',[add('company_name'),add('registration_number'),add('country','input',{maxLength:2,placeholder:'NL'}),add('company_domain','input',{placeholder:'acme.nl',spellcheck:false}),add('signatory_name'),add('signatory_email','input',{type:'email',spellcheck:false})]),
     add('domain_mismatch_reason'),el('p','ky-s',kyw('screen_h')),wait,line,add('screening','textarea',{rows:5,spellcheck:false}),add('potential_hit_review','textarea',{rows:2}),el('label','fine ky-ok',[ok,' ',kyw('confirm')])]);
   box.id='pf-kyb';W.domain_mismatch_reason.hidden=W.potential_hit_review.hidden=true;let own=false;
-  // The register's name starts as the name typed above, until someone types another here.
+  ${/* The register's name starts as the name typed above, until someone types another here. */""}
   const follow=()=>{if(!own)F.company_name.value=name.value;draw()};
   const draw=()=>{const c=F.company_name.value.trim(),s=F.signatory_name.value.trim(),on=!!(c&&s);line.hidden=!on;wait.hidden=on;if(on)cmd.textContent=kybCommand(c,s);
     let r='';try{r=JSON.parse(F.screening.value.slice(F.screening.value.indexOf('{'),F.screening.value.lastIndexOf('}')+1)).result}catch(e){}if(r==='potential')W.potential_hit_review.hidden=false};

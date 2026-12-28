@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:95d78e7d-dc22-598b-a5ee-50f4c77a647e",
+  "serialNumber": "urn:uuid:185986c8-db86-5240-adf8-bccc90df6dc5",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "bom-ref": "purser",
       "name": "x402-business-agents",
-      "version": "2.0.0"
+      "version": "2.1.1"
     },
     "tools": {
       "components": [
@@ -69,6 +69,9 @@
             "location": "src/accounting/t0Records.ts"
           },
           {
+            "location": "src/advisories/npmTrust.ts"
+          },
+          {
             "location": "src/agentSeparation/release.ts"
           },
           {
@@ -99,6 +102,9 @@
             "location": "src/ap/checkerAgent.ts"
           },
           {
+            "location": "src/ap/checks.ts"
+          },
+          {
             "location": "src/ap/fileQuarantine.ts"
           },
           {
@@ -108,10 +114,16 @@
             "location": "src/ap/inbox.ts"
           },
           {
+            "location": "src/ap/letInSigned.ts"
+          },
+          {
             "location": "src/ap/payerAgent.ts"
           },
           {
             "location": "src/ap/read.ts"
+          },
+          {
+            "location": "src/ap/xsd.ts"
           },
           {
             "location": "src/ap2/roles.ts"
@@ -129,6 +141,9 @@
             "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
+            "location": "src/attest/biosEvidence.ts"
+          },
+          {
             "location": "src/attest/deviceAttestation.ts"
           },
           {
@@ -136,6 +151,12 @@
           },
           {
             "location": "src/attest/notary.ts"
+          },
+          {
+            "location": "src/attest/recoveryEvidence.ts"
+          },
+          {
+            "location": "src/attest/releaseKey.ts"
           },
           {
             "location": "src/attest/sevSnp.ts"
@@ -157,6 +178,9 @@
           },
           {
             "location": "src/audit/seal.ts"
+          },
+          {
+            "location": "src/bankcheck/node.ts"
           },
           {
             "location": "src/bankkey/format.ts"
@@ -186,6 +210,12 @@
             "location": "src/cli/transparency.ts"
           },
           {
+            "location": "src/cloudsync/client.ts"
+          },
+          {
+            "location": "src/cloudsync/keyRenewal.ts"
+          },
+          {
             "location": "src/codeTransparency/build.ts"
           },
           {
@@ -196,6 +226,9 @@
           },
           {
             "location": "src/compliance/kyb.ts"
+          },
+          {
+            "location": "src/compliance/sanctions/euStream.ts"
           },
           {
             "location": "src/compliance/sanctions/list.ts"
@@ -309,6 +342,9 @@
             "location": "src/evals/heldout/seal.ts"
           },
           {
+            "location": "src/evals/series.ts"
+          },
+          {
             "location": "src/evals/simRails.ts"
           },
           {
@@ -325,6 +361,12 @@
           },
           {
             "location": "src/finance/exceptions.ts"
+          },
+          {
+            "location": "src/finder/facts.ts"
+          },
+          {
+            "location": "src/finder/ledger.ts"
           },
           {
             "location": "src/fraudintel/transport.ts"
@@ -366,13 +408,22 @@
             "location": "src/ledger/page.ts"
           },
           {
+            "location": "src/lib/accessJwt.ts"
+          },
+          {
             "location": "src/lib/aiChain.ts"
           },
           {
             "location": "src/lib/challengeDomain.ts"
           },
           {
+            "location": "src/lib/endedLine.ts"
+          },
+          {
             "location": "src/lib/ibanSha.ts"
+          },
+          {
+            "location": "src/lib/npmProvenance.ts"
           },
           {
             "location": "src/lib/oauth.ts"
@@ -402,6 +453,9 @@
             "location": "src/notary/conformance.ts"
           },
           {
+            "location": "src/notary/deviceFeed.ts"
+          },
+          {
             "location": "src/notary/enrolment.ts"
           },
           {
@@ -423,7 +477,19 @@
             "location": "src/openBanking/pis.ts"
           },
           {
+            "location": "src/ops/copyFormat.ts"
+          },
+          {
+            "location": "src/ops/copyKeys.ts"
+          },
+          {
+            "location": "src/ops/logShip.ts"
+          },
+          {
             "location": "src/ops/offsiteBackup.ts"
+          },
+          {
+            "location": "src/ops/streamSecrets.ts"
           },
           {
             "location": "src/passkey/appAttest.ts"
@@ -480,6 +546,9 @@
             "location": "src/policy/agentTokens.ts"
           },
           {
+            "location": "src/policy/billCall.ts"
+          },
+          {
             "location": "src/policy/callbackVerify.ts"
           },
           {
@@ -492,7 +561,13 @@
             "location": "src/policy/principals.ts"
           },
           {
+            "location": "src/policy/refusedBefore.ts"
+          },
+          {
             "location": "src/policy/rego.ts"
+          },
+          {
+            "location": "src/policy/remoteAuth.ts"
           },
           {
             "location": "src/policy/secondChannel.ts"
@@ -570,6 +645,9 @@
             "location": "src/redteam/corpus.ts"
           },
           {
+            "location": "src/redteam/doorSurface.ts"
+          },
+          {
             "location": "src/redteam/holdBack.ts"
           },
           {
@@ -588,10 +666,16 @@
             "location": "src/relay/state.ts"
           },
           {
+            "location": "src/rob/judge.ts"
+          },
+          {
             "location": "src/seller/humanProof.ts"
           },
           {
             "location": "src/seller/standIns.ts"
+          },
+          {
+            "location": "src/sentinel/advisories/snapshot.ts"
           },
           {
             "location": "src/sentinel/sensors/depth.ts"
@@ -696,6 +780,9 @@
             "location": "src/workplace/googleSignIn.ts"
           },
           {
+            "location": "cloud/src/accountKey.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -717,7 +804,13 @@
             "location": "cloud/src/blobSweep.ts"
           },
           {
+            "location": "cloud/src/breach/page.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "cloud/src/cfoStop.ts"
           },
           {
             "location": "cloud/src/claude/oauth.ts"
@@ -727,6 +820,12 @@
           },
           {
             "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/consoleBatchOut.ts"
+          },
+          {
+            "location": "cloud/src/consoleFaq.ts"
           },
           {
             "location": "cloud/src/consoleHolds.ts"
@@ -741,16 +840,25 @@
             "location": "cloud/src/consoleStart.ts"
           },
           {
-            "location": "cloud/src/consoleWelcome.ts"
+            "location": "cloud/src/consoleWait.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
           },
           {
+            "location": "cloud/src/dpop.ts"
+          },
+          {
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/engine/companyKeyKept.ts"
+          },
+          {
             "location": "cloud/src/engine/fileKey.ts"
+          },
+          {
+            "location": "cloud/src/engine/nightlyCopy.ts"
           },
           {
             "location": "cloud/src/engine/vaultR2.ts"
@@ -759,7 +867,13 @@
             "location": "cloud/src/envelope.ts"
           },
           {
+            "location": "cloud/src/everyone.ts"
+          },
+          {
             "location": "cloud/src/evidenceSink.ts"
+          },
+          {
+            "location": "cloud/src/headless/auditor.ts"
           },
           {
             "location": "cloud/src/headless/channels.ts"
@@ -777,6 +891,9 @@
             "location": "cloud/src/holdActions.ts"
           },
           {
+            "location": "cloud/src/keepsReport.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
@@ -787,6 +904,9 @@
           },
           {
             "location": "cloud/src/oidc.ts"
+          },
+          {
+            "location": "cloud/src/parts/page.ts"
           },
           {
             "location": "cloud/src/pwa.ts"
@@ -807,6 +927,9 @@
             "location": "cloud/src/securityLog.ts"
           },
           {
+            "location": "cloud/src/securitySettingsView.ts"
+          },
+          {
             "location": "cloud/src/tenantDek.ts"
           },
           {
@@ -825,6 +948,12 @@
             "location": "cloud/src/walletPass.ts"
           },
           {
+            "location": "worker/src/awxHead.ts"
+          },
+          {
+            "location": "worker/src/awxProof.ts"
+          },
+          {
             "location": "worker/src/cfErrors.ts"
           },
           {
@@ -838,6 +967,9 @@
           },
           {
             "location": "worker/src/inboxSession.ts"
+          },
+          {
+            "location": "worker/src/passSeal.ts"
           },
           {
             "location": "worker/src/pilotDesk.ts"
@@ -889,6 +1021,9 @@
           },
           {
             "location": "notary/src/linkAttestConfig.ts"
+          },
+          {
+            "location": "notary/src/linkPki.ts"
           },
           {
             "location": "notary/src/selfCert.ts"
@@ -982,6 +1117,9 @@
           },
           {
             "location": "src/pwa/appPage.ts"
+          },
+          {
+            "location": "cloud/src/parts/page.ts"
           }
         ]
       },
@@ -1342,6 +1480,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/ap/accountToken.ts"
+          },
+          {
+            "location": "src/approvallog/log.ts"
+          },
+          {
             "location": "src/awx/standIn.ts"
           },
           {
@@ -1384,10 +1528,16 @@
             "location": "src/policy/payeeCooling.ts"
           },
           {
+            "location": "src/policy/remoteAuth.ts"
+          },
+          {
             "location": "src/relay/state.ts"
           },
           {
             "location": "src/tokenize/record.ts"
+          },
+          {
+            "location": "cloud/src/accountMarks.ts"
           },
           {
             "location": "cloud/src/awxPlatform.ts"
@@ -1397,6 +1547,9 @@
           },
           {
             "location": "cloud/src/crypto.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/evidenceSink.ts"
@@ -1421,6 +1574,9 @@
           },
           {
             "location": "worker/src/inboxSession.ts"
+          },
+          {
+            "location": "worker/src/pilotDesk.ts"
           },
           {
             "location": "worker/src/pilotPow.ts"
@@ -1519,6 +1675,9 @@
           },
           {
             "location": "src/policy/payeeCooling.ts"
+          },
+          {
+            "location": "cloud/src/accountKey.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -1671,6 +1830,9 @@
             "location": "cloud/src/tenantDek.ts"
           },
           {
+            "location": "cloud/src/wrappedEnv.ts"
+          },
+          {
             "location": "worker/src/pilotSeal.ts"
           },
           {
@@ -1785,6 +1947,9 @@
             "location": "src/audit/checkpoint.ts"
           },
           {
+            "location": "src/audit/checkpointRotation.ts"
+          },
+          {
             "location": "src/audit/checkpointer.ts"
           },
           {
@@ -1878,6 +2043,9 @@
             "location": "src/domainCheck/checks.ts"
           },
           {
+            "location": "src/dossier/signature.ts"
+          },
+          {
             "location": "src/e2e/checkpointDrill.ts"
           },
           {
@@ -1914,6 +2082,9 @@
             "location": "src/negotiate/offers.ts"
           },
           {
+            "location": "src/nightly/agentsNight.ts"
+          },
+          {
             "location": "src/notary/cosignature.ts"
           },
           {
@@ -1933,6 +2104,9 @@
           },
           {
             "location": "src/proof/verifyIndependent.ts"
+          },
+          {
+            "location": "src/relay/runnerKey.ts"
           },
           {
             "location": "src/time/roughtime.ts"
@@ -1977,6 +2151,12 @@
             "location": "cloud/src/tenant.ts"
           },
           {
+            "location": "worker/src/awxHead.ts"
+          },
+          {
+            "location": "worker/src/relaySig.ts"
+          },
+          {
             "location": "worker/src/webBotAuth.ts"
           },
           {
@@ -1999,6 +2179,9 @@
           },
           {
             "location": "notary/src/selfCert.ts"
+          },
+          {
+            "location": "notary/src/trustList.ts"
           }
         ]
       },
@@ -2123,6 +2306,9 @@
             "location": "cloud/src/cardSignature.ts"
           },
           {
+            "location": "worker/src/awxHead.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -2136,6 +2322,12 @@
           },
           {
             "location": "notary/src/link.ts"
+          },
+          {
+            "location": "notary/src/linkPki.ts"
+          },
+          {
+            "location": "notary/src/trustList.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -2349,6 +2541,9 @@
             "location": "src/proof/verifyIndependent.ts"
           },
           {
+            "location": "worker/src/awxHead.ts"
+          },
+          {
             "location": "notary/src/webauthn.ts"
           },
           {
@@ -2417,6 +2612,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "cloud/src/engine/nightlyCopy.ts"
           },
           {
             "location": "cloud/src/tenantDek.ts"
@@ -3224,6 +3422,9 @@
             "location": "src/approve/client.ts"
           },
           {
+            "location": "src/bankcheck/check.ts"
+          },
+          {
             "location": "src/codeTransparency/verify.ts"
           },
           {
@@ -3315,6 +3516,12 @@
           },
           {
             "location": "src/try/verify.ts"
+          },
+          {
+            "location": "cloud/src/claude/oauth.ts"
+          },
+          {
+            "location": "cloud/src/dpop.ts"
           },
           {
             "location": "cloud/src/headless/push.ts"
@@ -3430,6 +3637,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/releaseKey.ts"
+          },
+          {
             "location": "src/attest/sevSnp.ts"
           },
           {
@@ -3460,6 +3670,9 @@
             "location": "src/keylog/entry.ts"
           },
           {
+            "location": "src/lib/accessJwt.ts"
+          },
+          {
             "location": "src/passkey/mds.ts"
           },
           {
@@ -3478,7 +3691,7 @@
             "location": "cloud/src/walletPass.ts"
           },
           {
-            "location": "worker/src/inboxSession.ts"
+            "location": "worker/src/awxProof.ts"
           }
         ]
       },
@@ -3946,6 +4159,9 @@
             "location": "src/airwallex/webhooks.ts"
           },
           {
+            "location": "src/ap/accountToken.ts"
+          },
+          {
             "location": "src/ap/fileQuarantine.ts"
           },
           {
@@ -3958,6 +4174,9 @@
             "location": "src/ap2/ledger.ts"
           },
           {
+            "location": "src/approvallog/log.ts"
+          },
+          {
             "location": "src/approve/client.ts"
           },
           {
@@ -3968,6 +4187,9 @@
           },
           {
             "location": "src/attest/tpm2.ts"
+          },
+          {
+            "location": "src/audit/pqSeed.ts"
           },
           {
             "location": "src/audit/seal.ts"
@@ -4012,6 +4234,12 @@
             "location": "src/cli/reliability.ts"
           },
           {
+            "location": "src/cli/sealingKey.ts"
+          },
+          {
+            "location": "src/cloudsync/keyRenewal.ts"
+          },
+          {
             "location": "src/crypto/frost/frost.ts"
           },
           {
@@ -4048,6 +4276,9 @@
             "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
+            "location": "src/domainCheck/names.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
           },
           {
@@ -4067,6 +4298,9 @@
           },
           {
             "location": "src/erp/moneybird.ts"
+          },
+          {
+            "location": "src/evals/askAnswers.ts"
           },
           {
             "location": "src/evals/heldout/seal.ts"
@@ -4138,6 +4372,18 @@
             "location": "src/ops/backupDrill.ts"
           },
           {
+            "location": "src/ops/copyKeys.ts"
+          },
+          {
+            "location": "src/ops/deletionDrill.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
+          },
+          {
+            "location": "src/ops/restoreRehearsal.ts"
+          },
+          {
             "location": "src/ops/runnerLock.ts"
           },
           {
@@ -4186,6 +4432,9 @@
             "location": "src/policy/taskTokens.ts"
           },
           {
+            "location": "src/policy/vop.ts"
+          },
+          {
             "location": "src/proof/awxCoverageLive.ts"
           },
           {
@@ -4202,6 +4451,9 @@
           },
           {
             "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/redteam/doorSurface.ts"
           },
           {
             "location": "src/redteam/night.ts"
@@ -4255,7 +4507,13 @@
             "location": "cloud/src/a2aCounterparty.ts"
           },
           {
+            "location": "cloud/src/a2aSkills.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/adminMail.ts"
           },
           {
             "location": "cloud/src/adminPasskeyPage.ts"
@@ -4285,10 +4543,16 @@
             "location": "cloud/src/blobsSql.ts"
           },
           {
+            "location": "cloud/src/cfoGone.ts"
+          },
+          {
             "location": "cloud/src/console.ts"
           },
           {
             "location": "cloud/src/consolePilotKeys.ts"
+          },
+          {
+            "location": "cloud/src/consoleSandboxMore.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -4342,6 +4606,9 @@
             "location": "cloud/src/privacy.ts"
           },
           {
+            "location": "cloud/src/sameBrowser.ts"
+          },
+          {
             "location": "cloud/src/sealed.ts"
           },
           {
@@ -4364,6 +4631,9 @@
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
+          },
+          {
+            "location": "cloud/src/try/oneSlip.ts"
           },
           {
             "location": "cloud/src/try/pilotFive.ts"
@@ -4390,10 +4660,16 @@
             "location": "cloud/src/valueRoutes.ts"
           },
           {
+            "location": "cloud/src/wrappedEnv.ts"
+          },
+          {
             "location": "worker/src/core.ts"
           },
           {
             "location": "worker/src/growthDesk.ts"
+          },
+          {
+            "location": "worker/src/pilotDesk.ts"
           },
           {
             "location": "worker/src/pilotPow.ts"
@@ -4597,6 +4873,9 @@
           },
           {
             "location": "src/gameday/lostPasskey.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
           },
           {
             "location": "src/recovery/drill.ts"

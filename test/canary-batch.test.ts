@@ -19,6 +19,7 @@ import { useSanctionsList } from "../src/compliance/sanctions/screen.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
+import { audit } from "../src/audit/log.js";
 import { decide, resuming } from "../src/policy/approvals.js";
 import { tripCanary } from "../src/policy/canary.js";
 import { setSetting } from "../src/world/settings.js";
@@ -125,6 +126,24 @@ describe("a canary in one line of a batch paid as one Airwallex batch", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b.id, { env: ON });
     expect(r.outcome).toBe("REFUSED");
     expect(r.differences.join("\n")).toMatch(/sanctions_hit/);
+    expect(submits).toBe(0);
+  });
+
+  it("the same when the bank names an earlier file of line 2's bill after the lines began: deleted while DRAFTING, never submitted", async () => {
+    const b = await signed(), list = batches.listItems.bind(batches);
+    let named = false;
+    batches.listItems = async (id) => {
+      if (!named) {
+        named = true;
+        const { no } = db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS no FROM proposals WHERE proposal_id = ?").get(b.lines[1]) as { no: string };
+        db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, failure_type, approval_sha256, updated_at) VALUES ('first-file', ?, '1.00', 'EUR', 'BANK_FILE', '0.00', 'CANCELLED', 'file_thrown_away', 'x', ?)").run(no, now.toISOString());
+        audit(db, "human", "bank_statement.after_thrown_away", "line-1", { request_id: "first-file", invoice_no: no }, now);
+      }
+      return list(id);
+    };
+    const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b.id, { env: ON });
+    expect(r.outcome).toBe("REFUSED");
+    expect(r.differences.join("\n")).toMatch(new RegExp(`${b.lines[1]}: the bank held a payment of this bill under first-file`));
     expect(submits).toBe(0);
   });
 });

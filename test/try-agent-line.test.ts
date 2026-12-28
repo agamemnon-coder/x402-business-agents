@@ -1,6 +1,6 @@
 // /try/sign (spec 6b): the Treasury agent's line on the waiting payment is Claude Opus's reason, from the runner's own
 // Treasury timing agent (the same system prompt, prompt, tools, bounds, effort and turns), given the test world's facts
-// only, never a visitor's words; a budget of USD 50 a day for every live agent on the page, limits per minute and per
+// only, never a visitor's words; a budget of USD 5 a day and USD 40 a month for every live agent on the page, limits per minute and per
 // address, 8 s a call and a deadline for the run; otherwise its recorded advice or the fixed sentence, labelled with the
 // reason. Code checks the reason: one or two sentences, every amount one of code's numbers. The model only advises: the
 // amounts, the payee, the plan and the approval stay in code and the passkey. No network: Anthropic is a fake fetch.
@@ -14,7 +14,7 @@ import { ADVICE_DEADLINE_MS, ADVICE_STYLE_LINE, adviceRequest, adviseTry, signat
 import { TIMING_EFFORT, TIMING_MAX_TURNS, TIMING_MODEL, TIMING_SYSTEM, timingPrompt, type TimingFacts } from "../src/agents/timingCore.js";
 import { MODELS } from "../src/claude/reader.js";
 import {
-  ADVICE_LIVE_LABEL, AGENT_LINE_DAILY_USD, AGENT_LINE_TIMEOUT_MS, FIXED_TEXT, RECORDED_LABEL, adviceGiven, agentsSwitchedOff, amountsFit, checkReason, cleanReason, invoiceReaderSource, moneyForPeople, treasuryAdvisorSource,
+  ADVICE_LIVE_LABEL, AGENT_LINE_DAILY_USD, AGENT_LINE_MONTHLY_USD, AGENT_LINE_TIMEOUT_MS, FIXED_TEXT, RECORDED_LABEL, adviceGiven, agentsSwitchedOff, amountsFit, checkReason, cleanReason, invoiceReaderSource, moneyForPeople, treasuryAdvisorSource,
 } from "../worker/src/agentLine.js";
 import { FIXED_PROPOSALS, LIVE_ALL_PER_MINUTE, TrySignDesk } from "../worker/src/trySign.js";
 import { WHATS_REAL, trySignPage } from "../src/try/sign.js";
@@ -202,13 +202,55 @@ describe("on the page: Opus's reason, labelled, or its recording, or the fixed s
     const { d, db, at } = deskWith(advisor);
     db.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run(t0.toISOString().slice(0, 10), AGENT_LINE_DAILY_USD - 0.01);
     const { t2 } = await world(d);
-    expect(t2.voice!.label).toBe(`${FIXED_TEXT} · today's USD 50.00 for live agents on this page is spent`);
+    expect(t2.voice!.label).toBe(`${FIXED_TEXT} · today's USD 5.00 for live agents on this page is spent`);
     expect(advisor.calls).toBe(0);
     at(new Date(t0.getTime() + 86_400_000));
     expect((await world(d)).t2.voice?.source).toBe("live");
     // Each run's cost is recorded against its day: two calls of USD 0.02 (the reader stand-in's 0.004 too).
     const rows = db.prepare("SELECT day, usd FROM ts_spend ORDER BY day").all() as { day: string; usd: number }[];
     expect(rows[1]!.usd).toBeCloseTo(0.044, 6);
+  });
+
+  it("USD 5 a UTC day and USD 40 a calendar month, and the page's own words name both", () => {
+    expect([AGENT_LINE_DAILY_USD, AGENT_LINE_MONTHLY_USD]).toEqual([5, 40]);
+    expect(WHATS_REAL.real.join("\n")).toContain(`Limits: USD ${AGENT_LINE_DAILY_USD} a day and USD ${AGENT_LINE_MONTHLY_USD} a month for every live agent on this page together`);
+  });
+
+  it("a full month: no call on its first day nor on a later day with nothing spent; the label says the month is spent; the next month calls again", async () => {
+    // The first day of the month, and the month is full already (one row of that day alone).
+    const first = new StandInAdvisor();
+    const a = deskWith(first);
+    a.at(new Date("2026-12-01T00:00:01Z"));
+    a.db.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run("2026-12-01", AGENT_LINE_MONTHLY_USD);
+    expect((await world(a.d)).t2.voice!.label).toBe(`${FIXED_TEXT} · this month's USD 40.00 for live agents on this page is spent`);
+    expect(first.calls).toBe(0);
+    // Eight full days, and a ninth on which nothing was spent: the day has room, the month has none.
+    const later = new StandInAdvisor();
+    const b = deskWith(later);
+    for (let i = 1; i <= 8; i++) b.db.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run(`2026-12-0${i}`, AGENT_LINE_DAILY_USD);
+    b.at(new Date("2026-12-09T10:00:00Z"));
+    expect((await world(b.d)).t2.voice!.label).toBe(`${FIXED_TEXT} · this month's USD 40.00 for live agents on this page is spent`);
+    expect(later.calls).toBe(0);
+    expect(b.db.prepare("SELECT COUNT(*) AS n FROM ts_spend WHERE day = '2026-12-09'").get()).toEqual({ n: 0 });
+    b.at(new Date("2027-01-01T00:00:01Z"));
+    expect((await world(b.d)).t2.voice?.source).toBe("live");
+  });
+
+  it("the counter cannot be read or written, or holds no number: no call, and the label says why", async () => {
+    const words = `${FIXED_TEXT} · what the live agents spent could not be read, so none is called`;
+    for (const broken of ["SELECT", "INSERT"]) {
+      const advisor = new StandInAdvisor();
+      const db = new Database(":memory:"), sql = sqlOver(db);
+      const d = new TrySignDesk({ exec: (q: string, ...p: unknown[]) => { if (q.startsWith(broken) && q.includes("ts_spend")) throw new Error("no answer"); return sql.exec(q, ...p as never[]); } } as never,
+        { now: () => t0, fx: new StandInQuotes(() => t0.getTime()), rate: TEST_RATE, reader, advisor: advisor.ask, recorded: null });
+      expect((await world(d)).t2.voice!.label, broken).toBe(words);
+      expect(advisor.calls, broken).toBe(0);
+    }
+    const advisor = new StandInAdvisor();
+    const { d, db } = deskWith(advisor);
+    db.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run(t0.toISOString().slice(0, 10), "not a number");
+    expect((await world(d)).t2.voice!.label).toBe(words);
+    expect(advisor.calls).toBe(0);
   });
 
   it(`a rate limit: ${LIVE_ALL_PER_MINUTE} live calls a minute for everyone (the reader's and the agent's)`, async () => {

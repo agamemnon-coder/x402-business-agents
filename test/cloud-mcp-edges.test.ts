@@ -71,7 +71,7 @@ async function seedEdge(): Promise<void> {
   // A bare invoice: no issue day, no VAT, no booking account, no status words, no findings.
   await inv("AP-0001", "waiting_cfo", { vendor: "Bare Supplier", invoice_no: "B-1", currency: "EUR", total: "100.00", due_date: "2026-11-25", status: "waiting_cfo", proposal_id: null });
   // A full one: issue day, VAT, booking account, paid, a proposal, findings.
-  await inv("AP-0002", "paid", { vendor: "Full Supplier", invoice_no: "F-2", currency: "EUR", total: "121.00", subtotal: "100.00", tax: "21.00", gl_account: "4000", issue_date: "2026-10-20", due_date: "2026-11-05", status: "paid", status_words: "paid", paid_at: "2026-11-04T09:00:00Z", proposal_id: "P-0002", findings: [{ level: "info", message: "the IBAN matches the one on file" }] });
+  await inv("AP-0002", "paid", { vendor: "Full Supplier", invoice_no: "F-2", currency: "EUR", total: "121.00", subtotal: "100.00", tax: "21.00", gl_account: "4000", issue_date: "2026-10-20", due_date: "2026-11-05", status: "paid", status_words: "paid", paid_at: "2026-11-04T09:00:00Z", proposal_id: "P-0002", findings: [{ level: "info", code: "vat_check", detail: "the IBAN matches the one on file" }] });
   // Blocked, with a finding that blocks; overdue.
   await inv("AP-0003", "blocked", { vendor: "Blocked Supplier", invoice_no: "X-3", currency: "USD", total: "50.00", due_date: "2026-11-01", status: "blocked", findings: [{ code: "bank_changed", level: "block", message: "the bank account changed" }] });
   // Taxed but without a subtotal.

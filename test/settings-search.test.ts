@@ -24,12 +24,19 @@ function search(o: { nl?: boolean; engine?: boolean; says?: Record<string, unkno
   const calls: string[] = [];
   const api = async (path: string, init?: unknown) => { calls.push(init ? `WRITE ${path}` : path); if (o.fail) throw new Error("down"); return { offered: ["google"], linked: [], on: true, ...o.says }; };
   const ctx = { NL: !!o.nl, CFG: { engine: o.engine ?? true }, S: { token: "s" }, api, engineStatus: async () => { calls.push("engine"); if (o.fail) throw new Error("down"); return { emergency_stop: { on: false }, continuity: {} }; }, t: (k: string) => k };
-  const find = runInNewContext(`${["securityShown", "offboardingShown", "continuityShown", "keyLogShown"].map(fn).join("\n")}\n${SETTINGS_JS};settingsFind`, ctx) as (q: string, m: Me, then: () => void) => Hit[];
+  const find = runInNewContext(`${["securityShown", "offboardingShown", "continuityShown", "keyLogShown"].map(fn).join("\n")}\n${/^const gvMay=.*$/m.exec(script)![0]}\n${SETTINGS_JS};settingsFind`, ctx) as (q: string, m: Me, then: () => void) => Hit[];
   return { calls, now: (q: string, m: Me) => [...find(q, m, () => {})], find: async (q: string, m: Me) => { find(q, m, () => {}); await new Promise((r) => setTimeout(r, 0)); return [...find(q, m, () => {})]; } };
 }
 const ids = (xs: Hit[]) => xs.map((x) => x.id);
 
 describe("the list and the page", () => {
+  it("a warning on the overview is its first sentence, never cut inside a name; the section has it in full", () => {
+    const f = runInNewContext(`${/^const settingsBrief=.*$/m.exec(SETTINGS_JS)![0]};settingsBrief`) as (x: string) => string;
+    expect(f("Only Sam can approve payments. If their passkey breaks, nothing is approved.")).toBe("Only Sam can approve payments.");
+    expect(f("Alleen de heer J. de Vries kan betalingen goedkeuren. Gaat die passkey kapot, dan niet.")).toBe("Alleen de heer J. de Vries kan betalingen goedkeuren.");
+    expect(f("No full stop in this warning")).toBe("No full stop in this warning");
+  });
+
   it("are one: the page draws exactly these cards and names no section of its own", () => {
     expect(view).not.toMatch(/settingsSection\(/);
     expect(view.match(/settingsPage\(settingsOf\(cards,m\)\)/g)).toHaveLength(2);
@@ -59,7 +66,7 @@ describe("every setting is found", () => {
 
   it.each([
     ["limit", "policy"], ["limiet", "policy"], ["limit", "security-settings"], ["passkey", "continuity"], ["passkey", "security"], ["language", "my-language"], ["language", "company-language"],
-    ["taal", "my-language"], ["taal", "company-language"], ["iban", "own-bank"], ["noodstop", "estop"], ["collega", "people"],
+    ["taal", "my-language"], ["taal", "company-language"], ["iban", "own-bank"], ["noodstop", "estop"], ["collega", "people"], ["encryption", "encrypted"], ["versleuteld", "encrypted"],
   ])("'%s' finds %s", async (q, id) => { for (const nl of [false, true]) expect(ids(await search({ nl }).find(q, OWNER))).toContain(id); });
 
   it("puts the title that starts with what was typed first", async () => {
@@ -73,7 +80,7 @@ describe("only what this person sees", () => {
 
   it("a clerk and a CFO find no owner's setting, a guest of the demo nothing of an account", async () => {
     const clerk = await every(CLERK), cfo = await every(CFO), guest = await every(GUEST), key = await every(KEY);
-    for (const id of ["people", "keys", "data", "company-language", "notify", "menu-pages", "security", "security-centre", "offboarding", "own-security-key"]) for (const [who, xs] of [["clerk", clerk], ["cfo", cfo], ["guest", guest], ["key", key]] as const) expect(xs.has(id), `${who} ${id}`).toBe(false);
+    for (const id of ["people", "keys", "data", "company-language", "notify", "menu-pages", "security", "security-centre", "encrypted", "offboarding", "own-security-key"]) for (const [who, xs] of [["clerk", clerk], ["cfo", cfo], ["guest", guest], ["key", key]] as const) expect(xs.has(id), `${who} ${id}`).toBe(false);
     expect([clerk.has("security-key"), cfo.has("security-key"), clerk.has("my-language"), cfo.has("policy")]).toEqual([false, true, true, true]);
     for (const id of ["identities", "sessions", "keylog", "continuity", "my-language", "own-bank", "feedback"]) expect(guest.has(id), id).toBe(false);
     for (const id of ["identities", "sessions", "keylog", "continuity", "my-language", "security-settings"]) expect(key.has(id), id).toBe(false);
@@ -86,6 +93,8 @@ describe("only what this person sees", () => {
     for (const id of ["identities", "estop", "continuity", "keylog"]) expect(down.has(id), id).toBe(false);
     expect(down.has("people")).toBe(true);
     expect((await every(OWNER, { says: { offered: [], linked: [], on: false } })).has("identities")).toBe(false);
+    // The two logs are off here: the page behind the setting would have nothing to show.
+    expect((await every(OWNER, { says: { on: false } })).has("keylog")).toBe(false);
   });
 
   it("asks nothing until such a setting is looked for, then once, and never writes", async () => {

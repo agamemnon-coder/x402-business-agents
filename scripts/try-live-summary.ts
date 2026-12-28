@@ -23,7 +23,7 @@ interface Rec {
 }
 
 /** /verify's verdict when every check passes: "VALID", or "Proof valid · payment refused" for a refusal's proof (19 Nov, PR #438). */
-const validVerdict = (v: string | null | undefined) => !!v && /^(VALID|Proof valid · payment refused)\b/.test(v) && /every check passes/.test(v) && !/NOT VALID/.test(v);
+const validVerdict = (v: string | null | undefined) => !!v && /^(VALID|Proof valid · payment refused)\b/.test(v) && /every check passes|whose keys signed this file is NOT checked here/.test(v) && !/NOT VALID/.test(v);
 /** A failure that is only the recorder not knowing /verify's new words for a valid refusal proof (runs before the fix). */
 const wordingOnly = (f: string) => /^\/verify, the downloaded proof: Proof valid · payment refused every check passes/.test(f);
 const pct = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]! : null; };

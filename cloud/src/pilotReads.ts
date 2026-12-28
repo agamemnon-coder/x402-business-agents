@@ -40,10 +40,12 @@ const READ_TASK = /^engine\.(upload|practice):([0-9a-f]{16})$/;
 /**
  * A pilot's Claude caps, in micro-USD, where the platform has set none of its own: USD 0.50 an action (a read of one
  * invoice with its checks), USD 25 a company (the 100 reads with room), USD 50 a UTC day across every pilot, USD 250 all
- * time; four actions in flight. The platform's own values (cap_action_micros, cap_all_micros, max_inflight, and the
+ * time; twelve actions in flight, four of one company. The platform's own values (cap_action_micros, cap_all_micros, max_inflight, and the
  * pilot's cap_company_micros_pilot and cap_day_micros_pilot) win when set (cloud/src/try/switches.ts).
  */
-export const PILOT_CLAUDE_CAPS = { action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 } as const;
+export const PILOT_CLAUDE_CAPS = { action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 12 } as const;
+/** Of those, how many one company can hold at once: ten people who open their link in the same minute all see Claude read (27 Dec 2026). */
+export const PILOT_INFLIGHT_EACH = 4;
 
 const positive = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,12}$/.test(v) ? Number(v) : NaN;
@@ -61,6 +63,7 @@ export function pilotSwitches(platform: Record<string, unknown>): Record<string,
     cap_day_micros_pilot: positive(platform.cap_day_micros_pilot) ?? c.day_micros,
     cap_all_micros: positive(platform.cap_all_micros) ?? c.all_micros,
     max_inflight: positive(platform.max_inflight) ?? c.max_inflight,
+    max_inflight_each: PILOT_INFLIGHT_EACH,
   };
 }
 
@@ -72,10 +75,18 @@ export const COMPANY_OFF = "your company turned Claude's reading off: read by Pu
  * Anthropic on a guess.
  */
 export async function companyClaudeOff(sql: Sql, tenantId: string): Promise<boolean> {
-  try {
-    const r = await sql.first<{ claude: string }>("SELECT claude FROM company_claude WHERE tenant_id = ?", [tenantId]);
-    return r ? r.claude !== "on" : false;
-  } catch { return true; }
+  try { return await companySaidClaudeOff(sql, tenantId); } catch { return true; }
+}
+/** The same as a statement of the company's own choice (its access review, which an owner signs): a failed read throws, and is never told as its choice. */
+export async function companySaidClaudeOff(sql: Sql, tenantId: string): Promise<boolean> {
+  const r = await sql.first<{ claude: string }>("SELECT claude FROM company_claude WHERE tenant_id = ?", [tenantId]);
+  return r ? r.claude !== "on" : false;
+}
+
+/** Whether the company itself can turn Claude off and on: the one rule of the route that does it (./pilotProgram.ts requirePilot). */
+export async function mayChooseClaude(sql: Sql, tenantId: string): Promise<boolean> {
+  const mode = await companyMode(sql, tenantId);
+  return !!mode?.pilot && mode.sandbox;
 }
 
 export async function isPilot(sql: Sql, tenantId: string): Promise<boolean> {

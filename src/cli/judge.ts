@@ -11,6 +11,7 @@
 //   /tasks  the earlier offline task demo (give an agent a task; code reads it)
 // and opens the browser. `--no-open` only serves; `--check` serves, fetches each page once and exits.
 
+import { answerPathOf } from "../lib/answerPaths.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_SIGNIN_PATH } from "../business/pilotRequest.js";
 import { agentCard } from "../redesign/forAgents.js";
 import { mcpCard } from "../redesign/agentDiscovery.js";
@@ -19,7 +20,7 @@ import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
 import { T0_READBACK_PATH } from "../accounting/t0Readback.js";
-import { CONNECTIONS_CSP, CONNECTIONS_PAGE, T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
+import { ABOUT_CSP, ABOUT_NL_CSP, ABOUT_NL_PAGE, ABOUT_PAGE, ANSWER_PAGES, NL_CSP, NL_PAGE, BANK_CHECK_CSP, BANK_CHECK_PAGE, FRAUD_TEST_CSP, FRAUD_TEST_PAGE, NL_PRESS_CSP, NL_PRESS_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, FAQ_CSP, FAQ_NL_CSP, FAQ_NL_PAGE, FAQ_PAGE, T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, ROB_CSP, ROB_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
 import { SECURITY_TXT } from "../lib/securityTxt.js";
 import { LEGAL_ROUTES } from "../lib/legalEntity.js";
 import { readFileSync } from "node:fs";
@@ -29,23 +30,25 @@ import { METAL_INSPECTOR_PATH } from "../../worker/src/metalInspector.js";
 import { AGENT_CARDS_PATH } from "../../worker/src/agentCardsLive.js";
 import { offlineAwxLive } from "../relay/awxLiveOffline.js";
 import { TRY_FULL_PATH, tryRedirect } from "../lib/tryRedirect.js";
+import { ROB_PATH } from "../redesign/rob.js";
+import { ROB_WORKER_JS, ROB_WORKER_PATH } from "../rob/workerBundle.gen.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { offlineTry, type OfflineTry } from "./judgeTry.js";
+import { localBaseline } from "../servers/localHeaders.js";
 import { rateLimit } from "express-rate-limit";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
 export async function startJudge(port: number): Promise<{ server: Server; url: string }> {
   const app = express();
   app.disable("x-powered-by");
+  // On every answer, as the hosted relay sends them (worker/src/core.ts COMMON_HEADERS): the 404 page, the font, the
+  // icons and the downloads too, not only the pages (red team v2: headers-pages, headers-files). A route may add more.
+  app.use(localBaseline);
   // Bound to 127.0.0.1 only; a cap all the same (CodeQL js/missing-rate-limiting), well above what a judge or the
   // browser checks send: 3,000 requests a minute, one bucket (every caller is this computer).
   app.use(rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: () => "loopback", message: { error: "too many requests; wait a minute" } }));
-  // On every answer, as the hosted relay sends them (worker/src/core.ts COMMON_HEADERS): the 404 page, the font, the
-  // icons and the downloads too, not only the pages (red team v2: headers-pages, headers-files). A route may add more.
-  app.use((_req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "no-referrer"); next(); });
   const page = (csp: string, html: () => string) => (_req: express.Request, res: express.Response) => {
     res.setHeader("Content-Security-Policy", csp);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
     res.type("html").send(html());
   };
   const demo = demoPage();
@@ -63,6 +66,8 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/replay", page(WATCH_CSP, () => WATCH_PAGE));
   app.get("/proof", page(PROOF_CSP, () => PROOF_PAGE));
   app.get("/verify", page(VERIFY_BUNDLE_CSP, () => VERIFY_BUNDLE_PAGE));
+  app.get(ROB_PATH, page(ROB_CSP, () => ROB_PAGE));
+  app.get(ROB_WORKER_PATH, (_req, res) => { res.setHeader("Content-Security-Policy", "default-src 'none'"); res.type("text/javascript").send(ROB_WORKER_JS); });
   for (const [file, text] of Object.entries(PROOF_SAMPLE_TEXT)) app.get(`/verify/samples/${file}`, (_req, res) => { res.type("json").setHeader("Content-Disposition", `attachment; filename="${file}"`); res.send(text); });
   app.get("/trace", page(TRACE_CSP, () => TRACE_PAGE));
   app.get("/runs", page(RUNS_CSP, () => RUNS_PAGE));
@@ -112,6 +117,8 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/privacy", page(PRIVACY_CSP, () => PRIVACY_PAGE));
   app.get("/business", page(BUSINESS_CSP, () => BUSINESS_PAGE));
   app.get("/connections", page(CONNECTIONS_CSP, () => CONNECTIONS_PAGE));
+  app.get("/faq", page(FAQ_CSP, () => FAQ_PAGE));
+  app.get("/nl/faq", page(FAQ_NL_CSP, () => FAQ_NL_PAGE));
   // The pilot form's counter (15 Dec 2026, worker/src/pilotDesk.ts): this server has no pilot desk, so it only says
   // "counted" and keeps nothing, and the page's own call is not a 404 in the console.
   app.post(PILOT_FUNNEL_PATH, (_req, res) => { res.status(204).end(); });
@@ -129,6 +136,13 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/one-pager", page(ONE_PAGER_CSP, () => ONE_PAGER_PAGE));
   app.get("/pilot-scope", page(PILOT_SCOPE_CSP, () => PILOT_SCOPE_PAGE));
   app.get("/press", page(PRESS_CSP, () => PRESS_PAGE));
+  app.get("/bank-check", page(BANK_CHECK_CSP, () => BANK_CHECK_PAGE));
+  app.get("/nl/pers", page(NL_PRESS_CSP, () => NL_PRESS_PAGE));
+  app.get("/fraud-test", page(FRAUD_TEST_CSP, () => FRAUD_TEST_PAGE));
+  app.get("/about", page(ABOUT_CSP, () => ABOUT_PAGE));
+  app.get("/nl/over-ons", page(ABOUT_NL_CSP, () => ABOUT_NL_PAGE));
+  app.get("/nl", page(NL_CSP, () => NL_PAGE));
+  for (const [key, e] of Object.entries(ANSWER_PAGES)) app.get(answerPathOf(key), page(e.csp, () => e.page));
   app.get("/trust", page(TRUST_CSP, () => TRUST_PAGE));
   // 21 Dec 2026: the legal pages every footer links (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES); the
   // agreements are not served here (no legal entity offline), and security.txt as the relay answers it.
@@ -151,8 +165,6 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // point at the recording, so a juror who follows the emergency stop's link (policy?freeze=on) never meets a 404.
   const liveOnly = (_req: express.Request, res: express.Response) => {
     res.setHeader("Content-Security-Policy", LIVE_ONLY_CSP);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
     res.type("html").send(LIVE_ONLY_PAGE);
   };
   app.get(["/policy", "/enrol", "/approve", "/approve/:id"], liveOnly);
@@ -190,10 +202,10 @@ a{display:inline-block;margin-top:4px;padding:10px 16px;border-radius:8px;backgr
 <a href="/?recorded">Open the recorded run</a>
 </div></main></body></html>`;
 /** Its one inline style by hash, not 'unsafe-inline' (A3). */
-const LIVE_ONLY_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(/<style>([\s\S]*?)<\/style>/.exec(LIVE_ONLY_PAGE)![1]!, "utf8").digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const LIVE_ONLY_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(/<style>([\s\S]*?)<\/style>/.exec(LIVE_ONLY_PAGE)![1]!, "utf8").digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`;
 
 /** The pages `--check` fetches once each: every page a juror reaches, both CFO dashboards included. */
-export const CHECK_PATHS = ["/", "/home", "/watch", "/replay", "/proof", "/verify", "/trace", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/alta", "/metal/report", "/visa", "/airwallex", "/airwallex/calls", "/claude", "/security", "/docs", "/privacy", "/business", "/connections", "/one-pager", "/status", "/books", "/?autonomy", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab"];
+export const CHECK_PATHS = ["/", "/home", "/watch", "/replay", "/proof", "/verify", "/trace", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/alta", "/metal/report", "/visa", "/airwallex", "/airwallex/calls", "/claude", "/security", "/docs", "/privacy", "/business", "/connections", "/faq", "/nl/faq", "/one-pager", "/status", "/books", "/?autonomy", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab"];
 
 /**
  * The menu printed at start. The main run's CFO dashboard comes first, and each dashboard is named by its own run, its

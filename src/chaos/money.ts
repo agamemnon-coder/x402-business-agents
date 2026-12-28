@@ -407,7 +407,7 @@ async function check(db: DB, awx: StandInAirwallex, proposals: string[], sc: Sce
   const chain = verifyAuditChain(db);
   const gl = verifyLedger(db);
   const rec = await reconcile(db, {
-    transfer: async (id) => { const t = awx.transfers.find((x) => x.id === id); if (!t) throw new Error(`no transfer ${id}`); return { status: t.status, amountCents: t.amountCents, currency: t.currency }; },
+    transfer: async (id) => { const t = awx.transfers.find((x) => x.id === id); if (!t) throw new Error(`no transfer ${id}`); return { status: t.status, amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId ?? null }; },
     transferByRequestId: async (rid) => { const t = awx.transfers.find((x) => x.requestId === rid); return t && { id: t.id, status: t.status, amountCents: t.amountCents, currency: t.currency }; },
   }, now());
   const f = awx.fake;

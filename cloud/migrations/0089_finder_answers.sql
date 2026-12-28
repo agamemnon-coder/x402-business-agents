@@ -1,0 +1,3 @@
+-- What a person answered to a finding of the Finder (24 Dec 2026, 0089_finder_answers.sql; cloud/src/finder.ts): right, or
+-- not this one, and the euros it stood for then. No supplier's name and no invoice text: what it was about is a hash.
+CREATE TABLE IF NOT EXISTS finder_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL, kind TEXT NOT NULL, answer TEXT NOT NULL CHECK (answer IN ('right', 'wrong', 'open')), currency TEXT NOT NULL, basis TEXT CHECK (basis IN ('once', 'year')), cents INTEGER, claims_json TEXT NOT NULL, by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

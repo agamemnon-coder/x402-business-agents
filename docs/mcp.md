@@ -6,7 +6,7 @@
 
 **Connect any MCP client to Purser Cloud: every tool, resource, prompt and error code; read and propose only.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, and 2025-11-25 back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-007f78?style=flat-square&labelColor=0b1c2c)](#connect)&nbsp;[![Tools: 15 read, 2 for a token made to propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-007f78?style=flat-square&labelColor=0b1c2c)](#tools)&nbsp;[![Approve or pay over MCP: never, for any token](https://img.shields.io/badge/approve_or_pay_over_MCP-never%2C_for_any_token-46596a?style=flat-square&labelColor=0b1c2c)](#the-safety-model)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, or a bearer token](https://img.shields.io/badge/sign--in-OAuth_2.1_%2B_PKCE-007f78?style=flat-square&labelColor=0b1c2c)](#connect)&nbsp;[![MCP Registry: listed as io.github.agamemnon-coder/purser](https://img.shields.io/badge/MCP_Registry-listed-007f78?style=flat-square&labelColor=0b1c2c)](#the-mcp-registry)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, and 2025-11-25 back to 2024-11-05](assets/badges/MCP-2026--07--28_~C2~B7_back_to_2024--11--05-007f78.svg)](#connect)&nbsp;[![Tools: 15 read, 2 for a token made to propose](assets/badges/tools-15_read_~C2~B7_2_propose-007f78.svg)](#tools)&nbsp;[![Approve or pay over MCP: never, for any token](assets/badges/approve_or_pay_over_MCP-never~2C_for_any_token-46596a.svg)](#the-safety-model)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, or a bearer token](assets/badges/sign--in-OAuth_2.1_~2B_PKCE-007f78.svg)](#connect)&nbsp;[![MCP Registry: listed as io.github.agamemnon-coder/purser](assets/badges/MCP_Registry-listed-007f78.svg)](#the-mcp-registry)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [Connect](#connect) · [Tools](#tools) · [Resources and prompts](#resources-and-prompts) · [Errors](#errors) · [Safety model](#the-safety-model) · [A proposal](#how-a-proposal-reaches-the-cfo) · [Registry](#the-mcp-registry) · [Tests](#the-tests-that-hold-this-page)
 
@@ -16,8 +16,9 @@
 
 The reference for any MCP client (Claude, other assistants, agent frameworks): how to connect, every tool with its
 annotations, the resources and prompts, the error codes, and the safety model. **Read and propose only.** No tool
-approves, pays, changes a limit or writes to the books, for any token. Every payment needs the CFO's passkey (Face ID)
-over its exact terms in Purser Cloud. Test money only: the hosted cloud runs test companies on the Airwallex sandbox and
+approves, pays, changes a limit or writes to the books, for any token. Every payment an AI asks for needs the CFO's
+passkey (Face ID) over its exact terms in Purser Cloud; `cfo_policy` names the limit, if the CFO signed one, up to which
+Purser itself pays a checked invoice. Test money only: the hosted cloud runs test companies on the Airwallex sandbox and
 the Alta (formerly Metal) testnet.
 
 Per-client steps (ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security:
@@ -251,6 +252,10 @@ Every error carries one stable code, so a client can branch on the code and show
 | `needs_submit_token` | `-32602`, or tool result | The tool submits a test invoice; only a sandbox company's submit-only token has it |
 | `sandbox_only` | tool result | Test invoices go to a sandbox or pilot company only; nothing was filed |
 | `agreement_missing` | tool result | Purser has not recorded the company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser |
+| `agreement_withdrawn` | tool result | The record of the company's pilot agreement was withdrawn; nothing was filed. The company asks its contact at Purser |
+| `agreement_draft` | tool result | Purser has no final text on record for the agreement the company signed; nothing was filed. Purser finishes the text and has it signed |
+| `leak_contact_missing` | tool result | Purser has not recorded whom to call at the company when data may have leaked; nothing was filed. The company gives a name, an e-mail address and a phone number |
+| `subprocessor_agreement_missing` | tool result | Purser has not recorded its agreement with a service an invoice can reach; nothing was filed. This is for Purser to finish |
 | `transfer_record_missing` | tool result | Purser's own record of a service that would handle the invoice is not complete; nothing was filed. This is for Purser to finish |
 | `invoice_quota` | tool result | The company's monthly invoice quota is used; nothing was filed |
 | `rate_limited` | tool result | Too many submissions with this token in the last minute; nothing was filed |

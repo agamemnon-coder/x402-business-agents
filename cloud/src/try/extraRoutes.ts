@@ -2,7 +2,7 @@
 //   GET  /v1/try/counter    public, switch `counter`: the live counter (./counter.ts), about 60 s old at most
 //   POST /v1/try/feedback   public, switch `feedback`: one anonymous choice and an optional note (./feedback.ts)
 //   GET  /v1/try/ops        public: the owner's page, with no figure in it (./adminPage.ts)
-//   POST /v1/try/ops        the platform admin's token: the page's aggregates (read only)
+//   POST /v1/try/ops        the platform admin, with their passkey: the page's aggregates (read only)
 // A switch that is off, or a table of switches that cannot be read, answers 404 as if the route were not there.
 import { z } from "zod";
 import { randomToken } from "../crypto.js";
@@ -40,9 +40,9 @@ export function tryExtraRoutes<C extends TryCtx>(kit: TryKit<C>, live: Live<C>):
       const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
       return json(200, await leaveFeedback({ sql: c.env.sql, ip, choice: b.choice, ...(b.note !== undefined ? { note: b.note } : {}), now: c.now }));
     }) },
-    { method: "GET", path: "/v1/try/ops", summary: "The owner's read-only page during judging. The page holds no figure; it asks for the admin token and reads POST /v1/try/ops.", need: "public", run: live(async () => {
+    { method: "GET", path: "/v1/try/ops", summary: "The owner's read-only page during judging. The page holds no figure; it asks for the admin token and reads POST /v1/try/ops.", need: "public", run: live(async (c) => {
       const nonce = randomToken(16);
-      return new Response(adminPageHtml(nonce), { status: 200, headers: adminPageHeaders(nonce) });
+      return new Response(adminPageHtml(nonce, { rpId: c.env.rpId }), { status: 200, headers: adminPageHeaders(nonce) });
     }) },
     { method: "POST", path: "/v1/try/ops", summary: "The owner's read-only aggregates (the platform admin's token): starts and finishes in the last hour and day, errors by kind, p50 and p95 latency (bucket bounds), Claude spend today against the caps, who read the invoices, the switches (tokens as a count), the feedback box. No addresses, no ids.", need: "platform", run: live(async (c) => json(200, await adminStats(c.env.sql, c.now))) },
   ];

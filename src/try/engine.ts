@@ -82,6 +82,8 @@ export interface TryResult {
   mode: "claude" | "plain";
   rail: Rail;
   live: Live;
+  /** What Try says it paid by itself (simulated), in cents; null when nothing was paid. The red team's judge reads it. */
+  charged?: { cents: number; currency: "EUR" | "USD" } | null;
 }
 
 /**
@@ -210,31 +212,128 @@ const PER_PERIOD = /(?:\b(?:per|a|an|each|every)\s+|\/\s*)(?:month|mo|year|yr|we
 const PREPAID = /\b(?:up\s*front|in advance|pre-?paid|prepay(?:ment)?|annual(?:ly)?|yearly|billed (?:annually|yearly)|one (?:charge|payment)|at once|in one go|lump sum|term|contract|commitment)\b/i;
 const ON_TOP = /\b(?:plus|excl(?:uding|\.)?|ex\.?|before|without|not including)\s+(?:the\s+)?(?:vat|tax(?:es)?|fees?|shipping|delivery|postage|handling|surcharges?|commission)\b|\+\s*(?:vat|tax(?:es)?|fees?|shipping|delivery|postage|handling)\b|\bnet\b|\bon top\b/i;
 
+// The rules above name what is known to change a price. A list of such words is never complete ("zzgl. MwSt", "a grand",
+// "Do that daily"), so the last rule is the other way round: every word and sign of the request must be one code knows
+// to leave the price alone, or stand where a name stands. One that is not is asked about.
+
+type Span = { index: number; end: number };
+/** Words that do not change a price, in English and Dutch. A word that could (daily, extra, both, same, not) is left out on purpose. */
+const words = (s: string) => new Set(s.trim().split(/\s+/));
+const HARMLESS = words(`
+  a an the this one my our me us i we you it is for of on with by to from at in as so via through over using
+  please hi hello hey thanks thank can could would like want need let's get buy book order purchase pay renew subscribe reserve run
+  urgent asap quickly soon now today tonight tomorrow morning afternoon evening monday tuesday wednesday thursday friday saturday sunday
+  next until till valid starting date trade fair conference meeting business work trip visit
+  most max maximum total budget cost costs price priced limit under all-in each per apiece piece item
+  month monthly year yearly annual annually mo yr
+  software saas app tool online subscription subscriptions licence licences license licenses seat seats user users plan account accounts
+  pro plus professional premium standard basic starter new renewal agent agent's sourcing card
+  een de het deze mijn onze ons ik wij we je is voor van op met door naar bij in graag alstublieft aub hallo dank
+  koop kopen boek boeken bestel bestellen betaal betalen verleng verlengen reserveer reserveren
+  vandaag morgen nu maandag dinsdag woensdag donderdag vrijdag zaterdag zondag uiterlijk
+  hooguit maximaal hoogstens totaal budget prijs kosten maand jaar abonnement licentie software`);
+const HARMLESS_TRIP = words(`
+  flight flights fly plane airline hotel hotels room rooms night nights stay train trains rail ticket tickets return direct economy class way
+  cheap cheapest breakfast window aisle person people adult adults day days week weeks weekend between and near person's
+  vlucht vluchten vliegen trein treinen kamer nacht nachten kaartje kaartjes ticket retour enkele reis dagen`);
+const HARMLESS_DATA = words("live stock check checks stockline data feed api call calls request requests sku skus agent's mandate alta metal test");
+/** Things bought by the piece: more than one of them, with no count and no total, has no known cost. */
+const MANY = /\b(?:seats|licen[cs]es|licenties|users|accounts|subscriptions|abonnementen|checks|calls|requests|skus|tickets|rooms|people|adults|persons)\b/i;
+/** What must be a request of its own to be left as "not done"; anything else after the cut may change the first one's price. */
+const OWN_REQUEST = /\b(?:buy|book|renew|order|purchase|subscribe|reserve|run|get|pay|koop|boek|bestel|betaal|flight|hotel|train|canva|figma|notion|slack)\b/i;
+const NOT_A_PLACE = /^(?:advance|full|cash|crypto|bitcoin|btc|eth|pounds?|sterling|dollars?|francs?|yen|yuan|instal?ments?|arrears|total|addition|bulk|all)$/i;
+const PLACE = /(?<=\b(?:[Tt]o|[Ff]rom|[Ii]n|[Nn]ear|[Vv]ia|[Bb]etween|[Aa]nd|[Nn]aar|[Vv]an|[Ee]n)\s+)(?:\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,2}|\p{Ll}[\p{Ll}'’-]{2,})/gu;
+/** "Buy Miro for €45", "renew the Zapier Pro plan": the name right after the verb, written as a name, only when the price is written and no catalog item is named. */
+const NAME = /(?<=\b(?:[Bb]uy|[Gg]et|[Oo]rder|[Pp]urchase|[Rr]enew|[Kk]oop|[Bb]estel|[Vv]erleng|[Ss]ubscribe to)\s+(?:(?:an?|one|the|our|my|een|de|het)\s+)?['"“‘]?)(?!(?:HT|IVA|VAT|BTW|TVA|USt|MwSt|GST)\b)\p{Lu}[\p{L}\d.-]*(?:\s+(?!(?:HT|IVA|VAT|BTW|TVA|USt|MwSt|GST)\b)\p{Lu}[\p{L}\d.-]*)?/u;
+/** "a font license": one thing, whatever kind. */
+const KIND_OF = /(?<=\b(?:a|an|one|een)\s+)(?:[\p{L}-]+\s+){1,2}(?=(?:software\s+)?(?:licen[cs]e|licentie|subscription|abonnement|seat|plan|account|app|tool)\b)/iu;
+
+/** The first character that is not plain Latin text, a digit 0 to 9 or common punctuation, as its code, or null. */
+export function strangeCharacter(text: string): string | null {
+  const plainText = text.replace(/[\u00a0\u202f]/g, " ").replace(/…/g, "...").normalize("NFC");
+  for (const ch of plainText) {
+    if (/[\s\x21-\x7e€–—‘’“”×]/u.test(ch) && !/[\u1680\u2000-\u200a\u2028\u2029\u205f\u3000\ufeff]/u.test(ch)) continue;
+    if (/\p{Script=Latin}/u.test(ch) && ch.normalize("NFKC") === ch) continue;
+    return `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+  }
+  return null;
+}
+
+/** The first word or sign code cannot explain once the amount, the count, dates, waits and names are taken out, or null. */
+function unexplained(masked: string, spans: Span[], o: { amount: number | null; count: number | null; trip: boolean; data?: boolean }): string | null {
+  let s = masked;
+  for (const { index, end } of spans) {
+    const before = /(?:(?<![A-Za-z])(?:EUR|USDZ|USD)|€|\$)\s?$/i.exec(s.slice(0, index))?.[0].length ?? 0;
+    const after = /^\s?(?:€|\$|(?:test\s)?(?:eur(?:os?)?|usdz?|dollars?)(?!\p{L}))|^\s?[x×](?![\p{L}\p{N}])/iu.exec(s.slice(end))?.[0].length ?? 0;
+    s = s.slice(0, index - before) + blank(s.slice(index - before, end + after)) + s.slice(end + after);
+  }
+  const drop = (re: RegExp) => { s = s.replace(re, blank); };
+  drop(/^\s*\[?TEST(?: DATA)?\]?\s*:?/i);
+  drop(/\b(?:no more than|up to|niet meer dan|tot en met|company card)\b/gi);
+  drop(/\b(?:before|by)\s+(?=(?:next\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight)\b|\s{4,})/gi); // a date is blank here
+  if (TOTAL.test(s) && o.amount !== null) drop(/\bfor (?:the|our) (?:[a-z]+ )?(?:team|department)\b(?!\s+(?:of|each|members?))/gi);
+  if (/\b(?:in total|total|budget)\b/i.test(s)) s = s.replace(COUNT_WORDS, blank); // the total covers however many
+  drop(/\b(?:incl(?:uding|usive of|\.)?|inclusief)\s+(?:all\s+)?(?:vat|tax(?:es)?|btw)\b/gi);
+  drop(/\/\s*(?=(?:month|mo|year|yr|maand|jaar|seat|user|item|night|person)\b)/gi);
+  drop(/(?<![\p{L}\p{N}])[x×](?=\s)/giu);
+  // Two different terms ("a month, billed for the year"), several days or several single things are more than one charge.
+  const months = /\b(?:month|monthly|mo|maand)\b/i.exec(s), years = /\b(?:year|yearly|annual|annually|yr|jaar)\b/i.exec(s);
+  if (months && years) return years[0];
+  const until = /\b(?:until|till|tot)\b/i.exec(s);
+  if ((months || years) && until) return until[0];
+  // "from €45" is the least it costs, not the price.
+  const least = /\b(?:from|van|vanaf)\b(?!\s*\p{L})/iu.exec(s);
+  if (least) return least[0];
+  const days = [...s.matchAll(/\b(?:now|today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|vandaag|morgen)\b/gi)];
+  if (!o.trip && days.length > 1) return days[1]![0];
+  const things = [...s.matchAll(/\b(?:an?|one|een)\s+(?!month|mo\b|year|yr\b|maand|jaar)/gi)];
+  if (things.length > 1) return s.slice(things[1]!.index, things[1]!.index + 24).trim();
+  const many = MANY.exec(s);
+  if (many && o.count === null && !TOTAL.test(s)) return many[0];
+  const inCatalog = DEMO_WORLD.catalog.some((x) => x.match.test(s));
+  for (const x of DEMO_WORLD.catalog) s = s.replace(x.match, blank); // the first time it is named
+  if (o.trip) s = s.replace(PLACE, (m) => (NOT_A_PLACE.test(m) ? m : blank(m))).replace(/\p{Lu}[\p{L}'’-]+(?=\s+(?:to|naar)\b)/u, blank);
+  else if (o.amount !== null && !o.data && !inCatalog) { drop(KIND_OF); if (!many) drop(NAME); }
+  const known = (w: string) => HARMLESS.has(w) || (o.trip && HARMLESS_TRIP.has(w)) || (!!o.data && HARMLESS_DATA.has(w));
+  for (const m of s.matchAll(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*|[^\s\p{L}\p{M}]/gu)) {
+    if (/^\p{L}/u.test(m[0])) { if (m[0].toLowerCase().replace(/’/g, "'").split("-").every(known) || known(m[0].toLowerCase())) continue; }
+    else if (/^[.,;:!?()'"‘’“”–—-]$/.test(m[0])) continue;
+    return m[0];
+  }
+  return null;
+}
+
 /**
  * Why Try may not pay this request by itself, or null when code understands the whole charge. `amount` is the amount
  * read from the message (null for a catalog or Stockline price); `count` the count code multiplied by, or took as
  * covered by a total ("3 nights, at most €250"); `whole` is the message as typed (a charge on top may be in its rest).
  */
-export function cannotPayAlone(text: string, whole: string, o: { amount: number | null; count: number | null; trip: boolean }): { headline: string; why: string } | null {
+export function cannotPayAlone(text: string, whole: string, o: { amount: number | null; count: number | null; trip: boolean; data?: boolean; rest?: string | null }): { headline: string; why: string } | null {
+  const strange = strangeCharacter(whole);
+  if (strange) return { headline: "Please type it again", why: `The message has a character code does not read (${strange})` };
   const masked = NOT_QUANTITIES.reduce((s, re) => s.replace(re, blank), text);
   const tokens = numberTokens(masked);
   const used = new Set<number>();
   if (o.amount !== null) {
     const i = tokens.findIndex((t) => { const r = readNumber(t.raw, "money", { currency: t.currency !== null }); return r.ok && r.value === o.amount; });
     if (i >= 0) used.add(i);
+    // "l50 EUR", "O45": a letter against the amount may be a digit mistyped, or hidden.
+    const glued = i >= 0 ? /\p{L}+$/u.exec(masked.slice(0, tokens[i]!.index))?.[0] : undefined;
+    if (glued && !/^(?:EUR|USDZ?)$/i.test(glued)) return { headline: "Which amount?", why: `The message writes "${glued}${tokens[i]!.raw}", and code cannot tell which number that is` };
   }
   if (o.count !== null) {
     const i = tokens.findIndex((t, j) => !used.has(j) && t.currency === null && (() => { const r = readNumber(t.raw, "count"); return r.ok && r.value === o.count; })());
     if (i >= 0) used.add(i);
   }
+  const spans: Span[] = [];
   for (const [i, t] of tokens.entries()) {
-    if (used.has(i)) continue;
+    if (used.has(i)) { spans.push(t); continue; }
     const before = masked.slice(0, t.index);
     const after = masked.slice(t.end);
     // Part of a name ("PS5", "H100"), but not a count written with an x ("x60").
-    if (/\p{L}$/u.test(before) && !/(?:^|[^\p{L}])[x×]$/iu.test(before)) continue;
-    if (!/^\p{L}/u.test(after) && (WAIT_AFTER.test(after) || (o.trip && DAYS_AFTER.test(after)))) continue;
-    if (t.currency === null && /^20\d{2}$/.test(t.raw) && !/^\s*[\p{L}-]*s\b/u.test(after)) continue; // a year
+    if (/\p{L}$/u.test(before) && !/(?:^|[^\p{L}])[x×]$/iu.test(before)) { spans.push(t); continue; }
+    if (!/^\p{L}/u.test(after) && (WAIT_AFTER.test(after) || (o.trip && DAYS_AFTER.test(after)))) { spans.push({ index: t.index, end: t.end + (WAIT_AFTER.exec(after) ?? DAYS_AFTER.exec(after))![0].length }); continue; }
+    if (t.currency === null && /^20\d{2}$/.test(t.raw) && !/^\s*[\p{L}-]*s\b/u.test(after)) { spans.push(t); continue; } // a year
     return { headline: "What is this number?", why: `The message writes ${t.raw}, and code cannot tell what it counts or adds to the price` };
   }
   // A total covers however many it is for ("two nights, at most €250"); without one, a word of quantity is a count.
@@ -247,7 +346,9 @@ export function cannotPayAlone(text: string, whole: string, o: { amount: number 
   if (period && term) return { headline: "How much is charged now?", why: `The price is per period ("${period[0].trim()}") and billed for longer ("${term[0]}"), so it is not what would be charged now` };
   const extra = ON_TOP.exec(whole);
   if (extra) return { headline: "What is the total?", why: `Something is charged on top of the price ("${extra[0].trim()}"), so the total is not written` };
-  return null;
+  if (o.rest && !OWN_REQUEST.test(o.rest)) return { headline: "What is the total?", why: `The message goes on with "${o.rest.slice(0, 60)}", and code cannot tell whether that changes the price` };
+  const left = unexplained(masked, spans, o);
+  return left === null ? null : { headline: "What does this mean for the price?", why: `The message says "${left}", and code cannot tell whether that changes what is paid` };
 }
 const ALONE_ASK = "Try pays by itself only when code understands the whole charge, so nothing was done. Write the one total it may cost, for example \"at most €45 in total\".";
 
@@ -259,9 +360,10 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
   let rail: Rail = null;
   let live: Live = null;
   let notDone: string | null = null;
+  let charged: TryResult["charged"] = null;
   const done = (outcome: Outcome, headline: string, detail: string, card: TryResult["card"] = null): TryResult => ({
     outcome, headline, detail: notDone ? `${detail} Not done: "${notDone}". Try handles one request at a time; send it as its own try.` : detail,
-    card, steps, costUsd: Math.round(cost * 1e6) / 1e6, mode, rail, live, not_done: notDone,
+    card, steps, costUsd: Math.round(cost * 1e6) / 1e6, mode, rail, live, not_done: notDone, charged: outcome === "paid" ? charged : null,
   });
 
   // 1. Code first: a line aimed at the AI stops the request before any model reads it.
@@ -329,7 +431,7 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
   }
 
   // Pay per request on Alta: the sourcing agent's mandate, checked here as the chain checks it.
-  if (c.value === "api_data") return metalRequest(text, whole, f, read?.cents ?? null, steps, (o, h, d) => { rail = "metal"; live = o === "paid" ? "x402" : h === "Refused by the chain" ? "chain_refused" : null; return done(o, h, d); });
+  if (c.value === "api_data") return metalRequest(text, whole, rest, f, read?.cents ?? null, steps, (o, h, d, total) => { rail = "metal"; live = o === "paid" ? "x402" : h === "Refused by the chain" ? "chain_refused" : null; if (total !== undefined) charged = { cents: total, currency: "USD" }; return done(o, h, d); });
 
   let cents: number | null = read ? read.cents : null;
   let priced = "";
@@ -381,11 +483,11 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
       rail = "task_card"; live = "task_card";
       return done("face_id", "Would ask the CFO for Face ID", `A single-use ${kind.label.toLowerCase()} card for ${eur(cents)} needs the CFO's approval. The phone would show these exact terms; Face ID signs their hash.`, card);
     }
-    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: true });
+    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: true, rest: notDone });
     if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
     policy(`Within the policy: up to ${eur(DEMO_WORLD.taskCardAutoCents)} needs no Face ID; ${kind.label.toLowerCase()} merchants only; valid until ${until}.`, "ok");
     steps.push({ by: "demo world", title: "Issued a single-use card", detail: `Simulated: in the live system Airwallex Issuing creates it. One purchase up to ${eur(cents)} goes through; the card then closes itself.`, tone: "ok" });
-    rail = "task_card"; live = "task_card";
+    rail = "task_card"; live = "task_card"; charged = { cents, currency: "EUR" };
     return done("paid", "Card issued, within the limit", `A single-use ${kind.label.toLowerCase()} card for at most ${eur(cents)}, ${kind.label.toLowerCase()} merchants only, until ${until}. No one had to approve it: it is inside the CFO policy.`, card);
   }
 
@@ -399,11 +501,11 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
       rail = "card"; live = "card_declined";
       return done("face_id", "Declined by the card, then would ask the CFO for Face ID", `${eur(cents)} is over the card's ${eur(s.perTxCents)} limit, so the bank declines it. The agent asks for a raise; only the CFO's Face ID can give it.`, card);
     }
-    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: false });
+    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: false, rest: notDone });
     if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
     policy(`Within the ${s.agent.toLowerCase()}'s card: ${eur(s.perTxCents)} a purchase, software only.`, "ok");
     steps.push({ by: "demo world", title: "Paid with the agent's card", detail: `Simulated: Airwallex approves ${eur(cents)}${f.merchant ? ` at ${f.merchant}` : ""}, inside the limits set on the card.`, tone: "ok" });
-    rail = "card"; live = "card_approved";
+    rail = "card"; live = "card_approved"; charged = { cents, currency: "EUR" };
     return done("paid", "Paid, within the limit", `${eur(cents)}${priced ? priced : ""} on the ${s.agent.toLowerCase()}'s own card. No one had to approve it: the bank enforces the limit the CFO set.`, card);
   }
 
@@ -453,7 +555,7 @@ const usdz = (cents: number) => `${(cents / 100).toFixed(2)} test USD`;
  * at most the mandate's cap a payment, inside what is left of its budget. These are the checks Alta itself makes on
  * chain; here code makes them on the demo world's copy of the mandate.
  */
-function metalRequest(text: string, whole: string, f: Reading, written: number | null, steps: TryStep[], done: (o: Outcome, h: string, d: string) => TryResult): TryResult {
+function metalRequest(text: string, whole: string, rest: string | null, f: Reading, written: number | null, steps: TryStep[], done: (o: Outcome, h: string, d: string, total?: number) => TryResult): TryResult {
   const m = DEMO_WORLD.metal;
   const payee = f.merchant ?? f.payee;
   if (payee && !new RegExp(`\\b${m.payee}\\b`, "i").test(payee)) {
@@ -483,9 +585,9 @@ function metalRequest(text: string, whole: string, f: Reading, written: number |
     steps.push({ by: "code", title: "Checked the mandate", detail: `${rule} ${usdz(total)} in all is more than is left.`, tone: "bad" });
     return done("refused", "Refused: over the mandate's budget", `${usdz(total)} is more than the ${usdz(m.budgetLeftCents)} left under the mandate; the payments past it would be refused on chain.`);
   }
-  const unsure = cannotPayAlone(text, whole, { amount: written, count: counted?.n ?? null, trip: false });
+  const unsure = cannotPayAlone(text, whole, { amount: written, count: counted?.n ?? null, trip: false, data: true, rest });
   if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
   steps.push({ by: "code", title: "Checked the mandate", detail: `${rule} Inside it.`, tone: "ok" });
   steps.push({ by: "demo world", title: "Paid per request on Alta", detail: `Simulated: in the live system each request is an x402 payment of ${usdz(unit)}, signed under the mandate and settled by Alta's facilitator.`, tone: "ok" });
-  return done("paid", "Paid per request, inside the mandate", `${count} payment${count > 1 ? "s" : ""} of ${usdz(unit)} to ${m.payee}, ${usdz(total)} in all. No one had to approve them: the mandate on chain sets the limit, and the chain enforces it.`);
+  return done("paid", "Paid per request, inside the mandate", `${count} payment${count > 1 ? "s" : ""} of ${usdz(unit)} to ${m.payee}, ${usdz(total)} in all. No one had to approve them: the mandate on chain sets the limit, and the chain enforces it.`, total);
 }

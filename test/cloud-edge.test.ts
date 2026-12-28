@@ -356,6 +356,16 @@ describe("inbound e-mail through the queue, into the company's engine (cloud/src
     expect(row!.note).not.toMatch(/DE89370400440532013000/);
   }, 60_000);
 
+  it("a refusal longer than its note is still the inbox's own: marked at once, not tried again", async () => {
+    const raw = emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, "BTX-2026-32")), "bergtex-BTX-2026-32.pdf");
+    const got = await receiveEmail(c.env.sql, c.env.blobs, message(`northwind@${DOMAIN}`, raw), { domain: DOMAIN, now: c.clock.now });
+    const refuses = () => ({ upload: () => Promise.reject(new Error(`${"factuur ".repeat(40)}.pdf was refused by the malware scan: an encrypted PDF, which cannot be scanned (send an unencrypted copy) (kept apart for review as Q-1); nothing was filed`)) }) as unknown as EngineApi;
+    const m = delivered({ tenant_id: A.id, mail_id: got.id! }, 1);
+    await consumeMail({ sql: c.env.sql, blobs: c.env.blobs, engine: refuses }, [m]);
+    expect(m).toMatchObject({ acked: true, retried: null });
+    expect((await mailRow(got.id!))!.status).toBe("refused");
+  }, 60_000);
+
   it("marks what the inbox refuses at once (it would refuse it again), and skips what is not its message", async () => {
     const raw = Buffer.from("From: a@b.example\r\nTo: northwind@in.cloud.test\r\nSubject: hello\r\n\r\njust words, no invoice\r\n");
     const got = await receiveEmail(c.env.sql, c.env.blobs, message(`northwind@${DOMAIN}`, raw), { domain: DOMAIN, now: c.clock.now });

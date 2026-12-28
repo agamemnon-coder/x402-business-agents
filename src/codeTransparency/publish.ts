@@ -11,13 +11,13 @@ import { approvalPages } from "./pages.js";
 import { committedTrust, loadCodeKey, publishToLog, signManifest } from "./sign.js";
 
 /** The manifest of one target in a bundle folder, from its build report. */
-export function manifestFor(root: string, dir: string, report: BuildReport, t: { name: string; url: string }, provenance?: string): CodeManifest {
+export async function manifestFor(root: string, dir: string, report: BuildReport, t: { name: string; url: string }, provenance?: string): Promise<CodeManifest> {
   const rt = report.targets.find((x) => x.target === t.name);
   if (!rt) throw new Error(`the build report has no ${t.name}`);
   return makeManifest({
     target: t.name, origin: t.url, commit: report.commit, sourceDateEpoch: report.source_date_epoch,
     toolchain: report.toolchain, builds: report.builds, identical: rt.differences.length === 0, inputs: report.inputs,
-    files: bundleFiles(dir, t.name), pages: approvalPages(t.name, t.url), ...(provenance ? { provenance } : {}),
+    files: bundleFiles(dir, t.name), pages: await approvalPages(t.name, t.url), ...(provenance ? { provenance } : {}),
   });
 }
 
@@ -36,7 +36,7 @@ export async function publishManifests(root: string, dir: string, targets: { nam
   const trust = committedTrust(root);
   const out: CodeLogRecord[] = [];
   for (const t of targets) {
-    const signed = await signManifest(manifestFor(root, dir, report, t, o.provenance), codeKey);
+    const signed = await signManifest(await manifestFor(root, dir, report, t, o.provenance), codeKey);
     out.push(await publishToLog(signed, submit, readFileSync(join(root, PURSER_KEY_FILE), "utf8"), o.client, rekorTrust(root), trust));
   }
   return out;

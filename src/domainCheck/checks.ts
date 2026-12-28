@@ -21,11 +21,11 @@
 import { z } from "zod";
 import { checkSecurityTxt } from "./securityTxt.js";
 
-export type RRType = "A" | "AAAA" | "TXT" | "MX" | "CAA" | "DS" | "SOA";
-const TYPE_CODE: Record<RRType, number> = { A: 1, AAAA: 28, TXT: 16, MX: 15, CAA: 257, DS: 43, SOA: 6 };
+export type RRType = "A" | "AAAA" | "TXT" | "MX" | "CAA" | "DS" | "SOA" | "NS" | "CNAME";
+export const TYPE_CODE: Record<RRType, number> = { A: 1, NS: 2, CNAME: 5, AAAA: 28, TXT: 16, MX: 15, CAA: 257, DS: 43, SOA: 6 };
 
 const DohAnswer = z.object({ name: z.string().max(300), type: z.number().int(), data: z.string().max(8192) }).loose();
-const DohResponse = z.object({ Status: z.number().int(), AD: z.boolean().optional(), Answer: z.array(DohAnswer).max(200).optional() }).loose();
+export const DohResponse = z.object({ Status: z.number().int(), AD: z.boolean().optional(), Answer: z.array(DohAnswer).max(200).optional() }).loose();
 export type DohResponse = z.infer<typeof DohResponse>;
 
 export interface HttpAnswer { status: number; headers: Record<string, string>; body: string; location?: string | null }

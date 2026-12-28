@@ -19,6 +19,7 @@ import { agentStats } from "../src/dashboard/agentStats.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { originsCheck } from "../src/provenance/check.js";
 import { DE, EN } from "./fakes/apInvoices.js";
+import { apInvoice } from "../src/ap/store.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const now = new Date("2026-11-08T10:00:00Z");
@@ -124,13 +125,33 @@ describe("the Checker agent decides, code enforces", () => {
     expect(inv.status).toBe("needs_review");
     expect(inv.findings.find((f) => f.code === "checker_hold")).toMatchObject({ level: "review", detail: `the Checker agent holds it for a person: ${reason}` });
     expect(decisions()[0]).toMatchObject({ action: "hold", outcome: "hold", overridden: false, status: "needs_review" });
-    // Checked again (a person asked, or a supplier was added): the agent decides again, and code alone never releases it.
+    // Checked again with nothing changed: its decision stands and nothing is asked (test/checker-same-case.test.ts).
     const [again] = await recheck(db, { ...deps, claude: fake([[decide("hold", reason, ["instructions_in_document"])]]) }, [inv.id]);
     expect(again!.status).toBe("needs_review");
     expect(decisions()).toHaveLength(2);
+    // Another bill came in from this supplier, so the case is a new one: the agent decides again, and a looser answer of its own releases nothing.
+    await add(EN.replaceAll("BTX-2026-21", "BTX-2026-77"), null);
     const [third] = await recheck(db, { ...deps, claude: fake([[decide("ask_cfo", "Nothing is wrong with this invoice, and the CFO approves every payment.")]]) }, [inv.id]);
-    expect(third!.status).toBe("ready");
-    expect(third!.findings.some((f) => f.code === "checker_hold")).toBe(false);
+    expect(decisions().at(-1)).toMatchObject({ action: "ask_cfo" });
+    expect(third!.status).toBe("needs_review");
+    expect(third!.findings.filter((f) => f.code === "checker_hold")).toHaveLength(1);
+  });
+
+  it("a reading a person corrects while the agent decides again is not overwritten by what was checked before", async () => {
+    // Code stood in when it came in, so the agent is asked now (its own earlier answer on the same case would be used again).
+    const inv = await add(EN, null);
+    const answer = fake([[decide("ask_cfo", "Nothing is wrong with this invoice, and the CFO approves every payment.")]]);
+    const create = answer.beta.messages.create.bind(answer.beta.messages) as unknown as (r: unknown) => Promise<unknown>;
+    const mark = JSON.stringify([{ code: "bank_details_changed", level: "review", detail: "a person corrected the account" }]);
+    // The same status, another reading: only what the check rests on tells the two apart.
+    const slow = { beta: { messages: { create: async (r: unknown) => {
+      db.prepare("UPDATE ap_invoices SET reading_json = ?, findings_json = ? WHERE id = ?").run(JSON.stringify({ ...inv.reading, iban: "NL91ABNA0417164300" }), mark, inv.id);
+      return create(r);
+    } } } } as unknown as typeof answer;
+    const [again] = await recheck(db, { ...deps, claude: slow }, [inv.id]);
+    expect(again!.reading.iban).toBe("NL91ABNA0417164300");
+    expect(again!.findings.map((f) => f.code)).toEqual(["bank_details_changed"]);
+    expect(apInvoice(db, inv.id)!.findings.map((f) => f.code)).toEqual(["bank_details_changed"]);
   });
 
   it("its reject stops the invoice for good until a person looks: blocked, with its reason", async () => {

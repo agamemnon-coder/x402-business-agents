@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { makeScope, scopeCheck, TARGETS } from "../../research-sandbox/host/defense.js";
 import { checkBundle, COMPLIANCE_MAP, type HybridKeys, hybridVerify, newHybridKeys, publicOf, type PublicHybrid, redact, ROLE_CAN, signedExport, SignedBundle } from "./admin.js";
+import { cleanJson, cleanLines, outgoing, peopleOf } from "./outgoing.js";
 import { MODEL_RE } from "./assistant.js";
 import { loadBlocklist } from "./blocklist.js";
 import { POLICIES, RULES } from "./firewall.js";
@@ -179,7 +180,7 @@ export function v2(c: V2Ctx) {
         const log = c.run(["journalctl", "-o", "cat", "--no-pager", "-n", "60", "-p", "warning", "-u", "purser-*", "-u", "usbguard.service"]).stdout.split("\n").slice(-60);
         const id = `a${stamp().toLowerCase()}-${randomBytes(2).toString("hex")}`;
         const context = { status: st.ok ? (st as { status?: unknown }).status : null, guard: { findings: guard.findings.slice(-12), proposals: guard.proposals }, log };
-        write(join(ASSIST, "requests", `${id}.json`), `${redact(JSON.stringify({ id, question: r.question, model: s.claude.model, context }))}\n`, 0o644);
+        write(join(ASSIST, "requests", `${id}.json`), `${JSON.stringify({ id, question: redact(r.question), model: s.claude.model, context: cleanJson({ ...context, log: cleanLines(log) }) })}\n`, 0o644);
         const res = c.run(["systemctl", "start", "--no-block", `purser-assistant@${id}.service`]);
         c.log({ event: "assistant.asked", id });
         return res.status === 0 ? { ok: true, id } : fail("failed", "The assistant could not start.");
@@ -211,9 +212,10 @@ export function v2(c: V2Ctx) {
         if (refused) return refused;
         if (r.action === "audit.export") {
           const lines = c.run(["journalctl", "-o", "json", "--no-pager", "--since=-90d", "-u", "purser-*", "-u", "usbguard.service"]).stdout.split("\n").filter((l) => /PURSER_(SETTINGS|GUARD|EGRESS|FETCH)_EVENT|guard\.|settings\.|defense\.|secret\./.test(l)).slice(-5000);
-          const events = lines.map((l) => { const e = json(l) as Record<string, unknown> | null; return e ? { ts: Number(e.__REALTIME_TIMESTAMP ?? 0), unit: String(e._SYSTEMD_UNIT ?? ""), message: redact(String(e.MESSAGE ?? "")).slice(0, 600) } : null; }).filter(Boolean);
+          const events = lines.map((l) => { const e = json(l) as Record<string, unknown> | null; return e ? { ts: Number(e.__REALTIME_TIMESTAMP ?? 0), unit: String(e._SYSTEMD_UNIT ?? ""), priority: Number(e.PRIORITY ?? 6), message: e.MESSAGE } : null; }).filter((e) => e !== null);
+          const names = peopleOf(readText("/etc/passwd") ?? "");
           let runs: string[] = []; try { runs = readdirSync(c.p("/var/lib/purser-sandbox/runs")); } catch { /* none */ }
-          return exportTo("audit", { host: c.hostname(), by: r.role, events, guard: loadState(c.p("")), defense_runs: runs });
+          return exportTo("audit", { host: c.hostname(), by: r.role, events: outgoing(events, { names }).map(({ ts, unit, message }) => ({ ts, unit, message: message.slice(0, 600) })), guard: cleanJson(loadState(c.p("")), [], names), defense_runs: runs });
         }
         const st = c.read("selftest") as { checks?: { id: string; label: string; ok: boolean; detail: string }[] };
         const checks = (st.checks ?? []).map((x) => ({ ...x, iso27001: COMPLIANCE_MAP[x.id]?.iso27001 ?? [], dora: COMPLIANCE_MAP[x.id]?.dora ?? [] }));

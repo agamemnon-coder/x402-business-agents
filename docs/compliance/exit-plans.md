@@ -6,7 +6,7 @@
 
 **For each provider a critical or important function depends on: what stops without it, how Purser keeps safe, and how it would leave. And what a production contract must say.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![DORA Art. 28(8)](https://img.shields.io/badge/DORA-Art._28%288%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Exercised: none yet](https://img.shields.io/badge/exercised-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#contracts-what-a-production-contract-must-include)
+[![Version 1.0](../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![DORA Art. 28(8)](../assets/badges/DORA-Art._28~288~29-007f78.svg)](controls.md)&nbsp;[![Exercised: none yet](../assets/badges/exercised-none_yet-46596a.svg)](#document-control)&nbsp;[![Contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](#contracts-what-a-production-contract-must-include)
 
 [Airwallex](#airwallex) · [Alta](#alta) · [Cloudflare](#cloudflare) · [Anthropic](#anthropic) · [Visa via Airi](#visa-through-airwallex-airi) · [GitHub](#github) · [Contracts](#contracts-what-a-production-contract-must-include)
 
@@ -85,6 +85,7 @@ flowchart LR
   No money rule depends on a model.
 - **Move.** Another model provider behind `src/claude/`, chosen as every model is: the eval cases of
   [agent-evals.md](../agent-evals.md) run on it first, and the default is the cheapest that passed every case.
+  Three agents run on a model that did not: the Coder (24 of 35), Books (16 of 17) and Schedule (15 of 16).
 
 ## Visa through Airwallex Airi
 
@@ -105,9 +106,10 @@ flowchart LR
 
 **Important** for sanctions screening, not for the payment itself.
 
-- **The day it is gone.** Nothing changes at once: payments are screened against the dataset committed under
-  `docs/evidence/sanctions/` (its SHA-256 checked against its record at the runner's start), never against the
-  publisher. Once that dataset is older than the CFO policy's `sanctions.max_age_days` (7 by default), the runner warns
+- **The day it is gone.** Nothing changes at once: a runner screens payments against the dataset committed under
+  `docs/evidence/sanctions/` (its SHA-256 checked against its record at the runner's start), Purser Cloud against the
+  list it stored last (it renews that itself every day, `cloud/src/sanctionsRenewal.ts`; a renewal that fails leaves it
+  as it is, and the owner's alarm says so after day 3); never against the publisher. Once that list is older than the CFO policy's `sanctions.max_age_days` (7 by default), Purser warns
   and holds every payment above the limit to pay alone until the list is updated (`sanctions.stale_hold`,
   `src/compliance/sanctions/gate.ts`); a missing or unverifiable dataset holds the same way: fail closed.
 - **Keep.** The committed dataset and its record (when, from where, each file's SHA-256) as they were.

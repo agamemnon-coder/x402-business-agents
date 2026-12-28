@@ -94,7 +94,9 @@ describe("the README's offline check on Windows", () => {
   it("runs npm ci --ignore-scripts and npm run verify-approval on windows-latest, nothing else, on every push to main and pull request", () => {
     expect(win).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(win).toContain("runs-on: windows-latest");
-    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval"]);
+    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval"]);
+    // On a Mac too (P18-023), under its own name: the required check keeps the name verify-windows.
+    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"]]);
     expect(read("README.md")).toContain("npm run verify-approval");
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
   });
@@ -247,7 +249,7 @@ describe("egress blocked where the release, the packages and the deploys are mad
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps) expect({ f, name, policy: harden(j)?.with?.["egress-policy"] }).toEqual({ f, name, policy: "block" });
     }
     const pub = parsed("publish.yml").jobs;
-    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["gate", "block"], ["build", "block"], ["npm", "block"], ["pypi", "audit"]]);
+    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["gate", "block"], ["build", "block"], ["npm", "block"], ["pypi", "audit"], ["installed", "block"]]);
     expect(read(`${WF}/publish.yml`)).toContain("# Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image");
   });
 });
@@ -398,6 +400,9 @@ describe("the jobs that sign, publish or hold a secret", () => {
         }
       }
     }
+    // The Purser OS rebuild installs inside its script, run as root by a job that signs (purser-os-rebuild.yml).
+    const rebuild = readFileSync(join(WF, "../../appliance/hardening/scripts/rebuild-check.sh"), "utf8");
+    for (const m of rebuild.matchAll(/npm ci[^&\n]*/g)) if (!m[0].includes("--ignore-scripts")) bad.push(`rebuild-check.sh: ${m[0]}`);
     expect(bad).toEqual([]);
   });
 });
@@ -514,12 +519,12 @@ describe("every checkout and every Linux job", () => {
     }
   });
 
-  it("starts with Harden-Runner, but for the Windows job, where it does not run", () => {
+  it("starts with Harden-Runner, but for the Windows and the Mac job, where it does not run", () => {
     const without: string[] = [];
     for (const f of workflows) {
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
     }
-    expect(without).toEqual(["windows.yml verify-windows"]);
+    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos"]);
   });
 });
 
@@ -636,7 +641,7 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     // Each check in exactly one group, the group named in its step's if.
     for (const s of checks) expect({ run: s.run, if: s.if }).toEqual({ run: s.run, if: expect.stringMatching(new RegExp(`^matrix\\.group == '(${groups.join("|")})'$`)) });
     const ran = checks.flatMap((s) => [...s.run!.matchAll(/test\/browser\/([a-z-]+)\.check\.ts/g)].map((m) => m[1]!));
-    expect(ran.sort()).toEqual(["admin-passkey", "approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "try-nav", "try-passkey", "try-rail", "trysign"]);
+    expect(ran.sort()).toEqual(["admin-passkey", "approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "trusted-types", "try-nav", "try-passkey", "try-rail", "trysign"]);
     for (const g of groups) expect({ g, steps: checks.filter((s) => s.if === `matrix.group == '${g}'`).length > 0 }).toEqual({ g, steps: true });
     const cli = jb.steps!.find((s) => s.run === "npm run judge -- --check")!;
     expect(cli.if).toBe(`matrix.group == '${groups[0]}'`);
@@ -682,8 +687,16 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(step.run).toContain('"$RUNNER_TEMP/oasdiff/oasdiff" --version | grep -qF "${OASDIFF_VERSION}"');
     expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
     expect(step.run).toContain('openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR');
-    // What it passes over: only a check made stricter, one line each. A longer list is a new major version.
-    expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed")]);
+    // What it passes over: a check made stricter, or words that change for no caller, one line each. A longer list is a new major version.
+    expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([
+      expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed"),
+      // 25 Dec 2026: three acts that a key was always refused, now with a fresh passkey assertion of the signed-in person.
+      expect.stringContaining("POST /v1/headless/auditor-links the endpoint scheme security `bearer: [read]` was removed"),
+      expect.stringContaining("POST /v1/headless/channels the endpoint scheme security `bearer: [admin]` was removed"),
+      expect.stringContaining("POST /v1/headless/email-senders the endpoint scheme security `bearer: [admin]` was removed"),
+      // 26 Dec 2026: the recovery of a post-quantum key is the CFO's too; every sign-in that could call them still can.
+      ...["", "/{id}/cancel", "/{id}/confirm"].map((p) => expect.stringContaining(`POST /v1/engine/passkey/pq/recovery${p} the security scope \`read\` was added`) as string),
+    ]);
     expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
   });
 

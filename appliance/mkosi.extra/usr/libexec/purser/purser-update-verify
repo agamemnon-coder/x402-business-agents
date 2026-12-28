@@ -25,7 +25,7 @@
 #      (CHANNEL=candidate in /etc/purser/update.conf); a manifest without a channel is a stable release.
 #
 # Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR,
-# PURSER_UPDATE_CONF, PURSER_HSS_KEY, PURSER_HSS_VERIFY.
+# PURSER_UPDATE_CONF, PURSER_HSS_KEY, PURSER_HSS_VERIFY, PURSER_SVN.
 set -euo pipefail
 
 KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
@@ -190,9 +190,19 @@ if [ -n "$fl" ] && newer "$fl" "$new"; then
 fi
 echo "ok    $cur -> $new (floor ${fl:-none})" >&2
 
+# 4b. The security version (P07-008): not below what this machine's TPM remembers, which the disk cannot change. Asked
+# before anything is written; a TPM that does not answer is not a yes. The update check runs without the TPM.
+SVN="${PURSER_SVN:-/usr/libexec/purser/purser-svn}"
+if [ "$METADATA" = 0 ] && [ -x "$SVN" ]; then
+    rel_svn="$(jq -r '.security_version // ""' "$stage/purser-appliance_$new.image.json")"
+    said="$("$SVN" allows "$rel_svn")" || die "release $new: ${said:-the security version could not be checked}"
+    echo "$said" >&2
+fi
+
 # 6. Freshness (appliance/hardening/src/tuf.ts): timestamp.json, signed with the release key (SLH-DSA) and the
 # timestamp key (Ed25519 + ML-DSA-65), not expired, not older than the last one this machine trusted, naming exactly
-# this SHA256SUMS. Recorded as trusted only at install, never by the metadata check.
+# this SHA256SUMS and snapshot.json (timestamp key), which names targets.json (release key): every file with its hash and
+# length, and a security version not below this image's. Recorded as trusted only at install, never by the metadata check.
 FRESHNESS="${PURSER_UPDATE_FRESHNESS:-/usr/libexec/purser/purser-update-freshness}"
 if [ -x "$FRESHNESS" ]; then
     if [ "$METADATA" = 1 ]; then "$FRESHNESS" "$stage" --status-only || die "the release's timestamp is not fresh (above)"

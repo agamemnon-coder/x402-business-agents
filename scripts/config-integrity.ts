@@ -19,7 +19,7 @@ export const MANIFEST = "docs/security/config-integrity.json";
 
 /** The security-relevant configuration, files and folders (a folder: every file directly in it). */
 export const CONFIG_PATHS = [
-  "cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "cloud/public/_headers",
+  "cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "worker/wrangler.gateway.jsonc", "cloud/public/_headers",
   ".github/workflows/", ".github/CODEOWNERS", ".github/dependabot.yml", ".semgrep/purser.yml",
   "src/config/policy.ts", "src/config/cryptoAgility.ts", "src/config/agents.ts",
   "scripts/pr-threat-model.ts", "scripts/pr-change-ticket.ts", "scripts/deploy.ts", "docs/security/code-scan.json",

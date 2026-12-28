@@ -20,6 +20,7 @@ import { cardHoursRefusal, effectiveCardHours, refuseOutsideCardHours, storedCar
 import { cardHoursWords, listOf } from "./cardHours.js";
 import { policyVersion } from "./versions.js";
 import { cardMetadata } from "../airwallex/cardBody.js";
+import { askCardMoney, heldSql, readCardMoney } from "./cardMoney.js";
 
 export interface CardRow {
   /** An own agent (sourcing, support, treasury) or an outside one (ext:<name>, P1). */
@@ -229,7 +230,8 @@ export function expectedByWindow(db: DB, agent: string, transactionId: string, a
   if (!fits.length) return false;
   // The other approved authorisations of this amount on this card since the first of these windows opened: each used one.
   const from = new Date(Math.min(...fits.map((r) => Date.parse(r.ts))) - WINDOW_SKEW_MS).toISOString();
-  const used = (db.prepare("SELECT COUNT(*) AS n FROM card_transactions WHERE agent = ? AND amount_cents = ? AND approved = 1 AND transaction_id <> ? AND occurred_at >= ? AND occurred_at <= ?")
+  // One the merchant let go or that came back used its window too: the same purchase is not made again by itself.
+  const used = (db.prepare("SELECT COUNT(*) AS n FROM card_transactions WHERE agent = ? AND amount_cents = ? AND (approved = 1 OR status IN ('REVERSED', 'EXPIRED')) AND transaction_id <> ? AND occurred_at >= ? AND occurred_at <= ?")
     .get(agent, amountCents, transactionId, from, new Date(at.getTime() + WINDOW_SKEW_MS).toISOString()) as { n: number }).n;
   return used < fits.length;
 }
@@ -484,6 +486,11 @@ function purchaseAnswered(db: DB, agent: string, last4: string, amount: string, 
   return p ? { origin: parseOrigin(JSON.stringify((JSON.parse(p.payload_json) as { origin?: unknown }).origin ?? null)) } : undefined;
 }
 
+/** A refund, a chargeback or a release: news about money that comes back or was never taken, not a charge. */
+export const movesBack = (t: CardTransaction): boolean => /REFUND|REVERSAL|CREDIT/i.test(t.type) || /CREDIT/.test(t.category ?? "") || t.subtype === "CLEARING_REVERSAL";
+/** One piece of news, however often it is told: its event's id, else what it says and when it happened (two parts of one amount are two). */
+const newsKey = (t: CardTransaction): string => t.eventId ?? `${t.transactionId}:${t.type}:${t.status}:${t.amountCents}:${t.occurredAt}`;
+
 /** Records an Airwallex authorisation once. Returns true if it was new. */
 export function ingestCardTransaction(db: DB, t: CardTransaction, source: CardTxSource, now = new Date(), purpose?: string): boolean {
   const card = db.prepare("SELECT agent, last4 FROM cards WHERE card_id = ?").get(t.cardId) as { agent: string; last4: string } | undefined;
@@ -508,30 +515,38 @@ export function ingestCardTransaction(db: DB, t: CardTransaction, source: CardTx
     }
     // A declined one in the list has only the older id, its webhook the card transaction id: the same card, amount,
     // outcome and moment is the same authorisation.
-    const old = (db.prepare("SELECT status, approved FROM card_transactions WHERE transaction_id = ?").get(t.transactionId)
-      ?? db.prepare("SELECT status, approved FROM card_transactions WHERE card_id = ? AND amount_cents = ? AND approved = ? AND occurred_at = ?")
-        .get(t.cardId, t.amountCents, t.approved ? 1 : 0, t.occurredAt)) as { status: string; approved: number } | undefined;
+    const old = (db.prepare("SELECT status, approved, money_state FROM card_transactions WHERE transaction_id = ?").get(t.transactionId)
+      ?? db.prepare("SELECT status, approved, money_state FROM card_transactions WHERE card_id = ? AND amount_cents = ? AND approved = ? AND occurred_at = ?")
+        .get(t.cardId, t.amountCents, t.approved ? 1 : 0, t.occurredAt)) as { status: string; approved: number; money_state: string | null } | undefined;
+    // Money coming back, or a charge let go: never a charge of its own (P13-034). Airwallex's events are read for it.
+    if (movesBack(t)) {
+      askCardMoney(db, t.cardId, newsKey(t), `${t.category ?? t.type} on the ${card.agent} card`, now);
+      if (old && old.status !== t.status && !t.approved) db.prepare("UPDATE card_transactions SET status = ? WHERE transaction_id = ? AND approved = 0").run(t.status, t.transactionId);
+      return false;
+    }
+    // The merchant took it, all or part: how much is read from the events, not from this one.
+    if (t.approved && (t.type === "CLEARING" || t.subtype === "INCREMENTAL_AUTHORIZATION")) askCardMoney(db, t.cardId, newsKey(t), `${t.subtype ?? t.type} on the ${card.agent} card`, now);
     if (old) {
       // Later news about the same authorisation (it cleared, or was reversed) updates the row.
-      if (old.status !== t.status) db.prepare("UPDATE card_transactions SET status = ?, approved = ? WHERE transaction_id = ?").run(t.status, t.approved ? 1 : 0, t.transactionId);
-      if (old.approved === 1 && !t.approved) {
+      // What the events settled stands: a late or repeated word about the authorisation does not undo it.
+      if (old.status !== t.status && old.money_state === null) db.prepare("UPDATE card_transactions SET status = ?, approved = ? WHERE transaction_id = ?").run(t.status, t.approved ? 1 : 0, t.transactionId);
+      if (old.approved === 1 && !t.approved && old.money_state === null) {
         audit(db, card.agent as Actor, "card.charge_reversed", t.transactionId, { origin: { actor: "external", party: "merchant", name: t.merchant || "a merchant" }, agent: card.agent, last4: card.last4, merchant: t.merchant, amount: fromCents(t.amountCents), currency: t.currency, status: t.status, source }, now);
       }
       return false;
     }
     const at = Number.isFinite(Date.parse(t.occurredAt)) ? new Date(t.occurredAt) : now;
-    const refund = /REFUND|REVERSAL|CREDIT/i.test(t.type);
     // Freeze by default: an approval Purser did not start (seen by the webhook or the poll) that fits no window it opened.
-    const unexpected = t.approved && source !== "simulation" && !card.agent.startsWith("task:") && !refund && !expectedByWindow(db, card.agent, t.transactionId, t.amountCents, at);
+    const unexpected = t.approved && source !== "simulation" && !card.agent.startsWith("task:") && !expectedByWindow(db, card.agent, t.transactionId, t.amountCents, at);
     // Governance: every transaction leads back to the agent (the card's), the task (the purpose: the caller's, else the
     // purchase window's) and the policy version that allowed it (the window's, else the one in force now).
     const win = unexpected || card.agent.startsWith("task:") ? undefined : windowFor(db, card.agent, t.amountCents, at);
     const why = purpose ?? win?.why;
     const policyVersionNo = typeof win?.policy_version === "number" ? win.policy_version : policyVersion(db, now).version;
     db.prepare(
-      `INSERT INTO card_transactions (transaction_id, card_id, agent, merchant, mcc, amount_cents, currency, status, approved, failure_reason, purpose, source, occurred_at, recorded_at, policy_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(t.transactionId, t.cardId, card.agent, t.merchant, t.mcc, t.amountCents, t.currency, t.status, t.approved ? 1 : 0, t.failureReason, why ?? null, source, t.occurredAt, now.toISOString(), policyVersionNo);
+      `INSERT INTO card_transactions (transaction_id, card_id, agent, merchant, mcc, amount_cents, currency, status, approved, failure_reason, purpose, source, occurred_at, recorded_at, policy_version, lifecycle_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(t.transactionId, t.cardId, card.agent, t.merchant, t.mcc, t.amountCents, t.currency, t.status, t.approved ? 1 : 0, t.failureReason, why ?? null, source, t.occurredAt, now.toISOString(), policyVersionNo, t.lifecycleId ?? null);
     // Logged under the agent whose card it is; the decision itself is Airwallex's. D24: who started the charge is the
     // purchase's own origin (the agent's run, the CFO's task card), or the merchant charging the card by itself.
     const own = source === "simulation" ? currentOrigin() : null;
@@ -558,10 +573,9 @@ export function ingestCardTransaction(db: DB, t: CardTransaction, source: CardTx
     }
     // Counted against the agent's velocity limits at the moment it happened; a breach stops the agent, and the next
     // card sync (every few seconds on the runner) freezes its card at Airwallex.
-    // A refund or reversal from the merchant is money coming back, not spending.
     // A task card (Ask Purser) is not an agent: Airwallex lets it pay once, up to the approved amount, which is
     // stricter than any velocity limit, so it is not counted there.
-    if (!refund && !card.agent.startsWith("task:")) velocityObserve(db, card.agent, t.amountCents, t.approved, at);
+    if (!card.agent.startsWith("task:")) velocityObserve(db, card.agent, t.amountCents, t.approved, at);
     return true;
   }).immediate();
 }
@@ -581,12 +595,14 @@ export async function pollCardTransactions(db: DB, rail: IssuingRail, now = new 
       if (ingestCardTransaction(db, t, "poll", now)) fresh++;
     }
   }
+  // What the webhooks and the list asked for: settled in part, released, refunded, charged back (./cardMoney.ts).
+  await readCardMoney(db, rail, now);
   return fresh;
 }
 
-/** What the agent's card spent (approved) in the calendar month of `now`, in cents. */
+/** What the agent's card spent (approved) in the calendar month of `now`, in cents, with what a merchant may still take. */
 export function cardSpendCents(db: DB, agent: string, now = new Date()): number {
   const month = now.toISOString().slice(0, 7);
-  const r = db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?").get(agent, month) as { s: number };
+  const r = db.prepare(`SELECT COALESCE(SUM(${heldSql(db)}), 0) AS s FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?`).get(agent, month) as { s: number };
   return r.s;
 }

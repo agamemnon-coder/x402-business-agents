@@ -41,8 +41,11 @@ It has its own alarm, so honeytokens can never use up the tamper alarm; the call
 unknown key. Honeytokens are API-key-shaped tokens with an id that
 starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
 only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
-the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
-held, and find who reached it. `test/cloud-honeytoken.test.ts`.
+the repository, and its id goes on the Worker (`wrangler secret put HONEYTOKEN_IDS`: every planted id, separated by
+commas; never in `wrangler.jsonc`). A listed one always has its own rows (`planted: true`) and its own alarm, which names
+it; one that is not listed shares both with every made-up id of that shape. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
+held, and find who reached it. `test/cloud-honeytoken.test.ts`. List the ids you planted in the Worker secret
+`PLANTED_HONEYTOKENS` (comma-separated), or none of them reaches your phone: only a listed one does.
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
 `/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
@@ -50,7 +53,21 @@ sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvent
 `SECURITY_ALARMS` variable). Since v1.7.0 that is all they say in public: how many and which rule told anyone how near
 a threshold their own attempts were. Owner action: have the uptime monitor alert when `security.ok` is false, then
 read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
-counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
+counts per rule (`GET /api/security` with the viewer link). The `log_suppressed` alarm: more refusals than the log keeps
+rows for, so some have none. The `log.suppressed` rows say of which kind, since when and, once the day is over, how many
+and the first few; every one of them is in Workers Logs (`security.<kind>`). Codes (`src/ops/health.ts`):
+
+**On the owner's phone** (24 December; `cloud/src/alarmPush.ts`): tampering, a planted key, an integrity alarm, a new admin
+passkey, an owner recovery or the freeze sends one push to the topic in `OPERATOR_NTFY_URL`, at most one per rule per hour,
+with no company and no detail: read the log. Bursts of wrong keys, refusals and rate limits send none, and neither does a
+standing finding's daily repeat, a canary in a mailed
+invoice, a planted key that is not in `PLANTED_HONEYTOKENS`, or a new company's first checkpoints. An alarm from a company's engine goes out with the next scheduled run (every five minutes
+on Purser Cloud, hourly on the demo). Without the topic nothing is sent and the log says `alarm_push_off`.
+
+An alarm nobody has seen comes back every half hour, three times, also to the topic in `OPERATOR_SECOND_NTFY_URL` if there is
+one (26 December). It stops when a named admin signs in, or confirms an act, with their passkey; the log says `alarm_seen`
+with who and after how many minutes, and `alarm_watch` keeps it. A new admin passkey, an owner recovery or the freeze comes
+back once, whoever signs in: the one who did it cannot quiet it.
 
 | Code | Means | First action | Clears when |
 |---|---|---|---|
@@ -107,6 +124,30 @@ always a proposal.
 Status: tested against stand-ins (`test/freeze.test.ts`, Lab scenario "Emergency stop"); `CARD_INACTIVE` checked live
 on a single card. The full stop has not been pulled live end to end.
 
+### Everything at once: the platform freeze (last resort)
+
+**When:** the platform itself is in danger (somebody else is in it, or it pays what nobody signed), and stopping one
+company is not enough. It stops every write of Purser Cloud and every bank call through kit11's gateways; reading and logging
+in with a passkey go on (`cloud/src/platformFreeze.ts`). It does not stop a runner on a company's own computer: use the
+emergency stop above for that.
+
+**How:** with the wrangler login of the Cloudflare account, from the repository root, after `npm --prefix worker ci`. No admin session is needed. Run both:
+
+```sh
+node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'owner, by hand', 'last resort', strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET on_since = excluded.on_since, by = excluded.by, reason = excluded.reason, updated_at = excluded.updated_at"
+node worker/node_modules/wrangler/bin/wrangler.js secret put PLATFORM_FREEZE -c worker/wrangler.jsonc
+```
+
+The second one asks for a value: type `on`. For the demo, run the first one with `purser-try` and `cloud/wrangler.try.jsonc`.
+
+**Check:** `node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "SELECT on_since, by, reason FROM platform_freeze"`
+shows a time under `on_since`. A database restore puts the old state back: freeze again after one.
+
+**Lifting it:** only when the cause is gone. First kit11 (the second command, type `off`), then the Cloud:
+`node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "UPDATE platform_freeze SET on_since = NULL, reason = 'lifted by hand' WHERE id = 'freeze'"`.
+
+Status: the two statements are run by `test/deploy-older.test.ts` on a test database. Not yet used on the account.
+
 ## Incidents
 
 ### A suspected fake invoice (business email compromise)
@@ -144,7 +185,7 @@ exercised live.
 | The Airwallex API key | `.env` | Make a new scoped key in Airwallex ([airwallex.md](airwallex.md#the-scoped-key)), put it in `.env`, `npm run health`, delete the old key in Airwallex | Not yet exercised |
 | The Airwallex webhook signing secret | Keys dir, the Worker's secrets | `npm run cards -- webhook --replace` (new subscription first, secret to relay and runner, then the old one deleted) | Exercised live (30 October) |
 | The compliance key (send policy) | Keys dir; in production a signer of its own | Cancel every unused decision (`cancel`, signed by the old key), then deploy a new contract with the new key and move the funds by policy | Cancel exercised live; rotation not yet exercised |
-| The audit checkpoint key (20 November) | Keys dir, named by `PURSER_CHECKPOINT_KEY_FILE`; never the ledger | `npm run verify-audit -- rotate --new-key <file>` ("The audit log does not match its checkpoint", below) | Tested (`test/audit-checkpoints.test.ts`); exercised in the checkpoint drill ([20 Nov](runs/2026-11-20-checkpoint-drill.md)), rotation not drilled; not on a standing runner |
+| The audit checkpoint key (20 November) | Keys dir, named by `PURSER_CHECKPOINT_KEY_FILE`; never the ledger | `npm run verify-audit -- rotate --new-key <file> --new-pq-key <file>` ("The audit log does not match its checkpoint", below) | Tested (`test/audit-checkpoints.test.ts`); exercised in the checkpoint drill ([20 Nov](runs/2026-11-20-checkpoint-drill.md)), rotation not drilled; not on a standing runner |
 | The Metal RPC credential | `.env` | Make a new one in the Metal console, put it in `.env`, restart | Not yet exercised |
 
 Never put a key in chat, a log, an issue or git. The secret scan runs before every commit, and gitleaks runs in CI on
@@ -163,10 +204,11 @@ no deployment has it set yet.
 
 **Switching it on** (operator, runner stopped):
 
-1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint.pem` makes an Ed25519 key, mode 0600. It refuses
-   a path inside this repository. Keep it with the runner's other keys, never in the ledger or in git. Write down the
-   printed public key and key id where an auditor can read them (they pin it with `--trust`).
-2. Set `PURSER_CHECKPOINT_KEY_FILE` to that file. Optional: `PURSER_CHECKPOINT_FILE` (default
+1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint.pem` makes two keys apart, mode 0600: an
+   Ed25519 key in that file and an ML-DSA seed in `audit-checkpoint.pem.ml-dsa` (or where `--pq-out` says). It refuses
+   a path inside this repository. Keep them with the runner's other keys, never in the ledger or in git. Write down the
+   printed public keys and key ids where an auditor can read them (they pin it with `--trust`).
+2. Set `PURSER_CHECKPOINT_KEY_FILE` and `PURSER_CHECKPOINT_PQ_KEY_FILE` to those files. Optional: `PURSER_CHECKPOINT_FILE` (default
    `<ledger>.checkpoints.jsonl`; put it on another disk, or copy it off the host regularly),
    `PURSER_CHECKPOINT_EVERY_MS` (default 300000), `PURSER_CHECKPOINT_TRUST` (more pinned public keys, comma-separated).
 3. On a ledger that already has rows: `npm run verify` (the chain must verify), then `npm run verify-audit -- init`.
@@ -190,17 +232,20 @@ no deployment has it set yet.
      (`npm run verify-log` shows the chain; the dashboard's audit view the rows), compare them with Airwallex and the
      chain. Only if each one is a payment that really happened: `npm run verify-audit -- checkpoint --accept-tail`
      signs them, and the alarm clears.
-   - `key_rotated`: this runner still has the old key after a rotation; start it with the new one.
+   - `key_rotated`: this runner still has the old key after a rotation, or not its ML-DSA key; start it with the files
+     of the current one.
 4. A ledger restored from a backup older than the latest checkpoint is refused (`truncated`): keep the old checkpoint
    file as evidence, move it aside, and start a new one with `npm run verify-audit -- init` once the restored ledger
    has been checked.
 
-**Rotating the checkpoint key** (planned, or when the key may have leaked), runner stopped:
+**Rotating the checkpoint key** by hand, when it may have leaked (once a year the runner does it by itself:
+[key-management.md](security/key-management.md#rotation)), runner stopped:
 
 1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint-2.pem`.
-2. `npm run verify-audit -- rotate --new-key <keys dir>/audit-checkpoint-2.pem`: a checkpoint signed with the old key
+2. `npm run verify-audit -- rotate --new-key <keys dir>/audit-checkpoint-2.pem --new-pq-key
+   <keys dir>/audit-checkpoint-2.pem.ml-dsa`: a checkpoint signed with the old key
    that introduces the new one, then one signed with the new one. It is refused if the ledger does not match.
-3. Set `PURSER_CHECKPOINT_KEY_FILE` to the new file, start the runner, destroy the old key. A checkpoint the old key
+3. Set `PURSER_CHECKPOINT_KEY_FILE` and `PURSER_CHECKPOINT_PQ_KEY_FILE` to the new files, start the runner, destroy the old key. A checkpoint the old key
    signs after this is refused (`rotated_out_key`). Auditors who pinned the old key follow the rotation; give them the
    new public key too.
 
@@ -255,7 +300,9 @@ widest:
 2. **Pause that agent.** `npm run policy -- set pause.<agent> on --reason "…"`, then Face ID. Purser refuses its
    payments at once, its next wake is idle, and its Metal mandate is revoked on chain. If the revoke failed (an RPC
    error, a restart), `/health` shows `pause_not_revoked`: run `npm run pause -- sync`. The other agents carry on.
-   Resuming is `set pause.<agent> off` with Face ID. Tested: `test/agent-pause.test.ts`.
+   Resuming is `set pause.<agent> off` with Face ID. If the chain's answer to it was lost, the agent stays paused and
+   `/health` shows `resume_unknown`: the same command reads the chain, records what was spent before and revokes what the
+   resume had bound (none bound: run it again after half an hour). Tested: `test/agent-pause.test.ts`.
 3. **The emergency stop** when it is not clear which agent, or a payment is unknown: every agent payment refused, every
    card frozen at Airwallex (above).
 4. **The kill switch for the agents' own decisions:** restart the runner with `KIT11_AGENTS=off` (and
@@ -422,6 +469,47 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
    resumes them by their keys, never by sending again) and the proposals that expired while it was down (propose them
    again; never force).
 
+### An engine that came back with another key
+
+**What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
+key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
+that company, on either route; no bank file is handed out, and the company's pages and archive in Purser Cloud take nothing new
+from this engine: also not the stop, the frozen suppliers and the revoked keys it held when it was first refused, nor its approval
+keys and audit checkpoints (no owner is told of them, and no `keylog_anchors` or `engine_checkpoint_anchors` row is written). A
+person can still read, stop and reject; a stop or a revoked key a person makes there is kept, and stands on the right engine too,
+also when D1 refused it at first and the engine opened again in between. Every owner is told of such a stop.
+
+**Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
+were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).
+
+1. Find out what happened to the engine first: a restore, an emptied object, a wrong object. The right engine put back ends
+   this by itself. If a person stopped all payments in the meantime, that stop stands on it, also when it was lifted in the wrong
+   engine: a lift made there is not kept, so lift it again with the passkey.
+2. Only if the old engine is gone for good: with the company, lay its open bills beside what the bank and Airwallex paid, and
+   take every bill that was paid out of the payments to make.
+3. Then, and only then, accept the new key, once, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('<company id>', 'compared', '<now>') ON CONFLICT(tenant_id) DO UPDATE SET print = excluded.print, kept_at = excluded.kept_at"
+   ```
+
+   The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
+   Each owner is then told of the approval keys in that engine. If the company had no `keylog_anchors` row and the engine opened again
+   while it was refused, they also get one alarm, `keylog.alarm` ("no anchor for a key log of ... entries"): it belongs to this step.
+4. **When the company has a `keylog_anchors` row** (its key log ran before) and the accepted engine holds an older or an empty
+   key log, no approval key counts yet: a bill can be planned, but its approval makes no payment, no owner is told of the keys,
+   and every owner gets `keylog.alarm` ("it was cut back to ..."). That is the guard against a key log cut back, and only a person ends it:
+   with the owners, compare the approval keys in that engine (Settings, Security) with the ones they know, and stop here if one is not
+   theirs. Then keep a copy of the row with the notes of step 3, and remove that one company's row, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "SELECT * FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "DELETE FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   ```
+
+   Deploy the Worker again, so that the engine opens again: it logs its keys, and each owner is told of them. A payment signed before
+   this stays refused: plan it again and have it signed again.
+
 ## Purser Cloud (added 9 November)
 
 Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the
@@ -433,7 +521,7 @@ and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**
 
 Who acts:
 
-- **Platform admin** (Max): holds the platform admin token (only its SHA-256 is a Worker secret) and the Cloudflare
+- **Platform admin** (Max): holds a named platform admin key (only its SHA-256 is a Worker secret; [below](#platform-admin-keys)) and the Cloudflare
   account.
 - **A company's owners:** sign in with a passkey and manage their own keys, people, webhook and exports.
 
@@ -473,7 +561,8 @@ channel or a failed delivery is an alarm there too.
   lost for good: [key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone).
 
 New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
-second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
+second owner, who was one with that passkey a day before the change, confirms one sooner
+(`POST /v1/alerts/pending/{id}/confirm`). A company with one owner, or whose second owner is new, waits the full day.
 
 New companies' engines are created in the EU (`ENGINE_JURISDICTION`, `eu` unless set to `global`; recorded in D1
 `engine_placements`). An existing company keeps its object outside a jurisdiction: moving it is an export into a new EU
@@ -512,7 +601,8 @@ existing company: its engine would then be a new, empty object.
 - **A platform admin key** (`pak_<id>_…`, see "Platform admin keys" below): remove its entry from `ADMIN_KEYS`
   (`npx wrangler secret put ADMIN_KEYS -c <config>` with the other entries only); it stops working when the secret is
   live. Its uses are `admin.action` rows under `platform:<id>` in `GET /v1/admin/security-log`.
-- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; it creates companies and issues owner recoveries):
+- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; refused on both deployments since 25 December 2026; before that it
+  made companies and, until 20 November, issued owner recoveries):
   1. Delete it and use admin keys instead: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`. The old token
      stops working when the deletion is live.
   2. Look for what the old one did: every owner recovery is a `recovery.issued` security event of the company and was
@@ -524,9 +614,9 @@ existing company: its engine would then be a new, empty object.
 - **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
   at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
   open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
-  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value it
-  cannot be rotated: leave it as it is
-  ([key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone)).
+  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value,
+  the steps below cannot be done: set the new key beside it as `OAUTH_TOKEN_KEY_NEXT` instead, and the Worker moves everything
+  ([key-management.md](security/key-management.md#changing-the-sealing-key-without-its-old-value)).
   1. Make a new key: `openssl rand -base64 32`.
   2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
      `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
@@ -543,6 +633,37 @@ existing company: its engine would then be a new, empty object.
   `npx wrangler secret put SESSION_SECRET`. Every session of every company ends and every export link stops working;
   owners sign in again with their passkeys and ask for fresh export links. API keys are not affected. Not yet
   exercised.
+
+## The platform's door
+
+A login of its own in front of Purser's platform routes, beside the admin key and its passkey (`cloud/src/adminDoor.ts`). It is off
+until both settings are there; `GET /v1/health` says which it is (`admin_door`: `none`, `access`, or `misconfigured`).
+
+1. In Cloudflare, Zero Trust, Access, make a self-hosted application for the cloud's host with the paths `/v1/admin`, `/v1/stats`,
+   `/v1/try/ops` and `/v1/try/admin`, with a policy that lets in the admins' own addresses only.
+2. Set `ADMIN_ACCESS_TEAM_DOMAIN` (`<team>.cloudflareaccess.com`) and `ADMIN_ACCESS_AUD` (the application's audience tag, 64 characters)
+   as plain variables of the Worker, both in one version. One without the other, or a value that is no such thing, shuts the door
+   for everybody.
+3. Open `https://<the cloud>/v1/admin/freeze` in the browser once and sign in there. Then the platform page works as before, for as
+   long as that login lasts.
+
+A request without a valid login is refused with 401 `admin_door` before the admin key is read, and written to the security log.
+To go back: take both variables away.
+
+## Tenant check
+
+Asks a running Purser Cloud for one company's records with another's key, both ways, over every route of the code
+(`src/ops/tenantCheck.ts`). About ten minutes, because it stays under the limit per key.
+
+1. On the platform page make two sandbox companies for this, nothing else. In each: a passkey, one practice invoice, and an
+   admin key that ends tomorrow (Settings, API keys).
+2. `PURSER_CHECK_KEY_A=… PURSER_CHECK_KEY_B=… npm run cloud:tenant-check -- https://<the cloud>`. It refuses a company that is not a
+   sandbox. It prints routes, statuses and counts, never a key or an answer.
+3. "Nothing crossed" and exit code 0: done. A line that says `CROSSED`: freeze the platform (above), then look at that route.
+4. Close both companies.
+
+It sends a write only to a route that names a record, with an empty body and the other company's id. What it does not reach: the
+routes only a signed-in person may use (it counts them), and a write that names no record.
 
 ### Platform admin keys
 
@@ -570,28 +691,34 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    **I saved it** or leave the page. Copy the key into the password manager, then copy the entry for step 2.
 2. **Allow it:** add the printed entry (`id:sha256:scopes:last-day`, no secret in it) to the other entries, one per
    line, and set them: `npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc` (and `-c cloud/wrangler.jsonc`
-   for the product cloud). Check it: `GET /v1/admin/companies` with `Authorization: Bearer <key>` answers 200, and
-   `GET /v1/admin/security-log?kind=admin.action` shows the call under `platform:<id>`.
+   for the product cloud). Check it: `GET /v1/admin/companies` with `Authorization: Bearer <key>` answers 403
+   `admin_passkey_required` (the key is known, its passkey comes next: step 2b); 401 means that the entry is not there.
    **From the Cloudflare dashboard instead of wrangler:** Workers & Pages → `purser-cloud` (or `purser-try` for the
    hands-on deployment) → Settings → Variables and Secrets. No `ADMIN_KEYS` yet: Add, type **Secret**, name
    `ADMIN_KEYS`, value the entry. Already there: edit it; the dashboard never shows a secret's value, so the value you
    type replaces it: paste every entry that should keep working and the new one, one per line (entries hold no
    secret, so keep the current list in your notes). Then Deploy. The check above needs a tool that sends an
    `Authorization` header (curl, or an API client); the page does not do it.
-2b. **Register the admin's passkey** (production requires it for every platform action): on the phone or laptop that
-   will hold it, open https://app.purseragent.com/tools/admin-passkey (the cloud's own page,
-   `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice. The key is
-   used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per admin id: a second one is
-   refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
+2b. **Register the admin's passkey, once on each deployment.** Both require it for every platform action, and a passkey
+   belongs to the address it was made on, so one made for the product does not work on the hands-on deployment. After
+   the deploy, on the phone or laptop that will hold the passkey:
+   1. Open https://purser-try.max-31b.workers.dev/tools/admin-passkey (the cloud's own page,
+      `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice.
+   2. Do the same on https://app.purseragent.com/tools/admin-passkey, if you did not register there before.
+   3. Look whether it works: open https://purser-try.max-31b.workers.dev/v1/try/ops and press **Show with Face ID**. The
+      totals of the hands-on deployment appear.
+
+   "Does not know this key yet" means that the key's entry is not in that deployment's `ADMIN_KEYS`: do step 2 for it, then
+   try again. The key is used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per
+   admin id: a second one is refused (a new passkey comes with a new admin key). Browser check:
+   `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
    answers 401 and says so.
-4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every
-   scope, so nothing breaks on the deploy; each use is logged as `platform:legacy` with an `admin.legacy_token_used`
-   warning. Once the admin keys work (step 2), delete it: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
-   Until then the platform admin is still a shared token (docs/security/asvs-l2.md, V2.5.4).
-   **The product cloud refuses it already:** with `DEPLOYMENT=production` (`cloud/wrangler.jsonc`) the legacy token
-   answers 403 `admin_named_key` on every platform route, whether or not the secret is set.
+4. **The old single token does nothing any more** (since 25 December 2026 on the hands-on deployment too): it answers 403
+   `admin_named_key` on every platform route of both deployments, and 401 once a named admin has a passkey there or
+   `ADMIN_TOKEN_SHA256` is deleted. A named admin removed later does not bring it back. Delete the
+   secret where it still is: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
 5. **Each admin's passkey (X-PLAN-002, `cloud/src/adminPasskeys.ts`):** a key alone is a bearer secret, so each named
    admin registers one passkey, bound to their id, and every platform action of theirs then needs that passkey's fresh
    step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`), paste the key,
@@ -599,9 +726,26 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
    (public key and its assertion), then `POST /v1/admin/passkey/challenge {"purpose":"step-up"}`, `POST /v1/admin/step-up`,
    and send the answer's `step_up` as `x-purser-admin-step-up`. An admin has one passkey: a lost passkey means a new
-   admin key (a new id, step 1) and the old entry removed. On the product cloud every platform action needs it: an admin
-   with no passkey yet can only register one (403 `admin_passkey_required` elsewhere). Elsewhere (the hands-on
-   deployment, a test cloud) an admin who registered one needs it; one who did not still acts with the key alone.
+   admin key (a new id, step 1) and the old entry removed. On both deployments every platform action needs it: an admin
+   with no passkey yet can only register one (403 `admin_passkey_required` elsewhere).
+   Some acts on a company wait a day, or for a second admin (`cloud/src/platformActs.ts`, [roles](security/roles.md)): the
+   platform page lists them with "Start it now" for whoever may be the second person, and lists each freeze nobody looked back
+   on yet.
+6. **Scripts hold no passkey.** Against a deployed Worker `npm run cloud:smoke` and `npm run try:load` stop and say so; the
+   figures and the switches of the hands-on deployment are on its `/v1/try/ops` page, with your passkey. The scripts run
+   against a local Worker, where they make a passkey of their own (`scripts/scriptAdmin.ts`):
+   - make a key for the run (step 1, `--days 1`) and put three lines in a file outside the repository:
+     `ADMIN_KEYS=<its entry>`, and `SESSION_SECRET=` and `PURSER_CLOUD_CHECKPOINT_KEY=`, each with 48 or more random characters;
+   - start the Worker:
+     ```bash
+     npm run cloud:pdfjs && worker/node_modules/.bin/wrangler dev --local -c cloud/wrangler.try.jsonc --port 8787 --env-file <that file> --persist-to <an empty folder> --var RP_ID:localhost --var ORIGIN:http://localhost:8787 --var ENGINE_JURISDICTION:global
+     ```
+   - let its daily job run once, which stores the sanctions list, then run the script with the key in the environment
+     variable `PURSER_ADMIN_TOKEN`:
+     ```bash
+     curl http://localhost:8787/cdn-cgi/handler/scheduled && npm run cloud:smoke -- http://localhost:8787
+     ```
+   One key serves one run on the same folder: the next run takes a new key or an empty folder.
 
 ### A company compromised
 
@@ -614,11 +758,29 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
 2. **No owner can sign in:** owner recovery (next section).
 3. **Stop everything for the company** (last resort, the owners' own decision): `POST /v1/close` ends all access at
    once and keeps the records for the retention period. Its engine pays nothing more, also not a payment that was signed
-   and waits in its cancel window; a payout already sent is still looked up. It cannot be undone from the API. Not yet exercised outside
+   and waits in its cancel window; a payout already sent is still looked up. Every owner is told by e-mail. It cannot be undone from the API. Not yet exercised outside
    the tests (`test/cloud-retention.test.ts`).
 
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's
 passkey on the runner.
+
+### A company's books stand still, or hold rows its engine did not write (added 24 December)
+
+The company's owners got an e-mail ("Your company's books in Purser Cloud stand still"), `GET /v1/admin/companies` shows
+`books` on that company, and the security log has a `tamper.alarm`. Nothing was paid by it: what a person signs comes from
+the engine itself, not from these pages.
+
+1. Find the key that wrote: the company's owner looks in Settings, API keys, and revokes a sync key they do not know.
+2. Read what is wrong: `GET /v1/admin/tenants/{id}/books`. It changes nothing. A 409 says why no repair may be made:
+   `runner_books` (a runner wrote these books: they are the runner's), `engine_behind` (the engine's own ledger may be the
+   older one: go to Restore first; an engine that was restored on purpose keeps this answer, and there is no way yet to
+   take it back, so its books are then not repaired this way), `no_key_pushed` (no key ever wrote there: look for another cause before anything else).
+3. Repair with the plan you read: `POST /v1/admin/tenants/{id}/books/repair` with `{ reason, plan_sha256 }`, signed in as a
+   named admin with a fresh passkey step-up. When the plan says `engine_head: unknown` (books hit before 24 December), look
+   up first whether this engine was ever restored: restored rows look like foreign ones. Only if it was not, add
+   `engine_not_restored: true`; the owners read that you stated it. `left` above 0: read the plan again and repeat.
+   A `plan_changed` means that somebody still writes there: back to 1.
+4. The rows taken out are in `books_set_aside` under the repair's id. The owners are told, with your reason.
 
 ### Owner recovery: the only owner lost their passkey
 
@@ -658,9 +820,22 @@ A company's address is flooded (a mail loop, a spam run).
 - The quota already caps it: per company per day in messages and bytes, 25 MB a message, counted before storing; past
   it mail is refused until the next UTC day (tested: `test/cloud-golive.test.ts`, `test/cloud-security.test.ts`). The owners see it in `GET /v1/status`.
 - **To stop it entirely** (platform admin): in the Cloudflare dashboard, turn off the Email Routing rule for that
-  address. Mail is then refused at Cloudflare's edge and never reaches the Worker. Not yet exercised (no domain yet).
+  address. Mail is then refused at Cloudflare's edge and never reaches the Worker. Not yet exercised (the addresses are live since
+  18 December).
 - Queued junk: the runner refuses mail it cannot read as an invoice and marks it `refused`; nothing is paid from mail
   without the inbox checks and the CFO's approval.
+
+### What became of a mail (added 28 December)
+
+A pilot's confirmation that never arrived: open Purser Cloud's own page, Requests. Each request says whether the mail
+service took the confirmation, and "Send as a plain letter" sends it once more without the pass. For what happened after
+that, Cloudflare has a log: Email Service, Email Sending, `purseragent.com`, Activity log (not Email Routing, which is the
+mail that comes in). A mail that is not in that log was never sent.
+
+To have Purser hear it by itself, once: Cloudflare, Queues, `purser-cloud-inbox`, Subscriptions, Subscribe to events; source
+Email Sending, domain `purseragent.com`, all message events. From then on a request says delivered, sent back or stopped
+as spam, and a confirmation that was stopped or sent back goes once more by itself, in plain words
+(`cloud/src/mailEvents.ts`). Without the subscription nothing else changes.
 
 ### Webhook abuse
 
@@ -684,7 +859,14 @@ One command, run by the owner on their own computer with their wrangler login (n
 its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 1. It refuses a tree with uncommitted changes, or a commit that is not on `origin/main` (it fetches `origin` first):
-   only merged code goes live.
+   only merged code goes live. For purser-try and purser-cloud it also refuses a commit that does not hold the one that is
+   live: an older version, whatever way it was asked for (`test/deploy-older.test.ts`). When the live health names no commit
+   it asks Cloudflare which version it serves; when that says nothing either it refuses. Then look it up yourself, with
+   the wrangler login (`wrangler` is `node worker/node_modules/wrangler/bin/wrangler.js`, from the repository root):
+   `wrangler deployments status -c cloud/wrangler.jsonc` names the version, and
+   `wrangler versions view <version id> -c cloud/wrangler.jsonc` its `GIT_SHA`: that is the live commit. Not GitHub's list
+   of deployments: a deploy that went live and failed its check is not on it, so it can name an older one. Then name it:
+   `npm run deploy -- --only purser-cloud --live-commit <commit>`.
 2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
@@ -708,6 +890,15 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      person stopped. Go forward: repair it on `main` and deploy again (`test/deploy-safe.test.ts`).
    - A D1 migration is never rolled back by any of this (`docs/ops/migrations.md`).
 
+   **Checked before anybody gets it** (`--check-first`, or the box "check_first" of the deploy workflow; P10-021). For every
+   target. The migrations go in, the bundle goes up as a new version, and that version is put beside the live one at 0%:
+   everybody keeps getting the live one while the script asks the new one for its health (the
+   `Cloudflare-Workers-Version-Overrides` header). Right: it serves alone, then the config's crons, addresses and queue
+   readers are set. Wrong: the live version is put back alone; nobody ever got the new one, so there is nothing to roll
+   back, and purser-try and purser-cloud can use it although they only go forward. kit11 keeps the relay token it has: to
+   change that, deploy without this. The checks of step 3 follow as always. Not yet run against the live account
+   (`test/deploy-canary.test.ts`): use it on purser-try first.
+
    **Gradually** (`--canary <1-50>`): refused for every target now. kit11's secret deploys a version at once, and the other
    two would serve the version from before file encryption beside the new one. What it does once that no longer holds: the bundle goes up as a new version that serves nothing
    (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
@@ -717,11 +908,33 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (read only) set, each Worker's live script modules are then
    read back and held to the bundle built and attested, by SHA-384 (P10-020, `src/ops/cloudDrift.ts`
    `deployedScriptDrift`, `test/cloud-drift.test.ts`); a module changed, added or missing fails the deploy. Without
-   them the run says it was not compared. `npm run cloud:drift` checks bindings, variables, flags and crons (P10-005).
+   them the run says it was not compared.
+
+   **Is what runs what we shipped?** (P10-005, P10-020; [`live-watch.yml`](../.github/workflows/live-watch.yml), daily.)
+   Three looks, all read only; a difference is a red run.
+   - `npm run code-transparency -- check-live`: every file, page and script the sites serve, against the signed manifest.
+     It needs no token.
+   - `npm run cloud:drift`: what Cloudflare runs, against the repository. Each Worker's bindings and where they point,
+     variables, crons, logs, addresses and queue readers against its config at the commit it runs; the zone's TLS, DNSSEC
+     and Worker routes against `src/ops/cloudSettings.ts`; and the running code against the signed manifest: one version
+     alone at 100%, its modules by SHA-384, its commit on `main` and not older than the last deployment on record. It
+     needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_READ_TOKEN`, a token that can only read (the permissions are in
+     `src/ops/cloudDrift.ts`; the deploy's token is not used, since it can write). In GitHub both are secrets of the
+     environment `live-watch` (allow `main` only); without them that job asks nothing and says so. No value is printed; the
+     public log says how many differences and of what kind, and the same command on your own computer says which.
+   - `npm run account:activity -- --since <time>`: who changed something at Cloudflare or GitHub (P20-009): a new token, a rule,
+     a key, a webhook, a secret, a member. What an ordinary day has is a short list in `src/ops/accountActivity.ts`; anything
+     else is told once, as "was that you?". The public log says how many acts of which kind; the same command on your own
+     computer says who and when. It asks Cloudflare with `CLOUDFLARE_READ_TOKEN` and GitHub's keys, webhooks and secrets
+     with `OWNER_READ_TOKEN`; without one of them that part is not asked. An act of yours that comes back every week goes on
+     the list, in a pull request.
+   - A difference you made on purpose goes into the config, or into `src/ops/cloudSettings.ts`, in a pull request. One
+     nobody made: treat it as a break-in (`docs/compliance/incident-response.md`), and change the Cloudflare tokens first.
 
    **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
    code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same
-   code. Neither revives a revoked credential or pays a bill again:
+   code. Neither pays a bill again. A rollback revives no revoked credential; **a restore does**, for all that was revoked
+   after the restore point:
    - an admin key removed from `ADMIN_KEYS` (by a value with a raised `serial:<n>`) is recorded as removed in D1
      (`admin_keys_seen`, on the first admin request after the change and on the daily job) and refused whatever
      `ADMIN_KEYS` lists later, so a version from before the
@@ -729,13 +942,26 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      removed by mistake is not re-added: make a new one;
    - a company API key, a session and a passkey are revoked in D1 rows, which a code rollback leaves as they are; a
      Worker started fresh on the same database refuses them (the drill runs the schema again, as a version's first
-     request does);
+     request does). **After a restore of the database they work again** when they were revoked after the restore point:
+     revoke each one again, from the security log at the sink (`key.revoked`, `passkey.removed`, `access.change`);
    - a payout row is written `SUBMITTING` before the bank is called and its request id is derived from the company's
      key and the bill (`src/payouts/requestId.ts`): older code on the same ledger does not send a paid bill again, and
      a ledger restored from before the payout plans it under the same request id, which Airwallex refuses as a
      duplicate (`test/payout-request-id.test.ts` holds the restore cases in full). A company's approver-key log is
      anchored in D1 outside its own store: a store cut back below the anchor is refused as a rollback
      (`test/keylog.test.ts`).
+   **Payments that were under way (P25-020; the same drill).** Going back, and forward again, in this order:
+   1. Stop new payments first: the emergency stop of each company concerned, or the platform freeze for all.
+   2. Write down which payouts are open: `SUBMITTING` (asked, no answer), with a transfer id and not finished, and batches
+      with one signature of two. `npm run reconcile` on the runner lists them; in Purser Cloud each company's engine does it
+      within the hour.
+   3. Go back. Whatever version runs, a payout with no answer is looked up under its request id and taken over; it is sent
+      only when the bank does not have it, under that same id. One the bank has is never sent again. A batch with one
+      signature stays one signature short: nothing of it is paid until the second person signs.
+   4. **A status this version does not know is not paid.** The payment stands still, and its bill cannot be paid another
+      way meanwhile. A person looks at it, or it goes on when the newer version is back.
+   5. Go forward again, let the reconciliation run once with no difference, and only then lift the stop.
+
    **What an older version does not know.** A `purser-try` or `purser-cloud` from before 22 December does not know a
    person's stop ("Stop all payments"): an approved payment whose waiting time ends is sent all the same. If going back
    cannot be avoided, first have the CFO of each company with an open row in `payment_stops` sign the emergency stop
@@ -838,7 +1064,9 @@ kit11 comes after purser-try and purser-cloud after kit11 because each calls the
 ones after it. From your own computer: `npm run deploy` does the first two in the same order, then
 `npm run deploy -- --only purser-cloud` the third.
 
-**After:** `npm run deploy -- --check-only`, then the workflow *uptime-probe* once by hand: every address answers. The next
+**After:** once per deployment, register your admin passkey on it (["Platform admin keys"](#platform-admin-keys), step 2b):
+until then no platform action works there, the hands-on deployment's figures and switches included. Then
+`npm run deploy -- --check-only`, and the workflow *uptime-probe* once by hand: every address answers. The next
 day, step 5 of "Deploying the version that encrypts files" in owner-actions.md: no refused files.
 
 **A migration that fails.** The deploy stops and says so; that Worker and the ones after it keep their old version.
@@ -855,6 +1083,33 @@ invoice itself, stores new files plain, and lets a payment go that a person stop
   `main`, deploy again.
 - **Never put the database back (Time Travel) because of the code**: that throws away invoices and approvals made
   since. It is only for data that is wrong (Restore, below).
+
+#### The bank gateway in a Worker of its own (added 26 December)
+
+`purser-gateway` (`worker/src/gatewayWorker.ts`, `worker/wrangler.gateway.jsonc`) holds the key that moves money and
+nothing else: no page, no form, no address. Purser Cloud's engine reaches it over a service binding. In it a money call
+always needs its signed terms; no setting changes that. The site Worker keeps its own gateway until the key has moved.
+
+The order, each step after the one before is seen to work:
+
+1. Deploy kit11 at this commit or later: the new Worker asks its memory (the entrypoint `AwxProofMemory`) which request
+   ids, keys and day sums went through before.
+2. `npm run deploy -- --only purser-gateway`. It has no address, so it is checked at Cloudflare: the version that serves
+   alone must name this commit. It prints the secrets still to be set.
+3. Set its secrets: `AWX_ACT_CLIENT_ID` and `AWX_ACT_API_KEY` (a new key at the bank, with beneficiaries, FX, transfers
+   and batch transfers), then `AWX_GATEWAY_WRITE` with the value `on`.
+4. In a pull request, change `"service": "kit11"` to `"service": "purser-gateway"` in the `AWX_GATEWAY` line of
+   `cloud/wrangler.try.jsonc`; deploy purser-try and make one test payment. Then the same in `cloud/wrangler.jsonc`. The
+   deploy refuses a Purser Cloud that binds the gateway before the gateway serves and holds its secrets.
+5. Take the money rights off the key the site Worker holds (it only reads), and delete its `AWX_ACT_*` secrets.
+
+**Back:** the word `kit11` again in the same line, and deploy. A request id used meanwhile is then known to the engine and
+to the bank, which both refuse it twice; the site gateway's own count of the day starts without it. A version of the
+gateway that is not right goes back by itself, or with `wrangler rollback <version id> -c worker/wrangler.gateway.jsonc`.
+
+Leave the binding `OLD_PROOFS` where it is. The new gateway takes a company's keys and its newest checkpoint over at that
+company's first payment: without the binding, a second approver of a company that had not paid since would wait three days. The platform freeze (`scripts/freeze.ts`)
+stops both gateways once a Purser Cloud binds the new one. Tests: `test/awx-gateway-worker.test.ts`.
 
 ### Restore
 
@@ -897,6 +1152,22 @@ Two layers, different purposes.
 - **Documents** (in D1 today) are written once under their SHA-256 and never changed; the export lists them, so a lost
   document is found by its hash in any earlier download.
 
+#### The bank gateway after a restore (added 26 December)
+
+The bank gateway keeps the number of the newest signed checkpoint it saw of each company. After a company's engine is put
+back to an earlier moment, or its checkpoints start afresh, its next payment is refused there, with the alarm
+`gateway_record_refused` and a notice to the owners. That is meant: a person first makes sure the restore was real.
+
+1. Compare the company's payments since the moment restored to with the bank, by their request ids. A payment the bank has
+   and the ledger does not is put right first.
+2. `GET /v1/admin/tenants/{id}/gateway-record` answers `{ kept }`: the checkpoint the gateway saw.
+3. `POST /v1/admin/tenants/{id}/gateway-record` with `{ kept, reason }`, as a named platform admin with a fresh passkey
+   check. It waits a day, and a second named admin can start it at once ([roles](security/roles.md)); every owner and the CFO
+   are told and can stop it. Then the gateway writes down who and why, and the next payment starts the line from there.
+
+It is one step per company and works once: a second step back is refused again. No restore of the read model in D1 alone
+needs it. **No real restore: do not take this step; it is the alarm doing its work.** Test: `test/awx-gateway-head.test.ts`.
+
 ### Restore drill
 
 `npm run drill:restore` runs the runner's backup and restore end to end, locally (`src/e2e/restoreDrill.ts`, no
@@ -915,7 +1186,7 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 ## Uptime and SLO alerts (added 5 December)
 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
-independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
+independently, from GitHub Actions (on a schedule; GitHub decides its timing, so no interval is promised) (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
 `UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
 down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap
@@ -925,10 +1196,13 @@ GitHub, the open issue labelled `uptime-down`.
 
 | Alert | Means | First steps |
 |---|---|---|
-| **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (roll it back, "Deploy"), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
-| **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes and rollbacks only until it recovers; write the cause up as an incident |
+| **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (kit11 may go back; the portal and the demo never do, repair them on `main` and deploy again: "Deploy", step 3), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
+| **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes only until it recovers (a rollback only of kit11); write the cause up as an incident |
 | **Claude refuses every request** (since 22 December) | Three plain 400s in a row about at least two different invoices or requests, with none that worked between them. The reason is not known: the provider gave no code | Owner: check the account's credit, its spend limit and the settings at Anthropic. Invoices are held for a person until then. It clears by itself at the first call that works |
 | **Claude refuses: the bill** or **Claude refuses: the key** (since 22 December) | The AI service answered 402 or a typed spend limit (the bill), or 401 or a typed permission error (the key); read from `ai.refuses` in `GET /v1/health` | Owner: the bill: add credit or raise the limit in the AI provider's console. The key: make a new one there and set the Worker's secret again (`wrangler secret put`, typed at the prompt). Until then invoices are read by code and held for a person. It clears by itself at the next call that works |
+| **Sanctions list not renewed**, then **too old** (since 24 December) | The portal and the demo each fetch the EU's list themselves once a day. The first message: the list is more than 3 days old and the renewal fails. The second: it is 5 days old or more, or there is none. No message when the health page could not read the list: that says nothing. The message says why, in English and Dutch; read from `sanctions` in `GET /v1/health` | From day 7 payments above the limit wait, for every company. Renew it by hand before that: `npm run sanctions:update`, merge, deploy ([steps](security/sanctions-screening.md#it-renews-itself)). "Many names are gone": compare the EU's file with the committed list before you merge it; if the EU did take them off, that deploy is what lets the renewal go on. It clears by itself once a list is in |
+| **List of unsafe keys not read** (since 26 December) | The portal and the demo each read the FIDO Alliance's list of unsafe kinds of approval key once a day, and again three hours after an attempt that got no file. The message comes when the last good reading is more than 3 days ago and the reading fails, never for one miss. It says why, in English and Dutch; read from `key_models` in `GET /v1/health` | Every key keeps working and nothing waits. Look in the Worker's log for `key_models_not_read`. "The signature could not be trusted": treat it as an alarm, and compare with `npm run mds:refresh`, which reads the same list on the runner. It clears by itself at the next good reading |
+| **Sentinel Guard has gone quiet** (since 26 December) | Three looks in a row, five minutes apart, `GET /v1/health` of Purser Cloud said `guard_ok: false`: no round of the guard finished for more than half of the companies in twenty minutes. Never for one look, and never while the page itself does not answer (that is DOWN). One message, and one when it runs again | Payments go on under every other check. Look in the Worker's log for `guard_failed` and `guard_company_failed`; the last deploy or a slow database is the usual cause. It clears by itself at the next look after a round that finished |
 | **SLO at risk (error budget burning)** | Over 6 hours failures ran above 6 times the budget's rate (it would be gone in 5 days) | As for DOWN; look at the hours in `/status/uptime.json` (`slo.conditions`) for a pattern (one address, one time of day) |
 | **SLO missed (latency): `<address>`** | The address's p95 over 24 hours is above its objective (2.5 s for pages, 5 s for APIs) | Workers Logs for the slow route; a slow dependency (D1, the engine, Airwallex's sandbox); the last deploy |
 | **The Worker's monitor down** (from GitHub: `kit11 uptime monitor`) | `/status/uptime.json` does not answer, has not run for 15 minutes, `alerting.ok` is false or `log_shipping.ok` is false | Not deployed with the cron, or a channel or the log sink unset or wrong: the JSON's `alerting.problems` and `log_shipping.problem` say which, by name. Set it with `wrangler secret put` from `worker/` |
@@ -945,6 +1219,13 @@ owner's sink: `LOG_SINK_URL` (a Logpush-compatible HTTPS endpoint) and `LOG_SINK
 `/status/uptime.json`): the sink is unset or wrong; nothing is lost, the rows wait in the Workers' own stores (a year in
 Purser Cloud, `security_log`). **`log_shipping.failed`**: the sink refused or did not answer; the same batch goes again
 next run. Check the sink's own status, then its token.
+
+**Checking a copy.** Each line carries the hash of the line before it and its own, and each batch ends with a line that
+says how many went and where the chain stands. Download the log and run
+`npm run log:check -- <file.ndjson> --head <hash>`, with the newest `head` from the Worker's own `log_shipping.sent` line:
+it names a line that was changed, taken out or put elsewhere, a batch that is short, and an end that was cut off. A batch
+sent twice, because the sink's answer was lost, is counted and is no error. A copy that begins later than the log takes
+`--after <the last hash before it>`. Without `--head` the copy is only whole in itself.
 
 ## Nightly DAST findings (added 5 December)
 
@@ -968,7 +1249,8 @@ For any incident the alarms above, the security log or a report raise (a key lea
 records, a breach of a host):
 
 1. **Contain** (minutes). Money first: pull the emergency stop ("The emergency stop") when payments could be affected;
-   in Purser Cloud switch the agents' payouts off (`awx_act` off) and, for one company, "A company compromised".
+   in Purser Cloud switch the agents' payouts off (`awx_act` off) and, for one company, "A company compromised". The
+   platform itself: "Everything at once: the platform freeze".
    Revoke what leaked ("A leaked key: the first hour"; "A leaked key, session or admin token").
 2. **Keep the evidence** before changing anything: the shipped security log at the sink (it outlives the Workers'
    stores), `GET /v1/admin/security-log` (platform admin) and the relay's `/api/security`, Workers Logs, the audit chain's head

@@ -32,4 +32,5 @@ records (Settings → Your data), and end the company yourself (self-service off
 grace) or ask Purser to ([retention](../compliance/retention.md)).
 A pilot that simply ends does this by itself: the owners are told on day 25 and at the end, and 14 days later, when nobody
 extended it, Purser closes the company; the books go after the same 30 days, and a receipt page shows the day they went.
+A company that asked to go on or to talk is not closed before somebody answered, at most 60 days later.
 Nothing the company runs depends on Purser: invoices stay in its own books.

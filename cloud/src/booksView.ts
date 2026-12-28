@@ -15,9 +15,9 @@ export function booksViewData(line: ThreeWayLine = threeWayLine()): { three_way:
 }
 
 export const BOOKS_VIEW_JS = String.raw`
-// One line per document, newest first, from the ledger's entries: what the document amounts to, who it is with, and
-// where it stands. A document is the doc_ref on its lines; an entry without one stands alone. An entry that was
-// reversed and its reversal leave the totals together (both stay listed under the document).
+${/* One line per document, newest first, from the ledger's entries: what the document amounts to, who it is with, and */""}
+${/* where it stands. A document is the doc_ref on its lines; an entry without one stands alone. An entry that was */""}
+${/* reversed and its reversal leave the totals together (both stay listed under the document). */""}
 function docTimeline(entries){
   const list=entries||[];
   const reversed=new Set(list.filter((e)=>e.reverses).map((e)=>e.reverses));

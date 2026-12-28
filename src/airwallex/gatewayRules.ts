@@ -7,7 +7,9 @@
 //                       engine's own adapters (AirwallexRest, AirwallexBatchRest) run over it unchanged
 // Sandbox only, test money only: the kit11 side talks to https://api.sandbox.airwallex.com and nothing else.
 // Money calls must carry a request_id (Airwallex's idempotency key) and, for a payout or a conversion, the hash of the
-// terms the CFO signed (metadata.approval_sha256): the gateway refuses them without.
+// terms the CFO signed (metadata.approval_sha256): the gateway refuses them without. The signed terms and the signature
+// come along (./gatewayProof.ts), and the gateway checks them itself (worker/src/awxProof.ts).
+import type { PaymentProof } from "./gatewayProof.js";
 
 
 /** What a call does: reads, sandbox simulations, writes that move no money, and money. */
@@ -26,13 +28,15 @@ export const AWX_GATEWAY_ALLOW: readonly GatewayRule[] = [
   { method: "GET", path: p("/fx/rates/current"), kind: "read", name: "FX rate" },
   { method: "GET", path: p("/fx/conversions"), kind: "read", name: "conversions (by request_id)" },
   { method: "GET", path: p("/beneficiaries"), kind: "read", name: "beneficiaries" },
+  // Read right before every create: the account behind the signed payee's id (src/policy/payeeAtBank.ts).
+  { method: "GET", path: p("/beneficiaries/{id}"), kind: "read", name: "one beneficiary" },
   { method: "GET", path: p("/transfers"), kind: "read", name: "transfers (by request_id)" },
   { method: "GET", path: p("/transfers/{id}"), kind: "read", name: "one transfer" },
   // Reads for /mcp/airwallex (cloud/src/claude/awxCodemode.ts): the ledger and the cards, never a card's /details.
   { method: "GET", path: p("/financial_transactions"), kind: "read", name: "financial transactions" },
   { method: "GET", path: p("/issuing/cards"), kind: "read", name: "cards" },
   { method: "GET", path: p("/issuing/cards/{id}"), kind: "read", name: "one card" },
-  { method: "GET", path: p("/batch_transfers"), kind: "read", name: "batch transfers (by request_id)" },
+  { method: "GET", path: p("/batch_transfers"), kind: "read", name: "batch transfers (by request_id, or all)" },
   { method: "GET", path: p("/batch_transfers/{id}"), kind: "read", name: "one batch transfer" },
   { method: "GET", path: p("/batch_transfers/{id}/items"), kind: "read", name: "batch transfer items" },
   { method: "POST", path: p("/beneficiaries/schema"), kind: "read", name: "beneficiary schema" },
@@ -62,6 +66,8 @@ export interface GatewayRequest {
   path: string;
   body?: unknown;
   query?: Record<string, string>;
+  /** A money call's signed terms and signature (./gatewayProof.ts); never sent to Airwallex. */
+  proof?: PaymentProof;
 }
 
 /** The gateway's answer: Airwallex's JSON, or why not, with Airwallex's code and trace id only (never its words or a key). */

@@ -54,6 +54,8 @@ overwrites a Caddyfile: if one is there without the witness's block, it prints t
    `npm run witness -- log-key --out <a path outside the repository>`. It prints the log's **vkey** (public). Keep the
    key file where you keep keys. For the scheduled publisher, add it as the repository secret `PURSER_HEAD_LOG_KEY`
    from that file without showing it: `gh secret set PURSER_HEAD_LOG_KEY < <the key file>`.
+   Then its second key, ML-DSA-87 (since 25 December 2026): `npm run witness -- log-pq-key --out <another path outside
+   the repository>`, which prints a second vkey for the verifiers. The witness needs only the first one.
 2. Point a DNS name (for example `witness.<your domain>`) at the server's address.
 
 **On the server, in an elevated Windows PowerShell 5.1.**
@@ -121,3 +123,9 @@ log's checkpoint with the head log's key, and sends it to each listed witness's 
 proof from the size that witness last cosigned. The witness checks the log's signature and the proof, keeps the new
 size, and answers with its cosignature, which Purser checks against the pinned vkey before keeping it. Verifiers pin the
 same vkey (`--witnesses`), and the head log's (`PURSER_HEAD_LOG_VKEY`).
+
+With the log's second key set (`PURSER_HEAD_LOG_PQ_KEY_FILE`), each checkpoint carries an ML-DSA-87 signature beside the
+Ed25519 one, so a head still proves who signed it when Ed25519 can be forged. The witness does not know that line and
+passes over it, as the format says. Verifiers pin the second vkey (`PURSER_HEAD_LOG_PQ_VKEY`) with the tree size it signs
+from (`PURSER_HEAD_LOG_PQ_FROM`; `pq_from` in the publisher's `headlog.json`): from there on a head with one signature is
+refused, and the publisher makes none. Heads from before verify as they did.

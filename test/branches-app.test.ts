@@ -47,7 +47,7 @@ describe("the platform operator and a company that is not one", () => {
     const kyb = testKyb("closedco test company", c.clock.now);
     const calls: [string, string, unknown?][] = [["POST", "starter-link"], ["POST", "pilot", { invoice_quota: 1 }], ["POST", "kyb", kyb], ["POST", "mail-route"], ["POST", "pilot/window", { days: 1, invoices: 1, reason: "they asked" }]];
     for (const [method, path, body] of calls) for (const id of ["nope", "t_x", TRY, "t_doesnotexist01", ...(path === "starter-link" ? [] : [t.id])]) expect((await admin(method, `${id}/${path}`, body)).status, `${path} ${id}`).toBe(404);
-    for (const path of ["kyb", "agreement"]) for (const id of ["nope", "t_doesnotexist01"]) expect((await admin("GET", `${id}/${path}`)).status, path).toBe(404);
+    for (const path of ["kyb", "agreement"]) for (const id of ["nope", "t_doesnotexist01"]) expect((await admin("GET", `${id}/${path}`)).status, path).toBe(path === "kyb" ? 404 : 403);
     expect((await c.req("GET", "/v1/admin/progress/nope", { key: ADMIN_TOKEN })).status).toBe(404);
     expect(await n("company_modes WHERE tenant_id <> ?", [t.id])).toBe(0);
     expect(await n("company_modes WHERE pilot = 1")).toBe(0);
@@ -76,9 +76,9 @@ describe("the platform operator and a company that is not one", () => {
   });
   it("an agreement is recorded by a person of the platform, signed in with their own passkey: never by a key, whoever holds it", async () => {
     const t = await c.tenant("agreeco", { bare: true, pilot: true, agreement: false });
-    const body = { version: "1.0", signed_on: "2026-11-08", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+    const body = { version: "0.4", language: "en", signed_on: "2026-11-08", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
     const p = await platformPerson();
-    expect(await c.req("POST", `/v1/admin/tenants/${t.id}/agreement`, { key: ADMIN_TOKEN, body })).toMatchObject({ status: 403, json: { code: "admin_named_key" } });
+    expect(await c.req("POST", `/v1/admin/tenants/${t.id}/agreement`, { key: ADMIN_TOKEN, body })).toMatchObject({ status: 401 });
     // The named key, even with its own fresh step-up, is still a key.
     expect(await c.req("POST", `/v1/admin/tenants/${t.id}/agreement`, { key: p.key, headers: p.keyUp, body })).toMatchObject({ status: 403, json: { code: "agreement_person" } });
     const record = (id: string) => c.req("POST", `/v1/admin/tenants/${id}/agreement`, { key: p.session, headers: p.up, body });
@@ -196,13 +196,14 @@ describe("a card action against the company's stop and the platform's freeze", (
     // Nothing was asked for: not even the table such an action is kept in was made.
     expect(await n("sqlite_master WHERE name = 'card_actions'")).toBe(0);
   });
-  it("without an engine, the runner's synced log: on refuses, off does not, and a row that says neither or does not read refuses", async () => {
+  it("without an engine, the runner's synced log: on refuses, and so does an off nobody signed, a row that says neither and one that does not read", async () => {
     const t = await c.tenant("runnerco");
     await synced(t, 1, JSON.stringify({ to: "on" }));
     expect((await ask(t, "issue")).json.error).toMatch(/emergency stop is on/);
     for (const [i, bad] of ["{not json", JSON.stringify({ to: "maybe" }), JSON.stringify({})].entries()) { await synced(t, 2 + i, bad); expect((await ask(t, "issue")).json.error, bad).toMatch(/could not be read/); }
     await synced(t, 9, JSON.stringify({ to: "off" }));
-    expect(String((await ask(t, "issue")).json.error ?? "")).not.toMatch(/stop/);
+    // Nobody signed this "off": it lifts nothing (test/agent-cards.test.ts has the signed one).
+    expect((await ask(t, "issue")).json.error).toMatch(/stands on no signed change/);
   });
   it("while the platform is frozen no card is asked for that could spend; stopping a card still goes through the freeze", async () => {
     const t = await c.tenant("frozenco"), p = await platformPerson();
@@ -249,9 +250,9 @@ describe("a change a key proposed", () => {
 
 describe("a change confirmed, and one that cannot run any more", () => {
   it("an erasure a key proposed runs once the owner confirms it; under a legal hold it is refused and the person stays", async () => {
-    const t = await c.tenant("eraseco"), cfo = await addPerson(c, "eraseco", t.session, "cfo");
-    const propose = () => c.req("POST", `/v1/users/${cfo.id}/erase`, { key: t.key });
-    const erased = async () => (await c.env.sql.first<{ erased_at: string | null }>("SELECT erased_at FROM users WHERE id = ?", [cfo.id]))!.erased_at;
+    const t = await c.tenant("eraseco"), gone = await addPerson(c, "eraseco", t.session, "viewer");
+    const propose = () => c.req("POST", `/v1/users/${gone.id}/erase`, { key: t.key });
+    const erased = async () => (await c.env.sql.first<{ erased_at: string | null }>("SELECT erased_at FROM users WHERE id = ?", [gone.id]))!.erased_at;
     const held = await propose();
     expect((await admin("POST", `${t.id}/legal-hold`, { reason: "a court order" })).status).toBe(201);
     expect((await confirmChange(c, t, held)).status).toBe(409);

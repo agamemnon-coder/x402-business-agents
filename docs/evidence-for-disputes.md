@@ -18,6 +18,7 @@ reveals, `verify.ts` checks, `intent.ts` commits); the tests are `test/dispute-e
 
 ## The problem it is for
 
+How disputes are handled turns on proof: a dispute is answered with evidence, and a disputed agent payment has little of it.
 When an agent pays, three parties lack the same thing. The merchant carries the dispute and has no proof the account
 holder meant it. The issuer cannot see that the person behind the agent authorised the amount. And the AI company will
 not hand over the conversation, nor should the company: prompts hold supplier names, accounts and internal reasoning.
@@ -44,6 +45,25 @@ No pack is made for a payment whose signed terms hold an unsalted hash of the pa
 `creditor.iban_sha256`, with its last four and BIC beside it): about a million candidates would recover the full IBAN,
 and the terms must be carried whole for their hash to be checked. Those payments are refused (409 in Purser Cloud) until
 their terms carry a keyed commitment instead.
+
+No pack is made either when the approval on record does not stand, by the check the execution guard makes. Tested: an
+approval whose passkey was written straight into the ledger's file, one with no signature or no limit's record behind it,
+one paid within a limit whose own signature is gone, and one paid within an old signed limit that was written into the log
+a second time. The same check refuses an approval whose key was revoked before the payment began; that is not tested on a
+pack. The answer names the reason (exit 1, 409 in Purser Cloud; tested). A payment that has begun is judged by the rules
+at its approval, not by today's, as [its dossier](dossier.md#by-which-rules-a-paid-payment-is-judged) is (tested there).
+
+A signature by a passkey the enrolment did not seal, written beside the CFO's genuine one, is not listed (tested). That
+holds where the runner's seal key is. In Purser Cloud sealing is off, because only the engine's own code writes a
+company's ledger there; the company's key log, where it is on, says which keys count.
+
+And no pack is made, of a payment or of a card purchase, while the ledger does not match its own latest signed checkpoint
+(tested). The limit of a payment code approved alone, and who set it (`source`), are read from the ledger's record of
+that limit, not from the words in the payment's own row, so a limit nobody signed is never called signed (tested).
+
+Make it where the runner runs (`npm run relay`), or with the runner's keys, as [the dossier](dossier.md): the command loads
+the runner's enrolment seal key, and without it, with a passkey in the ledger, it makes no pack of a payment and no key of
+its own. A card purchase rests on the card's limit, not on a passkey, so its pack needs no seal key.
 
 In Purser Cloud every owner is told of a reveal (`evidence.revealed`) before it is answered; when the owners cannot be
 told, nothing is revealed (503).

@@ -33,6 +33,7 @@ export function blockedCheck(reason: string): string {
     [/USD would now drop under its floor/, "usd_floor"],
     // A person's stop (personStop.ts personStopWords) and an alarm's pause (alarmPause.ts alarmPauseWords) by their codes.
     [/^(stopped_by_person|alarm_paused): |emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
+    [/agent was paused after code approved/, "paused_since"],
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],
@@ -64,10 +65,10 @@ export const NEVER_ANEW = new Set<string>([...CRITICAL, ...ANOTHER_PAYMENT]);
 
 /**
  * Refusals that running the same signed terms again cannot get past: the terms, the signature or the payee are not what
- * they were, another payment of the invoice exists, or the locked quote is over. The way on is to cancel it and pay the invoice again
+ * they were, another payment of the invoice exists, an agent was paused since code approved it, or the locked quote is over. The way on is to cancel it and pay the invoice again
  * (the payment's page says so, and offers no second try), but never after NEVER_ANEW.
  */
-export const CANNOT_RUN_AS_SIGNED = new Set<string>(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "quote", ...ANOTHER_PAYMENT]);
+export const CANNOT_RUN_AS_SIGNED = new Set<string>(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "quote", "paused_since", ...ANOTHER_PAYMENT]);
 
 /**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a

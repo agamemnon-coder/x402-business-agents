@@ -10,7 +10,8 @@ import { ensureSchema } from "../cloud/src/app.js";
 import { shipSecurityLog } from "../cloud/src/logShip.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { recordSecurityEvent } from "../cloud/src/securityLog.js";
-import { ndjson, SHIP_BATCH, sinkFrom } from "../src/ops/logShip.js";
+import { checkShippedLog } from "../src/ops/logCheck.js";
+import { CHAIN_START, ndjson, SHIP_BATCH, sinkFrom } from "../src/ops/logShip.js";
 import type { Sql } from "../worker/src/core.js";
 import { LogShipDesk } from "../worker/src/logShipDesk.js";
 
@@ -26,10 +27,12 @@ function withSecLog(n: number): Sql {
 }
 const SINK = { LOG_SINK_URL: "https://logs.example.test/ingest?header_X=1", LOG_SINK_TOKEN: "tk_sink_s3cr3t" };
 const sink = (status = 200) => {
-  const got: { url: string; headers: Headers; lines: Record<string, unknown>[] }[] = [];
+  const got: { url: string; headers: Headers; text: string; lines: Record<string, unknown>[] }[] = [];
   const fetchFn = async (url: string, init: RequestInit) => {
     const body = Buffer.from(await (init.body as Blob).arrayBuffer());
-    got.push({ url, headers: new Headers(init.headers), lines: gunzipSync(body).toString("utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>) });
+    const text = gunzipSync(body).toString("utf8");
+    // The batch's own last line is looked at in "the chain" below; here the events.
+    got.push({ url, headers: new Headers(init.headers), text, lines: text.trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.Event !== "log_shipping.batch") });
     return new Response(null, { status });
   };
   return { got, fetchFn };
@@ -85,7 +88,7 @@ describe("shipped", () => {
     expect(g.lines[0]).toMatchObject({ Source: "kit11", RowId: 1, Event: "security.tamper.alarm", Ip: "203.0.113.0/24", Status: 429, Detail: { n: 0 } });
     expect(typeof g.lines[0]!.EventTimestampMs).toBe("number");
     expect(JSON.stringify(s.got.map((x) => x.lines))).not.toContain("s3cr3t");
-    expect(ndjson("x", [])).toBe("");
+    expect(await ndjson("x", [])).toEqual({ text: "", head: CHAIN_START });
   });
 
   it("Purser Cloud's security log, every company's events, from its cron", async () => {
@@ -103,6 +106,60 @@ describe("shipped", () => {
     expect(lines.map((l) => [l.Source, l.Kind, l.Tenant])).toEqual([["purser-cloud", "rate.limited", "t1"], ["purser-cloud", "webhook.signature_failure", "t2"]]);
     expect(JSON.stringify(lines)).not.toMatch(/198\.51\.100\.7|2001:db8::1\b(?!\/)/);
     sql.close();
+  });
+});
+
+describe("the chain (P20-004): a copy that can be checked by itself", () => {
+  /** Rows shipped in batches of 2, 1 and 2; `answers`: what the sink says to each try. */
+  async function shipped(answers: number[] = [200, 200, 200]) {
+    const sql = withSecLog(0), text: string[] = [], heads: string[] = [];
+    const add = (n: number) => { for (let i = 0; i < n; i++) sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES ('2026-12-26T09:00:00.000Z', 'rate.limited', '203.0.113.0/24', 'POST /x', 429, ?)", JSON.stringify({ b: i, a: { z: 1, y: [2] } })); };
+    for (const [i, status] of answers.entries()) {
+      add([2, 1, 2][i % 3]!);
+      const s = sink(status);
+      // A new desk each time: a Worker that started again.
+      const st = await new LogShipDesk(sql, { env: SINK, fetch: s.fetchFn, log: () => {} }).run();
+      text.push(s.got[0]!.text); heads.push(st.head ?? CHAIN_START);
+    }
+    return { text, heads };
+  }
+  const lines = (t: string[]) => t.join("").trim().split("\n");
+
+  it("whole over three batches and a restart in between; the end is what the Worker's state holds", async () => {
+    const { text, heads } = await shipped();
+    expect(await checkShippedLog(text.join(""))).toEqual({ problems: [], sources: [{ source: "kit11", events: 5, repeated: 0, batches: 3, head: heads[2] }] });
+    expect(JSON.parse(lines(text)[0]!)).toMatchObject({ RowId: 1, Prev: CHAIN_START });
+  });
+  it("a batch whose answer was lost is sent again with what came since: the same lines twice, no error", async () => {
+    const { text } = await shipped([503, 200, 200]);
+    expect(await checkShippedLog(text.join(""))).toMatchObject({ problems: [], sources: [{ events: 5, repeated: 2, batches: 3 }] });
+  });
+  it("a sink that stores the fields in another order changes nothing", async () => {
+    const back = (v: unknown): unknown => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, back(x)])) : v);
+    const { text } = await shipped();
+    expect((await checkShippedLog(lines(text).map((l) => JSON.stringify(back(JSON.parse(l)))).join("\n"))).problems).toEqual([]);
+  });
+  it("a line changed, taken out, swapped or made up is found; so is a batch's own line, and an end cut off", async () => {
+    const { text } = await shipped(), all = lines(text);
+    const problems = async (l: string[], o = {}) => (await checkShippedLog(l.join("\n"), o)).problems;
+    expect(await problems(all.map((l, i) => (i === 1 ? l.replace('"Status":429', '"Status":200') : l)))).toContain("line 2 was changed: its hash is another");
+    // Lines 0 1 [batch] 3 [batch] 5 6 [batch].
+    for (const i of [0, 1, 3, 5, 6]) expect((await problems(all.filter((_, k) => k !== i))).length, `without line ${i}`).toBeGreaterThan(0);
+    expect(await problems([all[1]!, all[0]!, ...all.slice(2)])).toContain("kit11: a line is missing or out of place before row 2");
+    expect(await problems(all.slice(0, 6))).toEqual(["kit11: the last lines have no batch line behind them, so what followed is missing"]);
+    const forged = JSON.parse(all[3]!) as Record<string, unknown>;
+    expect((await problems([...all, JSON.stringify({ ...forged, RowId: 99 })])).join()).toMatch(/line 9 was changed/);
+    expect(await problems([...all, "{}", "nonsense"])).toEqual(["line 9 carries no source or hash", "line 10 is not JSON"]);
+  });
+  it("a copy that begins later is whole after the hash it begins at, and only then", async () => {
+    const { text, heads } = await shipped(), later = text.slice(1).join("");
+    expect((await checkShippedLog(later)).problems).toEqual(["kit11: a line is missing or out of place before row 3"]);
+    expect((await checkShippedLog(later, { after: heads[0]! })).problems).toEqual([]);
+  });
+  it("a state from before the chain starts one, and a refused batch moves it nowhere", async () => {
+    const { heads } = await shipped([503, 503, 200]);
+    expect(heads.slice(0, 2)).toEqual([CHAIN_START, CHAIN_START]);
+    expect(heads[2]).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

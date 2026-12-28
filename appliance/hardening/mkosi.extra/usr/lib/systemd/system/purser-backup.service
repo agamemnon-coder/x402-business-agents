@@ -6,6 +6,9 @@ Description=Purser OS: encrypted backup (restic)
 RequiresMountsFor=/run/purser-backup/target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=2G
+TasksMax=256
 Type=oneshot
 LoadCredentialEncrypted=purser-backup.password:/etc/credstore.encrypted/purser-backup.password
 ExecStart=/usr/libexec/purser/purser-hardening backup

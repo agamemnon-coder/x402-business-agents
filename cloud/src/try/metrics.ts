@@ -31,12 +31,12 @@ export function classOf(status: number): string {
 }
 
 /** One request, counted. Never throws: a figure must not break a visitor's request. */
-export async function noteRequest(sql: Sql, route: string, status: number, ms: number, now: Date): Promise<void> {
+export async function noteRequest(sql: Sql, route: string, status: number, ms: number, now: Date, times = 1): Promise<void> {
   try {
     await metricsTables(sql);
     const minute = Math.floor(now.getTime() / 60_000);
     const b = COLS[bucketOf(Math.max(0, ms))]!;
-    await sql.run(`INSERT INTO try_metrics (minute, route, class, n, ${b}) VALUES (?, ?, ?, 1, 1) ON CONFLICT(minute, route, class) DO UPDATE SET n = n + 1, ${b} = ${b} + 1`, [minute, route.slice(0, 80), classOf(status)]);
+    await sql.run(`INSERT INTO try_metrics (minute, route, class, n, ${b}) VALUES (?, ?, ?, ?, ?) ON CONFLICT(minute, route, class) DO UPDATE SET n = n + ?, ${b} = ${b} + ?`, [minute, route.slice(0, 80), classOf(status), times, times, times, times]);
     // Now and then (about one request in 200), the rows older than two days go.
     if (minute % 7 === 0 && Math.random() < 0.005) await sql.run("DELETE FROM try_metrics WHERE minute < ?", [minute - 2 * 24 * 60]);
   } catch { /* the figure misses one; the request goes on */ }

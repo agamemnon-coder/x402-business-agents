@@ -25,6 +25,7 @@ import { audit } from "../../audit/log.js";
 import type { DB } from "../../db/open.js";
 import { cryptoRefusal } from "../../config/cryptoAgility.js";
 import { passkeyById } from "../../passkey/ledger.js";
+import { stoppedModelRefusal } from "../../passkey/modelStatus.js";
 import { verifyStoredSignature } from "../../passkey/storedSignature.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { WitnessClient } from "../../witness/tlog.js";
@@ -281,6 +282,8 @@ function cfoRefusal(c: RotationContext, raw: unknown, hash: string, only: string
   const pk = passkeyById(c.db, parsed.data.credential_id);
   if (!pk || pk.status !== "ACTIVE") return "the CFO's passkey that signed is not an active approval passkey of this company";
   if (parsed.data.assertion.id !== pk.credential_id) return "the CFO's signature is not by the passkey named";
+  const unsafe = stoppedModelRefusal(c.db, pk.aaguid);
+  if (unsafe) return unsafe;
   const v = verifyStoredSignature(parsed.data.assertion as unknown as AuthenticationResponseJSON, hash, pk, { exact: rotationChallenge(hash) });
   return v.ok ? null : `the CFO's passkey signature over the rotation does not verify (${v.reason})`;
 }

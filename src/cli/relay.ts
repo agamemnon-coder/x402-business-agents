@@ -5,6 +5,7 @@
 //   --enrol    opens a ten-minute window and prints a one-time code for enrolling the approver's passkey
 //   --replace  with --enrol: the new passkey replaces the enrolled one once it is enrolled
 //   --local    no Cloudflare: serves the same relay on http://localhost:4400 (KIT11_RELAY_PORT) for a laptop
+//   --ended-checked=<id>   a new machine without its list of what was ended: a person looked (src/cloudsync/ended.ts)
 //   --once     one sync (and the executions it starts), then exit
 
 // First: secrets from the store, none in a .env in the clear, the ledger on an encrypted volume (src/ops/startGate.ts).
@@ -26,6 +27,8 @@ import { recoverHolds } from "../policy/holds.js";
 import { recoverRecordPulls } from "../agents/sourcing.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { health, RECONCILE_EVERY_MS } from "../ops/health.js";
+import { ownerChannels } from "../ops/alarmNotice.js";
+import { mdsFeedTick } from "../passkey/mdsFeed.js";
 import { checkpointStatus, checkpointTick } from "../audit/checkpointer.js";
 import { audit as auditRow } from "../audit/log.js";
 import { MONEY_SLI_EVERY_MS, recordMoneySli } from "../ops/moneySli.js";
@@ -34,6 +37,7 @@ import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { cryptoPosture, cryptoPostureWarning } from "../ops/cryptoPosture.js";
 import { enrolLink, relayConfig, viewerLink, type RelayConfig, mfaOn } from "../relay/config.js";
 import { startLocalRelay } from "../relay/local.js";
+import { RELAY_KEY_FILE_ENV, RunnerKeyFile } from "../relay/runnerKey.js";
 import { RelayRunner } from "../relay/runner.js";
 import { refreshSecureTime, secureTimeRequired } from "../time/secureClock.js";
 import { udpThenTcp } from "../time/roughtimeTransport.js";
@@ -49,6 +53,16 @@ import { issuingFromEnv } from "../airwallex/issuing.js";
 import { assertRoleKeys } from "../airwallex/keyScopes.js";
 import { recordRoleKeys, roleKeyStates } from "../airwallex/roleKeysAudit.js";
 import { cardPollMs, cardRows, pollCardTransactions, recoverCardWindows, syncCardsIfChanged } from "../policy/cards.js";
+import { readCardMoney } from "../policy/cardMoney.js";
+import { cardAskLoop } from "../relay/cardAsks.js";
+import { secretsOfFile } from "../lib/secretOverlap.js";
+import { changeCheckpointKeyWhenDue, finishCheckpointKeyChange } from "../audit/checkpointRotation.js";
+import { cloudTargetFromEnv } from "../lib/cloudTokens.js";
+import { renewCloudKey } from "../cloudsync/keyRenewal.js";
+import { CloudKeyFile } from "../lib/cloudKeyFile.js";
+import { bringEnded, EndedUnknown, sendEnded } from "../cloudsync/ended.js";
+import { ENDED_FILE, EndedKept } from "../ops/endedKept.js";
+import { REMOTE_AUTH_SECRET_FILE } from "../airwallex/remoteAuthConfig.js";
 import { handleAirwallexHook } from "../policy/cardHooks.js";
 import { WEBHOOK_SECRET_FILE } from "../airwallex/webhooks.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -57,7 +71,7 @@ import { ownersBudget, ownersRefusals } from "../metal/ownersBudget.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { meetNewDeclines } from "../agents/declineTrigger.js";
-import { pausedCredential, pausesNotRevoked, syncPauses } from "../policy/pause.js";
+import { pausedCredential, pausesNotRevoked, resumesUnknown, syncPauses } from "../policy/pause.js";
 import { LivePauseChain } from "../metal/pauseChain.js";
 import { osProcesses } from "../ops/processes.js";
 import { asWorldGroup, holdRunnerLock } from "../ops/runnerLock.js";
@@ -78,6 +92,23 @@ if (!process.env.KIT11_DB) {
 const group = await asWorldGroup();
 const db = openDb();
 holdRunnerLock(db, db.name, "relay", group, osProcesses);
+// What was removed on this runner, kept beside its keys (src/ops/endedKept.ts): an older copy of the ledger put back in
+// place brings back no removed passkey, revoked agent, replaced key or payment that was taken back. Before anything runs.
+// A machine whose file is gone or older takes the missing lines from Purser Cloud first (src/cloudsync/ended.ts).
+const endedTarget = process.argv.includes("--local") ? null : cloudTargetFromEnv();
+try {
+  const checked = process.argv.find((a) => a.startsWith("--ended-checked="))?.slice("--ended-checked=".length);
+  const n = await bringEnded(db, keyPath(ENDED_FILE), endedTarget, checked ? { checked } : {});
+  if (n) console.warn(`${new Date().toISOString().slice(11, 19)} ended    ${n} line(s) of what was ended on this runner came from Purser Cloud: this machine did not have them`);
+} catch (e) {
+  if (!(e instanceof EndedUnknown)) throw e;
+  console.error(`the runner waits for you: ${e.message}`);
+  process.exit(3);
+}
+const ended = new EndedKept(db, keyPath(ENDED_FILE));
+for (const e of ended.open()) console.warn(`${new Date().toISOString().slice(11, 19)} ended    ${e.kind.replace(/_/g, " ")} ${e.ref.slice(0, 16)} was live again in this ledger and is ended again: the ledger is an earlier copy. Compare it with the bank before anything is paid (npm run reconcile)`);
+// A change of the checkpoint key that a crash cut off is finished before anything is signed (src/audit/checkpointRotation.ts).
+if (await finishCheckpointKeyChange(db)) console.warn(`${new Date().toISOString().slice(11, 19)} audit    the change of the checkpoint key was finished: the new key signs`);
 // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts): only sealed passkeys decide anything.
 loadRunnerSealKey();
 // The post-quantum notary link (src/notary/linkSetup.ts): configured, every co-signature ask and bank-key release goes
@@ -134,8 +165,10 @@ if (passkeyOwnersOn()) {
 }
 
 // Airwallex's webhooks reach the relay; with the secret here too, the runner checks each one again and records it.
-const hookSecret = existsSync(keyPath(WEBHOOK_SECRET_FILE)) ? readFileSync(keyPath(WEBHOOK_SECRET_FILE), "utf8").trim() : "";
-console.log(`webhooks ${hookSecret ? "on: card transactions arrive from Airwallex as they happen" : "off (npm run cards -- webhook); card transactions come from the poll"}`);
+// While a new subscription takes over the file holds two, and either signature is taken (src/lib/secretOverlap.ts).
+const secretFile = (name: string) => (existsSync(keyPath(name)) ? secretsOfFile(readFileSync(keyPath(name), "utf8"), name) : []);
+const hookSecret = secretFile(WEBHOOK_SECRET_FILE);
+console.log(`webhooks ${hookSecret.length ? "on: card transactions arrive from Airwallex as they happen" : "off (npm run cards -- webhook); card transactions come from the poll"}`);
 // Block 5.2: with the agents on, a new card decline (from a webhook or the poll) starts the agent whose card it is.
 // One at a time; each decline is claimed once, so the CLI that caused it and this runner never both act on it.
 let declines: Promise<void> = Promise.resolve();
@@ -160,7 +193,7 @@ const adoptDue = () => {
     }
   }).catch((e: Error) => console.error(`${stamp()} adopt    ${redactSecrets(e.message).slice(0, 200)}`));
 };
-const onHook = hookSecret ? (h: Parameters<typeof handleAirwallexHook>[1]) => { const line = handleAirwallexHook(db, h, hookSecret); meetDeclines(); adoptDue(); return line; } : undefined;
+const onHook = hookSecret.length ? (h: Parameters<typeof handleAirwallexHook>[1]) => { const line = handleAirwallexHook(db, h, hookSecret); meetDeclines(); adoptDue(); return line; } : undefined;
 // The CFO's policy in plain words from the phone (P2): Opus drafts, code checks, and only tightening can come this way.
 const draftPolicy = async (text: string) => {
   const r = await draftPolicyFromText(db, new Tools(db), text, new Date(), { tightenOnly: true });
@@ -183,8 +216,17 @@ const secureTime = async (d: typeof db) => {
   const r = await refreshSecureTime(d, { transport: udpThenTcp() });
   console.log(`${stamp()} time     ${r.ok ? `verified by ${r.outvoted.length ? "a quorum (outvoted: " + r.outvoted.join(", ") + ")" : "every server asked"}` : `no quorum: ${r.reason}`}`);
 };
-const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, secureTime, log: (line) => console.log(`${stamp()} ${line}`) });
+// The runner's own key for its syncs, replaced on a schedule (src/relay/runnerKey.ts). Never for the relay on this machine:
+// it starts empty, with a new token, each time.
+const syncKey = args.includes("--local") ? null : RunnerKeyFile.fromEnv({ root: resolve(import.meta.dirname, "../.."), relay: cfg.url, log: (line) => { console.log(`${stamp()} ${line}`); auditRow(db, "system", "relay_key", null, { line }); } });
+console.log(`sync     ${syncKey ? "signed by this runner's own key too, replaced on a schedule" : `signed under the relay token alone (${RELAY_KEY_FILE_ENV} gives this runner a key of its own)`}`);
+const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, secureTime, syncKey, log: (line) => console.log(`${stamp()} ${line}`) });
 let stopping = false;
+// P13-026: Airwallex asks about each card charge while the shop waits; the relay hands the question here and this runner
+// answers from its ledger, beside its syncs. Without the secret nothing is asked for, and the relay answers 503.
+const cardAskSecret = secretFile(REMOTE_AUTH_SECRET_FILE);
+console.log(`cards    ${cardAskSecret.length ? "asked first: Airwallex asks this runner about every card charge; no answer in time is a decline" : "not asked first (npm run cards -- remote-auth on); a card is frozen outside a purchase all the same"}`);
+if (cardAskSecret.length && !once) void cardAskLoop({ db, cfg, fetch, secret: cardAskSecret, syncKey, stopped: () => stopping, log: (line) => console.log(`${stamp()} ${line}`) });
 // D19: with the autonomous agents on, each agent runs as its own process beside the runner (npm run agent -- <name>);
 // their lines go to this log, prefixed. They stop with the runner. They start after the recovery below, so the
 // Support agent never carries out a dispute decision while the runner's own resume does.
@@ -236,6 +278,8 @@ async function cardsTick(): Promise<void> {
     const synced = await syncCardsIfChanged(db, issuing.rail);
     if (synced.length) console.log(`${stamp()} cards    limits updated at Airwallex: ${synced.join(", ")}`);
     const fresh = pollEvery !== null && Date.now() - polledAt >= pollEvery ? (polledAt = Date.now(), await pollCardTransactions(db, issuing.rail)) : 0;
+    // With the poll off, what a webhook asked for (settled in part, refunded, charged back) is still read.
+    if (pollEvery === null) await readCardMoney(db, issuing.rail);
     if (fresh) console.log(`${stamp()} cards    ${fresh} new card transaction(s) from Airwallex`);
     if (fresh) meetDeclines();
     const orphans = await recoverTaskCards(db, issuing.rail);
@@ -289,6 +333,18 @@ function sloTick(): void {
   } catch (e) {
     console.error(`${stamp()} slo      ${redactSecrets((e as Error).message)}`);
   }
+}
+
+// The FIDO Metadata Service, daily (P08-007; src/passkey/mdsFeed.ts): a key model reported revoked or compromised stops
+// for new approvals and the owner is told; a late or unreachable feed changes nothing. It never holds up this loop.
+const ownerNotify = ownerChannels(process.env, (url, init) => fetch(url, init));
+let mdsRunning = false;
+function mdsTick(): void {
+  if (mdsRunning || once) return; // --once ends before a fetch would: it would only count as a failure
+  mdsRunning = true;
+  void mdsFeedTick(db, { fetchFn: (url, init) => fetch(url, init), now: new Date(), notify: ownerNotify }).then((r) => {
+    if (r.ran) console.log(`${stamp()} mds      ${r.ok ? `FIDO metadata no ${r.applied.no} applied${r.applied.keys.length + r.applied.revoked.length ? `; ${r.applied.keys.length + r.applied.revoked.length} key(s) STOPPED` : ""}` : `not renewed (no key changes): ${redactSecrets(r.error)}`}`);
+  }, (e: unknown) => console.error(`${stamp()} mds      ${redactSecrets((e as Error).message)}`)).finally(() => { mdsRunning = false; });
 }
 
 // Customer payments left "being settled" (src/finance/settlements.ts): every 5 minutes, not only with the hourly
@@ -375,7 +431,7 @@ async function quarantineTick(): Promise<void> {
   }
   // 4.2 A pause whose revoke failed or was cut off by a crash: finish it now (review of 4.2). Purser refused the agent
   // all along; this makes the chain refuse it too. A failure here stays a health alarm until it succeeds.
-  if (agentsOn() && pausesNotRevoked(db).length) {
+  if (agentsOn() && pausesNotRevoked(db).length + resumesUnknown(db).length) {
     try {
       const done = await syncPauses(db, new LivePauseChain(() => "resume-sync", (agent) => pausedCredential(db, agent)));
       if (done.length) console.log(`${stamp()} recover  paused agent(s) revoked on chain: ${done.join(", ")}`);
@@ -455,8 +511,47 @@ function auditCheckpointTick(): void {
   }
 }
 
+/** What was ended goes to Purser Cloud when something was, and every ten minutes while a send did not arrive. */
+let endedDue = true, endedNext = 0, endedSaid = "";
+function endedSend(): void {
+  if (!endedTarget || !endedDue || Date.now() < endedNext) return;
+  endedDue = false;
+  endedNext = Date.now() + 600_000;
+  void sendEnded(db, keyPath(ENDED_FILE), endedTarget).then(() => { endedSaid = ""; endedNext = 0; }, (e: unknown) => {
+    endedDue = true;
+    const why = redactSecrets((e as Error).message).slice(0, 200);
+    if (why !== endedSaid) console.error(`${stamp()} ALARM    what was removed on this runner did not reach Purser Cloud: ${why}`);
+    endedSaid = why;
+  });
+}
+
+/** The checkpoint key changes by itself each year (src/audit/checkpointRotation.ts): looked at once a day. */
+let checkpointKeyNext = 0;
+async function checkpointKeyTick(): Promise<void> {
+  if (Date.now() < checkpointKeyNext) return;
+  checkpointKeyNext = Date.now() + 86_400_000;
+  try {
+    const r = await changeCheckpointKeyWhenDue(db);
+    if (r.changed) console.log(`${stamp()} audit    the checkpoint key was in use for a year and handed over: ${r.to} signs, ${r.from} signs nothing more`);
+    else if (r.why) console.error(`${stamp()} ALARM    the checkpoint key is due to change and does not yet: ${redactSecrets(r.why).slice(0, 240)}`);
+  } catch (e) { console.error(`${stamp()} ALARM    the checkpoint key is not changed yet: ${redactSecrets((e as Error).message).slice(0, 240)}`); }
+}
+
+/** The runner's key to Purser Cloud renews itself (src/cloudsync/keyRenewal.ts): looked at every six hours. */
+const cloudKey = endedTarget?.channelSeed ? CloudKeyFile.fromEnv(process.env) : null;
+let cloudKeyNext = 0;
+function cloudKeyTick(): void {
+  if (!cloudKey || !endedTarget || Date.now() < cloudKeyNext) return;
+  cloudKeyNext = Date.now() + 6 * 3_600_000;
+  void renewCloudKey(cloudKey, endedTarget).then((r) => { if (r === "renewed") { console.log(`${stamp()} cloud    this runner's key to Purser Cloud was renewed`); auditRow(db, "system", "cloud_key", null, { renewed: true }); } },
+    (e: unknown) => console.error(`${stamp()} ALARM    this runner's key to Purser Cloud is not renewed yet: ${redactSecrets((e as Error).message).slice(0, 200)}`));
+}
+
 let lastError = "";
 while (!stopping) {
+  cloudKeyTick();
+  await checkpointKeyTick();
+  try { if (ended.keep()) endedDue = true; endedSend(); } catch (e) { console.error(`${stamp()} ALARM    what was removed on this runner is not written beside its keys: ${redactSecrets((e as Error).message).slice(0, 200)}`); }
   auditCheckpointTick();
   alarmsTick();
   await cardsTick();
@@ -464,6 +559,7 @@ while (!stopping) {
   recordPullsTick();
   await reconcileTick();
   sloTick();
+  mdsTick();
   await settlementsTick();
   await finalityTick();
   await hubTick();

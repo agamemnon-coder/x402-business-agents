@@ -152,7 +152,7 @@ export function recodeSandboxInvoice(db: DB, number = RECODED_INVOICE, account =
   if (!a) throw new Error(`no invoice ${number} in this ledger`);
   if (a.gl_account === account) throw new Error(`invoice ${number} is already on ${account}`);
   db.prepare("UPDATE ap_invoices SET gl_account = ?, gl_rule = ?, updated_at = ? WHERE id = ?").run(account, "moved by a person (test world)", now.toISOString(), a.id);
-  audit(db, "human", "ap.account_changed", a.id, { invoice_no: a.invoice_no, vendor: a.vendor, from: a.gl_account, to: account, by: "the bookkeeper (test world)", how: "set in the ledger by the test world: the product has no screen for this change yet" }, now);
+  audit(db, "human", "ap.account_changed", a.id, { invoice_no: a.invoice_no, vendor: a.vendor, from: a.gl_account, to: account, by: "the bookkeeper (test world)", how: "set in the ledger by the test world: in the product a person does this with Change booking on the bill" }, now);
   syncLedger(db, now);
   return { ledgerId: ledgerInvoiceNo(a.invoice_no, a.vendor), from: a.gl_account, to: account };
 }

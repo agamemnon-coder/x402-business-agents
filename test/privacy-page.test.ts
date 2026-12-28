@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, COOKIES, controllerLine, DUTCH_SUMMARY, INVENTORY_DOC, LOGS_LINE, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PILOT_SIGNIN_LINES, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SECURITY_CONTACT, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, WEB_ANALYTICS_LINE, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, COOKIES, controllerLine, DUTCH_SUMMARY, INVENTORY_DOC, LOGS_LINE, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PILOT_SIGNIN_LINES, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SECURITY_CONTACT, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, VISITS_LINE, privacyPage } from "../src/redesign/privacy.js";
 import { FLOW_COOKIE, IDENTITY_COOKIE, PROVIDERS, pilotSigninResponse } from "../worker/src/pilotSignin.js";
 import { INBOX_SESSION_COOKIE } from "../worker/src/inboxSession.js";
 import { esc } from "../src/redesign/ui.js";
@@ -42,7 +42,7 @@ describe("/privacy", () => {
     expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
     expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src|script-src/);
     expect(moreLinks().find((l) => l.key === "privacy")).toEqual({ key: "privacy", label: "Privacy", href: "privacy", group: "product" });
-    expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy<\/a>/);
+    expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy in detail<\/a>/);
   }, 120_000); // building every page of the site takes a few seconds
 
   it("links the data inventory, its subprocessor list and the retention rules, and every link resolves in the repository", () => {
@@ -63,7 +63,8 @@ describe("/privacy", () => {
     expect(SUBPROCESSORS.map((s) => s.id).sort()).toEqual([...recipients].sort());
     // 22 since 21 Dec 2026: the owner's own notice channels for a pilot request (Telegram, CallMeBot, Discord; R10) and
     // GitHub for security reports (R16).
-    expect(SUBPROCESSORS.length).toBe(22);
+    // 23 since 25 Dec 2026: Mozilla, whose push service carries the notice to a Firefox browser (R21).
+    expect(SUBPROCESSORS.length).toBe(23);
     for (const s of SUBPROCESSORS) {
       const p = register.providers.find((x) => x.id === s.id)!;
       expect(p, s.id).toBeDefined();
@@ -114,8 +115,9 @@ describe("/privacy", () => {
   // and the table of what is kept, where and how long (in place of the three lanes); the data flow is a drawing (532 as built).
   // 22 Dec 2026 (findings 2 and 10): +25 for where the demo's and the trial's data is, Claude said apart from the alerts,
   // and the trial's fold; then +5 for a company's own engine, in the EU when made since 30 November (569 as built).
-  it("stays within 570 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(570);
+  // 27 Dec 2026: +5 for the way to the statement in plain words, in both languages (574 as built).
+  it("stays within 575 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(575);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
     // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you. Twelve: the trial.
@@ -136,7 +138,7 @@ describe("/privacy", () => {
 // per activity of the record where Purser is controller, the purpose, the basis and the interest on (f), how long and
 // where it goes; the rights (rectification, restriction, objection) and the Autoriteit Persoonsgegevens; and what the
 // browser keeps: no tracking cookie, the storage keys the code writes, each one listed. 20 Dec 2026 (the owner): the one
-// counter, Cloudflare Web Analytics, cookieless and only when WEB_ANALYTICS_TOKEN is set, said on the page.
+// counter, the site's own, without a cookie, said on the page.
 describe("/privacy as Purser's own notice (Art. 13)", () => {
   const all = (html.match(/<section class="card pv-sec" id="controller"[\s\S]*?<\/section>/) ?? [""])[0];
   const said = all.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -159,16 +161,14 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
     expect(said).toContain("our assessment of that transfer is a draft no lawyer has read yet");
   });
 
-  it("says no tracking cookie, names the one cookieless page count, and the site's pages set no cookie", () => {
+  it("says no tracking cookie, names the site's own cookieless count, and the site's pages set no cookie", () => {
     expect(said).toContain(NO_TRACKING_LINE);
-    expect(said).toContain(WEB_ANALYTICS_LINE);
-    for (const w of ["Cloudflare Web Analytics", "when switched on", "No cookie", "nothing kept in your browser", "without their query or fragment", "/verify", "/pilot-scope"]) expect(WEB_ANALYTICS_LINE, w).toContain(w);
+    expect(said).toContain(VISITS_LINE);
+    for (const w of ["by itself", "No cookie", "no script of another company", "nothing about you"]) expect(VISITS_LINE, w).toContain(w);
     const pages = buildPages() as unknown as Pages;
     for (const p of ["/", "/privacy", "/business", "/security", "/docs"]) {
-      for (const webAnalyticsToken of [null, "0123456789abcdef0123456789abcdef"]) {
-        const res = pageResponse(new Request(`https://x.test${p}`), pages, { webAnalyticsToken });
-        if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
-      }
+      const res = pageResponse(new Request(`https://x.test${p}`), pages);
+      if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
     }
     // The cookies anywhere: the relay's passkey sign-in, and the hands-on demo's mark on the browser that invited a second
     // approver (cloud/src/try/agentsDemo.ts); the page names both.
@@ -177,8 +177,8 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
     expect(read("cloud/src/try/agentsDemo.ts")).toContain(`CFO_MARK_COOKIE = "${TRY_MARK_COOKIE}"`);
     expect(said).toContain(TRY_MARK_COOKIE);
     for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io/)).toEqual([]);
-    // Cloudflare Web Analytics' hosts in one module only, the one that adds the beacon when the owner sets its token.
-    expect(["src", "cloud/src", "worker/src"].flatMap((f) => grepFiles(f, /cloudflareinsights/))).toEqual(["worker/src/webAnalytics.ts"]);
+    // No other company's counter anywhere, Cloudflare's among them (27 Dec 2026).
+    expect(["src", "cloud/src", "worker/src"].flatMap((f) => grepFiles(f, /cloudflareinsights/))).toEqual([]);
   }, 120_000);
 
   it("lists every key the pages' code keeps in the browser's storage", () => {

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { skeleton } from "../policy/fraudCore.js";
+import { legalName, skeleton } from "../policy/fraudCore.js";
 import type { ExpectedAmount } from "./checkerCore.js";
 
 export class PoRefused extends Error {}
@@ -60,16 +60,66 @@ export function closePurchaseOrder(db: DB, a: { po_no: string; by: string }, now
   audit(db, "human", "po.closed", po, { by: a.by.slice(0, 80) }, now);
 }
 
+/** One order as a person reads it: what was ordered, what arrived, what invoices drew on it and which. */
+export interface PurchaseOrderView { po_no: string; vendor: string; currency: string; ordered: string; received: string; invoiced: string; status: "OPEN" | "CLOSED"; invoices: string[]; by: string; at: string }
+
+/** The newest orders first, open ones before closed ones; at most `max`. */
+export function purchaseOrders(db: DB, max = 500): { orders: PurchaseOrderView[]; total: number } {
+  if (!hasTables(db)) return { orders: [], total: 0 };
+  const rows = db.prepare("SELECT * FROM purchase_orders ORDER BY status = 'CLOSED', created_at DESC, po_no LIMIT ?").all(max) as (OrderRow & { created_by: string; created_at: string })[];
+  const drew = db.prepare("SELECT l.invoice_id AS id FROM purchase_order_invoices l LEFT JOIN ap_invoices a ON a.id = l.invoice_id WHERE l.po_no = ? AND COALESCE(a.status, '') <> 'rejected' ORDER BY l.at, l.invoice_id");
+  return {
+    orders: rows.map((o) => ({ po_no: o.po_no, vendor: o.vendor, currency: o.currency, ordered: fromCents(o.ordered_cents), received: fromCents(o.received_cents), invoiced: fromCents(drawn(db, o.po_no, null)), status: o.status, invoices: (drew.all(o.po_no) as { id: string }[]).map((r) => r.id), by: o.created_by, at: o.created_at })),
+    total: (db.prepare("SELECT COUNT(*) AS n FROM purchase_orders").get() as { n: number }).n,
+  };
+}
+
+/** Whether an order recorded for one of `ordered` may be a supplier's: the same name, or one that only leaves the legal form out. */
+export function ordersMayBeOf(ordered: Iterable<string>): (vendor: string) => boolean {
+  const names = [...new Set(ordered)], same = new Set(names.map(skeleton)), short = new Set(names.map(legalName).filter(Boolean));
+  return (vendor) => same.has(skeleton(vendor)) || short.has(legalName(vendor));
+}
+/** The supplier an order was recorded for, or null. */
+export const orderVendor = (db: DB, poNo: string): string | null =>
+  (db.prepare("SELECT vendor FROM purchase_orders WHERE upper(po_no) = upper(?)").get(poNo) as { vendor: string } | undefined)?.vendor ?? null;
+
 /** The words of a text, split on anything but letters, digits and / . _ - (an order number's own characters), upper case. */
 const words = (text: string): Set<string> => new Set(text.toUpperCase().split(/[^A-Z0-9/._-]+/).map((w) => w.replace(/[._/-]+$/, "")).filter(Boolean));
 
 const hasTables = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'purchase_order_invoices'").get();
 
-/** The supplier's open orders, and those of them the text names as a whole word. */
-function ordersFor(db: DB, vendor: string, text: string): { open: OrderRow[]; named: OrderRow[] } {
-  const open = (db.prepare("SELECT * FROM purchase_orders WHERE status = 'OPEN' ORDER BY po_no").all() as OrderRow[]).filter((o) => skeleton(o.vendor) === skeleton(vendor));
+/** Every supplier name on record: the accounts on file (the replaced ones too), and the orders, closed ones too. */
+function namesOnRecord(db: DB): string[] {
+  let onFile: { name: string }[] = [];
+  try { onFile = db.prepare("SELECT DISTINCT name FROM beneficiaries").all() as { name: string }[]; } catch { /* a ledger without beneficiaries: the orders alone */ }
+  return [...onFile, ...(db.prepare("SELECT DISTINCT vendor AS name FROM purchase_orders").all() as { name: string }[])].map((r) => r.name);
+}
+
+/**
+ * The supplier's open orders, and those of them the text names as a whole word. The supplier is the order's when the two
+ * names read the same, or when one of them only leaves the legal form out ("Bergtex Textil" for "Bergtex Textil GmbH":
+ * until 24 Dec 2026 that turned the match off) and no other supplier on record has that name with another form. Names
+ * that differ in the form ("B.V." and "GmbH") are two suppliers when both are on record; when they are not, or when the
+ * short name could be either of two, nobody can tell from the name: `unsure`, those orders, matched to nothing.
+ */
+function ordersFor(db: DB, vendor: string, text: string): { open: OrderRow[]; named: OrderRow[]; unsure: OrderRow[] } {
+  const all = db.prepare("SELECT * FROM purchase_orders WHERE status = 'OPEN' ORDER BY po_no").all() as OrderRow[];
+  const me = skeleton(vendor), short = legalName(vendor);
+  const open: OrderRow[] = [], unsure: OrderRow[] = [];
+  let record: Set<string> | null = null;
+  // Each supplier's name is read once, however many orders it has (a list may bring thousands).
+  const same = Object.create(null) as Record<string, string>, brief = Object.create(null) as Record<string, string>;
+  for (const o of all) {
+    const its = (same[o.vendor] ??= skeleton(o.vendor));
+    if (its === me) { open.push(o); continue; }
+    if (!short || (brief[o.vendor] ??= legalName(o.vendor)) !== short) continue;
+    // The names on record that are this one with a legal form, as they read.
+    record ??= new Set(namesOnRecord(db).filter((n) => legalName(n) === short).map(skeleton).filter((n) => n !== short));
+    if (new Set([...record, me, its].filter((n) => n !== short)).size <= 1) open.push(o);
+    else if (!(record.has(me) && record.has(its))) unsure.push(o);
+  }
   const w = words(text);
-  return { open, named: open.filter((o) => w.has(o.po_no.toUpperCase())) };
+  return { open, named: open.filter((o) => w.has(o.po_no.toUpperCase())), unsure };
 }
 
 /** Cents of an order already drawn by other invoices (not rejected), so a receipt is drawn down once. */
@@ -79,21 +129,36 @@ function drawn(db: DB, poNo: string, selfId: string | null): number {
   return r.n;
 }
 
+/** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */
+export function ordersNow(db: DB, vendor: string, selfId: string): unknown[] | null {
+  if (!hasTables(db)) return null;
+  const { open, unsure } = ordersFor(db, vendor, "");
+  const as = (sure: boolean) => (o: OrderRow) => [o.po_no, o.vendor, o.currency, o.ordered_cents, o.received_cents, drawn(db, o.po_no, selfId), sure];
+  return open.length + unsure.length ? [...open.map(as(true)), ...unsure.map(as(false))] : null;
+}
+
 /**
  * What an invoice of `vendor` (in `currency`, the reading's) whose text is `text` is expected to ask, from the
  * supplier's open purchase orders; null only when the supplier has none. Three-way match: the one order it names, as
  * received so far less what other invoices already drew on it. A supplier with an open order whose invoice names none
  * of them, or more than one, expects nothing (EUR 0.00): a person sees which order it is for (the supplier cannot turn
- * the check off by leaving the number out). `selfId`: this invoice, when it is already stored (its own draw is not
+ * the check off by leaving the number out). The same when only orders of a supplier that may be this one are open: a
+ * person says whether it is (its account on file under its own name settles it). `selfId`: this invoice, when it is already stored (its own draw is not
  * counted against it).
  */
 export function orderExpected(db: DB, vendor: string, text: string, currency = "", selfId: string | null = null): ExpectedAmount | null {
   if (!hasTables(db)) return null;
-  const { open, named } = ordersFor(db, vendor, text);
-  if (open.length === 0) return null;
+  const { open, named, unsure } = ordersFor(db, vendor, text);
+  if (open.length === 0) {
+    if (unsure.length === 0) return null;
+    const cur = /^[A-Z]{3}$/.test(currency) ? currency : unsure[0]!.currency;
+    return { source: "purchase_order", currency: cur, amount: "0.00", reference: `${unsure.map((o) => `${o.po_no} is for ${o.vendor}`).slice(0, 3).join(", ")}, which may be another supplier than the one on this invoice: a person looks which it is` };
+  }
   if (named.length !== 1) {
+    // A few by number, the rest counted: a list may have brought thousands.
+    const few = (l: OrderRow[]) => [...l.slice(0, 5).map((o) => o.po_no), ...(l.length > 5 ? [`+${l.length - 5}`] : [])].join(", ");
     const cur = /^[A-Z]{3}$/.test(currency) ? currency : open[0]!.currency;
-    const reference = named.length === 0 ? `none of the supplier's open orders (${open.map((o) => o.po_no).join(", ")}) is named` : `it names ${named.length} open orders (${named.map((o) => o.po_no).join(", ")})`;
+    const reference = named.length === 0 ? `none of the supplier's open orders (${few(open)}) is named` : `it names ${named.length} open orders (${few(named)})`;
     return { source: "purchase_order", currency: cur, amount: "0.00", reference };
   }
   const o = named[0]!;

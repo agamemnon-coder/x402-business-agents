@@ -12,6 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPublicKey, randomBytes, sign, verify } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { checkPrivate, type NotaryKeys } from "./keys.js";
@@ -73,8 +74,9 @@ function canonical(v: unknown): string {
 // --- Keys ------------------------------------------------------------------------------------------------------------------
 
 export interface LinkKem { publicKey: Uint8Array; secretKey: Uint8Array; kid: string }
-/** Purser's link keys as the owner pins them here (public): Ed25519 and ML-DSA-65, raw, base64url, and their key id. */
-export interface PurserPin { ed25519: string; ml_dsa_65: string; key_id: string }
+/** Purser's link keys as the owner pins them here (public): Ed25519 and ML-DSA-65, raw, base64url, and their key id.
+ *  `next`: during a change of Purser's link seed, the keys it changes to; both count until the owner takes the old out. */
+export interface PurserPin { ed25519: string; ml_dsa_65: string; key_id: string; next?: PurserPin }
 
 /** The X-Wing link key in `dir`: its 32-byte seed made once (0600, never overwritten), like the notary's other keys. */
 export function loadOrCreateLinkKey(dir: string): LinkKem {
@@ -97,9 +99,19 @@ export function linkKemFromSeed(seed: Uint8Array): LinkKem {
 
 const keyIdOf = (ed: string, ml: string) => createHash("sha256").update(Buffer.from(ed, "base64url")).update(Buffer.from(ml, "base64url")).digest("hex").slice(0, 16);
 
-/** Purser's pinned link keys from their JSON (NOTARY_LINK_PURSER_KEYS); refused unless the key id is the keys'. */
+/** Purser's pinned link keys from their JSON (NOTARY_LINK_PURSER_KEYS), or a list of two while they change (the keys in
+ *  use, then the next); refused unless each key id is its keys'. */
 export function parsePurserPin(text: string): PurserPin {
-  const j = JSON.parse(text) as Partial<PurserPin>;
+  const all = JSON.parse(text) as unknown;
+  if (!Array.isArray(all)) return onePin(all as Partial<PurserPin>);
+  if (all.length !== 2) throw new Error("Purser's link keys are one set of keys, or a list of two while they change");
+  const [now, next] = [onePin(all[0] as Partial<PurserPin>), onePin(all[1] as Partial<PurserPin>)];
+  if (now.key_id === next.key_id) throw new Error("the two sets of Purser's link keys are the same");
+  return { ...now, next };
+}
+
+function onePin(j: Partial<PurserPin> | null): PurserPin {
+  if (!j || typeof j !== "object") throw new Error("Purser's link keys are {ed25519, ml_dsa_65, key_id}");
   if (typeof j.ed25519 !== "string" || typeof j.ml_dsa_65 !== "string" || typeof j.key_id !== "string") throw new Error("Purser's link keys are {ed25519, ml_dsa_65, key_id}");
   if (Buffer.from(j.ed25519, "base64url").length !== 32 || Buffer.from(j.ml_dsa_65, "base64url").length !== 1952) throw new Error("Purser's link keys are a 32-byte Ed25519 key and a 1952-byte ML-DSA-65 key");
   if (keyIdOf(j.ed25519, j.ml_dsa_65) !== j.key_id) throw new Error("Purser's link key id is not its keys'");
@@ -112,42 +124,60 @@ export interface LinkRequest { id: string; sha256: string; path: string; body: s
 export type Opened = { ok: true; req: LinkRequest } | { ok: false; code: string; reason: string };
 
 const HEX64 = /^[0-9a-f]{64}$/;
-const isMsg = (m: Record<string, unknown>) =>
-  m.v === LINK_V && m.kind === "request" && typeof m.from === "string" && typeof m.to === "string" && typeof m.id === "string" && /^[0-9a-f]{32}$/.test(m.id)
-  && typeof m.at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(m.at) && typeof m.path === "string" && /^\/v1\/[a-z-]{1,40}(\/[a-z-]{1,40})?$/.test(m.path)
-  && typeof m.body === "string" && typeof m.reply_kem === "string" && Buffer.from(m.reply_kem, "base64url").length === 1216
-  && Object.keys(m).every((k) => ["v", "kind", "from", "to", "id", "at", "path", "body", "reply_kem"].includes(k));
+const B64 = /^[A-Za-z0-9_-]*$/;
+// Data from outside, parsed before a field is read (24 Dec 2026: a body that was `null` threw here, and stopped the process).
+const outerSchema = z.object({ v: z.literal(LINK_V), kind: z.literal("request"), to: z.string(), enc: z.string().regex(B64), ct: z.string().regex(B64) });
+const msgSchema = z.strictObject({
+  v: z.literal(LINK_V), kind: z.literal("request"), from: z.string(), to: z.string(), id: z.string().regex(/^[0-9a-f]{32}$/),
+  at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/), path: z.string().regex(/^\/v1\/[a-z-]{1,40}(\/[a-z-]{1,40})?$/),
+  body: z.string(), reply_kem: z.string().refine((x) => Buffer.from(x, "base64url").length === 1216),
+});
+const innerSchema = z.object({ msg: msgSchema, sig: z.string(), pq_sig: z.string() });
+
+/** Whether an answer can be sealed to this X-Wing key: a key of the right length can still hold numbers no exchange takes. */
+function takesAnAnswer(kemPublic: Uint8Array): boolean {
+  try { ml_kem768_x25519.encapsulate(kemPublic); return true; } catch { return false; }
+}
 
 /** Opens and checks a sealed request; `seen` holds the ids received in the last few minutes (replay). */
 export function openLinkRequest(wire: string, o: { kem: LinkKem; purser: PurserPin; seen: Map<string, number>; now: Date }): Opened {
   const no = (code: string, reason: string): Opened => ({ ok: false, code, reason });
-  let outer: Record<string, unknown>;
-  try { outer = JSON.parse(wire) as Record<string, unknown>; } catch { return no("malformed", "not a sealed notary-link message"); }
-  if (outer.v !== LINK_V || outer.kind !== "request" || typeof outer.to !== "string" || typeof outer.enc !== "string" || typeof outer.ct !== "string") return no("malformed", "not a sealed notary-link request");
+  let raw: unknown;
+  try { raw = JSON.parse(wire); } catch { return no("malformed", "not a sealed notary-link message"); }
+  const o1 = outerSchema.safeParse(raw);
+  if (!o1.success) return no("malformed", "not a sealed notary-link request");
+  const outer = o1.data;
   if (outer.to !== o.kem.kid) return no("wrong_recipient", "sealed to another key than this notary's link key");
   const kemCt = unb64u(outer.enc);
   if (kemCt.length !== 1120 || !HEX64.test(outer.to)) return no("malformed", "the encapsulation is not an X-Wing ciphertext");
-  const shared = ml_kem768_x25519.decapsulate(kemCt, o.kem.secretKey);
+  let shared: Uint8Array;
+  // The right length is not enough: X25519 refuses a point of low order by throwing.
+  try { shared = ml_kem768_x25519.decapsulate(kemCt, o.kem.secretKey); } catch { return no("malformed", "the encapsulation is not an X-Wing ciphertext"); }
   const k = schedule(shared, infoOf("request", outer.to));
   const plain = open(k.key, k.nonce, aadOf("request", outer.to, outer.enc), unb64u(outer.ct));
   if (!plain) return no("does_not_open", "the request does not open (changed on the way, or sealed to another key)");
-  let inner: { msg?: Record<string, unknown>; sig?: unknown; pq_sig?: unknown };
-  try { inner = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)) as typeof inner; } catch { return no("malformed", "the opened request is not JSON"); }
-  const m = inner.msg;
-  if (!m || typeof m !== "object" || !isMsg(m) || typeof inner.sig !== "string" || typeof inner.pq_sig !== "string") return no("malformed", "the opened request is not a signed notary-link request");
+  let opened: unknown;
+  try { opened = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)); } catch { return no("malformed", "the opened request is not JSON"); }
+  const i1 = innerSchema.safeParse(opened);
+  if (!i1.success) return no("malformed", "the opened request is not a signed notary-link request");
+  const inner = i1.data, m = inner.msg;
   if (m.to !== outer.to) return no("wrong_recipient", "the signed request names another recipient than its envelope");
-  if (m.from !== o.purser.key_id) return no("unknown_sender", "not signed by Purser's pinned link key");
+  const purser = [o.purser, ...(o.purser.next ? [o.purser.next] : [])].find((p) => p.key_id === m.from);
+  if (!purser) return no("unknown_sender", "not signed by Purser's pinned link key");
   const bytes = enc.encode(`${LINK_V}\u0000${canonical(m)}`);
   let edOk = false;
-  try { edOk = verify(null, bytes, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: o.purser.ed25519 }, format: "jwk" }), Buffer.from(inner.sig, "base64url")); } catch { /* refused below */ }
+  try { edOk = verify(null, bytes, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: purser.ed25519 }, format: "jwk" }), Buffer.from(inner.sig, "base64url")); } catch { /* refused below */ }
   let pqOk = false;
-  try { pqOk = ml_dsa65.verify(Buffer.from(inner.pq_sig, "base64url"), bytes, Buffer.from(o.purser.ml_dsa_65, "base64url"), { context: enc.encode(LINK_V) }); } catch { /* refused below */ }
+  try { pqOk = ml_dsa65.verify(Buffer.from(inner.pq_sig, "base64url"), bytes, Buffer.from(purser.ml_dsa_65, "base64url"), { context: enc.encode(LINK_V) }); } catch { /* refused below */ }
   if (!edOk || !pqOk) return no("bad_signature", `the request's ${!edOk ? "Ed25519" : "ML-DSA-65"} signature does not verify with Purser's pinned key`);
-  if (Math.abs(o.now.getTime() - Date.parse(m.at as string)) > MAX_SKEW_MS) return no("stale", "the request was sent more than 120 s from this notary's clock");
+  if (Math.abs(o.now.getTime() - Date.parse(m.at)) > MAX_SKEW_MS) return no("stale", "the request was sent more than 120 s from this notary's clock");
+  // Before anything inside is acted on: a co-signature given and then not answered would be lost.
+  const replyKem = unb64u(m.reply_kem);
+  if (!takesAnAnswer(replyKem)) return no("malformed", "the reply key is not an X-Wing public key");
   for (const [id, t] of o.seen) if (o.now.getTime() - t > 2 * MAX_SKEW_MS) o.seen.delete(id);
-  if (o.seen.has(m.id as string)) return no("replay", "this request was already received");
-  o.seen.set(m.id as string, o.now.getTime());
-  return { ok: true, req: { id: m.id as string, sha256: createHash("sha256").update(bytes).digest("hex"), path: m.path as string, body: m.body as string, replyKem: unb64u(m.reply_kem as string) } };
+  if (o.seen.has(m.id)) return no("replay", "this request was already received");
+  o.seen.set(m.id, o.now.getTime());
+  return { ok: true, req: { id: m.id, sha256: createHash("sha256").update(bytes).digest("hex"), path: m.path, body: m.body, replyKem } };
 }
 
 /** The notary's answer to `req`: its status and body, signed with the notary's keys, sealed to the request's reply key. */

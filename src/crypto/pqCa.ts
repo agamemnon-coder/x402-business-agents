@@ -106,6 +106,8 @@ export interface IssueOptions {
   publicKey: Uint8Array;
   issuer: { commonName: string; key: MlDsaKey };
   ca: boolean;
+  /** How many CAs may stand below a CA (basicConstraints pathLen): 0 unless said; a root's is 1, for a cross-certificate. */
+  pathLen?: 0 | 1;
   use?: EndpointUse;
   dns?: string[];
   ip?: string[];
@@ -119,7 +121,7 @@ export function issueCertificate(o: IssueOptions): Buffer {
   const serial = randomBytes(16);
   serial[0] = (serial[0]! & 0x7f) | 0x01;
   const exts: Buffer[] = [
-    ext("2.5.29.19", true, o.ca ? seq(Buffer.from([0x01, 0x01, 0xff]), Buffer.from([0x02, 0x01, 0x00])) : seq()), // basicConstraints, pathLen 0
+    ext("2.5.29.19", true, o.ca ? seq(Buffer.from([0x01, 0x01, 0xff]), Buffer.from([0x02, 0x01, o.pathLen ?? 0])) : seq()), // basicConstraints
     // keyUsage: keyCertSign + cRLSign for the CA, digitalSignature for an endpoint (bit 0 / bits 5 and 6)
     ext("2.5.29.15", true, o.ca ? Buffer.from([0x03, 0x02, 0x01, 0x06]) : Buffer.from([0x03, 0x02, 0x07, 0x80])),
     ext("2.5.29.14", false, tlv(0x04, keyId(o.publicKey))),
@@ -149,11 +151,14 @@ export function issueCertificate(o: IssueOptions): Buffer {
 export interface PurserCa { commonName: string; key: MlDsaKey; certPem: string }
 export interface EndpointCredential { commonName: string; certPem: string; keyPem: string; publicKey: Uint8Array }
 
-/** The private CA: an ML-DSA-65 root from a 32-byte seed the owner keeps offline. Ten years by default. */
+/**
+ * The private CA: an ML-DSA-65 root from a 32-byte seed. Ten years by default. Its path length is 1, not 0: with 0 a TLS
+ * stack refuses the cross-certificate of a rollover (rolloverCa) that stands between this root and an endpoint.
+ */
 export function makeCa(seed: Uint8Array, o: { commonName?: string; now?: Date; days?: number } = {}): PurserCa {
   const key = mlDsa65FromSeed(seed);
   const commonName = o.commonName ?? "Purser private channel CA (ML-DSA-65)";
-  const der = issueCertificate({ commonName, publicKey: key.publicKey, issuer: { commonName, key }, ca: true, days: o.days ?? 3650, ...(o.now ? { now: o.now } : {}) });
+  const der = issueCertificate({ commonName, publicKey: key.publicKey, issuer: { commonName, key }, ca: true, pathLen: 1, days: o.days ?? 3650, ...(o.now ? { now: o.now } : {}) });
   return { commonName, key, certPem: certPemFromDer(der) };
 }
 
@@ -339,6 +344,9 @@ export function crlRefusal(certDer: Uint8Array, crlDer: Uint8Array, caPublicKey:
     const thisUpdate = parseTime(crlDer, parts[3]!), nextUpdate = parseTime(crlDer, parts[4]!);
     if (thisUpdate.getTime() > now.getTime() + 300_000) return "the revocation list is dated in the future";
     if (nextUpdate.getTime() <= now.getTime()) return `the revocation list went stale at ${nextUpdate.toISOString()}: fetch a fresh one (no certificate is trusted on a stale list)`;
+    const exts = parts.find((x) => x.tag === 0xa0), bodyOf = (x: { start: number; end: number }) => els(crlDer, x.start, x.end);
+    // This CA marks nothing critical on a list: one that is changes what the list means, so it is not read as clear.
+    if (exts && bodyOf(bodyOf(exts)[0]!).some((x) => bodyOf(x).length === 3)) return "the revocation list carries a critical extension this check does not read";
     const serial = certInfo(certDer).serial;
     const listed = parts[5] && parts[5].tag === 0x30 ? els(crlDer, parts[5].start, parts[5].end) : [];
     for (const r of listed) {

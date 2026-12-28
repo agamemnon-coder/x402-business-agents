@@ -28,17 +28,19 @@ type RGBA = [number, number, number, number];
 const lum = (c: RGBA) => { const a = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a[0]! + 0.7152 * a[1]! + 0.0722 * a[2]!; };
 const ratio = (a: RGBA, b: RGBA) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const over = (f: RGBA, b: RGBA): RGBA => [0, 1, 2].map((i) => f[i]! * f[3] + b[i]! * (1 - f[3])).concat(1) as RGBA;
-/** The tokens of every top-level :root block of the page's stylesheets, later ones winning (as the cascade does). */
-function rootTokens(): Record<string, string> {
+/** The tokens of every top-level :root block of the page's stylesheets, later ones winning (as the cascade does); paper.css
+ *  (the last one) writes :root three times to win, and its night tokens sit in its prefers-color-scheme block. */
+function rootTokens(theme: "day" | "night"): Record<string, string> {
   const tok: Record<string, string> = {};
   for (const f of CSS) {
     // Top level only: a :root inside @media (reduced motion, print) is not the page's colour.
     const css = rd(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
-    for (const b of css.matchAll(/(?:^|[}\s]):root\s*\{([^}]*)\}/g)) for (const m of b[1]!.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);?/g)) tok[m[1]!] = m[2]!.trim();
+    const night = theme === "night" ? /@media \(prefers-color-scheme: dark\)\s*\{\s*((?::root)+\s*\{[^{}]*\})/.exec(rd(f).replace(/\/\*[\s\S]*?\*\//g, ""))?.[1] ?? "" : "";
+    for (const b of `${css}\n${night}`.matchAll(/(?:^|[}\s])(?::root)+\s*\{([^}]*)\}/g)) for (const m of b[1]!.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);?/g)) tok[m[1]!] = m[2]!.trim();
   }
   return tok;
 }
-const TOK = rootTokens();
+let TOK = rootTokens("day");
 function colour(v: string | undefined, depth = 0): RGBA | null {
   if (!v || depth > 8) return null;
   const ref = /^var\((--[a-z0-9-]+)(?:,\s*([^)]+))?\)$/.exec(v.trim());
@@ -48,7 +50,7 @@ function colour(v: string | undefined, depth = 0): RGBA | null {
   const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v.trim());
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])] : null;
 }
-/** The navy surfaces text sits on: the grounds, and the glass surfaces over the page's second ground. */
+/** The surfaces text sits on: the grounds, and the surfaces over the page's second ground. */
 function surfaces(): Record<string, RGBA> {
   const bg2 = colour(TOK["--bg2"])!, out: Record<string, RGBA> = {};
   for (const t of ["--bg", "--bg2", "--tile", "--e-bg", "--e-panel", "--e-panel-2"]) { const c = colour(TOK[t]); if (c) out[t] = c[3] < 1 ? over(c, bg2) : c; }
@@ -56,7 +58,9 @@ function surfaces(): Record<string, RGBA> {
   return out;
 }
 
-describe("every colour token used for text holds WCAG AA (4.5:1) on every navy surface", () => {
+describe.each(["day", "night"] as const)("every colour token used for text holds WCAG AA (4.5:1) on every surface, by %s", (theme) => {
+  beforeAll(() => { TOK = rootTokens(theme); });
+  TOK = rootTokens(theme);
   const ground = surfaces();
   // The tokens a rule of the page's stylesheets uses as a text colour (color: var(--x)), that resolve to a colour.
   const used = [...new Set(CSS.flatMap((f) => [...rd(f).matchAll(/(?:^|[;{\s])color\s*:\s*var\((--[a-z0-9-]+)[,)]/g)].map((m) => m[1]!)))].filter((t) => colour(TOK[t]));
@@ -66,11 +70,14 @@ describe("every colour token used for text holds WCAG AA (4.5:1) on every navy s
   });
   it("each pair, computed here (a translucent token over each surface it sits on)", () => {
     const fails: string[] = [];
-    for (const t of used) for (const [s, bg] of Object.entries(ground)) {
+    // --bg as a text colour is the main button's own word, on ink (--text), never on a surface: its pair is checked below.
+    for (const t of used.filter((x) => x !== "--bg")) for (const [s, bg] of Object.entries(ground)) {
       const c = colour(TOK[t])!, fg = c[3] < 1 ? over(c, bg) : c, r = ratio(fg, bg);
       if (r < 4.5) fails.push(`${t} (${TOK[t]}) on ${s}: ${r.toFixed(2)}:1`);
     }
     expect(fails).toEqual([]);
+    expect(rd("paper.css")).toContain("background: var(--text) !important; color: var(--bg) !important;");
+    expect(ratio(colour(TOK["--bg"])!, colour(TOK["--text"])!)).toBeGreaterThanOrEqual(4.5);
   });
   it("the focus ring holds 3:1 (WCAG 1.4.11) on every surface, and is drawn on every control reached by the keyboard", () => {
     const ring = colour(TOK["--c-focus"])!;
@@ -246,7 +253,11 @@ describe("the frame governor: every frame through the engine's own, at most 4 a 
 
 // ---- the motion system ------------------------------------------------------------------------------------------------
 describe("one motion system: shared tokens, press feedback under 100 ms, views ease in, and all of it off under reduced motion", () => {
-  it("is the page's last stylesheet, so it wins where it says so", () => { expect(CSS[CSS.length - 1]).toBe("motion.css"); });
+  it("comes after every app's stylesheet, so it wins where it says so; only the look (paper.css: colour and type) comes after it, and sets no motion of its own", () => {
+    expect(CSS.slice(-2)).toEqual(["motion.css", "paper.css"]);
+    expect(rd("paper.css").replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/(?:transition|animation)(?:-[a-z]+)?\s*:\s*(?!none|\s)/);
+    expect(rd("paper.css")).toMatch(/--c-focus: var\(--accent\);/);
+  });
   it("press feedback starts and ends in under 100 ms, from the shared tokens", () => {
     const press = Number(/--dur-press: (\d+)ms/.exec(motionCss)![1]);
     expect(press).toBeLessThan(100);

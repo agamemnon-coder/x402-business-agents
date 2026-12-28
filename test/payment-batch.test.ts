@@ -15,6 +15,7 @@ import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { whereItStands } from "../src/payouts/atBank.js";
 import { executePaymentBatch } from "../src/executors/paymentBatch.js";
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
@@ -164,6 +165,8 @@ describe("one Face ID for a batch of invoices", () => {
     expect(first.lines.map((l) => l.outcome)).toEqual(["paid", "failed", "paid"]);
     expect(row(batch.proposal_id).status).toBe("FAILED");
     expect(awx.transfers).toHaveLength(2);
+    // Each line in its own words: never "paid" over the one that was not, nor "nothing was paid" over the two that were.
+    expect(whereItStands(db, batch.proposal_id)).toBe("2 of 3: the bank has paid it. Do not pay it by hand; 1 of 3: nothing was paid");
     const again = await executePaymentBatch(db, batch.proposal_id, run, now);
     expect(again.lines.map((l) => l.outcome)).toEqual(["paid", "paid", "paid"]);
     expect(row(batch.proposal_id).status).toBe("EXECUTED");

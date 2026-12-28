@@ -166,6 +166,17 @@ export function bankKeyApplies(db: DB, proposalId: string): boolean {
 }
 
 /**
+ * Why no key may be released, or used, for this payout any more: a released key was used for it already and its payout row
+ * is written (SUBMITTING, before the bank is called), so its transfer may be at the bank. Only the look-up by request id
+ * says so; it is never sent again. A run that stopped before that row was written sent nothing. Null: a key may be asked.
+ */
+export function bankKeyUsedRefusal(db: DB, proposalId: string, requestId: string | null): string | null {
+  ensureBankKeyTables(db);
+  const used = db.prepare("SELECT 1 FROM bank_key_releases r JOIN transfers t ON t.request_id = r.request_id WHERE r.status = 'CONSUMED' AND (r.proposal_id = ? OR r.request_id = ?) LIMIT 1").get(proposalId, requestId);
+  return used ? "a released key was used for this payout already, so it may be at the bank: it is looked up by its request id, never sent again (docs/security/bank-key-quorum.md, a payment that waits)" : null;
+}
+
+/**
  * The execution guard's question, inside its write lock: with the quorum on, a payout with the bank key begins only on a
  * release for exactly these terms, at most BANK_KEY_RELEASE_TTL_MS old, not used before; it is used up here (the
  * guard's transaction rolls that back when a later check refuses). A kind that does not pay out with the Airwallex
@@ -176,7 +187,10 @@ export function bankKeyRefusal(db: DB, proposalId: string, termsSha256: string, 
   const kind = signedKind(db, proposalId)!;
   if (!BANK_KEY_KINDS.has(kind)) return `${BANK_KEY_REFUSED}: a ${kind} is not released a bank key; pay it as single payments`;
   ensureBankKeyTables(db);
-  const rows = db.prepare("SELECT nonce_sha256, terms_sha256, released_at FROM bank_key_releases WHERE proposal_id = ? AND status = 'RELEASED' ORDER BY released_at DESC").all(proposalId) as { nonce_sha256: string; terms_sha256: string; released_at: string }[];
+  const rows = db.prepare("SELECT nonce_sha256, terms_sha256, request_id, released_at FROM bank_key_releases WHERE proposal_id = ? AND status = 'RELEASED' ORDER BY released_at DESC").all(proposalId) as { nonce_sha256: string; terms_sha256: string; request_id: string; released_at: string }[];
+  // The notaries may release again for the same payment (after a wait), so a payout that began on one is refused here.
+  const over = bankKeyUsedRefusal(db, proposalId, rows[0]?.request_id ?? null);
+  if (over) return `${BANK_KEY_REFUSED}: ${over}`;
   const usable = rows.find((r) => r.terms_sha256 === termsSha256 && now.getTime() - Date.parse(r.released_at) <= BANK_KEY_RELEASE_TTL_MS && Date.parse(r.released_at) <= now.getTime() + 60_000);
   if (!usable) {
     const why = rows.length ? "the notaries' release is for other terms, or older than five minutes" : "the approval notaries have released no bank key for this payment";
@@ -189,10 +203,10 @@ export function bankKeyRefusal(db: DB, proposalId: string, termsSha256: string, 
 
 /**
  * A restart's resume of a payout under the quorum (src/policy/saga.ts resumeInterrupted) is refused: it would run on
- * whatever key the host holds, and the notaries release one key per payout. The payout's row stays SUBMITTING and the
+ * whatever key the host holds, and one released key is used per payout. The payout's row stays SUBMITTING and the
  * reconciliation looks it up by its request id and adopts it, reading only (src/payouts/reconcileOpen.ts). Null: may resume.
  */
 export function bankKeyResumeRefusal(db: DB, proposalId: string): string | null {
   if (!bankKeyApplies(db, proposalId)) return null;
-  return `${BANK_KEY_REFUSED}: a payout under the bank-key quorum is not resumed after a restart (the notaries release one key per payout, and this host holds none); the reconciliation looks it up by request id and adopts it, reading only`;
+  return `${BANK_KEY_REFUSED}: a payout under the bank-key quorum is not resumed after a restart (one released key is used per payout, and this host holds none); the reconciliation looks it up by request id and adopts it, reading only`;
 }

@@ -6,7 +6,7 @@
 
 **Each agent that can move money lists exactly what it may call; anything else is refused in code and written to the audit log.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![A tool not on the agent's list is refused in code before it runs](https://img.shields.io/badge/each_tool-on_the_agent%27s_list%2C_or_refused-007f78?style=flat-square&labelColor=0b1c2c)](#agent-permissions-least-privilege-visible)&nbsp;[![Each refusal written to the audit log as principal.tool_refused](https://img.shields.io/badge/refusals-principal.tool__refused_in_the_audit_log-46596a?style=flat-square&labelColor=0b1c2c)](#agent-permissions-least-privilege-visible)&nbsp;[![The tables held to the code by test/agent-permissions.test.ts](https://img.shields.io/badge/tables-held_to_the_code_by_a_test-007f78?style=flat-square&labelColor=0b1c2c)](../../test/agent-permissions.test.ts)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![A tool not on the agent's list is refused in code before it runs](../assets/badges/each_tool-on_the_agent~27s_list~2C_or_refused-007f78.svg)](#agent-permissions-least-privilege-visible)&nbsp;[![Each refusal written to the audit log as principal.tool_refused](../assets/badges/refusals-principal.tool__refused_in_the_audit_log-46596a.svg)](#agent-permissions-least-privilege-visible)&nbsp;[![The tables held to the code by test/agent-permissions.test.ts](../assets/badges/tables-held_to_the_code_by_a_test-007f78.svg)](../../test/agent-permissions.test.ts)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Sourcing](#sourcing) · [Support](#support) · [Treasury](#treasury) · [Outside agents](#outside) · [Agent identity](agent-identity.md) · [Security index](README.md)
 
@@ -56,7 +56,8 @@ A tool can be on an agent's list and still be refused for the payment itself: th
 at Airwallex, the CFO's policy and the CFO's Face ID on the exact terms decide each payment. The list only says which
 doors the agent may knock on. Agents that hold no money (the payables Checker and Payer, the Controller, the Books
 agent, and the two advisory briefings, the Crypto Steward's and Purser Sentinel's, whose one tool, `submit_briefing`,
-hands the answer over and changes nothing) are not principals, but since 4 December 2026 each has its own list too (`HELPER_AGENT_TOOLS`, held equal to the
+hands the answer over and changes nothing; the Sentinel on watch also opens the findings its own round computed, read
+only, and hands over proposals for a person) are not principals, but since 4 December 2026 each has its own list too (`HELPER_AGENT_TOOLS`, held equal to the
 tools its code hands it by `test/least-privilege-default-deny.test.ts`), and code checks everything they propose.
 Default deny: an agent id on no list may call no tool at all (before, it kept whatever its code handed it).
 

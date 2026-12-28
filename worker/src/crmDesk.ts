@@ -11,6 +11,7 @@
 // Kept by src/company/keep.ts and no longer: what is past its time goes on each read and with the hourly run. A stop erases
 // the record and leaves only the do-not-contact list's fingerprint. Every record leaves at once only within minutes of a
 // new sign-in at Cloudflare Access, and that, each person's copy and each erasure is written down without a name (crm_audit).
+import { cappedText } from "../../src/lib/cappedBody.js";
 import type { Item } from "../../src/company/api.js";
 import {
   askedWords, CRM_FILE_PATH, CRM_PATH, CrmAction, erasedWords, FILE_MAX_BYTES, FILES_MAX, FRESH_MS, mayWrite, proposed, searchWords, SIGNED_IN_HEADER, stageOf, WAYS_OUT,
@@ -225,7 +226,7 @@ export class CrmDesk {
     for (const r of c.requests) if (!out.some((p) => same(p.address, r.email))) out.push({ id: `request:${r.reference}`, name: r.name, role: "", address: r.email, channel: "email", found: FOUND.request, found_where: "", may_write: mayWrite(null, host, true, c.stopped === false || r.status !== "done" ? false : c.stopped), held: held("asked", Date.parse(r.received_at) + KEEP.asked * DAY_MS) });
     const lead = c.lead?.lead, contact = lead?.contact;
     if (lead && contact && !out.some((p) => same(p.address, contact.address))) out.push({ id: `lead:${lead.id}`, name: "", role: "", address: contact.address, channel: contact.channel, found: FOUND[contact.found], found_where: contact.found_where, may_write: mayWrite(contact, host, false, c.stopped), held: held(met ? "written" : "not_written", Date.parse(lead.delete_after)) });
-    for (const { id, w } of c.people) if (!w.address || !out.some((p) => same(p.address, w.address))) out.push({ id, name: w.name, role: w.role, address: w.address, channel: w.address ? w.channel : null, found: FOUND[w.found], found_where: w.found_where, may_write: mayWrite(w, host, false, c.stopped), held: held(met ? "written" : "not_written", until) });
+    for (const { id, w } of c.people) if (!w.address || !out.some((p) => same(p.address, w.address))) out.push({ id, name: w.name, role: w.role, address: w.address, channel: w.address ? w.channel : null, found: FOUND[w.found], found_where: w.found_where, typed: { found: w.found, legal_form: w.legal_form, quote: w.quote }, may_write: mayWrite(w, host, false, c.stopped), held: held(met ? "written" : "not_written", until) });
     return out;
   }
   private next(c: Company): NextStep | null {
@@ -322,11 +323,11 @@ export class CrmDesk {
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const raw = await req.text();
+    const raw = await cappedText(req, 4 * MAX_FILE_BODY);
     let body: unknown;
-    try { body = raw.length > MAX_FILE_BODY ? null : JSON.parse(raw); } catch { body = null; }
+    try { body = raw === null || raw.length > MAX_FILE_BODY ? null : JSON.parse(raw); } catch { body = null; }
     const a = CrmAction.safeParse(body);
-    if (!a.success || (raw.length > MAX_BODY && a.data.action !== "file")) return json(400, { error: "Something is missing or too long. Check the fields." });
+    if (!a.success || raw === null || (raw.length > MAX_BODY && a.data.action !== "file")) return json(400, { error: "Something is missing or too long. Check the fields." });
     try {
       if (!this.o.sealer.on) throw new Refused(409, NO_KEY, { code: "seal_key_missing" });
       const answer = await this.alone(() => this.act(a.data, signedInAt));
@@ -366,7 +367,7 @@ export class CrmDesk {
       }
       case "next": await this.save(company(a.id), { next: a.text ? { text: a.text, at: a.at } : null }); return after(a.id);
       case "person": {
-        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form, quote: a.quote };
         if (!w.name && !w.address) throw new Refused(400, "Give a name or an address.");
         if (a.person !== null && !c.people.some((p) => p.id === a.person)) throw new Refused(404, "That person is not on this record.");
         await this.refuseStopped(w.address ? [w.address] : [], null);

@@ -151,7 +151,7 @@ describe("route_money_out: a transfer goes to the checked invoice it pays", () =
     for (const args of [{ payee: "Nobody Ltd", amount: "10.00" }, { payee: "Bergtex", amount: "2380.01" }, { invoice_id: "AP-0404" }, { payee: "Bergtex", currency: "USD" }]) {
       const r = await route(proposer(), args);
       expect({ args, route: r.structuredContent!.route, matches: r.structuredContent!.matches, next: r.structuredContent!.next_tool }).toEqual({ args, route: "needs_invoice", matches: [], next: null });
-      expect(first(r)).toMatch(/Purser has no invoice.*only against an invoice it has read and checked.*a transfer without an invoice is made by a person in Airwallex's own app/);
+      expect(first(r)).toMatch(/^Purser found no invoice for this\. Ask your user to send the supplier's invoice to Purser first\. This tool gives no permission to pay elsewhere\..*only against an invoice it has read and checked/);
     }
   });
 

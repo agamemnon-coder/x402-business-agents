@@ -76,8 +76,10 @@ export const AWX_LIVE_JS = `(function () {
   evState.textContent = "Checking…";
   get(${JSON.stringify(EVENTS_JSON)}).then(function (a) {
     var rows = (a && Array.isArray(a.events) ? a.events : []).filter(function (e) { return e && e.signature_verified === true && typeof e.type === "string"; }).slice(0, ${AWX_LIVE_SHOWN});
-    if (!rows.length) { evState.textContent = a && a.receiving === false ? "This site is not set up to receive Airwallex webhooks right now." : "No Airwallex event has arrived yet."; return; }
-    evState.textContent = "Last event: " + when(a.last_event_at || rows[0].received_at) + ". Newest first.";
+    // The sandbox account is shared: events about other companies' test payments are only a number here.
+    var hid = a && typeof a.not_shown === "number" && a.not_shown > 0 ? "Other test events, not shown: " + a.not_shown + "." : "";
+    if (!rows.length) { evState.textContent = a && a.receiving === false ? "This site is not set up to receive Airwallex webhooks right now." : hid || "No Airwallex event has arrived yet."; return; }
+    evState.textContent = "Last event: " + when(a.last_event_at || rows[0].received_at) + ". Newest first." + (hid ? " " + hid : "");
     rows.forEach(function (e) {
       var li = el("li"), t = el("span", "axl-t", e.topic || "Event"); t.appendChild(el("code", "", e.type));
       li.appendChild(t); li.appendChild(el("span", "axl-w", when(e.received_at)));

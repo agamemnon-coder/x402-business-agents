@@ -1,6 +1,7 @@
 // Whom a payment's terms pay, by name and by account: one reading for the sanctions screening
 // (src/compliance/sanctions/gate.ts) and Sentinel Guard's frozen payees (./guardHold.ts), whatever the kind of payment:
 // one invoice, a file for the company's own bank, or a batch with every one of its lines.
+import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../lib/ibanSha.js";
 
@@ -38,7 +39,8 @@ export function payeeNamesOf(db: DB, terms: unknown): string[] {
 
 /** The accounts a payment's terms pay (SHA-256 of each): the one in the terms, and the one on file for its beneficiary. */
 export function payeeAccountsOf(db: DB, terms: unknown): string[] {
-  return each(terms, (t) => [str(t.iban_sha256), str(rec(t.creditor).iban_sha256), str(onFile(db, t)?.iban_sha256), typeof t.creditor_iban === "string" ? ibanSha(t.creditor_iban) : null]);
+  // As the ledger writes an account (src/db/accountMark.ts); where that cannot be made it throws: no payee here reads as not frozen.
+  return each(terms, (t) => [str(t.iban_sha256), str(rec(t.creditor).iban_sha256), str(onFile(db, t)?.iban_sha256), typeof t.creditor_iban === "string" ? ibanSha(t.creditor_iban) : null].map((v) => (v === null ? null : accountMark(db, v))));
 }
 
 /** The addresses a payment names as its payee (an Alta payment's). */

@@ -2,11 +2,13 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { OPS_JS, OPS_WORDS } from "../cloud/src/consolePilotOps.js";
+import { TRACE_JS } from "../cloud/src/consoleTrace.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { STOPPED_BY, TODAY_JS } from "../cloud/src/consoleToday.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, NEVER_ANEW } from "../src/policy/blocked.js";
@@ -51,9 +53,9 @@ interface Said { h: string; b: string; by: string | null; why: string | null; go
 const say = (NL: boolean) => {
   const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null, over?: boolean): Said | null };
   const lang = NL ? "nl" : "en";
-  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};({payState})`,
+  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};${OUTSIDE_JS};${TRACE_JS};({payState})`,
     { L: { lang, m: MESSAGES[lang], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as { payState(i: object, p: object | null): string };
-  const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] }, { status: "APPROVED", again });
+  const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] }, { status: "APPROVED", again });
   return { opsAgain, top, all: (a: Again, bank: string | null = "simulated") => { const v = opsAgain(a, true, bank)!; return [top(a), v.h, v.by, v.b, v.why, v.who].filter(Boolean).join(" "); } };
 };
 const EN = say(false), NL = say(true);
@@ -90,7 +92,16 @@ describe("what the payment's page says of an approved payment that did not go th
     for (const L of [EN, NL]) { expect(L.all(a)).not.toMatch(PAY_AGAIN); expect(L.opsAgain(a, true)!.go).toBeNull(); }
     expect(EN.opsAgain(a, true)!.b).toMatch(/do not pay the invoice a second time/);
     expect(NL.opsAgain(a, true)!.b).toMatch(/betaal de factuur niet nog een keer/);
-    expect(EN.top(a)).toBe("Not sent. Another payment for this invoice exists.");
+    expect(EN.top(a)).toBe("Unknown. Look at the bank before you pay this another way.");
+  });
+  it("at the bank, however Purser's own run ended: do not pay it by hand, no second try, and never that nothing was paid", () => {
+    for (const [L, hand] of [[EN, /Do not pay it by hand/], [NL, /Betaal het niet met de hand/]] as const) {
+      const said = L.all({ state: "at_bank" });
+      expect(said).toMatch(hand);
+      expect(said).not.toMatch(/[Nn]othing was (paid|sent)|niets betaald|Waits for a signature|Wacht op een handtekening/);
+      expect(said).not.toMatch(PAY_AGAIN);
+      expect(L.opsAgain({ state: "at_bank" }, true)!.go).toBeNull();
+    }
   });
   const UNCHECKED = { en: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", nl: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw." };
   it("stopped because the look-up for another payment gave no answer: those words and Try again, and no other way to pay it", () => {
@@ -167,13 +178,13 @@ describe("what the payment's page says of an approved payment that did not go th
     for (const L of [EN, NL]) expect(L.all(a)).not.toMatch(PAY_AGAIN);
   });
   it("dead, another payee account or a quote that is over: cancel it and pay the invoice again", () => {
-    for (const check of ["payee_changed", "payee_no_match", "quote"]) expect(EN.opsAgain({ state: "dead", by: "code", check }, true)).toMatchObject({ go: null, b: OPS_WORDS.en.dead_b });
+    for (const check of ["payee_changed", "payee_no_match", "quote", "paused_since"]) expect(EN.opsAgain({ state: "dead", by: "code", check }, true)).toMatchObject({ go: null, b: OPS_WORDS.en.dead_b });
     // Every check the engine calls dead has its own answer above: a new one says stop until somebody decides otherwise.
-    expect([...CANNOT_RUN_AS_SIGNED].sort()).toEqual(["already_paid", "filed_at_own_bank", "ledger_tampered", "notary_tampered", "paid_before_restore", "payee_changed", "payee_no_match", "payout_underway", "quote", "terms_changed", "unsigned"]);
-    expect([...NEVER_ANEW].sort()).toEqual([...CANNOT_RUN_AS_SIGNED].filter((c) => !["payee_changed", "payee_no_match", "quote"].includes(c)).sort());
+    expect([...CANNOT_RUN_AS_SIGNED].sort()).toEqual(["already_paid", "filed_at_own_bank", "ledger_tampered", "notary_tampered", "paid_before_restore", "paused_since", "payee_changed", "payee_no_match", "payout_underway", "quote", "terms_changed", "unsigned"]);
+    expect([...NEVER_ANEW].sort()).toEqual([...CANNOT_RUN_AS_SIGNED].filter((c) => !["payee_changed", "payee_no_match", "quote", "paused_since"].includes(c)).sort());
     const { OP_OTHER, OP_ANEW } = runInNewContext(`${OPS_JS};({OP_OTHER,OP_ANEW})`, { NL: false }) as { OP_OTHER: string[]; OP_ANEW: string[] };
     expect([...OP_OTHER].sort()).toEqual([...ANOTHER_PAYMENT].sort());
-    expect([...OP_ANEW]).toEqual(["payee_changed", "payee_no_match", "quote"]);
+    expect([...OP_ANEW]).toEqual(["payee_changed", "payee_no_match", "quote", "paused_since"]);
   });
   it("expired: not paid, and the invoice can be made payable again", () => {
     expect(EN.opsAgain({ state: "expired" }, true)!.go).toBe("free");
@@ -200,12 +211,12 @@ describe("what the payment's page says of an approved payment that did not go th
       expect(NL.opsAgain({ state: "unknown" }, true, bank)!.b).toMatch(/ziet niet bij welke bank/);
     }
     for (const bank of ["simulated", "airwallex", null]) expect(b(bank).go).toBeNull();
-    expect(EN.top({ state: "unknown" })).toBe("The bank has not answered yet.");
+    expect(EN.top({ state: "unknown" })).toBe("Unknown. Look at the bank before you pay this another way.");
   });
   it("mismatch: the bank did answer, and it is not this payment; a person looks", () => {
     const a = { state: "mismatch" };
-    expect(EN.top(a)).toBe("The bank answered, and it does not match this payment.");
-    expect(NL.top(a)).toBe("De bank antwoordde, en het klopt niet met deze betaling.");
+    expect(EN.top(a)).toBe("Unknown. Look at the bank before you pay this another way.");
+    expect(NL.top(a)).toBe("Onbekend. Kijk bij de bank voor je dit op een andere manier betaalt.");
     for (const L of [EN, NL]) expect(L.all(a)).not.toMatch(/not answered|no answer|nog niet geantwoord|geen antwoord/);
     expect(EN.opsAgain(a, true)).toMatchObject({ go: null, h: OPS_WORDS.en.mis_h, b: expect.stringMatching(/Nothing more is sent.*contact Purser/) });
   });

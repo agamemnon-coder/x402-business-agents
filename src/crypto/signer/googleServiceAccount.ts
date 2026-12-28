@@ -46,6 +46,11 @@ function parseServiceAccount(json: string, name: string): z.infer<typeof Service
   return r.data;
 }
 
+/** What is wrong with a service account's JSON key before it is used, or null; names the setting, never a value from it. No request is made. */
+export function serviceAccountFault(json: string, name: string): string | null {
+  try { pkcs8Der(parseServiceAccount(json, name).private_key, name); return null; } catch (e) { return e instanceof SignerError ? e.message : `${name} cannot be read`; }
+}
+
 const b64u = (b: Uint8Array | string): string => Buffer.from(typeof b === "string" ? new TextEncoder().encode(b) : b).toString("base64url");
 
 // The PKCS#8 label, built from parts so the deployed bundle carries no literal key header (test/bundle-secrets.test.ts).

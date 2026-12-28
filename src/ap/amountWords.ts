@@ -12,7 +12,8 @@ const WORD = `(?:${[...Object.keys(UNITS), ...Object.keys(SCALES), "and", "a"].j
 const NUMBER = `${WORD}(?:[\\s-]+${WORD})*`;
 const MAJOR = "(?:euros?|dollars?|pounds?(?:\\s+sterling)?|francs?)";
 const MINOR = "(?:cents?|pence|centimes?)";
-const PHRASE = new RegExp(`\\b(${NUMBER})\\s+${MAJOR}\\b(?:[\\s,]+(?:and\\s+)?(${NUMBER})\\s+${MINOR}\\b)?`, "giu");
+// Read from the first word of a run of number words only: every later start would end at the same place (24 Dec 2026).
+const PHRASE = new RegExp(`\\b(?<!\\b${WORD}[\\s-]+)(${NUMBER})\\s+${MAJOR}\\b(?:[\\s,]+(?:and\\s+)?(${NUMBER})\\s+${MINOR}\\b)?`, "giu");
 
 /** A number written in English words, or null when the words are no number ("and" alone). */
 export function wordsToNumber(words: string): number | null {

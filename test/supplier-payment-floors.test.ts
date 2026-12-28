@@ -9,9 +9,9 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
-import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
-import { payApInvoice } from "../src/ap/pay.js";
+import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { doDb } from "../src/db/doSql.js";
@@ -223,5 +223,30 @@ describe("a conversion run again after a lost answer (supplierPayment.ts, the fr
     expect(r.transfer.requestId).toBe(terms.transfer_request_id);
     expect(awx.transfers).toHaveLength(1);
     expect(held(db, terms.conversion!.request_id)).toBeUndefined();
+  });
+
+  // One conversion per bill (src/policy/conversions.ts): only an answer for its own request id frees the EUR.
+  it.each([
+    ["the look-up fails", () => { awx.findConversionByRequestId = async () => { throw new AirwallexError(500, "internal_error", {}, "/fx/conversions"); }; }],
+    ["nothing is found and the create is refused", () => { awx.createConversionAny = async () => { throw new AirwallexError(403, "forbidden", {}, "/fx/conversions/create"); }; }],
+  ] as const)("%s on the re-run: its EUR stays held until a look-up after the quote's time finds nothing", async (_n, fails) => {
+    const { id, terms } = await lostOnce(), find = awx.findConversionByRequestId.bind(awx), key = terms.conversion!.request_id;
+    fails();
+    await expect(executeSupplierPayment(db, awx, awx, id)).rejects.toThrow(AirwallexError);
+    expect(held(db, key)).toEqual({ currency: "EUR", cents: toCents(terms.conversion!.sell_amount) });
+    awx.findConversionByRequestId = find;
+    const waits = () => db.prepare("SELECT status FROM ap_invoices WHERE proposal_id = ? OR status = 'ready'").pluck().all(id);
+    await syncPayments(db, { now: () => new Date(Date.parse(terms.conversion!.valid_to) + 1000), rail: awx });
+    expect([held(db, key) !== undefined, waits()]).toEqual([true, ["waiting_cfo"]]);
+    await syncPayments(db, { now: () => new Date(Date.parse(terms.conversion!.valid_to) + 120_000), rail: awx });
+    expect([held(db, key), waits()]).toEqual([undefined, ["ready"]]);
+    expect(awx.conversions).toHaveLength(0);
+  });
+
+  it("a re-run after the quote's time converts nothing, though the bank finds nothing", async () => {
+    const { id, terms } = await lostOnce();
+    awx.calls.length = 0;
+    await expect(executeSupplierPayment(db, awx, awx, id, () => new Date(Date.parse(terms.conversion!.valid_to) + 1000))).rejects.toThrow(/expired/);
+    expect(awx.calls).not.toContain("createConversionAny");
   });
 });

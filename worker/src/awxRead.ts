@@ -14,11 +14,16 @@
 //   counted before each call (the SQL API is synchronous, so no other request runs between the check and the count);
 // - every call is counted by endpoint (method and path, no query, no id), so the page can show how many calls were made
 //   and to which endpoints: the "Airwallex calls" panel.
+// - the account is shared with pilots' test payments (an outside reading, 24 Dec 2026): only rows of Purser's own records
+//   (src/airwallex/ownRecords.ts) leave, whoever asks; the others are a count. No balance leaves: two readings around a
+//   payment differ by exactly that payment.
 // When the key is missing, a ceiling is reached or the sandbox fails, the view says "unavailable" with the reason; it
 // never makes a figure up.
 
 import { AWX_SANDBOX_HOST } from "./fxQuote.js";
 import { looksLikePerson, publicNickname, publicPayeeName } from "../../src/airwallex/personName.js";
+import { isOwnCard, isOwnRecord, ownOnly } from "../../src/airwallex/ownRecords.js";
+import { TRACKED } from "../../src/finance/awxReconcile.js";
 import type { Sql } from "./core.js";
 import { apiVersionHeader } from "../../src/airwallex/apiVersion.js";
 
@@ -95,6 +100,8 @@ export const CARD_DETAILS = 8;
 export const ISSUING_PAGES = 5;
 /** Financial transactions read in one page: Airwallex's largest page (page_size ≤ 1000). */
 export const FT_PAGE = 1000;
+/** Pages of 100 read from the payees, to reach the recorded ones however many pilots add. */
+export const BENEFICIARY_PAGES = 5;
 const TOKEN_EARLY_MS = 60_000;
 const TOKEN_DEFAULT_MS = 25 * 60_000;
 
@@ -260,7 +267,7 @@ export class AwxReadDesk {
     if (this.cfg.off) throw new AwxReadUnavailable("the Airwallex sandbox reads are switched off", "switched_off");
     if (!this.cfg.clientId || !this.cfg.apiKey) throw new AwxReadUnavailable("this deployment holds no Airwallex sandbox key", "no_key");
     switch (view) {
-      case "balances": return { balances: balancesOf(await this.get("/api/v1/balances/current")) };
+      case "balances": return { balances: [], withheld: true, currencies: balancesOf(await this.get("/api/v1/balances/current")).map((b) => b.currency) };
       case "accounts": return { accounts: accountsOf(await this.get("/api/v1/global_accounts", { page_num: "0", page_size: "20" })) };
       case "financial": {
         // The newest movements (the last 30 days), and the recorded run's window for the reconciliation.
@@ -271,8 +278,15 @@ export class AwxReadDesk {
         const page = async (q: Record<string, string>) => { const j = await this.get("/api/v1/financial_transactions", { ...q, page_num: "0", page_size: String(FT_PAGE) }); return { rows: financialOf(j), more: obj(j)?.has_more === true }; };
         const recent = await page({ from_created_at: iso(from), to_created_at: iso(to) });
         const run = await page({ from_created_at: RUN_WINDOW.from, to_created_at: RUN_WINDOW.to });
-        recent.rows.sort((a, b) => (timeOf(b.created_at) ?? 0) - (timeOf(a.created_at) ?? 0));
-        return { recent: recent.rows.slice(0, 25), recent_cut: recent.more, recent_rows: recent.rows.length, run_window: RUN_WINDOW, run: run.rows, run_complete: !run.more };
+        type Ft = (typeof run.rows)[number];
+        const own = (f: Ft) => isOwnRecord(f.id, f.source_id);
+        const mine = ownOnly(recent.rows, own), ran = ownOnly(run.rows, own);
+        // The recorded run's rows stay in the list when the last 30 days hold none of Purser's own.
+        const rows = [...new Map([...mine.rows, ...ran.rows].map((f) => [f.id, f])).values()].sort((a, b) => (timeOf(b.created_at) ?? 0) - (timeOf(a.created_at) ?? 0));
+        // A payout or conversion in the run's window that no record holds is still counted, or the reconciliation would
+        // say "0 differences" over a row it never saw.
+        const others = run.rows.filter((f) => !own(f) && f.status !== "CANCELLED"), unknown = others.filter((f) => TRACKED.has(f.source_type ?? "")).length;
+        return { recent: rows.slice(0, 25), recent_cut: recent.more, recent_rows: recent.rows.length, recent_not_shown: mine.not_shown, run_window: RUN_WINDOW, run: ran.rows, run_complete: !run.more, run_unknown: unknown, run_other: others.length - unknown };
       }
       case "rates": {
         const rates = [];
@@ -284,12 +298,24 @@ export class AwxReadDesk {
         return { rates };
       }
       case "transfers": {
-        const transfers = transfersOf(await this.get("/api/v1/transfers", { page_num: "0", page_size: "20" }));
+        const newest = ownOnly(transfersOf(await this.get("/api/v1/transfers", { page_num: "0", page_size: "100" })), (t) => isOwnRecord(t.id, t.request_id));
         const readback = [];
         for (const id of RECORDED_TRANSFER_IDS) { const t = transfersOf({ items: [await this.get(`/api/v1/transfers/${id}`)] })[0]; if (t) readback.push(t); }
-        return { transfers, readback };
+        // The recorded payouts are always in the list, however many of others' came after them.
+        // The list's own row stands: a hash that differs there is shown, not covered by the read by id.
+        const listed = new Set(newest.rows.map((t) => t.id)), transfers = [...newest.rows, ...readback.filter((t) => !listed.has(t.id))];
+        return { transfers, readback, not_shown: newest.not_shown };
       }
-      case "beneficiaries": return { beneficiaries: beneficiariesOf(await this.get("/api/v1/beneficiaries", { page_num: "0", page_size: "20" })) };
+      case "beneficiaries": {
+        const rows: ReturnType<typeof beneficiariesOf> = [];
+        for (let page = 0; page < BENEFICIARY_PAGES; page++) {
+          const j = await this.get("/api/v1/beneficiaries", { page_num: String(page), page_size: "100" });
+          rows.push(...beneficiariesOf(j));
+          if (obj(j)?.has_more !== true) break;
+        }
+        const own = ownOnly(rows, (b) => isOwnRecord(b.id));
+        return { beneficiaries: own.rows, not_shown: own.not_shown };
+      }
       case "issuing": {
         // Issuing needs its own scope on the key. Without it Airwallex answers 401/403: said so, not hidden.
         // Airwallex lists the oldest first (live, 14 Nov), so the newest are on the last page: pages of 100 are read until
@@ -310,7 +336,8 @@ export class AwxReadDesk {
           return { rows, cut: more };
         };
         const cardPages = await allPages("/api/v1/issuing/cards");
-        const listed = newest(cardsOf({ items: cardPages.rows }), (c) => c.created_at).slice(0, 12);
+        const ownCards = ownOnly(cardsOf({ items: cardPages.rows }), (c) => isOwnCard(c.id, c.last4));
+        const listed = newest(ownCards.rows, (c) => c.created_at).slice(0, 12);
         const cards = [];
         let details = 0;
         for (const c of listed) {
@@ -321,8 +348,10 @@ export class AwxReadDesk {
           } else cards.push(c);
         }
         const txPages = await allPages("/api/v1/issuing/transactions");
-        const transactions = newest(cardTransactionsOf({ items: txPages.rows }), (t) => t.at).slice(0, 20);
-        return { cards, transactions, cards_read: cardPages.rows.length, cards_cut: cardPages.cut, transactions_read: txPages.rows.length, transactions_cut: txPages.cut };
+        const ownIds = new Set(ownCards.rows.map((c) => c.id));
+        const ownTx = ownOnly(cardTransactionsOf({ items: txPages.rows }), (t) => isOwnRecord(t.id) || (!!t.card_id && ownIds.has(t.card_id)));
+        const transactions = newest(ownTx.rows, (t) => t.at).slice(0, 20);
+        return { cards, transactions, cards_not_shown: ownCards.not_shown, transactions_not_shown: ownTx.not_shown, cards_read: cardPages.rows.length, cards_cut: cardPages.cut, transactions_read: txPages.rows.length, transactions_cut: txPages.cut };
       }
     }
   }

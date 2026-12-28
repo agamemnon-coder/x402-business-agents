@@ -8,19 +8,19 @@
 // A <nav> with a heading per column; no script.
 
 import { legalRegion } from "../lib/legalEntity.js";
-import { PURSER_CLOUD_URL } from "./more.js";
+import { LOGIN_URL } from "./more.js";
 
 export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents";
 
 export interface FooterColumn { id: string; title: string; links: readonly [href: string, label: string][] }
 
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
-  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
-  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
+  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], ["/faq", "Questions"], [LOGIN_URL, "Purser Cloud"], ["/books", "Books"]] },
+  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/rob", "Try to rob Purser"], ["/bank-check", "The bank's check"], ["/fraud-test", "The fraud test"], ["/runs", "Runs"]] },
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
-  { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
-  { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
-  { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"]] },
+  { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/answers", "Answers"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
+  { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy-statement", "Privacy statement"], ["/privacy", "Privacy in detail"], ["/ai", "How we use AI"], ["/disclaimer", "Disclaimer"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
+  { id: "company", title: "Company", links: [["/about", "About"], ["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"], ["/one-pager", "One-pager"], ["/nl", "Nederlands"]] },
 ];
 
 /**
@@ -29,11 +29,13 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
  */
 const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
 export const FOOTER_NL: Readonly<Record<string, string>> = {
-  "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
-  "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
-  "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
-  "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",
+  "/home": "Start", "/business": "Voor bedrijven", "/faq": "Vragen", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
+  "/verify": "Controleer een bon", "/rob": "Probeer Purser te beroven", "/bank-check": "De controle van de bank", "/fraud-test": "De fraudetest", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/answers": "Antwoorden", "/for-agents": "Voor AI-agents", "/try/full": "De volledige demo",
+  "/legal": "Juridisch", "/privacy-statement": "Privacyverklaring", "/privacy": "Privacy in detail", "/ai": "Hoe wij AI gebruiken", "/disclaimer": "Disclaimer", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
+  "/cookies": "Cookies", "/about": "Over ons", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan", "/one-pager": "Eén pagina", "/nl": "Nederlands",
 };
+/** The pages with a Dutch version of their own: the Dutch footer leads there (24 Dec 2026). */
+export const FOOTER_NL_PAGES: Readonly<Record<string, string>> = { "/about": "/nl/over-ons", "/answers": "/nl/antwoorden", "/privacy-statement": "/nl/privacy", "/ai": "/nl/ai", "/disclaimer": "/nl/disclaimer", "/cookies": "/nl/cookies", "/acceptable-use": "/nl/aanvaardbaar-gebruik", "/responsible-disclosure": "/nl/kwetsbaarheid-melden" };
 export type FooterLang = "en" | "nl";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -44,7 +46,7 @@ export function footerNavHtml(lang: FooterLang = "en"): string {
   const a = ([href, english]: readonly [string, string]) => {
     const label = (nl && FOOTER_NL[href]) || english;
     const out = /^https?:/.test(href);
-    return `<li><a class="flink" href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
+    return `<li><a class="flink" href="${esc((nl && FOOTER_NL_PAGES[href]) || href)}"${href === "/nl" ? ' hreflang="nl" lang="nl"' : ""}${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
   };
   return `<nav class="fnav" aria-label="${nl ? "Voettekst" : "Footer"}">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc((nl && NL_TITLES[c.id]) || c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
 }
@@ -69,5 +71,6 @@ details.real > summary::-webkit-details-marker { display: none; }
 details.real > summary::after { content: ""; width: 7px; height: 7px; margin-left: 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 details.real[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 details.real .pop { margin: 4px 0 16px; max-width: 72ch; }
+details.real .yd { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 8px 0 0; } details.real .yd a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 details.real .pop ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 @media (max-width: 820px) { footer.foot .frow > :first-child { flex-basis: 100%; } footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } footer.foot .fnav a.flink { min-height: 44px; } }`;

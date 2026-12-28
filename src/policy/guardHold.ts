@@ -6,9 +6,10 @@
 // The guard switches one ON directly (a tightening, audited as guard.action by src/guard/runner.ts). Only a policy
 // change the CFO approves with the passkey over its exact terms switches one OFF (src/executors/policyChange.ts):
 // loosens() counts on → off as loosening, so the phone cannot do it alone. The guard never writes "off".
-// In Purser Cloud the Worker's guard sets a hold and a freeze in the company's engine (src/engine/host.ts guardHold,
-// guardFreeze), and an owner's undo with a fresh passkey assertion (cloud/src/guard.ts) switches it off there.
+// In Purser Cloud the Worker's guard sets a hold, a pause and a freeze in the company's engine (src/engine/host.ts
+// guardHold, guardPause, guardFreeze), and an owner's undo with a fresh passkey assertion (cloud/src/guard.ts) switches it off there.
 
+import { isAloneAgent } from "../lib/aloneAgents.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { payeeKey } from "../guard/types.js";
@@ -33,11 +34,14 @@ const on = (db: DB, key: string): boolean => (db.prepare("SELECT value FROM sett
 /** Whether the guard paused this agent (and no CFO policy change has lifted it). */
 export const guardPaused = (db: DB, agent: string): boolean => on(db, guardKeys.pause(agent));
 
-const FREEZE = guardKeys.freeze("");
+const FREEZE = guardKeys.freeze(""), PAUSE = guardKeys.pause("");
+const standing = (db: DB, prefix: string): string[] =>
+  (db.prepare("SELECT key FROM settings WHERE value = 'on' AND substr(key, 1, ?) = ? ORDER BY key").all(prefix.length, prefix) as { key: string }[]).map((r) => r.key.slice(prefix.length));
 
 /** Every payee frozen in this ledger (its key). */
-export const frozenPayees = (db: DB): string[] =>
-  (db.prepare("SELECT key FROM settings WHERE value = 'on' AND substr(key, 1, ?) = ? ORDER BY key").all(FREEZE.length, FREEZE) as { key: string }[]).map((r) => r.key.slice(FREEZE.length));
+export const frozenPayees = (db: DB): string[] => standing(db, FREEZE);
+/** Every agent the guard paused in this ledger. */
+export const pausedAgents = (db: DB): string[] => standing(db, PAUSE).filter(isAloneAgent);
 
 /**
  * The frozen payee these terms pay (its key), or null. One payee, however it is written:
@@ -75,6 +79,25 @@ export function guardHoldRefusal(db: DB, proposalId: string, terms: unknown): st
   if (on(db, guardKeys.hold(proposalId))) return `held by Sentinel Guard (${guardKeys.hold(proposalId)}); ${lifts}`;
   const key = frozenPayee(db, terms);
   return key ? `payee frozen by Sentinel Guard (${guardKeys.freeze(key)}); ${lifts}` : null;
+}
+
+/** Pauses an agent for the guard or ends that pause, once and audited: false when it is neither the Payer nor the Checker, or stands so already. */
+export function setAgentPause(db: DB, a: { agent: string; on: boolean; by: string; why?: string }, now: Date): boolean {
+  const key = guardKeys.pause(a.agent);
+  if (!isAloneAgent(a.agent) || on(db, key) === a.on) return false;
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, a.on ? "on" : "off", now.toISOString());
+  audit(db, a.on ? "purser-guard" : "human", a.on ? "guard.agent_paused" : "guard.agent_resumed", a.agent, { by: a.by.slice(0, 100), ...(a.why ? { why: a.why } : {}) }, now);
+  return true;
+}
+
+/**
+ * A pause the guard set and an owner ended at `endedAt`, which this ledger no longer knows of (it was restored to before
+ * it): kept as "off" at that time, so a payment code approved before the pause still counts as paused since
+ * (src/policy/signedApproval.ts). A pause that stands, or a later change, is left alone.
+ */
+export function keepEndedPause(db: DB, agent: string, endedAt: string): boolean {
+  if (!isAloneAgent(agent) || Number.isNaN(Date.parse(endedAt))) return false;
+  return db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'off', ?) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at WHERE settings.value <> 'on' AND settings.updated_at < excluded.updated_at").run(guardKeys.pause(agent), endedAt).changes > 0;
 }
 
 /** Freezes a payee (its key, src/guard/types.ts payeeKey) or frees it again, once and audited: false when it is no payee's key, or stands so already. */

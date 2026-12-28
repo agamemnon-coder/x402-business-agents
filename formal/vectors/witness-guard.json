@@ -1,0 +1,6197 @@
+{
+ "what": "Conformance vectors: what counts when a notary or a log witness was revoked, or when two contradict each other (formal/WitnessGuard.tla, the operators formal/PurserNotaryQuorum.tla and formal/PurserHeadWitnesses.tla run) evaluated by TLC on formal/WitnessVectors.tla. Replayed against src/notary/guard.ts and src/witness/verify.ts by test/formal-witness-conformance.test.ts. Written by npm run formal; never by hand.",
+ "tlc": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+ "guard_sha256": "fa0b44bfe9bef13dd00ab4a93d48d28214bbf7eae4c2e79611860d65e97063e9",
+ "groups": {
+  "notary": {
+   "vectors": 168,
+   "pass": 33
+  },
+  "twin": {
+   "vectors": 32,
+   "pass": 4
+  },
+  "witness": {
+   "vectors": 224,
+   "pass": 96
+  }
+ },
+ "vectors": [
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "none",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "other",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "none",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_tampered"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "other",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "B"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "none"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "no",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "lost",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "no",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "revoked",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "notary",
+   "view": {
+    "cos": {
+     "N1": "this",
+     "N2": "this",
+     "N3": "this"
+    },
+    "gone": {
+     "N1": "revoked",
+     "N2": "unattested",
+     "N3": "no"
+    },
+    "tier": "C"
+   },
+   "pass": false,
+   "refusal": "notary_unsigned"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 1,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": false,
+   "refusal": "not_witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 2,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": false,
+   "refusal": "not_witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "absent"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": true,
+   "refusal": "witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": true,
+   "refusal": "witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1",
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 1,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": true,
+   "refusal": "witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 2,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w1"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": true,
+   "refusal": "witnessed"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 1,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "absent"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1",
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w1"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "twin",
+   "view": {
+    "own": [
+     "w2"
+    ],
+    "quorum": 2,
+    "twin": [
+     "w2"
+    ]
+   },
+   "pass": false,
+   "refusal": "conflict"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 0,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 1,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 2,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": true,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "w1"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 0,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w1 w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 1,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 2,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 0,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 0,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 1,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 1,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 2,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 2,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 3,
+    "quorum": 1,
+    "w2": true
+   },
+   "pass": true,
+   "refusal": "w2"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": false
+   },
+   "pass": false,
+   "refusal": "nobody"
+  },
+  {
+   "group": "witness",
+   "view": {
+    "c1": 3,
+    "from": 3,
+    "ind": 3,
+    "quorum": 2,
+    "w2": true
+   },
+   "pass": false,
+   "refusal": "w2"
+  }
+ ]
+}

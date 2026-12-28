@@ -82,7 +82,7 @@ describe("the pull request threat-model gate (V1.1.2)", () => {
   it("runs on every pull request, reading the body and the file list only through the environment and a file", () => {
     const wf = readFileSync(".github/workflows/threat-model.yml", "utf8");
     expect(wf).toMatch(/on:\n {2}pull_request:\n {4}types: \[opened, edited, synchronize, reopened\]/);
-    expect(wf).toContain("PR_BODY: ${{ github.event.pull_request.body }}");
+    expect(wf).toContain("PR_BODY: ${{ github.event.pull_request.body || steps.pr.outputs.body }}");
     expect(wf).toContain("node scripts/pr-threat-model.ts");
     expect(wf).not.toMatch(/run: [^\n]*\$\{\{ github\.event/);
     expect(wf).toMatch(/permissions: \{\}/);
@@ -96,7 +96,7 @@ describe("the pull request threat-model gate (V1.1.2)", () => {
 
   it("the workflow hands the script the author and the files' diffs, through the environment and a file", () => {
     const wf = readFileSync(".github/workflows/threat-model.yml", "utf8");
-    expect(wf).toContain("PR_AUTHOR: ${{ github.event.pull_request.user.login }}");
+    expect(wf).toContain("PR_AUTHOR: ${{ github.event.pull_request.user.login || steps.pr.outputs.author }}");
     expect(wf).toContain('gh api --paginate --slurp "repos/$REPO/pulls/$PR/files" > "$RUNNER_TEMP/files.json"');
     expect(wf).toContain('CHANGED_FILES_JSON="$RUNNER_TEMP/files.json"');
   });

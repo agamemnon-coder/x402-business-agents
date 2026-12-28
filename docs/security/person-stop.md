@@ -55,6 +55,9 @@ stop's id and time, so the signature covers exactly that stop.
 The stop is a row in the engine's audit log, so a restart keeps it. It is also written to D1 (`payment_stops`), and put
 back when an engine opens on a ledger restored to before the stop (`cloud/src/engine/stopsKept.ts`). If D1 cannot be read,
 the engine does not open. If D1 cannot be written, the stop stands all the same and is written after the next action.
+In an engine that came back with another company key ([runbook.md](../runbook.md#an-engine-that-came-back-with-another-key))
+a stop a person sets is written too, in their name and told to every owner, also where another company's stop stood in it already;
+which stops it held when it was first refused is noted in its own ledger, so one D1 refused is never taken for one of those. A lift is not written: on the right engine payments stay stopped until they are started there.
 
 **It does not survive a return to a version from before 22 December**: that version does not know this stop, and sends an
 approved payment whose waiting time ends. `npm run deploy` never goes back to one. If a person must, the CFO signs the

@@ -42,13 +42,17 @@
     "intent": "purser.checkpoint-intent/v1",
     "proofBundle": "purser.proof-bundle/v2",
     "keyLogHead": "purser.keylog.head/v1",
+    "approvalLogHead": "purser.approval-log.head/v1",
     "codeManifest": "purser.code-manifest/v1",
     "engineImage": "purser.engine-image-manifest/v1",
     "keyRotation": "purser.key-rotation/v1",
     "keyRotationHead": "purser.key-rotation.head/v1",
     "notaryLink": "purser.notary-link/v1",
+    "agentsNight": "purser.agents-night/v1",
+    "headLog": "purser.head-log/v1",
     "transparencyStatement": "purser.transparency-statement.hybrid/v1",
-    "disputeEvidence": "purser.dispute-evidence/v1"
+    "disputeEvidence": "purser.dispute-evidence/v1",
+    "paymentDossier": "purser.payment-dossier/v1"
   },
   "agent_contexts": {
     "request": "purser.agent-request/v2",

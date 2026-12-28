@@ -84,7 +84,11 @@ describe("planning from the company's own bank: refused before anything is filed
       const row: Record<string, string> = { invoice_no: INV.invoice_no, vendor: INV.vendor, amount: INV.amount, currency: "EUR", due_date: INV.due_date, iban_sha256: ibanSha(SUPPLIER_IBAN), bic: INV.bic, beneficiary_id: "ben-bf-1", doc_sha256: sha256Hex(TEXT), extracted_json: JSON.stringify(INV), status: "RECEIVED", [field]: value };
       const put = () => db.prepare(`INSERT INTO invoices (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row));
       put();
-      await refused(/hold an earlier version of this invoice/);
+      // A request for it that was signed and ran out: what it said may still be paid, so its row stays.
+      db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES ('P-OLD', 'invoice_payment', ?, 'old', 'treasury', 'EXPIRED', '2026-12-01T10:00:00.000Z', '2026-12-01T09:00:00.000Z')").run(JSON.stringify({ invoice_no: INV.invoice_no }));
+      db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES ('P-OLD', 'APPROVED', 'old', 'cfo', 'passkey', '', '2026-12-01T09:30:00.000Z')").run();
+      expect(await plan()).toMatchObject({ kind: "escalated", reason: expect.stringMatching(/hold an earlier version of this invoice/) as string });
+      expect(proposals()).toBe(1);
       expect(db.prepare(`SELECT ${field} AS v FROM invoices WHERE invoice_no = ?`).get(INV.invoice_no)).toEqual({ v: value });
     });
 });

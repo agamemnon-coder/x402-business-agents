@@ -30,6 +30,8 @@ export interface FakeSymmetricKey {
   tenant?: string;
   /** Which calls that condition covers (default both): a policy can condition GenerateDataKey and leave Decrypt open. */
   tenantOn?: ("GenerateDataKey" | "Decrypt")[];
+  /** What the KMS says of it when it is asked (DescribeKey, cryptoKeys.get): what it is for, and whether its material came from outside. */
+  usage?: "signing"; imported?: boolean;
 }
 export const fakeSymmetricKey = (): FakeSymmetricKey => ({ key: randomBytes(32), state: "Enabled", allowed: true });
 
@@ -155,6 +157,12 @@ export function fakeAwsKms(o: { region: string; credentials: AwsCredentials; now
         return reply(400, { __type: "com.amazon.coral.service#InvalidSignatureException", message: "The request signature we calculated does not match" });
       }
       if (h["content-type"] !== "application/x-amz-json-1.1") return reply(400, { __type: "SerializationException" });
+      if (target === "TrentService.DescribeKey") {
+        const arn = String(body.KeyId), k = self.symmetric.get(arn);
+        if (!k) return reply(400, { __type: "com.amazonaws.kms#NotFoundException" });
+        if (!k.allowed) return reply(400, { __type: "com.amazonaws.kms#AccessDeniedException" });
+        return reply(200, { KeyMetadata: { Arn: self.misbehave === "wrong-key-id" ? `${arn}0` : arn, Enabled: k.state === "Enabled", KeyState: k.state, KeyUsage: k.usage ? "SIGN_VERIFY" : "ENCRYPT_DECRYPT", KeySpec: k.usage ? "RSA_2048" : "SYMMETRIC_DEFAULT", Origin: k.imported ? "EXTERNAL" : "AWS_KMS", KeyManager: "CUSTOMER" } });
+      }
       if (target === "TrentService.GenerateDataKey" || target === "TrentService.Decrypt") {
         const arn = String(body.KeyId);
         const k = self.symmetric.get(arn);
@@ -227,6 +235,13 @@ export function fakeGcpKms(): FakeGcpKms {
       const body = init.body ? (JSON.parse(init.body) as Record<string, unknown>) : null;
       self.requests.push({ method: init.method, path: `${u.pathname}${u.search}`, body });
       if (init.headers.authorization !== `Bearer ${self.token}`) return reply(401, { error: { status: "UNAUTHENTICATED" } });
+      const said = /^\/v1\/(projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/:]+)$/.exec(u.pathname);
+      if (said && init.method === "GET") {
+        const k = self.symmetric.get(said[1]!);
+        if (!k) return reply(404, { error: { status: "NOT_FOUND" } });
+        if (!k.allowed) return reply(403, { error: { status: "PERMISSION_DENIED" } });
+        return reply(200, { name: said[1]!, purpose: k.usage ? "ASYMMETRIC_SIGN" : "ENCRYPT_DECRYPT", primary: { name: `${said[1]!}/cryptoKeyVersions/1`, state: k.state === "Enabled" ? "ENABLED" : "DISABLED", protectionLevel: "HSM", ...(k.imported ? { importJob: `${said[1]!}-job` } : {}) } });
+      }
       const sym = /^\/v1\/(projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/:]+):(encrypt|decrypt)$/.exec(u.pathname);
       if (sym && init.method === "POST" && body) {
         const k = self.symmetric.get(sym[1]!);

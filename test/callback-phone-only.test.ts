@@ -14,7 +14,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { assertionSha256 } from "../src/passkey/storedSignature.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { accountById, callbackQueue, changeOfAccount } from "../src/engine/callbacks.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, changeToVerify, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, changeToVerify, contactRefusal, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
 import { addressesIn, documentDigits, printedMeta } from "../src/policy/printedContacts.js";
 import { checkThenProposePayeeChange, executePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -500,13 +500,36 @@ describe("a changed supplier's own number that is printed on the new bill too (t
     expect(status(db, id)).toBe("EXECUTING");
   });
 
-  it("a number no bill prints needs no second person", async () => {
+  it("nor for a number no bill prints: the person who put it on file may say no, someone else says yes (24 Dec 2026)", async () => {
     const { db, id, max } = await stuck();
     person(db, testPasskey(db, "olga", at(2)), "u_olga");
     const k = addFoundPhone(db, change(db), { value: "+49 7121 555 0177", where: WHERE }, "human", at(3), "u_owner");
     const t = openCallbackTask(db, change(db), "human", at(4));
-    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5));
-    beginExecution(db, id, () => {}, at(6));
+    expect(() => recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5))).toThrow(/put on file by the same person/);
+    expect(() => beginExecution(db, id, () => {}, at(6))).toThrow(/call-back/);
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "DENIED_BY_SUPPLIER", max, at(7)), "human", at(7));
+    expect(callbackTask(db, t.task_id)).toMatchObject({ status: "FAILED", outcome: "DENIED_BY_SUPPLIER" });
+  });
+
+  it.each([["by a known owner", "u_owner"], ["from the runner's own command", undefined]] as const)("a number on file from before the change, put there %s", async (_what, by) => {
+    const db = openDb(":memory:");
+    const { ben, changeId } = await changed(db);
+    const max = testPasskey(db, "max", at(1)), carla = testPasskey(db, "carla", at(1));
+    person(db, max, "u_owner"); person(db, carla, "u_cfo");
+    const k = addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract", sourceRef: "Rahmenvertrag 2025" }, "human", BEFORE, by);
+    const id = pay(db, ben), t = openCallbackTask(db, changeOfPayeeChange(db, changeId), "human", at(3));
+    const own = signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max);
+    if (by) {
+      expect(() => recordCallbackOutcome(db, own, "human", at(5))).toThrow(/someone else in the company calls it/);
+      // Written into the record past Purser: the execution guard refuses it as well.
+      const sha = callbackStatement(callbackTask(db, t.task_id), k, "CONFIRMED_ON_KNOWN_CONTACT", own.recordedAt).outcome_sha256;
+      const write = db.prepare("UPDATE callback_tasks SET status = ?, outcome = ?, recorded_at = ?, outcome_sha256 = ?, credential_id = ?, person = ?, assertion_sha256 = ?, assertion_json = ? WHERE task_id = ?");
+      write.run("CONFIRMED", own.outcome, own.recordedAt, sha, own.response.id, "max", assertionSha256(own.response as never), JSON.stringify(own.response), t.task_id);
+      expect(() => beginExecution(db, id, () => {}, at(6))).toThrow(/someone else/);
+      write.run("OPEN", null, null, null, null, null, null, null, t.task_id);
+      recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", carla, at(7)), "human", at(7));
+    } else recordCallbackOutcome(db, own, "human", at(5));
+    beginExecution(db, id, () => {}, at(8));
     expect(status(db, id)).toBe("EXECUTING");
   });
 
@@ -527,5 +550,35 @@ describe("the word 'phone' in a mail is no call (the review of 22 Dec, small 6)"
     const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: INVOICE }, "treasury", T0);
     expect(() => recordVerification(db, c.change_id, { by: "max", how, actor: "human" }, T0)).toThrow(/call/i);
     recordVerification(db, c.change_id, { by: "max", how: "called the phone number in our 2025 contract after their e-mail; confirmed", actor: "human" }, T0);
+  });
+});
+
+// 24 Dec 2026: a scan nobody could read, typed in by a person, printed the thief's number and Purser said nothing about it.
+describe("a bill Purser could not read", () => {
+  const world = (o: { read: "nothing" | "differs" | "transcribed" }) => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    scanOf(db, { id: "AP-0031", when: at(0), says: "Invoice BTX-2026-31, total EUR 1,850.00" });
+    if (o.read === "nothing") db.prepare("DELETE FROM ap_scan_readings").run();
+    if (o.read === "differs") db.prepare("UPDATE ap_scan_readings SET agreed = 0, differ_json = '[\"total\"]'").run();
+    const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: "AP-0031" }, "treasury", at(1));
+    return { db, change: () => changeOfPayeeChange(db, c.change_id) };
+  };
+  const put = (w: ReturnType<typeof world>, printed?: true) => addFoundPhone(w.db, w.change(), { value: "+49 30 5550 1234", where: "their website", ...(printed ? { printed } : {}) }, "human", at(3), "u_owner");
+
+  it("a number put on file may be on it: said as such, and the one who found it stays on record", () => {
+    const w = world({ read: "nothing" });
+    expect(() => put(w)).toThrow(/could not read AP-0031.*somewhere else/s);
+    let said: unknown; try { put(w); } catch (e) { said = e; }
+    expect(said).toMatchObject({ code: "printed_on_bill", printed_on: "AP-0031", how: "unread" });
+    const c = put(w, true);
+    expect(w.db.prepare("SELECT contact_id, finder FROM callback_restarts").all()).toEqual([{ contact_id: c.contact_id, finder: "u_owner" }]);
+    // One put on file after the bill came, without that question, is not a number to call.
+    const other = addSupplierContact(w.db, { vendor: VENDOR, kind: "phone", value: "+49 30 7777 0000", source: "master_data", sourceRef: "a call" }, "human", at(4));
+    expect(contactRefusal(w.db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(other.contact_id) as never, { ...w.change(), requestedAt: at(9).toISOString(), found: undefined } as never)).toMatch(/could not read AP-0031/);
+  });
+
+  it.each(["differs", "transcribed"] as const)("a scan that was read (%s) asks nothing for a number it does not print", (read) => {
+    expect(() => put(world({ read }))).not.toThrow();
   });
 });

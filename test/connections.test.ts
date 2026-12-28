@@ -4,13 +4,14 @@
 // invoices and journals export as CSV in Xero's, QuickBooks Online's and Exact Online's import columns (format exports,
 // RFC 4180, no formula injection); the read API has its own OpenAPI; and the catalogue labels every connection honestly.
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatMessage, connectionsCatalogue, type BusinessEvent } from "../cloud/src/connections.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
+import { closePaidElsewhere } from "../src/ap/paidElsewhere.js";
 import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -120,25 +121,42 @@ describe("accounting exports (CSV format exports)", () => {
     return out;
   });
 
-  it("writes bills in Xero's, QuickBooks Online's and Exact Online's import columns, one row per invoice", async () => {
+  it("writes bills in Xero's, QuickBooks Online's and Exact Online's import columns, one row per booked line", async () => {
     await pushToCloud(db, target(), NOW);
-    const n = ids().length;
+    // From the ledger itself: the cost lines of the bills in the books, less any bill with a line without a VAT code.
+    const cost = db.prepare(`SELECT e.source_key AS k, l.vat_code AS v FROM ledger_lines l JOIN ledger_entries e USING (entry_id)
+      WHERE e.source_key LIKE 'ap-accrual|%' AND l.account GLOB '[56]*' AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id)`).all() as { k: string; v: string | null }[];
+    const bare = new Set(cost.filter((x) => !x.v).map((x) => x.k)), n = cost.filter((x) => !bare.has(x.k)).length;
+    expect(n).toBeGreaterThan(0);
     const want: Record<string, string[]> = {
       xero: ["*ContactName", "*InvoiceNumber", "*InvoiceDate", "*DueDate", "Description", "*Quantity", "*UnitAmount", "*AccountCode", "*TaxType", "TaxAmount", "Currency"],
       quickbooks: ["Bill No", "Supplier", "Bill Date", "Due Date", "Account", "Line Description", "Line Amount", "Line Tax Code", "Line Tax Amount", "Currency"],
     };
-    for (const f of ["xero", "quickbooks", "exact"]) {
+    const guide = readFileSync("docs/connections.md", "utf8");
+    for (const f of ["xero", "quickbooks", "exact", "lines"]) {
       const r = await c.req("GET", `/v1/export/csv/${f}/bills`, { key: tenant.key });
       expect(r.status).toBe(200);
       expect(r.res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
       expect(r.res.headers.get("content-disposition")).toBe(`attachment; filename="purser-bills-${f}.csv"`);
       const rows = parse(await r.res.text());
       if (want[f]) expect(rows[0]).toEqual(want[f]);
+      // The guide names the columns as the file has them (Exact's 31 by their count).
+      if (f !== "exact") expect(guide, f).toContain(`\`${rows[0]!.join(", ")}\``);
       expect(rows.length).toBe(n + 1);
+      expect(r.res.headers.get("x-purser-left-out")).toBe(String(bare.size));
       for (const row of rows) expect(row.length).toBe(rows[0]!.length);
       if (f === "xero") expect(rows[1]![2]).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
       if (f === "exact") { expect(rows[0]!.slice(0, 5)).toEqual(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Omschrijving: Kopregel"]); expect(rows[0]).toHaveLength(31); }
     }
+  });
+
+  it("a bill a person closed as paid another way is in the export once; one that stands blocked is not", async () => {
+    const [a, b] = ids();
+    closePaidElsewhere(db, a!.id, { by: "u_owner", actor: "human", how: "own_bank", paidOn: "2026-11-07" }, NOW);
+    db.prepare("UPDATE ap_invoices SET status = 'blocked', updated_at = ? WHERE id = ?").run(NOW.toISOString(), b!.id);
+    await pushToCloud(db, target(), NOW);
+    const rows = parse(await (await c.req("GET", "/v1/export/csv/xero/bills", { key: tenant.key })).res.text()).slice(1);
+    expect(rows.map((r) => r[1])).toEqual(["BTX-2026-21"]);
   });
 
   it("writes journals for Xero (debit +, credit −, narration on a journal's first line) and Exact (memoriaal), each balancing", async () => {

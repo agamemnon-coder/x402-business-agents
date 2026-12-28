@@ -22,7 +22,7 @@ export const SOA: readonly SoaRow[] = [
   a("A.2.4", "Review of the AI policy", "gap", ["PC-27"], "A review date is set (26 May 2027) and the review has not run yet: no review is recorded.", ["docs/compliance/ai-policy.md"]),
   // A.3 Internal organization
   a("A.3.2", "AI roles and responsibilities", "applied", ["PC-24", "PC-07"], "Roles named in the AI policy; each agent a principal with its own tools and limits.", ["docs/compliance/ai-policy.md"]),
-  a("A.3.3", "Reporting of concerns", "applied", ["PC-29", "PC-20"], "A private route for security reports with a response time, and issues on the repository for everything else.", ["SECURITY.md", "docs/compliance/incident-response.md"]),
+  a("A.3.3", "Reporting of concerns", "applied", ["PC-29", "PC-20"], "A private route for security reports with a response time, a public form for a concern about the AI itself, and issues for everything else. No concern has come in yet, so the route is not proven by use.", ["SECURITY.md", ".github/ISSUE_TEMPLATE/ai_concern.yml", "docs/compliance/incident-response.md"]),
   // A.4 Resources for AI systems
   a("A.4.2", "Resource documentation", "applied", ["PC-37", "PC-30"], "The models per agent, their limits and the services they run on, in the technical documentation, the system card and the third-party register.", ["docs/compliance/ai-technical-documentation.md", "docs/system-card.md"]),
   a("A.4.3", "Data resources", "applied", ["PC-18", "PC-16"], "Each table classified; each model reading logged with a hash of its input. No data is used to train a model.", ["docs/security/data-classification.md"]),

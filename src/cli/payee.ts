@@ -6,6 +6,7 @@
 // Changed bank details are how invoice fraud works: a new IBAN is paid only after all three steps (E3).
 
 import { openDb } from "../db/open.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { checkThenProposePayeeChange, recordVerification, requestPayeeChange, type PayeeChangeRow } from "../policy/payeeChange.js";
 import { approvalHint } from "./hint.js";
 
@@ -18,9 +19,10 @@ const flag = (name: string) => {
 
 const cmd = args[0] ?? "list";
 if (cmd === "list") {
+  const iban = (r: PayeeChangeRow) => openColumn(db, "payee_changes.new_iban", r.change_id, r.new_iban);
   const rows = db.prepare("SELECT * FROM payee_changes ORDER BY created_at").all() as PayeeChangeRow[];
   if (rows.length === 0) console.log("no bank-detail changes");
-  for (const r of rows) console.log(`${r.change_id}  ${r.status.padEnd(9)} ${r.vendor}: to …${r.new_iban.slice(-4)} (${r.new_iban.slice(0, 2)})${r.proposal_id ? `  ${r.proposal_id}` : ""}${r.source ? `  from ${r.source}` : ""}`);
+  for (const r of rows) console.log(`${r.change_id}  ${r.status.padEnd(9)} ${r.vendor}: to …${iban(r).slice(-4)} (${iban(r).slice(0, 2)})${r.proposal_id ? `  ${r.proposal_id}` : ""}${r.source ? `  from ${r.source}` : ""}`);
 } else if (cmd === "request") {
   const [, vendor, iban, bic] = args;
   if (!vendor || !iban || !bic) {

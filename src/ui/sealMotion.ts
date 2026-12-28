@@ -33,7 +33,7 @@ vec3 ros(vec4 A, vec4 B, float t, float on, float ring) {
   float r = mix(ring, A.x + wave(A, B, t, g.x), on);
   return vec3(r * cos(t), -r * sin(t), relief * on * A.y * (1. + 2. * B.x * sin(A.w * t + B.z)) * cos(A.z * t + g.x));
 }
-// How far this point of the line is engraved; just behind the pen the line still trembles.
+${/* How far this point of the line is engraved; just behind the pen the line still trembles. */""}
 float engraved(float t) {
   float u = t / TAU + .25, x = cut * 1.45 - .45 * g.w - u * .999;
   hot = smoothstep(-.012, .0, x) * (1. - smoothstep(.0, .05, x)) * step(cut, 1.02);
@@ -44,7 +44,7 @@ vec3 at(float t) {
   float on = engraved(t), ring = mix(blankAt.x, blankAt.y, g.z); vec3 p = ros(a, b, t, on, ring); md = 0.;
   if (mixr > 0.) { float m = clamp(mixr * 1.5 - (t / TAU + .25), 0., 1.); m = m * m * (3. - 2. * m); p = mix(p, ros(d, e, t, on, ring), m); md = m; }
   w = on;
-  // The globe: a ring becomes a line of latitude. The pole looks at you first, then turns up.
+  ${/* The globe: a ring becomes a line of latitude. The pole looks at you first, then turns up. */""}
   float k = smoothstep(.12, .8, ball), ph = mix(ring * 1.35, .10 + 2.5 * g.w, smoothstep(0., .7, ball));
   p = mix(p, vec3(sin(ph) * cos(t + turn), sin(ph) * sin(t + turn), cos(ph)), k);
   float T = ball <= 0. ? 0. : -smoothstep(.2, 1., ball) * (1.5707963 - lat);
@@ -68,7 +68,7 @@ void main() {
   if (side * lx < 0.) discard;
   float al = 1. - smoothstep(wd * .5 - .6, wd * .5 + .6, abs(sd) * (wd * .5 + 1.)), u = ang / 6.2831853;
   vec3 k = ink < .5 ? pal(A, u + shift) : pal(B, u + .35 - shift * .7); k = mix(k, pal(X, u + shift + ink * .3), md);
-  // No ink before the pen was there; only a seal that is unwinding into the globe keeps the ink it has.
+  ${/* No ink before the pen was there; only a seal that is unwinding into the globe keeps the ink it has. */""}
   float on = max(clamp(w, 0., 1.), unw > 0. ? 1. : 0.); k = mix(blank, k, on);
   float a = al * mix(blankA, .85, on) * mix(1., smoothstep(-.12, .10, zz), smoothstep(.3, .8, ball));
   k = mix(k, tip, hot); a = mix(a, al * .92, hot); o = vec4(k * a, a) * seen;
@@ -102,7 +102,7 @@ void main() {
     k = mix(k, p4(uv.x + shift + ir * .8), m.r * disc * mix(.46, .42, dark) * mix(.12, 1., smoothstep(.30, .62, uv.x)));
     k = mix(k, p3(B, an + .35 - shift * .7 - ir), m.b * .95); k = mix(k, p3(A, an + shift + ir), m.g * .95); k = mix(k, p3(Q, uv.x * 3. + ir * 2. + shift), m.r * (1. - disc));
     vec4 t = texture(words, uv); k = mix(k, t.rgb / max(t.a, .001), t.a); ink = t.a;
-    // The thread in the paper: a strip with a new colour at every angle.
+    ${/* The thread in the paper: a strip with a new colour at every angle. */""}
     float w = step(abs(uv.x - .552) / .0048, 1.) * step(.34, fract(uv.y * 7. + .17)), gl = pow(.5 + .5 * sin(6.2831853 * (uv.y * 1.6 + ir * 3. - shift * 3.)), 3.);
     k = mix(k, mix(p4(uv.y * .8 + ir * 2.2 + shift * 2.), mix(vec3(.62, .69, .74), vec3(.90, .95, 1.), dark), .25 + .6 * gl), w * .96);
   }
@@ -122,7 +122,7 @@ const PurserMotion = (() => {
   const clamp = (v) => Math.max(0, Math.min(1, v)), io = (v) => (v < .5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2), out = (v) => 1 - (1 - v) ** 3;
   const flat = (list) => list.flatMap((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
-  /** One seal's lines, a row of 20 numbers each, in the order the pen takes them; the rings are PurserSeal's own. */
+  ${/** One seal's lines, a row of 20 numbers each, in the order the pen takes them; the rings are PurserSeal's own. */ ""}
   const rowsOf = (sha, asked, which) => {
     const S = PurserSeal, H = S.rings(S.bytes(sha), which), X = S.rings(S.bytes(asked) || S.bytes(sha), which), order = [], EACH = 4;
     H.forEach((g, k) => { for (let i = 0; i < g.lines; i++) order.push([g.r + g.amp * .9 * (i / g.lines - .5) * 2, k, i]); }); order.sort((u, v) => u[0] - v[0]);
@@ -130,31 +130,31 @@ const PurserMotion = (() => {
     order.forEach(([, k, i], n) => rows.set([...put(H[k]), ...put(X[k]), i / H[k].lines * TAU, H[k].ink === "a" ? 0 : 1, Math.floor(n / EACH) / (N / EACH - 1), n / (N - 1)], n * 20));
     return { rows, count: N };
   };
-  /** Every uniform is sent only when it is another one than the last time. */
+  ${/** Every uniform is sent only when it is another one than the last time. */ ""}
   const program = (gl, [vs, fs], wait) => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); }
     gl.linkProgram(p); const check = () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("motion: " + gl.getProgramInfoLog(p)); return true; }; if (!wait) check();
-    // wait: the graphics card's driver may take its time; ask ready() again rather than hold the page up for it.
+    ${/* wait: the graphics card's driver may take its time; ask ready() again rather than hold the page up for it. */""}
     const side = wait && gl.getExtension("KHR_parallel_shader_compile"), at = {}, was = {}, u = (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n)));
     return { p, u, ready: () => (!side || gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR) ? check() : false),
       one: (n, a) => { if (was[n] !== a) gl.uniform1f(u(n), was[n] = a); }, two: (n, a, b) => { const w = was[n] || (was[n] = [NaN, NaN]); if (w[0] !== a || w[1] !== b) gl.uniform2f(u(n), w[0] = a, w[1] = b); },
       list: (n, v) => { if (was[n] !== v) gl.uniform3fv(u(n), was[n] = v); } };
   };
-  /** How large an element is, asked again only after it or the window changed (turned): a frame never makes the browser lay the page out. */
+  ${/** How large an element is, asked again only after it or the window changed (turned): a frame never makes the browser lay the page out. */ ""}
   let turned = 0; const sizer = (el) => {
     let v = null, when = 0; const read = () => (when = turned, v = { w: el.clientWidth, h: el.clientHeight, left: el.getBoundingClientRect ? el.getBoundingClientRect().left : 0 }), old = () => { v = null; };
     if (typeof ResizeObserver !== "function") return read; new ResizeObserver(old).observe(el); return () => (v && when === turned ? v : read());
   };
-  /** The page's inks as the graphics card takes them, reckoned again only when the theme changes. */
+  ${/** The page's inks as the graphics card takes them, reckoned again only when the theme changes. */ ""}
   let inked = null; const inks = () => { if (inked) return inked; const I = PurserSeal.kit.inks(); return (inked = { dark: I.dark, blankA: I.blankA, A: flat(I.a), B: flat(I.b), X: flat(I.badA), P: flat(I.weave), Q: flat(I.quill), blank: flat([I.blank]), tip: flat([I.dark ? "#ffffff" : I.ink]), paper: I.dark ? [14 / 255, 31 / 255, 48 / 255] : [.985, .99, .988] }); };
-  /** Only where a graphics card draws it: in software every frame would hold the page up, and the flat drawing is as good. */
+  ${/** Only where a graphics card draws it: in software every frame would hold the page up, and the flat drawing is as good. */ ""}
   const context = (cv, depth) => { const gl = cv.getContext("webgl2", { antialias: true, premultipliedAlpha: true, depth, alpha: true, failIfMajorPerformanceCaveat: true }); if (gl) lose.set(gl, gl.getExtension("WEBGL_lose_context")); return gl; }, lose = new WeakMap();
   const fit = (gl, cv, w, h) => { const k = Math.min(ratio, 4096 / Math.max(w, h, 1)), W = Math.round(w * k), H = Math.round(h * k); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); return k; };
 
-  /** cut: 0 empty rings, 1 engraved, 2 settled. mix: 0 the signed terms, 1 the asked ones, on the right half. split: how far the halves are apart. unwind, ball: from the seal to a globe. */
+  ${/** cut: 0 empty rings, 1 engraved, 2 settled. mix: 0 the signed terms, 1 the asked ones, on the right half. split: how far the halves are apart. unwind, ball: from the seal to a globe. */ ""}
   const makeSeal = (cv) => {
-    // Its size first: a canvas that changes its size after it has a context is made twice.
+    ${/* Its size first: a canvas that changes its size after it has a context is made twice. */""}
     const size = sizer(cv), S0 = size(), k0 = Math.min(ratio, 4096 / Math.max(S0.w, S0.h, 1)); if (S0.w) { cv.width = Math.round(S0.w * k0); cv.height = Math.round(S0.h * k0); }
     const gl = context(cv, false); if (!gl) return null;
     const { p, ready, one, two, list } = program(gl, SHADERS.seal, true), seg = innerWidth < 700 ? 480 : 900, buf = gl.createBuffer(); let count = 0;
@@ -172,7 +172,7 @@ const PurserMotion = (() => {
     };
     return { gl, ready, terms, draw };
   };
-  /** The note as paper. roll: 0 rolled up, 1 flat. amp: how much it moves in the air. turn: around x, y and z, in radians. */
+  ${/** The note as paper. roll: 0 rolled up, 1 flat. amp: how much it moves in the air. turn: around x, y and z, in radians. */ ""}
   const makeNote = (cv) => {
     const gl = context(cv, true); if (!gl) return null;
     const { p, u, ready: made, one, two, list } = program(gl, SHADERS.note, true), NX = innerWidth < 700 ? 160 : 240, NY = NX / 4, v = [], ix = [], [BW, BH, CX, CY, BR] = PurserSeal.kit.box;
@@ -181,13 +181,13 @@ const PurserMotion = (() => {
     gl.bindVertexArray(gl.createVertexArray()); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
     const fine = gl.getExtension("EXT_texture_filter_anisotropic"), tex = [gl.createTexture(), gl.createTexture()]; let ready = false;
-    /** One of its two plates: 0 the lines, 1 the words. */
+    ${/** One of its two plates: 0 the lines, 1 the words. */ ""}
     const art = (c, i) => {
       gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8); if (i) ready = true;
     };
     const rot = new Float32Array(9); let once = false;
-    /** w, h: the canvas's own size in CSS pixels. */
+    ${/** w, h: the canvas's own size in CSS pixels. */ ""}
     const draw = ({ w, h, x, y, width, time = 0, roll = 1, amp = 1, rx = 0, ry = 0, rz = 0, shift = 0 }) => {
       const k = fit(gl, cv, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (!ready) return; gl.enable(gl.DEPTH_TEST); gl.useProgram(p);
       const ca = Math.cos(rx), cb = Math.cos(ry), cc = Math.cos(rz), sa = Math.sin(rx), sb = Math.sin(ry), sc = Math.sin(rz), I = inks();
@@ -199,23 +199,23 @@ const PurserMotion = (() => {
     return { gl, made, art, draw };
   };
 
-  // ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ----
+  ${/* ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ---- */""}
 
   let ratio = 1, judge = null, weak = false, printing = false; const items = new Set(), MOST = 2;
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true, addEventListener() {} };
   const quiet = () => weak || calm.matches || !!(navigator.connection && navigator.connection.saveData);
   const pointer = { x: 0, y: 0 };
   const canvas = (el) => { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); c.className = "p-motion"; el.append(c); return c; };
-  /** Gives a drawing's memory back at once, not when the browser gets to it. */
+  ${/** Gives a drawing's memory back at once, not when the browser gets to it. */ ""}
   const drop = (cv, gl) => { const x = gl && !gl.isContextLost() && (lose.get(gl) || gl.getExtension("WEBGL_lose_context")); cv.remove(); if (x) x.loseContext(); };
   const far = (it) => { const b = it.el.getBoundingClientRect(); return b.bottom < 0 ? -b.bottom : b.top > innerHeight ? b.top - innerHeight : 0; };
   let later = 0, asked = false;
-  /** Making a drawing takes the page's time: between two frames, one at a time, never in the scroll's own turn. */
+  ${/** Making a drawing takes the page's time: between two frames, one at a time, never in the scroll's own turn. */ ""}
   const soon = () => { if (asked) return; asked = true; const f = () => { asked = false; settle(); }; if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 200 }); else setTimeout(f, 10); };
   const settle = () => {
     clearTimeout(later); later = 0; if (quiet()) return;
     const near = [...items].filter((i) => i.near).sort((a, b) => far(a) - far(b) || a.rank - b.rank).slice(0, MOST);
-    // One that was being made and is no longer wanted gives its memory back.
+    ${/* One that was being made and is no longer wanted gives its memory back. */""}
     for (const it of items) if (it.half && !near.includes(it)) { it.half = false; it.down(); }
     for (const it of near) if (!it.alive) {
       const alive = [...items].filter((i) => i.alive);
@@ -225,20 +225,20 @@ const PurserMotion = (() => {
       if (up) { it.alive = true; it.loop.go(); soon(); return; } if (up === false) end(it); else if (up === 0) { clearTimeout(later); later = setTimeout(settle, 30); return; } else if (!later) later = setTimeout(settle, 150);
     }
   };
-  /** This drawing cannot go on, or is done: the flat one is back, for good, and its place is free for another. */
+  ${/** This drawing cannot go on, or is done: the flat one is back, for good, and its place is free for another. */ ""}
   const end = (it) => { items.delete(it); if (it.alive || it.half) { it.alive = it.half = false; it.down(); } it.flat(); if (!later) later = setTimeout(settle, 150); };
   const endAll = () => { for (const it of [...items]) end(it); };
   let judged = 0;
-  /** Frames only while paint says there is more to come, the element is on screen and the tab is open. */
+  ${/** Frames only while paint says there is more to come, the element is on screen and the tab is open. */ ""}
   const loop = (it) => {
     let id = 0, last = 0;
     const tick = (at) => {
       id = 0; if (!it.alive || !it.seen || document.hidden || printing) return;
-      // The first frame shows where it stands; from then on each moves by the time that went by, whatever the screen's rate.
+      ${/* The first frame shows where it stands; from then on each moves by the time that went by, whatever the screen's rate. */""}
       const ms = last ? at - last : 1;
-      // The first time this drawing moves, the judge looks at it anew: a light one before it does not speak for it.
+      ${/* The first time this drawing moves, the judge looks at it anew: a light one before it does not speak for it. */""}
       if (!it.known) { it.known = true; judge.fresh(); }
-      // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings. Two drawings share a frame: it counts once.
+      ${/* Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings. Two drawings share a frame: it counts once. */""}
       if (last && at !== judged) { judged = at; if (judge.see(ms) === "stop") { weak = true; endAll(); return; } ratio = judge.ratio(); } last = at;
       if (it.paint(Math.min(ms, 100) / 1000)) id = requestAnimationFrame(tick); else last = 0;
     };
@@ -250,18 +250,18 @@ const PurserMotion = (() => {
     new IntersectionObserver((l) => { const e = l[l.length - 1]; it.seen = e.isIntersecting; it.share = e.intersectionRatio; it.loop.go(); }, { threshold: [0, .35, .6] }).observe(it.el); return it;
   };
   const guard = (it, cv) => cv.addEventListener("webglcontextlost", () => { if (it.alive) end(it); });
-  /** Follows the pointer with some weight: it sets off softly, arrives softly and never swings past (a spring without a bounce, reckoned exactly for any dt; v[2], v[3]: its speed). Says whether it still moves. */
+  ${/** Follows the pointer with some weight: it sets off softly, arrives softly and never swings past (a spring without a bounce, reckoned exactly for any dt; v[2], v[3]: its speed). Says whether it still moves. */ ""}
   const follow = (v, x, y, dt) => { const W = 11, e = Math.exp(-W * dt); let far = 0; for (let i = 0; i < 2; i++) { const to = i ? y : x, d = v[i] - to, s = v[i + 2] || 0, q = s + W * d; v[i] = to + (d + q * dt) * e; v[i + 2] = (s - W * q * dt) * e; far = Math.max(far, Math.abs(v[i] - to), Math.abs(v[i + 2]) / W); } if (far < .002) { v[0] = x; v[1] = y; v[2] = v[3] = 0; return false; } return true; };
-  /** A value on its way to another at rate k: where it is after dt, and the way it covered, both exact for any dt. */
+  ${/** A value on its way to another at rate k: where it is after dt, and the way it covered, both exact for any dt. */ ""}
   const near1 = (v, to, k, dt) => to + (v - to) * Math.exp(-k * dt), over1 = (v, to, k, dt) => to * dt + (v - to) * (1 - Math.exp(-k * dt)) / k;
 
-  // ---- The note ----
+  ${/* ---- The note ---- */""}
 
   const paper = (el, stop) => {
     const kit = PurserSeal.kit, eye = [0, 0], it = { el, rank: 1 }, size = sizer(el); let boxed = "", drawn = -1, cv = null, shade = null, N = null, f = null, key = "", roll = 0, lift = 0, time = 0, paused = false, stir = 0, life = 5, pace = 1, label = false;
-    /** Pause while it moves, Play once it lies still. */
+    ${/** Pause while it moves, Play once it lies still. */ ""}
     const tell = () => { const on = paused || life <= 0; if (on !== label) { label = on; stop.textContent = on ? stop.dataset.play : stop.dataset.pause; } };
-    /** Its two plates are drawn in slices between frames, then handed to the graphics card one at a time. */
+    ${/** Its two plates are drawn in slices between frames, then handed to the graphics card one at a time. */ ""}
     const press = async () => {
       const k = f && JSON.stringify(f) + kit.inks().dark; if (!N || !f || k === key) return; key = k; await kit.fontsReady(); const off = () => !N || key !== k; if (off()) return;
       const p = await kit.platesSlowly(f, Math.max(1.4, Math.min(2.56, size().w * ratio / 1200 * 1.25)), kit.inks(), off); if (!p || off()) return;
@@ -277,11 +277,11 @@ const PurserMotion = (() => {
     it.flat = () => { stop.hidden = true; const at = PurserSeal.at(el); if (at) at.live(null); };
     it.paint = (dt) => {
       const { w, h, left } = size(); if (!w || !it.ready) return false;
-      // As far past the paper's edges as the page has room: never wider than the window.
+      ${/* As far past the paper's edges as the page has room: never wider than the window. */""}
       const room = Math.max(0, Math.min(w * .1, left)), tall = h * .3, W = w * (room < w * .08 ? .95 : 1), box = room + " " + tall + " " + w;
       if (box !== boxed) { boxed = box; Object.assign(cv.style, { left: -room + "px", top: -tall + "px", width: w + 2 * room + "px", height: h + 2 * tall + "px" }); }
       if (roll < 1 && (it.share || 0) >= .35) roll = Math.min(1, roll + dt / 1.3);
-      // It moves for five seconds after it has unrolled, then the air goes still; the pointer stirs it for a moment, and Pause stills it at once, but softly.
+      ${/* It moves for five seconds after it has unrolled, then the air goes still; the pointer stirs it for a moment, and Pause stills it at once, but softly. */""}
       const held = paused && roll >= 1, go = !held && (life > 0 || stir > 0) ? 1 : 0, k = held ? 9 : go ? 2.4 : 1.6;
       if (roll >= 1 && !held) life = Math.max(0, life - dt); time += over1(pace, go, k, dt); pace = near1(pace, go, k, dt); stir = Math.max(0, stir - dt / 1.6);
       if (!held) { lift = near1(lift, roll >= 1 ? .5 + .5 * Math.min(1, stir) : 0, 2.2, dt); follow(eye, pointer.x, pointer.y, dt * .5); }
@@ -293,7 +293,7 @@ const PurserMotion = (() => {
     it.nudge = () => { if (paused || roll < 1) return; stir = 1; it.loop.go(); }; stop.addEventListener("click", () => { if (paused || life <= 0) { paused = false; life = 5; } else paused = true; tell(); it.loop.go(); }); return add(it);
   };
 
-  // ---- From the seal to the globe, once ----
+  ${/* ---- From the seal to the globe, once ---- */""}
 
   const entry = (el, from) => {
     const it = { el, rank: 2 }, last = 3.5, size = sizer(el); let cv = null, S = null, t = 0;
@@ -305,11 +305,11 @@ const PurserMotion = (() => {
     it.up = () => {
       if (!PurserGlobe || PurserGlobe.failed()) return false; const o = from() || {}; if (!o.sha) return null; if (!S) { cv = canvas(el); S = makeSeal(cv); if (!S) { cv.remove(); return false; } guard(it, cv); } if (!S.ready()) return 0;
       S.terms(o.sha, null, o.state === "waiting" ? "ab" : PurserSeal.kit.noteFamilies({ signatures: o.signatures })); PurserGlobe.hold(true);
-      // The seal stands there before what it covers goes: both in one frame, so the place is never empty.
+      ${/* The seal stands there before what it covers goes: both in one frame, so the place is never empty. */""}
       draw(); el.classList.add("g-wait"); return true;
     };
     it.down = () => { if (cv) drop(cv, S && S.gl); cv = S = null; }; it.flat = done;
-    // It plays once; a page that is printed meanwhile gets the globe.
+    ${/* It plays once; a page that is printed meanwhile gets the globe. */""}
     it.print = (on) => { if (on) end(it); };
     it.paint = (dt) => {
       if (t > 0 || (it.share || 0) >= .35) t += dt; if (t >= last) { end(it); return false; }
@@ -322,15 +322,15 @@ const PurserMotion = (() => {
   const guests = [], join = (g) => { guests.push(g); };
   const start = () => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
-    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio); judge.probe();
-    // Another theme: the inks are reckoned again, before anything is drawn in them.
+    const by = (id) => document.getElementById(id), note = typeof PurserSeal === "object" ? by("h-paper") : null, pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio); judge.probe();
+    ${/* Another theme: the inks are reckoned again, before anything is drawn in them. */""}
     const other = () => { inked = null; }; if (typeof MutationObserver === "function") new MutationObserver(other).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", other);
     const demo = document.getElementById("demo"), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, sizer, pointer, ratio: () => ratio })).filter(Boolean);
     if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (demo && demo.seal) entry(pic, () => demo.seal.now); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
     addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { turned++; for (const it of items) it.loop.go(); });
     calm.addEventListener("change", () => { if (quiet()) endAll(); });
-    // On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were.
+    ${/* On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were. */""}
     const paperwork = (on) => { printing = on; for (const it of [...items]) if (it.alive) { if (it.print) it.print(on); if (!on) it.loop.go(); } };
     addEventListener("beforeprint", () => paperwork(true)); addEventListener("afterprint", () => paperwork(false));
   };
@@ -348,9 +348,9 @@ export const motionTag = (): string => `<script src="/assets/${versioned(MOTION_
 export const MOVING_CSS = `
 .p-motion { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .purser-note.p-live { overflow: visible; background: none !important; box-shadow: none !important; }
-/* One shadow, the paper's own: a box shadow is one smooth fall-off, where a blurred box showed its steps on a phone. */
+${/* One shadow, the paper's own: a box shadow is one smooth fall-off, where a blurred box showed its steps on a phone. */ ""}
 .p-shade { position: absolute; inset: 9% 5%; border-radius: 8px; box-shadow: 0 26px 52px 2px rgba(11, 28, 44, .24); transform-origin: 100% 50%; opacity: 0; will-change: transform, opacity; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); } } :root[data-theme="dark"] .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); }
-/* The drawing fades in under the seal; the still picture, which stands in when a drawing ends, is there at once. */
+${/* The drawing fades in under the seal; the still picture, which stands in when a drawing ends, is there at once. */ ""}
 .g-pic > :is(#g-gl, #g-ov), .g-pic.g-wait > img { transition: opacity .7s cubic-bezier(.45, 0, .2, 1); } .g-pic.g-wait > :is(#g-gl, #g-ov, img) { opacity: 0 !important; }
 `;

@@ -18,7 +18,8 @@ describe("Purser Cloud's empty and error states", () => {
   it("offers Try again and the overview when a page fails, and says why", () => {
     expect(html).toContain("again.onclick=()=>route()");
     expect(html).toContain("home.href='#/overview'");
-    expect(html).toContain("stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home])");
+    expect(html).toContain("still('broken',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home])");
+    expect(html).toContain("box.setAttribute('role','alert');view().replaceChildren(box)");
     expect(html).not.toContain("view().replaceChildren(note(t('cs.load_failed'");
   });
 

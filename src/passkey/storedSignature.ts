@@ -17,9 +17,10 @@
 
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { isoCBOR, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import { cryptoRefusal, KNOWN_SCHEMES } from "../config/cryptoAgility.js";
 import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
+import { isFramed, readClientData } from "../lib/clientData.js";
 import { isAkpKey, mlDsaKeyOf, mlDsaVerifies } from "./mlDsa.js";
 import { checkSpcClientData, SPC_TYPE, spcTermsOf, type SpcTerms } from "./spc.js";
 
@@ -172,14 +173,16 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     if (!r || typeof r.clientDataJSON !== "string" || typeof r.authenticatorData !== "string" || typeof r.signature !== "string") return no("the stored signature is incomplete");
     if (![r.clientDataJSON, r.authenticatorData, r.signature].every((s) => B64URL.test(s))) return no("the stored signature is not base64url");
     const clientBytes = Buffer.from(r.clientDataJSON, "base64url");
-    const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown; topOrigin?: unknown; tokenBinding?: unknown };
+    const client = readClientData(clientBytes);
+    if (client === null) return no("the stored signature's client data cannot be read (it must be one JSON object in UTF-8)");
+    if (r.userHandle !== undefined && r.userHandle !== null && typeof r.userHandle !== "string") return no("the stored signature's user handle is malformed");
     // A passkey assertion, or one the browser confirmed through SPC, whose payment must then be the signed terms' (below).
     const spc = client.type === SPC_TYPE;
     if (client.type !== "webauthn.get" && !spc) return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
-    if (!acceptedChallenges(signedSha256, rule).includes(String(client.challenge))) {
+    if (typeof client.challenge !== "string" || !acceptedChallenges(signedSha256, rule).includes(client.challenge)) {
       return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? v0Refusal(rule) : "the passkey signed other terms");
     }
-    if (client.crossOrigin === true) return no("the passkey was used inside a frame on another site (cross-origin)");
+    if (isFramed(client)) return no("the passkey was used inside a frame on another site (cross-origin)");
     if (client.topOrigin) return no("the stored signature names a top origin outside a frame");
     if (client.origin !== key.origin) return no(`the passkey signed on ${String(client.origin)}, not ${key.origin}`);
     if (spc) {
@@ -188,12 +191,13 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     }
     if (client.tokenBinding !== undefined) {
       const status = (client.tokenBinding as { status?: unknown } | null)?.status;
-      if (typeof client.tokenBinding !== "object" || !["present", "supported", "notSupported"].includes(String(status))) return no("the stored signature's token binding is malformed");
+      if (typeof client.tokenBinding !== "object" || typeof status !== "string" || !["present", "supported", "notSupported"].includes(status)) return no("the stored signature's token binding is malformed");
     }
     const auth = Buffer.from(r.authenticatorData, "base64url");
     if (auth.length < 37) return no("the stored authenticator data is too short");
     const flags = auth[32]!;
     if (!(flags & (FLAG_AT | FLAG_ED)) && auth.length !== 37) return no("the stored authenticator data has bytes it does not account for");
+    parseAuthenticatorData(new Uint8Array(auth)); // a malformed extension or credential part throws: refused below, as the library does
     if (!sha256(key.rp_id).equals(auth.subarray(0, 32))) return no(`the passkey signed for another RP id than ${key.rp_id}`);
     if (!(flags & FLAG_UP)) return no("User not present during authentication");
     if (!(flags & FLAG_UV)) return no("User verification required, but user could not be verified");

@@ -221,7 +221,12 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     // A's object, made a copy of B's (ledger and checkpoints together), opened as A.
     const o = object(new Database(ob.raw.serialize()));
     const api = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
-    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "mismatch", words: expect.stringContaining(`no checkpoint is signed by this runner's key ${derived(SECRET, A).keyId}`) });
+    // Two things give it away: its rows name the other company (P14-002), and no key of this one signed its checkpoints.
+    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "mismatch", words: expect.stringContaining("the row names another company") });
+    const rows = ob.raw.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRowStored[];
+    const checkpoints = (ob.raw.prepare(`SELECT line FROM ${TABLE} ORDER BY seq`).all() as { line: string }[]).map((r) => r.line).join("\n");
+    expect(verifyCheckpointedLedger({ rows, checkpoints, trusted: [derived(SECRET, B).publicKey] }).problems).toEqual([]);
+    expect(verifyCheckpointedLedger({ rows, checkpoints, trusted: [derived(SECRET, A).publicKey] }).problems.map((p) => p.code)).toEqual(["untrusted"]);
   });
 
   it("the ledger and its checkpoints cut back together to an earlier state, or the checkpoints deleted: found on the next start against D1", async () => {
@@ -275,6 +280,20 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     const api = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
     expect((await api.status()).audit_checkpoints).toMatchObject({ state: "ok", latest: { n: 1 } });
     expect((db.prepare(`SELECT n FROM ${ANCHORS} WHERE tenant_id = ?`).get(A) as { n: number }).n).toBeGreaterThan(0);
+  });
+
+  it("the object mails the owners itself, through the Worker's own e-mail binding and with no key; a refused mail stops nothing (26 Dec)", async () => {
+    for (const works of [true, false]) {
+      const db = cloud(), o = object(), sent: { to: string; from: { email: string } }[] = [];
+      db.prepare("INSERT INTO users (id, tenant_id, display_name, role, email, created_at) VALUES ('u_anna', ?, 'Anna', 'owner', 'anna@example.com', '2026-11-01')").run(A);
+      const env = { PURSER_CLOUD_CHECKPOINT_KEY: SECRET, ALERT_EMAIL_SENDER: "notices@purseragent.com", ALERT_EMAIL: { send: async (m: (typeof sent)[number]) => { sent.push(m); if (!works) throw Object.assign(new Error("no anna@example.com"), { code: "E_RECIPIENT_SUPPRESSED" }); return { messageId: "x" }; } } };
+      await toProposal(await open(o, db, A, env));
+      sent.length = 0;
+      o.raw.exec(`DELETE FROM ${TABLE}`);
+      db.prepare(`UPDATE ${ANCHORS} SET n = 0 WHERE tenant_id = ?`).run(A);
+      expect((await (await open(o, db, A, env)).status()).audit_checkpoints).toMatchObject({ state: "ok" });
+      expect(sent).toEqual([expect.objectContaining({ to: "anna@example.com", from: { email: "notices@purseragent.com", name: "Purser" }, subject: "[Purser] The audit checkpoints of the company's engine started afresh" })]);
+    }
   });
 });
 

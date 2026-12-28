@@ -6,9 +6,9 @@
 
 **What Purser protects, who might attack it and how, what stops each attack, and what is out of scope.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![Threat model: STRIDE, 40 attacks in the table, each with its proof](https://img.shields.io/badge/threat_model-STRIDE_%C2%B7_40_attacks-007f78?style=flat-square&labelColor=0b1c2c)](#attackers-and-attacks)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-007f78?style=flat-square&labelColor=0b1c2c)](evidence/tamper-matrix.md)&nbsp;[![Chaos: from badges/chaos.json](https://img.shields.io/badge/chaos%20invariants%20broken-0%20in%20317%20scenarios-007f78?style=flat-square&labelColor=0b1c2c)](evidence/chaos-money.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-186%20verified%2C%200%20errors-007f78?style=flat-square&labelColor=0b1c2c)](evidence/formal-proofs.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![Threat model: STRIDE, 40 attacks in the table, each with its proof](assets/badges/threat_model-STRIDE_~C2~B7_40_attacks-007f78.svg)](#attackers-and-attacks)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](assets/badges/tamper_matrix-894~2F894_refused-007f78.svg)](evidence/tamper-matrix.md)&nbsp;[![Chaos: from badges/chaos.json](assets/badges/chaos_invariants_broken-0_in_317_scenarios-007f78.svg)](evidence/chaos-money.md)&nbsp;[![Dafny: from badges/dafny.json](assets/badges/Dafny-186_verified~2C_0_errors-007f78.svg)](evidence/formal-proofs.md)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
-[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![Fuzzing: from badges/fuzz.json](https://img.shields.io/badge/fuzz%20runs-315%2C305%20%C2%B7%200%2F17%20properties%20failed-007f78?style=flat-square&labelColor=0b1c2c)](evidence/fuzzing.md)
+[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![Fuzzing: from badges/fuzz.json](assets/badges/fuzz_runs-315~2C305_~C2~B7_0~2F17_properties_failed-007f78.svg)](evidence/fuzzing.md)
 
 [Trust boundaries](#trust-boundaries) · [Zero trust](#zero-trust-layer-by-layer) · [Attacks](#attackers-and-attacks) · [Least privilege](#least-privilege) · [Accepted risks](#accepted-risks-and-what-is-out-of-scope) · [Checks](#checks)
 
@@ -216,6 +216,16 @@ An independent review found two weaknesses on the money path. Both are fixed, ea
   that record stands, a limit was in force at that moment and the exact amount is within it, with the signed limit's
   own signature re-verified. `npm run verify` accepts such an approval on the same terms, names the source on its
   line, and fails one without them. Proof: `test/alone-limit-signed.test.ts`.
+  Since 24 December a signed change counts at the first row that names it only (`src/lib/policyRows.ts`): the row of
+  an old, higher limit written into the log a second time, word for word or with another value, gives no limit, and neither does a default or a practice limit
+  once the limit was ever changed. The same rule holds for a task mandate, a company of the group, a card's limits and
+  hours, the settings of the post-quantum key and who lifted the emergency stop. Proof: `test/policy-change-replay.test.ts`.
+  Purser Cloud reads a company's emergency stop from the synced log when that company's runner keeps the books: there an
+  "off" lifts it for cards and agent passports only as a passkey-signed change, at the row that change wrote while it ran
+  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no terms and no signatures: somebody who
+  writes the runner's ledger file could still lift the stop there, by making up every row of a new signed change, or, with
+  less, by completing a signed change that never ran, of any setting: its created and approved rows are true ones, and the
+  copy has nothing to compare the "off" with. Proof: `test/agent-cards.test.ts`.
 
 What this did not close then, a passkey written into the database file, the outside audit closed (below).
 
@@ -233,13 +243,20 @@ What this did not close then, a passkey written into the database file, the outs
   Since 12 December (P11-007, X-PLAN-042) the phone pages and the installed app's start page also require Trusted
   Types: their script's first statement is the one default policy (`src/ui/trustedTypes.ts`), which lets only `/sw.js`
   through as a script URL and no HTML but one of Purser's icons; Ask Purser and /try's admin page require them with no
-  policy at all (`test/trusted-types-pages.test.ts`). The local payables page is not yet covered (its PDF viewer's
-  worker needs its own script URL checked in a browser first).
+  policy at all (`test/trusted-types-pages.test.ts`). Since 25 December every page Purser serves does: the local payables, books and
+  vault pages, the frame a supplier's PDF is drawn in (one policy of its own name, `purser-pdf`, for the one worker
+  address it made itself) and each page whose script makes no policy, or that has none (`trusted-types 'none'`,
+  so no script can take the name). Both Workers add the directive to a
+  page whose policy lacks it in the last step of every answer (`withSiteBaseline`, `worker/src/core.ts`; `withBaseline`,
+  `cloud/src/baseHeaders.ts`). Proof: `test/trusted-types-walk.test.ts` and `test/surface-hardening.test.ts` read each
+  served page and the scripts it loads for a raw DOM sink; `npx tsx test/browser/trusted-types.check.ts` injects each
+  sink in Chromium, and opens the same pages with Trusted Types taken away.
 - **Finding 1.3, a passkey written into the database.** Before, it was enrolled. Now the enrolment ceremony seals each
   passkey: an HMAC of its id, public key, RP id, origin, person and enrolment time, with a key outside the ledger
   (`PURSER_ENROLMENT_SEAL_KEY`, or `passkey-seal.key` in the keys directory; `src/passkey/seal.ts`). The intake of a
-  signature, the execution guard, a card raise, an endorsement of a new key and `npm run verify` refuse a passkey
-  without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal is sealed with
+  signature, the execution guard, a card raise, an endorsement of a new key, `npm run verify` and `npm run dossier`
+  refuse a passkey without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal
+  is sealed with
   `npm run passkey -- seal <fingerprint>`, on the runner. Proof: `test/passkey-seal.test.ts`.
 - **Finding 1.3, telling every owner.** In Purser Cloud each passkey, approval key or security key added, replaced or
   removed, and each step of an owner recovery, is a security event naming the owners told, an event to the alert
@@ -292,6 +309,18 @@ What it does not cover, said plainly:
 - **Task cards** keep their own control: single-use, the task's merchant categories, the approved amount,
   closed by Airwallex after the one purchase. They are not frozen between purchases, since they make only one.
 - **Cost.** Two more Airwallex calls per purchase (thaw and refreeze).
+
+### The company is in every audit row's hash (25 December)
+
+Each company has a ledger of its own, and each row of its audit log is chained to the one before. A row says which row it is
+and what happened, but it did not say whose it was: a row copied from another company's log and chained in again with right
+hashes looked like the company's own. In Purser Cloud each new row now carries `ledger_tenant`, 128 bits of SHA-256 over the
+company's id, in the payload its hash covers (`src/audit/ledgerTenant.ts`, `src/lib/ledgerTag.ts`). A row that names another
+company is a log that does not verify, so no money moves on it; the cloud's read model refuses it on the way in, and an
+export or a dossier with rows of two companies does not verify. Rows from before carry no name and verify as before, and so
+does a row an older version of the Worker writes: what is refused is another company's name, not a missing one. Whoever can
+write the whole log can write the name too; that is what the signed checkpoints below are for. A runner's ledger holds one
+company and names none. Tests: `test/audit-tenant-tag.test.ts`.
 
 ### Signed audit checkpoints (20 November, outside audit 1.4)
 
@@ -402,9 +431,16 @@ by the engine for that ledger instead of from the process's environment (`useHos
   looking, unlike the runner's `init`.
 - **Rotation**: `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set to the old secret; at each company engine's next start the
   old key signs a checkpoint that hands the chain to the new key (`rotate_to`). A new secret without it is refused.
+- **Two secrets** (since 26 December, optional): `PURSER_CLOUD_CHECKPOINT_PQ_KEY` makes the ML-DSA-65 half from a secret
+  of its own, so one leaked secret no longer makes both signatures on a company's record. A chain begun with the derived
+  key hands itself over once, signed by both present keys; it never goes back to the derived key, and equal secrets are
+  refused (`test/cloud-checkpoint-two-secrets.test.ts`). The key log, the approval log, the exports and the checkpoints over
+  the security events take their ML-DSA-65 half from it too, each handed over by the key before
+  (`test/cloud-log-two-secrets.test.ts`). Not set: as before.
 - **A wipe** (a /try company's sweep) deletes the company's anchor first, then the object's storage.
 
-What it leaves open: a writer of both the object's storage and D1 can cut both back together; a non-money row forged
+What it leaves open: a writer of both the object's storage and D1 can cut both back together (the bank gateway, which
+keeps the newest checkpoint it saw, then refuses the next payment: `worker/src/awxHead.ts`); a non-money row forged
 between two checkpoints is signed by the next one, as on the runner; rows forged before the secret was set are signed
 into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
 code to the Worker can sign.
@@ -439,6 +475,14 @@ nothing inside the account would tell. So a company can give Purser a place outs
   with a fresh passkey assertion, never a key; every owner is told (`evidence_sink.set`, `evidence_sink.removed`, e-mail
   and webhook); a new sink writes nothing before its activation ends (24 hours by default) unless a second owner confirms
   it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
+- **Other credentials for the same place** (24 December) could stop the copy as surely as removing it, so they first
+  have to write: the next object of the chain (`sink.credentials`) is put with them, and only when the bucket took it do
+  they replace the old ones, in one write. That test object is the only thing written while a new sink still waits its
+  day. Refused, the old ones go on and nothing queued is lost; when Purser wrote its own object at that same moment, the
+  test object stays in the bucket beside the chain (two objects with one `seq`: the chain goes on from the other one),
+  and the answer names it
+  (`replaceSinkCredentials`; `test/loosening-waits.test.ts`). It proves that they can write now, not that they keep
+  that right: a sink that fails shows in its state and by its missing objects.
 - **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
   in an hourly cap of its own so they never use up the approval alerts'), next to the `audit.checkpoint` events it
   already got.
@@ -532,7 +576,12 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   the security event, the webhook event `security.<kind>`). A removed target is told on its own channel; a webhook or
   chat hook that is replaced or removed gets one last message (`webhook.replaced`, `webhook.removed`). A new or changed
   target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
-  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot.
+  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot. Since 24 December
+  that second owner, their role, their passkey and their name must be older than a day before the change, and neither may
+  have the name of who made it. Who made the change is held to the same day, also when they used an API key: a change by
+  a new account, or from an old one with a new passkey in it (also one taken away since), waits its time for everyone
+  (`cloud/src/deciders.ts` `noSecond`). So one person cannot make their own second owner within a day, in either order;
+  who holds two people's passkeys for longer than a day counts as two people.
 - **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
   `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
   alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its
@@ -565,8 +614,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   export into a new one, not done here. A company recorded in the EU is never reached outside it.
 - **Inbound invoice e-mail is checked for its sender** (`cloud/src/mailAuth.ts`, `src/ap/inbox.ts` `senderFinding`;
   `test/cloud-mail-auth.test.ts`). The Worker reads Cloudflare Email Routing's own SPF, DKIM and DMARC result (the
-  newest ARC instance or the topmost Authentication-Results, authserv-id `mx.cloudflare.net`), never one the sender wrote
-  lower down. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
+  topmost result in the message, authserv-id `mx.cloudflare.net`), never one the sender wrote lower down, whatever number
+  it carries. Since 24 December SPF and DKIM count without DMARC only when one of them passed for the From line's own
+  domain: before, a stranger's own domain passed under a supplier's name. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
   sees; it survives a re-check.
 - **MCP marks supplier-written text as untrusted** (`cloud/src/claude/mcp.ts`; `test/cloud-mcp-untrusted.test.ts`). A tool
   result with a supplier's name, invoice number, invoice text or memo says so in the text the model reads and names the
@@ -613,9 +663,11 @@ fixed with tests that failed before the change.
   - Purser Cloud starts a real company with a **10-minute cancel window** (`approval.cooldown_minutes`), written by the
     engine's seed only where the company has no value, and recorded as `policy.system_default` with the label
     "Purser Cloud's secure default" (`src/policy/companyDefaults.ts`). The runner's own default stays off.
-  - Still off by default, and recommended where the company can: four eyes above an amount (needs a second approver)
-    and a second key for high-risk payments (needs a security key); switching them on by default would stop a company
-    without a second person or a security key from paying at all.
+  - Four eyes above an amount was left off on 30 November. Since 5 December it is on for a real company in Purser Cloud,
+    above EUR 10,000.00 (`src/policy/companyDefaults.ts`), and still off on the runner. A company with one person who
+    may sign cannot add a supplier while it is on ([cfo-policy.md](cfo-policy.md#four-eyes-two-people-above-a-threshold)).
+  - Still off by default everywhere, and recommended where the company can: a second key for high-risk payments (needs a
+    security key).
   - The hands-on demo's `/try` test company sets its own values (the cancel window none, the first-payment and new-payee
     rules off, generous caps), each recorded with the label "the hands-on demo's own value"; tests that test another
     rule set theirs explicitly (`test/support/testDefaults.ts`, `TEST_CLOUD_DEFAULTS`). Proof: `test/secure-defaults.test.ts`,
@@ -635,11 +687,62 @@ fixed with tests that failed before the change.
   eligible (WebAuthn's BE flag, a synced passkey) is refused at enrolment and at every approval, in the runner and in
   Purser Cloud's engine (`src/passkey/process.ts`), and at the relay's sign-in (`worker/src/webauthn.ts`). An optional
   allowlist of authenticator models (`approval.aaguids`) is checked at enrolment; with attestation "none" an AAGUID is
-  the authenticator's own word. Proof: `test/device-bound-keys.test.ts`.
+  the authenticator's own word. Since 24 December the flag is also compared with the one the key was enrolled with,
+  and the execution guard asks again before money moves (`src/policy/deviceBound.ts`, `src/policy/signedApproval.ts`);
+  switching the setting on sends back every payment not begun that a synced key signed, to be signed again
+  (`src/policy/sendBack.ts`). Left alone there, and when a key is revoked: a payment that failed with its payout
+  possibly made at the bank, or with a conversion the bank has not answered for (`src/policy/conversions.ts`), so its
+  invoice is not offered again meanwhile. A synced key also vouches for no new approval key while the setting is on
+  (`keyGrant`, `src/engine/host.ts`); a second owner's co-signature and an account recovery still let one in. An owner
+  alone who has only synced keys has neither today (a recovery takes two platform admins), so the setting cannot be
+  switched on while no key could approve after it, and while it is on nobody removes their last key that still may:
+  device-bound, past its cooling-off, seal intact, with a person on record (`keysThatMayApprove`,
+  `src/policy/deviceBound.ts`; `revokeKey`, `src/engine/host.ts`). An erasure or a deactivation is not refused by it:
+  the owners are told that the person's keys are gone. Accepted: the enrolment record (`registration_json`) is not under the key's enrolment
+  seal, so someone who can write the ledger's file could change what the comparison reads; the signature must still
+  verify. Proof: `test/device-bound-keys.test.ts`, `test/passkey-small-repairs.test.ts`,
+  `test/device-bound-switched-on.test.ts`.
+
+### Tests that attack the budget, the storage and the network (25 December)
+
+Written to make the service fail, against the real code and stand-ins only; no live call was made. What they found is
+fixed, each with a test that failed before.
+
+- **Finding 1 (medium): text that costs a model more than its length says.** Every ceiling on Claude counted one token
+  for three characters. An invoice written in emoji or a rare script takes up to ten times that, so it was sent on a
+  tenth of its cost; and what an action cost above its reservation was cut off, so no cap ever saw it. Now a character
+  outside ASCII counts as all its bytes (`src/lib/promptSize.ts`), and an action is settled at what it cost, also when that
+  is more than was reserved (`cloud/src/engine/spend.ts`). Proof: `test/denial-of-wallet.test.ts`.
+- **Finding 2 (medium): no ceiling on the files of all companies together.** Each company had a quota, and its mail one
+  for a day; together they could fill the database that also holds the sign-ins, the approvals and the books. Now they
+  share a ceiling, the demo's companies a small part of it, and the operator hears it in time
+  (`cloud/src/storageQuota.ts`, [cloud.md](cloud.md#limits-on-what-comes-in)). Proof: `test/denial-of-wallet.test.ts`.
+- **Finding 3 (medium): a broken download lost an invoice.** When the connection broke while the runner fetched a
+  company's e-mail from Purser Cloud, the message was marked refused, as if it held no invoice. Now it is read whole and
+  held to its hash first, and stays in the queue otherwise (`src/cloudsync/client.ts`). Proof: `test/partition.test.ts`.
+- **Finding 4 (low): a late sync took the relay back in time.** A signed sync that was held up on the way, and arrived
+  after a newer one, put an older list of payments and keys back until the runner's next sync. The phone refuses a list
+  older than one it saw, and the runner decides, so nothing could be paid with it. Now the relay keeps the newer one
+  (`worker/src/core.ts`). Proof: `test/partition.test.ts`.
+- **Finding 5 (low): two connections could wait for good.** The runner's requests to Purser Cloud, and Purser Cloud's to
+  the bank's gateway, had no time limit. Now they have; a payment without an answer in time is looked up by its request
+  id, as every lost answer is (`src/airwallex/gateway.ts`). Proof: `test/partition.test.ts`.
+- **Finding 6 (medium): the check of the live settings missed the ones that matter most.** It compared the names of a
+  Worker's bindings and not where they point, and left out Purser Cloud's own Worker. Now it holds all three Workers, their
+  databases, gateways, queues, logs and addresses, and the running code, to the repository
+  ([runbook.md](runbook.md), "Is what runs what we shipped?"). Proof: `test/cloud-drift.test.ts`,
+  `test/code-transparency.test.ts`.
 
 ## Security headers and rate limits (checked 2 November)
 
 Read from the code that serves each answer and asserted in `test/security-headers.test.ts`.
+
+Since 25 December one last step adds what an answer lacks, on every kind of answer: `withSiteBaseline`
+(`worker/src/core.ts`) on the site, `withBaseline` (`cloud/src/baseHeaders.ts`) in Purser Cloud, `localBaseline`
+(`src/servers/localHeaders.ts`) on the pages of this machine, whose unknown addresses and errors no longer show Express's
+own page. New on all three: `cross-origin-resource-policy` (`src/lib/resourcePolicy.ts`: `same-origin`, but for a picture,
+a file any origin may read and a redirect, which holds nothing). Not set by Purser: the headers of an error page
+Cloudflare itself shows.
 
 | Where | Headers | Finding |
 |---|---|---|
@@ -711,8 +814,9 @@ makes Purser Cloud verify a certificate chain.
   the console says so; an accountant or viewer reads. No API key holds `approve`. The matrix of roles, scopes and
   actions is [security/roles.md](security/roles.md), held to the code by `test/cloud-roles.test.ts`.
 - **The approval key's life in Purser Cloud** (20 November, review finding 2): a key added while one is active needs
-  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature, or a
-  recovery by two platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
+  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature (not
+  every owner's: [security/roles.md](security/roles.md), "Who confirms a new approval key"), or a recovery by two
+  platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
   in the deployed Worker; 0 on /try's test companies, labelled). Refusals are in the security log and the engine's
   audit log; every owner is told through the security events and the alert webhook. Owner recovery takes two named
   admin keys, one to ask and a different one to approve (`test/cloud-key-life.test.ts`,
@@ -829,10 +933,11 @@ Said here so nobody has to find it out:
   approval of a payment (an invoice payment, a supplier payment, a signed batch of them), Purser sends what was signed,
   rendered on the server from the signed terms: amount and currency, payee, the account's last four, the invoice number,
   the proposal and the first characters of its terms hash, when it runs and how to cancel. Purser Cloud sends it to the
-  company's alert targets (e-mail through Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
+  company's alert targets (e-mail through Cloudflare or Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
   `dispatchConfirmation`); the runner to its Slack or Teams webhook (`src/integrations/approvalNotify.ts`). It is sent
   whenever such a target exists, whatever the window. With the CFO's cancel window set (`approval.cooldown_minutes`: 5,
-  10, 15 or 30 minutes; off by default, so /try and the demo do not wait), an approved payment does not run before
+  10, 15 or 30 minutes; 10 for a real company in Purser Cloud, off on the runner and for /try, which do not wait), an
+  approved payment does not run before
   approved_at + the window. The execution guard enforces it (`beginExecution`, and `hashFirst` before any outside
   call), not only the pages: the window is recorded in the approval's own audit row, which is hash-chained and checked
   before every payment, and the guard takes the longer of that and the policy's window now and the later of the
@@ -923,7 +1028,8 @@ Said here so nobody has to find it out:
   it (src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts). What remains: a payee with fewer than 4 paid
   payments in that currency (an inflated first invoice), an amount within the multiple, or a payee that has been paid
   inflated amounts before is stopped only by the person who reads the amount on the confirm screen before Face ID,
-  and by four eyes once the CFO sets a threshold. A second person who signs without reading, or one person enrolled
+  and by four eyes above its threshold (EUR 10,000.00 in Purser Cloud; on the runner once the CFO sets one). A second
+  person who signs without reading, or one person enrolled
   under two names (above), still gets it through.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
   which goes through the metal-agent mandate commands, passed after the change, and each rehearsal runs it again.

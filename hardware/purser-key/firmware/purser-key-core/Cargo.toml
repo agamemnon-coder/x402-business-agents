@@ -20,3 +20,14 @@ default = []
 ml-dsa = ["dep:libcrux-ml-dsa"]
 # ML-DSA-87 (-50) as well: the emulator and the e-paper Purser Key; the Solo 2 runner leaves it out (RAM, flash).
 ml-dsa-87 = ["ml-dsa"]
+# Planted faults for the proofs (../kani.sh): each takes one control away, so its harness must FAIL. They do something
+# only under Kani (cfg(kani)); a firmware built with one of them is the firmware without it.
+mut_no_button = []
+mut_other_hash = []
+mut_any_challenge = []
+mut_counter_unwritten = []
+mut_try_unspent = []
+mut_reader_no_end = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

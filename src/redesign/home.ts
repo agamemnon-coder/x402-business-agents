@@ -116,16 +116,17 @@ export const HOME_COPY = {
 
 /** The questions a visitor still has at the end, each answered in two sentences; closed until asked (23 Dec 2026, the owner). */
 export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [string, string] }[] = [
+  { q: "What is Purser?", a: "Software for companies. AI agents read your supplier invoices and prepare the payments. Up to your limit they pay; above it, you sign the exact amount with Face ID. Test money only." },
   { q: "Is this real money?", a: "No. Everything runs on test money for now, and no customer pays real suppliers with Purser yet." },
   { q: "Can the AI pay without me?", a: "Only up to the limit you set. Above it, nothing is paid until you sign the exact amount with Face ID." },
   { q: "What if the amount changes after I sign?", a: "Then nothing is paid. Your signature fits one amount, one account and one date, and nothing else." },
   { q: "Which AI can I use with it?", a: "Every AI that speaks MCP, the open way for AI apps to use tools: Claude, ChatGPT, Gemini, Cursor and others. It reads your books and answers your questions. It can't approve a payment: only you can.", link: ["connections", "See which ones ran live"] },
   { q: "Do I have to install anything?", a: "No. Purser Cloud runs its agents on its own servers, not on your computer. You need a browser, and a phone or laptop with a passkey." },
   { q: "Does it fit my bookkeeping?", a: "Purser makes files for Xero, QuickBooks and Exact, and has written to Moneybird in a test. Each connection says how far it is.", link: ["connections", "See every connection"] },
-  { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off.", link: ["privacy", "What is kept, and for how long"] },
+  { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off. The person who runs Purser could open them too.", link: ["privacy", "What is kept, and for how long"] },
 ];
 const questionsHtml = () => `<section class="part" id="faq" aria-labelledby="h-questions"><div class="wrap"><h2 id="h-questions">Frequently asked questions</h2>
-<div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div></div></section>`;
+<div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div><p><a href="/faq">All questions</a></p></div></section>`;
 const QUESTIONS_CSS = `
 #h-questions { max-width: none; }
 .qs { max-width: 820px; margin-top: 28px; border-top: 1px solid var(--line); }
@@ -172,9 +173,13 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
 <ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
+/** Home's small grey text, a step nearer to the ink than the site's own (25 Dec 2026, so that it reads easily); the leads keep the site's grey. */
+const SMALL = { light: "#33475a", dark: "#bccbd6", night: "#c0ced9" } as const;
 export const HOME_CSS = `
+.home, .home .win { --muted: ${SMALL.light}; } :root[data-theme="dark"] :is(.home, .home .win) { --muted: ${SMALL.dark}; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.home, .home .win) { --muted: ${SMALL.dark}; } }
+.home :is(.hero-t .l, .part .lead, .globe .lead) { color: var(--faint); } .home .night :is(.wrong, .att-by, #h-att-name, ol) { color: ${SMALL.night}; }
 .hero { position: relative; overflow-x: clip; }
-/* The seal's drawing paints a little past its square (src/ui/plate.ts): whatever stands under it stands in front. */
+${/* The seal's drawing paints a little past its square (src/ui/plate.ts): whatever stands under it stands in front. */ ""}
 .hero ~ section { position: relative; z-index: 2; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
 .hero-t { position: relative; z-index: 3; padding-top: 84px; }
@@ -183,7 +188,7 @@ export const HOME_CSS = `
 .acts { display: flex; gap: 14px; flex-wrap: wrap; }
 .award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
 .hero .demo { justify-self: center; width: min(806px, 56vw, max(560px, 100svh - 156px)); margin: -26px -140px 40px; }
-/* Between the two widths the seal stands against the right side of the window, so its right half stays inside when it parts. */
+${/* Between the two widths the seal stands against the right side of the window, so its right half stays inside when it parts. */ ""}
 @media (min-width: 1181px) and (max-width: 1439px) { .hero .demo { justify-self: end; margin-right: calc(24px - max(40px, (100vw - 1240px) / 2)); } }
 .night { background: var(--night); color: var(--on-night); padding: 120px 0 128px; }
 .home h2 { font-size: 68px; line-height: .96; max-width: 13em; }
@@ -206,10 +211,10 @@ export const HOME_CSS = `
 .att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
 .att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
 #h-att-cv { width: 100%; aspect-ratio: 9 / ${Math.ceil(redTeamRun().run / 9)}; display: block; cursor: crosshair; border-radius: 12px; } .att-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; align-items: start; margin-top: 18px; } .att #h-att-name { font-size: 18px; margin: 0; max-width: none; } #h-att-name b { display: block; color: var(--on-night); font-size: 20px; font-weight: 640; }
-/* The room the longest name and the longest reason take at this width, so that nothing moves from one attack to the next: the text lies over it. */
+${/* The room the longest name and the longest reason take at this width, so that nothing moves from one attack to the next: the text lies over it. */ ""}
 .att-room, .att #h-att-name { grid-area: 1 / 1; } .att-room { visibility: hidden; font-style: normal; font-size: 18px; line-height: 1.45; } .att-room::before, .att-room::after { display: block; content: attr(data-why); } .att-room::before { content: attr(data-name); font-size: 20px; font-weight: 640; }
 .att-go { grid-area: 1 / 2; display: flex; gap: 8px; } .att-go[hidden] { display: none; } .att-go button { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--night-soft); border-radius: 12px; background: none; color: var(--on-night); cursor: pointer; } .att-go button:hover { border-color: var(--on-night); } .att-go svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-/* The button stands under the words on the left. Where they are as tall as the wall, they keep room for it. */
+${/* The button stands under the words on the left. Where they are as tall as the wall, they keep room for it. */ ""}
 .att-all { position: relative; margin-top: -58px; } @media (min-width: 821px) and (max-width: 1240px) { .att { grid-template-columns: 6fr 7fr; gap: 48px; } .att > div:first-child { padding-bottom: 82px; } } @media (min-width: 821px) and (max-width: 959px) { .att h2 { font-size: 52px; } } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
 .att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
 .night :focus-visible { outline-color: var(--on-night); }
@@ -222,17 +227,17 @@ export const HOME_CSS = `
 @media (max-width: 1080px) {
   .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
 }
-/* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */
+${/* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */ ""}
 @media (max-width: 1180px) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; reading-flow: grid-order; }
   .hero-t { display: contents; } .hero-t > * { position: relative; z-index: 3; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .ww { order: 5; } .hero .award { order: 6; margin: 26px 0 0; }
 }
-/* A phone with its browser bars out. */
+${/* A phone with its browser bars out. */ ""}
 @media (max-width: 1180px) and (max-height: 760px) { .hero-t h1 { font-size: min(31px, 8.6vw); padding-top: 0; } .hero .demo { width: min(532px, 100vw - 20px, max(280px, 100svh - 304px)); } .hero .go { margin-top: 8px; } .hero .d-note { margin-top: 8px; line-height: 1.32; } }
 @media (max-width: 820px) {
   .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
   .part { padding-top: 76px; }
-  /* One seal, the whole one, and what its colours stand for; the same words as on a wide screen. */
+  ${/* One seal, the whole one, and what its colours stand for; the same words as on a wide screen. */ ""}
   .sum { grid-template-columns: minmax(0, 1fr); margin-top: 28px; } .sum .op, .sum > div:not(:last-child) .ring { display: none; } .sum > div:last-child { display: contents; } .sum .ring { order: -1; width: 82%; margin: 0 auto 20px; }
   .sum h3 { text-align: left; margin-top: 18px; font-size: 21px; } .sum p { text-align: left; max-width: none; margin: 2px 0 0; } .sum > div:not(:last-child) h3::before { content: ""; display: inline-block; vertical-align: .16em; width: 34px; height: 9px; margin-right: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--k)); } .sum > div:first-child { --k: #1f3fd6, #7429cf, #cc1f73; } .sum > div:nth-of-type(2) { --k: #007f78, #0e8fb3, #1f3fd6; }
   :root[data-theme="dark"] .sum > div:first-child { --k: #7d95ff, #b184ff, #ff6fb0; } :root[data-theme="dark"] .sum > div:nth-of-type(2) { --k: #2fd0c0, #4cc4ee, #7d95ff; }
@@ -315,28 +320,20 @@ export function proofTiles(rows: ProofRow[] = proofRows(), mf: MoneyFlowFacts | 
   const by = (p: ProofRow["partner"]) => rows.find((r) => r.partner === p);
   const a = by("Airwallex"), m = by("Alta"), v = by("Visa");
   if (a?.charge) out.push({ cls: "p-awx", key: "Airwallex", icon: "ban", value: `${a.charge.currency} ${a.charge.amount}`, text: `declined: an agent's card charge over its ${a.charge.currency} ${a.charge.limit} limit.`, tag: "sandbox", href: a.href, id: a.id, rec: a.rec });
-  if (m) out.push({ cls: "p-alta", key: "Alta", icon: "link-2", value: "Over cap", text: "refused on chain by Alta, with our own check off for a test.", tag: "testnet", href: m.href, external: true, id: m.id, rec: m.rec });
+  if (m) out.push({ cls: "p-alta", key: "Alta", icon: "link-2", value: "Over cap", text: "refused on chain by Alta, with our own check off for a test.", tag: "testnet", href: "/alta#refused", id: m.id, rec: m.rec });
   if (v) out.push({ cls: "p-visa", key: "Visa", icon: "credit-card", value: "Reused", text: "a credential used twice: refused before any Airwallex call.", tag: "sandbox", href: v.href, id: v.id, rec: v.rec });
   return out;
 }
 /** The code, on GitHub (Home's JSON-LD names it). */
 export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents";
-/** Home's structured data: the organisation and the application, each only what is true of it. */
-/** Home's questions and answers for answer engines (FAQPage JSON-LD), each backed by a page or a record. */
-export const HOME_FAQ: readonly (readonly [string, string])[] = [
-  ["What is Purser?", "Agentic banking for a company's money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the agent's limit the CFO signs the exact terms with Face ID. Test money only: the Airwallex sandbox and the Alta testnet."],
-  ["Can an AI agent move money on its own?", "Only within the limit the CFO sets. Above it, the payment waits for the CFO's passkey signature over the exact terms (terms_sha256); no model, agent, tool or API approves, and one cent changed after the signature is refused."],
-  ["Is Purser post-quantum?", "In part. An approval carries two signatures over the same exact terms: the passkey's, which is still a classical one, and an ML-DSA-87 signature (FIPS 204) by a key the passkey unlocks. Purser Cloud requires both from a company's first such key on. A device that cannot make one signs with its passkey alone, and Purser says so. Audit checkpoints are signed with Ed25519 and ML-DSA-65."],
-  ["Does Purser pay twice after a timeout?", "No. The payout is written as SUBMITTING before the bank is called, its request id comes from the company's key and the bill, and after an ambiguous answer Purser adopts only exactly that payout."],
-  ["Which banks and rails does Purser use?", "The Airwallex sandbox and the Alta (formerly Metal) testnet, with test money only and no real settlement."],
-];
+/** Home's structured data: the organisation, the application, and the questions as the page shows them (24 Dec 2026: before, five questions no visitor could see). */
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
-    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_QUESTIONS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
   ];
 }
 

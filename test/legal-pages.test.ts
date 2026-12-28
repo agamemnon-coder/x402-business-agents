@@ -8,7 +8,7 @@ import { TRY_FULL_PATH } from "../src/lib/tryRedirect.js";
 import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, sitemapXml } from "../src/lib/siteIndex.js";
-import { LEGAL_ROUTES, fillLegal, legalRegion, parseLegalEntity } from "../src/lib/legalEntity.js";
+import { LEGAL_ROUTES, VAT_ID_REFUSAL, fillLegal, legalEntityProblem, legalRegion, parseLegalEntity } from "../src/lib/legalEntity.js";
 import {
   BREACH_REGISTER_DOC, CLOUD_RETENTION_DOC, DPA_DOC, NO_BREACH_LINE, TERMS_DOC, TRANSFER_WORDS, breachEntries, cloudRetentionRows, docControl,
   incidentsPage, retentionPage, subprocessorRows, subprocessorsPage, termsPage,
@@ -43,6 +43,41 @@ describe("PURSER_LEGAL_ENTITY", () => {
     expect(fillLegal(html, null)).toBe(html);
     const filled = fillLegal(html, parseLegalEntity(VAR));
     expect(filled).toBe('<p>Example B.V., KvK 12345678</p><footer><span class="fimprint">Example B.V. · KvK 12345678</span></footer>');
+  });
+});
+
+describe("the VAT id (btw-id), optional", () => {
+  // Made up: nine zeros and a serial, no one's number.
+  const VAT = "NL000000000B01", withVat = (vat_id: unknown) => JSON.stringify({ ...ENTITY, vat_id });
+  it("refuses everything that is not NL, nine digits, B and two digits, and says never to use the tax number", () => {
+    // The tax number (omzetbelastingnummer) is the same digits without NL.
+    for (const bad of ["000000000B01", "NL000000000", "NL00000000B01", "NL0000000000B01", "NL000000000B1", "NL000000000B011", "nl000000000b01", "NL 000000000 B01", "NL000000000B01\n", " NL000000000B01", "BE0000000000", "", null, 1]) {
+      // The id alone is refused: a slip in it never switches the agreements off, and with them that a pilot accepts the terms.
+      expect(parseLegalEntity(withVat(bad)), String(bad)).toEqual(ENTITY);
+      const why = legalEntityProblem(withVat(bad));
+      expect(why, String(bad)).toContain(VAT_ID_REFUSAL);
+      // The refusal goes to a log: it never repeats the value, which may hold a citizen service number.
+      expect(why).not.toContain("000000000");
+    }
+    expect(VAT_ID_REFUSAL).toMatch(/never .*tax number/i);
+    expect(parseLegalEntity(JSON.stringify({ ...ENTITY, kvk: "1", vat_id: "x" }))).toBeNull();
+  });
+  it("says nothing is wrong of a good entity or an unset one, and names no value of a bad one", () => {
+    for (const ok of [undefined, null, "", "  ", VAR, withVat(VAT)]) expect(legalEntityProblem(ok), String(ok)).toBeNull();
+    expect(legalEntityProblem("not json")).toMatch(/not JSON/);
+    expect(legalEntityProblem(JSON.stringify({ ...ENTITY, kvk: "1234567" }))).toMatch(/kvk/);
+    expect(legalEntityProblem(JSON.stringify({ ...ENTITY, kvk: "1234567" }))).not.toMatch(/1234567/);
+    expect(legalEntityProblem(JSON.stringify({ ...ENTITY, "a-secret-key-name": 1 }))).not.toMatch(/a-secret/);
+  });
+  it("is shown on /legal and in the footer of every binding page when set, and nowhere without it", async () => {
+    expect(await get("/legal", withVat(VAT))!.text()).toContain(`<div><dt>VAT number</dt><dd>${VAT}</dd></div>`);
+    for (const p of LEGAL_GATED_PATHS) {
+      const footer = (html: string) => html.slice(html.indexOf('<footer class="foot">'));
+      expect(footer(await get(p, withVat(VAT))!.text()), p).toContain(`${p.startsWith("/nl/") ? "Btw-id" : "VAT"} ${VAT}`);
+      expect(footer(await get(p, VAR)!.text()), p).not.toMatch(/Btw-id|fvat/);
+    }
+    expect(await get("/legal", VAR)!.text()).not.toContain("VAT number");
+    expect(await get("/home", withVat(VAT))!.text()).not.toContain(VAT);
   });
 });
 

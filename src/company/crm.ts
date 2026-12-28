@@ -6,6 +6,7 @@
 // to someone, search words, and the way out. The store is worker/src/crmDesk.ts. No model reads or writes any of it.
 import { z } from "zod";
 import type { Group, Words } from "./api.js";
+import { csvQuoted } from "../lib/csv.js";
 import { contactRefusals, type Contact } from "../growth/rules.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { DAY_MS } from "./when.js";
@@ -48,6 +49,8 @@ export interface PersonView {
   /** Where Purser has them from, in words. */
   found: Words; found_where: string;
   may_write: { ok: boolean; why: Words };
+  /** What the owner typed about the address, to correct it with; only on a person they added. */
+  typed?: Pick<Contact, "found" | "legal_form" | "quote">;
   held: { why: Words; /** ISO; null: as long as the pilot or contract runs, and the written term after it. */ until: string | null };
 }
 export type RowKind = "found" | "draft" | "sent" | "answer" | "call" | "note" | "file" | "request" | "stage" | "pilot_start" | "pilot_end" | "step" | "counts";
@@ -82,7 +85,7 @@ export const CrmAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("add"), name: line(120).refine((s) => s.length > 0), website: z.string().trim().max(500), address: line(254) }),
   z.strictObject({ action: z.literal("stage"), id: Id, stage: z.enum(STAGES) }),
   z.strictObject({ action: z.literal("next"), id: Id, text: line(200), at: Day.nullable() }),
-  z.strictObject({ action: z.literal("person"), id: Id, person: PersonId.nullable(), name: line(120), role: line(120), channel: z.enum(["email", "linkedin"]), address: line(254), found: z.enum(["website", "kvk", "linkedin", "invited"]), found_where: line(300), legal_form: z.enum(["company", "person", "unknown"]) }),
+  z.strictObject({ action: z.literal("person"), id: Id, person: PersonId.nullable(), name: line(120), role: line(120), channel: z.enum(["email", "linkedin", "phone"]), address: line(254), found: z.enum(["website", "kvk", "linkedin", "invited"]), found_where: line(300), legal_form: z.enum(["company", "person", "unknown"]), /** The words with which their page asks for offers. */ quote: line(500).optional() }),
   // The message is read once for a request to stop; it stays only with `keep`.
   z.strictObject({ action: z.literal("note"), id: Id, kind: z.enum(["answer", "call", "note"]), text: line(300), message: z.string().max(10_000).optional(), keep: z.boolean().optional(), /** The owner's own word on a line that may ask to stop: without it nothing is changed and they are asked. */ stop: z.boolean().optional() }),
   z.strictObject({ action: z.literal("forget"), id: Id, row: z.string().regex(/^(?:EV|FI)-[A-HJ-NP-Z2-9]{8}$/) }),
@@ -106,10 +109,16 @@ export type CrmAction = z.infer<typeof CrmAction>;
 const REFUSED_NL: readonly (readonly [string, string])[] = [
   ["Add where to write first", "Vul eerst in waar je kunt schrijven: het adres, en waar je het vond."],
   ["Say when and how they invited", "Schrijf op wanneer en hoe ze om contact vroegen: daar kun je naar gevraagd worden."],
+  ["That is an e-mail address", "Dat is een e-mailadres: kies e-mail, dan vraagt Purser om de toestemming die een mail nodig heeft."],
   ["That is not an e-mail address", "Dat is geen e-mailadres."],
   ["Look up the legal form", "Zoek eerst de rechtsvorm op in het Handelsregister: een eenmanszaak, vof of maatschap telt als een persoon."],
+  ["The trade register does not say", "Het Handelsregister zegt niet dat ze om aanbiedingen vragen. Geef de pagina op hun eigen site die dat zegt, met de woorden."],
+  ["A first sales e-mail needs consent", "Voor een eerste verkoopmail is toestemming nodig, ook aan een bv: neem de woorden over waarmee hun pagina om aanbiedingen vraagt. Een adres alleen, ook info@, is geen toestemming."],
+  ["Those words do not ask for offers", "Die woorden vragen niet om aanbiedingen aan hen te sturen. Neem de zin over die dat wel doet, of mail ze niet."],
+  ["That is not a phone number", "Dat is geen telefoonnummer."],
+  ["An eenmanszaak, vof or maatschap counts as a person: call", "Een eenmanszaak, vof of maatschap telt als een persoon. Bel ze alleen met hun toestemming. Schrijf op wanneer en hoe ze die gaven."],
   ["An eenmanszaak, vof or maatschap", "Een eenmanszaak, vof of maatschap telt als een persoon: schrijf alleen als ze zelf om contact vroegen."],
-  ["That looks like a person's own address", "Dit lijkt iemands eigen adres. Gebruik het adres dat het bedrijf voor contact publiceert (info@, sales@), of schrijf alleen als ze om contact vroegen."],
+  ["That looks like a person's own address", "Dit lijkt iemands eigen adres. Gebruik het adres dat het bedrijf voor aanbiedingen publiceert, of schrijf alleen als ze om contact vroegen."],
   ["An address from LinkedIn", "Een adres van LinkedIn is niet door het bedrijf voor contact gepubliceerd."],
   ["Give the page on", "Geef de pagina op hun eigen site waar het adres staat. Raad nooit een adres."],
 ];
@@ -167,14 +176,12 @@ export const askedWords = (q: string): string[] => [...new Set(words(q).map((w) 
  * device. A link to an outside CRM would be a third, and there is none: it would send people's data to another company.
  */
 export interface WayOut { file: string; type: string; give: (records: readonly CompanyRecord[], at: string) => string }
-/** A cell as CSV: quoted, and with a quote before what a spreadsheet would run as a formula. */
-const cell = (v: string | null): string => `"${(/^[\s]*[=+\-@\t\r]/.test(v ?? "") ? `'${v}` : v ?? "").replace(/"/g, '""')}"`;
 export const WAYS_OUT: Record<"csv" | "json", WayOut> = {
   csv: {
     file: "purser-companies.csv", type: "text/csv; charset=utf-8",
     give: (records) => `\ufeff${[["company", "website", "stage", "next_step", "next_step_on", "person", "role", "address", "found", "found_where", "may_write", "held_because", "held_until"],
       ...records.flatMap((r) => (r.people.length ? r.people : [null]).map((p) => [r.name, r.host, r.stage, r.next?.text.en ?? "", r.next?.at?.slice(0, 10) ?? "", p?.name ?? "", p?.role ?? "", p?.address ?? "", p?.found.en ?? "", p?.found_where ?? "", p ? (p.may_write.ok ? "yes" : "no") : "", p?.held.why.en ?? "", (p?.held.until ?? "").slice(0, 10)])),
-    ].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`,
+    ].map((row) => row.map(csvQuoted).join(",")).join("\r\n")}\r\n`,
   },
   json: { file: "purser-companies.json", type: "application/json; charset=utf-8", give: (records, at) => `${JSON.stringify({ format: "purser-companies/v1", generated_at: at, companies: records }, null, 1)}\n` },
 };

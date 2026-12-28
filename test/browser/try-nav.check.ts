@@ -4,6 +4,7 @@
 //  2. EUR 1,850.00 sent to the CFO, then Back and "Send to CFO for approval" again: the same terms to sign, never a loop of
 //     "File it again".
 //  3. Back, then Forward to the approval: not the EUR 120.00 payment's screen for an invoice nobody signed.
+// 24 Dec 2026: the frame this walks (the rail, the step bar) is recording mode's now; plain /try/full is the one slip (test/browser/one-slip.check.ts).
 //   npx tsx test/browser/try-nav.check.ts [screenshot dir]
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +30,7 @@ try {
   const click = async (name: string | RegExp, timeout = 60_000) => { const b = page.getByRole("button", { name }).first(); await b.waitFor({ timeout }); await b.click(); };
   const settle = async (ms = 1500) => { await page.waitForLoadState("networkidle").catch(() => undefined); await page.waitForTimeout(ms); };
 
-  await gotoLoaded(page, `${judge.url}/try/full`);
+  await gotoLoaded(page, `${judge.url}/try/full?present=1`);
   await click(/Start: Pay an invoice/);
   await click(/A small invoice inside the agent's limit/);
   await click(/Give it to the AI agent/);

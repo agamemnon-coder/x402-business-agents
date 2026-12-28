@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NewConnectedAccount, PlatformRail } from "../src/airwallex/platform.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { PLATFORM_PRIVATE_KEY, PURSER_FEE_ACCOUNT } from "./support/platformBinding.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 const SECRET = "whsec-test-not-a-secret-0123456789";
 
@@ -208,7 +209,7 @@ describe("the account's status from Airwallex's webhooks", () => {
 
 describe("the console", () => {
   it("offers the Airwallex card in Settings, with the terms named before the button", async () => {
-    const page = await (await c.fetch("https://cloud.test/")).text();
+    const { whole: page } = await portalWhole((path) => c.fetch(`https://cloud.test${path}`));
     expect(page).toContain("/v1/airwallex/account");
     expect(page).toContain("cs.awx.agree");
   });

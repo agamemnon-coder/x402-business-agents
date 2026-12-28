@@ -48,6 +48,8 @@ const at = (daysBeforeEnd: number, hour = 10) => { t = Math.max(t, end - daysBef
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "demo company: code's own parser" }) } as Asker;
 const db = openDb(":memory:");
+// The demo's account tokens (src/ap/accountToken.ts) under a fixed key, so the same story writes the same file; a company's own key is random.
+db.prepare("INSERT INTO account_token_key (id, key, made_at) VALUES (1, ?, ?)").run(Buffer.alloc(32, 7).toString("base64url"), DEMO_END);
 const w = await standInDeps(db, { client: null, now });
 // The demo company replays awx-1: its SWIFT fee is the one the live sandbox charged that run (docs/demo/airwallex-run.json,
 // EUR 13.50 on each transfer), so Books, Transactions and the Airwallex reconciliation name the same fee (CFO review, 14 Nov).

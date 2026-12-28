@@ -1,5 +1,5 @@
 // The pilot form's sample invoice (15 Dec 2026, the owner: "upload an invoice in the pilot form"): one PDF up to 2 MB,
-// checked by its bytes, stored with the request, attached to the owner's e-mail, downloadable by the owner only, kept
+// checked by its bytes, stored with the request, never in the owner's e-mail, downloadable by the owner only, kept
 // 90 days. Every refusal is tested.
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -33,15 +33,15 @@ describe("the sample invoice", () => {
     expect(checkPilotRequest({ ...GOOD, invoice: "x" }).ok).toBe(false);
   });
 
-  it("stores it with the request, attaches it to the owner's e-mail, and lets only the owner download it, as a download", async () => {
+  it("stores it with the request, never puts it in the owner's e-mail, and lets only the owner download it, as a download", async () => {
     const sent: Parameters<SendEmailBinding["send"]>[0][] = [];
     const b: SendEmailBinding = { send: async (m) => { sent.push(m); return {}; } };
     const d = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token", log: () => {}, notify: pilotNotifier({ PILOT_EMAIL: b, PILOT_EMAIL_TO: "owner@outlook.example" }, async () => { throw new Error("no network"); }) });
     const res = await post(d, { ...GOOD, invoice: { name: "march.pdf", data: b64(pdf()) } });
     expect(res.status).toBe(201);
     const ref = ((await res.json()) as { reference: string }).reference;
-    expect(sent[0]!.attachments).toEqual([{ content: b64(pdf()), filename: "march.pdf", type: "application/pdf", disposition: "attachment" }]);
-    expect(sent[0]!.text).toContain("Sample invoice: march.pdf (1 KB), attached to the e-mail and in /inbox");
+    expect(sent[0]).not.toHaveProperty("attachments");
+    expect(JSON.stringify(sent)).not.toContain("march.pdf");
     const list = await (await owner(d, PILOT_REQUESTS_ADMIN_PATH)).json() as { requests: { invoice?: unknown }[] };
     expect(list.requests[0]!.invoice).toEqual({ name: "march.pdf", size: 64 });
     const dl = await owner(d, `${PILOT_INVOICE_PATH}?ref=${ref}`);

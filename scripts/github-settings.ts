@@ -4,9 +4,16 @@
 // and on tags (their rules, required checks and bypass actors); and the Actions permissions (whether workflows write by
 // default, whether they may approve pull requests), where the token may read them. A setting the token cannot read is
 // recorded as unreadable, with GitHub's words, and githubSettingsProblems() names it as a gap, never as on.
+// Since 26 December also who and what else can reach the repository (P16-013, P16-026, P16-033): which actions may run, the
+// environments and what guards them, the deploy keys, the webhooks and the apps a run came from. Only counts and yes or
+// no are written: the record is public, so no key's title, no webhook's address and no app's name but GitHub's own.
+// A run says what is new since the last record: a key or a webhook nobody added on purpose shows there.
+//   npm run github:settings                 reads everything (the owner's token) and writes the record
+//   npm run github:settings -- --check      weekly, by .github/workflows/github-settings.yml: the record's age (at most 45
+//                                           days), and the rulesets as anyone may read them, held to the record
 // test/github-settings.test.ts holds the committed record to githubSettingsProblems(): nothing that matters is off.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const REPO = "agamemnon-coder/x402-business-agents";
@@ -21,8 +28,18 @@ export interface GithubSettings {
   security_and_analysis: Record<string, string>;
   main: RulesetRecord;
   tags: RulesetRecord | null;
-  actions: { default_workflow_permissions: string; can_approve_pull_request_reviews: boolean } | { unreadable: string };
+  actions: { default_workflow_permissions: string; can_approve_pull_request_reviews: boolean } | Unreadable;
+  /** Each since 26 December 2026: absent in an older record, which is a gap. */
+  allowed_actions?: { allowed: "all" | "local_only" | "selected"; pinned_required: boolean } | Unreadable;
+  environments?: { name: string; reviewers: number; branches_limited: boolean }[] | Unreadable;
+  deploy_keys?: { read_only: number; may_write: number } | Unreadable;
+  webhooks?: { active: number; without_tls_check: number; without_secret: number } | Unreadable;
+  apps?: { githubs_own: number; others: number } | Unreadable;
 }
+type Unreadable = { unreadable: string };
+/** A record older than this no longer says how it is. */
+export const MAX_RECORD_DAYS = 45;
+const unread = (x: unknown): x is Unreadable => typeof x === "object" && x !== null && "unreadable" in x;
 
 export function githubSettingsProblems(s: GithubSettings): { problems: string[]; gaps: string[] } {
   const problems: string[] = [], gaps: string[] = [];
@@ -42,8 +59,75 @@ export function githubSettingsProblems(s: GithubSettings): { problems: string[];
     if (s.actions.default_workflow_permissions !== "read") problems.push(`Actions: workflows write by default (default_workflow_permissions: ${s.actions.default_workflow_permissions})`);
     if (s.actions.can_approve_pull_request_reviews) problems.push("Actions: workflows may approve pull requests");
   }
+  const part = <K extends "allowed_actions" | "environments" | "deploy_keys" | "webhooks" | "apps">(k: K, words: string, judge: (v: Exclude<NonNullable<GithubSettings[K]>, Unreadable>) => void): void => {
+    const v = s[k];
+    if (v === undefined) gaps.push(`${words}: not in this record yet`);
+    else if (unread(v)) gaps.push(`${words} could not be read with this token: ${v.unreadable}`);
+    else judge(v as Exclude<NonNullable<GithubSettings[K]>, Unreadable>);
+  };
+  part("allowed_actions", "Which actions may run", (a) => {
+    if (a.allowed === "all" && !a.pinned_required) problems.push("Actions: any action may run, by any tag (no allow-list, and no pin to a commit required)");
+  });
+  part("environments", "The environments", (list) => {
+    for (const e of list) if (!e.reviewers && !e.branches_limited) problems.push(`the environment ${e.name} is open to every branch and nobody has to approve`);
+  });
+  part("deploy_keys", "The deploy keys", (d) => { if (d.may_write) problems.push(`${d.may_write} deploy key(s) may write to the repository`); });
+  part("webhooks", "The webhooks", (w) => {
+    if (w.without_tls_check) problems.push(`${w.without_tls_check} webhook(s) do not check the receiver's certificate`);
+    if (w.without_secret) problems.push(`${w.without_secret} webhook(s) are sent without a secret`);
+  });
+  part("apps", "The apps that report on commits", () => undefined);
   return { problems, gaps };
 }
+
+/** What a new record has more of than the last: said, so that a person can answer "that was me". */
+export function whatIsNew(was: GithubSettings, now: GithubSettings): string[] {
+  const out: string[] = [];
+  const more = (words: string, a: unknown, b: unknown, n: (x: never) => number): void => {
+    if (a === undefined || b === undefined || unread(a) || unread(b)) return;
+    const d = n(b as never) - n(a as never);
+    if (d > 0) out.push(`${d} more ${words}`);
+  };
+  more("deploy key(s)", was.deploy_keys, now.deploy_keys, (x: { read_only: number; may_write: number }) => x.read_only + x.may_write);
+  more("webhook(s)", was.webhooks, now.webhooks, (x: { active: number }) => x.active);
+  more("app(s) that are not GitHub's own", was.apps, now.apps, (x: { others: number }) => x.others);
+  if (Array.isArray(was.environments) && Array.isArray(now.environments)) {
+    const known = new Set(was.environments.map((e) => e.name));
+    for (const e of now.environments) if (!known.has(e.name)) out.push(`the environment ${e.name}`);
+  }
+  return out;
+}
+
+/** Why the record may no longer be leaned on; [] when it is young enough and the rulesets anyone can read still match it. */
+export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord | null; tags: RulesetRecord | null }, now: Date): string[] {
+  const out: string[] = [];
+  const days = (now.getTime() - Date.parse(rec.taken_at)) / 86_400_000;
+  if (!(days >= 0)) out.push("the record has no readable date");
+  else if (days > MAX_RECORD_DAYS) out.push(`the record is ${Math.floor(days)} days old, more than ${MAX_RECORD_DAYS}: run npm run github:settings with the owner's token`);
+  for (const [what, was, is] of [["main's ruleset", rec.main, live.main], ["the tags' ruleset", rec.tags, live.tags]] as const) {
+    // Who may bypass it is shown to an administrator only, so that field is not compared.
+    const shown = (r: RulesetRecord | null) => r && JSON.stringify([r.enforcement, r.target, r.rules, r.required_checks]);
+    if (shown(was) !== shown(is)) out.push(`${what} is not the recorded one any more`);
+  }
+  return out;
+}
+
+/** GitHub's own answers made into the record's counts: nothing in it names a key, an address or somebody else's app. */
+export const summary = {
+  allowed: (a: { allowed_actions?: string; sha_pinning_required?: boolean }) => ({ allowed: (a.allowed_actions ?? "all") as "all" | "local_only" | "selected", pinned_required: a.sha_pinning_required === true }),
+  environments: (a: { environments: { name: string; protection_rules?: { type: string; reviewers?: unknown[] }[]; deployment_branch_policy?: unknown }[] }) => a.environments
+    .map((e) => ({ name: e.name, reviewers: (e.protection_rules ?? []).flatMap((r) => (r.type === "required_reviewers" ? r.reviewers ?? [] : [])).length, branches_limited: e.deployment_branch_policy != null }))
+    .sort((x, y) => (x.name < y.name ? -1 : 1)),
+  keys: (a: { read_only: boolean }[]) => ({ read_only: a.filter((k) => k.read_only).length, may_write: a.filter((k) => !k.read_only).length }),
+  hooks: (a: { active: boolean; config?: { insecure_ssl?: unknown; secret?: unknown; url?: string } }[]) => {
+    const on = a.filter((h) => h.active);
+    return { active: on.length, without_tls_check: on.filter((h) => String(h.config?.insecure_ssl ?? "0") !== "0" || !String(h.config?.url ?? "").startsWith("https:")).length, without_secret: on.filter((h) => !h.config?.secret).length };
+  },
+  apps: (a: { check_suites: { app?: { slug?: string; owner?: { login?: string } } | null }[] }) => {
+    const seen = new Map(a.check_suites.flatMap((c) => (c.app?.slug ? [[c.app.slug, c.app.owner?.login === "github"] as const] : [])));
+    return { githubs_own: [...seen.values()].filter(Boolean).length, others: [...seen.values()].filter((x) => !x).length };
+  },
+};
 
 const gh = (path: string): unknown => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
 
@@ -57,26 +141,51 @@ function ruleset(id: number): RulesetRecord {
   };
 }
 
+/** A part the token may not read is recorded as that, with GitHub's words. */
+function maybe<T>(read: () => T): T | Unreadable {
+  try { return read(); } catch (e) {
+    return { unreadable: String((e as { stderr?: string }).stderr || (e as Error).message).split("\n").filter(Boolean).at(-1)?.slice(0, 160) ?? "unreadable" };
+  }
+}
+
+function rulesets(): { main: RulesetRecord | null; tags: RulesetRecord | null } {
+  const sets = gh(`repos/${REPO}/rulesets`) as { id: number; target: string }[];
+  const of = (target: string) => { const x = sets.find((y) => y.target === target); return x ? ruleset(x.id) : null; };
+  return { main: of("branch"), tags: of("tag") };
+}
+
 function readSettings(now: Date): GithubSettings {
   const repo = gh(`repos/${REPO}`) as { security_and_analysis?: Record<string, { status: string }> };
   const sa = Object.fromEntries(Object.entries(repo.security_and_analysis ?? {}).map(([k, v]) => [k, v.status]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
-  const sets = gh(`repos/${REPO}/rulesets`) as { id: number; target: string; enforcement: string }[];
-  const branch = sets.find((x) => x.target === "branch"), tag = sets.find((x) => x.target === "tag");
-  if (!branch) throw new Error("no branch ruleset");
-  let actions: GithubSettings["actions"];
-  try {
+  const { main, tags } = rulesets();
+  if (!main) throw new Error("no branch ruleset");
+  const actions = maybe(() => {
     const a = gh(`repos/${REPO}/actions/permissions/workflow`) as { default_workflow_permissions: string; can_approve_pull_request_reviews: boolean };
-    actions = { default_workflow_permissions: a.default_workflow_permissions, can_approve_pull_request_reviews: a.can_approve_pull_request_reviews };
-  } catch (e) {
-    actions = { unreadable: String((e as { stderr?: string }).stderr ?? (e as Error).message).split("\n").filter(Boolean).at(-1)?.slice(0, 160) ?? "unreadable" };
-  }
-  return { repo: REPO, taken_at: now.toISOString(), security_and_analysis: sa, main: ruleset(branch.id), tags: tag ? ruleset(tag.id) : null, actions };
+    return { default_workflow_permissions: a.default_workflow_permissions, can_approve_pull_request_reviews: a.can_approve_pull_request_reviews };
+  });
+  const at = (path: string) => gh(`repos/${REPO}/${path}`) as never;
+  return {
+    repo: REPO, taken_at: now.toISOString(), security_and_analysis: sa, main, tags, actions,
+    allowed_actions: maybe(() => summary.allowed(at("actions/permissions"))),
+    environments: maybe(() => summary.environments(at("environments?per_page=100"))),
+    deploy_keys: maybe(() => summary.keys(at("keys?per_page=100"))),
+    webhooks: maybe(() => summary.hooks(at("hooks?per_page=100"))),
+    apps: maybe(() => summary.apps(at("commits/main/check-suites?per_page=100"))),
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const was = JSON.parse(readFileSync(OUT, "utf8")) as GithubSettings;
+  if (process.argv.includes("--check")) {
+    const stale = staleProblems(was, rulesets(), new Date());
+    for (const p of stale) console.log(`::error title=GitHub's settings::${p}`);
+    console.log(`${OUT}: taken ${was.taken_at.slice(0, 10)}, ${stale.length} problem(s)`);
+    process.exit(stale.length ? 1 : 0);
+  }
   const s = readSettings(new Date());
   writeFileSync(OUT, `${JSON.stringify(s, null, 2)}\n`);
   const { problems, gaps } = githubSettingsProblems(s);
+  for (const n of whatIsNew(was, s)) console.log(`NEW  ${n}: was that you?`);
   for (const p of problems) console.log(`OFF  ${p}`);
   for (const g of gaps) console.log(`GAP  ${g}`);
   console.log(`${OUT}: ${problems.length} problem(s), ${gaps.length} gap(s)`);

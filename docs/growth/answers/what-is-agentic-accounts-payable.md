@@ -1,7 +1,9 @@
 ---
 slug: what-is-agentic-accounts-payable
 lang: en
-description: Agentic accounts payable means AI agents do the work of paying supplier invoices (reading, checking, coding, proposing the payment) while people keep the approval. What that looks like in Purser, with the code and records.
+published: 2026-12-21
+updated: 2026-12-21
+description: AI agents read, check, code and propose supplier payments; people keep the decision above a limit. How it differs from AP automation.
 ---
 
 # What is agentic accounts payable?

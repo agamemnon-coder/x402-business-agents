@@ -6,7 +6,7 @@
 
 **What a future quantum computer would break here, what Purser already signs and encrypts against it, measured, and where it stops.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Audit signatures: Ed25519 and ML-DSA-65, both must verify](https://img.shields.io/badge/signatures-Ed25519_%2B_ML--DSA--65-007f78?style=flat-square&labelColor=0b1c2c)](#hybrid-signatures-on-the-record)&nbsp;[![TLS: X25519MLKEM768 measured on 2 of 2 workers.dev hosts](https://img.shields.io/badge/TLS-X25519MLKEM768_%C2%B7_2_of_2_hosts-007f78?style=flat-square&labelColor=0b1c2c)](#tls-key-exchange)&nbsp;[![Passkeys: classical, ES256](https://img.shields.io/badge/passkeys-classical_(ES256)-46596a?style=flat-square&labelColor=0b1c2c)](#passkeys-not-post-quantum-yet)&nbsp;[![Cryptography Bill of Materials: CycloneDX 1.7](https://img.shields.io/badge/CBOM-CycloneDX_1.7-007f78?style=flat-square&labelColor=0b1c2c)](cbom.cdx.json)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Audit signatures: Ed25519 and ML-DSA-65, both must verify](../assets/badges/signatures-Ed25519_~2B_ML--DSA--65-007f78.svg)](#hybrid-signatures-on-the-record)&nbsp;[![TLS: X25519MLKEM768 measured on 2 of 2 workers.dev hosts](../assets/badges/TLS-X25519MLKEM768_~C2~B7_2_of_2_hosts-007f78.svg)](#tls-key-exchange)&nbsp;[![Passkeys: classical, ES256](../assets/badges/passkeys-classical_~28ES256~29-46596a.svg)](#passkeys-not-post-quantum-yet)&nbsp;[![Cryptography Bill of Materials: CycloneDX 1.7](../assets/badges/CBOM-CycloneDX_1.7-007f78.svg)](cbom.cdx.json)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Hybrid signatures](#hybrid-signatures-on-the-record) · [TLS](#tls-key-exchange) · [Passkeys](#passkeys-not-post-quantum-yet) · [Harvest now, decrypt later](#harvest-now-decrypt-later) · [Verify it](#verify-it-yourself)
 
@@ -52,14 +52,17 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
 | Hybrid post-quantum approval (the default: a post-quantum leg for a passkey with PRF) | The passkey's ES256 **and** an ML-DSA-87 leg (FIPS 204, category 5) over the same challenge, the leg a software key wrapped under the passkey's PRF output | **Post-quantum hybrid** for every key whose passkey gives a PRF output, since 4 Dec 2026; one without stays "classical (no post-quantum leg)", labelled; a new company requires hybrid approvals ([below](#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)) |
+| Large payments (`approval.pq_large_eur`, EUR 10,000.00 by default for a company) | The passkey's ES256 **and** the ML-DSA leg over the same terms, also where the company switched the requirement on every approval off; a bill cut into parts counts as one | Since 25 Dec 2026, in force from the company's first post-quantum key; one without is offered it and approves with its passkey as before (`src/policy/pqLarge.ts`, `test/pq-large-payments.test.ts`) |
 | A hardware security key as the post-quantum leg | An ML-DSA credential (COSE -48/-49/-50) with packed attestation, checked against the FIDO Metadata Service | Since 4 Dec 2026, **ready for when keys ship**: no physical key tested ([below](#hardware-security-keys-a-post-quantum-leg-kind)) |
 | Key rotation (approver legs, notary keys, checkpoint keys, BYOK data keys) | The old key, the new key and (where the policy says) the CFO's passkey sign; logged; ML-DSA-44 and Ed25519 witnesses cosign; never a step down | Engine and log since 4 Dec 2026; wired for the CFO's leg, hooks for the rest ([key-rotation.md](key-rotation.md)) |
 | Requests to the approval notaries and their answers | X-Wing HPKE end to end, signed inside with Ed25519 + ML-DSA-65 | Since 4 Dec 2026, whatever TLS or WireGuard negotiated ([below](#the-link-to-the-approval-notaries)) |
 | What a Web Push carries | ECDH P-256 (RFC 8291), fixed by the browser standard | Since 4 Dec 2026 only that something waits and an opaque reference; the terms are fetched over our hybrid TLS ([below](#web-push)) |
 | The ICC exchange (Visa Intelligent Commerce Connect) | The service's RSA-OAEP JWE, inside TLS 1.3 offering X25519MLKEM768 alone | RSA fixed by the partner's format; the channel around it **hybrid post-quantum** since 4 Dec 2026, refused otherwise ([below](#the-icc-exchange-rsa-oaep-inside-hybrid-tls)) |
+| Purser's head log (the heads of every ledger, cosigned by outside witnesses) | Ed25519 (the C2SP note's own) **and** ML-DSA-87 on the same note, by a key made apart | Since 25 Dec 2026 where the second key is set; heads from before verify as they did, and once a head has both a later one with one is refused (`src/witness/tlog.ts`, `test/witness-head-log-pq.test.ts`) |
 | Transparency statements in Rekor | ECDSA P-256 (Rekor's format) + Ed25519 + ML-DSA-87 by the owner's hybrid key | Hybrid code done 4 Dec 2026; waiting on the owner's key ([below](#transparency-the-hybrid-key)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
+What still rests on a classical signature alone, and who has to move first: [classical-only.md](classical-only.md).
 Every cryptographic asset the code uses, where, and its quantum status: the
 [Cryptography Bill of Materials](cbom.cdx.json) (CycloneDX 1.7, `npm run cbom`; `test/cbom.test.ts` greps the code
 so it cannot go stale). It moved from 1.6 to 1.7 on 4 December 2026: 1.7 was released on 21 October 2025 and is ECMA-424
@@ -83,10 +86,17 @@ the signatures were Ed25519 alone, which Shor's algorithm breaks. From 30 Novemb
   the marker. Each kind of record is signed under its own FIPS 204 context string (`purser.checkpoint/v1`,
   `purser.checkpoint-intent/v1`, `purser.signed-manifest/v1`, and `purser.proof-bundle/v2` for a bundle, below),
   deterministically, so the same manifest gives the same bytes, as with Ed25519.
+  A payment's dossier is signed as a whole the same way since 24 December 2026, under `purser.payment-dossier/v1`
+  ([dossier.md](../dossier.md)).
 - **No downgrade.** Once a chain of checkpoints has a hybrid checkpoint or a hybrid intent, every checkpoint and every
   intent after it must be hybrid under the chain's ML-DSA-65 key (`downgrade` otherwise), and a hybrid line with another
   ML-DSA-65 key is `unknown_key`. Rotation hands both keys on (`rotate_to.pq_public_key`).
-- **No new secret.** The ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed: HKDF-SHA-256 (salt
+- **Two secrets on the runner, since 25 December 2026.** `npm run verify-audit -- keygen` makes the ML-DSA key from 32
+  random bytes of its own, in a file of its own (`PURSER_CHECKPOINT_PQ_KEY_FILE`, `src/audit/pqSeed.ts`): whoever gets
+  one of the two files cannot make the other key. A chain begun with the derived key below keeps it, and still
+  verifies; it moves at a rotation (`rotate --new-key --new-pq-key`), and never back. Tested in
+  `test/audit-checkpoint-own-pq-key.test.ts`.
+- **One secret, in Purser Cloud and for a runner key made before.** The ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed: HKDF-SHA-256 (salt
   `purser.hybrid-signature/v1`, info `purser/checkpoint/ml-dsa-65/v1`) gives a 32-byte seed for ML-DSA-65 key
   generation (`src/audit/pq.ts`). On the runner the seed is the PKCS#8 file's (`PURSER_CHECKPOINT_KEY_FILE`); in Purser
   Cloud it is the one each company's key is already derived from the Worker secret. Someone who solves the discrete
@@ -256,7 +266,9 @@ only against the signed terms and their own hashes. Now the engine countersigns 
   are (`GET /v1/audit/checkpoint-keys`, `GET /v1/engine` `audit_checkpoints.key_id` and `pq_key_id`). With checkpoints
   off, the engine signs nothing (never Ed25519 alone).
 - **The checks.** `npm run verify-bundle -- <file> [--trust <ed25519 key>,<ml-dsa-65 key>]` checks both halves (the
-  library, loaded lazily) and prints `purser signature`; with `--trust`, keys other than the pinned ones fail. The /verify
+  library, loaded lazily) and prints `purser signature`; with `--trust`, keys other than the pinned ones fail. Without it
+  the answer is `UNPINNED` (exit 3), never `VALID`: both halves hold, and by whom is not known. The /verify page pins no
+  key, so its headline over a signed file says "by whom is not known" too. The /verify
   page runs the same plain JavaScript: WebCrypto for the **Ed25519 half**, and since 21 December 2026 the site's own ML-DSA
   worker (`/assets/pq-approval-worker.mjs`, the pinned library) for the **ML-DSA half**. If a browser cannot start the
   worker, that half is shown as **NOT CHECKED**, never a pass. Any change to the file after signing fails both.
@@ -269,12 +281,14 @@ only against the signed terms and their own hashes. Now the engine countersigns 
   signature (before hybrid bundles)"; one made since without it is labelled as made or left without one. Taking the
   whole signature off a new bundle cannot be stopped: the file then proves only what a bundle before 4 December proves.
 
-**What it does not cover.** The keys travel in the file, so a key pair of the forger's own verifies as a pair: pin the
-company's keys (`--trust`) or compare the key ids the check prints. Where a browser could not start the ML-DSA worker, a
+**What it does not cover.** The keys travel in the file, so a key pair of the forger's own verifies as a pair: neither
+the page nor the command calls that Purser's signature, and only pinning the company's keys (`--trust`), or comparing the
+key ids the check prints, says whose it is. A file with the signature taken off is judged by its passkey alone, and
+says so. Where a browser could not start the ML-DSA worker, a
 forger of Ed25519 could change a signed bundle, sign that half again and pass with the ML-DSA half NOT CHECKED (the page
 says so); `npm run verify-bundle` refuses it (tested). It says who made the file, not that the engine decided well. Tests:
 `test/proof-bundle-signature.test.ts` (the pay route's real bundles, a change after signing, stripping, a forger of
-Ed25519, a wrong ML-DSA-65 key, another company's key, a browser's checks, the bundles before).
+Ed25519, a wrong ML-DSA-65 key, another company's key, a file signed wholly with a stranger's keys, a browser's checks, the bundles before).
 
 ### The library
 
@@ -598,26 +612,45 @@ impersonate an end, because each end also proves itself with a pinned hybrid key
   exporter proof needs both Ed25519 and ML-DSA-65.
 
 **Purser's private CA** (`src/crypto/pqCa.ts`, `npm run pq-ca`) has an ML-DSA-65 root, valid ten years, made from a
-32-byte seed the owner keeps offline. It issues ML-DSA-65 endpoint certificates, valid a year, with the RFC 9881
-identifiers: `id-ml-dsa-65` with parameters absent, pure ML-DSA with the empty context, and the private key in the
-seed-only PKCS#8 form that OpenSSL 3.5 reads. The DER is built by hand, as in `notary/src/selfCert.ts`: no dependency
-and no openssl command. To use it on the dial-out:
+32-byte seed that stays on one computer of the owner's. It issues ML-DSA-65 endpoint certificates, valid 90 days, with
+the RFC 9881 identifiers: `id-ml-dsa-65` with parameters absent, pure ML-DSA with the empty context, and the private key
+in the seed-only PKCS#8 form that OpenSSL 3.5 reads. The DER is built by hand, as in `notary/src/selfCert.ts`: no
+dependency and no openssl command. To use it on the dial-out (25 December 2026):
 
-1. Issue `n1-hub` with `--use server`.
-2. Put its `.pem` (the hub's certificate, then the CA's) and its `.key` in N1's key folder as `link-tls-cert.pem` and
-   `link-tls-key.pem`.
-3. Pin the same `.pem` as `HUB_CERT` on N2.
+1. `npm run pq-ca -- init --dir <ca folder>`, then `npm run pq-ca -- issue --dir <ca folder> --name n1-hub --use server
+   --hub-dir <N1's key folder>`. It writes `link-tls-cert.pem`, `link-tls-key.pem` and the revocation list
+   `link-tls-crl.pem`. It overwrites nothing: move N1's older self-signed pair out of that folder first, and do step 2
+   at the same time, because an N2 that pins the older one stops linking.
+2. On N2: `notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256> --ca roots.pem` (`HUB_CA_FILE`).
+3. Every day, from a timer on the computer with the CA folder: `npm run pq-ca -- renew --dir <ca folder>` (cron:
+   `17 5 * * *`). Where that computer is not N1, the timer also copies the three files to N1.
 
-N2 then trusts only that CA, requires the hub's certificate to be exactly the pinned one (by SHA-256), and asks for an
-ML-DSA-65 CertificateVerify (`notary/src/dialoutClient.ts`). A hub still on its old Ed25519 certificate keeps working as
-before.
+**What N2 then asks** (`notary/src/linkPki.ts`), at every dial and every hour on an open link: a certificate for the hub's
+name, inside its validity, signed by the pinned root; and a current revocation list by the CA that does not name it. The
+hub hands the lists over on the link itself (ALPN `purser-notary-link-pki/1`), so N2 needs no other address; a hub cannot
+make or date one. No list, a stale one (a list counts a week), a forged one, or one numbered below the last one N2 kept on
+its disk, and there is no link. So a CA nobody renews for a week stops the link to N2: N1's log warns two days before.
 
-The CA's life cycle (12 December, `test/pq-ca-lifecycle.test.ts`): `renewEndpoint` renews an endpoint certificate with a
-fresh key once two thirds of its life has gone; `issueCrl` signs an RFC 5280 CRL (v2, ML-DSA-65, a week at most) that
-OpenSSL 3.5 takes as a TLS context's `crl`, and `crlRefusal` refuses a revoked serial, a stale list or one by another
-key; `rolloverCa` introduces a new root with a cross-certificate each way, so during the overlap a peer holding either
-root accepts both generations (`chainRefusal`). Not yet done: a timer on N1 and N2 that calls the renewal, and the
-link's pins moved to the new root by a signed update rather than by hand.
+- **Renewal**: `renew` issues a fresh key and certificate once two thirds of the life has gone and signs a new list every
+  day. N1's hub reads the files again every minute and serves the new pair to the next link, without a restart; a key that
+  is not the certificate's is not taken. N2 needs nothing.
+  A timer that runs as root leaves the files to the owner of N1's key folder, so the hub can read its key. A folder that
+  cannot be written stops only itself; the run ends as an error that names it, and the next one finishes what a crash
+  left half done. One run at a time in a CA folder.
+- **Revocation**: `npm run pq-ca -- revoke --name n1-hub` lists every certificate made for the hub that has not ended (also
+  one renewed since its key was stolen) and issues a new one at once. An open link on a revoked one ends within the hour after the list reaches N1. A thief who runs a hub on the stolen pair can hand
+  over the last list from before the revocation: that counts until it ends, a week at most, and not at all once N2 has
+  seen a newer one. The thief still lacks the hub's notary key, without which there is no link.
+- **Root rollover**: `rollover` makes a new root beside the old one for an overlap of 60 days. Every certificate is
+  issued again under the new root and carries its cross-certificate by the old one, so an N2 that still holds the old root
+  alone keeps its link. Before the overlap ends, give N2 the new `roots.pem` (both roots). After it, `renew` drops the
+  old root and removes its seed. For a root that leaked, give N2 a `roots.pem` with the new root alone at once: the open
+  link ends within the hour, and what the old root signed counts nowhere.
+
+`test/notary-link-pki.test.ts` rehearses all three over real TLS, refusals included, and holds the notary's reading and
+Purser's (`chainRefusal`, `crlRefusal`) to the same answers. The timer, the copy to N1 and the roots file on N2 are the
+owner's steps. With `HUB_CERT` instead, N2 trusts exactly one self-signed certificate as before (made once, ten years).
+The CA adds to the hybrid proof below, it does not replace it: a stolen CA seed impersonates neither end by itself.
 
 **The hybrid proof** (`src/crypto/pqChannelAuth.ts`) is the dial-out's handshake, generalised. Each end sends its public
 keys and a nonce, checks the other's role and pinned key hash, then signs
@@ -672,7 +705,7 @@ Refusals, each tested in `test/pq-channel-auth.test.ts` (real TLS on 127.0.0.1, 
   setting, the runner's own client). The other sync-scope routes (mail, health report, the connect token) do not ask
   for the proof yet, and the TLS certificate stays Cloudflare's: a man in the middle who forges it can read a sync, not
   forge or replay one.
-- No N1 or N2 has an ML-DSA-65 certificate deployed yet: the owner runs `npm run pq-ca` once.
+- No N1 or N2 has an ML-DSA-65 certificate deployed yet: the owner runs the three steps under "Purser's private CA".
 - Caddy (Go's `crypto/tls`) in front of N1's HTTPS takes no ML-DSA certificate. The notary link therefore keeps relying
   on its own end-to-end layer there, which does not depend on TLS.
 
@@ -681,7 +714,7 @@ Refusals, each tested in `test/pq-channel-auth.test.ts` (real TLS on 127.0.0.1, 
 Every SSH configuration Purser commits for its own machines offers only hybrid post-quantum key exchange:
 `mlkem768x25519-sha256` (ML-KEM-768 + X25519) and `sntrup761x25519-sha512` (Streamlined NTRU Prime + X25519). Nothing
 classical is offered, so a peer without either cannot connect. Authentication is by key only: the owner's FIDO2 key,
-with touch and PIN.
+with touch and PIN; on the appliance with a certificate of at most eight hours over it ([appliance.md](appliance.md)).
 
 | Machine | File | OpenSSH needed |
 |---|---|---|
@@ -723,7 +756,9 @@ What Purser Cloud keeps and sends for a company, beside the engine's ledger:
   `PURSER_CLOUD_CHECKPOINT_KEY` (no new secret) with the purpose and the company's id. One company's key signs nothing
   that verifies as another's. `GET /v1/pq/keys` gives the public keys to pin; during a rotation of the secret
   (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set) it gives the old keys as `previous` too, and both verify; only the
-  current one signs. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
+  current one signs. Since 26 December the ML-DSA-65 half of exports and security checkpoints can come from a secret of its
+  own (`PURSER_CLOUD_CHECKPOINT_PQ_KEY`, made apart from the first): the key before signs the new one over (`hand_over`, and a
+  checkpoint whose `rotate_to` names it), and a checkpoint chain never goes back. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
   denies a fault or side channel a repeated signing), Ed25519 deterministically.
 - **Exports and the archive.** The staged export's manifest (the parts' SHA-256 inside it) is signed this way.
   `npm run verify-cloud-export -- <manifest.json> --parts <dir> --keys <keys.json>` checks it offline: VALID only with
@@ -1047,10 +1082,15 @@ while its signature verifies (`policyChangeRecords`), and the engine's next star
 **When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
 so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
 leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,
-two different people confirm with their own active, sealed passkeys, it cools off for 72 hours on the secure clock's
-waiting time (any person can cancel it meanwhile), and for seven days after that the passkey's next leg binds without a
-vouch, once, revoking the lost one. It never lifts the requirement, and every step is audited. In Purser Cloud the
-route must check that the two are owners; no route calls it yet. The binding windows of legs are judged on the secure
+two different people confirm with their own active, sealed passkeys (or, in Purser Cloud, one person where nobody else's
+approval key can confirm, once every owner and CFO is told: [approver-continuity.md](approver-continuity.md), case 18; a
+colleague's key of a kind reported unsafe confirms nothing, so it is not waited for), it cools off for
+72 hours on the secure clock's waiting time (any owner and the CFO can stop it meanwhile), and for seven days after that the passkey's next leg binds without a
+vouch, once, revoking the lost one. A key revoked in that time, or whose kind is reported unsafe, no longer counts for
+it. A passkey that can take no new leg is refused when the recovery is asked for, with what comes first; a person with
+more than one passkey gets the leg on the one that signs. It never lifts the requirement, and every step is audited. In
+Purser Cloud
+its routes take an owner or the CFO, after a fresh passkey assertion. The binding windows of legs are judged on the secure
 clock too, as every other window.
 
 **It is never weaker than the passkey alone.** The passkey's signature over SHA-256("purser/approve/v1" ‖ terms_sha256)
@@ -1267,12 +1307,53 @@ a leg kind of its own, `security-key` (`src/passkey/pqSecurityKeyLeg.ts`):
   approves nothing until a new leg is bound.
 - **The BLOB's CRLs and its refresh (P08-007, 12 Dec 2026).** Given the CRLs of the BLOB's signing chain (DER, from
   each certificate's CRL distribution point), `verifyMdsBlob` holds every certificate to a current CRL from its issuer,
-  signed by it, that does not list it. `npm run mds:refresh -- --blob <file> --crl <file> ...` applies a BLOB the
-  owner fetched (`refreshMds`): the CRLs are required, a BLOB numbered below the last one applied is refused (a replayed
-  older BLOB would undo a revocation), and a status change that revokes a leg is audited as `mds.status_changed`.
-  Tested: test/pq-security-key-leg.test.ts ("the MDS BLOB's CRLs and its refresh"). Still open: nothing fetches the
-  BLOB and its CRLs on a schedule (the owner runs the command), and an enrolment may still pass no BLOB when the
-  company does not require attestation.
+  signed by it, that covers it and does not list it. What a list covers is read from its extensions
+  (`src/attest/crlScope.ts`, RFC 5280 5.2 and 6.3.3, 25 Dec 2026): a list for CA certificates only, for another
+  distribution point, for some reasons only, an indirect or a delta list, and one with a critical extension the code
+  does not read, are refused. AMD's and Intel's lists for the confidential machines are held to the same.
+- **Every day, by itself (25 Dec 2026).** `npm run relay` fetches the BLOB and those CRLs once a day
+  (`src/passkey/mdsFeed.ts`) while a key in use names its model, and applies them (`refreshMds`): the CRLs are required,
+  and a BLOB numbered below the last one applied is refused (a replayed older BLOB would undo a revocation). A model
+  reported unsafe revokes its attested legs, and its passkeys and security keys approve nothing new, vouch for no key
+  and are not enrolled (`src/passkey/modelStatus.ts`); what was signed before stands. The change is audited
+  (`mds.status_changed`), /health says it, and the owner is told on their alert channels, again each hour until one takes
+  it. The model of a passkey is the
+  key's own word (attestation "none"), so it is only used to refuse.
+- **Late is never a lock-out.** A feed that is down, stale, older, forged, or signed with a revoked certificate stops no
+  key; the models already stopped stay stopped. After 14 days without a good answer the owner is told once and /health
+  warns. `npm run mds:refresh` fetches now, or takes files (`-- --blob <file> --crl <file> ...`).
+  Tested: test/mds-feed.test.ts, test/pq-security-key-leg.test.ts. Still open: an enrolment may still pass no BLOB when
+  the company does not require attestation.
+- **In Purser Cloud (26 Dec 2026).** The Cloud's daily job reads the same file once for every company
+  (`cloud/src/keyModels.ts`, `cloud/src/keyModelsFetch.ts`), before the step that opens each company's engine. The file
+  is bounded in size and time, its one redirect is followed to the FIDO Alliance's own host only, and its chain, the
+  revocation lists and its signature are checked with the runner's code before anything in it is read
+  (`badModelsInBlob`: it says exactly what the full reading says, one entry at a time, because a Worker has 128 MB).
+  Only the models reported unsafe are kept, in one row of D1; an older number never replaces a newer. A day that fails
+  keeps the last good list, and `GET /v1/health` (`key_models`) says since when and why. An attempt that got no file (the
+  site was down, too slow or busy) is made again after three hours, at most eight in a day, and a busy site that names a
+  longer wait is given it, up to a day (`cloud/src/askAgain.ts`). A file that was read and refused waits for the next
+  day. The uptime monitor tells the owner when the list was not read for more than three days. Each engine takes the list into
+  the company's own ledger before an action, asking at most every five minutes
+  (`cloud/src/engine/keyModelsLoad.ts`), so the same refusals as on the runner work there. Every owner and the key's
+  person are told once, by which key it is, and the console says what to do in English and Dutch, also when it was the
+  only approval key ([approver-continuity.md](approver-continuity.md), case 19). Tested: test/cloud-key-models.test.ts;
+  in Cloudflare's own runtime, test/cloud-key-models-workerd.test.ts.
+- **What else such a key does not do (26 Dec 2026), on the runner and in the Cloud.** It opens no enrolment of a second
+  confirmation device, confirms no large payment as the second person, says no "yes" to a changed bank account on a
+  call-back, takes back no "no" about an account, binds no post-quantum key and confirms no recovery of one (what it
+  confirmed before the report counts no more either), and signs no key rotation. Its CFO does not count as one who signs
+  where another CFO's say is taken away ([roles.md](roles.md#taking-the-cfos-say-away)). A "no", which only ever holds a
+  payment, still counts. Tested: test/model-stopped-signs-nothing.test.ts, test/cloud-bill-call.test.ts,
+  test/cloud-two-rules-at-once.test.ts,
+  test/key-rotation.test.ts.
+- **Never a lock-out, by the company's own list either (26 Dec 2026).** When every model on `approval.aaguids` is reported
+  unsafe, and so is every key in use, nobody can sign a change of the list and none on it may be added. Then one key of
+  another model that names itself may be enrolled; it is confirmed and cools off as any new key
+  (`src/policy/deviceBound.ts` `enrolmentRefusal`). Tested: test/device-bound-keys.test.ts. A report about the all-zero
+  AAGUID, which names no model, stops nobody.
+- **What this does not reach.** A key that names no model (many synced passkeys send the all-zero AAGUID) is never on the
+  list. The passkeys people sign in to Purser Cloud with are not held against it: the Cloud keeps no model of them.
 - **Not taken.** A platform authenticator posing as a security key; an attestation key or CA that signs with ML-DSA
   (Node's X.509 cannot check one yet: refused, with that reason); ECDAA; and revocation of the authenticator's own
   attestation chain by CRL (its status comes from the BLOB).

@@ -1,43 +1,43 @@
 {
-  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
+  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline; Purser Cloud's console names each of its files with the SHA-384 a browser holds it to) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
   "pages": [
     {
       "name": "approve",
       "path": "/approve/*",
       "served_by": "relay",
-      "sha256": "681b7519180426d94961b0a509d517650bf28bc14c870a21dd79a4a716f3990d",
-      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "A5C3-E656-F503"
+      "sha256": "15bf6cd119164bc18926a311558ee466c404560ba238a44aebda44ccf4379ed0",
+      "csp": "default-src 'none'; script-src 'sha256-Cuaq7qH3N2Nk7hb1tyWpIjxKSoTWEDxAu6rJ3N2Rwx0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "B0A2-9CE7-40CA"
     },
     {
       "name": "enrol",
       "path": "/enrol",
       "served_by": "relay",
-      "sha256": "b086ea50d584f75d0c98a68e2c336c0c4892e56793006ac82adf9cc237a001e9",
-      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "67D6-291F-7356"
+      "sha256": "ab28f1788b5bf11de97109e15cf0f4ea2067c3c85cde478fe4276e46f246a4cf",
+      "csp": "default-src 'none'; script-src 'sha256-Cuaq7qH3N2Nk7hb1tyWpIjxKSoTWEDxAu6rJ3N2Rwx0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "4C2D-8032-820F"
     },
     {
       "name": "policy",
       "path": "/policy",
       "served_by": "relay",
-      "sha256": "4485f38065b84064f70401a5be0f552dbf22c9453526011efac93117e9a5adab",
-      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "C57E-C085-EDE6"
+      "sha256": "b08eeb1d45b7f859aaee46f5f76db8e77ae286a430fb2ad0df22910667a4dd61",
+      "csp": "default-src 'none'; script-src 'sha256-Cuaq7qH3N2Nk7hb1tyWpIjxKSoTWEDxAu6rJ3N2Rwx0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "FA97-5DE4-8D52"
     },
     {
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "680ccad7c5f06341e43c123cca17e99a6c13f8ebc18a7f67f8143ad34bcf9eae",
-      "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+      "sha256": "80baaeeaaf07feec7fc0d96c09e1202989c64a120d915e7b8588a76a30e62d88",
+      "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default; report-uri /v1/browser-reports; report-to purser"
     },
     {
       "name": "cloud-approve",
       "path": "/approve/*",
       "served_by": "cloud",
-      "sha256": "9361859d36c36e982d56ece64db40730a583e4171c73ed4dddbac16685a45b16",
-      "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+      "sha256": "24ef69d589170b457e0e5e9d5b06e10ed547fd41fd433f2eef86466a51049867",
+      "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default; report-uri /v1/browser-reports; report-to purser"
     }
   ]
 }

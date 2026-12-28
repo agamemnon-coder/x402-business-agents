@@ -6,7 +6,7 @@
 
 **Hoe u een kwetsbaarheid in Purser meldt, de regels die u volgt, wat wij beloven (antwoord binnen 3 werkdagen, geen juridische stappen als u de regels volgt, vermelding), volgens de leidraad Coordinated Vulnerability Disclosure van het NCSC.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-responsible_disclosure-007f78?style=flat-square&labelColor=0b1c2c)](responsible-disclosure.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Gepubliceerd: altijd](../../assets/badges/gepubliceerd-altijd-007f78.svg)](#document-control)&nbsp;[![English](../../assets/badges/English-responsible_disclosure-007f78.svg)](responsible-disclosure.md)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027 | No | At `/nl/kwetsbaarheid-melden`, always |
+| The maintainer | 1.1 | 24 December 2026 | 21 June 2027 | No | At `/nl/kwetsbaarheid-melden`, always |
 
 > [!IMPORTANT]
 > **Geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse tekst van
@@ -43,7 +43,7 @@ alleen met testgeld: er staat geen echt geld op het spel, maar de beveiliging mo
 - De testomgeving van Purser Cloud (`purser-try.max-31b.workers.dev`), waaronder `/try`, `/mcp` en de console.
 - De code in de openbare repository en de pakketten die daaruit worden gepubliceerd.
 
-Valt er niet onder: de systemen van onze partners en aanbieders (Airwallex, Alta, Anthropic, Cloudflare, GitHub en de
+Valt er niet onder: de systemen van de aanbieders die wij gebruiken (Airwallex, Alta, Anthropic, Cloudflare, GitHub en de
 anderen op onze pagina met [subverwerkers](https://purseragent.com/subprocessors)): meld daar. Ook niet: bevindingen
 waarvoor het apparaat, account of de passkey van een ander nodig is.
 
@@ -77,7 +77,7 @@ Bij uw onderzoek:
 
 ## 6. Wat wij niet kunnen beloven
 
-Wij kunnen anderen niet binden. Onze belofte geldt niet voor de systemen van onze partners of aanbieders, en het
+Wij kunnen anderen niet binden. Onze belofte geldt niet voor de systemen van onze aanbieders, en het
 Openbaar Ministerie beslist zelfstandig over vervolging; het kijkt daarbij of u dit beleid en de regels daarin heeft
 gevolgd.
 

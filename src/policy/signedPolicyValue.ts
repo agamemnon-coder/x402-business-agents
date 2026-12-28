@@ -2,13 +2,15 @@
 // rows (hash-chained and checkpointed), each counted only when the policy change behind it ran and stands on a passkey
 // signature that verifies now, over its exact terms, with a sealed passkey's pinned key. A settings row, or a
 // `policy.changed` row, written straight into the database counts for nothing here: whoever writes the ledger cannot
-// switch on what loosens (the PIN fallback) or switch off what tightens (the post-quantum requirement).
+// switch on what loosens (the PIN fallback) or switch off what tightens (the post-quantum requirement). Nor by writing an
+// old signed change into the log again (24 Dec): a change runs once, so its signature stands behind its first row only.
 //
 // Reads only; no import of the approval guard (src/policy/signedApproval.ts), which reads the post-quantum requirement
 // itself: the policy change was held to the whole guard when it ran, and its signature is verified here again.
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -40,7 +42,10 @@ export function signedPolicyChange(db: DB, proposalId: string, key: string, to: 
   }
 }
 
-/** Every `policy.changed` row of `key`, in audit order, each with whether it stands on a verified signature. */
+/**
+ * Every `policy.changed` row of `key`, in audit order, each with whether it stands on a verified signature: a policy
+ * change runs once, so any later row that names the same change is an unsigned one (src/lib/policyRows.ts).
+ */
 export function policyChangeRecords(db: DB, key: string): PolicyChangeRecord[] {
   let rows: { seq: number; ts: string; payload_json: string }[];
   try {
@@ -54,7 +59,8 @@ export function policyChangeRecords(db: DB, key: string): PolicyChangeRecord[] {
     try { pl = JSON.parse(r.payload_json) as typeof pl; } catch { continue; }
     if (pl.key !== key || typeof pl.to !== "string") continue;
     const pid = typeof pl.proposal_id === "string" ? pl.proposal_id : null;
-    out.push({ seq: r.seq, ts: r.ts, to: pl.to, proposal_id: pid, signed: pid !== null && signedPolicyChange(db, pid, key, pl.to) });
+    const signed = pid !== null && !repeatsEarlierChange(rows, r) && signedPolicyChange(db, pid, key, pl.to);
+    out.push({ seq: r.seq, ts: r.ts, to: pl.to, proposal_id: pid, signed });
   }
   return out;
 }

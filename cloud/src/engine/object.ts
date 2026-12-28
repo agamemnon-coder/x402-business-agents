@@ -21,23 +21,29 @@
 //   - while something stays stuck after a resume, it is tried again later each time (1 minute, doubling, at most
 //     hourly); nothing stuck, no row and no alarm for it: a healthy engine is as before.
 // Items D and E in the Cloud (the Cloud receives no Airwallex transfer webhook for a company): while the company has a
-// payout at Airwallex that is SUBMITTING or was PAID within the last days, the alarm runs the engine's reconciliation of
+// payout at Airwallex that is SUBMITTING, under way or was PAID within the last days, the alarm runs the engine's reconciliation of
 // those payouts once an hour (src/payouts/reconcileOpen.ts, reads only, inside the engine's action queue): one never
 // answered is adopted once by request_id, a late return is asked for so the follow-up records it. Nothing open at
 // Airwallex (a company on the simulated bank, /try's stand-in, an idle one): no row, no alarm, no call.
+// A payment the bank has whose settle step failed in the sandbox (24 Dec 2026, src/executors/settleLeft.ts), also on the
+// simulated bank: that step alone is run again, seconds after a start, then later each time as a resume. It has its own row
+// and its own time, so it never decides when a resume runs or an approved payment begins.
 // A closed company (./closedCompany.ts, 22 Dec 2026): asked on every call and in the alarm, since an engine already loaded
 // is not opened again. Only the approval keys are dropped, the engine is wiped, and payouts already at Airwallex are looked
 // up by the reconciliation; no window is paid, nothing is resumed, and no other action runs.
 // An invoice whose PDF this isolate did not get to (no place among the PDFs being read, or its time ran out: 22 Dec 2026)
 // is read again on the alarm, at the times the engine says (src/engine/host.ts readAgain): three times at most, after the
 // payments' work, never while the platform freeze stands. None waiting: no row, no alarm.
+// At night the company's own sealed copy, where the owner set a place for it (./nightlyCopy.ts), after all of that.
 import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
+import type { DoStorage } from "../../../src/db/doSql.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
 // Every line goes through the cloud's redaction (../log.ts).
 import { logEvent } from "../log.js";
 import { freezeState } from "../platformFreeze.js";
+import { recordFinding } from "../securityLog.js";
 import { companyState, refuseWhenClosed, type CompanyState } from "./closedCompany.js";
 import { d1Sql } from "../store.js";
 
@@ -56,6 +62,9 @@ export interface EngineHandle {
   /** Items D and E: the reconciliation of the payouts open at Airwallex (adopted: how many it adopted), and how many there are now (read only). */
   reconcile?: () => Promise<{ adopted: number }>;
   reconcilable?: () => number;
+  /** Payments the bank has whose settle step did not finish: how many there are now (read only), and that step alone. */
+  unsettled?: () => number;
+  settleLeft?: () => Promise<void>;
   /** The invoices whose PDF was not got to: reads those that are due, and when the next one is (ms since the epoch; null: none). */
   readAgain?: () => Promise<void>;
   readAgainAt?: () => number | null;
@@ -79,13 +88,20 @@ export const RECONCILE_MS = 3_600_000;
 const RECONCILE_KEY = "reconcile_at";
 const WIPING = "this company's engine is being wiped: nothing more is taken in";
 /** do_state: when an invoice's PDF is read again (ms since the epoch); absent while none waits for it. */
+const SETTLE_KEY = "settle_at";
 const READ_AGAIN_KEY = "read_again_at";
+/** do_state: when the company's own sealed copy is made (./nightlyCopy.ts); absent where no place for it is set. */
+const COPY_KEY = "copy_at";
+/** Three nights without a copy that should be there are an alarm of the platform. */
+const COPY_LATE_MS = 3 * 86_400_000;
+/** Tomorrow night between one and four (UTC), each company at its own minute. */
+export const nextNight = (now: number, tenantId: string): number => Math.floor(now / 86_400_000 + 1) * 86_400_000 + 3_600_000 + ([...tenantId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 180) * 60_000;
 /** Set before the alarm reads, so an object that dies during it, or a read that throws, is looked at again then and no sooner. */
 const READ_AGAIN_PAUSE_MS = 10 * 60_000;
 /** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
-const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "agreed", "negotiated"]);
+const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "letFileIn", "agreed", "negotiated"]);
 /** Those after which an invoice may be checked again (a rejection, a release, a supplier added, a payment followed): one whose PDF was not got to then is checked by the alarm too. */
-const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "approve", "retry", "sync", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay"]);
+const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "removeLine", "approve", "retry", "sync", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay", "changeBooking", "outside"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -130,6 +146,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
         if (!watch) {
           const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+          // A stop or a hold lifted: what waited under it is settled now.
+          if (this.settleSoon(h, RESUME_BACKOFF_MS)) await this.nextAlarm();
           if (FILING_METHODS.has(method) || CHECKING_METHODS.has(method)) await this.readAgainLater(h);
           return out;
         }
@@ -139,6 +157,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
           const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
           this.ctx.storage.sql.exec("DELETE FROM do_resume WHERE key = ?", watch);
           this.watching.delete(watch);
+          this.settleSoon(h, RESUME_BACKOFF_MS);
           // Answered: its watch's alarm is not needed any more (another one under way, a window or the reconciliation keeps theirs).
           await this.nextAlarm();
           await this.readAgainLater(h);
@@ -162,8 +181,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       if (typeof until === "string" && typeof id === "string" && Number.isFinite(Date.parse(until))) await this.keepWindow(id, until);
       return { ok: true, value };
     } catch (e) {
-      // By its name (src/db/ledgerSeal.ts DocUnopenable, ../sealedFiles.ts): this file never loads the engine itself.
-      const unopenable = e instanceof Error && /^(?:DocUnopenable|FileUnopenable|FileDowngrade)$/.test(e.name);
+      // By its name (src/db/ledgerSeal.ts DocUnopenable, src/db/accountMark.ts AccountsHeld, ../sealedFiles.ts): this file never loads the engine itself.
+      const unopenable = e instanceof Error && /^(?:DocUnopenable|AccountsHeld|FileUnopenable|FileDowngrade)$/.test(e.name);
       return { ok: false, error: e instanceof Error ? e.message : String(e), ...(unopenable ? { code: "file_unopenable" as const } : {}) };
     }
   }
@@ -226,9 +245,50 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = ?", `tries:${r.key}`);
     }
     await this.reconcileIfDue(tenant);
+    await this.settleIfDue(tenant);
     await this.resumeIfDue(tenant);
     await this.readAgainIfDue(tenant);
+    await this.copyIfDue(tenant);
     await this.nextAlarm();
+  }
+
+  /** The company's own sealed copy at night (./nightlyCopy.ts), last of all: whatever comes of it, no payment waits for it or fails with it. */
+  private async copyIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage, set = this.env?.PURSER_NIGHTLY_COPY;
+    const get = (k: string) => Number(sql.exec("SELECT value FROM do_state WHERE key = ?", k).toArray()[0]?.value ?? NaN), now = Date.now();
+    const keep = (k: string, v: number) => { sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, String(v)); };
+    if (!set) { sql.exec("DELETE FROM do_state WHERE key = ?", COPY_KEY); return; }
+    if (!(get(COPY_KEY) <= now) || this.wiping || (await this.company(tenant)) !== "open") return;
+    const tries = (get("copy_tries") || 0) + 1;
+    // Its next time first, so an object that dies during it asks again then and no sooner.
+    keep(COPY_KEY, now + backoff(tries)); keep("copy_tries", tries);
+    await this.nextAlarm();
+    try {
+      await this.open(tenant);
+      const run = import("./nightlyCopy.js").then((m) => m.copyEngine(this.ctx.storage as unknown as DoStorage, tenant, set, (u, i) => fetch(u, i), new Date(now)));
+      this.running.add(run);
+      let out: Awaited<typeof run>;
+      try { out = await run; } finally { this.running.delete(run); }
+      if (this.wiping) return;
+      keep("copy_ok", now); keep(COPY_KEY, out.left ? now + 60_000 : nextNight(now, tenant));
+      sql.exec("DELETE FROM do_state WHERE key = 'copy_tries'");
+      if (out.made || out.pieces) logEvent("info", "engine_copy_made", { ledger: out.made, pieces: out.pieces, left: out.left });
+    } catch (e) {
+      logEvent("error", "engine_copy_failed", { error: e, tries });
+      if (this.wiping || !this.env?.DB || now - (get("copy_ok") || get("copy_since") || now) < COPY_LATE_MS) return;
+      try {
+        await recordFinding(d1Sql(this.env.DB), { tenant: "platform", what: "engine_copy_late", key: { company: tenant }, event: { kind: "integrity.alarm", actor: "purser", detail: { what: "engine_copy_late", company: tenant } } }, new Date(now));
+      } catch (x) { logEvent("error", "engine_copy_late_not_told", { error: x }); }
+    }
+  }
+
+  /** The first night, once, for a company that has a place for its copies; a visitor's test company has none. */
+  private copyLater(tenant: string): boolean {
+    if (!this.env?.PURSER_NIGHTLY_COPY || tenant.startsWith("t_try_")) return false;
+    const { sql } = this.ctx.storage, now = Date.now();
+    sql.exec(STATE_TABLE);
+    sql.exec("INSERT INTO do_state (key, value) VALUES ('copy_since', ?) ON CONFLICT(key) DO NOTHING", String(now));
+    return sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING RETURNING key", COPY_KEY, String(nextNight(now, tenant))).toArray().length > 0;
   }
 
   /** The PDFs that were not got to, when one is due (see the top of this file). */
@@ -288,6 +348,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec(RESUME_TABLE);
       sql.exec("INSERT INTO do_resume (key, due) VALUES ('reconciled', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", Date.now());
     }
+    this.settleSoon(done.h, 0);
     await this.reconcileLater(done.h);
     await this.readAgainLater(done.h);
   }
@@ -356,6 +417,37 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     await this.readAgainLater(h);
   }
 
+  /** The settle step of a payment the bank has (see the top of this file): due `ms` from now, unless its time is set. */
+  private settleSoon(h: EngineHandle, ms: number): boolean {
+    // Told, never thrown: the action before it is done, and its answer stands (as reconcileLater).
+    try {
+      if (!h.unsettled?.()) return false;
+      const { sql } = this.ctx.storage;
+      sql.exec(STATE_TABLE);
+      return sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING RETURNING key", SETTLE_KEY, String(Date.now() + ms)).toArray().length > 0;
+    } catch (e) { logEvent("error", "engine_settle_not_set", { error: e }); return false; }
+  }
+
+  /** That step, when it is due. Its next time is written first, so an object that dies during it asks again then and no sooner. */
+  private async settleIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage;
+    const at = Number(sql.exec("SELECT value FROM do_state WHERE key = ?", SETTLE_KEY).toArray()[0]?.value);
+    if (!Number.isFinite(at) || at > Date.now()) return;
+    if ((await this.company(tenant)) !== "open") return;
+    const keep = "INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+    const tries = Number(sql.exec("SELECT value FROM do_state WHERE key = 'settle_tries'").toArray()[0]?.value ?? 0) + 1;
+    sql.exec(keep, SETTLE_KEY, String(Date.now() + backoff(tries)));
+    sql.exec(keep, "settle_tries", String(tries));
+    await this.nextAlarm();
+    const run = this.open(tenant).then(async (h) => { await h.settleLeft?.(); return h; });
+    this.running.add(run);
+    try {
+      const h = await run;
+      if (!h.unsettled?.()) sql.exec("DELETE FROM do_state WHERE key IN (?, 'settle_tries')", SETTLE_KEY);
+      await this.reconcileLater(h);
+    } catch (e) { logEvent("error", "engine_settle_failed", { error: e }); } finally { this.running.delete(run); }
+  }
+
   /** Whether the company is open, in the cloud's database (a test's object without one: open). */
   private async company(tenantId: string): Promise<CompanyState> {
     return this.env?.DB ? companyState(d1Sql(this.env.DB), tenantId) : "open";
@@ -375,16 +467,18 @@ export class CompanyEngine extends DurableObject<HostEnv> {
    * payments waiting in their cancel window are kept for the alarm (their row may have been lost with the object), and
    * when the engine finds something stuck, its resume is due START_RESUME_MS later. A row already there keeps its time.
    */
-  private async started(h: EngineHandle): Promise<void> {
+  private async started(h: EngineHandle, tenant: string): Promise<void> {
     await this.readAgainLater(h);
+    if (this.copyLater(tenant)) await this.nextAlarm();
     if (!h.pending) return;
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
     const { stuck, waiting } = h.pending();
     this.keepWaiting(waiting);
     const rows = (sql.exec("SELECT COUNT(*) AS n FROM do_resume").toArray()[0]?.n as number | undefined) ?? 0;
+    const settling = this.settleSoon(h, START_RESUME_MS);
     if (stuck.length && !rows) sql.exec("INSERT INTO do_resume (key, due) VALUES ('start', ?)", Date.now() + START_RESUME_MS);
-    if (waiting.length || stuck.length || rows) await this.nextAlarm();
+    if (waiting.length || stuck.length || rows || settling) await this.nextAlarm();
     // Items D and E: a payout left open at Airwallex (its row may have been lost with the object) is reconciled within the hour.
     await this.reconcileLater(h);
   }
@@ -411,7 +505,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     sql.exec(RESUME_TABLE);
     const rows = o.closed ? [] : sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
     const resume = o.closed ? [] : sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
-    const timed = sql.exec("SELECT value FROM do_state WHERE key IN (?, ?)", RECONCILE_KEY, o.closed ? RECONCILE_KEY : READ_AGAIN_KEY).toArray() as { value: string }[];
+    const timed = sql.exec("SELECT value FROM do_state WHERE key IN (?, ?, ?, ?)", RECONCILE_KEY, ...[READ_AGAIN_KEY, SETTLE_KEY, COPY_KEY].map((k) => (o.closed ? RECONCILE_KEY : k))).toArray() as { value: string }[];
     const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)), ...timed.map((r) => Number(r.value)).filter((t) => Number.isFinite(t)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     // Nothing left to wait for: an alarm set earlier (the watch of an action that answered, a resume's next try) is taken
@@ -462,7 +556,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
-        try { await this.started(h); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
+        try { await this.started(h, tenantId); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
         return h;
       });
       this.host = host;

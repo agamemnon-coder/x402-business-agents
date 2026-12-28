@@ -23,7 +23,8 @@ import { formatUnits } from "viem";
 import { quarantineReason } from "../policy/quarantine.js";
 import { cardLimits, frozen, policyValue } from "../policy/rules.js";
 import { simulationLine } from "../policy/simulate.js";
-import { policyAllowsCard, wantCardStatus } from "../policy/cards.js";
+import { bookedSql, declinedSql, heldSql } from "../policy/cardMoney.js";
+import { cardSpendCents, policyAllowsCard, wantCardStatus } from "../policy/cards.js";
 import { stopReason } from "../policy/velocity.js";
 import { lastReconciliation } from "../finance/reconcile.js";
 import { CARDS, MCC_WORDS, type Agent } from "../config/policy.js";
@@ -560,7 +561,6 @@ const limitWords = (s: string) => {
 /** Ledgers from before the cards have no card tables; the read-only dashboard must not fail on them. */
 function cards(db: DB, now: Date): CardView[] {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get()) return [];
-  const month = now.toISOString().slice(0, 7);
   const rows = db.prepare("SELECT agent, last4, per_tx_cents, monthly_cents, status, allowed_mccs, allowed_currencies, active_to FROM cards ORDER BY agent").all() as
     { agent: string; last4: string; per_tx_cents: number; monthly_cents: number; status: string; allowed_mccs: string; allowed_currencies: string; active_to: string | null }[];
   // An outside agent (P1) shows under its own name, with what its card is for.
@@ -569,7 +569,7 @@ function cards(db: DB, now: Date): CardView[] {
   const tasks = new Map((db.prepare("SELECT task_id, kind, purpose FROM task_cards").all() as { task_id: string; kind: string; purpose: string }[]).map((x) => [x.task_id, x]));
   return rows.map((c) => {
     const want = cardLimits(db, c.agent);
-    const spent = (db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?").get(c.agent, month) as { n: number }).n;
+    const spent = cardSpendCents(db, c.agent, now);
     const ext = outside.get(c.agent);
     const task = tasks.get(c.agent);
     const recent = (db.prepare("SELECT occurred_at, merchant, purpose, amount_cents, approved, failure_reason, status FROM card_transactions WHERE agent = ? ORDER BY occurred_at DESC, rowid DESC LIMIT 6").all(c.agent) as
@@ -832,7 +832,8 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
       : out(`Fallback (code) for ${agentWho(r.actor)}: ${str(p.summary)}`, "info");
     case "agent.message": return out(`${capFirst(agentWho(str(p.from)))} → ${agentWho(str(p.to))}: "${str(p.text)}"`, "info");
     case "agent.idle": return out(`${capFirst(agentWho(str(p.agent)))} does nothing: ${str(p.why)}`, "info");
-    case "agent.cost_warning": return out(`${capFirst(agentWho(str(p.agent)))} has used 80% of its hourly Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)`, "refusal");
+    case "agent.cost_warning": if (p.cap === "all") return out(`The agents together have used ${Number(p.percent)}% of their Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)${Number(p.percent) >= 100 ? ": they make no more calls, code decides" : ""}`, "refusal");
+      return out(`${capFirst(agentWho(str(p.agent)))} has used 80% of its hourly Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)`, "refusal");
     case "licence.timing_advised": return out(`The Treasury agent advised ${str(p.timing) === "pay_now" ? "paying" : `waiting until ${str(p.date)} to pay`} ${str(p.invoice_no)} (${s}), advisory: "${str(p.reason)}"`, "approval", { model: modelName(str(p.model)) });
     case "purchase.rail_refused": return out(`Code refused the Sourcing agent's payment to ${capFirst(s)}: ${str(p.why)}; nothing was charged`, "refusal");
     case "purchase.rails_chosen": {
@@ -957,17 +958,25 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
     }
     case "transfer.ledger_behind": return out(`The payout was not sent: Airwallex already holds a later attempt of this bill (${str(p.later)}, ${str(p.status)}), so this ledger is behind Airwallex, perhaps restored from a backup; a person compares the two`, "refusal");
     case "transfer.left_open": return p.attempts == null ? out(`The ${str(p.amount)} payout stays under way: ${str(p.reason)}`, "refusal") : out(`Airwallex refused the ${str(p.amount)} payout ${str(p.attempts)} times, but it could not be shown that nothing exists under its request_id (${str(p.reason)}); the payout stays under way until a person checks it`, "refusal");
-    case "transfer.held_before_create": return out(`The payment was not sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion" : "payout"} was created; nothing was paid`, "refusal");
+    case "transfer.held_before_create": return out(`Nothing more was sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion was created" : str(p.before) === "resend" ? "payout was sent again; the first send may have reached the bank" : "payout was created"}`, "refusal");
     case "transfer.retry_stopped": return out(`The payout's retries stopped after attempt ${str(p.after_attempt)}: ${str(p.reason)}; nothing was paid`, "refusal");
     case "transfer.refused": {
       const why = `${str(p.code)}${str(p.trace_id) ? `, trace ${str(p.trace_id)}` : ""}`;
       const n = Number(p.attempts);
       return out(`Airwallex refused the ${str(p.amount)} payout (${why})${n > 1 ? ` after ${n} attempts` : ""}; nothing was paid and the payout is closed. A new proposal with Face ID pays the invoice`, "refusal");
     }
+    case "transfer.terms_changed_at_airwallex": return out(`Transfer ${s} was changed at Airwallex and is not what was signed (${str(p.detail)}); not booked, a person checks it`, "refusal", { awx_id: s || null });
+    case "transfer.refused_at_airwallex": return out(`The payout of ${s} was rejected at Airwallex (${str(p.status)}), not paid: cancel the transfer there, or resubmit it`, "refusal", { awx_id: str(p.transfer_id) || null });
+    case "transfer.refusal_ended_at_airwallex": return out(`The transfer of ${s} is no longer rejected at Airwallex (now ${str(p.status)})`, "info", { awx_id: str(p.transfer_id) || null });
+    case "transfer.not_at_bank": return out(`Airwallex holds no transfer under the payout ${s} of invoice ${str(p.invoice_no)}, whose time is over; it is asked once more in an hour`, "info");
+    case "transfer.never_sent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.proposal_id)}) closed: Airwallex was asked twice, an hour apart, and holds no transfer under it; the invoice can be proposed again, with a new signature`, "info");
     case "transfer.closed_unsent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.amount)}, ${str(p.proposal_id)}) closed by your command: Airwallex holds no transfer under it; the invoice can be proposed again`, "approval");
     case "transfer.row_conflict": return out(`Alarm: Airwallex holds transfer ${s} (${str(p.amount)}) under payout ${str(p.request_id)}, but the ledger's row is ${str(p.row_status)}; nothing more is sent, a person checks it now`, "refusal", { awx_id: s || null });
     case "transfer.payee_unconfirmed": return out(`Alarm: transfer ${s} (${str(p.amount)}) was adopted, but Airwallex never stated its payee; a person checks the payee in the Airwallex web app`, "refusal", { awx_id: s || null });
+    case "transfer.maybe_paid_twice": return out(`Alarm: invoice ${str(p.invoice_no)} may have been paid twice: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under a closed payout, and the payout ${str(p.other_request_id)} is ${str(p.other_status)}; a person checks it with the bank now`, "refusal", { awx_id: s || null });
     case "transfer.found_after_close": return out(`Alarm: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under the closed payout ${str(p.request_id)} of invoice ${str(p.invoice_no)}; it is not proposed again, a person checks it now`, "refusal", { awx_id: s || null });
+    case "bank_file.thrown_away": return out(`The file of payout ${s} (${str(p.proposal_id)}) was never uploaded, an owner recorded with their passkey: it is thrown away, and the invoice can be proposed again with a new signature`, "approval");
+    case "bank_statement.after_thrown_away": return out(`Alarm: the bank's statement shows ${str(p.amount)} for invoice ${str(p.invoice_no)} under a file that was recorded as thrown away or given back${p.other_request_id ? `, and the payout ${str(p.other_request_id)} of the same invoice is ${str(p.other_status)}: it may have been paid twice` : "; it is not paid again"}. A person asks the bank now`, "refusal");
     case "clearing.deposited": return out(`Summit put ${str(p.amount)} USDZ into Alta clearing: its prepaid budget for our stock checks`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
     case "clearing.withdrawn": return out(`Our clearing earnings of ${str(p.amount)} USDZ went to the business account`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
     case "sale.prepaid_not_offered": return out(`Prepaid clearing not offered for stock check #${s}: ${str(p.reason).replace(/^[a-z_]+: /, "")}; the buyer uses the mandate route`, "info");
@@ -1064,7 +1073,7 @@ function claudeView(db: DB, rows: AuditRow[]): Snapshot["claude"] {
   const calls = per.reduce((n, m) => n + m.calls, 0);
   const cost = per.reduce((n, m) => n + m.cost, 0);
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
-  const cardCents = hasCards ? sum(db, "SELECT SUM(amount_cents) AS n FROM card_transactions WHERE approved = 1 AND currency = 'EUR'") : 0;
+  const cardCents = hasCards ? sum(db, `SELECT SUM(${bookedSql(db)}) AS n FROM card_transactions WHERE approved = 1 AND currency = 'EUR'`) : 0;
   const transferCents = (db.prepare("SELECT amount FROM transfers WHERE status = 'PAID' AND currency = 'EUR'").all() as { amount: string }[])
     .reduce((n, t) => n + toCents(t.amount), 0);
   const eurCents = cardCents + transferCents;
@@ -1094,7 +1103,7 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
   const one = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as { c: number | null }).c ?? 0;
   const month = now.toISOString().slice(0, 7);
-  const cardSpent = hasCards ? one("SELECT SUM(amount_cents) AS c FROM card_transactions WHERE approved = 1 AND substr(occurred_at, 1, 7) = ?", month) : 0;
+  const cardSpent = hasCards ? one(`SELECT SUM(${heldSql(db)}) AS c FROM card_transactions WHERE approved = 1 AND substr(occurred_at, 1, 7) = ?`, month) : 0;
   const cardLimit = hasCards ? one("SELECT SUM(monthly_cents) AS c FROM cards") : 0;
   const b = budgets(db, rows, () => undefined);
   const chainSpent = b.agents.reduce((s, a) => s + toCents(a.spent), 0);
@@ -1111,8 +1120,8 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
   }, 0);
   // A decline counts as money kept out only if the same purchase was not paid later (after the CFO raised the limit).
   const laterPaid = "EXISTS (SELECT 1 FROM card_transactions a WHERE a.approved = 1 AND a.card_id = d.card_id AND a.merchant = d.merchant AND a.amount_cents = d.amount_cents AND a.occurred_at > d.occurred_at)";
-  const declinedEur = hasCards ? one(`SELECT SUM(amount_cents) AS c FROM card_transactions d WHERE approved = 0 AND NOT ${laterPaid}`) : 0;
-  const declinedLater = hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions d WHERE approved = 0 AND ${laterPaid}`) : 0;
+  const declinedEur = hasCards ? one(`SELECT SUM(amount_cents) AS c FROM card_transactions d WHERE ${declinedSql(db)} AND NOT ${laterPaid}`) : 0;
+  const declinedLater = hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions d WHERE ${declinedSql(db)} AND ${laterPaid}`) : 0;
   const refusedUsdz = one("SELECT SUM(price_cents) AS c FROM upstream_purchases WHERE outcome = 'REFUSED'") + one("SELECT SUM(amount_cents) AS c FROM refunds WHERE outcome = 'REFUSED'");
   return {
     card_spent_eur: fromCents(cardSpent), card_limit_eur: fromCents(cardLimit),
@@ -1120,7 +1129,7 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
     waiting: live.length, waiting_eur: fromCents(waitingEur), waiting_usdz: fromCents(waitingUsdz),
     blocked_eur: fromCents(fraudEur + declinedEur), blocked_usdz: fromCents(refusedUsdz),
     blocked_fraud_eur: fromCents(fraudEur), blocked_fraud_n: rows.filter((r) => r.event === "invoice.fraud_suspected").length,
-    blocked_declined_eur: fromCents(declinedEur), blocked_declined_n: hasCards ? one("SELECT COUNT(*) AS c FROM card_transactions WHERE approved = 0") : 0,
+    blocked_declined_eur: fromCents(declinedEur), blocked_declined_n: hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions WHERE ${declinedSql(db)}`) : 0,
     blocked_declined_later_paid_n: declinedLater, blocked_rejected_n: rows.filter((r) => r.event === "proposal.rejected").length,
   };
 }
@@ -1187,7 +1196,7 @@ const quietTool = (r: { event: string; payload_json: string }) => r.event === "a
 function counts(db: DB, rows: AuditRow[], waiting: number): Snapshot["counts"] {
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
   const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
-  const card = (approved: 0 | 1) => (hasCards ? n(`SELECT COUNT(*) AS n FROM card_transactions WHERE approved = ${approved}`) : 0);
+  const card = (approved: 0 | 1) => (hasCards ? n(`SELECT COUNT(*) AS n FROM card_transactions WHERE ${approved ? "approved = 1" : declinedSql(db)}`) : 0);
   return {
     alone: n("SELECT COUNT(*) AS n FROM sales WHERE status = 'DELIVERED'") + n("SELECT COUNT(*) AS n FROM upstream_purchases WHERE outcome = 'PAID'")
       + n("SELECT COUNT(*) AS n FROM refunds WHERE outcome = 'PAID'") + n("SELECT COUNT(*) AS n FROM sweeps WHERE outcome = 'PAID'") + card(1),
@@ -1223,9 +1232,12 @@ export const REFUSAL_WHAT: Record<string, string> = {
   "transfer.fee_over_ceiling": "Fee above ceiling",
   "transfer.refused": "Payout refused by Airwallex",
   "transfer.retry_stopped": "Payout retries stopped",
-  "transfer.held_before_create": "Payout stopped before it was sent",
+  "transfer.held_before_create": "Stopped just before sending",
   "transfer.row_conflict": "Alarm: payout row changed",
   "transfer.found_after_close": "Alarm: closed payout found at Airwallex",
+  "transfer.maybe_paid_twice": "Alarm: an invoice may have been paid twice",
+  "bank_file.thrown_away": "Bank file thrown away",
+  "bank_statement.after_thrown_away": "Alarm: a bank file thrown away or given back was paid",
   "transfer.payee_unconfirmed": "Alarm: payee not confirmed",
   "transfer.left_open": "Payout left under way",
   "transfer.ledger_behind": "Ledger behind Airwallex: nothing sent",
