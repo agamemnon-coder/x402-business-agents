@@ -57,7 +57,7 @@ import { FREED_AFTER_UNREADABLE, PAYEE_AT_BANK, PAYEES_UNREADABLE, payeeAtBankFi
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
-import { needsNote, writeReviewNote } from "./review.js";
+import { needsNote, reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
@@ -122,6 +122,8 @@ export interface InboxDeps {
   readsAgain?: boolean;
   /** Puts what the ledger holds now on disk, where that is a step of its own (the cloud engine); absent: a write is kept as it is made. */
   keep?: () => Promise<void>;
+  /** The note on an irregular invoice is written behind the answer (the cloud engine, src/engine/host.ts). Absent: it is waited for. */
+  notes?: NoteBehind;
   /** The invoice's number, held for it while it is read (src/engine/host.ts, documents read beside each other). Absent: the next free one. */
   newId?: () => string;
 }
@@ -690,7 +692,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   if (agent) recordChecked(db, id, agent.out, status, now);
   if (said) recordEnded(db, id, said, now);
   await checkpoint("ap.ingest:stored");
-  if (needsNote({ status, findings })) await writeReviewNote(db, deps.reader, id, now);
+  if (needsNote({ status, findings })) { if (deps.notes) reviewNoteBehind(db, deps.reader, id, deps.notes, now); else await writeReviewNote(db, deps.reader, id, now); }
   const inv = apInvoice(db, id)!;
   // The early answer is the Coder's only when the invoice is still the one it started on (the same id).
   await book(db, { ...deps, ...(early && inv.id === earlyId ? { early } : {}) }, inv, checkText);
@@ -817,7 +819,7 @@ export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
  * Checks these invoices again, leaving out one whose payment went out (third review F6): an invoice waiting for a person
  * after its payout failed once sent never goes back to ready through a clone's release or rejection.
  */
-export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
+export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents" | "notes"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const unsent = [...new Set(ids)].filter((x) => { const i = apInvoice(db, x); return !!i && nothingSent(db, i); });
   return unsent.length ? recheck(db, deps, unsent, opts) : Promise.resolve([]);
 }
@@ -828,7 +830,7 @@ export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * again, so one that went back to a person after its payment expired is not left stuck. The same for a payment that
  * failed before anything of it could reach the bank; one that may be there stays open, to be looked up and adopted.
  */
-async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
+async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
   for (const h of ended) {
     const inv = apInvoice(db, h.invoice_id);
     for (const pid of new Set([inv?.proposal_id, h.proposal_id].filter((x): x is string => !!x))) {
@@ -910,7 +912,7 @@ const RECHECKED = new Set<string>(["needs_vendor", "needs_review", "blocked", "r
  * Claude's answer end what it said against that supplier's bill before (./checkerAgent.ts standingWords): every other
  * check may have been started by a document that came in.
  */
-export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true; supplierAdded?: string; /** A sandbox company's own bill, by code alone (./ownBills.ts): its note stays while nothing changed. */ ownBill?: true } = {}): Promise<ApInvoiceRow[]> {
+export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents" | "notes"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true; supplierAdded?: string; /** A sandbox company's own bill, by code alone (./ownBills.ts): its note stays while nothing changed. */ ownBill?: true } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
   // A bill whose payment was filed and never linked is marked with it first: its own payment is not another bill's.
   const ready = (ids ?? []).filter((id) => { const x = apInvoice(db, id); return x?.status === "ready" && !x.proposal_id; });
@@ -1081,7 +1083,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     holdFiledClones(db, next.id, next.findings, now);
     const told = (f: readonly Finding[]) => JSON.stringify(f.map((x) => [x.code, x.level, x.detail]).sort());
     const same = opts.ownBill === true && !!inv.review_note && told(inv.findings) === told(next.findings);
-    out.push(needsNote(next) && !same ? await writeReviewNote(db, deps.reader, next.id, now) : next);
+    out.push(needsNote(next) && !same ? (deps.notes && deps.reader ? reviewNoteBehind(db, deps.reader, next.id, deps.notes, now) : await writeReviewNote(db, deps.reader, next.id, now)) : next);
   }
   return out;
 }
@@ -1091,7 +1093,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * was read, and every check run again on the new values. No agent is asked about it, and nothing of it is paid before a
  * person has looked (finding "corrected"). Throws at once on a refusal; the promise is the invoice as it stands after.
  */
-export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
+export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
   const partners = storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
   // The invoices it was compared with are asked about again at once; what the Checker said of one stands (recheck).
   return recheck(db, { ...deps, agents: false }, [id, ...partners]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
@@ -1149,7 +1151,7 @@ export async function checkHeldAgain(db: DB, deps: Pick<InboxDeps, "now" | "sink
  * all of them, each pair recorded; a pair this invoice waits on that was not shown is not cleared and holds it still,
  * and a shown one it does not wait on refuses the whole clearing: what was on the screen is no longer what stands.
  */
-export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
+export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can say an invoice is not a duplicate; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -1182,7 +1184,7 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
  * ap_duplicate_clearances both ways and in the audit log (ap.clone_released), any hold on either invoice's payment for
  * this pair ends (src/policy/cloneHold.ts), and both invoices are checked again; every other check still applies.
  */
-export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, other: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, other: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") {
     audit(db, "system", "ap.clone_release_refused", id, { actor: String(by.actor).slice(0, 40), other, why: "only a person releases a possible invoice clone" }, (deps.now ?? (() => new Date()))());
     throw new Error("only a person can release two invoices held as possible copies of each other; an agent cannot");
@@ -1215,7 +1217,7 @@ export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "s
  * its copy (joined review of 22 Dec, finding 49), which then goes to a person as a copy of a rejected invoice
  * (rejected_before), never back to ready by itself. Called by rejectApInvoice and syncPayments (src/ap/pay.ts).
  */
-export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
+export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
   const now = (deps.now ?? (() => new Date()))();
   const ended = releaseCloneHolds(db, { invoiceId: rejected, by, how: `${rejected} was rejected` }, now);
   await endedHolds(db, deps, ended, now);
@@ -1231,14 +1233,14 @@ export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "
  * ("human") may do this. Never for a bill its supplier says it collects: that is asked by itself, with the supplier's own
  * words (releaseDirectDebit), so nobody ends it while answering for other words. Throws before anything changes.
  */
-export const releaseFlaggedWords = (db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> => releaseWords(db, deps, id, by, WORDS_FINDINGS.filter((c) => c !== DIRECT_DEBIT));
+export const releaseFlaggedWords = (db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> => releaseWords(db, deps, id, by, WORDS_FINDINGS.filter((c) => c !== DIRECT_DEBIT));
 
 /**
  * The same for one thing alone: that the supplier collects this bill itself (22 Dec 2026, Purser Cloud's own way out of
  * that hold). `notice`: the place of the latest notice the person was shown (src/policy/debitHold.ts latestNotice, 0 for
  * the bill's own words); refused when another came since. Whatever else holds the invoice still holds it.
  */
-export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; notice: number }): Promise<ApInvoiceRow> {
+export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; notice: number }): Promise<ApInvoiceRow> {
   if (latestNotice(db, id) !== by.notice) throw new Error(`another mail says the supplier collects ${id} since you were asked: look at it again`);
   return releaseWords(db, deps, id, by, [DIRECT_DEBIT]);
 }
@@ -1284,7 +1286,7 @@ function recordRelease(db: DB, id: string, who: string, note: string, codes: rea
   })();
 }
 
-function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }, codes: readonly string[]): Promise<ApInvoiceRow> {
+function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }, codes: readonly string[]): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can release an invoice held for its words; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -1324,7 +1326,7 @@ function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?:
  * The payment then takes the approver's own signature, as always; it is never paid alone. The caller's route is a signed-in
  * owner's, with their passkey over this one clearance (cloud/src/holdActions.ts). Throws before anything changes.
  */
-export async function clearReasons(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
+export async function clearReasons(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
   if (by.actor !== "human") throw new Error("only a person can say they checked a held invoice; an agent cannot");
   const who = by.by.trim(), note = by.note.trim();
   if (!who || who.length > 100) throw new Error("say who checked it (at most 100 characters)");

@@ -83,7 +83,8 @@ can be built and tested now against rows made by hand with these exact fields.
 |---|---|
 | `ap.filed` | `doc`, `key?`, `pages?`, `words`, `bytes`, `ms`: a document was taken in, before anything is asked. `key`: which practice invoice it is, only on one Purser made. `words`: how many its text holds, 0 for a scan. `ms`: how long the file scan and reading its text took. Once for a document; one that was on file writes `ap.duplicate_document` |
 | `ap.checks` | `doc`, `passed`, `failed`, `noted`, `ms`: code's own checks ran ([below](#what-codes-own-checks-say)) |
-| `ap.received` | `doc`, `ms` (from taking it in until its state was known; its note and its booking come after), `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
+| `ap.received` | `doc`, `ms` (from taking it in until its state was known; its note comes after), `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
+| `ap.review_note` | `status`, `by` (`code` or `claude`): the note on an irregular invoice was written. In the cloud code's own note stands at once and Claude's is asked for behind the answer; when it comes, and the invoice is still what it is about, it takes the place of code's and writes a second row. It decides nothing and is no part of what is signed |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.paid_elsewhere`, `ap.paid_elsewhere_reopened` | `how` |
 | `ap.duplicate_document` | `invoice_id` |

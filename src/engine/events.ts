@@ -148,7 +148,8 @@ const EVENTS: Record<string, Pick> = {
   "ap.booking_change_refused": NONE,
   "ap.booking_refused": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
-  "ap.review_note": copy("status"),
+  // `by`: claude or code. Code's note stands at once; the model's, when it comes, is a second row (28 Dec 2026).
+  "ap.review_note": (p) => ({ status: p.status, by: typeof p.by === "string" ? (p.by.startsWith("claude:") ? "claude" : "code") : undefined }),
   "ap.reading_not_used": copy("model"),
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
