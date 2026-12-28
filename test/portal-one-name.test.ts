@@ -6,6 +6,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { OUTSIDE_WORDS } from "../cloud/src/consolePaidElsewhere.js";
 import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { STAGE_WORDS } from "../cloud/src/consoleStage.js";
 import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { textOf, type FakeElement } from "./support/fakeDom.js";
@@ -24,7 +25,7 @@ describe.each(["en", "nl"] as const)("one name for one state (%s)", (l) => {
     for (const s of ["blocked", "needs_review", "needs_vendor"]) expect(word(s, "words of the server"), s).toBe(n.stopped);
     expect(word("waiting_cfo", "Waits for the CFO's Face ID")).toBe(n.waits);
     expect(word("ready")).toBe(n.ready);
-    expect([T.f_held, T.sh_held, W.pl_stop, OUTSIDE_WORDS[l].st_check, OUTSIDE_WORDS[l].st_hold]).toEqual(Array(5).fill(n.stopped));
+    expect([T.f_held, T.sh_held, STAGE_WORDS[l].stop, OUTSIDE_WORDS[l].st_check, OUTSIDE_WORDS[l].st_hold]).toEqual(Array(5).fill(n.stopped));
     expect([MESSAGES[l]["filter.waiting_cfo"], T.sh_sign, T.need_h, W.r_sign]).toEqual(Array(4).fill(n.waits));
     expect([MESSAGES[l]["status.ready"], T.f_ready, T.ready_h, W.r_ready]).toEqual(Array(4).fill(n.ready));
     expect([P.held, P.blocked, P.waiting_cfo]).toEqual([`${n.stopped}. {why}.`, `${n.stopped}. {why}.`, `${n.waits}.`]);

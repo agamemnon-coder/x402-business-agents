@@ -111,7 +111,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   else if(C.may_ask){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
     f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wlw('q_bad'),'bad'));Q.first().focus();return}b.disabled=true;try{await Q.send();await closingView()}catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};kids.push(f)}
   else kids.push(el('div','row2',[link(report,'#/exit')]));
-  const seal=wlCard();seal.name(wlFirm(m.tenant&&m.tenant.name));if(hours)seal.say(pcw('s_own'),hours,pcw('s_saved'));else if(O.total)seal.say(pcw('s_own'),String(O.total),pcw('s_checked'));else seal.say();
+  const top=hours||(O.total?String(O.total):''),seal=top?el('div','iv pc-top',[el('span','',pcw('s_own')),el('b','num',top),el('span','',pcw(hours?'s_saved':'s_checked'))]):null;
   const trying=tries.length?el('section','pc-s',[el('h2','',pcw('try_h')),el('div','pc-try',tries.map(([k,h])=>{const a=el('a','',[el('b','',pcw(k)),el('span','',[pcw('t_go'),ic('arrow-right')])]);a.href=h;return a}))]):null;trying&&(trying.id='pc-tries');
   ${/* Its own invoices and the practice ones, never in one sum. */""}
   const rows=(xs)=>el('dl','pc-dl',xs.filter(([,n])=>n>0).flatMap(([k,n])=>[el('dt','',pcw(k)),el('dd','num',String(n))]));
@@ -136,7 +136,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   const dataOf=()=>{const early=(d)=>over&&!C.waits?pcDay(d):pcw(over?'d_late':'d_early',{day:pcDay(d)}),days=[[pcDay(C.ends_on),over?'d_ended':'d_end']];if(C.closes_on)days.push([early(C.closes_on),'d_close'],[early(C.deletes_on),'d_gone'],[early(C.copies_gone_on),'d_copies']);
   ${/* Only what is on record stays. */""}
   const K=C.kept||{},stays=K.agreement&&K.check?'d_stays':K.agreement?'d_stays_a':K.check?'d_stays_c':'',s=el('section','pc-s',[el('h2','',pcw('d_h')),el('ol','pc-days',days.map(([d,k],n)=>el('li',over&&!n?'done':'',[el('b','',d),el('span','',pcw(k))]))),C.closes_on?null:el('p','',pcw('stop_wait_x')),stays?el('p','',pcw(stays)):null,el('p','',[pcw('d_move'),C.latest_on&&!C.waits?pcw('d_ask',{day:pcDay(C.latest_on)}):''].filter(Boolean).join(' ')),el('div','row2',[link(pcw('export'),'#/settings?at=set-data')])].filter(Boolean));s.id='pc-data';return s};let data=dataOf();
-  const left=el('div','wl-now in',kids);view().replaceChildren(el('div','wl pc',[el('div','wl-hero',[el('div','wl-left',[left]),seal.el]),figs,trying,next,ask,late?data:null].filter(Boolean)))}
+  const left=el('div','wl-now in',kids);view().replaceChildren(el('div','wl pc',[el('div','wl-hero',[left,seal]),figs,trying,next,ask,late?data:null].filter(Boolean)))}
 
 ${/** For the operator: the pilots at their end, who asked first; what to do, how to reach them and a text to send by hand. Null when there is none. */ ""}
 function pilotEndsCard(call,items,redraw){if(!items||!items.length)return null;
@@ -155,7 +155,7 @@ function pilotEndsCard(call,items,redraw){if(!items||!items.length)return null;
 
 export const CLOSING_CSS = `
 ${/* --- The end of a pilot (./consoleClosing.ts): the Welcome page's look; three choices of one size ------------------------- */""}
-.pc .wl-hero { min-height: 420px; } .signed-in #view .wl-q > p.pc-ask2 { font-size: 19px; } .wl-lanes.pc-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 56px; }
+.pc .wl-hero { min-height: 400px; } .pc-top { display: grid; gap: 6px; width: 340px; max-width: 100%; padding: 34px 36px 38px; rotate: -1.6deg; } .signed-in #view .pc-top b { font-size: 60px; line-height: 1.1; font-weight: 740 !important; letter-spacing: -.05em; } .signed-in #view .wl-q > p.pc-ask2 { font-size: 19px; } .wl-lanes.pc-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 56px; }
 .pc .wl-lh { min-height: 32px; } .pc-dl { margin: 14px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 16px; } .pc-dl > * { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); } .pc-dl dd { font-weight: 640; text-align: right; } .signed-in #view .wl-lane > p.pc-time { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); font-weight: 640; }
 .pc-s { margin-top: 56px; } .signed-in #view .pc-s.pc-s > h2 { margin: 0 0 18px; font-size: 28px; letter-spacing: -.025em; } .signed-in #view .pc-s p { font-size: 16px; line-height: 1.5; max-width: 68ch; }
 .pc-try a { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 0; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 17px; } .pc-try a > span { display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--accent); font-weight: 600; } .pc-try a:hover b { text-decoration: underline; text-underline-offset: 3px; }

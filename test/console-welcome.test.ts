@@ -8,6 +8,8 @@ import { TRACE_WORDS } from "../cloud/src/consoleTrace.js";
 import { NEXT, TODAY_WORDS, WHY } from "../cloud/src/consoleToday.js";
 import { CHECKER_ENDED, CLEARED_FINDING } from "../src/lib/holdClear.js";
 import { STEPS_DONE_JS, WELCOME_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { HUB_JS, HUB_WORDS } from "../cloud/src/consolePilotHub.js";
+import { STAGE_JS, STAGE_WORDS } from "../cloud/src/consoleStage.js";
 import { no, openConsole } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
@@ -21,7 +23,7 @@ const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test"
 
 describe("the first steps of a sandbox company", () => {
   it("has the same words in both languages, and none is empty", () => {
-    for (const w of [WELCOME_WORDS, TRACE_WORDS]) {
+    for (const w of [WELCOME_WORDS, TRACE_WORDS, HUB_WORDS, STAGE_WORDS]) {
       expect(Object.keys(w.nl)).toEqual(Object.keys(w.en));
       for (const v of [...Object.values(w.en), ...Object.values(w.nl)]) expect(String(v).length).toBeGreaterThan(0);
       // The Dutch menu calls the first page Start (cs.nav.overview): no Dutch word names another.
@@ -54,14 +56,15 @@ describe("the first steps of a sandbox company", () => {
     expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}'\/v1\/sandbox\/generate'/);
   });
 
-  it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the card does not say that Purser pays", () => {
+  it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the paper says that it is not paid", () => {
     for (const lang of ["en", "nl"] as const) {
       const W = WELCOME_WORDS[lang], { f } = openConsole<{ f: (rs: object[]) => FakeElement[] }>("{f:wlLeft}", () => no(404, "none"), { lang });
       const said = (rs: object[]) => f(rs).map((n) => n.textContent);
       expect(said([])).toEqual([]);
       expect(said([{ alone_declined: { by: "cash" } }, { alone_declined: { by: "cash" } }, { alone_declined: { by: "payer" } }])).toEqual([W.s_left_fx.replace("{n}", "2"), W.s_left.replace("{n}", "1")]);
       expect(said([{ proposal: {} }])).toEqual([W.s_left.replace("{n}", "1")]);
-      expect(W.pl_pays).toMatch(lang === "en" ? /^Not switched on/ : /^Nog niet aangezet/);
+      expect(STAGE_WORDS[lang].off).toMatch(lang === "en" ? /^Not paid yet/ : /^Nog niet betaald/);
+      expect(WELCOME_JS).toMatch(/go:b,\.\.\.on\(xs\[0\],'off'\)/);
       // The practice bank holds enough for every one of them (test/practice-first-morning.test.ts), so the button says what follows: they are paid.
       expect([W.s_small_b, W.s_small_b1]).toEqual(lang === "en" ? ["Switch on and pay {n}", "Switch on and pay it"] : ["Aanzetten en {n} betalen", "Aanzetten en betalen"]);
     }
@@ -78,6 +81,18 @@ describe("the first steps of a sandbox company", () => {
       // A button says what happens, never only "go on".
       for (const v of Object.values(w)) expect(v).not.toMatch(/^(Go on|Verder|Next|Volgende|Continue)$/);
     }
+  });
+
+  it("puts an invoice on paper as text: a ring only round an account that is not the supplier's, and ticks only where every check passed", () => {
+    for (const js of [STAGE_JS, HUB_JS, WELCOME_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+    const { f } = openConsole<{ f: (i: object | null, o: object) => FakeElement }>("{f:sgSheet}", () => no(404, "none"), {});
+    const inv = { id: "AP-1", vendor: "<b>Evil</b> B.V.", invoice_no: "1", total: "240.00", currency: "EUR", account_ending: "4931", findings: [] as object[] }, all = (e: FakeElement) => [e, ...e.descendants()], has = (e: FakeElement, c: string) => all(e).filter((x) => x.className.split(" ").includes(c)).length;
+    const fraud = { ...inv, findings: [{ code: "possible_fraud", level: "hold", signals: [{ code: "bank_details_changed", asked: "IBAN ...4931", on_file: "IBAN ...2051" }] }] };
+    const good = f(inv, { as: "ok", to: "x" }), bad = f(fraud, { as: "stop", to: "x" }), none = f(null, { to: "x" });
+    expect(good.textContent).toContain("<b>Evil</b> B.V."); expect([has(good, "iv-ok"), has(good, "iv-w")]).toEqual([3, 0]);
+    expect([has(bad, "iv-ok"), has(bad, "iv-w")]).toEqual([0, 1]); expect(bad.textContent).toMatch(/4931.*2051.*Stopped/);
+    // A note of a check, or a state nobody gave: no tick. The empty form says nothing of anybody.
+    expect(has(f(fraud, { as: "sign", to: "x" }), "iv-ok")).toBe(0); expect(has(f(inv, { to: "x" }), "iv-ok")).toBe(0); expect(has(none, "iv-ok") + has(none, "iv-s")).toBe(0);
   });
 
   it("hides Request a pilot for a company that is in one, and keeps no reset on the Sandbox page", () => {
