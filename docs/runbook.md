@@ -683,7 +683,7 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    The holder keeps the key in their password manager. Never paste a key into chat, a ticket, a doc or a commit.
    An owner recovery takes **two** keys with the `recovery` scope, held by two different people: make the second one
    for the second person, on their own computer (`--id <second holder>-<quarter> --scopes recovery`).
-   **Without a terminal (a browser only):** open `/tools/admin-key` on the site (https://kit11.max-31b.workers.dev/tools/admin-key)
+   **Without a terminal (a browser only):** open `/tools/admin-key` on the site (https://purseragent.com/tools/admin-key)
    on the holder's own device. It makes the same key and the same entry as the command, with the same function
    (`cloud/src/adminKeys.ts` `adminKeyOf`; the page is `src/ops/adminKeyPage.ts`): fill in the id, tick the scopes,
    set the days, press **Make the key**. The 32 random bytes and the SHA-256 come from the browser's WebCrypto; the page
@@ -721,9 +721,11 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    secret where it still is: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
 5. **Each admin's passkey (X-PLAN-002, `cloud/src/adminPasskeys.ts`):** a key alone is a bearer secret, so each named
    admin registers one passkey, bound to their id, and every platform action of theirs then needs that passkey's fresh
-   step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`), paste the key,
-   **Show**: the first time it offers to make the passkey on this device (two Face ID prompts), then asks for it once
-   per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
+   step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`). The first time, open
+   **First time here?**, paste the key and make the passkey on this device (two Face ID prompts). After that you log in with
+   Face ID, with your phone, or with **Mail me a code**. The code goes to the address in `ADMIN_MAIL`
+   (`cloud/wrangler.jsonc`) and only opens an hour that shows the companies, answers pilot requests and makes pilot keys;
+   everything else asks for the passkey, once per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
    (public key and its assertion), then `POST /v1/admin/passkey/challenge {"purpose":"step-up"}`, `POST /v1/admin/step-up`,
    and send the answer's `step_up` as `x-purser-admin-step-up`. An admin has one passkey: a lost passkey means a new
    admin key (a new id, step 1) and the old entry removed. On both deployments every platform action needs it: an admin

@@ -178,6 +178,5 @@ under that label as of 30 November 2026; these tasks are of that size:
 | Task | Where to start |
 |---|---|
 | **Tests for an uncovered file** | [coverage.md](docs/evidence/coverage.md#the-largest-gaps-left-in-the-measured-scope) lists the largest gaps; `src/agents/treasury.ts` (the treasury agent's price-rise planning) is one. Test what it must do and refuse, with `test/fakes/`. |
-| **An automated accessibility rule set** | Run axe-core on the pages the browser checks already open (`test/browser/*.check.ts`), as [accessibility.md](docs/accessibility.md) lists under "Not done yet". |
 | **A linter for the Solidity contracts** | The three in `contracts/` (for example solhint with its recommended rules), run in CI. |
 | **A broken link or an unclear sentence** | Fix it in a pull request of its own. |
