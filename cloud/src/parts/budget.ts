@@ -4,7 +4,7 @@ export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
   document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
-  shell: 212_000,
+  shell: 212_400, // 28 Dec 2026, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts).
   /** The shell's stylesheet. */
   look: 36_500,
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */

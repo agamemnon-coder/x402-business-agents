@@ -14,6 +14,7 @@
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts), before the view modules that call it.
 
+import { TAB_WHY } from "./consoleWhy.js";
 import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 
 /** The frame's words, English and Dutch. */
@@ -107,6 +108,7 @@ function sw(k,v){const W=SH_W[NL?'nl':'en'];let s=W[k]??SH_W.en[k]??k;for(const 
 const NAV_GROUPS=` + json(NAV_GROUPS) + String.raw`;
 const NAV_UNDER=` + json(NAV_UNDER) + String.raw`,NAV_PART_OF=` + json(NAV_PART_OF) + String.raw`;
 const TAB_IC=` + json(TAB_ICONS) + String.raw`;
+const TAB_WHY=` + json(TAB_WHY) + String.raw`;
 ${/* A page's name, in the page's language: its catalogue key (TAB_KEYS), a product's own name as it is, else the id. */""}
 const TAB_KEY=` + json(TAB_KEYS) + String.raw`;
 function tabName(k){const key=Object.prototype.hasOwnProperty.call(TAB_KEY,k)?TAB_KEY[k]:undefined;return key?t(key):key===null?k.charAt(0).toUpperCase()+k.slice(1):k}
@@ -142,6 +144,8 @@ function navSync(){
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name.replace('ingsinst','ings\u00adinst')));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
+  ${/* What this page is for, on top of a page of the menu, for whoever tries Purser in a sandbox company (./consoleWhy.ts). */""}
+  let wy=$('#tabwhy');if(!wy){wy=el('p','');wy.id='tabwhy';const c=document.querySelector('.ctop');if(c)c.after(wy)}const says=S&&inSandbox(ME)&&location.hash.split('/').length<3&&TAB_WHY[NL?'nl':'en'][tab]||'';wy.hidden=!says;wy.className=tab==='overview'||tab==='security'?'now':'';if(wy.textContent!==says)wy.textContent=says;
   ${/* Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages. */""}
   const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);const ag=$('#again');if(ag)ag.hidden=!inSandbox(ME);
   placeAsk();
