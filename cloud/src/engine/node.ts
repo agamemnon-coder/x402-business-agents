@@ -279,6 +279,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       booksPlan: async () => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksPlan(); },
       booksRepair: async (a) => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksRepair(a); },
       events: async (after, limit) => (await host()).events(after, limit),
+      newestEvent: async () => (await host()).newestEvent(),
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person, o) => (await host()).forgetPasskey(person, o),

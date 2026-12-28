@@ -398,6 +398,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     sync: async () => kept(host.sync()),
     ...books.actions(host),
     events: async (after, limit) => host.events(after, limit),
+    newestEvent: async () => host.newestEvent(),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person, o) => host.forgetPasskey(person, o),

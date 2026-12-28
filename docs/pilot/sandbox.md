@@ -26,6 +26,10 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Scenario packs.** `POST /v1/sandbox/generate { pack, n, trap?, one?, seed? }` puts realistic test invoices in the company's
   inbox: `mixed` (a normal week with some fraud), `fraud_week` (every fraud scenario) or `month_end` (many lines,
   credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.
+- **Seen while they are made (28 Dec 2026).** `plan: true` files nothing and asks Claude nothing: it answers what each
+  paper will say, in order, and never which one holds a trap. `at: k`, with the seed the plan answered, files only that
+  one; asked again it is the same invoice, never a second. A plan counts as one pack asked for; `at` has its own hourly
+  count (750). A plan's seed keeps its day, so its papers do not change at midnight; after two days it is over.
 - **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
   Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT
   cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives

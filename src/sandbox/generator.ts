@@ -15,6 +15,7 @@
 // new number, an inflated total, and an "urgent, pay today" e-mail from a spoofed sender.
 import { LICENSOR, MANUFACTURER } from "../config/payees.js";
 import { CONTRACTED_EUR_CENTS } from "../config/policy.js";
+import { fromCents } from "../lib/money.js";
 
 export const PACKS = ["mixed", "fraud_week", "month_end"] as const;
 export type Pack = (typeof PACKS)[number];
@@ -435,6 +436,39 @@ export function onePack(o: { seed: string; one: "small" | "big"; today: string; 
   while (o.one === "big" && totalOf(inv) < caps.small + 10_000) inv.lines[0] = { ...inv.lines[0]!, qty: inv.lines[0]!.qty + 1 };
   if (o.one === "big" ? totalOf(inv) > MOST_BIG : totalOf(inv) > caps.small) throw new Error(`no ${o.one} practice invoice around ${caps.small} cents`);
   return [inv];
+}
+
+/** One invoice of a pack as its paper says it, before it is filed (POST /v1/sandbox/generate { plan: true }): never which one holds a trap. */
+export interface PlannedInvoice {
+  /** Its place in the pack, from 1: what `at` asks for. */
+  k: number; key: string; doc: SandboxInvoice["doc"];
+  supplier: { name: string; city: string; country: string; vat_id: string };
+  invoice_no: string; issue_date: string; due_date: string; currency: Currency;
+  /** Amounts as the paper prints them, in the invoice's currency ("1234.50"); a credit note's lines and sums are below zero. */
+  lines: { description: string; quantity: number; unit_price: string; net: string }[];
+  subtotal: string; tax: string; total: string;
+  /** The account's last four, never the whole of it. */
+  account_ending: string; reference: string; language: Lang;
+  /** The place of the invoice that must be filed first, or null. */
+  after: number | null;
+}
+
+/** The invoice in the same pack that a copy repeats, under its own number; undefined for every other invoice. */
+export const copiedOf = (pack: readonly SandboxInvoice[], inv: SandboxInvoice): SandboxInvoice | undefined =>
+  inv.scenario === "duplicate" ? pack.slice(0, pack.indexOf(inv)).find((x) => x.supplier.name === inv.supplier.name && `${x.invoiceNo}A` === inv.invoiceNo) : undefined;
+
+/** A pack as its papers say it, in order: read from the same invoices that are filed (invoiceText prints the same numbers). */
+export function planOf(pack: readonly SandboxInvoice[]): PlannedInvoice[] {
+  return pack.map((i, n) => {
+    const sign = i.doc === "credit_note" ? -1 : 1, net = netOf(i.lines), money = (cents: number) => `${cents < 0 ? "-" : ""}${fromCents(Math.abs(cents))}`, first = copiedOf(pack, i);
+    return {
+      k: n + 1, key: i.key, doc: i.doc, supplier: { name: i.supplier.name, city: i.supplier.city, country: i.supplier.country, vat_id: i.supplier.vatId },
+      invoice_no: i.invoiceNo, issue_date: i.issueDate, due_date: i.dueDate, currency: i.currency,
+      lines: i.lines.map((l) => ({ description: l.description, quantity: l.qty, unit_price: money(l.unitCents), net: money(l.qty * l.unitCents * sign) })),
+      subtotal: money(net * sign), tax: money(vatOf(net, i.vat.pct) * sign), total: money(totalOf(i)),
+      account_ending: i.supplier.iban.slice(-4), reference: i.invoiceNo, language: i.supplier.lang, after: first ? pack.indexOf(first) + 1 : null,
+    };
+  });
 }
 
 /** One letter changed, as an impostor's name is: "Bergtex Textil GmbH" -> "Bergtex Textiel GmbH". */
