@@ -26,6 +26,7 @@ import { TenantDb } from "./tenant.js";
 import { FRAUD_SCENARIOS, onePack, PACKS, pilotPack, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
+import { DEVICE_WHYS } from "../../src/ap/inbox.js";
 
 export interface SandboxCtx {
   env: OwnerNoticeEnv & { sql: Sql; blobs: Blobs; engine?: (tenantId: string) => EngineApi; mailDomain?: string };
@@ -72,12 +73,15 @@ export async function inLanes<T>(items: readonly T[], lanes: number, after: (x: 
   if (failed) throw (failed as { e: unknown }).e;
 }
 const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), /** One trap of this kind instead of a pack (n is not read). */ trap: z.enum(FRAUD_SCENARIOS).optional(), /** One ordinary invoice instead of a pack (n is not read): small, or one a person signs. */ one: z.enum(["small", "big"]).optional(), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
-/** The typed invoice, and whether the person ticked that it is made up. */
+/** How the person's own device says text was hidden in the PDF the values are from (./ownRead.ts): never the words, and never "nothing". */
+const SeenOnDevice = z.array(z.enum(DEVICE_WHYS)).min(1).max(DEVICE_WHYS.length);
+/** The typed invoice, whether the person says that it is made up, and what their device saw in the PDF its values are from. */
 const ManualInvoice = z.unknown().transform((b, ctx) => {
-  const { made_up, ...invoice } = (b && typeof b === "object" && !Array.isArray(b) ? b : {}) as Record<string, unknown>;
-  const mark = z.literal(true).optional().safeParse(made_up), typed = SubmitInvoice.safeParse(invoice);
-  if (mark.success && typed.success) return { made_up: mark.data, invoice: typed.data };
+  const { made_up, seen_on_device, ...invoice } = (b && typeof b === "object" && !Array.isArray(b) ? b : {}) as Record<string, unknown>;
+  const mark = z.literal(true).optional().safeParse(made_up), typed = SubmitInvoice.safeParse(invoice), seen = SeenOnDevice.optional().safeParse(seen_on_device);
+  if (mark.success && typed.success && seen.success) return { made_up: mark.data, seen: seen.data, invoice: typed.data };
   if (!mark.success) ctx.addIssue({ code: "custom", message: "true, or left out", path: ["made_up"] });
+  if (!seen.success) ctx.addIssue({ code: "custom", message: `how text was hidden, one or more of ${DEVICE_WHYS.join(", ")}; left out when nothing was found`, path: ["seen_on_device"] });
   if (!typed.success) for (const x of typed.error.issues) ctx.addIssue({ code: "custom", message: x.message, path: x.path });
   return z.NEVER;
 });
@@ -130,12 +134,13 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
     return e;
   };
   return [
-    { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement), seen_on_device? (the ways text was hidden in the PDF the values are from, as the person's own device found them; the PDF and its words are never sent. It only holds the invoice for a person: finding hidden_text) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
-      const { made_up, invoice: typed } = await kit.body(c, ManualInvoice, 20_000);
-      const inv = submittedInvoice(typed, "manual");
-      // Said to be made up (27 Dec 2026), by a tick the person set: it is none of the company's own, so it does not wait for its
+      const { made_up, seen, invoice: typed } = await kit.body(c, ManualInvoice, 20_000);
+      // What the device saw goes with it as one more reason to hold it (src/ap/inbox.ts deviceFinding); there is no word for "nothing found".
+      const inv: SandboxInvoice = { ...submittedInvoice(typed, "manual"), ...(seen ? { seenOnDevice: [...new Set(seen)] } : {}) };
+      // Said to be made up (27 Dec 2026), by the person who sends it: it is none of the company's own, so it does not wait for its
       // agreement and counts with the practice ones. It is not Purser's own either: nothing pays it without a signature.
       const out = await intakeOne(c, engine, inv, made_up ? "generated" : "manual", false);
       if (made_up && out.invoice) await c.env.sql.run("INSERT OR IGNORE INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, 'made_up', 0, ?, ?)", [c.caller!.tenantId, out.invoice.id, /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null, c.now.toISOString()]);

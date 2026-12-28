@@ -1,0 +1,207 @@
+// An invoice of one's own, from picking it to Face ID (28 Dec 2026, the owner: "make sure handing in your own invoice just works,
+// clean; people want to see what happens"). One way, for the last of the first steps (./consoleWelcome.ts) and the Sandbox:
+//
+//   ownFlow(st, o)  on the stage of ./consoleStage.ts: one button or a dropped file; the real document stands there, each
+//                   field is marked on it where it was found and named beside it, and so is text a person does not see.
+//                   Then one button. While the company's agreement is not on record (./pilotAgreement.ts) that is a test:
+//                   the amount, the VAT and the days go, as a practice invoice with a made-up supplier and a test account
+//                   (ownBody). With it on record the file itself goes, the way it always did (POST /v1/engine/documents).
+//   ownView()       #/own: that, on a page of its own. ownInvoiceCard(): the way to it on the Sandbox page.
+//   ownEnd(i)       how it ended: it waits for you, or Purser stopped it. Only what the engine answered.
+//   ownRun(o)       the running part, in one place: the live stage (./consoleLive.ts liveRun) where it is there, else this
+//                   page's own plain one.
+//
+// The file is read in the sandboxed frame (./ownRead.ts). It does not leave this device in a test, and neither do its words,
+// its supplier, its number or its account: nothing below puts them in a request (test/own-read.test.ts, test/browser/own-invoice.check.ts).
+// Of text a person does not see only how it was hidden goes along, and that can only hold the invoice (src/ap/inbox.ts deviceFinding).
+
+import { someWords } from "./parts/someWords.js";
+
+export const OWN_INVOICE_WORDS = {
+  en: {
+    t: "Your own invoice", h: "Now one of your own.", p: "Choose an invoice. You see everything Purser finds on it, and the file stays on this device.", p_open: "Choose an invoice. You see what is on it first. Then you hand it in, and Purser checks it.",
+    pick: "Choose your invoice", drop: "Drop your invoice here", tap: "Tap to choose", drop_p: "A PDF, at most 10 MB", drop_p2: "PDF, photo or XML, at most 15 MB", back: "To the Sandbox", again: "Choose another one",
+    n_photo: "A photo cannot be read on your device yet. Choose the PDF of this invoice.", n_xml: "An XML file cannot be read on your device yet. Choose the PDF of this invoice.", n_type: "This is not a PDF. Choose the PDF of your invoice.", n_big: "This file is larger than {max} MB. Choose a smaller one.", n_none: "This file is empty. Choose another one.", n_one: "One at a time here. Purser took the first.",
+    r_h: "Reading it on your device.", r_b: "Reading", k_h: "This is what Purser finds.", k_file: "Ready to hand in.", k_hid: "It has hidden text.", k_scan: "This is a picture.", k_scan_p: "There are no words in this PDF that your device can read. Fill in the four fields yourself.", k_none: "Your device cannot read this PDF.", k_none_p: "Fill in the four fields yourself.", k_lock: "This PDF is locked.", k_lock_p: "It has a password. Save it without one, and choose it again.", k_credit: "This is a credit note.", k_credit_p: "Nothing is paid on a credit note. Choose an invoice.",
+    goes: "Purser gets", stays: "Stays on this device", total: "Total", vat: "VAT", issue: "Invoice date", due: "Pay before", cur: "Currency", vendor: "Supplier", no: "Number", iban: "Account", file: "File", ends: "ends in {x}", not: "Not found", fill: "Not found. Fill it in.", f_bad: "Fill in this field.", f_due: "This day is before the invoice date.",
+    s_test: "Purser gets this with a made-up supplier and a test account.", s_hid: "That there is hidden text goes along. Its words stay here.", s_open: "If you go on, Purser gets this file and checks it. It never pays a real account in the pilot.", s_later: "Your device does not read this kind of file first. Purser reads it after you hand it in.",
+    hid_p: "You do not see it on the page. A computer does:", hid_n: "And {n} more.", hid_l: "Hidden text", unsure: "Your device could not check every part of this file for hidden text.",
+    why_no_contrast: "in the colour of the paper", why_transparent: "see-through", why_invisible: "invisible", why_tiny: "too small to see", why_covered: "under something else", why_clipped: "outside the page", why_switched_off: "on a layer that is off", why_piled: "all letters on one spot", why_note: "in a note that is not shown",
+    b_test: "Test this invoice", b_open: "Hand it in", run_h: "Purser checks it.", run_p: "It is read and checked, like every invoice.", passkey: "First you make your passkey. It takes a minute.",
+    e_wait: "This one waits for you.", e_new: "Purser does not know this supplier yet. So you check it once, and sign with Face ID.", e_sign: "Purser does not pay this one alone. You sign with Face ID.", e_b: "Open and sign", e_stop: "Purser stopped it.", e_hid: "There is text in your file that you do not see. A person looks at that first. Nothing is paid until then.", e_sb: "See what to do", e_open: "Open it", e_test: "This was a test. Your real invoices can come in later. {why}", e_again: "Another one", e_own: "Your own invoice is checked.", e_ob: "See what Purser says",
+    c_h: "Test your own invoice", c_p: "See what Purser finds on it. The file stays on this device.", c_po: "See what is on it, then hand it in.",
+  },
+  nl: {
+    t: "Je eigen factuur", h: "Nu een van jezelf.", p: "Kies een factuur. Je ziet alles wat Purser erop vindt, en het bestand blijft op dit apparaat.", p_open: "Kies een factuur. Je ziet eerst wat erop staat. Daarna lever je hem in, en Purser controleert hem.",
+    pick: "Kies je factuur", drop: "Laat je factuur hier los", tap: "Tik om te kiezen", drop_p: "Een pdf, hoogstens 10 MB", drop_p2: "Pdf, foto of XML, hoogstens 15 MB", back: "Naar de sandbox", again: "Kies een andere",
+    n_photo: "Een foto kan nog niet op je apparaat worden gelezen. Kies de pdf van deze factuur.", n_xml: "Een XML-bestand kan nog niet op je apparaat worden gelezen. Kies de pdf van deze factuur.", n_type: "Dit is geen pdf. Kies de pdf van je factuur.", n_big: "Dit bestand is groter dan {max} MB. Kies een kleiner bestand.", n_none: "Dit bestand is leeg. Kies een ander.", n_one: "Hier gaat het één voor één. Purser nam de eerste.",
+    r_h: "Lezen op je eigen apparaat.", r_b: "Lezen", k_h: "Dit vindt Purser erop.", k_file: "Klaar om in te leveren.", k_hid: "Er zit verborgen tekst in.", k_scan: "Dit is een plaatje.", k_scan_p: "In deze pdf staan geen woorden die je apparaat kan lezen. Vul de vier velden zelf in.", k_none: "Je apparaat kan deze pdf niet lezen.", k_none_p: "Vul de vier velden zelf in.", k_lock: "Deze pdf zit op slot.", k_lock_p: "Er zit een wachtwoord op. Bewaar hem zonder, en kies hem opnieuw.", k_credit: "Dit is een creditnota.", k_credit_p: "Op een creditnota wordt niets betaald. Kies een factuur.",
+    goes: "Purser krijgt", stays: "Blijft op dit apparaat", total: "Totaal", vat: "Btw", issue: "Factuurdatum", due: "Betalen voor", cur: "Valuta", vendor: "Leverancier", no: "Nummer", iban: "Rekening", file: "Bestand", ends: "eindigt op {x}", not: "Niet gevonden", fill: "Niet gevonden. Vul het in.", f_bad: "Vul dit veld in.", f_due: "Deze dag ligt voor de factuurdatum.",
+    s_test: "Purser krijgt dit met een verzonnen leverancier en een testrekening.", s_hid: "Dat er verborgen tekst is, gaat mee. De woorden blijven hier.", s_open: "Ga je verder, dan krijgt Purser dit bestand en controleert het. In de pilot betaalt het nooit naar een echte rekening.", s_later: "Je apparaat leest dit soort bestand niet eerst. Purser leest het nadat je het inlevert.",
+    hid_p: "Jij ziet het niet op de pagina. Een computer wel:", hid_n: "En nog {n}.", hid_l: "Verborgen tekst", unsure: "Je apparaat kon niet elk deel van dit bestand nakijken op verborgen tekst.",
+    why_no_contrast: "in de kleur van het papier", why_transparent: "doorzichtig", why_invisible: "onzichtbaar", why_tiny: "te klein om te zien", why_covered: "onder iets anders", why_clipped: "buiten de pagina", why_switched_off: "op een laag die uit staat", why_piled: "alle letters op één plek", why_note: "in een notitie die niet te zien is",
+    b_test: "Test deze factuur", b_open: "Lever hem in", run_h: "Purser controleert hem.", run_p: "Hij wordt gelezen en gecontroleerd, zoals elke factuur.", passkey: "Eerst maak je je passkey. Dat duurt een minuut.",
+    e_wait: "Deze wacht op jou.", e_new: "Purser kent deze leverancier nog niet. Dus controleer jij hem één keer, en teken je met Face ID.", e_sign: "Deze betaalt Purser niet alleen. Jij tekent met Face ID.", e_b: "Openen en tekenen", e_stop: "Purser hield hem tegen.", e_hid: "In je bestand staat tekst die je niet ziet. Daar kijkt eerst een mens naar. Tot dan wordt er niets betaald.", e_sb: "Bekijk wat je moet doen", e_open: "Bekijk hem", e_test: "Dit was een test. Je echte facturen kunnen later binnenkomen. {why}", e_again: "Nog een", e_own: "Je eigen factuur is gecontroleerd.", e_ob: "Kijk wat Purser zegt",
+    c_h: "Test je eigen factuur", c_p: "Zie wat Purser erop vindt. Het bestand blijft op dit apparaat.", c_po: "Zie wat erop staat, en lever hem daarna in.",
+  },
+} as const;
+
+/** What the card on the Sandbox page says (ownInvoiceCard). */
+const CARD = (k: string): boolean => k === "pick" || k.startsWith("c_");
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+/** What the page takes from the frame, and what of it goes to the server. Pure: no page needed to test it. */
+export const OWN_BODY_JS = String.raw`
+${/* The ways text is hidden, as the server knows them (src/ap/inbox.ts DEVICE_WHYS). */""}
+const OI_WHYS=['no_contrast','transparent','invisible','tiny','covered','clipped','switched_off','piled','note'];
+${/* The frame's answer, field by field: a value that has not the shape of its field is not there. A document can say what it likes; it can be no more than a value. */""}
+function ownTake(d){
+  const f=d&&typeof d.fields==='object'&&d.fields||{},line=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):'',is=(v,re)=>typeof v==='string'&&re.test(v)?v:null,day=(v)=>is(v,/^\d{4}-\d{2}-\d{2}$/)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))?v:null,amt=(v)=>is(v,/^\d{1,9}\.\d{2}$/);
+  return {failed:d.failed==='password'?'password':d.failed?'read':'',words:Number(d.words)>0,checked:d.checked===true,vendor:line(f.vendor,80)||null,no:is(f.no,/^[A-Za-z0-9][A-Za-z0-9\/-]{1,31}$/),issue:day(f.issue),due:day(f.due),total:amt(f.total),net:amt(f.net),vat:Number.isInteger(f.vat)&&f.vat>=0&&f.vat<=30?f.vat:null,iban:is(f.iban,/^[A-Z0-9]{4}$/),cur:is(f.cur,/^[A-Z]{3}$/),credit:f.credit===true,
+    hidden:(Array.isArray(d.hidden)?d.hidden:[]).slice(0,40).filter((h)=>h&&typeof h==='object').map((h)=>({why:OI_WHYS.includes(h.why)?h.why:'invisible',text:line(h.text,160)}))}}
+${/* The net amount that makes this total with this VAT: the document's own where that fits, else the cents that come nearest. */""}
+function ownNet(total,vat,net){const c=(v)=>Math.round(Number(v)*100),T=c(total),sum=(n)=>n+Math.round(n*vat/100),near=Math.round(T/(1+vat/100));
+  if(net&&sum(c(net))===T)return net;const best=[near,near-1,near+1].filter((n)=>n>0).sort((a,b)=>Math.abs(sum(a)-T)-Math.abs(sum(b)-T))[0]||1;return (best/100).toFixed(2)}
+${/* Everything a test sends, made here and nowhere else: the four values, how text was hidden if it was, and stand-ins for who it is from. v: total, vat, issue, due, cur, net. n: a number of this device's own making. */""}
+function ownBody(v,hidden,iban,n,nl){const whys=[...new Set(hidden.map((h)=>h.why))];
+  return {made_up:true,supplier:{name:(nl?'Oefenfirma ':'Practice firm ')+n,iban,language:nl?'nl':'en'},invoice_no:'TEST-'+v.issue.slice(0,4)+'-'+n,issue_date:v.issue,due_date:v.due,currency:v.cur,lines:[{description:nl?'Volgens de factuur':'As on the invoice',quantity:1,unit_price:ownNet(v.total,v.vat,v.net)}],vat_rate:v.vat,...(whys.length?{seen_on_device:whys}:{})}}
+`;
+
+export const OWN_INVOICE_JS = OWN_BODY_JS + String.raw`
+${/* --- An invoice of one's own, from picking it to Face ID (cloud/src/consoleOwn.ts) ---------------------------------------------- */""}
+const OI_W=` + json(someWords(OWN_INVOICE_WORDS, (k) => !CARD(k))) + String.raw`;
+const OC_W=` + json(someWords(OWN_INVOICE_WORDS, CARD)) + String.raw`;
+${/* The words of the card on the Sandbox page, apart: that page does not load the rest. */""}
+const oc=(k)=>OC_W[NL?'nl':'en'][k];
+const owi=(k,v)=>{let s=OI_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+const OI_MAX=10,OI_PDF='application/pdf,.pdf';
+${/* Picked on the Sandbox page, for the page it opens. */""}
+let ownHeld=null;
+${/* The field that asks the device for a file; at: the part of the page it belongs to. Answers what a button does to open it. */""}
+function ownPick(at,take){const f=el('input',''),was=at.querySelector('#own-file');if(was)was.remove();f.type='file';f.id='own-file';f.accept=agClosed(ME)?OI_PDF:OI_PDF+',image/jpeg,image/png,application/xml,text/xml,.jpg,.jpeg,.png,.xml';f.hidden=true;f.setAttribute('aria-hidden','true');f.onchange=()=>{const fs=[...(f.files||[])];f.value='';if(fs.length)take(fs)};at.append(f);
+  ${/* A file dropped anywhere on this part of the page. Beside it nothing happens: the browser never opens a file in the page's place. */""}
+  const had=!!at.ownTake;at.ownTake=take;if(!had){let n=0;const here=(e)=>at.contains(e.target)&&(at.id==='own-card'||!!at.querySelector('iframe')),over=(v)=>at.classList.toggle('oi-over',v),
+    on={dragenter(e){n++;over(here(e))},dragover(e){over(here(e))},dragleave(){n=Math.max(0,n-1);if(!n)over(false)},drop(e){n=0;over(false);const fs=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(here(e)&&fs.length)at.ownTake(fs)}};
+    for(const k of Object.keys(on)){const h=(e)=>{if(!at.isConnected){window.removeEventListener(k,h);return}if(![...((e.dataTransfer&&e.dataTransfer.types)||[])].includes('Files'))return;e.preventDefault();on[k](e)};window.addEventListener(k,h)}}
+  return ()=>f.click()}
+${/* The sheet: an empty one to drop on, and under it the frame that draws and reads. It stays one node from the empty sheet to the last mark, as a frame that is moved starts again. */""}
+function ownDoc(pick,said){
+  const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.src='/pdfview';f.className='od-p';f.tabIndex=-1;f.title=owi('t');f.setAttribute('referrerpolicy','no-referrer');
+  const name=el('b','',''),wait=el('div','od-w',[name,el('span','',owi('r_h'))]),empty=el('button','od-e',[ic('download'),el('b','',owi(matchMedia('(hover: none)').matches?'tap':'drop')),el('span','',owi(agClosed(ME)?'drop_p':'drop_p2'))]),roll=el('div','od-r',f),box=el('div','od',[roll,wait,empty]);empty.type='button';empty.onclick=pick;empty.tabIndex=-1;
+  let ready=false,buf=null,sent=false,read=false,t0=0;const post=(m,x)=>f.contentWindow.postMessage(m,'*',x||[]);
+  const answer=(R)=>{if(read)return;read=true;clearTimeout(t0);said(R)},send=()=>{if(!ready||!buf||sent||!f.contentWindow)return;sent=true;post({type:'pdf',read:true,data:buf},[buf])};
+  const on=(ev)=>{if(!f.isConnected){window.removeEventListener('message',on);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
+    if(d.type==='ready'){ready=true;post({type:'warm'});send()}
+    else if(d.type==='size'&&Number.isFinite(d.h)&&sent){f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px';box.classList.add('drawn')}
+    else if(d.type==='failed'){box.classList.add('no');wait.lastChild.textContent=t('cs.not_drawn')}
+    else if(d.type==='read'&&sent)answer(ownTake(d))
+    else if(d.type==='marked'&&Number.isFinite(d.y)){const y=d.y;if(y<roll.scrollTop+20||y>roll.scrollTop+roll.clientHeight-60)roll.scrollTo({top:Math.max(0,y-roll.clientHeight*.4),behavior:WL_CALM()?'auto':'smooth'})}};
+  window.addEventListener('message',on);
+  return {el:box,async take(file,only){name.textContent=String(file.name||'').slice(0,120);box.classList.add('taken');if(only){wait.lastChild.textContent=owi('s_later');return}t0=setTimeout(()=>answer(ownTake({failed:'read'})),17000);buf=await file.arrayBuffer().catch(()=>null);if(!buf)return answer(ownTake({failed:'read'}));send()},
+    mark(k){if(sent)post({type:'mark',k,label:k==='hidden'?owi('hid_l'):''})}}}
+${/* The running part, in one place. Where the live stage is there (./consoleLive.ts), it draws; else the paper stands with a line going over it until the answer is in. */""}
+async function ownRun(o){if(typeof liveRun==='function')return liveRun(o);
+  o.box.replaceChildren(...o.items.map((x)=>sgSheet(x.sheet,{})));const out=[];for(const x of o.items)out.push(await o.file(x));return o.done(out)}
+${/* How it ended, from the engine's answer. i: the invoice. */""}
+function ownEnd(i,to){
+  const hid=wlHeld(i)&&(i.findings||[]).some((f)=>f&&f.code==='hidden_text'&&f.level==='review'),fresh=i.status==='needs_vendor',held=!fresh&&wlHeld(i),signs=S.via==='starter'||!!(ME&&ME.approves)||((ME&&ME.scopes)||[]).includes('approve'),stop=hid||held;
+  const why=agClosed(ME)?agw(AG_W.en['g_why_'+ME.own_invoices]?'g_why_'+ME.own_invoices:'g_why_other'):null;
+  ${/* The company's own bill to a real account (./ownInvoice.ts): what Purser says of it. The pilot never pays it. */""}
+  const s=ownSays(i),at='#/invoices/'+encodeURIComponent(i.id);if(s||i.status==='paid_elsewhere')return {h:owi('e_own'),kids:[el('p','',s==='pay'?oww('pay'):s==='check'?oww('check').replace(/\.?$/,'.'):s?heldWhy(i)+'.':pmw('outside'))],go:sgGo(owi('e_ob'),at,'wl-own'),sheet:sgSheet(i,{as:s==='pay'?'ok':s==='hold'?'stop':'',...(to?{to}:{})}),id:i.id};
+  ${/* Paid, turned down or on its way since: that, and no longer that it waits. */""}
+  if(!stop&&!['needs_vendor','ready','waiting_cfo'].includes(i.status))return {h:owi('e_own'),kids:[el('p','',statusWords(i.status,i.status_words)+'.')],go:sgGo(owi('e_open'),at,'wl-own'),sheet:sgSheet(i,{as:i.status==='paid'?'signed':'',...(to?{to}:{})}),id:i.id};
+  return {h:owi(stop?'e_stop':'e_wait'),bad:stop,kids:[el('p','',hid?owi('e_hid'):held?heldWhy(i)+'.':owi(fresh?'e_new':'e_sign')),why?el('p','wl-fine',owi('e_test',{why})):null],
+    go:sgGo(owi(stop?'e_sb':signs?'e_b':'e_open'),at,'wl-own',stop||!signs?'':'scan-face'),sheet:sgSheet(i,{as:stop?'stop':signs?'sign':'other',...(to?{to}:{})}),id:i.id}}
+${/**
+ * The whole way on one stage. o.live: whether this page is still the open one. o.put(screen): puts a screen there. o.done(invoice):
+ * what comes after. Answers the first screen.
+ */""}
+function ownFlow(st,o){
+  const test=agClosed(ME),p=(...x)=>el('p','',x),say=(k,v)=>st.out.replaceChildren(note(owi(k,v),'bad'));let doc=null,sheet=null,box=null,R=null,file=null,turn=0,ibans=null,typing=[],last=null;
+  const open=()=>{const mine=++turn;doc=ownDoc(pick,(r)=>{if(mine===turn&&o.live())known(r)});box=el('div','oi-x');sheet=el('div','oi-w',[doc.el,box])};
+  const screen=(x)=>{st.el.classList.toggle('oi-on',!!x.quiet);o.put({...x,sheet,id:'own-'+turn})},choose=()=>sgGo(oc('pick'),pick,'own-pick','file-text');
+  const take=(fs)=>{const f=fs[0],kind=fileType(f),pdf=kind==='application/pdf',max=test||pdf?OI_MAX:15;
+    if(!f.size)return say('n_none');if(!pdf&&(test||!kind))return say(/^image\//.test(f.type)?'n_photo':/xml/.test(f.type)||/\.xml$/i.test(f.name||'')?'n_xml':'n_type');if(f.size>max*1048576)return say('n_big',{max});
+    ${/* A second file gets a sheet of its own: a frame reads one. */""}
+    if(file)open();file=f;R=null;last=null;typing=[];st.busy(false);
+    const b=sgGo(owi('r_b'),null,'own-busy','file-text');b.disabled=true;screen({h:owi('r_h'),kids:[p(String(f.name||'').slice(0,120))],go:b});doc.take(f,!pdf);
+    ${/* Asked for now, before this page knows anything of the file: the test accounts a practice invoice may name. */""}
+    if(test&&!ibans){ibans=api('/v1/sandbox').then((s)=>s.test_ibans.map((x)=>x.iban));ibans.catch(()=>{ibans=null})}
+    if(!pdf)known({...ownTake({}),only:true});if(fs.length>1)st.out.replaceChildren(note(owi('n_one'),'info'))};
+  const pick=ownPick(st.el,take);open();
+  ${/* What was found: what goes, in fields one can correct; what stays, in lines. */""}
+  const okCur=()=>['EUR','GBP','USD'].includes(R.cur);
+  const control=(k)=>{let c;if(k==='vat'||k==='cur'){c=el('select','field',(k==='vat'?[['',''],...[...new Set([21,9,0,...(R.vat!=null?[R.vat]:[])])].map((v)=>[String(v),v+'%'])]:['EUR','GBP','USD'].map((v)=>[v,v])).map(([v,l])=>{const x=el('option','',l);x.value=v;return x}));c.value=k==='cur'?'EUR':R.vat==null?'':String(R.vat)}
+    else{c=el('input','field');if(k==='total'){c.type='text';c.inputMode='decimal';c.maxLength=16;c.autocomplete='off';c.value=R.total?NL?R.total.replace('.',','):R.total:''}else{c.type='date';c.value=R[k]||''}}
+    c.id='own-'+k;return c};
+  const field=(k)=>{const c=control(k),got=k==='cur'||R[k]!=null,hint=el('span','oi-m',got?'':owi('fill')),l=el('label','',owi(k)+(k==='total'&&okCur()?' ('+R.cur+')':''));l.htmlFor=c.id;hint.id=c.id+'-m';c.setAttribute('aria-describedby',hint.id);const x=el('div','oi-i'+(got?'':' miss'),[l,c,hint]);
+    c.oninput=c.onchange=()=>{x.classList.remove('miss','bad');hint.textContent=''};typing.push({k,c,bad(w){x.classList.add('bad');hint.textContent=w;c.focus()}});x.dataset.k=k;return x};
+  const kept=(k,v)=>{const x=el('div','',[el('dt','',owi(k)),el('dd',v?'':'no',v||owi('not'))]);x.dataset.k=k;return x};
+  const hidden=()=>R.hidden.length?el('div','oi-h',[p(owi('hid_p')),el('ul','',R.hidden.slice(0,2).map((h)=>el('li','',[el('q','',h.text),' ',el('span','',owi('why_'+h.why))]))),R.hidden.length>2?p(owi('hid_n',{n:R.hidden.length-2})):null]):null;
+  async function known(r){R=r;const mine=turn,no=r.failed==='password'?'k_lock':r.credit?'k_credit':'';
+    ${/* Nothing can come of this one: said, with the one button to choose another. */""}
+    if(no){screen({h:owi(no),kids:[p(owi(no+'_p'))],go:choose()});return}
+    const blind=!r.only&&(r.failed||!r.words),acc=r.iban?owi('ends',{x:r.iban}):null,b=sgGo(owi(test?'b_test':'b_open'),null,'own-go');
+    const goes=test?el('form','oi-g',[el('h2','',owi('goes')),...['total','vat','issue','due'].map(field),okCur()?null:field('cur')]):null;if(goes){goes.id='own-form';goes.noValidate=true;goes.onsubmit=(e)=>{e.preventDefault();if(!b.disabled)b.click()}}
+    const all=[['vendor',r.vendor],['no',r.no],...(test?[]:[['issue',r.issue&&day(r.issue)],['due',r.due&&day(r.due)],['vat',r.vat==null?null:r.vat+'%'],['total',r.total&&(r.cur?ma(r.cur,r.total):r.total)]]),['iban',acc]],rows=r.only?[]:all.map((x)=>kept(...x));
+    b.onclick=()=>test?send(b):hand(b);
+    last={h:owi(r.hidden.length?'k_hid':blind?r.failed?'k_none':'k_scan':r.only?'k_file':'k_h'),bad:!!r.hidden.length,kids:[hidden(),blind&&test?p(owi(r.failed?'k_none_p':'k_scan_p')):null,goes,rows.length?el('section','oi-k',[test?el('h2','',owi('stays')):null,el('dl','',rows)]):null,
+      el('p','oi-s',[owi(r.only?'s_later':test?'s_test':'s_open'),test&&r.hidden.length?' '+owi('s_hid'):'',!r.hidden.length&&!blind&&!r.only&&!r.checked?' '+owi('unsure'):'',S.via==='starter'?' '+owi('passkey'):''])],go:b,quiet:sgAside(owi('again'),pick,'own-again')};screen(last);
+    ${/* They are all here; they are shown one after the other, on the document and beside it, a tenth of a second apart. */""}
+    const seen=[...st.el.querySelectorAll('.sg-in [data-k]')];
+    for(const k of ['vendor','no','issue','due','vat','total','iban','cur',...(r.hidden.length?['hidden']:[])]){const row=seen.find((x)=>x.dataset.k===k),got=k==='hidden'||r[k]!=null&&!!row;if(got)doc.mark(k);if(row)row.classList.add('on');if(got)await new Promise((ok)=>setTimeout(ok,WL_CALM()?0:95));if(mine!==turn||!o.live())return}}
+  ${/* The values as they stand in the fields; the first that is missing is asked for. */""}
+  const values=()=>{const v={cur:R.cur,net:null};for(const {k,c,bad} of typing){const x=k==='total'?smMoney(c.value):c.value;if(k==='total'?!/^\d{1,9}\.\d{2}$/.test(x)||!(Number(x)>0):!x){bad(owi('f_bad'));return null}v[k]=k==='vat'?Number(x):x}
+    if(v.due<v.issue){typing.find((x)=>x.k==='due').bad(owi('f_due'));return null}
+    ${/* The document's own net amount, as long as nobody changed what goes with it. */""}
+    if(v.total===R.total&&v.vat===R.vat)v.net=R.net;return v};
+  ${/* Asked: the first thing one sees is that it began. ask(): the request; paper: what was sent, for the running part. Not taken: back to what was found, with why. */""}
+  const running=async(b,paper,ask)=>{const mine=turn,was=b.firstChild.textContent;let got=null,err=null;b.disabled=true;b.firstChild.textContent=owi('r_b');
+    try{if(paper){const wait=sgGo(owi('r_b'),null,'own-busy');wait.disabled=true;screen({h:owi('run_h'),kids:[p(owi('run_p'))],go:wait})}sheet.classList.toggle('run',!!paper);st.busy(true);
+      const one=async()=>{try{return got=await ask()}catch(e){err=e;throw e}};if(paper)await ownRun({box,items:[{key:'own',sheet:paper}],file:one,done:async()=>{}});else await one()}
+    catch(e){err=err||e}finally{st.busy(false)}
+    if(!o.live()||mine!==turn||err instanceof Expired)return;if(!err&&got&&got.invoice&&got.kind!=='duplicate_document'){engineStale();st.el.classList.remove('oi-on');await o.done(got.invoice);return}
+    b.disabled=false;b.firstChild.textContent=was;sheet.classList.remove('run');box.replaceChildren();screen(last);st.out.replaceChildren(note(err?wlSays(err):t(got&&got.kind==='duplicate_document'?'cs.eng.duplicate':'cs.eng.filed_other'),'bad'))};
+  ${/* A test: the four values and stand-ins (ownBody). Nothing else of the file is in reach of this request. */""}
+  const send=async(b)=>{const v=values();if(!v)return;const n=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000),seen=R.hidden;b.disabled=true;
+    ${/* Looking around with the pilot key alone: the passkey is made first, and only then it says that something is being checked. */""}
+    try{await wlKeyed()}catch(e){b.disabled=false;if(!(e instanceof Expired))st.out.replaceChildren(note(e.message,'bad'));return}
+    const xs=await(ibans||api('/v1/sandbox').then((s)=>s.test_ibans.map((x)=>x.iban))).catch(()=>null);if(!xs||!xs.length){b.disabled=false;st.out.replaceChildren(note(t('cs.no_answer'),'bad'));return}
+    const own=xs.filter((x)=>x.startsWith(NL?'NL':'GB')),at=own.length?own:xs,body=ownBody(v,seen,at[Number(n)%at.length],n,NL);
+    await running(b,{id:'own',vendor:body.supplier.name,invoice_no:body.invoice_no,issue_date:v.issue,due_date:v.due,total:v.total,currency:v.cur,account_ending:body.supplier.iban.slice(-4),findings:[]},()=>api('/v1/sandbox/invoices',{method:'POST',body}))};
+  ${/* The company's agreement is on record: the file itself goes, the way it always did. */""}
+  const hand=(b)=>running(b,null,async()=>{const base64=await readBase64(file).catch(()=>{throw new Error(t('cs.eng.unreadable'))});return engineCall('/v1/engine/documents',{method:'POST',body:{filename:String(file.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime:fileType(file),base64}})});
+  if(ownHeld){const fs=ownHeld;ownHeld=null;setTimeout(()=>{if(o.live())take(fs)},0)}
+  return {h:owi('h'),kids:[p(owi(test?'p':'p_open'))],go:choose(),sheet,id:'own-1'}}
+${/* The same invoice counts for the last of the first steps too, in this browser. */""}
+const ownMine=(i)=>{if(i&&i.id)try{localStorage.setItem(wlKey(),JSON.stringify(Object.assign(wlMarks(),{own_id:i.id})))}catch(e){}};
+${/* #/own: from the Sandbox, or by its address. */""}
+async function ownView(o){${/* Asked by the first steps (./consoleWelcome.ts ownKit): what this file holds, and no page. */""}
+  if(o&&o.kit===true)return {ownFlow,ownEnd,ownMine};
+  const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/invoices');title(owi('t'));
+  const st=sgStage(),put=(x)=>{st.show(x).focus({preventScroll:true})},begin=()=>{const x=ownFlow(st,{live,put,async done(got){ownMine(got);const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const e=ownEnd(((ev&&ev.items)||[]).find((x)=>x.id===got.id)||got);e.go.addEventListener('click',()=>wlMark('own'));put({...e,quiet:sgAside(owi('e_again'),()=>put(begin()),'own-more')})}});return {...x,quiet:sgAside(owi('back'),'#/sandbox','own-back')}};
+  view().replaceChildren(el('div','sg-page',st.el));st.show(begin())}
+${/* The way to it on the Sandbox page: the file is picked or dropped here, and the page it opens takes it. */""}
+function ownInvoiceCard(){const card=el('section','card oi-c');const pick=ownPick(card,(fs)=>{ownHeld=fs;go('#/own')}),b=btn(oc('pick'),'primary','file-text');b.id='own-pick';b.onclick=pick;card.id='own-card';
+  card.append(el('div','',[el('h2','',oc('c_h')),el('p','m',oc(agClosed(ME)?'c_p':'c_po'))]),b);return card}
+`;
+
+export const OWN_INVOICE_CSS = `
+${/* The document: one white sheet the size of the page it stands on, its own frame in it (./ownRead.ts). */""}
+.oi-w:not(.run) { justify-self: center; width: min(100%, calc((100dvh - var(--top) - 168px) / 1.414)); } .oi-w.run > .od, .oi-w:not(.run) > .oi-x { display: none; }
+.od { position: relative; aspect-ratio: 1 / 1.414; overflow: hidden; border-radius: 6px; background: #fff; color: #0b1c2c; box-shadow: 0 0 0 1px rgba(11, 28, 44, .12), 0 30px 50px -26px rgba(11, 28, 44, .35); } .od-r { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; } .od-p { display: block; width: 100%; height: 100%; border: 0; background: #fff; pointer-events: none; }
+.od-w, .od-e { position: absolute; inset: 0; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 10px; width: 100%; padding: 32px; border: 0; background: #fff; color: #0b1c2c; font: 400 18px/1.4 var(--face); text-align: center; overflow-wrap: anywhere; } .od-w b, .od-e b { font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+.od-e { cursor: pointer; } .od-e::before { content: ""; position: absolute; inset: 22px; border: 3px dashed #9fb0b8; border-radius: 14px; } .od-e .ic svg { display: block; width: 44px; height: 44px; margin: 0 0 8px; color: #007f78; } .od.taken .od-e { display: none; } .oi-over .od { outline: 5px solid var(--accent); outline-offset: 6px; } .oi-over .od-e::before { border-color: #007f78; }
+.od-w { transition: opacity .18s; } .od:not(.taken) .od-w { visibility: hidden; } .od.drawn .od-w { opacity: 0; visibility: hidden; transition: opacity .18s, visibility 0s .18s; } .od.taken:not(.drawn, .no) .od-w::after { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: #007f78; animation: od-scan 1.1s linear infinite; will-change: transform; } .sg.busy .od::after { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: #007f78; animation: od-scan 1.1s linear infinite; will-change: transform; } @keyframes od-scan { from { transform: translateY(0); } to { transform: translateY(min(80vh, 900px)); } }
+${/* What was found, beside it: what goes in fields, what stays in lines. Each comes up as its mark goes on the document. */""}
+:root body #view .sg.oi-on h1 { font-size: clamp(30px, min(3.6cqi, 6.4vh), 56px); } @media (min-width: 861px), (min-aspect-ratio: 1/1) { .sg.oi-on .sg-in { padding-top: clamp(20px, 5vh, 64px); } } :root body #view .sg.oi-on.bad h1 { font-size: clamp(28px, min(3.1cqi, 5.6vh), 50px); } :root body #view .sg.oi-on h2 { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; line-height: 1.3; font-weight: 680 !important; letter-spacing: -.01em; } .oi-g > h2::before, .oi-k > h2::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); } .oi-k > h2::before { background: var(--muted); }
+.oi-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; max-width: 540px; margin: 22px 0 0; } .oi-i, .oi-k dl > div { opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .24s cubic-bezier(.2, .7, .2, 1); } .oi-i.on, .oi-k dl > .on { opacity: 1; transform: none; }
+.signed-in #view .oi-i label { display: block; margin: 0 0 4px; font-size: 16px; font-weight: 400; color: var(--muted); } .signed-in #view .oi-i .field { width: 100%; height: 48px; padding: 0 12px; border: 2px solid var(--track) !important; border-radius: 12px; background: var(--surface); color: var(--text); font: 640 19px/1.2 var(--face); } .signed-in #view .oi-i:is(.miss, .bad) .field { border-color: var(--refused) !important; } .oi-m { display: block; font-size: 16px; line-height: 1.35; color: var(--refused); } .oi-m:empty { display: none; }
+.oi-k { max-width: 540px; margin: 20px 0 0; } .oi-k dl { margin: 8px 0 0; font-size: 17px; line-height: 1.4; } .oi-k dl > div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 14px; padding: 5px 0; } .oi-k dt { color: var(--muted); } .oi-k dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } .oi-k dd.no { font-weight: 400; color: var(--muted); } .signed-in #view .oi-on .sg-in > p.oi-s { margin-top: 18px; max-width: 46ch; font-size: 17px; line-height: 1.45; color: var(--text); }
+.oi-h { max-width: 540px; margin: 20px 0 0; padding: 14px 18px; border: 2px solid var(--refused); border-radius: 14px; font-size: 17px; line-height: 1.4; } .signed-in #view .oi-h p { margin: 0; } .oi-h ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; } .oi-h q { font-weight: 660; overflow-wrap: anywhere; } .oi-h li span { color: var(--muted); }
+.signed-in #view .oi-c { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; margin: 0 0 16px; padding: 26px; } .signed-in #view .oi-c h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; } .oi-c p { margin: 0; } .signed-in #view .oi-c .btn { min-height: 56px; padding: 0 24px; font-size: 18px; border-radius: 14px; } .oi-c.oi-over { outline: 4px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 860px) and (max-aspect-ratio: 1/1) { .oi-w:not(.run) { width: 100%; } .od { aspect-ratio: auto; height: 38dvh; } .od:not(.taken) { height: 34dvh; } .oi-g { gap: 8px 12px; margin-top: 14px; } .oi-k { margin-top: 14px; } .oi-k dl > div { grid-template-columns: 118px minmax(0, 1fr); } .signed-in #view .oi-c .btn { flex: 1 1 100%; justify-content: center; } }
+@media (max-height: 940px) and (min-width: 861px) { .oi-g { margin-top: 14px; gap: 6px 18px; } .oi-k { margin-top: 12px; } .oi-k dl { margin-top: 4px; } .oi-k dl > div { padding: 2px 0; } .oi-h { margin-top: 12px; padding: 10px 16px; } .signed-in #view .oi-i .field { height: 44px; } .signed-in #view .oi-on .sg-in > p.oi-s { margin-top: 10px; } }
+@media (prefers-reduced-motion: reduce) { .oi-i, .oi-k dl > div, .od-w { transition: none; } }
+`;

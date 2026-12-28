@@ -42,9 +42,9 @@ export const WELCOME_WORDS = {
     r_way: "On its way", r_signed: "Signed and paid",
     all_h2: "That was the start.", all_p2: "You skipped a step or more. They are under Show everything, for whenever you like.", s_skipped: "Skipped", s_on_p: "One small practice invoice waits. Purser may pay it by itself now.", s_on_b: "Let Purser pay it", 
     w_sign: "This one waits for a signature.", w_sign_p: "In your company somebody else signs. They open it here and use their passkey.", w_small_p: "Whoever approves payments in your company switches this on, once, with their passkey.", w_pay_p: "Somebody who may put payments forward lets Purser pay it.", w_look_p: "With your role you look along. Somebody who works with the invoices brings one in.",
-    e_429: "That is a lot of practice invoices for one hour. Wait a little and try again.", e_403: "Your role does not allow this. Ask the owner of your company.", e_stop: "All payments are stopped in your company. Start them again at the top of the page first.", s_odd: "It came in, but Purser stopped it: {why}.", s_odd_b: "Look at it", s_mine: "Your own invoice came in.",
+    e_429: "That is a lot of practice invoices for one hour. Wait a little and try again.", e_403: "Your role does not allow this. Ask the owner of your company.", e_stop: "All payments are stopped in your company. Start them again at the top of the page first.", s_odd: "It came in, but Purser stopped it: {why}.", s_odd_b: "Look at it",
     more: "Show everything", skip1: "Skip this step", s_first: "Purser read it.", s_first_p: "{who} asks for {amt}. Purser found nothing wrong with it.", s_first_b: "Now one with a trap", s_first_l: "Look at the invoice", s_trap: "Now one with a trap.", s_trap_p: "This one asks for another bank account than the supplier's own. See whether Purser notices.", s_trap_b: "Bring in the trap", s_big: "Now one for you.", s_big_p: "An invoice above {max}. Purser may not pay it alone, so it waits for you.", s_big_b: "Bring it in", s_pass: "The first time you make your passkey there. It takes a minute.", s_one: "Let Purser pay one.", s_one_p: "A small practice invoice, at most {max}. You say yes once, and Purser pays it.", s_one_b: "Bring in a small one",
-    s_own: "Now one of your own.", s_own_p: "Purser reads it and checks it like the others. It never pays a real account in the pilot.", s_own_mail: "Or mail it to", s_own_list: "Import your supplier list", s_own_l: "Then Purser also checks the bank account.", s_own_got: "Your own invoice is checked.", s_own_b: "See what Purser says", 
+    s_own_mail: "Or mail it to", s_own_list: "Import your supplier list", s_own_l: "Then Purser also checks the bank account.", 
   },
   nl: {
     h: "Je eerste stappen", all_h: "Dat is Purser.", all_p: "Je zag Purser lezen, controleren, tegenhouden en betalen. Alles wat je deed staat op Start.", all_home: "Naar Start", all_more: "Meer oefenfacturen",
@@ -70,9 +70,9 @@ export const WELCOME_WORDS = {
     r_way: "Onderweg", r_signed: "Getekend en betaald",
     all_h2: "Dat was het begin.", all_p2: "Je sloeg een of meer stappen over. Ze staan onder Laat alles zien, voor wanneer je wilt.", s_skipped: "Overgeslagen", s_on_p: "Er wacht één kleine oefenfactuur. Purser mag die nu zelf betalen.", s_on_b: "Laat Purser hem betalen", 
     w_sign: "Deze wacht op een handtekening.", w_sign_p: "In jouw bedrijf tekent iemand anders. Die opent hem hier en gebruikt zijn passkey.", w_small_p: "Wie in jouw bedrijf betalingen goedkeurt, zet dit één keer aan met een passkey.", w_pay_p: "Iemand die betalingen mag klaarzetten, laat Purser hem betalen.", w_look_p: "Met jouw rol kijk je mee. Iemand die met de facturen werkt, haalt er een op.",
-    e_429: "Dat zijn veel oefenfacturen voor één uur. Wacht even en probeer het opnieuw.", e_403: "Met jouw rol mag dit niet. Vraag het de eigenaar van je bedrijf.", e_stop: "Alle betalingen staan stil in je bedrijf. Zet ze eerst bovenaan de pagina weer aan.", s_odd: "Hij is binnen, maar Purser hield hem tegen: {why}.", s_odd_b: "Bekijk hem", s_mine: "Je eigen factuur is binnen.",
+    e_429: "Dat zijn veel oefenfacturen voor één uur. Wacht even en probeer het opnieuw.", e_403: "Met jouw rol mag dit niet. Vraag het de eigenaar van je bedrijf.", e_stop: "Alle betalingen staan stil in je bedrijf. Zet ze eerst bovenaan de pagina weer aan.", s_odd: "Hij is binnen, maar Purser hield hem tegen: {why}.", s_odd_b: "Bekijk hem",
     more: "Laat alles zien", skip1: "Sla deze stap over", s_first: "Purser heeft hem gelezen.", s_first_p: "{who} vraagt {amt}. Purser vond er niets verkeerds aan.", s_first_b: "Nu een met een valstrik", s_first_l: "Bekijk de factuur", s_trap: "Nu een met een valstrik.", s_trap_p: "Deze vraagt om een andere rekening dan die van de leverancier. Kijk of Purser het ziet.", s_trap_b: "Haal de valstrik op", s_big: "Nu een voor jou.", s_big_p: "Een factuur boven {max}. Purser mag die niet alleen betalen, dus hij wacht op jou.", s_big_b: "Haal hem op", s_pass: "De eerste keer maak je daar je passkey. Dat duurt een minuut.", s_one: "Laat Purser er een betalen.", s_one_p: "Een kleine oefenfactuur, hoogstens {max}. Jij zegt één keer ja, en Purser betaalt hem.", s_one_b: "Haal een kleine op",
-    s_own: "Nu een van jezelf.", s_own_p: "Purser leest en controleert hem net als de andere. In de pilot betaalt het nooit naar een echte rekening.", s_own_mail: "Of mail hem naar", s_own_list: "Importeer je leverancierslijst", s_own_l: "Dan controleert Purser ook het rekeningnummer.", s_own_got: "Je eigen factuur is gecontroleerd.", s_own_b: "Kijk wat Purser zegt", 
+    s_own_mail: "Of mail hem naar", s_own_list: "Importeer je leverancierslijst", s_own_l: "Dan controleert Purser ook het rekeningnummer.", 
   },
 } as const;
 
@@ -150,6 +150,9 @@ function firstPasskey(){if(wlPk)return wlPk;
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how))}};
     document.body.append(d);d.showModal()})}
 
+${/* Looking around with the pilot key alone: the passkey now, before a page says that something is on its way. Everybody else has one. */""}
+const wlKeyed=async()=>{if(S.via==='starter')await stepUp()};
+
 ${/* Claude at work: the tokens so far, a bar for each of the newest calls, and what they were for. set() draws it again. */""}
 function claudeWork(){
   const box=el('section','card wl-c'),big=el('b','wl-big num','0'),st=el('span','wl-on'),bars=el('div','wl-bars'),rows=el('dl','wl-dl'),said=el('p','');let shown=0,frame=0;box.id='claude-work';
@@ -180,8 +183,7 @@ function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id
 function wlPdf(cls,after){const b=btn(wlw(cls?'s_saved_b':'t_pdf'),cls,'download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/sandbox/time.pdf?lang='+L.lang,'purser-hours-saved.pdf');if(after)after()}catch(e){if(!(e instanceof Expired))b.after(note(e.message,'bad'))}finally{b.disabled=false}};return b}
 ${/** The way on Home back to the first steps, until they are done: null then. n: how far; next: the step that comes. */""}
 function welcomeLine(items,H){const d=wlDone(items,H),next=wlNext(d);
-  ${/* While its own invoices cannot come in yet there is nothing to go on with: the Welcome page says why. */""}
-  if(!next||(next==='own'&&agClosed(ME)))return null;return wlw('line_h')+', '+wlw('n',{a:WL_STEPS.indexOf(next)+1,b:WL_STEPS.length}).toLowerCase()}
+  if(!next)return null;return wlw('line_h')+', '+wlw('n',{a:WL_STEPS.indexOf(next)+1,b:WL_STEPS.length}).toLowerCase()}
 ${/** From an invoice's page back to the steps, while they go on. */""}
 const wlOn=()=>{const k=wlMarks();return inSandbox(ME)&&k.on&&!k.all};
 const wlBack=()=>{const a=el('a','back wl-back',[ic('arrow-left'),' '+wlw('back')]);a.href='#/welcome';return a};
@@ -232,12 +234,14 @@ function wlTwo(T){
   const n=field('wl-n',T&&T.invoices,wlw('q_n')),h=field('wl-h',T&&T.hours,wlw('q_h')),np=per(wlw('q_n'),T&&T.invoices_per),hp=per(wlw('q_h'),T&&T.hours_per),${/* "1.000" is a thousand, "2,5" two and a half. */""}num=(x)=>{const v=x.value.trim();return Number(/^[1-9]\d{0,2}([.,]\d{3})+$/.test(v)?v.replace(/[.,]/g,''):v.replace(',','.'))},nOk=()=>num(n)>=1&&Number.isInteger(num(n));
   return {rows:[el('p','',[wlw('f_n'),' ',n,' '+wlw('f_n2')+' ',np]),el('p','',[wlw('f_h'),' ',h,' '+wlw('f_h2')+' ',hp])],ok:()=>nOk()&&num(h)>0,first:()=>nOk()?h:n,
     send:()=>api('/v1/sandbox/time',{method:'POST',body:{invoices:num(n),invoices_per:np.value,hours:num(h),hours_per:hp.value}})}}
+${/* The last step's own way in (./consoleOwn.ts) is a file of its own where the portal is served in parts: fetched for that step, not for the four before it. */""}
+const ownKit=()=>typeof partsOf==='function'?partsOf('ownView').then(()=>PART_VIEW.ownView({kit:true})):ownView({kit:true});
 async function welcomeView(){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/overview');
   title(wlw('h'));wlMark('on');
   ${/* Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser. */""}
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening():null);
-  const st=sgStage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null;st.text.id='wl-now';
+  const st=sgStage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null,OWN=null;st.text.id='wl-now';
   const more=el('details','wl-all-of',[el('summary','',[wlw('more'),ic('chevron-down')]),side,lanes.el,mineBox,strip]);more.id='wl-more';more.hidden=true;
   view().replaceChildren(el('div','sg-page wl',[seenBefore?el('div','wl-seen',note(huw('o_seen',{when:stamp(seenBefore)}),'warn')):null,st.el,el('div','sg-b',more)]));
   const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,lost:!ev,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
@@ -264,16 +268,16 @@ async function welcomeView(){
         const i=D.items.find((x)=>x.id===id);if(live()&&i&&(k==='small-in'&&!wlSmall(i)||k==='sign-in'&&!wlBig(i))){const a=el('a','',wlw('s_odd_b'));a.href=page(i);st.out.replaceChildren(el('p','',[wlw('s_odd',{why:heldWhy(i)})+' ',a]))}}
       catch(x){b.disabled=false;b.firstChild.textContent=wlw(word);fail(x)}finally{st.busy(false)}};return {go:b}};
   ${/* Each step: its heading, what stands under it, its one button and the paper beside it. */""}
+  const dotsOf=(cur,d)=>{const e=d||wlDone(D.items,D.H);return {dots:WL_STEPS.map((k)=>k===cur?'at':e[k]?'on':''),says:wlw('n',{a:WL_STEPS.indexOf(cur)+1,b:WL_STEPS.length})}};
   const STEP={
     own(){const xs=D.items.filter(wlOwn),i=xs.find((x)=>x.id===wlMarks().own_id)||xs.find(ownSays)||xs[0];
-      if(i){const s=ownSays(i),a=sgGo(wlw('s_own_b'),page(i),'wl-own');a.onclick=()=>wlMark('own');
-        return {h:wlw(s||i.status==='paid_elsewhere'?'s_own_got':'s_mine'),kids:[p(s==='pay'?oww('pay'):s==='check'?oww('check').replace(/\.?$/,'.'):s||wlHeld(i)?heldWhy(i)+'.':i.status==='paid_elsewhere'?pmw('outside'):statusWords(i.status,i.status_words)+'.')],go:a,...on(i,s==='pay'?'ok':wlHeld(i)&&s!=='check'?'stop':'')}}
-      ${/* The agreement is not on record, or Purser's own record is not finished (./consoleAgreement.ts): said, and nothing to press. */""}
-      if(agClosed(ME))return {h:wlw('s_own'),kids:[p(huw('o_p')),el('p','wl-fine',agGate(ME,'g_page'))],go:sgGo(huw('o_b'),'#/sandbox','wl-own-try'),...on(null,'')};
+      ${/* How it ended, a test or the company's own (./consoleOwn.ts). */""}
+      if(i){const e=OWN.ownEnd(i,to());e.go.addEventListener('click',()=>wlMark('own'));return e}
+      ${/* One way for everybody (./consoleOwn.ts): the document in view, its fields marked. A test until the agreement is on record, and then the file itself. */""}
+      const extra=(x)=>({...x,...dotsOf('own'),quiet:x.quiet||sgAside(wlw('skip1'),()=>{wlMark('no_own');reopen(null)},'wl-skip1')});
+      const x=OWN.ownFlow(st,{live,put:(y)=>st.show(extra(y)).focus({preventScroll:true}),done:(got)=>{OWN.ownMine(got);return draw(true)}});if(agClosed(ME))return x;
       const list=el('a','',wlw('s_own_list'));list.href='#/suppliers';
-      ${/* The upload's own button is the one of this screen: it stands where the others stand. */""}
-      const up=uploadRow({filed:async(r)=>{const x=r&&(r.invoice||r);if(x&&x.id)try{localStorage.setItem(wlKey(),JSON.stringify(Object.assign(wlMarks(),{own_id:x.id})))}catch(e){}await draw(true)}}),b=up.querySelector('.btn.primary');b.classList.add('sg-go');b.id='wl-up';
-      return {h:wlw('s_own'),kids:[p(wlw('s_own_p')),up,ME.inbox?el('p','wl-fine',[wlw('s_own_mail')+' ',el('b','',ME.inbox)]):null,el('p','wl-fine',[list,'. '+wlw('s_own_l')])],go:b,...on(null,'')}},
+      return {...x,kids:[...x.kids,ME.inbox?el('p','wl-fine',[wlw('s_own_mail')+' ',el('b','',ME.inbox)]):null,el('p','wl-fine',[list,'. '+wlw('s_own_l')])]}},
     time(){const Q=wlTwo(D.time&&D.time.told),counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),b=sgGo(wlw(counted?'q_go':'q_keep'),null,'wl-times'),f=el('form','wl-q',Q.rows);b.type='submit';f.id='wl-qf';b.setAttribute('form',f.id);
       f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){st.out.replaceChildren(note(wlw('q_bad'),'bad'));Q.first().focus();return}
         b.disabled=true;try{await Q.send();open='saved';await draw(true)}catch(x){b.disabled=false;fail(x)}};
@@ -314,11 +318,12 @@ async function welcomeView(){
     if(D.lost){D.items=[];const b=sgGo(t('cs.state.retry'),()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})},'wl-again','');return put({h:wlw('h'),kids:[p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.']))],go:b,...on()})}
     const d=wlDone(D.items,D.H),sk=wlSkip(d),passed=Object.keys(sk).length,all=!wlNext(d),extra=open==='time'||open==='saved';${/* A step picked from the list and done since: on to the next. */""}if(open&&!extra&&d[open])open=null;if(fresh&&!D.items.some((i)=>i.id===fresh))fresh=null;const cur=fresh?'get':open||wlNext(d);
     side.replaceChildren(stepList(WL_STEPS,d,sk,cur,reopen));
+    if(cur==='small')ownKit().catch(()=>{});if(cur==='own'&&!OWN){try{OWN=await ownKit()}catch(e){fail(e)}if(!OWN||!live())return}
     let got;
     if(all&&!open&&!fresh){if(!wlMarks().all)more.open=true;wlMark('all');
       ${/* What it saves is asked here, once there is something to compare: two questions, one link away. */""}
       got={h:wlw(passed?'all_h2':'all_h'),kids:[p(wlw(passed?'all_p2':'all_p'))],go:sgGo(wlw('all_home'),'#/overview','wl-all'),quiet:D.time&&D.time.told?sgAside(wlw('all_more'),'#/sandbox'):sgAside(wlw('q_ask'),()=>reopen('time'),'wl-ask'),sheet:el('div','iv-ls',shown()),id:'all'}}
-    else{got=fresh?STEP.first():STEP[cur]();if(!extra){got.dots=WL_STEPS.map((k)=>k===cur?'at':d[k]?'on':'');got.says=wlw('n',{a:WL_STEPS.indexOf(cur)+1,b:WL_STEPS.length})}}
+    else{got=fresh?STEP.first():STEP[cur]();if(!extra)Object.assign(got,dotsOf(cur,d))}
     if(!extra&&!fresh&&cur&&cur!=='get'&&!(all&&!open))got.quiet=sgAside(wlw('skip1'),()=>{wlMark('no_'+cur);reopen(null)},'wl-skip1');
     more.hidden=!D.items.length;put(got);
     lanes.set(D.items,D.H,D.on);

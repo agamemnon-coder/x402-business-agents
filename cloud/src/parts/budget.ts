@@ -13,7 +13,9 @@ export const PORTAL_BUDGET = {
     // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
     // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
     // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
-    welcomeView: 9_500, sandboxView: 14_400, airwallexView: 13_500,
+    // 28 December 2026: an invoice of one's own is a file of its own (ownView, ./consoleOwn.ts), which the first steps fetch for their last
+    // one; the Sandbox lost its form for it (was 14,400), and the first steps fetch that file themselves (was 9,500).
+    welcomeView: 9_700, sandboxView: 12_600, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.

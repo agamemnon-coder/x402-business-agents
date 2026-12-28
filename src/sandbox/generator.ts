@@ -55,6 +55,8 @@ export interface SandboxInvoice {
   /** One line printed under the payment details (a bank change, an urgent request), as the supplier wrote it. */
   note: string | null;
   email: { fromName: string; from: string; subject: string; body: string; auth: "pass" | "fail" } | null;
+  /** Typed from a person's own PDF, in which their device found text a person does not see: how it was hidden (src/ap/inbox.ts deviceFinding). It only ever holds. */
+  seenOnDevice?: readonly string[];
   /** What Purser's checks are expected to do with it (test/pilot-generator.test.ts holds the fraud ones to it). */
   expect: { held: boolean; why: string };
 }

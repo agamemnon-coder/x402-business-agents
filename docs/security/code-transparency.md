@@ -131,7 +131,8 @@ the text, so the text's hash is fixed at build).
 the same value. Every other script on the approval pages is inline, where an integrity attribute does not apply; those
 stay pinned by their CSP (hash on kit11, nonce on purser-try, both unchanged) and by their SHA-384 in the manifest.
 pdf.js is imported by `/pdfview`'s inline module, not by a tag, and is listed under `files`
-(`/assets/pdfjs.mjs`).
+(`/assets/pdfjs.mjs`). The walk for hidden text it imports beside it (`/assets/pdfhidden.mjs`) is no file: the Worker
+writes it from its own code (`cloud/src/ownRead.ts`), so it is covered by the Worker's own hash.
 
 **Served.** Each site serves its current record (the signed manifest with its log entry) at
 `/.well-known/purser-code-manifest.json`: purser-try's Worker reads the file the deploy put beside its assets
