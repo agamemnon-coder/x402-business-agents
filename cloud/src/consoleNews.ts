@@ -3,8 +3,8 @@
 //
 // - The line shows once for each release, under whatever needs this person, and closes with its button. It is not a
 //   pop-up, takes no focus and is not read out by itself.
-// - Seen is kept in this browser, for this person: the newest release's day and nothing else. Without storage the line
-//   shows again on the next visit. A guest of the demo and a company with nothing in it yet do not get the line.
+// - Seen is kept in this browser, for this person: the newest release's day and nothing else. A first visit is told
+//   nothing, and neither is a browser that keeps nothing. A guest of the demo and a company with nothing in it yet do not get the line.
 import { NEWS } from "./whatsNew.js";
 
 export const NEWS_WORDS = {

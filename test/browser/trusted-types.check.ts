@@ -119,6 +119,8 @@ for (const without of [false, true]) {
   ok(icons > 10, `${as}: the icons are drawn (${icons})`);
   // The PDF frame as the invoice's page uses it: made sandboxed, handed the bytes by postMessage.
   const drawn = await p.evaluate(async (bytes) => {
+    // Far below the edge of the screen, where a browser gives a frame no animation frames: it is drawn all the same.
+    const far = document.createElement("div"); far.style.height = "4000px"; document.body.append(far); scrollTo(0, 0);
     const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.src = "/pdfview";
     return new Promise<string>((done) => {
       setTimeout(() => done("no answer"), 25_000);

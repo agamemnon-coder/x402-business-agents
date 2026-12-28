@@ -3186,6 +3186,9 @@ export function pdfViewPage(n: string, origin: string): string {
 import {getDocument,GlobalWorkerOptions} from ${lib};
 const LIMIT_MS=15000,MAX_PAGES=6;
 let worker=null,task=null,timer=null,done=false,made='';
+${/* A frame below the edge of the screen gets no animation frames from the browser, and pdf.js draws in those: the drawing stood still
+   and was given up after LIMIT_MS (27 Dec 2026). Timers do run there. */""}
+window.requestAnimationFrame=(f)=>setTimeout(()=>f(performance.now()),0);window.cancelAnimationFrame=(n)=>clearTimeout(n);
 ${/* Trusted Types: this frame's one policy lets through the one worker address it made itself, nothing else. */""}
 const urls=window.trustedTypes?trustedTypes.createPolicy('purser-pdf',{createScriptURL:(u)=>u===made?u:null}):null;
 const size=()=>parent.postMessage({type:'size',h:document.documentElement.scrollHeight},'*');

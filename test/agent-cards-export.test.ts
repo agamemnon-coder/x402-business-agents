@@ -16,6 +16,8 @@ import { ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant }
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 type Row = Record<string, unknown>;
 const A_LAST4 = "7391", STRAY = "0f0f0f0f-0000-4000-8000-00000000c4d8";
+/** A value as it stands on its own: four digits in the middle of a hash or a random id are no card's (28 Dec 2026: one test in many met them there). */
+const holds = (text: string, leak: string): boolean => new RegExp(`(?<![0-9A-Za-z])${leak}(?![0-9A-Za-z])`).test(text);
 
 let c: TestCloud, A: TestTenant, B: TestTenant, cardOfA: string;
 const issue = async (t: TestTenant) => {
@@ -54,6 +56,11 @@ beforeEach(async () => {
 });
 afterEach(() => c.close());
 
+it("the leak check finds each value where it would stand, and not inside a longer one", () => {
+  for (const v of [A_LAST4, STRAY, "10456"]) for (const t of [`{"last4":"${v}"}`, `{"n":${v}}`, `ends in ${v}.`]) expect(holds(t, v), t).toBe(true);
+  expect(holds(`{"hash":"ab${A_LAST4}cd"}`, A_LAST4)).toBe(false);
+});
+
 describe("the sign route's repeat of an action that ran", () => {
   const LEAKS = () => [cardOfA, STRAY, A_LAST4, STRAY.slice(-4), cardOfA.slice(-4), "3123", "10456"];
   const signAgain = async (t: TestTenant, sha: string) => (await c.req("POST", `/v1/cards/actions/ca_${sha.slice(0, 16)}/sign`, { key: t.session, body: { credential_id: "x", assertion: { authenticatorData: "AA", clientDataJSON: "AA", signature: "AA" } } })).json as Row;
@@ -64,7 +71,7 @@ describe("the sign route's repeat of an action that ran", () => {
     for (const sha of [freeze, tidy]) {
       const said = await signAgain(B, sha);
       expect(said).toMatchObject({ status: "done", repeated: true, card: "[withheld]", withheld: expect.stringContaining("not one your company issued") });
-      for (const leak of LEAKS()) expect(JSON.stringify(said), leak).not.toContain(leak);
+      for (const leak of LEAKS()) expect(holds(JSON.stringify(said), leak), leak).toBe(false);
     }
   });
   it("a company's own action still answers whole", async () => {
@@ -84,7 +91,7 @@ describe.each([["GET /v1/export", direct], ["the staged export", staged]] as con
     const freeze = await oldAction("freeze", { card: { last4: A_LAST4, card_id_last4: cardOfA.slice(-4), status: "INACTIVE", per_tx_cents: 3123, monthly_cents: 10456 } });
     const out = await take(B);
     const text = JSON.stringify([out.agent_cards, out.card_actions]);
-    for (const leak of [cardOfA, STRAY, A_LAST4, STRAY.slice(-4), cardOfA.slice(-4), "3123", "10456"]) expect(text, leak).not.toContain(leak);
+    for (const leak of [cardOfA, STRAY, A_LAST4, STRAY.slice(-4), cardOfA.slice(-4), "3123", "10456"]) expect(holds(text, leak), leak).toBe(false);
     expect(out.agent_cards!.map((r) => r.card_id)).toEqual([own]);
     // The two old actions are still B's own record: that they ran and their hash, with what was left out said.
     for (const sha of [tidy, freeze]) {
