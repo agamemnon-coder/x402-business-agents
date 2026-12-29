@@ -3,10 +3,10 @@
 // for "nothing found", nothing sent later takes it away, and a test never opens the way in for the company's own invoices.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEST_IBANS } from "../cloud/src/pilot.js";
-import { deviceFinding, DEVICE_WHYS, ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
+import { deviceFindings, DEVICE_WHYS, ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb } from "../src/db/open.js";
-import { HIDDEN_WHYS, scanPdfText, type PdfLib } from "../src/ap/pdfHidden.js";
+import { HIDDEN_WHYS, SEEN_WHYS, scanPdfText, type PdfLib } from "../src/ap/pdfHidden.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -75,9 +75,11 @@ describe("what the device saw", () => {
   }, 30_000);
 
   it("a word this version does not know still holds: only the absence of the flag is no finding", () => {
-    expect(deviceFinding(undefined)).toBeNull(); expect(deviceFinding({})).toBeNull();
-    for (const w of [...DEVICE_WHYS, "something new", "__proto__", "none"]) expect(deviceFinding({ seen_on_device: w }), w).toMatchObject({ code: "hidden_text", level: "review" });
-    expect(DEVICE_WHYS.slice(0, HIDDEN_WHYS.length)).toEqual([...HIDDEN_WHYS]);
+    expect(deviceFindings(undefined)).toEqual([]); expect(deviceFindings({})).toEqual([]);
+    for (const w of [...HIDDEN_WHYS, "something new", "__proto__", "none"]) expect(deviceFindings({ seen_on_device: w }), w).toMatchObject([{ code: "hidden_text", level: "review" }]);
+    // What is in plain sight has a name of its own (29 Dec 2026), and holds it all the same.
+    expect(deviceFindings({ seen_on_device: "to_ai" })).toMatchObject([{ code: "instructions_in_document", level: "review" }]); expect(deviceFindings({ seen_on_device: "letters" })).toMatchObject([{ code: "mixed_scripts", level: "review" }]);
+    expect([...DEVICE_WHYS]).toEqual([...HIDDEN_WHYS, ...SEEN_WHYS]);
   });
 });
 

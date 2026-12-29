@@ -23,8 +23,8 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
 const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
-/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. */
-const CLOUD_SMALL = ["src/ap/pdfHidden.ts", "src/claude/pricing.ts"];
+/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. */
+const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts"];
 /** The engine's ledger. The cloud's own reports already use the ledger's pure modules (accounts, vat, reports). */
 const CLOUD_LEDGER = ["src/ledger/accounts.ts", "src/ledger/reports.ts", "src/ledger/vat.ts"];
 
@@ -160,9 +160,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
   // 28 December 2026: 4.4 MiB. Purser at work, one's own invoice, the end report and the answers under notes, in two languages: 4,565,465
   // bytes gzipped, about 4 KB over; the pages are in late files, and the report's PDF is loaded only when it is asked for.
-  it("stays under 13.75 MB, and under 4.5 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 29 December 2026: 14 MB and 4.55 MiB. The engine's own rules for words that steer the reader and for letters of another alphabet, built once more
+  // for a person's own device (cloud/src/ownScreen.gen.ts: 95 KB, 39 KB of it compressed), and what the walk for hidden text learned.
+  it("stays under 14 MB, and under 4.55 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(13.75 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.5 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.55 * 1024 * 1024);
   });
 });

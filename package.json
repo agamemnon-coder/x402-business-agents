@@ -42,6 +42,7 @@
     "cloud:icons": "tsx cloud/scripts/brandIcons.ts",
     "cloud:logos": "tsx cloud/scripts/tryLogos.ts",
     "cloud:pdfjs": "tsx cloud/scripts/pdfjs.ts",
+    "cloud:own-screen": "tsx scripts/own-screen.ts",
     "cloud:ask-pack": "tsx cloud/scripts/askPack.ts",
     "cloud:card-art": "tsx cloud/scripts/cardArt.ts",
     "cloud:proof": "tsx cloud/scripts/tryProof.ts",

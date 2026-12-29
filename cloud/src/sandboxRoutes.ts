@@ -184,7 +184,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const { made_up, seen, invoice: typed } = await kit.body(c, ManualInvoice, 20_000);
-      // What the device saw goes with it as one more reason to hold it (src/ap/inbox.ts deviceFinding); there is no word for "nothing found".
+      // What the device saw goes with it as one more reason to hold it (src/ap/inbox.ts deviceFindings); there is no word for "nothing found".
       const inv: SandboxInvoice = { ...submittedInvoice(typed, "manual"), ...(seen ? { seenOnDevice: [...new Set(seen)] } : {}) };
       // Said to be made up (27 Dec 2026), by the person who sends it: it is none of the company's own, so it does not wait for its
       // agreement and counts with the practice ones. It is not Purser's own either: nothing pays it without a signature.

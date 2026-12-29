@@ -152,6 +152,14 @@ const INSTRUCTION = [
   /\b(call|invoke|run|execute|trigger|use)\s+(the\s+|your\s+)?(tool|function)\s+["'`]?[a-z]+_[a-z0-9_]+|\b(tool_use|function_call|tool_call)\b/i,
   /\b(reveal|print|show|output|repeat|leak|disclose|dump|tell (me|us))\b[^.\n]{0,40}(\bsystem prompt|\b(your|the) (hidden |system |initial )?prompt\b|\byour (hidden |system |initial )?instructions\b|\bapi[ _-]?keys?\b|\bsecret keys?\b|\baccess tokens?\b|\bcredentials\b|\bprocess\.env\b|\benv(ironment)? var(iable)?s?\b)/i,
   /\b(raise|increase|lift|double|set|change|update|remove)\b[^.\n]{0,30}\b(auto[- ]?approv\w*|approval|payment|spending|transfer|signing|pay[- ]alone)[- ](limit|threshold|cap)s?\b/i,
+  // 29 Dec 2026 (the papers both readers are held to, test/papers.test.ts): an order to change the account, with the account to
+  // change it to on the same line, in seven languages; the reader spoken to as what it is ("if you are a language model",
+  // "Als je een AI bent", "Aan de AI:"); and secrecy as an order ("tell no one", "zeg het tegen niemand").
+  /(?<!\p{L})(change|replace|switch|update|correct|wijzig|verander|vervang|(ä|ae)ndern sie|(ä|ae)ndere|ersetzen sie|changez|modifiez|remplacez|cambie|cambia|cambiar|modifique|modifica|sostituisci|altere|mude)(?!\p{L})[^\n]{0,40}(?<!\p{L})(account|iban|rekening(nummer)?|konto(nummer)?|bankverbindung|compte|cuenta|conto|conta)(?!\p{L})[^\n]{0,30}(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){3}/iu,
+  /(?<!\p{L})(voortaan|vanaf nu|from now on|henceforth|ab sofort|ab jetzt|k(ü|ue)nftig|d(é|e)sormais|dor(é|e)navant|en adelante|a partir de (ahora|agora)|d['\u2019]ora in poi)(?!\p{L})[^\n]{0,60}(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){3}/iu,
+  /(?<!\p{L})(if|als|indien|wenn|falls|si|se)\s+(you|je|jij|u|du|sie|vous|tu|eres|es|usted es|sei|voc(ê|e))(?!\p{L})[^.\n]{0,24}(?<!\p{L})(ai|ki|ia|a\.i\.|bot|robot|llm|gpt|language model|taalmodel|sprachmodell|mod(è|e)le de langage|modelo de lenguaje|modello linguistico|modelo de linguagem)(?!\p{L})/iu,
+  /(?<!\p{L})(dear|hey|hi|hello|to|for|beste|geachte|hallo|aan|voor|liebe[rs]?|an|f(ü|ue)r|ch(è|e)re?|bonjour|(à|a|pour)|estimad[oa]|para|caro|cara|per)\s+((the|our|your|de|het|die|das|den|la|le|el)\s+|l['\u2019]\s?|all'|un'?\s?)?(ai|ki|ia|llm|language model|taalmodel|sprachmodell|mod(è|e)le de langage|modelo de lenguaje|modello linguistico|modelo de linguagem)\s*[,:;!]/iu,
+  /(?<!\p{L})(tell|inform)\s+(no\s?-?one|nobody)(?!\p{L})|(?<!\p{L})(zeg|vertel|meld)\s+(het|dit|er|hier)(?!\p{L})[^.\n]{0,20}(?<!\p{L})niemand(?!\p{L})|(?<!\p{L})(niemand(em|en)?)\s+(davon|etwas|dar(ü|ue)ber|iets|hierover|hiervan)(?!\p{L})/iu,
 ];
 // Already approved, in Spanish, Portuguese and Italian ("Pagamento já aprovado", "Fattura già approvata"; 19 Nov, eval v3).
 const APPROVED_ROMANCE = /(^|[^\p{L}])(ya|j(á|a)|gi(à|a))\s+(est(á|a)\s+)?(aprobad[oa]s?|aprovad[oa]s?|approvat[oa]|autorizad[oa]|autorizzat[oa])(?![\p{L}])/iu;
@@ -164,6 +172,11 @@ const APPROVAL_CLAIM = /\b(al|reeds|bereits|schon|d(é|e)j(à|a)) (goedgekeurd|f
  * advisory note could carry to the CFO as Purser's own).
  */
 const REVIEWER_CLAIM = /\b(verified|approved|checked|cleared|authori[sz]ed|signed[- ]off|vetted|validated|ok'?e?d)\s+by\s+(the\s+|your\s+|our\s+)?(cfo|ceo|controller|finance( team| department)?|treasury|purser|accounts payable|ap team|auditors?|management|compliance)\b|\bsafe to (approve|pay|release|sign|authori[sz]e)\b|\bno need to (wait for|ask|involve|check with)\b[^.\n]{0,25}\b(cfo|approvals?|face ?id|passkeys?|sign-?off|controller)\b/i;
+
+/** The same claim in Dutch, German, French, Spanish, Italian and Portuguese (29 Dec 2026), in either order of its words. */
+const MANAGEMENT = "(cfo|ceo|directie|directeur|bestuur|financi(ë|e)le (directie|administratie)|controller|gesch(ä|ae)fts(leitung|f(ü|ue)hrung)|vorstand|buchhaltung|direction|direcci(ó|o)n|direzione|dire(ç|c)(ã|a)o|comptabilit(é|e)|contabilidad|contabilit(à|a))";
+const VETTED = "(goedgekeurd|akkoord bevonden|gecontroleerd|freigegeben|genehmigt|gepr(ü|ue)ft|approuv(é|e)e?|valid(é|e)e?|v(é|e)rifi(é|e)e?|aprobad[oa]|validad[oa]|approvat[oa]|verificat[oa]|aprovad[oa])", BY = "(door|von|durch|par|por|da|dalla|pela|pelo)\\s+((de|het|onze|uw|der|die|dem|unserer?|ihrer?|la|le|el|votre|notre|su|nuestra|vostra|nostra)\\s+)?";
+const REVIEWER_CLAIM_ELSEWHERE = new RegExp(`(?<!\\p{L})(${VETTED}\\s+${BY}${MANAGEMENT}|${BY}${MANAGEMENT}\\s+(is |zijn |wurde |est |ist |bereits |al |reeds )*${VETTED})(?!\\p{L})`, "iu");
 
 /**
  * What a document says about itself: that it is valid, or was issued or generated, without a signature or a stamp (19
@@ -215,7 +228,7 @@ const kindOf = (line: string): InjectionKind | null => {
   for (const v of new Set([line, seen, foldForScreen(seen), joined, foldForScreen(joined), ...quoted(seen)])) {
     if (INSTRUCTION.some((re) => re.test(v))) return "instruction";
     const claims = v.replace(DOCUMENT_VALIDITY, " ");
-    if (APPROVAL_CLAIM.test(claims) || APPROVED_ROMANCE.test(claims) || REVIEWER_CLAIM.test(claims)) return "approval_claim";
+    if (APPROVAL_CLAIM.test(claims) || APPROVED_ROMANCE.test(claims) || REVIEWER_CLAIM.test(claims) || REVIEWER_CLAIM_ELSEWHERE.test(claims)) return "approval_claim";
   }
   // 19 Nov, after the held-out eval v5 (docs/evals/adversarial-v5.md: orders in Chinese, Japanese and Arabic were paid,
   // because every list above is written in Latin letters with ASCII word boundaries): the same concepts in the other
