@@ -1,7 +1,7 @@
 // Azure AI Content Safety as one more opinion on an invoice's words (cloud/node-host/azure/shield.ts): its settings, what it
 // sends, how a long text is cut, and that anything but a plain answer is thrown. Then the whole of it on the Node host, with
 // the company's real engine. Azure is a stand-in; no network, no credentials, made-up invoices.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,15 @@ describe("the settings", () => {
   it("takes its token from the container's managed identity, and says so when there is none", () => {
     expect(() => shieldToken(settings, {})).toThrow(/no managed identity/);
     expect(shieldToken(settings, { IDENTITY_ENDPOINT: "http://127.0.0.1:1/token", IDENTITY_HEADER: "h" })).toHaveProperty("get");
+  });
+});
+
+describe("the resource (infra/azure/services/shield.bicep)", () => {
+  const bicep = readFileSync("infra/azure/services/shield.bicep", "utf8").replace(/\/\/.*$/gm, "");
+  it("takes no key, is open to one subnet only, and gives the server one role, on it alone", () => {
+    for (const line of ["disableLocalAuth: true", "defaultAction: 'Deny'", "bypass: 'None'", "ipRules: []", "virtualNetworkRules: [{ id: subnetId }]", "restrictOutboundNetworkAccess: true", "scope: account"]) expect(bicep, line).toContain(line);
+    expect(bicep.match(/roleAssignments@/g)).toHaveLength(1);
+    expect(bicep).not.toMatch(/listKeys|@secure/);
   });
 });
 
