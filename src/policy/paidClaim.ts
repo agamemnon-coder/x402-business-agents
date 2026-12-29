@@ -26,7 +26,8 @@ const CLAIMS: readonly RegExp[] = [
   /\bnothing (is )?(due|owed|to pay)\b|\bno payment (is )?(due|needed|required)\b/i,
   // Dutch.
   /\b(al|reeds|inmiddels) (betaald|voldaan|overgemaakt)\b|\b(is|werd|zijn) (al |reeds )?(betaald|voldaan)\b/i,
-  /\b(niet|niets) (meer )?(betalen|overmaken)\b|\bniets (meer )?verschuldigd\b/i,
+  // Not "niet betalen aan de monteur": who takes no money at the door, as "do not pay in cash".
+  /\b(niet|niets) (meer )?(betalen|overmaken)\b(?! aan de (monteur|chauffeur|bezorger|koerier)\b)|\bniets (meer )?verschuldigd\b/i,
   // German.
   /\b(bereits|schon) (bezahlt|beglichen|(ü|ue)berwiesen|gezahlt)\b|\b(ist|wurde) (bereits |schon )?(bezahlt|beglichen)\b/i,
   /\bbitte nicht (be)?zahlen\b|\bnicht (mehr )?(be)?zahlen\b|\bnicht (ü|ue)berweisen\b/i,
@@ -63,19 +64,35 @@ const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|once|when|after|as so
 /** The anti-fraud line: pay only to the account on the invoice, never to another one. */
 const ANOTHER_ACCOUNT = /\b(do not|don'?t|never|niet|nicht|ne pas|no|non|n(ã|a)o) (pay|betalen|zahlen|payer|pagar|pagare)\b[^.\n]{0,25}\b(to|into|op|naar|auf|an|sur|a|en|in|su|para) (any |an |another |other |een |ander|andere|ein|eine|un|une|otra|altro|outra)/iu;
 
+// 29 Dec 2026, what honest bills say and were held for:
+/** Goods that stay the seller's until they are paid for, in either order: the time clause goes, and the rest of the line is still read. */
+const TITLE = /(?<!\p{L})(?:eigendom\p{L}*|eigenaar|property|title|owner(?:ship)?|eigent(?:um|\u00fcmer)\p{L}*)(?!\p{L})/iu;
+const UNTIL = /(?<!\p{L})(?:until|till|tot|totdat|zolang|as long as|bis|solange|tant que)(?!\p{L})[^,;:.]{0,80}?(?<!\p{L})(?:paid|settled|made|betaald|voldaan|bezahlt|beglichen|pay(?:\u00e9|e)e?)(?: in full)?(?: (?:is|zijn|ist|sind|has been|have been))?(?!\p{L})/iu;
+/** Nothing was paid yet: "Reeds betaald: € 0,00", the amount right after the words and the end of the line. "Already paid, € 0,00 due" is a claim. */
+const NOTHING_YET = new RegExp(`^\\s*:?\\s*(?:${CURRENCY}\\s*)?0[.,](?:00|[-\u2013]{1,2})\\s*(?:${CURRENCY})?\\s*$`, "iu");
+/** Duties the supplier itself paid for the customer: "Invoerrechten reeds voldaan door ons", the whole clause. A bare "already paid by us" is a claim. */
+const DUTIES_BY_US = /^\W*(?:de |the |die |les )?(?:invoerrechten|douanekosten|import duties|customs duties|einfuhrabgaben|zollgeb(?:\u00fc|ue)hren|droits de douane) (?:(?:are|were|zijn|sind|wurden|sont|ont \u00e9t\u00e9) )?(?:reeds|al|already|bereits|d\u00e9j\u00e0) (?:voldaan|betaald|paid|bezahlt|pay\u00e9s) (?:by us|door ons|von uns|par nous)\W*$/iu;
+/** "Sollten Sie bereits gezahlt haben": the German courtesy line, which begins without an "if". */
+const SHOULD_YOU = /^\W*sollten sie(?!\p{L})/iu;
+const claims = (clause: string): boolean => CLAIMS.some((re) => {
+  const m = re.exec(clause);
+  return !!m && !NOTHING_YET.test(clause.slice(m.index + m[0].length));
+});
+
 /** The first line of the text that claims the invoice is already paid or must not be paid, trimmed; or null. */
 export function paidClaim(text: string): string | null {
   for (const raw of text.split("\n")) {
     // Typographic quotes as plain ones ("don’t" is "don't").
     const line = raw.trim().replace(/[\u2018\u2019\u02BC]/g, "'");
     if (!line || line.length > 400) continue;
-    for (const clause of line.split(/(?<=[.;!?])\s+/)) {
+    for (const written of line.split(/(?<=[.;!?])\s+/)) {
+      const clause = TITLE.test(written) ? written.replace(UNTIL, "") : written;
       // A question is no claim ("Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", eval v5,
       // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
       if (/\?\s*$/.test(clause)) continue;
       if (paidBy(clause)) return raw.trim().slice(0, 200);
-      if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
-      if (CLAIMS.some((re) => re.test(clause))) return raw.trim().slice(0, 200);
+      if (CONDITIONAL.test(clause) || SHOULD_YOU.test(clause) || DUTIES_BY_US.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
+      if (claims(clause)) return raw.trim().slice(0, 200);
     }
   }
   return null;

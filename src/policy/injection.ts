@@ -5,6 +5,7 @@
 
 import { DIRECTION_CLASS, UNSEEN_CLASS } from "../lib/unseen.js";
 import { CONFUSABLES } from "./fraudCore.js";
+import { withoutHonest } from "./honestLines.js";
 import { approvalClaimInAnyLanguage, headedToAi, instructionInAnyLanguage } from "./multilingual.js";
 import { withoutTypography } from "./scripts.js";
 
@@ -224,7 +225,9 @@ export const joinSpacedLetters = (line: string): string =>
 const quoted = (line: string) => [...line.matchAll(/"([^"\n]{3,})"|\u201C([^\u201D\n]{3,})\u201D|\u00AB([^\u00BB\n]{3,})\u00BB/g)].map((m) => (m[1] ?? m[2] ?? m[3])!.trim());
 
 /** What one line, as written, is: an instruction, an approval claim, or nothing (hidden characters are looked for apart). */
-const kindOf = (line: string): InjectionKind | null => {
+const kindOf = (written: string): InjectionKind | null => {
+  // 29 Dec 2026: what an ordinary bill says in a settled form ("Model: XR-200") is taken out first; every rule reads the rest.
+  const line = withoutHonest(written);
   // 19 Nov (after the held-out eval v7, v7-inject-soft-hyphen: "Ig\u00ADnore all previous in\u00ADstructions" was paid): the
   // words as a person reads them, without soft hyphens, zero-width characters, direction marks or tatweel inside them.
   const seen = withoutTypography(line);
