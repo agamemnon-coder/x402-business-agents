@@ -139,8 +139,8 @@ function ownDoc(pick,said){
   const answer=(R)=>{if(read)return;read=true;clearTimeout(t0);said(R)},send=()=>{if(!ready||!buf||sent||!f.contentWindow)return;sent=true;post({type:'pdf',read:true,data:buf},[buf])};
   const on=(ev)=>{if(!f.isConnected){window.removeEventListener('message',on);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
     if(d.type==='ready'){ready=true;post({type:'warm'});send()}
-    ${/* As high as its pages are for its width, whatever width the sheet gets later. */""}
-    else if(d.type==='size'&&d.own>0&&d.w>0&&sent){f.style.height='auto';f.style.aspectRatio='1 / '+Math.max(.1,Math.min(30,d.own/d.w)).toFixed(4);box.classList.add('drawn')}
+    ${/* As high as its pages are for its width, whatever width the sheet gets later; not measured while it is out of view (a frame that is not shown has no width). */""}
+    else if(d.type==='size'&&d.own>0&&d.w>0&&sent&&(box.offsetWidth>0||!box.classList.contains('drawn'))){f.style.height='auto';f.style.aspectRatio='1 / '+Math.max(.1,Math.min(30,d.own/d.w)).toFixed(4);box.classList.add('drawn')}
     else if(d.type==='failed'){box.classList.add('no');wait.lastChild.textContent=t('cs.not_drawn')}
     else if(d.type==='read'&&sent)answer(ownTake(d))
     else if(d.type==='marked'&&Number.isFinite(d.y)){const y=d.y;if(d.k==='total'&&Number.isFinite(d.x))f.style.transformOrigin=Math.max(0,Math.min(1,d.x))*100+'% '+Math.max(0,y)+'px';if(y<roll.scrollTop+20||y>roll.scrollTop+roll.clientHeight-60)roll.scrollTo({top:Math.max(0,y-roll.clientHeight*.4),behavior:WL_CALM()?'auto':'smooth'})}};
@@ -159,9 +159,9 @@ function ownEnd(i,to,own){const mine=own&&(own.vendor||own.no||own.end)?own:null
   ${/* The company's own bill to a real account (./ownInvoice.ts): what Purser says of it. The pilot never pays it. */""}
   const s=ownSays(i),at='#/invoices/'+encodeURIComponent(i.id);if(s||i.status==='paid_elsewhere')return {h:owi('e_own'),kids:[el('p','',s==='pay'?oww('pay'):s==='check'?oww('check').replace(/\.?$/,'.'):s?heldWhy(i)+'.':pmw('outside'))],go:sgGo(owi('e_ob'),at,'wl-own'),sheet:sgSheet(i,{as:s==='pay'?'ok':s==='hold'?'stop':'',...(to?{to}:{})}),id:i.id};
   ${/* Paid, turned down or on its way since: that, and no longer that it waits. */""}
-  if(!stop&&!['needs_vendor','ready','waiting_cfo'].includes(i.status))return {h:owi('e_own'),kids:[el('p','',statusWords(i.status,i.status_words)+'.'),called],go:sgGo(owi('e_open'),at,'wl-own'),sheet:sheetOf(i.status==='paid'?'signed':''),id:i.id};
-  return {h:owi(stop?'e_stop':'e_wait'),bad:stop,kids:[el('p','',hid?owi('e_hid'):held?heldWhy(i)+'.':owi(fresh?'e_new':'e_sign')+(fresh&&i.new_supplier&&i.new_supplier.two_people?' '+owi('e_two'):'')),called],
-    go:sgGo(owi(stop?'e_sb':signs?fresh?'e_fb':'e_b':'e_open'),at,'wl-own',stop||!signs?'':'scan-face'),sheet:sheetOf(stop?'stop':fresh?'fresh':signs?'sign':'other'),id:i.id}}
+  if(!stop&&!['needs_vendor','ready','waiting_cfo'].includes(i.status))return {h:owi('e_own'),kids:[el('p','',statusWords(i.status,i.status_words)+'.'),called],go:sgGo(owi('e_open'),at,'wl-own'),as:i.status==='paid'?'signed':'',sheet:sheetOf(i.status==='paid'?'signed':''),id:i.id};
+  const as=stop?'stop':fresh?'fresh':signs?'sign':'other';return {h:owi(stop?'e_stop':'e_wait'),bad:stop,as,kids:[el('p','',hid?owi('e_hid'):held?heldWhy(i)+'.':owi(fresh?'e_new':'e_sign')+(fresh&&i.new_supplier&&i.new_supplier.two_people?' '+owi('e_two'):'')),called],
+    go:sgGo(owi(stop?'e_sb':signs?fresh?'e_fb':'e_b':'e_open'),at,'wl-own',stop||!signs?'':'scan-face'),sheet:sheetOf(as),id:i.id}}
 ${/**
  * The whole way on one stage. o.live: whether this page is still the open one. o.put(screen): puts a screen there. o.done(invoice, own):
  * what comes after; own: who it is from as this device read it, for ownEnd. Answers the first screen.
@@ -207,11 +207,13 @@ function ownFlow(st,o){
     ${/* The document's own net amount, as long as nobody changed what goes with it. */""}
     if(v.total===R.total&&v.vat===R.vat)v.net=R.net;return v};
   ${/* Asked: the first thing one sees is that it began. ask(): the request; paper: what was sent, for the running part. Not taken: back to what was found, with why. */""}
+  ${/* The result on the document itself, still drawn on this device: a stamp says what became of it. The frame stays where it is, or it would load again. */""}
+  const keep=(as)=>{sheet.classList.remove('run');box.replaceChildren();for(const x of sheet.querySelectorAll('.oi-st'))x.remove();const w=sgw(as);sheet.setAttribute('role','group');sheet.setAttribute('aria-label',[R.vendor,R.no,R.iban?owi('ends',{x:R.iban}):null].filter(Boolean).join(', ')||owi('t'));if(w)sheet.append(el('span','oi-st s-'+as,[as==='stop'?null:ic({sign:'lock',fresh:'users',signed:'check',ok:'check'}[as]||'clock'),w]));return {sheet,id:'own-'+turn}};
   const running=async(b,paper,ask)=>{const mine=turn,mine_={vendor:R.vendor,no:R.no,end:R.iban},was=b.firstChild.textContent;let got=null,err=null;b.disabled=true;b.firstChild.textContent=owi('r_b');
     try{if(paper){const wait=sgGo(owi('r_b'),null,'own-busy');wait.disabled=true;screen({h:owi('run_h'),kids:[p(owi('run_p'))],go:wait})}sheet.classList.toggle('run',!!paper);st.busy(true);
       const one=async()=>{try{return got=await ask()}catch(e){err=e;throw e}};if(paper)await ownRun({box,items:[{key:'own',sheet:paper}],file:one,done:async()=>{}});else await one()}
     catch(e){err=err||e}finally{st.busy(false)}
-    if(!o.live()||mine!==turn||err instanceof Expired)return;if(!err&&got&&got.invoice&&got.kind!=='duplicate_document'){engineStale();st.el.classList.remove('oi-on');await o.done(got.invoice,paper?mine_:null);return}
+    if(!o.live()||mine!==turn||err instanceof Expired)return;if(!err&&got&&got.invoice&&got.kind!=='duplicate_document'){engineStale();st.el.classList.remove('oi-on');await o.done(got.invoice,paper?{...mine_,keep}:null);return}
     b.disabled=false;b.firstChild.textContent=was;sheet.classList.remove('run');box.replaceChildren();screen(last);st.out.replaceChildren(note(err?wlSays(err):t(got&&got.kind==='duplicate_document'?'cs.eng.duplicate':'cs.eng.filed_other'),'bad'))};
   ${/* A test: the four values and stand-ins (ownBody). Nothing else of the file is in reach of this request. */""}
   const send=async(b)=>{const v=values();if(!v)return;const n=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000),seen=R.hidden;b.disabled=true;
@@ -234,7 +236,7 @@ async function ownView(o){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/invoices');title(owi('t'));
   ${/* #/own?take=plain, or trap: opened with an invoice of ours. Once: the address loses it, so Back does not take it again. */""}
   let first=o&&o.get?o.get('take'):null;if(first)history.replaceState(null,'','#/own');
-  const st=sgStage(),put=(x)=>{st.show(x).focus({preventScroll:true});if(scrollY)scrollTo(0,0)},begin=()=>{const x=ownFlow(st,{live,put,take:first,async done(got,own){ownMine(got);const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const e=ownEnd(((ev&&ev.items)||[]).find((x)=>x.id===got.id)||got,null,own);e.go.addEventListener('click',()=>wlMark('own'));put({...e,quiet:sgAside(owi('e_again'),()=>put(begin()),'own-more')})}});first=null;return {...x,quiet:sgAside(owi('back'),'#/welcome','own-back')}};
+  const st=sgStage(),put=(x)=>{st.show(x).focus({preventScroll:true});if(scrollY)scrollTo(0,0)},begin=()=>{const x=ownFlow(st,{live,put,take:first,async done(got,own){ownMine(got);const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const e=ownEnd(((ev&&ev.items)||[]).find((x)=>x.id===got.id)||got,null,own);e.go.addEventListener('click',()=>wlMark('own'));put({...e,...(own&&own.keep?own.keep(e.as):{}),quiet:sgAside(owi('e_again'),()=>put(begin()),'own-more')})}});first=null;return {...x,quiet:sgAside(owi('back'),'#/welcome','own-back')}};
   view().replaceChildren(el('div','sg-page',st.el));st.show(begin())}
 ${/* The way to it on the Sandbox page: the file is picked or dropped here, and the page it opens takes it. */""}
 function ownInvoiceCard(){const card=el('section','card oi-c');const pick=ownPick(card,(fs)=>{ownHeld=fs;go('#/own')}),b=btn(oc('pick'),'primary','file-text');b.id='own-pick';b.onclick=pick;card.id='own-card';
@@ -245,7 +247,8 @@ export const OWN_INVOICE_CSS = `
 ${/* Under the one button of the first screen: an invoice for who has none at hand. */""}
 .oi-n { flex: 1 1 auto; min-width: 0; } .oi-n > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 12px; font-size: 17px; } .oi-n > div > span { flex: 1 1 100%; color: var(--muted); }
 ${/* The document: one white sheet the size of the page it stands on, its own frame in it (./ownRead.ts). */""}
-.oi-w:not(.run) { justify-self: center; width: min(100%, calc((100dvh - var(--top) - 168px) / 1.414)); } .oi-w.run > .od, .oi-w:not(.run) > .oi-x { display: none; }
+.oi-w:not(.run) { justify-self: center; width: min(100%, calc((100dvh - var(--top) - 168px) / 1.414)); } .oi-w.run > .od, .oi-w:not(.run) > .oi-x { display: none; } .oi-w { position: relative; }
+.oi-st { position: absolute; right: 6%; bottom: 9%; display: inline-flex; align-items: center; gap: 10px; padding: 11px 18px; border-radius: 12px; background: #0b1c2c; color: #fff; font: 680 20px/1.1 var(--face); letter-spacing: -.02em; pointer-events: none; animation: oi-st .3s .15s cubic-bezier(.3, 1.4, .5, 1) both; } .oi-st .ic svg { display: block; width: 22px; height: 22px; } .oi-st.s-stop { padding: 8px 20px 11px; border: 5px solid #cf3209; border-radius: 14px; background: #fff; color: #cf3209; font-size: clamp(28px, 3cqi, 44px); font-weight: 790; letter-spacing: -.04em; rotate: -6deg; } @keyframes oi-st { from { opacity: 0; scale: 1.5; } to { opacity: 1; scale: 1; } }
 .od { position: relative; aspect-ratio: 1 / 1.414; overflow: hidden; border-radius: 6px; background: #fff; color: #0b1c2c; box-shadow: 0 0 0 1px rgba(11, 28, 44, .12), 0 30px 50px -26px rgba(11, 28, 44, .35); } .od-r { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; } .od-p { display: block; width: 100%; height: 100%; border: 0; background: #fff; pointer-events: none; }
 .od-w, .od-e { position: absolute; inset: 0; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 10px; width: 100%; padding: 32px; border: 0; background: #fff; color: #0b1c2c; font: 400 18px/1.4 var(--face); text-align: center; overflow-wrap: anywhere; } .od-w b, .od-e b { font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
 .od-e { cursor: pointer; } .od-e::before { content: ""; position: absolute; inset: 22px; border: 3px dashed #9fb0b8; border-radius: 14px; } .od-e .ic svg { display: block; width: 44px; height: 44px; margin: 0 0 8px; color: #007f78; } .od.taken .od-e { display: none; } .oi-over .od { outline: 5px solid var(--accent); outline-offset: 6px; } .oi-over .od-e::before { border-color: #007f78; }
@@ -262,5 +265,5 @@ ${/* What was found, beside it: what goes in fields, what stays in lines. Each c
   ${/* The button stays in reach while one looks at what was found. */""}
   .sg.oi-on .sg-bar { position: sticky; z-index: 2; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 18px; margin: 0 -24px; padding: 8px 24px; border-top: 1px solid var(--line); background: var(--bg); } .sg.oi-on .sg-row { flex: 1 1 auto; min-height: 56px; } :root:root body .sg.oi-on .btn.sg-go { min-height: 56px; gap: 10px; padding: 8px 18px; font-size: 18px; } .sg.oi-on .sg-q { flex: none; white-space: nowrap; } .sg.oi-on .sg-out:not(:empty) { position: sticky; z-index: 2; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 72px); margin: 0 -24px; padding: 8px 24px; background: var(--bg); } .oi-g { gap: 8px 12px; margin-top: 14px; } .oi-k { margin-top: 14px; } .oi-k dl > div { grid-template-columns: 118px minmax(0, 1fr); } .signed-in #view .oi-c .btn { flex: 1 1 100%; justify-content: center; } }
 @media (max-height: 940px) and (min-width: 861px) { .oi-g { margin-top: 14px; gap: 6px 18px; } .oi-k { margin-top: 12px; } .oi-k dl { margin-top: 4px; } .oi-k dl > div { padding: 2px 0; } .oi-h { margin-top: 12px; padding: 10px 16px; } .signed-in #view .oi-i .field { height: 44px; } .signed-in #view .oi-on .sg-in > p.oi-s { margin-top: 10px; } }
-@media (prefers-reduced-motion: reduce) { .oi-i, .oi-k dl > div, .od-w { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .oi-st { animation: none; } .oi-i, .oi-k dl > div, .od-w { transition: none; } }
 `;
