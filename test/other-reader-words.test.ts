@@ -179,6 +179,9 @@ describe("who gets the data", () => {
       expect(backups).toMatchObject([{ how_long: nl ? "Geen" : "None" }]);
       expect(says).not.toMatch(/backups keep a deleted|back-ups bewaren een verwijderd/);
     }
+    // An engine that is not tied to the EU: who may keep it elsewhere.
+    expect((await engineStands(c.env.sql, "t_without_a_row", false)).says).toContain("Microsoft Azure may keep it in another region");
+    expect((await engineStands(c.env.sql, "t_without_a_row", true)).says).toContain("Microsoft Azure kan hem in een andere regio bewaren");
     // The rows that speak of an e-mail deleted on demand are among them, so the sentence about its copies was there to go.
     forgetDeployment();
     expect(JSON.stringify(await retentionHere(c.env.sql, T.id))).toMatch(/Cloudflare|D1 Time Travel/);
