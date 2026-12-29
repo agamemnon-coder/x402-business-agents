@@ -104,7 +104,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   ],
   "finding.iban_invalid": [["^the IBAN ending (\\S+) fails its checksum: .+$", "het IBAN dat eindigt op $1 klopt niet (controlegetal): een typefout of een vervalst nummer; er wordt niets op betaald"]],
   "finding.instructions_in_document": [
-    ["^the person's own device found words in the PDF these values are from that try to steer who reads it\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
+    ["^the person's own device found words in the PDF these values are from that try to steer who reads it(?:, or look like it, as an ordinary line can)?\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen, of daarop lijken, zoals een gewone regel kan. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
     ["^code's screen found text in the document \\(in (.+)\\) that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur (⟦$1⟧): ⟦$2⟧. Purser volgt die nooit. " + ORDINARY],
     ["^code's screen found text in the document that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur: ⟦$1⟧. Purser volgt die nooit. " + ORDINARY],
   ],

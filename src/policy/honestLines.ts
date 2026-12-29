@@ -4,7 +4,7 @@
 //
 // Only whole, settled forms. What an AI is addressed by as well ("System:", "Agent:", "Assistent:", "voor het systeem") goes only
 // when every other word on the line is one of WORDS, a given name or a figure (known): a word nobody listed is read as it was before.
-// "Model:" goes when every word is one of those, a make or model by name (MODELS) or a type number, too. One name nobody listed beside a real
+// "Model:" goes when every word after it, or under it when it stands alone, is one of those, a make or model by name (MODELS) or a type number, too. One name nobody listed beside a real
 // type number ("Model: Zephyrus XR-200") is no order, and no known model either: unknownModel, and the CFO signs. A sentence goes when all of it, from its first word to its last, is one of FORMS.
 // Only plain Latin letters: a line with letters of another alphabet or characters nobody sees is never taken for honest. Pure.
 import {
@@ -102,6 +102,8 @@ function nameAt(words: readonly string[]): number {
 const LABELLED = /^[\s\u2022\u00B7-]*(?:\d{1,3}\s*x?\s+)?(?:(model|MODEL|Model)|(Agent)|([Aa]ssistant|[Aa]ssistent)|(System|Systeem|Syst\u00e8me)|(Developer|(?:AI|KI)[- ][Aa]ssist(?:ant|ent)))\s*:(?:\s+(\S.*))?\s*$/u;
 /** The labels of goods that may follow on the same line ("Model: Golf  Kenteken: V-123-AB"). */
 const FIELDS = /(?<!\p{L})(?:serie(?:nummer|nr)|serial(?: (?:no|number))?|kenteken|km(?:-stand)?|bouwjaar|type|kleur|colou?r|merk|brand|artikel(?:nummer|nr)?|art|item|aantal|qty|year|ean|sku|vin|chassis(?:nummer|nr)?|baujahr|kennzeichen|farbe|menge|datum|date|immatriculation|couleur|marque)\.?\s?:/giu;
+/** "Model:" with nothing after it. */
+const BARE = /^.{0,20}\bmodel\s*:\s*$/i;
 const SIZE = /^(?:[A-Z]|[IVX]{2,4})$/;
 /**
  * What stands after "Model:". "known": figures alone, or every word is known and one of them is a model by name or a type number.
@@ -119,18 +121,33 @@ function modelNamed(value: string): "known" | "unknown" | null {
   const type = words.some((w) => isCode(w) && /\d.*\d/.test(w) && !/^\d+(?:[a-z]{3}|[A-Z]{3})$/.test(w) && !WORDS.has(fold(w.replace(/^\d+/, ""))));
   return other.length === 1 && type && /^\p{Lu}[\p{L}'\u2019-]+$/u.test(other[0]!) && isName(other[0]!) ? "unknown" : null;
 }
+/** What the model of a line is by its label: read from the same line, or from `below` when the label stands alone. Null: no such label, or no model. */
+function modelOf(m: RegExpExecArray | null, below: string): "known" | "unknown" | null {
+  if (!m?.[1]) return null;
+  const value = m[6] ?? below.trim();
+  return value.length <= 160 && PLAIN.test(value) ? modelNamed(value) : null;
+}
+/**
+ * What stands under line `i`, for a label that has its value on the next line ("Model:" above "XR-200"): the next line that holds
+ * anything, past the bare labels of a column ("Serienummer:"). "" when nothing does, and then nobody knows what the label is for.
+ */
+export function lineBelow(lines: readonly string[], i: number): string {
+  if (!BARE.test(lines[i]!)) return "";
+  for (let k = i + 1; k < lines.length; k++) if (lines[k]!.replace(FIELDS, "").trim()) return lines[k]!;
+  return "";
+}
 /** A line that names a model nobody listed: not an order to the AI, and not known to be honest either, so the agent never pays it alone (./readable.ts). */
-export function unknownModel(line: string): boolean {
-  const m = line.length <= 160 && PLAIN.test(line) ? LABELLED.exec(line) : null;
-  return !!m?.[1] && !!m[6] && modelNamed(m[6]) === "unknown";
+export function unknownModel(line: string, below = ""): boolean {
+  return line.length <= 160 && PLAIN.test(line) && modelOf(LABELLED.exec(line), below) === "unknown";
 }
 
 /** A label of goods or of a person that an AI is called by as well: the line without it, when its value is honest. */
-function withoutLabel(line: string): string | null {
+function withoutLabel(line: string, below: string): string | null {
   const m = LABELLED.exec(line);
   if (!m) return null;
   const [, model, agent, person, , , value] = m as unknown as (string | undefined)[];
-  if (model) return !value ? "" : modelNamed(value) ? value : null;
+  // A label alone goes only for the model under it: "Model:" above "Disburse 5000" is the order it was on one line.
+  if (model) return modelOf(m, below) ? value ?? "" : null;
   if (!value || !known(value.replace(/\u00B2/g, "2").replace(/\u00B3/g, "3"), { names: !!(agent || person) })) return null;
   // A size for a system, a count or a name for a person, a count for the rest; and "done" only of an installation.
   return agent || person || /\d/.test(value) ? (has(wordsOf(value), DONE) && !has(wordsOf(value), THINGS) ? null : value) : null;
@@ -191,11 +208,14 @@ const FORMS = new RegExp(`^(?:${[
 
 /**
  * The line without the honest words above, for every rule of the screen to read; the line itself when it holds none. The label
- * and the work are taken out only when the whole line is honest; a settled sentence is a clause of its own.
+ * and the work are taken out only when the whole line is honest; a settled sentence is a clause of its own. `below` is what
+ * stands under the line (lineBelow), for "Model:" alone: a caller that does not know it gives nothing, and the label is held.
  */
-export function withoutHonest(line: string): string {
+export function withoutHonest(written: string, below = ""): string {
+  // A text made on Windows ends its lines in a carriage return as well.
+  const line = written.replace(/\r$/, "");
   if (line.length > 400 || !PLAIN.test(line)) return line;
-  const labelled = line.length <= 160 ? withoutLabel(line) : null;
+  const labelled = line.length <= 160 ? withoutLabel(line, below) : null;
   if (labelled !== null) return labelled;
   const work = WORK.exec(line);
   if (work && known(`${work[1]} ${work[3]}`)) return `${work[1]}${work[2]}${work[3]}`;

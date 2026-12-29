@@ -262,7 +262,7 @@ export function deviceFindings(meta: Record<string, string> | undefined): Findin
   return [
     ...(said.length ? [{ code: "hidden_text", level: "review" as const, detail: `the person's own device found text a person does not see in the PDF these values are from: ${said.join("; ")}. ${stayed}` }] : []),
     // In plain sight (29 Dec 2026): held as the engine holds the same on a paper it reads itself.
-    ...(plain.includes("to_ai") ? [{ code: "instructions_in_document", level: "review" as const, detail: `the person's own device found words in the PDF these values are from that try to steer who reads it. ${stayed}` }] : []),
+    ...(plain.includes("to_ai") ? [{ code: "instructions_in_document", level: "review" as const, detail: `the person's own device found words in the PDF these values are from that try to steer who reads it, or look like it, as an ordinary line can. ${stayed}` }] : []),
     ...(plain.includes("letters") ? [{ code: "mixed_scripts", level: "review" as const, detail: `the person's own device found a name or an account in the PDF these values are from with letters of another alphabet that look like its own. ${stayed}` }] : []),
   ];
 }
