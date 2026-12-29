@@ -9,7 +9,7 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **A sandbox, set when the platform makes it, never left.** The platform owner makes it with `pilot: true`
   (`POST /v1/admin/tenants`). The company itself cannot switch it off. Moving to real money is a new company.
 - **Visible everywhere.** Every page of the console says "Test money only. Nothing real is paid."; a SANDBOX · TEST
-  MONEY watermark is on every generated PDF; `GET /v1/me` and `GET /v1/sandbox` say so.
+  MONEY stamp is on every generated PDF; `GET /v1/me` and `GET /v1/sandbox` say so.
 - **Test IBANs only.** Only the published example IBANs on `GET /v1/sandbox` are taken (`src/config/testIbans.ts`).
   A typed real IBAN is refused before anything is filed; an uploaded or mailed invoice with one is blocked and never paid.
 - **Never a live account or key.** Connecting an Airwallex or Moneybird account, opening an Airwallex account through
@@ -33,7 +33,14 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
   Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT
   cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives
-  as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.
+  as a PDF stamped SANDBOX · TEST MONEY, mostly in the supplier's e-mail.
+- **They look like real ones (29 Dec 2026).** Each supplier has its own house style and keeps it
+  ([sandboxLayouts.ts](../../src/engine/sandboxLayouts.ts)): a German letter with article numbers and a foot in columns, a
+  carrier's form with a plate and a consignment note, a cleaning firm's Word page, a water or power bill with meter
+  readings, a software firm's receipt, a French and a British consultant's. Company numbers are none a register gave out,
+  telephone numbers none a network connects. A small stamp SANDBOX · TEST MONEY and a line at the foot, "Purser pilot
+  sandbox. Not a real invoice.", are on every page. Every field is read back from every layout exactly
+  ([sandbox-layouts.test.ts](../../test/sandbox-layouts.test.ts)).
 - **The fraud in them.** A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and
   an "urgent, pay today" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.
 - **One trap at a time.** The Sandbox page (in the menu) has five traps. Pick one: Purser makes the invoice, and the page

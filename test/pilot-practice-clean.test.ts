@@ -35,7 +35,7 @@ describe("a practice invoice", () => {
     expect([...seen].sort()).toEqual(["de", "en", "fr", "nl"]);
   }, 300_000);
 
-  it("still says what it is: the watermark, and a footer with no word about accounts", () => {
+  it("still says what it is: the stamp, and a footer with no word about accounts", () => {
     expect(SANDBOX_MARK).toBe("SANDBOX · TEST MONEY");
     expect(SANDBOX_FOOTER).toMatch(/Purser pilot sandbox/);
     expect(SANDBOX_FOOTER).toMatch(/Not a real invoice/);

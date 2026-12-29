@@ -58,7 +58,8 @@ describe("what the practice limit pays alone", () => {
     expect((await on()).json).toMatchObject({ state: "on" });
     expect(db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'practice.limit_on'").get()).toEqual({ n: 1 });
     expect((await c.req("GET", "/v1/engine", { key: A.session })).json).toMatchObject({ practice_limit: { currency: "EUR", amount: "500.00" } });
-    await generate("k-2");
+    // A second pack of which the four paid first leave the large one with one signature: a pack promises that of itself, not of two together.
+    await generate("k-3");
     const bills = await small(); expect(bills.length).toBeGreaterThanOrEqual(3);
     for (const b of bills.slice(0, 4)) {
       const r = await pay(b.id);

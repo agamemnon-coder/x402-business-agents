@@ -1,6 +1,6 @@
 // The pilot sandbox's invoice generator (10 Dec 2026; src/sandbox/generator.ts, src/engine/sandboxDocs.ts,
 // cloud/src/sandboxRoutes.ts): deterministic from a seed, every scenario, kind, language and VAT case covered, only
-// fictitious suppliers and test IBANs, read back by Purser's own reader, watermarked, and a generated fraud held by the
+// fictitious suppliers and test IBANs, read back by Purser's own reader, stamped, and a generated fraud held by the
 // existing checks when it comes through the inbox. Then the route that files a pack and the reset.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseApFallback } from "../src/ap/reading.js";
@@ -54,7 +54,7 @@ describe("the generator", () => {
     }
   });
 
-  it("renders a PDF watermarked SANDBOX · TEST MONEY, the same bytes each time, carried by its e-mail", async () => {
+  it("renders a PDF stamped SANDBOX · TEST MONEY, the same bytes each time, carried by its e-mail", async () => {
     const [inv] = generateBatch({ seed: "pdf", pack: "mixed", n: 1, today: TODAY });
     const pdf = await sandboxPdf(inv!, "Pilot Co B.V.");
     expect(Buffer.compare(pdf, await sandboxPdf(inv!, "Pilot Co B.V."))).toBe(0);

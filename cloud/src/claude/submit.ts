@@ -92,7 +92,7 @@ export function aiSubmitOpenApi(origin: string): Record<string, unknown> {
       [AI_SUBMIT_PATH]: {
         post: {
           operationId: "submitInvoice", summary: "Submit a test invoice to the sandbox company's inbox",
-          description: "The invoice is written into a PDF watermarked SANDBOX and filed like any e-mailed invoice; the answer says what Purser's checks made of it. Nothing is approved or paid.",
+          description: "The invoice is written into a PDF stamped SANDBOX and filed like any e-mailed invoice; the answer says what Purser's checks made of it. Nothing is approved or paid.",
           security: [{ submitToken: [] }],
           requestBody: { required: true, content: { "application/json": { schema } } },
           responses: {

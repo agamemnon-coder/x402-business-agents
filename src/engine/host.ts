@@ -4263,7 +4263,7 @@ export class EngineHost {
   }
 
   /**
-   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its watermarked
+   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its stamped
    * PDF (src/engine/sandboxDocs.ts) and, when it came by e-mail, wrapped in that e-mail with its sender's verdict; then
    * filed through the inbox exactly as any upload or mail is (read, checked, held or ready). Nothing here trusts what the
    * invoice says: the inbox reads the document it was given, as it reads every other one.

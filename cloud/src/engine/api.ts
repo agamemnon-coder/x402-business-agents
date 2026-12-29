@@ -323,7 +323,7 @@ export interface EngineApi {
   /** The visitor's typed invoice, checked, rendered to a PDF and filed; a refused field comes back naming it. */
   compose(input: ComposeInput): Promise<UploadResult | ComposeRefusal>;
   /**
-   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its watermarked
+   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its stamped
    * PDF and, when it came by e-mail, that e-mail, filed through the inbox as any document is (src/engine/host.ts).
    * `inbox`: the company's address the e-mail is to. `expectSha`: refused, nothing filed, when its PDF is not that one.
    */
