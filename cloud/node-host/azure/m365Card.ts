@@ -15,7 +15,8 @@ const WORDS = {
     mail: "Invoices from Outlook", mail_why: "You choose one folder. A mail that comes into it with an attachment comes into Purser once, from now on. Purser changes nothing in Outlook.",
     mail_all: "Microsoft can only allow a whole mailbox, not one folder. Best is a mailbox that is only for invoices.", mail_do: "Allow Outlook", folder: "Folder", pick: "Choose a folder", save: "Read this folder", other: "Another folder", stop: "Stop",
     inbox: "Choose a folder with only invoices in it. Every mail with an attachment in it is kept in Purser.", sender: "Purser cannot see yet that Microsoft checked the sender, so somebody looks at each of these invoices before it can be paid.",
-    n_in: "{n} came in", n_busy: "{n} on the way", n_no: "{n} not taken in", n_alone: "{n} without an attachment, left alone", reads: "Purser reads", look: "Look now", looked: "Purser looked.",
+    n_in: "{n} came in", n_busy: "{n} on the way", n_no: "{n} not taken in", n_alone: "{n} without an attachment, left alone", n_before: "{n} were there before, left alone",
+    passing: "Purser is still going through what was in this folder already. Until that is done, an older mail you move into it can count as one that was there. Wait until this line is gone, then move it in.", reads: "Purser reads", look: "Look now", looked: "Purser looked.",
     teams: "A notice in Teams", teams_why: "When a payment waits for you, a message says how much, to whom, what the checks said, and has one link to the page where you sign. Nobody can approve in Teams.",
     teams_how: "In Teams, open the channel's menu, choose Workflows, then Send webhook alerts to a channel. Paste its address here.", teams_url: "Address from Teams", teams_do: "Add", teams_on: "Teams hears it", teams_wait: "Added. A new address starts to hear after a day, or as soon as a second owner confirms it.", teams_all: "All notices",
     files: "Paid invoices in OneDrive or SharePoint", files_why: "Each paid invoice and its proof go into one folder, by year and month, with the month's workbook. Purser never writes over a file somebody changed.",
@@ -33,7 +34,8 @@ const WORDS = {
     mail: "Facturen uit Outlook", mail_why: "Je kiest één map. Een mail die daar vanaf nu in komt en een bijlage heeft, komt één keer in Purser. In Outlook verandert Purser niets.",
     mail_all: "Microsoft kan alleen een hele mailbox toestaan, niet één map. Het beste is een mailbox die alleen voor facturen is.", mail_do: "Outlook toestaan", folder: "Map", pick: "Kies een map", save: "Lees deze map", other: "Andere map", stop: "Stop",
     inbox: "Kies een map waar alleen facturen in staan. Elke mail met een bijlage die erin komt, wordt in Purser bewaard.", sender: "Purser kan nog niet zien dat Microsoft de afzender heeft gecontroleerd. Daarom kijkt er iemand naar elk van deze facturen voordat die betaald kan worden.",
-    n_in: "{n} binnengekomen", n_busy: "{n} onderweg", n_no: "{n} niet binnengehaald", n_alone: "{n} zonder bijlage, met rust gelaten", reads: "Purser leest", look: "Kijk nu", looked: "Purser heeft gekeken.",
+    n_in: "{n} binnengekomen", n_busy: "{n} onderweg", n_no: "{n} niet binnengehaald", n_alone: "{n} zonder bijlage, met rust gelaten", n_before: "{n} stonden er al, met rust gelaten",
+    passing: "Purser loopt nog door wat al in deze map stond. Tot dat klaar is, kan een oudere mail die je erin zet meetellen als een die er al stond. Wacht tot deze regel weg is en zet hem er dan in.", reads: "Purser leest", look: "Kijk nu", looked: "Purser heeft gekeken.",
     teams: "Een bericht in Teams", teams_why: "Wacht er een betaling op je, dan zegt een bericht hoeveel, aan wie en wat de controles zeiden, met één link naar de pagina waar je tekent. In Teams kan niemand goedkeuren.",
     teams_how: "Open in Teams het menu van het kanaal, kies Werkstromen, en dan die iets in een kanaal plaatst als er een webhookaanvraag komt. Plak het adres daarvan hier.", teams_url: "Adres uit Teams", teams_do: "Toevoegen", teams_on: "Teams hoort het", teams_wait: "Toegevoegd. Een nieuw adres hoort pas na een dag iets, of zodra een tweede eigenaar het bevestigt.", teams_all: "Alle meldingen",
     files: "Betaalde facturen in OneDrive of SharePoint", files_why: "Elke betaalde factuur gaat met het bewijs in één map, per jaar en maand, samen met de werkmap van de maand. Purser schrijft nooit over een bestand heen dat iemand heeft gewijzigd.",
@@ -70,8 +72,8 @@ async function moreConnections(m,q){
       for(const f of r.items){const o=el('option','','\u00a0'.repeat(f.depth*3)+f.name);o.value=f.id;sel.append(o)}
       box.replaceChildren(note(m3('inbox')),el('div','form-row',[fld(m3('folder'),sel),el('div','',[press(m3('save'),'primary','check',async()=>{await post('mail',{folder_id:sel.value});await draw()})])]));sel.focus()};
     if(!s.mail.folder)return part('mail',m3('no_folder'),[el('div','row2',[press(m3('pick'),'primary','inbox',choose)]),box]);
-    const n=counts([['n_in',s.mail.filed],['n_busy',s.mail.busy],['n_no',s.mail.refused],['n_alone',s.mail.left_alone]]);
-    return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),note(m3('sender')),
+    const n=counts([['n_in',s.mail.filed],['n_busy',s.mail.busy],['n_no',s.mail.refused],['n_alone',s.mail.left_alone],['n_before',s.mail.was_there]]);
+    return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),s.mail.passing?note(m3('passing')):null,note(m3('sender')),
       el('div','row2',[press(m3('look'),'','search',async()=>{const r=await post('run');await draw();if(!(r.last_run&&r.last_run.trouble))tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()})]),box]);
   }
   function teamsPart(alerts){

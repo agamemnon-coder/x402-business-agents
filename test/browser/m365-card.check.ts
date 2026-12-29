@@ -12,10 +12,10 @@ import { portalWorld } from "./support/portalWorld.js";
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
 MORE_IN_CONSOLE.connections = M365_CARD_JS;
 const w = await portalWorld({ invoices: 3 }), browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-const NONE = { mail: { folder: null, looked_at: null, filed: 0, busy: 0, refused: 0, left_alone: 0, why: [] }, files: { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] }, last_run: null };
+const NONE = { mail: { folder: null, looked_at: null, filed: 0, busy: 0, refused: 0, left_alone: 0, was_there: 0, passing: false, why: [] }, files: { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] }, last_run: null };
 const OFF = { connection: { status: "not_connected", account: null, parts: [], connected_at: null, ended_reason: null }, ...NONE };
 const ON = { connection: { status: "connected", account: "facturen@made-up.example", parts: ["mail", "onedrive"], connected_at: "2026-12-01T09:00:00Z", ended_reason: null }, last_run: { at: "2026-12-14T09:58:00Z", trouble: null },
-  mail: { folder: "Facturen van leveranciers", looked_at: null, filed: 14, busy: 1, refused: 1, left_alone: 3, why: ["it is larger than 25 MB"] }, files: { kind: "onedrive", folder: "Purser", web_url: "https://made-up-my.sharepoint.com/personal/x/Documents/Apps/Purser", filed: 21, stuck: 0, why: [] } };
+  mail: { folder: "Facturen van leveranciers", looked_at: null, filed: 14, busy: 1, refused: 1, left_alone: 3, was_there: 212, passing: true, why: ["it is larger than 25 MB"] }, files: { kind: "onedrive", folder: "Purser", web_url: "https://made-up-my.sharepoint.com/personal/x/Documents/Apps/Purser", filed: 21, stuck: 0, why: [] } };
 let state: object = OFF;
 w.instead.answer = (path) => (path === "/v1/m365" ? { status: 200, body: JSON.stringify(state) } : null);
 let failed = 0;

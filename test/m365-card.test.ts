@@ -18,7 +18,7 @@ const page = () => consolePage("PORTAL-NONCE", { origin: "https://app.example.in
 beforeEach(() => { MORE_IN_CONSOLE.connections = M365_CARD_JS; });
 afterEach(() => { MORE_IN_CONSOLE.connections = ""; });
 
-const OFF = { connection: { status: "not_connected", account: null, parts: [], connected_at: null, ended_reason: null }, mail: { folder: null, looked_at: null, filed: 0, busy: 0, refused: 0, left_alone: 0, why: [] }, files: { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] }, last_run: null };
+const OFF = { connection: { status: "not_connected", account: null, parts: [], connected_at: null, ended_reason: null }, mail: { folder: null, looked_at: null, filed: 0, busy: 0, refused: 0, left_alone: 0, was_there: 0, passing: false, why: [] }, files: { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] }, last_run: null };
 const ON = { ...OFF, connection: { status: "connected", account: "invoices@made-up.example", parts: ["mail"], connected_at: "2026-11-08T12:00:00Z", ended_reason: null } };
 type Card = (m: object, q?: URLSearchParams) => Promise<FakeElement>;
 const OWNER = { kind: "session", role: "owner" };
@@ -86,6 +86,13 @@ describe("the card", () => {
     await press(tags(el, "button").find((b) => b.textContent === "Read this folder"));
     expect(asked).toContain('POST /v1/m365/mail {"folder_id":"f-2"}');
     expect(el.textContent).toContain("Purser reads Invoices.");
+  });
+  it("says how many mails were there before, and while it still goes through those that an older one is better moved in later", async () => {
+    const at = (passing: boolean) => () => ({ ...ON, mail: { ...ON.mail, folder: "Invoices", filed: 2, was_there: 7, passing } });
+    const busy = (await card(at(true))).card.textContent, over = (await card(at(false))).card.textContent;
+    expect(busy).toContain("2 came in · 7 were there before, left alone.");
+    expect(busy).toContain("still going through");
+    expect(over).not.toContain("still going through");
   });
   it("back from Microsoft: the code is sent once, and a refusal there is said", async () => {
     const got = await card(() => ON, { q: new URLSearchParams({ m365: "back", code: "0.AX!a", state: "s".repeat(43) }), answers: { "POST /v1/m365/finish": () => ok({}, 201) } });
