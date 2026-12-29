@@ -14,6 +14,7 @@ import { NodeHost, type NodeHostOptions } from "../cloud/node-host/host.js";
 import type { LeaseStore } from "../cloud/node-host/lease.js";
 import { localLease } from "../cloud/node-host/localLease.js";
 import { engineStubs } from "../cloud/src/engine/client.js";
+import { failingStatement } from "./support/failingStatement.js";
 import { CO, envOf, KeptBank, seedCloud, signedAndWaiting } from "./support/nodeHostWorld.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
@@ -80,7 +81,7 @@ beforeAll(async () => {
   expect(bank.fake.creates).toBe(0);
   await host.stop();
 }, 120_000);
-afterEach(async () => { for (const c of children.splice(0)) c.kill("SIGKILL"); for (const h of open.splice(0)) await h.stop(100); });
+afterEach(async () => { vi.restoreAllMocks(); for (const c of children.splice(0)) c.kill("SIGKILL"); for (const h of open.splice(0)) await h.stop(100); });
 afterAll(() => { vi.useRealTimers(); rmSync(root, { recursive: true, force: true }); });
 /** Just after the cancel window: the payment is due. */
 const due = () => { vi.setSystemTime(new Date(Date.parse(signed.until) + 1_000)); };
@@ -100,6 +101,54 @@ describe("a signed payment on the Node host", { timeout: 120_000 }, () => {
     await host.stop();
     expect(bank.fake.creates).toBe(1);
     expect(rows<Payout>(dir, PAYOUTS)).toEqual([expect.objectContaining({ transfer_id: bank.fake.transfers[0]!.id })]);
+  });
+
+  it("killed between the write that took its alarm away and the one that kept its time: a waiting payment with no alarm is found at the start and made once, in its time", async () => {
+    const dir = folder();
+    /** The file as such a kill leaves it: no alarm, and no row that says when to look again. */
+    const forget = () => {
+      const db = new Database(ledger(dir));
+      db.exec("DELETE FROM _cf_node_alarm; DELETE FROM do_state WHERE key LIKE 'window:%' OR key = 'reconcile_at'; DELETE FROM do_resume");
+      db.close();
+    };
+    forget();
+    vi.setSystemTime(new Date(Date.parse(signed.until) - 60_000));
+    const { host, bank } = await start(dir);
+    await pause(500);
+    expect(bank.fake.creates).toBe(0);
+    due();
+    await vi.waitFor(() => expect(bank.fake.transfers).toHaveLength(1), { timeout: 20_000 });
+    await hours(0.1);
+    await host.stop();
+    // The same for a payout that is on its way at the bank: within the hour it is looked up again.
+    forget();
+    const next = await start(dir);
+    await pause(500);
+    await next.host.stop();
+    const [again] = rows<{ value: string }>(dir, "SELECT value FROM do_state WHERE key = 'reconcile_at'");
+    expect(Number(again!.value) - Date.now()).toBeGreaterThan(50 * 60_000);
+    expect(rows<{ at: number }>(dir, "SELECT at FROM _cf_node_alarm")[0]!.at).toBeLessThanOrEqual(Number(again!.value));
+    expect(next.bank.fake.creates).toBe(1);
+  });
+
+  it.each([
+    ["the company's ledger", `${CO}.sqlite`, /^UPDATE do_state SET value/, "SQLITE_IOERR_WRITE"],
+    ["the cloud's database", "cloud.sqlite", /FROM tenants/, "SQLITE_IOERR_READ"],
+  ] as const)("one error of the disk under %s: nothing is paid until a restart, though the disk answers again; then once", async (what, file, sql, code) => {
+    const dir = folder();
+    due();
+    const bad = failingStatement(file, sql, code);
+    const { host, bank } = await start(dir);
+    await vi.waitFor(() => { expect(bad.failed()).toBe(1); }, { timeout: 20_000 });
+    await hours(0.2);
+    expect(bank.fake.creates).toBe(0);
+    await expect(engineStubs(host.namespace)(CO).retry(signed.proposal.id)).rejects.toThrow(what === "the cloud's database" ? "could not be read" : `the ledger of ${CO} is closed (its file failed, and a restart has to look at it first)`);
+    expect(bank.fake.creates).toBe(0);
+    await host.stop();
+    const next = await start(dir);
+    await hours(0.1);
+    await next.host.stop();
+    expect(next.bank.fake.creates).toBe(1);
   });
 
   it.each(["before", "after"] as const)("the process is killed at the bank, %s the bank took the transfer in: a fresh host on the same files pays exactly once", async (at) => {

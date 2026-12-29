@@ -3,8 +3,9 @@
 //
 //   one host      an exclusive lease is taken before any file is opened (./lease.ts); lost, the process ends
 //   one file      per company, <dataDir>/companies/<id>.sqlite, opened as money needs it (./ledgerFile.ts)
-//   one object    per company, made on its first call or for its alarm, and kept until the host stops
-//   the alarm     kept in the company's file (./storage.ts); every one is found again at the start
+//   one object    per company, made at the start or on its first call, and kept until the host stops
+//   the alarm     kept in the company's file (./storage.ts); each company is looked at once when its file is opened, also
+//                 without one: a process killed between two writes can leave a waiting payment and no alarm for it
 //   the database  the cloud's own (D1 in the Worker), <dataDir>/cloud.sqlite (./d1.ts)
 //   the namespace what ../src/engine/client.ts reaches the objects through
 //
@@ -14,10 +15,11 @@ import type Database from "better-sqlite3";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { EngineNamespace } from "../src/engine/client.js";
+import { companyState } from "../src/engine/closedCompany.js";
 import type { HostEnv } from "../src/engine/hostWorker.js";
 import type { CompanyEngine, EngineAnswer } from "../src/engine/object.js";
 import { logEvent } from "../src/log.js";
-import type { D1Like } from "../src/store.js";
+import { d1Sql, type D1Like } from "../src/store.js";
 import { fileD1 } from "./d1.js";
 import { LeaseKeeper, type LeaseOptions, type LeaseStore } from "./lease.js";
 import { LedgerRefused, openLedgerFile } from "./ledgerFile.js";
@@ -55,7 +57,13 @@ interface Live {
   engine: CompanyEngine;
   timer: ReturnType<typeof setTimeout> | null;
   ringing: boolean;
+  /** Its engine was opened here, or it is new: what a crash left without an alarm has one again (../src/engine/object.ts started()). */
+  lookedAt: boolean;
+  /** To be rung whatever its file says: it was not looked at yet, or its last ring failed. */
+  owed: boolean;
   failed: number;
+  /** Not before this time (ms since the epoch), after a ring that failed. In memory: a restart rings every company. */
+  notBefore: number;
 }
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -120,8 +128,8 @@ export class NodeHost {
     try {
       host = new NodeHost(o, lease, CompanyEngine);
       await o.prepare?.(host.db);
+      await host.wake();
       lease.check();
-      host.wake();
       return host;
     } catch (e) {
       host?.end("this host did not start");
@@ -142,11 +150,17 @@ export class NodeHost {
     await this.lease.release();
   }
 
-  /** Every company this host has a file for is opened and its alarm set. One whose file is refused is said, and stays refused. */
-  private wake(): void {
+  /**
+   * Every company this host has a file for is opened and looked at. One whose file is refused is said, and stays refused.
+   * Reading a file through takes as long as the file is large, and nothing else runs meanwhile: so the lease is renewed
+   * between two of them, and all of them together cannot use it up.
+   */
+  private async wake(): Promise<void> {
     const names = this.list.prepare("SELECT name FROM files WHERE name <> 'cloud' ORDER BY name").all() as { name: string }[];
     for (const { name } of names) {
-      try { this.arm(this.live(name)); } catch (e) { logEvent("error", "node_host_ledger_refused", { company: name, error: e }); }
+      // A store that does not answer for a moment ends nothing yet: the lease runs out by itself.
+      try { await this.lease.confirm(); } catch { this.lease.check(); }
+      try { this.live(name); } catch (e) { logEvent("error", "node_host_ledger_refused", { company: name, error: e }); }
     }
   }
 
@@ -173,58 +187,86 @@ export class NodeHost {
     this.lease.check();
     const name = `the ledger of ${id}`;
     const db = openLedgerFile(join(this.o.dataDir, "companies", `${id}.sqlite`), { name, known: this.isListed(id) });
-    let storage: CompanyStorage;
+    let storage: CompanyStorage, isNew: boolean;
     try {
       const pinned = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'do_state'").get() ? db.prepare("SELECT value FROM do_state WHERE key = 'tenant'").pluck().get() : undefined;
       if (pinned !== undefined && pinned !== id) throw new LedgerRefused(name, "it is another company's");
+      // Nobody's yet, or wiped: there is nothing in it to look at.
+      isNew = pinned === undefined;
       this.enlist(id);
-      storage = new CompanyStorage(db, () => { this.lease.check(); });
+      storage = new CompanyStorage(db, () => { this.lease.check(); }, name);
     } catch (e) { db.close(); throw e; }
-    const live: Live = { id, storage, engine: new this.Engine({ storage }, this.env), timer: null, ringing: false, failed: 0 };
+    const live: Live = { id, storage, engine: new this.Engine({ storage }, this.env), timer: null, ringing: false, lookedAt: isNew, owed: !isNew, failed: 0, notBefore: 0 };
     storage.onAlarm = () => { this.arm(live); };
     this.companies.set(id, live);
+    this.arm(live);
     return live;
   }
 
   private isListed(name: string): boolean { return this.list.prepare("SELECT 1 FROM files WHERE name = ?").get(name) !== undefined; }
   private enlist(name: string): void { this.list.prepare("INSERT INTO files (name, made_at) VALUES (?, ?) ON CONFLICT(name) DO NOTHING").run(name, new Date().toISOString()); }
 
-  /** Waits for the company's alarm as its file has it now. */
+  /** Waits for the company's alarm as its file has it now, or for the ring it is owed. Never throws. */
   private arm(live: Live): void {
     if (live.timer) clearTimeout(live.timer);
     live.timer = null;
     if (this.over || live.ringing) return;
-    const at = live.storage.alarmAt();
-    if (at === null) return;
-    const wait = Math.min(Math.max(0, at - Date.now()), this.o.alarmCheckMs ?? 30_000);
-    live.timer = setTimeout(() => {
-      try { if (Date.now() < at) this.arm(live); else void this.ring(live); } catch (e) { logEvent("error", "node_host_alarm_not_read", { company: live.id, error: e }); }
-    }, wait);
+    let at: number | null;
+    try { at = live.storage.alarmAt(); } catch (e) {
+      // Closed, or its file failed: the next start looks at it. Anything else passes.
+      if (!live.storage.open) return;
+      this.failed(live, "node_host_alarm_not_read", e);
+      at = null;
+    }
+    // Sooner than owed only where the object asked for that itself, and not at once, over and over.
+    const due = live.owed ? (at !== null && at > Date.now() ? Math.min(at, live.notBefore) : live.notBefore) : at;
+    if (due === null) return;
+    const wait = Math.min(Math.max(0, due - Date.now()), this.o.alarmCheckMs ?? 30_000);
+    live.timer = setTimeout(() => { if (Date.now() < due) this.arm(live); else void this.ring(live); }, wait);
   }
 
   /** Rings it, one at a time per company. Its row goes only when the object answered: a host that dies during it rings again. */
   private async ring(live: Live): Promise<void> {
     live.ringing = true;
-    const sets = live.storage.alarmSets;
     const run = (async () => {
       try {
+        const at = live.storage.alarmAt(), sets = live.storage.alarmSets, now = Date.now();
+        await this.lookAt(live);
         await live.engine.alarm();
-        live.failed = 0;
-        if (live.storage.alarmSets === sets) await live.storage.deleteAlarm();
-      } catch (e) {
-        logEvent("error", "node_host_alarm_failed", { company: live.id, error: e });
-        const now = Date.now(), again = now + Math.min(RING_AGAIN_MS * 2 ** live.failed++, RING_AGAIN_MAX_MS);
-        // Sooner only where the object asked for that itself before it failed; never at once, over and over.
-        const at = live.storage.alarmAt();
-        await live.storage.setAlarm(at !== null && at > now && at < again ? at : again);
-      }
+        // One the object set meanwhile stands, and so does one that was not due yet.
+        if (live.storage.alarmSets === sets && at !== null && at <= now) await live.storage.deleteAlarm();
+        live.owed = false; live.failed = 0; live.notBefore = 0;
+      } catch (e) { this.failed(live, "node_host_alarm_failed", e); }
     })();
     this.running.add(run);
-    try { await run; live.ringing = false; this.arm(live); } catch (e) {
-      // Its file does not answer any more: the row stands, and the next start finds it.
-      live.ringing = false;
-      if (!this.over) logEvent("error", "node_host_alarm_not_kept", { company: live.id, error: e });
-    } finally { this.running.delete(run); }
+    await run;
+    this.running.delete(run);
+    live.ringing = false;
+    this.arm(live);
+  }
+
+  /** It is rung again, later each time, for as long as the host runs and its file answers; nothing has to be written for that. */
+  private failed(live: Live, event: string, error: unknown): void {
+    if (this.over) return;
+    logEvent("error", event, { company: live.id, error });
+    live.owed = true;
+    live.notBefore = Date.now() + Math.min(RING_AGAIN_MS * 2 ** Math.min(live.failed++, 20), RING_AGAIN_MAX_MS);
+  }
+
+  /**
+   * Opens the company's engine once. Its object then keeps a time again for every payment that waits, is stuck or is open
+   * at the bank (started()), also where a kill came between the write that took the alarm away and the one that kept the
+   * time: a Durable Object writes both at once, this host one after the other. A closed company's own alarm() opens it.
+   */
+  private async lookAt(live: Live): Promise<void> {
+    if (live.lookedAt) return;
+    const state = await companyState(d1Sql(this.db), live.id);
+    if (state === "unreadable") throw new Error("whether this company is open could not be read");
+    if (state === "open") {
+      const answer = await live.engine.call(live.id, "status", []);
+      if (!answer.ok) throw new Error(answer.error);
+    }
+    live.lookedAt = true;
   }
 
   private quiet(): void {

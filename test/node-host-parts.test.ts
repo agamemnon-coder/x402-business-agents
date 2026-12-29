@@ -417,20 +417,85 @@ describe("the host", () => {
     await again.stop();
   });
 
-  it("an alarm that fails keeps its time in the file and rings again", async () => {
-    const dir = folder(), h = await start(dir);
+  /** The object's alarm with the test's own in its place; the row in the company's file, and how often it rang. */
+  async function ringing(h: NodeHost, act: (s: CompanyStorage, n: number) => Promise<void>): Promise<{ s: CompanyStorage; rung(): number }> {
     await direct(h, A, A);
     const s = engine.storage as CompanyStorage;
     const { CompanyEngine } = await import("../cloud/src/engine/object.js");
     let rung = 0;
-    const alarm = vi.spyOn(CompanyEngine.prototype, "alarm").mockImplementation(async () => { if (++rung === 1) throw new Error("not now"); });
+    vi.spyOn(CompanyEngine.prototype, "alarm").mockImplementation(async () => { await act(s, ++rung); });
+    return { s, rung: () => rung };
+  }
+  const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const soon = { interval: 5, timeout: 4_000 };
+
+  it("an alarm that fails is rung again, not at once over and over, and its row stays until it was answered", async () => {
+    const { s, rung } = await ringing(await start(folder()), async (_s, n) => { if (n === 1) throw new Error("not now"); });
     await s.setAlarm(Date.now() - 1);
-    await vi.waitFor(() => { expect(rung).toBe(1); });
-    await new Promise((ok) => setTimeout(ok, 20));
-    expect(s.alarmAt()).toBeGreaterThan(Date.now() + 1_000);
-    await vi.waitFor(() => { expect(rung).toBe(2); }, { timeout: 4_000 });
-    await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); });
-    alarm.mockRestore();
+    await vi.waitFor(() => { expect(rung()).toBe(1); }, soon);
+    await pause(300);
+    expect(rung()).toBe(1);
+    expect(s.alarmAt()).not.toBeNull();
+    await vi.waitFor(() => { expect(rung()).toBe(2); }, soon);
+    await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); }, soon);
+  });
+
+  it("is rung again also while nothing can be written: a full disk does not end a company's alarms", { timeout: 15_000 }, async () => {
+    // Its second ring still finds the disk full: neither the failure nor the answer could be written down.
+    const { s, rung } = await ringing(await start(folder()), async (_s, n) => { if (n === 1) throw new Error("not now"); });
+    await s.setAlarm(Date.now() - 1);
+    const full = failingStatement(`${A}.sqlite`, /(?:INSERT INTO|DELETE FROM) _cf_node_alarm/, "SQLITE_FULL", Infinity);
+    await vi.waitFor(() => { expect(rung()).toBe(2); }, soon);
+    await vi.waitFor(() => { expect(full.failed()).toBeGreaterThan(0); }, soon);
+    full.heal();
+    await vi.waitFor(() => { expect(rung()).toBe(3); }, { interval: 5, timeout: 6_000 });
+    await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); }, soon);
+  });
+
+  it("an alarm the object sets while it is rung stands, and rings at its own time", async () => {
+    let next = 0;
+    const { s, rung } = await ringing(await start(folder()), async (st, n) => { if (n === 1) { next = Date.now() + 400; await st.setAlarm(next); await pause(20); } });
+    await s.setAlarm(Date.now() - 1);
+    await vi.waitFor(() => { expect(rung()).toBe(1); }, soon);
+    await pause(100);
+    expect(s.alarmAt()).toBe(next);
+    expect(rung()).toBe(1);
+    await vi.waitFor(() => { expect(rung()).toBe(2); }, soon);
+    expect(Date.now()).toBeGreaterThanOrEqual(next);
+  });
+
+  it("a company whose file was held at the start, opened by a later call, has its alarm then", async () => {
+    const dir = folder(), h = await start(dir);
+    engine.until = new Date(Date.now() + 100).toISOString();
+    await engineStubs(h.namespace)(A).approve({ proposal_id: "P-1" } as never);
+    await h.stop();
+    const other = new Database(join(dir, "data", "companies", `${A}.sqlite`));
+    other.exec("BEGIN IMMEDIATE");
+    const again = await start(dir);
+    await pause(200);
+    expect(await direct(again, A, A)).toMatchObject({ ok: false, error: expect.stringContaining("another process holds it") as string });
+    other.close();
+    expect(engine.retried).toEqual([]);
+    expect(await direct(again, A, A)).toMatchObject({ ok: true });
+    await vi.waitFor(() => { expect(engine.retried).toEqual(["P-1"]); }, soon);
+  });
+
+  it("the ledgers are read through one after the other with the lease renewed between them: together they cannot use it up", async () => {
+    const dir = folder(), h = await start(dir), ids = ["t_company01", "t_company02", "t_company03", "t_company04"];
+    for (const id of ids) { await h.db.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run(); await direct(h, id, id); }
+    await h.stop();
+    // Each reading takes twenty seconds of a lease of sixty.
+    let ahead = 0;
+    const wall = () => Date.now() + ahead, clock = { wall, steady: () => performance.now() + ahead };
+    const pragma = Database.prototype.pragma;
+    let read = 0;
+    vi.spyOn(Database.prototype, "pragma").mockImplementation(function (this: Database.Database, ...a: Parameters<typeof pragma>) {
+      if (a[0].startsWith("integrity_check")) { ahead += 20_000; read++; }
+      return pragma.apply(this, a) as unknown;
+    });
+    const again = await start(dir, { lease: localLease(join(dir, "lease"), wall), leaseOptions: { clock }, onLost: () => undefined });
+    expect(read).toBe(6);
+    for (const id of ids) expect(await direct(again, id, id)).toEqual({ ok: true, value: { for: id } });
   });
 
   it("a stop takes in nothing more, waits for what is under way, then gives the lease back", async () => {
