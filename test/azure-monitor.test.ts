@@ -92,30 +92,46 @@ describe("a payment that stands SUBMITTING", () => {
   }
   const ago = (ms: number) => new Date(T0 - ms).toISOString();
 
-  it("counts from a quarter of an hour, and only payouts whose bank has not answered", () => {
-    expect(stuckPayments(ledger(["SUBMITTING", ago(15 * MIN - 1)], ["PAID", ago(900 * MIN)], ["SENT", ago(900 * MIN)], ["CANCELLED", ago(900 * MIN)]), T0)).toEqual({ payments: 0, minutes: 0 });
-    expect(stuckPayments(ledger(["SUBMITTING", ago(15 * MIN)]), T0)).toEqual({ payments: 1, minutes: 15 });
-    expect(stuckPayments(ledger(["SUBMITTING", ago(3 * MIN)], ["SUBMITTING", ago(40 * MIN)], ["SUBMITTING", ago(125 * MIN)]), T0)).toEqual({ payments: 2, minutes: 125 });
+  it("counts from a quarter of an hour, and only payouts whose bank has not answered; the oldest first", () => {
+    expect(stuckPayments(ledger(["SUBMITTING", ago(15 * MIN - 1)], ["PAID", ago(900 * MIN)], ["SENT", ago(900 * MIN)], ["CANCELLED", ago(900 * MIN)]), T0)).toEqual([]);
+    expect(stuckPayments(ledger(["SUBMITTING", ago(15 * MIN)]), T0)).toEqual([{ payment: "r0", minutes: 15 }]);
+    expect(stuckPayments(ledger(["SUBMITTING", ago(3 * MIN)], ["SUBMITTING", ago(40 * MIN)], ["SUBMITTING", ago(125 * MIN)]), T0)).toEqual([{ payment: "r2", minutes: 125 }, { payment: "r1", minutes: 40 }]);
   });
 
   it("a time that cannot be read, or has yet to come, counts as stuck", () => {
-    expect(stuckPayments(ledger(["SUBMITTING", "yesterday"]), T0)).toEqual({ payments: 1, minutes: 0 });
-    expect(stuckPayments(ledger(["SUBMITTING", ago(-60 * MIN)]), T0)).toEqual({ payments: 1, minutes: 0 });
+    expect(stuckPayments(ledger(["SUBMITTING", "yesterday"]), T0)).toEqual([{ payment: "r0", minutes: 0 }]);
+    expect(stuckPayments(ledger(["SUBMITTING", ago(-60 * MIN)]), T0)).toEqual([{ payment: "r0", minutes: 0 }]);
   });
 
   it("a company without a payments table has none; an answer that is no ledger's throws", () => {
     const empty = new Database(":memory:");
-    expect(stuckPayments((q) => empty.prepare(q).all(), T0)).toEqual({ payments: 0, minutes: 0 });
-    expect(() => stuckPayments((q) => (q.includes("sqlite_master") ? [{ name: "transfers" }] : [{ since: 5 }]), T0)).toThrow();
+    expect(stuckPayments((q) => empty.prepare(q).all(), T0)).toEqual([]);
+    for (const row of [{ payment: "r0", since: 5 }, { since: ago(0) }, { payment: "", since: ago(0) }]) expect(() => stuckPayments((q) => (q.includes("sqlite_master") ? [{ name: "transfers" }] : [row]), T0), JSON.stringify(row)).toThrow();
   });
 
   const round = (ledgers: () => CompanyLedger[], a = azure()) => azureMonitor({ settings, token: identity(), sql, ledgers, fetch: a.fetch, now: () => T0 }).round();
 
-  it("is one line for the company, with how many and how long, and nothing of what was to be paid", async () => {
-    await round(() => [{ company: "t_alpha001", read: ledger(["PAID", ago(MIN)]) }, { company: "t_bravo001", read: ledger(["SUBMITTING", ago(47 * MIN)]) }]);
-    expect(events("azure_monitor_payment_stuck")).toEqual([{ ts: expect.any(String), level: "error", event: "azure_monitor_payment_stuck", company: "t_bravo001", payments: 1, minutes: 47 }]);
-    expect(events("azure_monitor_beat")).toMatchObject([{ level: "info", companies: 2, stuck: 1, unknown: 0 }]);
+  it("is one line for each, with the id the bank knows it by and how long, and nothing of what was to be paid", async () => {
+    await round(() => [{ company: "t_alpha001", read: ledger(["PAID", ago(MIN)]) }, { company: "t_bravo001", read: ledger(["SUBMITTING", ago(47 * MIN)], ["SUBMITTING", ago(50 * MIN)]) }]);
+    const one = { ts: expect.any(String), level: "error", event: "azure_monitor_payment_stuck", company: "t_bravo001", payments: 2 };
+    expect(events("azure_monitor_payment_stuck")).toEqual([{ ...one, payment: "r1", minutes: 50 }, { ...one, payment: "r0", minutes: 47 }]);
+    expect(events("azure_monitor_beat")).toMatchObject([{ level: "info", companies: 2, stuck: 2, unknown: 0 }]);
     expect(JSON.stringify(said)).not.toMatch(/INV-|10\.00/);
+  });
+
+  it("a request id reaches the log as it is: the log's own cleaning takes none for an account or a phone number", async () => {
+    const ids = ["de12ab34-5678-5abc-8def-012345678901", "01234567-8901-5234-8567-890123456789"];
+    await round(() => [{ company: "t_alpha001", read: (q) => (q.includes("sqlite_master") ? [{ name: "transfers" }] : ids.map((payment) => ({ payment, since: ago(20 * MIN) }))) }]);
+    expect(events("azure_monitor_payment_stuck").map((l) => l.payment)).toEqual(ids);
+  });
+
+  it("one company with very many: the twenty oldest each have their line, the others share one, and the total is in each", async () => {
+    const many = ledger(...Array.from({ length: 25 }, (_, i): [string, string] => ["SUBMITTING", ago((20 + i) * MIN)]));
+    await round(() => [{ company: "t_alpha001", read: many }]);
+    const lines = events("azure_monitor_payment_stuck");
+    expect(lines.map((l) => l.payment)).toEqual([...Array.from({ length: 20 }, (_, i) => `r${24 - i}`), "more than 20"]);
+    expect(lines.at(-1)).toMatchObject({ minutes: 24, payments: 25 });
+    expect(events("azure_monitor_beat")).toMatchObject([{ stuck: 25 }]);
   });
 
   it("a ledger that is not open or cannot be read is said, and the ones after it are still asked", async () => {
@@ -245,11 +261,12 @@ describe("nothing personal and no secret in what is sent", () => {
   /** Made up here, in the forms the real ones have. */
   const PLANTED = {
     iban: ["NL91", "ABNA", "0417", "1643", "00"].join(""), mail: "jan.planted@supplier.example", phone: "+31 6 1234 5678", key: `pck_${"p1a2n3t4".repeat(3)}`, bearer: "Bearer planted-bearer-value",
+    admin: `pak_owner-one_${"Ab3".repeat(14)}x`,
     ai: `sk-${"ant"}-api03-${"Pl4nt3d".repeat(6)}`, ip: "198.51.100.77",
   };
 
   it("an event with all of them in it, written the way the server writes one", async () => {
-    await recordSecurityEvent(sql, { kind: "access.denied", tenant: "t_demo01", actor: "u_1", ip: PLANTED.ip, route: "GET /v1/x", status: 403, detail: { note: `${PLANTED.mail} ${PLANTED.key} ${PLANTED.phone}`, account: PLANTED.iban, api_key: PLANTED.key, who: PLANTED.bearer } } as Parameters<typeof recordSecurityEvent>[1], new Date(T0));
+    await recordSecurityEvent(sql, { kind: "access.denied", tenant: "t_demo01", actor: "u_1", ip: PLANTED.ip, route: "GET /v1/x", status: 403, detail: { note: `${PLANTED.mail} ${PLANTED.key}`, more: `${PLANTED.phone} ${PLANTED.admin}`, account: PLANTED.iban, api_key: PLANTED.key, who: PLANTED.bearer } } as Parameters<typeof recordSecurityEvent>[1], new Date(T0));
     const a = azure();
     await ship(a);
     expect(a.got[0]!.rows.length).toBeGreaterThan(1);
@@ -268,6 +285,13 @@ describe("nothing personal and no secret in what is sent", () => {
     const out = String(a.got[0]!.init.body);
     for (const v of [...Object.values(PLANTED), "planted-word", "jan.planted", "planted-bearer"]) expect(out, v).not.toContain(v);
     expect(a.got[0]!.rows[1]).toMatchObject({ Detail: { unreadable: true } });
+  });
+
+  it("what the security log's own cleaning leaves of a text is what is sent: an account's last four, a domain, a note as it was", async () => {
+    await sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, 'access.denied', 't_demo01', 'u_1', '203.0.113.0/24', 'POST /v1/engine/approve', 403, ?)", [new Date(T0).toISOString(), JSON.stringify({ note: `paid to ${PLANTED.iban} by ${PLANTED.mail}`, n: 3, ok: false, none: null, credential_id: "c1" })]);
+    const a = azure();
+    await ship(a);
+    expect(a.got[0]!.rows[0]).toMatchObject({ Kind: "access.denied", Company: "t_demo01", Actor: "u_1", Ip: "203.0.113.0/24", Route: "POST /v1/engine/approve", Detail: { note: "paid to …4300 by …@supplier.example", n: 3, ok: false, none: null, credential_id: "c1" } });
   });
 
   it("one row that is far too long is cut, so it cannot hold up those after it", async () => {

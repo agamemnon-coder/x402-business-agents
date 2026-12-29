@@ -1,8 +1,8 @@
-// A payment stands SUBMITTING longer than a quarter of an hour, or for about ten minutes it could not be read whether one does.
+// A payment stands SUBMITTING longer than a quarter of an hour. One row for each payment, and an alarm for each: one that waits for
+// a person must not keep the next one silent. A ledger that could not be asked is ledger.kql's.
 ContainerAppConsoleLogs
-| where ContainerAppName == 'purser' and Log contains 'azure_monitor_payment'
+| where ContainerAppName == 'purser' and Log contains 'azure_monitor_payment_stuck'
 | extend line = parse_json(Log)
-| extend event = tostring(line.event), company = tostring(line.company)
-| where event in ('azure_monitor_payment_stuck', 'azure_monitor_payments_unknown')
-| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated) by event, company
-| where event == 'azure_monitor_payment_stuck' or (times >= 3 and until - since >= 9m)
+| extend event = tostring(line.event), company = tostring(line.company), payment = tostring(line.payment), minutes = tolong(line.minutes)
+| where event == 'azure_monitor_payment_stuck'
+| summarize times = count(), oldest = max(minutes) by company, payment

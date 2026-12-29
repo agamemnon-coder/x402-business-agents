@@ -146,28 +146,34 @@ resource alarmsRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 // Severity 1: money may wait, or nothing runs. 2: soon.
+// split: an alarm that stands sends nothing more, whatever else happens, until it is over. So each rule has one alarm for each
+// value of these columns of its query, and a fault that nobody has repaired yet does not hide the next one. A column here holds a
+// word that stays the same for as long as the fault does: a new value is a new alarm. None: there is one server, and one disk.
 var rules = [
   {
     name: 'payment-stuck'
     severity: 1
     window: 'PT30M'
     every: 'PT5M'
+    split: ['company', 'payment']
     query: loadTextContent('monitor/stuck.kql')
-    says: 'A payment stands SUBMITTING for more than 15 minutes: written down before the bank was called, and no answer since. Or that could not be read. Do not pay it another way: look it up at the bank first.'
+    says: 'A payment stands SUBMITTING for more than 15 minutes: written down before the bank was called, and no answer since. Do not pay it another way: look it up at the bank first, by the request id named here (payment).'
   }
   {
     name: 'ledger-refused'
     severity: 1
-    window: 'PT15M'
+    window: 'PT30M'
     every: 'PT5M'
+    split: ['company']
     query: loadTextContent('monitor/ledger.kql')
-    says: 'A ledger was refused, or its file failed. That company is not paid for; with the cloud\'s own database, none is. After node_host_file_failed the server needs a restart.'
+    says: 'A ledger was refused, its file failed, or it could not be read for about ten minutes. That company is not paid for, and whether a payment of it is stuck is not known. "every company": it is the cloud\'s own database. After node_host_file_failed the server needs a restart.'
   }
   {
     name: 'disk-full'
     severity: 1
     window: 'PT15M'
     every: 'PT5M'
+    split: []
     query: loadTextContent('monitor/disk.kql')
     says: 'The disk was full when something was to be written. Payments wait and are not made twice. Make the ledgers\' share larger.'
   }
@@ -176,6 +182,7 @@ var rules = [
     severity: 1
     window: 'PT15M'
     every: 'PT5M'
+    split: []
     query: loadTextContent('monitor/life.kql')
     says: 'The server wrote no line for 15 minutes. It is down, or waits for the lease, or its database does not answer, or the workspace reached its daily limit and takes nothing more: then every other alarm is deaf too.'
   }
@@ -184,14 +191,16 @@ var rules = [
     severity: 2
     window: 'PT30M'
     every: 'PT15M'
+    split: ['company']
     query: loadTextContent('monitor/alarm.kql')
     says: 'The alarm of one company has failed for about ten minutes or longer. It finishes what waits, so that company\'s payments may be late.'
   }
   {
     name: 'nobody-was-told'
     severity: 2
-    window: 'PT30M'
+    window: 'PT2H'
     every: 'PT15M'
+    split: ['event', 'about']
     query: loadTextContent('monitor/untold.kql')
     says: 'A security alarm did not reach you by Purser\'s own push, or the security log does not reach Azure. Read the security log in Purser.'
   }
@@ -218,13 +227,14 @@ resource logAlarms 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = [
           {
             query: rule.query
             timeAggregation: 'Count'
+            dimensions: map(rule.split, column => { name: column, operator: 'Include', values: ['*'] })
             operator: 'GreaterThan'
             threshold: 0
             failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
           }
         ]
       }
-      // One message when it begins and one when it is over, not one each time it is looked at.
+      // One message when it begins and one when its lines stay away, not one each time it is looked at.
       autoMitigate: true
       // The platform's table is only there once the first line has come.
       skipQueryValidation: true

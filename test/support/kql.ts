@@ -24,15 +24,19 @@ function tokens(text: string): string[] {
 const num = (v: Value): number | null => (v instanceof Date ? v.getTime() : typeof v === "number" ? v : null);
 const str = (v: Value): string => (v === null || v === undefined ? "" : typeof v === "string" ? v : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v));
 
-const FUNCTIONS: Record<string, (v: Value) => Value> = {
+const FUNCTIONS: Record<string, (...v: Value[]) => Value> = {
   // Text that is no JSON stays the text it is, and has no fields.
-  parse_json: (v) => { try { return JSON.parse(str(v)) as Value; } catch { return v; } },
-  tostring: str,
-  tolong: (v) => (v === null || v === "" || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v))),
-  isnull: (v) => v === null,
+  parse_json: (v = null) => { try { return JSON.parse(str(v)) as Value; } catch { return v; } },
+  tostring: (v = null) => str(v),
+  tolong: (v = null) => (v === null || v === "" || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v))),
+  isnull: (v = null) => v === null,
+  iff: (when = null, yes = null, no = null) => (when === true ? yes : no),
+  extract: (pattern = null, group = null, from = null) => new RegExp(str(pattern)).exec(str(from))?.[Number(group)] ?? "",
 };
+const TAKES: Record<string, number> = { iff: 3, extract: 3 };
 const TOTALS: Record<string, (rows: Row[], of: Expr | null) => Value> = {
   count: (rows) => rows.length,
+  countif: (rows, of) => rows.filter((r) => of!(r) === true).length,
   min: (rows, of) => rows.map(of!).reduce<Value>((a, b) => (b === null ? a : a === null || num(b)! < num(a)! ? b : a), null),
   max: (rows, of) => rows.map(of!).reduce<Value>((a, b) => (b === null ? a : a === null || num(b)! > num(a)! ? b : a), null),
 };
@@ -86,9 +90,10 @@ export function kql(query: string, tables: Record<string, Row[]>): Row[] {
       const f = Object.hasOwn(FUNCTIONS, x) ? FUNCTIONS[x]! : null;
       if (!f) throw new Error(`kql: the function ${x} is not known here`);
       next();
-      const of = either();
+      const of = list(either);
       eat(")");
-      return (r) => f(of(r));
+      if (of.length !== (TAKES[x] ?? 1)) throw new Error(`kql: ${x} is asked wrongly`);
+      return (r) => f(...of.map((e) => e(r)));
     }
     if (KEPT.has(x)) throw new Error(`kql: ${x} is no name`);
     return (r) => { if (!Object.hasOwn(r, x)) throw new Error(`kql: there is no column ${x}`); return r[x]!; };
@@ -119,10 +124,11 @@ export function kql(query: string, tables: Record<string, Row[]>): Row[] {
         return [n, (rs: Row[]) => TOTALS[f]!(rs, of)] as const;
       });
       let by: string[] | null = null;
-      if (peek() === "by") { next(); by = list(name); }
+      // A group may be made here: its column is there before the rows are put together.
+      if (peek() === "by") { next(); const made = list(named), before = rows; by = made.map(([n]) => n); rows = before.map((r) => ({ ...r, ...Object.fromEntries(made.map(([n, e]) => [n, e(r)])) })); }
       const groups = new Map<string, Row[]>();
       if (!by) groups.set("", rows);
-      else for (const r of rows) { const k = JSON.stringify(by.map((b) => { if (!Object.hasOwn(r, b)) throw new Error(`kql: there is no column ${b}`); return r[b]; })); groups.set(k, [...(groups.get(k) ?? []), r]); }
+      else for (const r of rows) { const k = JSON.stringify(by.map((b) => r[b])); groups.set(k, [...(groups.get(k) ?? []), r]); }
       rows = [...groups.values()].map((rs) => ({ ...Object.fromEntries((by ?? []).map((b) => [b, rs[0]![b]!])), ...Object.fromEntries(totals.map(([n, f]) => [n, f(rs)])) }));
     } else throw new Error(`kql: the step ${op} is not known here`);
   }

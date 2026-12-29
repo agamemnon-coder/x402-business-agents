@@ -44,11 +44,12 @@ it("nothing while it waits or is just under way; a quarter of an hour later it i
   vi.setSystemTime(new Date(Date.parse(until) + 1_000));
   await vi.waitFor(() => { expect(at).toBe(true); }, { timeout: 30_000 });
   const row = () => ledgers()[0]!.read!("SELECT status, transfer_id, updated_at FROM transfers");
-  const before = row();
+  const before = row(), request = (ledgers()[0]!.read!("SELECT request_id FROM transfers")[0] as { request_id: string }).request_id;
   expect(before).toEqual([{ status: "SUBMITTING", transfer_id: null, updated_at: expect.any(String) }]);
   expect(await look()).toEqual([]);
   later(16 * 60_000);
-  expect(await look()).toEqual([expect.objectContaining({ level: "error", event: "azure_monitor_payment_stuck", company: CO, payments: 1, minutes: 16 })]);
+  expect(await look()).toEqual([expect.objectContaining({ level: "error", event: "azure_monitor_payment_stuck", company: CO, payment: request, payments: 1, minutes: 16 })]);
+  expect(request).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   expect(row()).toEqual(before);
   expect(bank.fake.creates).toBe(0);
 }, 120_000);

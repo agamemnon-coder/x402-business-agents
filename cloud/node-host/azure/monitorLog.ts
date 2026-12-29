@@ -25,8 +25,6 @@ export const SOURCE = "purser-azure";
 const API_VERSION = "2023-01-01";
 /** A call takes 1 MB, packed or not (learn.microsoft.com/azure/azure-monitor/fundamentals/service-limits, 29 Dec 2026). */
 const MAX_CALL_BYTES = 900_000;
-/** No text of a row is longer: one record can then never be too large for a call, and hold up all that come after it. */
-const MAX_TEXT = 2_000;
 const STATE = "CREATE TABLE IF NOT EXISTS azure_log_state (id INTEGER PRIMARY KEY CHECK (id = 1), state_json TEXT NOT NULL)";
 
 const Detail = z.record(z.string(), z.unknown());
@@ -34,17 +32,23 @@ const Detail = z.record(z.string(), z.unknown());
 export interface LogTarget { endpoint: string; rule: string }
 
 /**
- * A row as it leaves: every text of it through the rules of the cloud's own log once more (../../src/log.ts redact), and no
- * field named like a secret (../../../src/lib/securityEvents.ts cleanDetail). The security log does that when a row is written;
- * this is the last place before the row is outside.
+ * A text as it leaves: through the rules of the cloud's own log (../../src/log.ts redact), and then through the security log's
+ * (../../../src/lib/securityEvents.ts cleanDetail). Both, because each knows what the other does not: the first a phone number
+ * and other services' keys, the second the platform admin's key. The second also cuts it at 120, as the security log does with
+ * every text it keeps: one record can then never be too large for a call, and hold up all that come after it.
+ */
+const text = (s: string): string => String(cleanDetail({ text: redact(s) }).text);
+
+/**
+ * A row as it leaves: every text of it once more through both rules, and no field named like a secret. The security log cleans
+ * a row when it is written; this is the last place before the row is outside.
  */
 function cleaned(r: ShipRow): ShipRow {
-  const text = (s: string): string => redact(s).slice(0, MAX_TEXT);
   const maybe = (s: string | null | undefined): string | null => (s ? text(s) : null);
   let detail: Record<string, unknown>;
   try { detail = Detail.parse(JSON.parse(r.detail_json)); } catch { detail = { unreadable: true }; }
-  const kept = Object.keys(cleanDetail(detail)).map((k) => { const v = detail[k]; return [k, typeof v === "string" ? text(v) : v]; });
-  return { ...r, kind: text(r.kind), ip: text(r.ip), route: maybe(r.route), tenant: maybe(r.tenant), actor: maybe(r.actor), detail_json: JSON.stringify(Object.fromEntries(kept)) };
+  const kept = cleanDetail(Object.fromEntries(Object.entries(detail).map(([k, v]) => [k, typeof v === "string" ? text(v) : v])));
+  return { ...r, kind: text(r.kind), ip: text(r.ip), route: maybe(r.route), tenant: maybe(r.tenant), actor: maybe(r.actor), detail_json: JSON.stringify(kept) };
 }
 
 /** A shipped line as the table's columns. TimeGenerated is written over by Azure for a row older than two days; At is not. */

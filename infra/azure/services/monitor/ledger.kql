@@ -1,9 +1,13 @@
-// A ledger was refused, or its file failed while it was open: that company, or every company, is not paid for. One that another
-// process only holds is tried again by the server itself (again_ms): that is this only when it goes on for about ten minutes.
+// A ledger was refused, or its file failed while it was open, or for about ten minutes it could not be read: that company, or every
+// company, is not paid for. A refusal is said once, at the start. What keeps the alarm up after that is the monitor's own line every
+// five minutes for a ledger it cannot ask (azure_monitor_payments_unknown). A file that another process only holds is tried again by
+// the server itself (again_ms, every five minutes at the longest): that is this only when it goes on.
 ContainerAppConsoleLogs
-| where ContainerAppName == 'purser' and Log contains 'node_host'
+| where ContainerAppName == 'purser' and (Log contains 'node_host' or Log contains 'azure_monitor_payments_unknown' or Log contains 'azure_monitor_no_beat')
 | extend line = parse_json(Log)
-| extend event = tostring(line.event), company = tostring(line.company), error = tostring(line.error)
-| where event in ('node_host_ledger_refused', 'node_host_file_failed') or (event == 'node_host_not_started' and error contains 'nothing is paid from it')
-| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated), again = max(tolong(line.again_ms)) by event, company, error
-| where isnull(again) or (times >= 4 and until - since >= 9m)
+| extend event = tostring(line.event), told = tostring(line.company), file = tostring(line.file), error = tostring(line.error), again = tolong(line.again_ms)
+| where event in ('node_host_ledger_refused', 'node_host_file_failed', 'azure_monitor_payments_unknown', 'azure_monitor_no_beat') or (event == 'node_host_not_started' and error contains 'nothing is paid from it')
+| extend named = iff(told == '', extract('ledger of (t_[A-Za-z0-9_-]+)', 1, file), told)
+| extend company = iff(named == '', 'every company', named)
+| summarize times = count(), refused = countif(isnull(again) and event contains 'node_host'), since = min(TimeGenerated), until = max(TimeGenerated) by company
+| where refused > 0 or (times >= 3 and until - since >= 9m)

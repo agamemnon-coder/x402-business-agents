@@ -2,8 +2,9 @@
 // the table, the way in and the alarms; monitor.md beside it says what they do and do not do. Every five minutes, one after the other:
 //
 //   payments   each company's ledger is asked for payouts that stand SUBMITTING longer than a quarter of an hour: written
-//              down before the bank was called, and still without its answer. A line in the server's log for each company
-//              that has one (azure_monitor_payment_stuck), and one for each ledger that could not be asked: not known is not "none"
+//              down before the bank was called, and still without its answer. A line in the server's log for each such payment
+//              (azure_monitor_payment_stuck), and one for each ledger that could not be asked: not known is not "none". Both
+//              come again every round for as long as it is so: an alarm in Azure is over once its lines stay away
 //   the log    the security log's new rows go to Azure (./monitorLog.ts)
 //   the beat   one line (azure_monitor_beat). It is only written when the cloud's database answered; the alarm rings when it stays away
 //
@@ -49,16 +50,26 @@ export interface CompanyLedger { company: string; read: ((query: string) => unkn
 
 /** The host asks the bank again two minutes after a payment broke off, and a minute after that: what still stands now needs a person. */
 const STUCK_AFTER_MS = 15 * 60_000;
-const Since = z.array(z.object({ since: z.string() }));
+/**
+ * So many of one company's payments have a line, and with it an alarm and an e-mail, of their own, the oldest first; the others
+ * share one. Azure sends an address 100 e-mails an hour, and one company must not use those up for all.
+ */
+const OWN_LINE = 20;
+const Submitting = z.array(z.object({ payment: z.string().min(1).max(100), since: z.string() }));
 
-/** How many payouts of this ledger stand SUBMITTING too long, and how many minutes the oldest does. Throws when it cannot be read. */
-export function stuckPayments(read: (query: string) => unknown[], now: number): { payments: number; minutes: number } {
+/**
+ * The payouts of this ledger that stand SUBMITTING too long, by their request id (what the bank knows them by; it stays the same
+ * for as long as the payment does), and for how many minutes; the oldest first. Throws when it cannot be read.
+ */
+export function stuckPayments(read: (query: string) => unknown[], now: number): { payment: string; minutes: number }[] {
   // A company that never opened its engine has no payouts, and no table for them.
-  if (!read("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").length) return { payments: 0, minutes: 0 };
-  const ages = Since.parse(read("SELECT updated_at AS since FROM transfers WHERE status = 'SUBMITTING'")).map((r) => now - Date.parse(r.since));
-  // A time that cannot be read, or that has yet to come, says nothing about how long it stands: it counts.
-  const stuck = ages.filter((ms) => !(ms > -60_000 && ms < STUCK_AFTER_MS));
-  return { payments: stuck.length, minutes: Math.max(0, ...stuck.filter(Number.isFinite).map((ms) => Math.floor(ms / 60_000))) };
+  if (!read("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").length) return [];
+  return Submitting.parse(read("SELECT request_id AS payment, updated_at AS since FROM transfers WHERE status = 'SUBMITTING' ORDER BY request_id"))
+    .map(({ payment, since }) => ({ payment, ms: now - Date.parse(since) }))
+    // A time that cannot be read, or that has yet to come, says nothing about how long it stands: it counts.
+    .filter(({ ms }) => !(ms > -60_000 && ms < STUCK_AFTER_MS))
+    .map(({ payment, ms }) => ({ payment, minutes: Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60_000)) : 0 }))
+    .sort((a, b) => b.minutes - a.minutes);
 }
 
 export interface MonitorOptions {
@@ -89,9 +100,9 @@ export function azureMonitor(o: MonitorOptions): AzureMonitor {
       try {
         if (!read) throw new Error("its ledger is not open");
         const s = stuckPayments(read, now());
-        if (!s.payments) continue;
-        n.stuck += s.payments;
-        logEvent("error", "azure_monitor_payment_stuck", { company, ...s });
+        n.stuck += s.length;
+        for (const p of s.slice(0, OWN_LINE)) logEvent("error", "azure_monitor_payment_stuck", { company, ...p, payments: s.length });
+        if (s.length > OWN_LINE) logEvent("error", "azure_monitor_payment_stuck", { company, payment: `more than ${OWN_LINE}`, minutes: s[OWN_LINE]!.minutes, payments: s.length });
       } catch (e) {
         n.unknown++;
         logEvent("error", "azure_monitor_payments_unknown", { company, error: e instanceof z.ZodError ? "its answer is not what a ledger gives" : e });
