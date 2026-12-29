@@ -14,7 +14,7 @@
 //
 // Words in plain sight that speak to the AI, a name or an account with letters of another alphabet, and orders in the file's own
 // details are asked of the engine's own rules (src/ap/paperWords.ts, built into ./ownScreen.gen.ts), and shown as hidden text is.
-import { strokeOrder } from "../../src/ap/labels.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, strokeOrder, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
 import { HIDDEN_SCAN_SOURCE } from "../../src/ap/pdfHidden.js";
 import { OWN_SCREEN_JS } from "./ownScreen.gen.js";
 
@@ -28,6 +28,11 @@ export const READ_LIMIT_MS = 12_000;
 export const READ_MAX_PAGES = 6;
 const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
 
+/** Labels in the languages suppliers write in, the engine's own lists (src/ap/labels.ts), each as one pattern. */
+const any = (xs: readonly string[]): string => `(?<!\\p{L})(?:${xs.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|")})(?!\\p{L})`;
+const LABELS = { due: any(DUE_AMOUNT), total: any(TOTAL_AMOUNT), net: any(NET_AMOUNT), no: any(BILL_NUMBER), issue: any(ISSUE_DAY), bare: any(BARE_DAY), pay: any(DUE_DAY), titles: any(TITLES), vat: any(VAT_NAMES) };
+const script = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
+
 /**
  * pdfSpots(s): each field in a text as { v, a, b }: its value and where it stands in the text. ownFind(pages): the same for the
  * pieces of text of a PDF, each field with its page and its box in parts of the page (0 to 1), and the supplier and account.
@@ -36,40 +41,47 @@ const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
 export const OWN_FIND_JS = String.raw`
 ${/* A sign of a font's own between two letters or digits: Chrome writes the hyphen of an invoice number that way (U+E088). Read as a hyphen here, to find a field; nowhere else. */""}
 ${/* In which order this paper writes a day with a stroke: the engine's own rule, by its source. */""}
-const strokeOrder=` + strokeOrder.toString() + String.raw`;
+const strokeOrder=` + strokeOrder.toString() + `;
+const L=${script(LABELS)},MONTHS=${script(MONTHS)};` + String.raw`
 const dashed=(s)=>s.replace(/(?<=[A-Za-z0-9])[\ue000-\uf8ff](?=[A-Za-z0-9])/g,'-');
 function pdfSpots(text,days){
   const s=dashed(String(text||'')).replace(/[\u00a0\u202f\u2009\u2007]/g,' '),out={};
   const num=(x)=>{let v=String(x).replace(/,[-\u2013\u2014]+$/,'.00').replace(/[^0-9.,]/g,'');const d=Math.max(v.lastIndexOf('.'),v.lastIndexOf(','));if(d>=0&&v.length-d===3)v=v.slice(0,d).replace(/[.,]/g,'')+'.'+v.slice(d+1);else v=v.replace(/[.,]/g,'')+'.00';return /^\d{1,9}\.\d{2}$/.test(v)?v:null};
-  const AMT='(?:EUR|USD|GBP|CHF|€|\\$|£)?\\s*([0-9]{1,3}(?:[., \'\u2019][0-9]{3})*(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2})|[0-9]{4,9}(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2}))(?![0-9])';
-  const last=(re)=>{let m,at=null;const r=new RegExp(re,'gid');while((m=r.exec(s)))at=m;return at},put=(k,v,m,g)=>{if(v!=null&&v!==''){const i=m.indices[g];out[k]={v,a:i[0],b:i[1]};return true}return false};
+  const AMT='(?:EUR|USD|GBP|CHF|€|\\$|£)?\\s*([0-9]{1,3}(?:[., \'\u2019][0-9]{3})*(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2})|[0-9]{4,9}(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2}))(?![0-9]|[./-][0-9])';
+  const last=(re)=>{let m,at=null;const r=new RegExp(re,'gidu');while((m=r.exec(s)))at=m;return at},every=(re)=>{const all=[],r=new RegExp(re,'gidu');for(let m;(m=r.exec(s))&&all.length<200;)all.push(m);return all},put=(k,v,m,g)=>{if(v!=null&&v!==''){const i=m.indices[g];out[k]={v,a:i[0],b:i[1]};return true}return false};
   ${/* An amount in brackets or with a minus is money back: no total. */""}
-  const sum=(k,re)=>{const m=last(re+'[^0-9\\n]{0,24}'+AMT);return !!m&&!/[-(\u2212]\s*(?:EUR|€|\$|£)?\s*$/.test(s.slice(m.index,m.indices[1][0]))&&put(k,num(m[1]),m,1)};
-  const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\.|netto|net\\b|korting|discount|hours|uren))';
-  sum('total','(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer)')||sum('total','(?<![a-z-])(?:totaal|total)'+NOT);
-  sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?)');
+  const back=(m)=>/[-(\u2212]\s*(?:EUR|€|\$|£)?\s*$/.test(s.slice(m.index,m.indices[1][0])),sum=(k,re)=>{const m=last(re+'[^0-9\\n]{0,24}'+AMT);return !!m&&!back(m)&&put(k,num(m[1]),m,1)};
+  ${/* The total under this kind of label. Two of them that differ: the one that is the net and one more amount on the paper; else it is not known which is meant. A whole amount counts where its currency stands right beside it. */""}
+  const total=(re)=>{const all=every(re+'[^0-9\\n]{0,24}'+AMT),ms=all.length?all:every(re+'[^0-9\\n]{0,20}(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|€|\\$|£)\\s*([0-9]{1,3}(?:[., ][0-9]{3})+|[0-9]{1,7})(?![0-9]|[.,][0-9])'),ok=ms.filter((m)=>!back(m)),vs=[...new Set(ok.map((m)=>num(m[1])))];if(!ok.length||ok.length<ms.length)return ms.length>0;
+    let v=vs[0];if(vs.length>1){const net=out.net&&Math.round(Number(out.net.v)*100),sums=net?new Set([0,...every(AMT).map((m)=>num(m[1])).filter(Boolean).map((x)=>Math.round(Number(x)*100))].map((x)=>net+x)):new Set(),fit=vs.filter((x)=>x&&sums.has(Math.round(Number(x)*100))&&x!==(out.net&&out.net.v));if(fit.length!==1)return true;v=fit[0]}
+    const m=ok.filter((m)=>num(m[1])===v).at(-1);put('total',v,m,1);return true};
+  const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\.|netto|net\\b|korting|discount|hours|uren|ht\\b|hors|bez\\b|eks\\b|sans|sin\\b|senza|sem\\b|neto\\b|page|pagina|seite))';
+  sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?|'+L.net+')');
+  total('(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer|(?:nog )?openstaand(?: bedrag)?|restbetrag|noch zu zahlen|'+L.due+')')||total('(?:(?<![\\p{L}-])(?:totaal|total)|'+L.total+')'+NOT);
+
   ${/* The VAT: every rate the document names. One rate, or the one its amounts add up to; more than that is asked of the person. */""}
-  const RATE='(27|25|24|23|22|21|20|19|17|16|13|12|10|9|8|7|6|5|3|0)(?:[.,]0+)?\\s?%',W='(?:vat|btw|mwst|ust|tva)',rates=[];let m;
-  for(const [re,at] of [[W+'[^0-9\\n%]{0,16}'+RATE,1],[RATE+'[^0-9\\n]{0,12}'+W,1]]){const r=new RegExp(re,'gid');while((m=r.exec(s))&&rates.length<40)rates.push({v:Number(m[1]),m,at})}
+  const PCT='(2[0-9]|1[0-9]|[0-9])',RATE='(?<![0-9.,])'+PCT+'(?:[.,]0+)?\\s?%',W=L.vat,rates=[];let m;
+  for(const [re,at] of [[W+'[^0-9\\n%]{0,16}'+RATE,1],[RATE+'[^0-9\\n]{0,12}'+W,1],[W+'[^0-9\\n%]{0,16}%\\s?'+PCT+'(?![0-9.,])',1]]){const r=new RegExp(re,'gidu');while((m=r.exec(s))&&rates.length<40)rates.push({v:Number(m[1]),m,at})}
   const cents=(v)=>Math.round(Number(v)*100),fits=(r)=>out.net&&out.total&&Math.abs(cents(out.net.v)+Math.round(cents(out.net.v)*r/100)-cents(out.total.v))<=1,one=[...new Set(rates.map((r)=>r.v))],pick=one.length===1?rates[0]:rates.find((r)=>fits(r.v));
   if(pick)put('vat',pick.v,pick.m,pick.at);
-  else if(!one.length&&(m=/btw verlegd|verlegde btw|reverse[ -]charge|vat reverse|steuerschuldnerschaft|autoliquidation/di.exec(s)))put('vat',0,m,0);
+  else if(!one.length&&(m=/btw verlegd|verlegde btw|reverse[ -]charge|vat reverse|steuerschuldnerschaft|autoliquidation|inversi[oó]n del sujeto pasivo|reverse charge|odwrotne obciążenie|omvänd skattskyldighet|omvendt betalingspligt/di.exec(s)))put('vat',0,m,0);
   m=/(?:invoice|factuur|rechnung(?:s)?|facture)[ \t]*[-]?[ \t]*(?:number|nummer|nr|no|n°|#)?\.?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/-]{2,31})/dgi;for(let x,n=0;(x=m.exec(s))&&n<200;m.lastIndex=x.index+4,n++)if(/\d/.test(x[1].slice(1))&&!/^n[or]/i.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
-  const MON=['jan','f[eé][bv]','m(?:aa|a|ä)?r','a(?:pr|v)','ma[iy]','jui?n','juil?l?|jul','a(?:ug|o[uû])','sep','o[ck]t','nov','d[eé][cz]'],mon=(w)=>MON.findIndex((p)=>new RegExp('^(?:'+p+')','i').test(w)),pad=(v)=>String(v).padStart(2,'0');
+  if(!out.no)for(const x of every(L.no+'\\.?[ \\t]*[:#]?[ \\t]*([A-Z0-9][A-Z0-9/-]{2,31})(?![\\p{L}\\p{N}])'))if(/\d/.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
+  const mon=(w)=>{const k=w.toLowerCase();return Object.hasOwn(MONTHS,k)?MONTHS[k]-1:-1},pad=(v)=>String(v).padStart(2,'0');
   const real=(y,mo,d)=>{const v=(String(y).length===2?'20'+y:y)+'-'+pad(mo)+'-'+pad(d);return !Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v?v:null};
   const order=days||strokeOrder(s);
-  const DAY=[[/(\d{4})-(\d{2})-(\d{2})/d,(m)=>real(m[1],m[2],m[3])],[/(\d{1,2})([./-])(\d{1,2})[./-](\d{4}|\d{2})(?!\d)/d,(m)=>m[2]!=='/'||order==='day'||m[1]===m[3]?real(m[4],m[3],m[1]):order==='month'?real(m[4],m[1],m[3]):null],[/(\d{1,2})(?:\.|e|er|st|nd|rd|th)?\s+([A-Za-zäûéè]{3,9})\.?,?\s+(\d{4})/d,(m)=>{const k=mon(m[2]);return k<0?null:real(m[3],k+1,m[1])}],[/([A-Za-zäûéè]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/d,(m)=>{const k=mon(m[1]);return k<0?null:real(m[3],k+1,m[2])}]];
+  const DAY=[[/(\d{4})-(\d{2})-(\d{2})/d,(m)=>real(m[1],m[2],m[3])],[/(\d{4})年\s?(\d{1,2})月\s?(\d{1,2})日/d,(m)=>real(m[1],m[2],m[3])],[/(\d{1,2})([./-])\s?(\d{1,2})[./-]\s?(\d{4}|\d{2})(?!\d)/d,(m)=>m[2]!=='/'||order==='day'||m[1]===m[3]?real(m[4],m[3],m[1]):order==='month'?real(m[4],m[1],m[3]):null],[/(\d{1,2})(?:\.|e|er|st|nd|rd|th|\u00ba)?\s+(?:de\s+)?(\p{L}{3,14})\.?,?\s+(?:de\s+)?(\d{4})/du,(m)=>{const k=mon(m[2]);return k<0?null:real(m[3],k+1,m[1])}],[/(\p{L}{3,14})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/du,(m)=>{const k=mon(m[1]);return k<0?null:real(m[3],k+1,m[2])}]];
   ${/* The first day in a piece of the text, from a to b. */""}
   const day=(a,b)=>{const x=s.slice(a,b);let best=null;for(const [re,to] of DAY){const m=re.exec(x),v=m&&to(m);if(v&&(!best||m.index<best.i))best={v,i:m.index,a:a+m.index,b:a+m.index+m[0].length}}return best&&{v:best.v,a:best.a,b:best.b}};
-  const near=(k,w)=>{const r=new RegExp('(?:'+w+')([^\\n]{0,40})','gid');for(let m,n=0;(m=r.exec(s))&&n<20;n++){const d=day(m.indices[1][0],m.indices[1][1]);if(d){out[k]=d;return true}}return false};
-  near('issue','invoice date|date of invoice|date of issue|issue date|issued|factuurdatum|rechnungsdatum|date de facture|date d.[eé]mission')||near('issue','(?<![a-z])(?<!due |delivery |ship )(?:datum|date)(?! due)');
-  near('due','due date|payment due|due by|due on|pay by|pay before|payable by|vervaldatum|vervaldag|betaaldatum|uiterlijk|betalen v[oó][oó]r|voldoen v[oó][oó]r|f[aä]llig|zahlbar bis|[eé]ch[eé]ance')||near('due','(?<![a-z])due');
+  const near=(k,w)=>{const r=new RegExp('(?:'+w+')([^\\n]{0,40})','gidu');for(let m,n=0;(m=r.exec(s))&&n<20;n++){const d=day(m.indices[1][0],m.indices[1][1]);if(d){out[k]=d;return true}}return false};
+  near('issue','invoice date|date of invoice|date of issue|issue date|issued|factuurdatum|rechnungsdatum|date de facture|date d.[eé]mission|'+L.issue)||near('issue','(?<!\\p{L})(?<!due |delivery |ship )(?!'+L.pay+')(?:datum|date)(?! due)')||near('issue',L.bare+'(?=\\s*:?\\s*\\d)');
+  near('due','due date|payment due|due by|due on|pay by|pay before|payable by|vervaldatum|vervaldag|betaaldatum|uiterlijk|betalen v[oó][oó]r|voldoen v[oó][oó]r|f[aä]llig|zahlbar bis|[eé]ch[eé]ance|'+L.pay)||near('due','(?<![a-z])due');
   ${/* "Within 14 days": worked out from the invoice's own day. */""}
   if(!out.due&&out.issue&&(m=/(?:binnen|within|innerhalb von|innert|sous|net|betalingstermijn:?|payment terms?:?)\s*(\d{1,3})\s*(?:dagen|days|tagen?|jours|d\b)/di.exec(s)))put('due',new Date(Date.parse(out.issue.v+'T00:00:00Z')+Number(m[1])*864e5).toISOString().slice(0,10),m,0);
   ${/* The currency: beside the total, else the one the document writes most. */""}
-  const CUR=[['EUR','EUR|€'],['USD','USD|US\\$|\\$'],['GBP','GBP|£'],['CHF','CHF'],['SEK','SEK'],['NOK','NOK'],['DKK','DKK'],['PLN','PLN|zł']],by=(x)=>CUR.map(([c,re])=>[c,(x.match(new RegExp(re,'g'))||[]).length]).filter((c)=>c[1]).sort((a,b)=>b[1]-a[1])[0],cur=(out.total&&by(s.slice(Math.max(0,s.lastIndexOf('\n',out.total.a)),out.total.b+5)))||by(s);
+  const CUR=[['EUR','EUR|€'],['USD','USD|US\\$|\\$'],['GBP','GBP|£'],['CHF','CHF'],['SEK','SEK'],['NOK','NOK'],['DKK','DKK'],['PLN','PLN|zł'],['CZK','CZK|Kč'],['HUF','HUF|Ft\\b'],['RON','RON'],['TRY','TRY|₺']],by=(x)=>CUR.map(([c,re])=>[c,(x.match(new RegExp(re,'g'))||[]).length]).filter((c)=>c[1]).sort((a,b)=>b[1]-a[1])[0],cur=(out.total&&by(s.slice(Math.max(0,s.lastIndexOf('\n',out.total.a)),out.total.b+5)))||by(s);
   if(cur)out.cur={v:cur[0]};
-  if(/(?:^|\n)\s*(?:credit ?note|credit ?nota|gutschrift|note de cr[eé]dit|avoir)(?![a-z])/i.test(s))out.credit={v:true};
+  if(/(?:^|\n)\s*(?:credit ?note|credit ?nota|gutschrift|note de cr[eé]dit|avoir|nota de cr[eé]dito|nota di credito|factura rectificativa|kreditnota|kreditfaktura|faktura koryguj[aą]ca|dobropis|πιστωτικό τιμολόγιο|кредитно известие)(?!\p{L})/iu.test(s))out.credit={v:true};
   return out}
 function paperLines(pages){
   ${/* Lines as a person sees them: the pieces at one height, from left to right. M says of each character which piece it is of. */""}
@@ -88,27 +100,28 @@ function paperLines(pages){
   return {S,lines,where}}
 ${/* The words of the pages, a line each as a person sees them, and where a piece of them stands. */""}
 const ownWords=(pages)=>{const {S,where}=paperLines(pages);return {text:S,at:(t)=>{const k=S.indexOf(t);return k<0?null:where(k,k+t.length)}}};
-function ownFind(pages){
+${/* company(name): whether a name has a company's form in any language, asked of the engine's rules where they are at hand. */""}
+function ownFind(pages,company){
   const {S,lines,where}=paperLines(pages);
   const DAYS=strokeOrder(S),F=pdfSpots(S,DAYS);
   ${/* A table with its labels above: what stands under the label, in the next two lines. */""}
-  const under=(k,label,val)=>{if(F[k])return;const r=new RegExp(label,'gi');for(let m,n=0;(m=r.exec(S))&&n<12;n++){const n0=lines.findIndex((l)=>m.index>=l.a&&m.index<l.b),lab=where(m.index,m.index+m[0].length);if(n0<0||!lab)continue;
+  const under=(k,label,val)=>{if(F[k])return;const r=new RegExp(label,'giu');for(let m,n=0;(m=r.exec(S))&&n<12;n++){const n0=lines.findIndex((l)=>m.index>=l.a&&m.index<l.b),lab=where(m.index,m.index+m[0].length);if(n0<0||!lab)continue;
     for(const l of lines.slice(n0+1,n0+3)){if(l.p!==lab.p||l.y-lines[n0].y>5*lines[n0].h)break;const i=l.items.find((x)=>x.x0<lab.b[2]+.01&&x.x1>lab.b[0]-.01);if(!i)continue;const v=val(S.slice(i.at,Math.min(l.b,i.at+40)),i.at);if(v){F[k]=v;return}}}};
   const spot=(re,k)=>(x,at)=>{const v=pdfSpots(re+x,DAYS)[k],n=re.length;return v&&v.a>=n?{v:v.v,a:at+v.a-n,b:at+v.b-n}:null};
-  under('no','(?:invoice|factuur|rechnungs?|facture)\\s*-?\\s*(?:number|nummer|nr|no|n°|#)',(x,at)=>{const m=/^\s*([A-Z0-9][A-Z0-9/-]{2,31})/i.exec(x);return m&&/\d/.test(m[1])?{v:m[1],a:at+m[0].length-m[1].length,b:at+m[0].length}:null});
-  under('issue','invoice date|factuurdatum|rechnungsdatum|date de facture|(?<![a-z])(?<!due )(?:datum|date)',spot('invoice date ','issue'));under('due','due date|vervaldatum|vervaldag|f[aä]llig|[eé]ch[eé]ance|pay before|betalen v[oó][oó]r',spot('due date ','due'));
-  under('total','total due|amount due|te betalen|totaal|total|gesamtbetrag|montant ttc',spot('total ','total'));
+  under('no',L.no+'|(?:invoice|factuur|rechnungs?|facture)\\s*-?\\s*(?:number|nummer|nr|no|n°|#)',(x,at)=>{const m=/^\s*([A-Z0-9][A-Z0-9/-]{2,31})/i.exec(x);return m&&/\d/.test(m[1])?{v:m[1],a:at+m[0].length-m[1].length,b:at+m[0].length}:null});
+  under('issue',L.issue+'|invoice date|factuurdatum|rechnungsdatum|date de facture|(?<![a-z])(?<!due )(?:datum|date)',spot('invoice date ','issue'));under('due',L.pay+'|due date|vervaldatum|vervaldag|f[aä]llig|[eé]ch[eé]ance|pay before|betalen v[oó][oó]r',spot('due date ','due'));
+  under('total',L.due+'|total due|amount due|te betalen|totaal|total|gesamtbetrag|montant ttc',spot('total ','total'));
   ${/* The account: letters and digits whose check number is right. */""}
-  const LEN={NL:18,DE:22,BE:16,FR:27,GB:22,ES:24,IT:27,LU:20,AT:20,CH:21,IE:22,PT:25,PL:28,DK:18,SE:24,FI:18,NO:15},mod=(v)=>{let n=0;for(const c of v.slice(4)+v.slice(0,4))for(const d of String(parseInt(c,36)))n=(n*10+Number(d))%97;return n===1};
+  const LEN={BG:22,CZ:24,GR:27,RO:24,HU:28,TR:26,IL:23,HR:21,SK:24,SI:19,EE:20,LV:21,LT:20,NL:18,DE:22,BE:16,FR:27,GB:22,ES:24,IT:27,LU:20,AT:20,CH:21,IE:22,PT:25,PL:28,DK:18,SE:24,FI:18,NO:15},mod=(v)=>{let n=0;for(const c of v.slice(4)+v.slice(0,4))for(const d of String(parseInt(c,36)))n=(n*10+Number(d))%97;return n===1};
   const acc=[];for(let m,n=0,r=/(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}/g;(m=r.exec(S))&&n<60;n++){const need=LEN[m[0].slice(0,2)];let v='',k=0;while(k<m[0].length&&v.length<(need||34)){if(m[0][k]!==' ')v+=m[0][k];k++}if((!need||v.length===need)&&mod(v))acc.push({v,a:m.index,b:m.index+k})}
   ${/* Two different accounts on one paper: which one is meant is the person's to say. */""}
   if(acc.length&&acc.every((x)=>x.v===acc[0].v))F.iban={v:acc[0].v.slice(-4),a:acc[0].a,b:acc[0].b};
   ${/* The supplier: what looks most like a sender's name in the top half. No sure sign: not found, never a guess. */""}
-  const LAW=/(?:^|[\s,])(?:b\.? ?v\.?|n\.v\.|v\.?o\.?f\.?|gmbh|ug|ag|kg|e\.k\.|ltd\.?|limited|llc|inc\.?|plc|s\.?a\.?r\.?l\.?|s\.a\.s?\.?|sas|bvba|srl|aps|a\/s|ab|oy)(?:$|[\s,.)])/i,TITLE=/^(?:invoice|factuur|rechnung|facture|tax invoice|btw|vat|kvk|iban|bic|datum|date|total|totaal|sub|page|pagina|seite|tel|phone|e-?mail|www|http|bedrag|omschrijving|description|quantity|aantal|to\b|aan\b|bill|ship|klant|customer|t\.a\.v|sandbox|test)/i,FOR=/(?:^|\s)(?:bill(?:ed)? to|invoice to|ship to|factuur ?(?:adres|aan)|aan|to|customer|klant|debiteur|rechnung an|kunde|client)\s*:?\s*$/i,FROM=/(?:^|\s)(?:from|van|afzender|supplier|leverancier|t\.?n\.?v\.?|ten name van|account (?:holder|name)|kontoinhaber|titulaire)\s*:?\s*$/i;
-  const first=lines.filter((l)=>l.p===0),big=[...first.map((l)=>l.h)].sort((a,b)=>a-b)[Math.floor(first.length/2)]||0;let best=null;
+  const LAW=/(?:^|[\s,])(?:b\.? ?v\.?|n\.v\.|v\.?o\.?f\.?|gmbh|ug|ag|kg|e\.k\.|ltd\.?|limited|llc|inc\.?|plc|s\.?a\.?r\.?l\.?|s\.a\.s?\.?|sas|bvba|srl|aps|a\/s|ab|oy)(?:$|[\s,.)])/i,TITLE=/^(?:invoice|factuur|rechnung|facture|tax invoice|btw|vat|kvk|iban|bic|datum|date|total|totaal|sub|page|pagina|seite|tel|phone|e-?mail|www|http|bedrag|omschrijving|description|quantity|aantal|to\b|aan\b|bill|ship|klant|customer|t\.a\.v|sandbox|test)/i,FOR=/(?:^|\s)(?:bill(?:ed)? to|invoice to|ship to|factuur ?(?:adres|aan)|aan|to|customer|klant|debiteur|rechnung an|kunde|client|cliente|destinatario|nabywca|odb[eě]ratel|kund|müşteri|πελάτης|получател|לכבוד)\s*:?\s*$/iu,FROM=/(?:^|\s)(?:from|van|afzender|supplier|leverancier|t\.?n\.?v\.?|ten name van|account (?:holder|name)|kontoinhaber|titulaire)\s*:?\s*$/i;
+  const NAMES=new RegExp('^'+L.titles,'iu'),first=lines.filter((l)=>l.p===0),big=[...first.map((l)=>l.h)].sort((a,b)=>a-b)[Math.floor(first.length/2)]||0;let best=null;
   for(const [n,l] of first.entries())for(const [g,q] of l.segs.entries()){let a=q.a,raw=S.slice(q.a,q.b),t=raw.trim();const own=/^(?:from|van|afzender|supplier|leverancier|t\.?n\.?v\.?|ten name van|account (?:holder|name))\s*:?\s+(?=\S)/i.exec(raw);if(own){a+=own[0].length;t=raw.slice(own[0].length).trim()}
-    if(t.length<3||t.length>80||!/[A-Za-zÀ-ž]{2}/.test(t)||TITLE.test(t)||/[@:]|https?|\d{4,}/.test(t))continue;const up=n?first[n-1].segs.find((u)=>Math.abs(u.x0-q.x0)<.03):null,left=g?S.slice(l.segs[g-1].a,l.segs[g-1].b):'',over=up?S.slice(up.a,up.b):'';
-    if(FOR.test(left)||FOR.test(over))continue;const score=(LAW.test(t)?3:0)+(q.h>1.25*big&&l.y<.4?2:0)+(l.y<.16?1.5:0)+(own||FROM.test(left)||FROM.test(over)?3:0)-(l.y>.5&&!own?1.5:0);
+    if(t.length<3||t.length>80||!/\p{L}{2}/u.test(t)||TITLE.test(t)||NAMES.test(t)||/[@:]|https?|\d{4,}/.test(t))continue;const up=n?first[n-1].segs.find((u)=>Math.abs(u.x0-q.x0)<.03):null,left=g?S.slice(l.segs[g-1].a,l.segs[g-1].b):'',over=up?S.slice(up.a,up.b):'';
+    if(FOR.test(left)||FOR.test(over))continue;const score=(LAW.test(t)||company&&company(t)?3:0)+(q.h>1.25*big&&l.y<.4?2:0)+(l.y<.16?1.5:0)+(own||FROM.test(left)||FROM.test(over)?3:0)-(l.y>.5&&!own?1.5:0);
     if(score>=3&&(!best||score>best.score))best={score,v:t,a,b:q.b}}
   if(best)F.vendor=best;
   const out={};for(const [k,f] of Object.entries(F))out[k]={v:f.v,at:f.a===undefined?null:where(f.a,f.b)};return out}
@@ -172,7 +185,7 @@ Promise.all([import(${JSON.stringify(`${origin}/assets/pdfjs.mjs`)}),import(${JS
   for(const c of H1.hidden)if(c.part)for(const w of c.text.split(' '))if(w.length>1)for(const i of seen[c.page-1]||[]){const k=i.s.indexOf(w);if(k>=0&&(k+w.length===i.s.length||/\s/.test(i.s[k+w.length])))i.s=i.s.slice(0,k)+' '.repeat(w.length)+i.s.slice(k+w.length)}
   ${/* A font that does not say which letters it shows: signs without a meaning, and no field is made of those. */""}
   const signs=texts.join(''),blind=signs.length>20&&(signs.match(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\ufffd]/g)||[]).length*10>signs.length;
-  const fields=blind?{}:ownFind(seen),W=ownWords(seen);
+  const fields=blind?{}:ownFind(seen,H.PurserPaper.namesACompany),W=ownWords(seen);
   ${/* In plain sight: words that speak to the AI, letters of another alphabet; and orders in what the file holds beside its pages. The engine's own rules say which. */""}
   const said1=blind?[]:H.PurserPaper.saidOnPaper(W.text,fields.vendor?fields.vendor.v:'').map((x)=>({why:x.why,text:x.text,...(W.at(x.text)||{p:0,b:null})}));
   const beside=await H.besidePdfText(lib,part).then((b)=>H.PurserPaper.besideOrders(b.text)).catch(()=>[]);

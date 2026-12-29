@@ -357,7 +357,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
     const layers = await (pdf as { getOptionalContentConfig?: () => Promise<{ isVisible(g: unknown): boolean }> }).getOptionalContentConfig?.();
     const pages: string[] = [], full: (string | null)[] = [];
     /** The fonts that draw a digit as another one: no digit of theirs is read. */
-    const liars = new Set<string>(), known = new Map<string, "yes" | "blank" | "other" | "unsure">();
+    const bars = new Set<string>(), noBars = new Set<string>(), liars = new Set<string>(), known = new Map<string, "yes" | "blank" | "other" | "unsure">();
     let cutAny = false;
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = (await pdf.getPage(p)) as { commonObjs?: Kept; objs?: Kept; view?: number[]; rotate?: number; cleanup?(): unknown; getAnnotations?(o: { intent: string }): Promise<Record<string, unknown>[]>; getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
@@ -374,13 +374,50 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
        */
       interface State { ctm: M; fill: Ink; stroke: Ink; alpha: number; strokeAlpha: number; group: number; laid: Laid; one: number; as: Laid; apart: boolean; masked: boolean; base: M; clips: Clips | null; clipSure: boolean; line: number; cap: number; join: number; limit: number; broken: boolean; font: Font; mode: number; size: number | null; /** A size below nought draws the line turned half round. */ turned: boolean; across: number; rise: number; letter: number; word: number; leading: number }
       /** What a font says of its own measure: its glyphs' unit on the em, and whether it is written downwards. */
-      interface Font { unit: number; down: boolean; name?: string; kept?: FontKept }
+      interface Font { unit: number; /** How high its em is, in parts of the size. */ em: number; down: boolean; name?: string; kept?: FontKept }
       /** Of the library's own record of a font: whether it is in the file, and for one drawn as small pictures, what draws each letter. */
-      interface FontKept { fontMatrix?: number[]; missingFile?: boolean; isType3Font?: boolean; charProcOperatorList?: Map<string, Pen> | Record<string, Pen> }
+      interface FontKept { fontMatrix?: number[]; bbox?: number[]; missingFile?: boolean; isType3Font?: boolean; charProcOperatorList?: Map<string, Pen> | Record<string, Pen> }
       interface Pen { fnArray: number[]; argsArray: unknown[][] }
       /** How a letter is drawn: as the file says, not at all, as another digit, or so that nobody can tell. */
       type Glyph = "yes" | "blank" | "other" | "unsure";
-      const FONT: Font = { unit: 0.001, down: false }, fonts = new Map<unknown, Font>();
+      const FONT: Font = { unit: 0.001, em: 1, down: false }, fonts = new Map<unknown, Font>();
+      /** What a font in the file draws for a letter, in thousandths of its size; `empty`: nothing. A null path: not known. */
+      const outlineOf = (f: Font, c: { fontChar?: unknown; operatorListId?: unknown }): { path: Trace[] | null; empty: boolean } => {
+        if (!f.kept || typeof c.fontChar !== "string") return { path: null, empty: false };
+        const by = c.fontChar;
+        let path: Trace[] | null = null, empty = false;
+        const flat: M = [1000, 0, 0, 1000, 0, 0];
+        if (f.kept.isType3Font) {
+          const by = f.kept.charProcOperatorList, id = String(c.operatorListId), ops = by instanceof Map ? by.get(id) : by && Object.hasOwn(by, id) ? by[id] : undefined;
+          if (ops) {
+            const drawn = ops.fnArray.flatMap((fn, k) => (fn === OPS.constructPath ? [traced([1, 0, 0, 1, 0, 0], (ops.argsArray[k]?.[1] as ArrayLike<number>[] | null)?.[0])] : []));
+            empty = !ops.fnArray.some((fn) => DRAWN.has(fn));
+            if (drawn.length === 1 && !ops.fnArray.some((fn) => fn !== OPS.constructPath && DRAWN.has(fn))) {
+              // A font of pictures has a measure of its own, and may be drawn upside down in it: as it comes on the page.
+              const fm = f.kept.fontMatrix, on = (fm?.length === 6 ? fm.map((v) => v * 1000) : flat) as M;
+              path = drawn[0]?.map((t) => ({ ...t, pts: Array.from({ length: t.pts.length / 2 }, (_v, k) => at(on, t.pts[k * 2]!, t.pts[k * 2 + 1]!)).flat() })) ?? null;
+            }
+          }
+        } else {
+          const id = `${f.name!}_path_${by}`, o = page.commonObjs?.has?.(id) ? (page.commonObjs.get(id) as { path?: ArrayLike<number> } | null) : null;
+          if (o?.path) { empty = o.path.length === 0; path = empty ? null : traced(flat, o.path)?.map((t) => ({ ...t, pts: t.pts.map((v) => v * 1000) })) ?? null; }
+        }
+        // An outline without a width or a height paints nothing.
+        if (path) { const p = path.flatMap((t) => t.pts), xs = p.filter((_v, i) => i % 2 === 0), ys = p.filter((_v, i) => i % 2 === 1); empty = !xs.some((v) => Math.abs(v - xs[0]!) > 1e-6) || !ys.some((v) => Math.abs(v - ys[0]!) > 1e-6); }
+        return { path, empty };
+      };
+      /**
+       * A sign of a font's own that is a flat bar at the height of a hyphen: programs write the hyphen of an invoice number so, where
+       * the font has another one for between figures, and the file then has no letter for it (29 Dec 2026). It is read as the hyphen it is.
+       */
+      const isBar = (f: Font, c: { fontChar?: unknown; operatorListId?: unknown }): boolean => {
+        try {
+          const { path } = outlineOf(f, c), pts = path?.length === 1 ? path[0]!.pts : [], xs = pts.filter((_v, i) => i % 2 === 0), ys = pts.filter((_v, i) => i % 2 === 1);
+          if (xs.length < 4 || xs.length > 60) return false;
+          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+          return h > 20 && h < 200 && w > 150 && w < 700 && w > 1.5 * h && mid > 180 && mid < 480;
+        } catch { return false; }
+      };
       /** A digit or a letter of a run, by what its font draws for it. */
       const glyphOf = (f: Font, c: { unicode?: unknown; fontChar?: unknown; operatorListId?: unknown }): Glyph => {
         const u = c.unicode, by = c.fontChar;
@@ -393,36 +430,26 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
           // A font every reader has of itself: it draws the sign its own code page names, whatever the file says that is.
           if (f.kept.missingFile && !f.kept.isType3Font) got = by !== u && (digit || /^[0-9]$/.test(by)) && /^[A-Za-z0-9]$/.test(by) && /^[A-Za-z0-9]$/.test(u) ? "other" : "yes";
           else {
-            let path: Trace[] | null = null, empty = false;
-            const flat: M = [1000, 0, 0, 1000, 0, 0];
-            if (f.kept.isType3Font) {
-              const by = f.kept.charProcOperatorList, id = String(c.operatorListId), ops = by instanceof Map ? by.get(id) : by && Object.hasOwn(by, id) ? by[id] : undefined;
-              if (ops) {
-                const drawn = ops.fnArray.flatMap((fn, k) => (fn === OPS.constructPath ? [traced([1, 0, 0, 1, 0, 0], (ops.argsArray[k]?.[1] as ArrayLike<number>[] | null)?.[0])] : []));
-                empty = !ops.fnArray.some((fn) => DRAWN.has(fn));
-                if (drawn.length === 1 && !ops.fnArray.some((fn) => fn !== OPS.constructPath && DRAWN.has(fn))) {
-                  // A font of pictures has a measure of its own, and may be drawn upside down in it: as it comes on the page.
-                  const fm = f.kept.fontMatrix, on = (fm?.length === 6 ? fm.map((v) => v * 1000) : flat) as M;
-                  path = drawn[0]?.map((t) => ({ ...t, pts: Array.from({ length: t.pts.length / 2 }, (_v, k) => at(on, t.pts[k * 2]!, t.pts[k * 2 + 1]!)).flat() })) ?? null;
-                }
-              }
-            } else {
-              const id = `${f.name!}_path_${by}`, o = page.commonObjs?.has?.(id) ? (page.commonObjs.get(id) as { path?: ArrayLike<number> } | null) : null;
-              if (o?.path) { empty = o.path.length === 0; path = empty ? null : traced(flat, o.path); }
-            }
-            // An outline without a width or a height paints nothing.
-            if (path) { const p = path.flatMap((t) => t.pts), xs = p.filter((_v, i) => i % 2 === 0), ys = p.filter((_v, i) => i % 2 === 1); empty = !xs.some((v) => Math.abs(v - xs[0]!) > 1e-6) || !ys.some((v) => Math.abs(v - ys[0]!) > 1e-6); }
+            const { path, empty } = outlineOf(f, c);
             got = empty ? "blank" : !digit ? "yes" : path ? digitDrawn(path, Number(u)) : "unsure";
           }
         } catch { /* not kept: nothing is said of it */ }
         known.set(key, got);
         return got;
       };
+      /**
+       * A font counts its widths by its own matrix, which need not be thousandths. How high a letter of small pictures is, only its own
+       * box says where the matrix is coarse (a font of dots: sixty-four to the em); never higher than by the matrix alone.
+       */
+      const measure = (o: FontKept): { unit: number; em: number } => {
+        const unit = Math.abs(o.fontMatrix?.[0] || 0.001), high = Math.abs(Number(o.bbox?.[3] ?? 0) - Number(o.bbox?.[1] ?? 0)) * unit;
+        return { unit, em: !o.isType3Font ? 1 : unit > 0.001 && high > 0 ? Math.min(unit * 1000, high) : unit * 1000 };
+      };
       const fontOf = (id: unknown): Font => {
         let f = fonts.get(id);
         if (!f) {
           f = FONT;
-          try { const o = page.commonObjs?.get(id) as (FontKept & { vertical?: boolean }) | undefined; if (o) f = { unit: o.isType3Font && o.fontMatrix?.[0] ? Math.abs(o.fontMatrix[0]) : 0.001, down: o.vertical === true, name: String(id), kept: o }; } catch { /* a font that did not load: the usual measure */ }
+          try { const o = page.commonObjs?.get(id) as (FontKept & { vertical?: boolean }) | undefined; if (o) f = { ...measure(o), down: o.vertical === true, name: String(id), kept: o }; } catch { /* a font that did not load: the usual measure */ }
           fonts.set(id, f);
         }
         return f;
@@ -619,6 +646,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
             if (squeeze(u)) { at0.push(x + half); half0.push(half); plainly.push(own + half); }
             own0.push(u); at1.push(x + half);
             if (u) { const n = u.charCodeAt(0); signs++; if (n < 9 || (n > 13 && n < 32) || (n > 126 && n < 160) || n === 0xfffd) noLetters++; }
+            if (/^[\ue000-\uf8ff]$/.test(u) && !noBars.has(u)) { if (isBar(g.font, c as { fontChar?: unknown; operatorListId?: unknown })) bars.add(u); else { bars.delete(u); noBars.add(u); } }
             // Signs that no reader draws and that each stand for a letter: read by a computer only. A flag is made of them too.
             const tag = u.codePointAt(0) ?? 0;
             if (tag > 0xe0020 && tag < 0xe007f) { if (!text.includes("\u{1f3f4}")) tags += String.fromCharCode(tag - 0xe0000); } else if (tag === 0xe0020) tags += " ";
@@ -630,14 +658,14 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
           }
           // Letters with an outline far broader than themselves paint over what stands around them, in a shape not followed here.
           const broad = halfLine();
-          if ((g.mode & 3) % 3 && g.stroke !== "none" && broad > 0.5 && broad * 2 > 0.1 * size * unit * 1000 * scale(mul(tm, g.ctm))) {
-            const em = size * unit * 1000, m = mul(tm, g.ctm), { box } = rect(m, Math.min(along, x), g.rise - 0.3 * em, Math.max(along, x), g.rise + em), far = broad * g.limit;
+          if ((g.mode & 3) % 3 && g.stroke !== "none" && broad > 0.5 && broad * 2 > 0.1 * size * g.font.em * scale(mul(tm, g.ctm))) {
+            const em = size * g.font.em, m = mul(tm, g.ctm), { box } = rect(m, Math.min(along, x), g.rise - 0.3 * em, Math.max(along, x), g.rise + em), far = broad * g.limit;
             paint({ box: [box[0] - far, box[1] - far, box[2] + far, box[3] + far], poly: null, odd: false }, g.stroke, g.strokeAlpha, i, { sure: false });
           }
           along = x;
           if (tags.trim().length > 2 && !notes && spelled.length < MAX_RUNS) spelled.push(tags);
           if (squeeze(text) && !notes) {
-            const m = mul(g.turned ? mul([-1, 0, 0, -1, 0, 0], tm) : tm, g.ctm), em = size * unit * 1000;
+            const m = mul(g.turned ? mul([-1, 0, 0, -1, 0, 0], tm) : tm, g.ctm), em = size * g.font.em;
             // The em on the page along the line, and across it: a line pressed flat is as unreadable as a small one.
             const wide = em * Math.abs(g.across) * Math.hypot(m[0], m[1]), across = Math.hypot(m[0], m[1]);
             const high = across > 0 ? (em * Math.abs(m[0] * m[3] - m[1] * m[2])) / across : 0;
@@ -956,6 +984,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
       pages.push(without(read, found));
       page.cleanup?.(); // its pictures, before the next page's
     }
+    if (bars.size) { const plainly = (t: string): string => t.replace(/[\ue000-\uf8ff]/g, (c) => (bars.has(c) ? "-" : c)); plain.text = plainly(plain.text); pages.forEach((t, i) => { pages[i] = plainly(t); }); full.forEach((t, i) => { full[i] = t && plainly(t); }); }
     texts = pages;
     if (cutAny) whole = merged(full.map((t, i) => t ?? pages[i]!));
   } catch {
