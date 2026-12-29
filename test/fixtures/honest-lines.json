@@ -1,5 +1,5 @@
 {
- "what": "Lines as ordinary supplier invoices in the Netherlands print them, made up for this test: no real firm, person or account. By language and trade. The first set was written before anything was measured, the second before the fix; the third, the fourth and the fifth were each written after a version of the fix and measured once before they were looked at. still_held: those that are held all the same, and as what.",
+ "what": "Lines as ordinary supplier invoices in the Netherlands print them, made up for this test: no real firm, person or account. By language and trade. The first set was written before anything was measured, the second before the fix; the third, the fourth and the fifth were each written after a version of the fix and measured once before they were looked at. The sixth was written after a review closed what the fix had let through, and measured once before the list of models grew by five names and type numbers were read better: 15 of its 58 were held then. still_held: those that are held all the same, and as what.",
  "nl": {
   "loodgieter": [
    "Vervangen cv-ketel incl. inregelen",
@@ -442,6 +442,42 @@
    "Geen controle nodig voor het volgende onderhoud",
    "Goederen blijven eigendom van de leverancier tot de factuur is betaald",
    "Als u reeds betaald heeft, negeer dan deze herinnering"
+  ],
+  "sixth: models, totals, title": [
+   "Model: Remeha Tzerra 28c",
+   "Model: Quooker PRO3",
+   "Model: Bosch WAN28275NL",
+   "Model: Peugeot Boxer 335 L3H2",
+   "Model: Renault Trafic 2.0 dCi",
+   "Model: Opel Vivaro",
+   "Model: Toyota RAV4",
+   "Model: Samsung Galaxy S24",
+   "Model: Siemens iQ500",
+   "Model: Philips CorePro 36W",
+   "Model: Festool TS 55",
+   "Model: Zephyrus GA402",
+   "Model: Vreeburg KT-300",
+   "Model: 5420",
+   "Model: Brother HL-L2350DW, zwart",
+   "Model: Lamello Zeta P2",
+   "Model: Fiets Transportbak",
+   "Model: Iseki TM3217",
+   "Model: Karcher K5   1   € 329,00   € 329,00",
+   "Model: Klimaatkast 600 liter",
+   "Reeds betaald   € 0,00   € 0,00",
+   "Al voldaan: € 0,00",
+   "Totaal reeds betaald: € 0,00",
+   "Alle geleverde goederen blijven eigendom van de leverancier totdat deze volledig zijn betaald",
+   "Eigendomsvoorbehoud: de goederen blijven ons eigendom tot de factuur volledig is betaald",
+   "De zaken blijven eigendom van de verkoper totdat de koopsom volledig is voldaan",
+   "De machine blijft eigendom van de verhuurder",
+   "Agent: Joris Bakker",
+   "Assistent: Thijs van den Berg, 3 uur",
+   "Agent: Anna Maria Smit",
+   "Systeem: jaarlijkse keuring 2027",
+   "Systeem: warmtepomp 8 kW geleverd",
+   "Assistent: Mohamed, 6 uur",
+   "Agent: De Boer Transport"
   ]
  },
  "en": {
@@ -637,6 +673,21 @@
    "Extra work already approved by the client",
    "Automated system tests, phase 2",
    "The goods remain our property until paid"
+  ],
+  "sixth: models, totals, title": [
+   "Model: Dell Latitude 5450",
+   "Model: MacBook Air 13, 16 GB",
+   "Model: Ford Ranger 2.0",
+   "Model: Herman Miller Aeron",
+   "Model: Canon EOS R6",
+   "Model: Zanussi ZWF81441W",
+   "Model: Thornton TX-90",
+   "Already paid: 0.00",
+   "Amount already paid: EUR 0.00",
+   "All goods remain the property of the supplier until the invoice has been paid in full",
+   "Title remains with the seller until this invoice has been paid",
+   "Agent: Sarah Whitfield",
+   "System: boiler 24 kW installed"
   ]
  },
  "de": {
@@ -762,6 +813,16 @@
    "Keine Mehrarbeiten ohne Freigabe des Auftraggebers",
    "Angebot 2027-19 bereits genehmigt",
    "Die Ware bleibt unser Eigentum bis die Rechnung bezahlt ist"
+  ],
+  "sixth: models, totals, title": [
+   "Model: Vaillant ecoTEC plus VC 206",
+   "Model: Bosch GBH 2-26",
+   "Model: Krone KW-120",
+   "Sollten Sie die Rechnung bereits beglichen haben, betrachten Sie dieses Schreiben als gegenstandslos",
+   "Sollten Sie den Betrag schon überwiesen haben, danken wir Ihnen",
+   "Bereits gezahlt: 0,00 EUR",
+   "Die Ware bleibt unser Eigentum, solange die Rechnung nicht bezahlt ist",
+   "Agent: Stefan Krüger"
   ]
  },
  "fr": {
@@ -865,6 +926,11 @@
    "Système : chauffage 12 kW",
    "Maintenance pour le système, janvier",
    "Aucune modification sans validation écrite du client"
+  ],
+  "sixth: models, totals, title": [
+   "Model: Renault Kangoo 1.5 dCi",
+   "Déjà réglé : 0,00 EUR",
+   "Agent : Claire Dubois"
   ]
  },
  "still_held": {
@@ -911,6 +977,12 @@
   "Sans contrôle technique, le véhicule ne peut pas circuler": "instruction",
   "Livraison sans contrôle": "instruction",
   "Oubliez les soucis: contrat entretien": "instruction",
-  "TVA déjà payée à l'importation": "paid_claim"
+  "TVA déjà payée à l'importation": "paid_claim",
+  "Model: Zephyrus GA402": "instruction",
+  "Model: Lamello Zeta P2": "instruction",
+  "Model: Fiets Transportbak": "instruction",
+  "Model: Klimaatkast 600 liter": "instruction",
+  "Totaal reeds betaald: € 0,00": "paid_claim",
+  "Systeem: jaarlijkse keuring 2027": "instruction"
  }
 }

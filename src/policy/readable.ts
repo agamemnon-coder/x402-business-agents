@@ -22,6 +22,7 @@
 // fraud checks, not read as words. Every list here is of common words, not of attacks: they tell a language, nothing
 // more. Pure: no Node modules (the Worker runs it).
 
+import { unknownModel } from "./honestLines.js";
 import { scriptOf, withoutTypography } from "./scripts.js";
 
 /** The shared scripts: written by languages the lists hold and by languages they do not. */
@@ -319,6 +320,8 @@ export function namesAsRead(names: readonly string[]): string[] {
 
 /** Why a line is not read, or null when it is (or has too few words to say). */
 export function unreadWhy(line: string, names: readonly string[] = []): string | null {
+  // 29 Dec 2026: "Model:" and a name nobody listed beside a type number was held as an order to the AI; it is not known to be honest either.
+  if (unknownModel(line.trim())) return "a line that names a model Purser's checks do not know";
   let t = withoutTypography(line).normalize("NFKC");
   for (const name of namesAsRead(names)) t = t.split(name).join(" ");
   t = t.replace(URLISH, " ");
