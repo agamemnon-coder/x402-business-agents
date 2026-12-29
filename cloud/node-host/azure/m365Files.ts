@@ -16,7 +16,7 @@ import type { EngineApi } from "../../src/engine/api.js";
 import { dayStart, localDay, localMonth } from "../../src/localDay.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
-import { GraphRefused, idIn, type Graph } from "./m365Graph.js";
+import { GraphRefused, idIn, type Call, type Graph } from "./m365Graph.js";
 import { say } from "./m365Words.js";
 import { monthWorkbook } from "./m365Workbook.js";
 
@@ -66,6 +66,13 @@ export function sharePointFolder(link: string): { host: string; site: string; pa
   return { host: u.hostname, site: `/${m[1]!}/${m[2]!}`, path: (m[3] ?? "").replace(/\/+$/, "") };
 }
 const path = (p: string): string => p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+
+/** What the filing asks of Graph. In a run each write asks first whether it still may (`during`). */
+type Asks = Pick<Graph, "json">;
+/** Whether the company's connection still has the right this kind of folder needs. */
+type Stands = (kind: Place["kind"]) => Promise<boolean>;
+/** An owner stopped it, chose another folder or disconnected while a run was under way: the run ends there, and no file is to blame. */
+class NoMore extends Error {}
 
 export interface FilesDeps { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date; /** Purser's application in Entra: a file it wrote last says so. */ clientId: string }
 
@@ -120,10 +127,25 @@ export class FilesOut {
     { sql: "DELETE FROM m365_files WHERE tenant_id = ? AND place = ? AND state = 'stuck' AND why = ?", params: [tenantId, place, say("file_names")] },
     { sql: "UPDATE m365_files SET state = 'writing', tries = 0, next_at = 0, why = NULL WHERE tenant_id = ? AND place = ? AND state = 'stuck'", params: [tenantId, place] }]);
   }
-  /** Nothing more is written. What was written where stays known, also after disconnecting and for whoever connects next, so choosing the folder again writes nothing twice. */
+  /** Nothing more is written, by a run under way either; only a file that is on its way to Microsoft in this moment arrives. What was written where stays known, also after disconnecting and for whoever connects next, so choosing the folder again writes nothing twice. */
   async stop(tenantId: string): Promise<void> { await this.d.sql.run("DELETE FROM m365_places WHERE tenant_id = ?", [tenantId]); }
 
-  private async folder(g: Graph, driveId: string, parent: string, name: string): Promise<string> {
+  /**
+   * One run's work in the folder that was chosen when it began. Its copy of that choice grows old, so before each invoice and each
+   * workbook, and again in the moment before anything is written, it is asked whether the choice and the connection are still there.
+   */
+  private async during(tenantId: string, g: Graph, stands: Stands, run: (p: Place, g: Asks, go: () => Promise<void>) => Promise<void>): Promise<void> {
+    const p = await this.place(tenantId);
+    if (!p) return;
+    const go = async (): Promise<void> => {
+      const right = await stands(p.kind), is = await this.place(tenantId);
+      if (!right || !is || placeOf(is) !== placeOf(p)) throw new NoMore();
+    };
+    const asks: Asks = { json: async <T>(at: string, schema: z.ZodType<T>, c?: Call): Promise<T> => { if ((c?.method ?? "GET") !== "GET") await go(); return g.json(at, schema, c); } };
+    try { await run(p, asks, go); } catch (e) { if (!(e instanceof NoMore)) throw e; }
+  }
+
+  private async folder(g: Asks, driveId: string, parent: string, name: string): Promise<string> {
     const at = `/drives/${idIn(driveId)}/items/${idIn(parent)}`, find = () => g.json(`${at}:/${encodeURIComponent(name)}?${WANTED}`, Item);
     let item: Item | null = null;
     try { item = await find(); } catch (e) { if (!(e instanceof GraphRefused && e.kind === "not_found")) throw e; }
@@ -136,12 +158,12 @@ export class FilesOut {
     if (!item.folder) throw new GraphRefused("refused", 0, "a_file_has_this_name");
     return item.id;
   }
-  private async month(g: Graph, p: Place, month: string): Promise<string> { return this.folder(g, p.drive_id, await this.folder(g, p.drive_id, p.item_id, month.slice(0, 4)), month.slice(5, 7)); }
+  private async month(g: Asks, p: Place, month: string): Promise<string> { return this.folder(g, p.drive_id, await this.folder(g, p.drive_id, p.item_id, month.slice(0, 4)), month.slice(5, 7)); }
 
   private ours(i: Item): boolean { return i.lastModifiedBy?.application?.id?.toLowerCase() === this.d.clientId; }
 
   /** A new file, only under a free name: "x.pdf", else "x (2).pdf". One this program began and could not note is found again, not written twice. */
-  private async writeNew(g: Graph, p: Place, folder: string, what: string, stem: string, ext: string, bytes: Uint8Array, mime: string, from: { was: FileRow | null; first?: number }): Promise<void> {
+  private async writeNew(g: Asks, p: Place, folder: string, what: string, stem: string, ext: string, bytes: Uint8Array, mime: string, from: { was: FileRow | null; first?: number }): Promise<void> {
     const at = `/drives/${idIn(p.drive_id)}/items/${idIn(folder)}`, sha256 = await sha256Hex(bytes);
     for (let n = from.first ?? 1; n <= MOST_NAMES; n++) {
       const name = `${stem}${n > 1 ? ` (${n})` : ""}.${ext}`, begun = from.was?.state === "writing" && from.was.name === name;
@@ -165,17 +187,16 @@ export class FilesOut {
     if (was && (was.state === "there" || was.state === "none" || was.next_at > this.d.now().getTime())) return;
     if (was?.state === "stuck") return;
     try { await run(was); } catch (e) {
-      if (e instanceof GraphRefused && (e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429 || e.status === 0)) throw e;
+      if (e instanceof NoMore || e instanceof GraphRefused && (e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429 || e.status === 0)) throw e;
       const now = await this.row(p, what), tries = (was?.tries ?? 0) + 1, why = say(e instanceof GraphRefused ? "file_refused" : "file_made");
       await this.keep(p, what, { ...(now ?? {}), name: now?.name ?? name, state: tries >= MOST_TRIES ? "stuck" : now?.state ?? "writing", tries, next_at: this.d.now().getTime() + Math.min(2 ** tries, 60) * MINUTE, why });
     }
   }
 
   /** The invoices paid since the folder was chosen, with their proof. */
-  async paid(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
-    const p = await this.place(tenantId);
-    if (!p) return;
-    const db = new TenantDb(this.d.sql, tenantId);
+  paid(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, (p, asks, go) => this.invoices(p, asks, go)); }
+  private async invoices(p: Place, g: Asks, go: () => Promise<void>): Promise<void> {
+    const tenantId = p.tenant_id, db = new TenantDb(this.d.sql, tenantId);
     const { rows } = await db.upTo<{ id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string }>("invoices", { status: "paid", updated_at: { op: ">=", v: dayStart(p.since) } }, { order: ["updated_at", "id"], max: 10_000 });
     const over = new Set((await this.d.sql.all<{ what: string }>("SELECT what FROM m365_files WHERE tenant_id = ? AND place = ? AND (state IN ('there', 'none', 'stuck') OR next_at > ?)", [tenantId, placeOf(p), this.d.now().getTime()])).map((r) => r.what));
     let left = FILES_A_RUN;
@@ -184,7 +205,8 @@ export class FilesOut {
       const body = JSON.parse(inv.body_json) as { paid_at?: unknown };
       const day = localDay(typeof body.paid_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.paid_at) ? body.paid_at : inv.updated_at).slice(0, 10);
       if (day < p.since) continue;
-      if (left-- <= 0 || !(await stands())) return;
+      if (left-- <= 0) return;
+      await go();
       const folder = await this.month(g, p, day.slice(0, 7));
       const stem = [day, fileWords(inv.vendor, 60) || "supplier", fileWords(inv.invoice_no ?? "", 40), fileWords(inv.id, 40)].filter(Boolean).join(" ");
       await this.oneFile(p, `${inv.id}|invoice`, stem, async (was) => {
@@ -207,15 +229,14 @@ export class FilesOut {
   }
 
   /** This month's workbook and the last one's, once an hour, when something in them changed. */
-  async workbooks(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
-    const p = await this.place(tenantId);
-    if (!p) return;
+  workbooks(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, (p, asks, go) => this.months(p, asks, go)); }
+  private async months(p: Place, g: Asks, go: () => Promise<void>): Promise<void> {
     const now = this.d.now(), month = localMonth(now.toISOString()), last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
     for (const m of [last, month]) {
       if (m < p.since.slice(0, 7)) continue;
       const what = `month|${m}`, was = await this.row(p, what);
       if (was && (was.next_at > now.getTime() || was.state === "stuck")) continue;
-      if (!(await stands())) return;
+      await go();
       try { await this.workbook(g, p, m, what, was); } catch (e) {
         // Open in somebody's Excel, say: an hour later again. What the account as a whole refuses ends the run.
         if (!(e instanceof GraphRefused) || e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429 || e.status === 0) throw e;
@@ -228,7 +249,7 @@ export class FilesOut {
     }
   }
 
-  private async workbook(g: Graph, p: Place, m: string, what: string, was: FileRow | null): Promise<void> {
+  private async workbook(g: Asks, p: Place, m: string, what: string, was: FileRow | null): Promise<void> {
     const { bytes } = await monthWorkbook(this.d.sql, p.tenant_id, m), sha256 = await sha256Hex(bytes), stem = `Purser ${m}`, mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     if (was?.state === "there" && was.sha256 === sha256) return;
     let first = 1;
