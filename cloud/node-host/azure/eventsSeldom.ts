@@ -10,7 +10,7 @@ export function seldom(say: (event: string, count: number) => void, now: () => n
     const t = now(), w = waits.get(event) ?? { count: 0, since: -Infinity };
     w.count += count;
     // A clock that was set back does not keep it silent.
-    if (t >= w.since && t - w.since < SAID_AGAIN_MS) { waits.set(event, w); return; }
+    if (t >= w.since && t - w.since < SAID_AGAIN_MS) return;
     say(event, w.count);
     waits.set(event, { count: 0, since: t });
   };
