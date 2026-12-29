@@ -208,7 +208,7 @@ Built after the hackathon kit, in a test environment with test money; each docum
 the longer list.
 
 - [cloud.md](cloud.md): Purser Cloud, its API and what the hosted test cloud is.
-- [node-host.md](node-host.md): the same engines on Node with their ledgers on a disk, for a second sandbox outside Cloudflare; what it guarantees and what it does not. Not deployed; test money only.
+- [node-host.md](node-host.md): the same cloud on Node with its ledgers on a disk, as an HTTP server in one container, for a second sandbox outside Cloudflare; how it starts, what it guarantees and what it does not. Not deployed; test money only.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
 - [book-codes.md](book-codes.md): the company's own ledger accounts and VAT codes, "Change booking", and what each bookkeeping package can import.
 - [shadow/README.md](shadow/README.md): shadow mode, your past paid invoices replayed through Purser's checks and the CFO policy, code only (`npm run shadow`); test money only.
