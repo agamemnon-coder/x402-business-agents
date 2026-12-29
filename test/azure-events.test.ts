@@ -16,12 +16,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { azureEvents, eventsToken, EVENTS_TABLE, LIFE_MS, readEventsSettings, RENEW_BELOW_MS, SLOW_LOOK_MS, type EventsSettings, type Mailboxes } from "../cloud/node-host/azure/events.js";
 import { subscriptionsApi } from "../cloud/node-host/azure/eventsGraph.js";
 import { Look, lookMessage, LOOKS_QUEUE, WINDOW_MS } from "../cloud/node-host/azure/eventsMessage.js";
+import { SAID_AGAIN_MS } from "../cloud/node-host/azure/eventsSeldom.js";
 import { serviceBusQueue } from "../cloud/node-host/azure/mailBus.js";
 import { consumer } from "../cloud/node-host/azure/mailConsumer.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { d1Sql, type Sql } from "../cloud/src/store.js";
-import { A_SECOND, BURST, MAX_BODY, MAX_MAILBOXES, receiver, SAID_AGAIN_MS, type ReceiverOptions } from "../infra/azure/functions/events/receive.js";
+import { A_SECOND, BURST, MAX_BODY, MAX_MAILBOXES, receiver, type ReceiverOptions } from "../infra/azure/functions/events/receive.js";
 import { readFunctionSettings } from "../infra/azure/functions/events/settings.js";
 import { FakeAzureMail } from "./support/fakeAzureMail.js";
 import { FakeSubscriptions, type Sub } from "./support/fakeSubscriptions.js";
@@ -203,6 +204,47 @@ describe("one look for many notices, and none missed", () => {
   });
 });
 
+describe("the outer door, as the template has it", () => {
+  // Without the comments: what is only said there holds nothing back.
+  const bicep = readFileSync("infra/azure/services/events.bicep", "utf8").replace(/(^|\s)\/\/.*$/gm, "$1"), md = readFileSync("infra/azure/services/events.md", "utf8");
+  /** Every value a name is given. More than one, or none, and the comparison fails. */
+  const given = (name: string) => [...bicep.matchAll(new RegExp(`(?<![\\w.])${name}: (.+)`, "g"))].map((m) => m[1]!.trim());
+  const resource = (name: string) => new RegExp(`^resource ${name} [\\s\\S]*?\\n}`, "m").exec(bicep)![0];
+
+  it("only the addresses Microsoft sends notices from reach the function, and everybody else is refused", () => {
+    expect(given("ipSecurityRestrictionsDefaultAction")).toEqual(["'Deny'"]);
+    // learn.microsoft.com, additional addresses for Microsoft 365, row 23 (public cloud), read 29 Dec 2026.
+    expect(/^param from array = (.+)$/m.exec(bicep)![1]).toBe("['20.20.32.0/19', '20.190.128.0/18', '20.231.128.0/19', '40.126.0.0/18']");
+    expect(bicep).toMatch(/\bipSecurityRestrictions: \[\s+for \(range, i\) in from: \{ name: 'graph-\$\{i\}', priority: 100 \+ i, action: 'Allow', ipAddress: range \}\s+\]/);
+    // That is the only rule that lets anybody in.
+    expect(bicep.match(/'Allow'/g)).toHaveLength(1);
+    expect(given("httpsOnly")).toEqual(["true"]);
+  });
+  it("a flood is held: one instance on demand, one at most besides it, and no request longer than the code takes", () => {
+    expect(given("maximumInstanceCount")).toEqual(["1"]);
+    expect(bicep).toMatch(/@minValue\(0\)\s+@maxValue\(1\)\s+param alwaysReady int = 0\n/);
+    expect(bicep).toContain(`{ name: 'FUNCTIONS_REQUEST_BODY_SIZE_LIMIT', value: '${MAX_BODY}' }`);
+    expect(bicep.match(/FUNCTIONS_REQUEST_BODY_SIZE_LIMIT/g)).toHaveLength(1);
+    // The one that is always there does not count for the maximum, and the page says so where it recommends it.
+    expect(md).toContain("With `alwaysReady: 1` there can be two");
+  });
+  it("no key and no password opens the storage account or the place the package is put", () => {
+    expect([given("allowSharedKeyAccess"), given("allowBlobPublicAccess"), given("publicAccess")]).toEqual([["false"], ["false"], ["'None' } }"]]);
+    for (const [r, name] of [["noScmPassword", "scm"], ["noFtpPassword", "ftp"]]) expect(bicep).toContain(`resource ${r} 'basicPublishingCredentialsPolicies' = { name: '${name}', properties: { allow: false } }`);
+  });
+  it("the function's identity may send to this one queue and use its own storage account, and nothing else", () => {
+    const roles = [...bicep.matchAll(/^resource (\w+) 'Microsoft\.Authorization\/roleAssignments@/gm)].map((m) => m[1]!);
+    const what = roles.map((r) => { const b = resource(r); return [/principalId: (\w+)\./.exec(b)![1], /roleDefinitions', role\.(\w+)\)/.exec(b)![1], /scope: (\w+)/.exec(b)![1]].join(" "); });
+    expect(what.sort()).toEqual(["identity ownBlobs store", "identity send looks", "server receive looks", "server send looks"]);
+    // learn.microsoft.com, Azure's built-in roles, read 29 Dec 2026.
+    expect(given("ownBlobs")).toEqual(["'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'"]);
+    expect(given("send")).toEqual(["'69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'"]);
+  });
+  it("nothing Microsoft says not to set on this plan (Flex Consumption's deprecated site properties)", () => {
+    for (const p of ["ftpsState", "alwaysOn", "linuxFxVersion", "functionAppScaleLimit", "vnetRouteAllEnabled", "use32BitWorkerProcess", "FUNCTIONS_WORKER_RUNTIME", "FUNCTIONS_EXTENSION_VERSION", "WEBSITE_RUN_FROM_PACKAGE"]) expect(bicep.toLowerCase(), p).not.toContain(p.toLowerCase());
+  });
+});
+
 // ---- The server.
 
 interface Box { folderId: string; token: string }
@@ -308,6 +350,20 @@ describe("the subscriptions", () => {
     expect(w.ms.of("t_a").map((s) => s.clientState)).toEqual([OTHER_STATE]);
     expect(calls(w.ms)).toEqual(["POST", "DELETE", "POST", "DELETE", "POST"]);
   });
+  it("the old one is gone at Microsoft already: that is as wanted, and no warning. One that could not be taken away: said", async () => {
+    const w = world(); await w.ready(); w.connect("t_a");
+    await w.it.tick();
+    w.ms.subs.clear();
+    w.boxes.get("t_a")!.folderId = "AAMkNew=";
+    await w.it.tick();
+    expect([calls(w.ms), w.ms.of("t_a").length, events()]).toEqual([["POST", "DELETE", "POST"], 1, ["info events_subscribed", "info events_subscribed"]]);
+    w.ms.next.push({ method: "DELETE", status: 500 });
+    w.boxes.get("t_a")!.folderId = "AAMkThird=";
+    await w.it.tick();
+    expect(events().slice(2)).toEqual(["warn events_subscription_left", "info events_subscribed"]);
+    // The new one is made all the same, and it is the one that is known here.
+    expect((await w.rows()).map((r) => r.folder_id)).toEqual(["AAMkThird="]);
+  });
   it("the company stops: taken away when Microsoft can be told, and either way nothing is heard for it any more", async () => {
     const w = world(); await w.ready(); w.connect("t_a"); w.connect("t_b");
     await w.it.tick();
@@ -379,11 +435,11 @@ describe("the subscriptions", () => {
   });
   it("an answer that is not one: no subscription is taken for made, and none for renewed", async () => {
     const good = { id: SUB, expirationDateTime: new Date(T0 + DAY).toISOString() };
-    for (const body of [{}, { ...good, id: "x" }, { ...good, expirationDateTime: "soon" }, { ...good, expirationDateTime: new Date(T0 - 1).toISOString() }, "text"]) {
+    for (const body of [{}, { ...good, id: "x" }, { ...good, expirationDateTime: "soon" }, { ...good, expirationDateTime: new Date(T0 - 1).toISOString() }, "text", { ...good, more: "x".repeat(64 * 1024) }]) {
       const w = world(); await w.ready(); w.connect("t_a");
       w.ms.next.push({ method: "POST", status: 201, body });
       await w.it.tick();
-      expect([await w.rows(), w.looked], JSON.stringify(body)).toEqual([[], []]);
+      expect([await w.rows(), w.looked], JSON.stringify(body).slice(0, 200)).toEqual([[], []]);
     }
     // It answers for another subscription.
     const api = (body: unknown) => subscriptionsApi({ now: () => T0, fetch: async () => new Response(JSON.stringify(body)) });
@@ -426,6 +482,22 @@ describe("the server hears", () => {
     az.put(LOOKS_QUEUE, JSON.stringify({ what: "pay", subscription: a.id }), {});
     while (await w.c.one());
     expect([w.looked, w.ms.calls.length, az.waiting("mail-dead"), queued().length]).toEqual([[], 0, 2, 0]);
+  });
+  it("many for nobody, from whoever has the word: all are taken off, and it is said once a minute, with how often", async () => {
+    const counts = () => vi.mocked(console.log).mock.calls.map(([l]) => JSON.parse(l as string) as { event: string; count?: number }).filter((l) => l.event === "events_nobodys").map((l) => l.count);
+    const some = async (n: number) => { for (let i = 0; i < n; i++) az.put(LOOKS_QUEUE, JSON.stringify({ what: "look", subscription: randomUUID() }), {}); while (await w.c.one()); };
+    await some(30);
+    expect([counts(), queued().length]).toEqual([[1], 0]);
+    az.now += SAID_AGAIN_MS;
+    await some(1);
+    expect([counts(), w.looked, w.ms.calls.length]).toEqual([[1, 30], [], 0]);
+  });
+  it("somebody with the word and a subscription's id: four looks a minute at most, and none at another company", async () => {
+    az.now = Math.ceil(az.now / MINUTE) * MINUTE;
+    // Every second for a minute, to both addresses.
+    for (let s = 0; s < 60; s++) { await w.ms.mail(a); await w.ms.life(a, "missed"); az.now += 1_000; }
+    await w.drain();
+    expect([w.looked, calls(w.ms)]).toEqual([["t_a", "t_a", "t_a", "t_a"], ["PATCH", "PATCH"]]);
   });
   it("the look fails: the message comes again", async () => {
     const { look } = w.mailboxes;

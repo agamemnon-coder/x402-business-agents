@@ -18,6 +18,7 @@ import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
 import { subscriptionsApi, SubscriptionRefused, type SubscriptionsApi } from "./eventsGraph.js";
 import { BUS_HOST, GUID, Look, LOOKS_QUEUE } from "./eventsMessage.js";
+import { seldom } from "./eventsSeldom.js";
 import { BUS_RESOURCE, serviceBusQueue, type Call } from "./mailBus.js";
 import { consumer } from "./mailConsumer.js";
 
@@ -173,12 +174,13 @@ export function azureEvents(o: EventsOptions): Events {
     try { await mailboxes.round(); looked = t; } catch (e) { logEvent("error", "events_round_failed", { error: words(e) }); }
   };
 
+  const rarely = seldom((event, count) => { logEvent("info", event, { count }); }, now);
   const heard = async (m: QueuedMessage): Promise<void> => {
     const l = Look.parse(m.body);
     const row = await sql.first<{ tenant_id: string }>("SELECT tenant_id FROM azure_mailbox_subscriptions WHERE subscription_id = ?", [l.subscription]);
     const box = row && (await mailboxes.list()).find((x) => x.tenantId === row.tenant_id);
-    // Not one of ours, or the company stopped since: Microsoft is asked nothing.
-    if (!box) { logEvent("info", "events_nobodys", { what: l.what }); m.ack(); return; }
+    // Not one of ours, or the company stopped since: Microsoft is asked nothing. Whoever has the word can send many of these.
+    if (!box) { rarely("events_nobodys", 1); m.ack(); return; }
     // About the subscription: it is to be renewed, or it is gone, or notices of it were lost. Which one is seen here, not believed.
     if (l.what === "keep") await inTurn(() => keep(box.tenantId, box.folderId, true));
     await mailboxes.look(box.tenantId);

@@ -21,7 +21,7 @@ param from array = ['20.20.32.0/19', '20.190.128.0/18', '20.231.128.0/19', '40.1
 @description('Node\'s version. 26 is the newest Functions has for Linux, supported to 30 April 2029; 22 to 30 April 2027.')
 @allowed(['22', '24', '26'])
 param nodeVersion string = '26'
-@description('Instances that are always there, at about 5 US dollars a month each. 0: it starts when a notice comes, and the first one may have to be sent again.')
+@description('Instances that are always there: 0 or 1, at about 5 US dollars a month. 0: it starts when a notice comes, and the first one may have to be sent again. 1: this one does not count for maximumInstanceCount below, so there can be two, and what the function takes and can cost at most is then for two (events.md).')
 @minValue(0)
 @maxValue(1)
 param alwaysReady int = 0
@@ -121,7 +121,7 @@ resource app 'Microsoft.Web/sites@2025-03-01' = {
         }
       }
       scaleAndConcurrency: {
-        // One of the smallest. More would only cost more: whoever floods it is held to one, and the round finds the mail anyway.
+        // One of the smallest, besides the one that is always there (alwaysReady). More would only cost more: a flood is held to it, and the round finds the mail anyway.
         maximumInstanceCount: 1
         instanceMemoryMB: 512
         triggers: { http: { perInstanceConcurrency: 16 } }
@@ -131,7 +131,6 @@ resource app 'Microsoft.Web/sites@2025-03-01' = {
     siteConfig: {
       minTlsVersion: '1.2'
       scmMinTlsVersion: '1.2'
-      ftpsState: 'Disabled'
       http20Enabled: true
       remoteDebuggingEnabled: false
       ipSecurityRestrictionsDefaultAction: 'Deny'

@@ -9,6 +9,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Bus } from "../../../../cloud/node-host/azure/mailBus.js";
 import { GUID, lookMessage, type What } from "../../../../cloud/node-host/azure/eventsMessage.js";
+import { seldom } from "../../../../cloud/node-host/azure/eventsSeldom.js";
 
 export interface Asked { method: string; query: Record<string, string | undefined>; body: string | null }
 export interface Answer { status: number; headers: Record<string, string>; body: string }
@@ -30,10 +31,8 @@ export const MAX_BODY = 256 * 1024;
 const MAX_TOKEN = 2_048;
 /** Mailboxes one request may speak of. The rest is found by the slow look. */
 export const MAX_MAILBOXES = 100;
-/** Requests one instance answers: so many at once, and then so many a second. There is one instance (events.bicep). */
+/** Requests one instance answers: so many at once, and then so many a second. There is one instance, or two with alwaysReady: 1 (events.bicep). */
 export const BURST = 100, A_SECOND = 20;
-/** What a stranger can bring about is said once in this time, with how often: the log has a day's limit, and the server's own words share it. */
-export const SAID_AGAIN_MS = 60_000;
 /** Microsoft waits 3 seconds for a first notice and 10 for one it sends again. */
 const WITHIN_MS = 8_000;
 
@@ -66,18 +65,11 @@ export function receiver(o: ReceiverOptions): (what: What, r: Asked) => Promise<
     return true;
   };
 
-  const waits = new Map<string, { count: number; since: number }>();
-  const seldom = (event: string, count: number): void => {
-    const t = now(), w = waits.get(event) ?? { count: 0, since: -Infinity };
-    w.count += count;
-    if (t >= w.since && t - w.since < SAID_AGAIN_MS) { waits.set(event, w); return; }
-    o.say("warn", event, { count: w.count });
-    waits.set(event, { count: 0, since: t });
-  };
+  const rarely = seldom((event, count) => { o.say("warn", event, { count }); }, now);
 
   return async (what, r) => {
     // Not taken: Microsoft sends it again for up to four hours.
-    if (!mayGoOn()) { seldom("events_too_often", 1); return answer(429, "", { "retry-after": "10" }); }
+    if (!mayGoOn()) { rarely("events_too_often", 1); return answer(429, "", { "retry-after": "10" }); }
     if (r.method !== "POST") return answer(405, "", { allow: "POST" });
 
     const token = r.query.validationToken;
@@ -97,7 +89,7 @@ export function receiver(o: ReceiverOptions): (what: What, r: Asked) => Promise<
       const n = Notice.safeParse(x);
       if (n.success && known(n.data.clientState, o.states)) about.add(n.data.subscriptionId); else refused++;
     }
-    if (refused) seldom("events_not_ours", refused);
+    if (refused) rarely("events_not_ours", refused);
     if (about.size > MAX_MAILBOXES) o.say("error", "events_too_many", { left_out: about.size - MAX_MAILBOXES });
     const at = now(), all = Promise.all([...about].slice(0, MAX_MAILBOXES).map((subscription) => {
       const m = lookMessage({ what, subscription }, at);
