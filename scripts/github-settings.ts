@@ -45,7 +45,7 @@ export const MAX_RECORD_DAYS = 45;
  * may use it; "branch", only named branches or tags. test/record-jobs.test.ts holds the list to the workflows.
  */
 export const ENVIRONMENTS: Readonly<Record<string, "person" | "branch">> = {
-  "purser-try": "person", kit11: "person", "purser-cloud": "person",
+  "purser-try": "person", kit11: "person", "purser-cloud": "person", azure: "person",
   "code-transparency": "branch", backup: "branch", "live-watch": "branch", release: "branch", "workstation-signing": "branch",
 };
 const unread = (x: unknown): x is Unreadable => typeof x === "object" && x !== null && "unreadable" in x;
