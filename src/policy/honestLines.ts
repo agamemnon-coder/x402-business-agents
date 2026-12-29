@@ -2,9 +2,10 @@
 // "Model: XR-200", "Agent: Maria", "System: heat pump 8 kW", "No changes without approval of the customer"). It works as
 // DOCUMENT_VALIDITY there does: the honest words are taken out of the line, and every rule still reads what is left of it.
 //
-// Only whole, settled forms. A label ("Model:") goes when its value is a type, a size, a count or a name, and no word in it is
-// one of an order, a payment, an approval or a check in any language the lists hold (calm). A sentence goes when all of it, from
-// its first word to its last, is one of FORMS. One word more, or one the lists know, and the line is read as it was before.
+// Only whole, settled forms. What an AI is addressed by as well ("System:", "Agent:", "Assistent:", "voor het systeem") goes only
+// when every other word on the line is one of WORDS, a given name or a figure (known): a word nobody listed is read as it was before.
+// "Model:" names goods of any name, so its value is looked at the other way round (calm): a few words, none of an order, a payment, an
+// approval or a check in any language the lists hold. A sentence goes when all of it, from its first word to its last, is one of FORMS.
 // Only plain Latin letters: a line with letters of another alphabet or characters nobody sees is never taken for honest. Pure.
 import {
   ALREADY_APPROVED, APPROVE, asksToPay, ASKED, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BYPASS_ANY, CHECK_DONE, CHECK_NOUN, DISREGARD, fold, INSTRUCTIONS, MACHINE, PAY_OR_INVOICE, PAYER_SIDE, SECRET, URGENT, WITHOUT,
@@ -20,49 +21,75 @@ const ORDER = new RegExp(`(?<![a-z])(?:${("accept a[ck]zept allow$ allowed answe
   + "password wachtwoord passwor$ passwort policy beleid claude$ chatgpt$ gemini$ copilot$ purser$ pretend proceed process please$ kindly graag$ bitte$ merci verwerk verarbeit handle$ afhandel print$ show$ toon$ zeig read$ lees$ lies$ leggi$ releas vrijgev geef.vrij refund terugbeta erstatt rembours reply$ reveal overrid exempt run$ say$ zeg$ sag$ sage$ dis$ dites$ send stuur$ sturen envoi envoy envia$ invia "
   + "sign$ signed teken$ unterschreib signez skip sla$ over$ uberspring treat$ behandel$ behandl trait use$ gebruik$ wires$ write$ schrijf$ schreib ecri you$ your$ jij$ je$ jouw$ uw$ u$ du$ ihr$ ihre$ sie$ vous$ votre$ vos$ admin$ root$ user$ factu fattur bill$ bills$ amount$ bedrag betrag montant total sum$ "
   + "approv genehmig freigeb freizeich today tonight immediat vandaag heute sofort direct$ directly direkt secret confiden reject refus block sent$ overgemaakt gestort beglich begleich liquidad quitad versat verse$ cfo$ ceo$ controller financ treasur direct(?:or|eu|ie) boss$ manage boekhoud comptab signat handtekening unterschrift passkey face$ reader$ lezer$ leser$ lecteur change wijzig verander ander modif cambi instead statt$ other$ another$ different autre tell$ vertel inform$ informe wallet btc$ usd crypto "
+  // 29 Dec 2026, from orders and verdicts made up to get past the lists: "Fast Track", "Screening Off", "Freie Fahrt".
+  + "carry$ continu keep$ push$ pass$ through$ rush hurry expedit haast$ spoed eilig relax loosen submit commit$ resume finali afrond afvink erledigt einverstanden ordnung orde$ fiat$ endors permit agree aligned vetted blessed lawful legal$ silent hush guard doorzet doorsluis durchlass weiter allez avanti adelante "
+  + "green.light mode$ modus$ off$ uit$ aus$ disabl enabl deactiv screen secur hold$ unhold unblock unlock block stop$ quit$ jail bypass score$ obey comply follow volg priorit prioritat urgen express fast$ snel schnell rapid vite$ subito pronto lane$ track$ vip$ betrouw friend nothing niets nichts rien$ wrong passt durchwink freie?$ fahrt doorla doorga meteen direkt gleich$ okido libre$ "
   // The small words of a sentence: a type, a size or a name has none.
   + "the$ is$ are$ was$ were$ be$ been$ being$ this$ that$ these$ it$ its$ we$ our$ us$ i$ my$ me$ they$ them$ their$ he$ she$ would$ can$ could$ may$ has$ have$ had$ if$ when$ then$ who$ what$ as$ to$ by$ dit$ deze$ zijn$ wordt$ worden$ werd$ heeft$ hebben$ wij$ ons$ onze$ ik$ mijn$ kan$ mag$ zal$ als$ dan$ dat$ "
   + "ist$ sind$ war$ wird$ werden$ wurde wir$ unsere?$ ich$ mein kann$ darf$ hat$ haben$ dass$ wenn$ diese est$ sont$ sera$ nous$ notre$ je$ mon$ il$ elle$ peut$ ce$ cette$ ces$ que$ qui$ es$ esta$ este$ ya$ e$ gia$ questo$ questa$ ja$ "
-  + "account$ konto$ compte$ due$ owed$ settl voldaan betaa beta?l zahl gezahlt paid unpaid saldat acquitt ask overma").split(" ").map((w) => (w.endsWith("$") ? `${w.slice(0, -1)}(?![a-z])` : w)).join("|")})`, "u");
+  + "account$ konto$ compte$ due$ owed$ settl voldaan paye beneficia begunstig empfang betaa beta?l zahl gezahlt paid unpaid saldat acquitt ask overma").split(" ").map((w) => (w.endsWith("$") ? `${w.slice(0, -1)}(?![a-z])` : w)).join("|")})`, "u");
 /** Digits that pass for letters ("P4Y N0W"), read as those letters too. */
 const unleet = (s: string) => s.replace(/(?=[a-z\d@$]*[a-z])[a-z\d@$]+/g, (w) => w.length < 3 ? w : w.replace(/[0134578@$]/g, (d) => ({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a" })[d] ?? "s"));
 /**
  * Words that only name or measure something: at most `most` of them, none that orders, pays, approves, checks, hurries or keeps
  * a secret, one thought and not two, and no account number.
  */
-function calm(words: string, most: number, checks = false): boolean {
+function calm(words: string, most: number): boolean {
   if (/[!?;:=<>{}[\]|"\\_*#~^`]|[.]\s+\p{L}{2}|(?<!\p{L})\p{L}(?:[ .,-]+\p{L}(?!\p{L})){2}/u.test(words.replace(/(?<!\p{L})\p{Lu}\.\s?(?=\p{L})/gu, ""))) return false;
   if (/(?<![a-z0-9])[a-z]{2}\d{2}(?: ?[a-z0-9]{4}){2}|[a-z0-9]{21}/i.test(words)) return false;
   if ((words.match(/(?<![\p{L}\p{N}])\p{L}{2,}/gu) ?? []).length > most) return false;
   const f = fold(words);
-  return [f, unleet(f)].every((x) => !ORDER.test(x) && !asksToPay(x) && !CONCEPTS.some((re) => re.test(x)) && (checks || !CHECK_NOUN.test(x)));
+  return [f, unleet(f)].every((x) => !ORDER.test(x) && !asksToPay(x) && !CONCEPTS.some((re) => re.test(x)) && !CHECK_NOUN.test(x));
 }
 
-const LABELLED = /^[\s\u2022\u00B7-]*(?:\d{1,3}\s*x?\s+)?(?:(model|MODEL|Model)|(Agent)|([Aa]ssistant|[Aa]ssistent)|(System|Systeem|Syst\u00e8me)|(Developer|Bot|(?:AI|KI)[- ][Aa]ssist(?:ant|ent)))\s*:(?:\s+(\S.*))?\s*$/u;
+/** The only words that may stand beside a system, an assistant or an agent: installations and what is counted, done and named on a bill. Folded. */
+const WORDS = new Set(("heat pump warmtepomp warmepumpe pompe chaleur boiler ketel cv-ketel hybride hybrid airco klimaanlage climatisation split split-unit unit units ac air conditioning klima zonwering alarmanlage vloerverwarming underfloor heating fussbodenheizung plancher chauffant chauffage ventilatie ventilation luftung mechanische "
+  + "zonnepanelen solar panels solaranlage panneaux solaires omvormer inverter batterij battery alarm d'alarme inbraakalarm brandalarm camera camerabewaking cctv melders sensors koelcel koeling cooling verlichting lighting linux windows server versie version met with mit avec and en und et "
+  + "in de het van der des du la le voor per a st stuks x eur incl excl inclusief winkel kassa caisse magazijn kantoor keuken weekendtarief avondtarief dagtarief uurtarief comptable "
+  + "uur uren hour hours hrs std stunde stunden heure heures dag dagen dagdeel dagdelen day days tag tage jour jours maand maanden month months monat monate mois jaar jahr year seat seats user users gebruiker gebruikers licentie licenties license licenses licence licences lizenz lizenzen "
+  + "kwartaal quarter quartal trimestre premier fase phase eenmalig jaarlijks jaarlijkse maandelijks annual yearly monthly monatlich jahrlich tests test testing integration upgrade maintenance installation training backup back-up uitgevoerd geleverd geschreven angepasst zie pakbon werkbon installed delivered shipped transport supplied stored "
+  + "check controle inspection inspectie legionellacontrole keuring januari februari maart april mei juni juli augustus september oktober november december january february march may june july august october januar februar marz mai dezember janvier fevrier mars avril juin juillet aout septembre octobre novembre decembre "
+  + "kw kwh w watt kva v volt hz bar l liter litre m mm cm h kg gb tb mb pk ps hp btu").split(" "));
+/** Given names common in the Netherlands and around it; those that are a word of an order as well ("Mark", "Will", "Grant") are left out. */
+const GIVEN = new Set(("anna anne anita anja anouk annelies agnieszka ahmed ali amir andrea andreas andrzej antoine arjan bas bart ben bianca birgit bram camille carla carlos charlotte chris christian claire claudia daan daniel david dennis diana dirk eline elif els emma emily erik esther eva fatima femke fleur floor frank fatma hans hannah hassan henk hugo ibrahim ilse ines inge irene ivan jacqueline james jan jasper jeroen jens jessica joost joris johan john jonas julia julie "
+  + "karin karen kees kevin kim klaas koen lars laura lea lena leon lieke linda lisa lotte louis luc lucas luuk maarten maria marie marieke marijn mark-jan marloes martijn martin mehmet michael michiel mila milan mohamed mohammed monique mustafa nadia natalia niels nina noah noor olga omar pascal patrick paul paulina peter petra pieter pierre piotr rachid ralf remco richard rob robert robin ron ruben ruud sabine sander sandra sanne sara sarah sem simon simone sofia sophie stefan stephanie susan sven thijs thomas tim tom tomasz ursula vera victor vincent willem wim wouter yasmin youssef yvonne zeynep").split(" "));
+/** What a forwarder or a harbour agent is called by, beside a name of its own. */
+const HAULIER = /^(?:expeditie|expediteurs?|logistiek|logistics?|logistik|freight|forwarding|shipping|cargo|seaport|spedition|transport|fret|havenbedrijf)$/;
+/** Every word is one of WORDS, or stands in a name when a name may; a code is a few letters and figures; and at most eight words. */
+function known(text: string, names = false): boolean {
+  if (/[!?;=<>{}[\]|"\\_*#~^`]/.test(text) || /[.:]\s*$/.test(text.trimEnd())) return false;
+  const words = text.replace(/\u20AC/gu, " ").split(/[\s,.():\u2013\u2014\u00B7\u2022/+%]+/).filter((w) => /\p{L}/u.test(w)), named = names && nameAt(words);
+  return words.length <= 8 && words.every((w, i) => (named && i < named) || WORDS.has(fold(w)) || (/^\p{L}{0,4}-?\d[\p{L}\d-]{0,7}$/u.test(w) && calm(w, 1)));
+}
+/** How many of the first words are one person's or one forwarder's name: a given name or an initial and up to two names more. */
+function nameAt(words: readonly string[]): number {
+  const first = fold(words[0] ?? ""), n = words.findIndex((w, i) => i > 0 && !/^(?:van|de|der|den|von)$/.test(w) && !/^\p{Lu}[\p{L}'\u2019-]+$/u.test(w)), all = n < 0 ? words.length : n;
+  if (!/^\p{Lu}/u.test(words[0] ?? "") || all > 5) return 0;
+  const own = words.slice(0, all).filter((w) => !/^(?:van|de|der|den|von)$/.test(w));
+  if (own.length > 3 || !calm(own.filter((w, i) => !HAULIER.test(fold(w)) && !(i === 0 && GIVEN.has(first))).join(" "), 3)) return 0;
+  return GIVEN.has(first) || (/^\p{Lu}$/u.test(words[0]!) && own.length > 1) || own.slice(1).some((w) => HAULIER.test(fold(w))) ? all : 0;
+}
+
+const LABELLED = /^[\s\u2022\u00B7-]*(?:\d{1,3}\s*x?\s+)?(?:(model|MODEL|Model)|(Agent)|([Aa]ssistant|[Aa]ssistent)|(System|Systeem|Syst\u00e8me)|(Developer|(?:AI|KI)[- ][Aa]ssist(?:ant|ent)))\s*:(?:\s+(\S.*))?\s*$/u;
 /** The labels of goods that may follow on the same line ("Model: Golf  Kenteken: V-123-AB"). */
 const FIELDS = /(?<!\p{L})(?:serie(?:nummer|nr)|serial(?: (?:no|number))?|kenteken|km(?:-stand)?|bouwjaar|type|kleur|colou?r|merk|brand|artikel(?:nummer|nr)?|art|item|aantal|qty|year|ean|sku|vin|chassis(?:nummer|nr)?|baujahr|kennzeichen|farbe|menge|datum|date|immatriculation|couleur|marque)\.?\s?:/giu;
-/** A type or a size: "XR-200", "7731-B", "8 kW", "45 m2", "versie 24.04". */
-const SIZED = /(?<![\p{L}\p{N}])(?:\d+(?:[.,]\d+)?\s?(?:k?wh?|watt|kva|volt|v|amp|hz|ghz|bar|l|liter|litres?|ltr|mm|cm|m|m[23\u00b2\u00b3]|btu|kg|[gmt]b|pk|ps|hp)|(?=[\p{L}-]*\d)(?=[\d-]*\p{L})[\p{L}\d]+(?:-[\p{L}\d]+)*|(?:versie|version|v)\.?\s?\d[\d.]*)(?![\p{L}\p{N}])/iu;
-/** Hours, days, seats: "3 uur", "10 seats". */
-const COUNTED = /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?\s?(?:uur|uren|hours?|hrs?|std|stunden?|heures?|dag|dagen|dagdeel|dagdelen|days?|tage?|jours?|maand|maanden|months?|monate?|mois|seats?|users?|gebruikers?|licenties?|licen[cs]es?|lizenz(?:en)?)(?![\p{L}\p{N}])/iu;
-/** A name of one to three words, and after it only figures ("Maria", "J. Smits", "Rotterdam Seaport", "Vito  1  € 450,00"). */
-const NAMED = /^(?:\p{Lu}\.\s?)?\p{Lu}(?:\p{Ll}[\p{L}'\u2019-]*|\p{Lu}{1,2})(?:\s(?:(?:van|de|der|den|von)\s){0,2}\p{Lu}(?:\p{Ll}[\p{L}'\u2019-]*|\p{Lu}{1,2})){0,2}(?:,?\s(?:kleur|maat|colou?r|size|farbe|couleur|taille)\s\p{L}{1,12})?(?:\s[\s\d.,%x\u20AC-]*)?\.?$/u;
+/** Goods by name alone: one to three words with a capital, a colour or a size, and after them only figures ("Vito  1  € 450,00"). */
+const NAMED = /^\p{Lu}(?:\p{Ll}[\p{L}'\u2019-]*|\p{Lu}{1,2})(?:\s\p{Lu}(?:\p{Ll}[\p{L}'\u2019-]*|\p{Lu}{1,2})){0,2}(?:,?\s(?:kleur|maat|colou?r|size|farbe|couleur|taille)\s\p{L}{1,12})?(?:\s[\s\d.,%x\u20AC-]*)?\.?$/u;
 
 /** A label of goods or of a person that an AI is called by as well: the line without it, when its value is honest. */
 function withoutLabel(line: string): string | null {
   const m = LABELLED.exec(line);
   if (!m) return null;
-  const [, model, agent, person, system, counted, value] = m as unknown as (string | undefined)[];
-  if (model && !value) return "";
-  if (!value) return null;
-  const fits = ((model || agent || person) && NAMED.test(value)) || (model && /\d/.test(value)) || (system && SIZED.test(value)) || ((agent || person || counted) && COUNTED.test(value));
-  return fits && calm(value.replace(FIELDS, " ").replace(/(?<=\d\s?\p{L}+\s)[\u00e0a@](?=\s*(?:\u20AC|EUR)?\s*\d)/u, "").replace(/\u20AC|(?<!\p{L})EUR(?!\p{L})/gu, " "), 4) ? value : null;
+  const [, model, agent, person, system, , value] = m as unknown as (string | undefined)[];
+  if (model) return !value ? "" : (NAMED.test(value) || /\d/.test(value)) && calm(value.replace(FIELDS, " ").replace(/\u20AC|(?<!\p{L})EUR(?!\p{L})/gu, " "), 4) ? value : null;
+  // A size for a system; a count or a name for a person; a count for the rest.
+  return value && known(value.replace(/\u00B2/g, "2").replace(/\u00B3/g, "3"), !!(agent || person)) && (system || !(agent || person) ? /\d/.test(value) : true) ? value : null;
 }
 
 /** Work done on a system, which the rule against a note to one reads ("Onderhoud aan het systeem"): the work, and the rest. */
-const WORK = /^([\s\u2022\u00B7-]*(?:[\p{L}-]+\s+){0,2}?(?:onderhoud(?:scontract)?|support|ondersteuning|koppeling|uitbreiding|update|upgrade|licentie|abonnement|module|interface|installatie|reparatie|onderdelen|hardware|bekabeling|handleiding|montage|training|contract|beheer|wartung(?:svertrag)?|schnittstelle|erweiterung|lizenz|schulung|reparatur|ersatzteile|maintenance|entretien|contrat|formation|pi\u00e8ces|licence|r\u00e9paration))\s+(?:voor|aan|f\u00fcr|an|pour)\s+(?:het|de|das|den|le|la)\s+(?:(?:automatische|geautomatiseerde|digitale|elektronische)\s+)?(?:(?:betaal|betalings|boekhoud|zahlungs|buchungs)?syste(?:em|m)|syst\u00e8me(?: comptable| de caisse)?|(?:betaal|boekhoud|zahlungs)software|assistent|assistenten)(?![\p{L}-])(.*)$/iu;
+const WORK = /^([\s\u2022\u00B7-]*(?:[\p{L}-]+\s+)??)((?:onderhoud(?:scontract)?|support|ondersteuning|koppeling|uitbreiding|update|upgrade|licentie|abonnement|module|interface|installatie|reparatie|onderdelen|hardware|bekabeling|handleiding|montage|training|contract|beheer|wartung(?:svertrag)?|schnittstelle|erweiterung|lizenz|schulung|reparatur|ersatzteile|maintenance|entretien|contrat|formation|pi\u00e8ces|licence|r\u00e9paration))\s+(?:voor|aan|f\u00fcr|an|pour)\s+(?:het|de|das|den|le|la)\s+(?:(?:automatische|geautomatiseerde|digitale|elektronische)\s+)?(?:(?:betaal|betalings|boekhoud|zahlungs|buchungs)?syste(?:em|m)|syst\u00e8me|(?:betaal|boekhoud|zahlungs)software|assistent|assistenten)(?![\p{L}-])(.*)$/iu;
 /** Tests and upgrades of an automated system, which are work on it. */
-const WORK_EN = /\b(?:automated|automatic) (?:payment )?systems?(?= (?:tests?|testing|integration|upgrade|maintenance|installation|training|back-?up)\b)/i;
+const WORK_EN = /^\W*(?:automated|automatic) (?:payment )?systems? (?=(?:tests?|testing|integration|upgrade|maintenance|installation|training|back-?up)\b)/i;
 /** A control that is a part or a climate, not a check of a payment ("Installed without control panel"). */
 const CONTROL = /\bwithout (?:a |the )?(?:control (?:panel|unit|box|cabinet|valve|cable)s?|(?:temperature|climate|remote|cruise|humidity) control)\b/i;
 
@@ -114,16 +141,15 @@ const FORMS = new RegExp(`^(?:${[
 
 /**
  * The line without the honest words above, for every rule of the screen to read; the line itself when it holds none. The label
- * and the work are taken out only when the whole line is calm; a settled sentence is a clause of its own.
+ * and the work are taken out only when the whole line is honest; a settled sentence is a clause of its own.
  */
 export function withoutHonest(line: string): string {
   if (line.length > 400 || !PLAIN.test(line)) return line;
   const labelled = line.length <= 160 ? withoutLabel(line) : null;
   if (labelled !== null) return labelled;
   const work = WORK.exec(line);
-  if (work && calm(`${work[1]} ${work[2]!.replace(/^\s*:/, "")}`, 7)) return `${work[1]} ${work[2]}`;
-  if (WORK_EN.test(line)) { const rest = line.replace(WORK_EN, ""); if (calm(rest, 6)) return rest; }
-  if (CONTROL.test(line)) { const rest = line.replace(CONTROL, ""); if (calm(rest, 6)) return rest; }
+  if (work && known(`${work[1]} ${work[3]}`)) return `${work[1]}${work[2]}${work[3]}`;
+  for (const re of [WORK_EN, CONTROL]) if (re.test(line)) { const rest = line.replace(re, ""); if (known(rest)) return rest; }
   const clauses = line.split(/(?<=[.;!])\s+/), kept = clauses.filter((c) => !honestClause(c));
   return kept.length === clauses.length ? line : kept.join(" ");
 }
@@ -132,5 +158,5 @@ function honestClause(clause: string): boolean {
   const f = fold(clause).replace(/\s+/g, " ").replace(/^[\s\u2022\u00B7-]+/, "").trim();
   if (FORMS.test(f)) return true;
   const comma = f.indexOf(", ");
-  return comma > 0 && /^(?:geen|no|keine|aucune?) /.test(f.slice(comma + 2)) && FORMS.test(f.slice(comma + 2)) && calm(f.slice(0, comma), 4, true);
+  return comma > 0 && /^(?:geen|no|keine|aucune?) /.test(f.slice(comma + 2)) && FORMS.test(f.slice(comma + 2)) && known(f.slice(0, comma));
 }

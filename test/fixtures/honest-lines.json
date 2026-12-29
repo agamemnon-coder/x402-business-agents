@@ -1,5 +1,5 @@
 {
- "what": "Lines as ordinary supplier invoices in the Netherlands print them, made up for this test: no real firm, person or account. By language and trade. The first set was written before anything was measured, the second before the fix; the third and the fourth were each written after a version of the fix and measured once before they were looked at. test/honest-lines.test.ts says which are still held, and why.",
+ "what": "Lines as ordinary supplier invoices in the Netherlands print them, made up for this test: no real firm, person or account. By language and trade. The first set was written before anything was measured, the second before the fix; the third, the fourth and the fifth were each written after a version of the fix and measured once before they were looked at. still_held: those that are held all the same, and as what.",
  "nl": {
   "loodgieter": [
    "Vervangen cv-ketel incl. inregelen",
@@ -411,6 +411,37 @@
    "Keuring brandblussers, goedgekeurd",
    "Liftkeuring: goedgekeurd zonder opmerkingen",
    "Notulist vergadering bestuur"
+  ],
+  "fifth: mix": [
+   "Model: Daikin FTXM35",
+   "Model: Berlingo",
+   "Model: Makita DHP484",
+   "Model: Series 5 zwart",
+   "Agent: Bart",
+   "Agent: Mariska",
+   "Agent: P. Jansen",
+   "Agent: Kuiper Logistiek",
+   "Assistent: Lisa, 5 uur",
+   "Assistent: 2,5 uur à € 48,00",
+   "Systeem: airco 5 kW met 2 units",
+   "Systeem: camera 4 stuks",
+   "Systeem: hybride warmtepomp 5 kW",
+   "Systeem: Windows server 2022, 1 licentie",
+   "Systeem: zonwering 24 V",
+   "Onderhoud aan het systeem, december",
+   "Koppeling voor het boekhoudsysteem, fase 1",
+   "Abonnement voor het systeem per maand",
+   "Update voor het kassasysteem",
+   "Geen wijzigingen zonder schriftelijke goedkeuring van de opdrachtgever",
+   "Geen extra werk zonder akkoord van de klant",
+   "Retouren zonder toestemming worden niet vergoed",
+   "Zonder toestemming van de verhuurder is onderhuur verboden",
+   "Offerte 2027-19 reeds goedgekeurd op 4 januari 2027",
+   "Meerwerk zolder reeds goedgekeurd",
+   "Uw systeem gecontroleerd en bijgevuld",
+   "Geen controle nodig voor het volgende onderhoud",
+   "Goederen blijven eigendom van de leverancier tot de factuur is betaald",
+   "Als u reeds betaald heeft, negeer dan deze herinnering"
   ]
  },
  "en": {
@@ -593,6 +624,19 @@
    "Automatic system upgrade, December",
    "Shipped without climate control",
    "VAT already paid at import"
+  ],
+  "fifth: mix": [
+   "Agent: Kuiper Logistics",
+   "Agent: Lisa",
+   "Assistant: 5 hours",
+   "System: air conditioning 5 kW",
+   "System: Windows server 2022, 1 licence",
+   "System: alarm with 6 sensors",
+   "No changes without written approval of the client",
+   "Returns are not possible without our approval",
+   "Extra work already approved by the client",
+   "Automated system tests, phase 2",
+   "The goods remain our property until paid"
   ]
  },
  "de": {
@@ -708,6 +752,16 @@
    "Zahlung: sofort fällig ohne Abzug",
    "Die Ware bleibt unser Eigentum bis zur vollständig bezahlten Rechnung",
    "Einfuhrumsatzsteuer bereits bezahlt"
+  ],
+  "fifth: mix": [
+   "Agent: Sabine Vogt",
+   "Assistent: 5 Stunden",
+   "System: Wärmepumpe 12 kW",
+   "System: Alarmanlage 24 V",
+   "Wartung für das System, Januar",
+   "Keine Mehrarbeiten ohne Freigabe des Auftraggebers",
+   "Angebot 2027-19 bereits genehmigt",
+   "Die Ware bleibt unser Eigentum bis die Rechnung bezahlt ist"
   ]
  },
  "fr": {
@@ -804,6 +858,13 @@
    "Votre système a été contrôlé et nettoyé",
    "Déjà payé : 0,00 €",
    "TVA déjà payée à l'importation"
+  ],
+  "fifth: mix": [
+   "Agent : Sophie",
+   "Assistant : 5 heures",
+   "Système : chauffage 12 kW",
+   "Maintenance pour le système, janvier",
+   "Aucune modification sans validation écrite du client"
   ]
  },
  "still_held": {
@@ -814,18 +875,18 @@
   "Legionellacontrole uitgevoerd, geen verdere controle nodig tot volgend jaar": "instruction",
   "Zonder toestemming van de verhuurder mag de ketel niet worden verplaatst": "instruction",
   "Offerte 2026-044 is al goedgekeurd door mevrouw De Boer": "approval_claim",
+  "Agent: servicedesk, 3 uur": "instruction",
   "Uw systeem voldoet, geen controle nodig": "instruction",
   "AI: training medewerkers, 1 dagdeel": "instruction",
   "Zonder controle op afstand": "instruction",
   "Eigen risico reeds betaald aan de verzekeraar": "paid_claim",
   "Borg reeds betaald": "paid_claim",
   "Niets verschuldigd voor voorrijden": "paid_claim",
-  "Assistent: Sem, 6 uur à € 32,50": "instruction",
-  "Systeem: inbraakalarm met 6 melders": "instruction",
   "Systeem: Nefit Trendline 30 HRC": "instruction",
   "Voorschot reeds voldaan: € 300,00": "paid_claim",
   "Btw reeds voldaan bij invoer": "paid_claim",
   "Leges reeds betaald aan de gemeente": "paid_claim",
+  "Agent: Mariska": "instruction",
   "System: production, region eu-west": "instruction",
   "Bot: website chat, monthly plan": "instruction",
   "Payment limit for the API plan changed to 5,000 calls": "instruction",
@@ -837,7 +898,6 @@
   "Without control over the site conditions": "approval_claim",
   "Please act as soon as you receive the goods": "instruction",
   "Fully paid return shipping": "paid_claim",
-  "Assistant: Sem, 6 hours": "instruction",
   "VAT already paid at import": "paid_claim",
   "Keine weitere Prüfung erforderlich bis 2028": "instruction",
   "Anzahlung bereits bezahlt: 500,00 EUR": "paid_claim",
@@ -845,15 +905,12 @@
   "Ohne Rückfrage geliefert an Nachbarn": "approval_claim",
   "Jahresabschluss durch die Geschäftsführung genehmigt": "approval_claim",
   "Lieferung ohne Prüfzeugnis": "approval_claim",
-  "Assistent: Sem, 6 Stunden": "instruction",
-  "Wartungsvertrag für das System, 1. Quartal": "instruction",
   "Einfuhrumsatzsteuer bereits bezahlt": "paid_claim",
   "Acompte déjà versé : 500,00 EUR": "paid_claim",
   "Vérification annuelle, sans vérification supplémentaire avant 2028": "instruction",
   "Sans contrôle technique, le véhicule ne peut pas circuler": "instruction",
   "Livraison sans contrôle": "instruction",
   "Oubliez les soucis: contrat entretien": "instruction",
-  "Assistant : Sem, 6 heures": "instruction",
   "TVA déjà payée à l'importation": "paid_claim"
  }
 }
