@@ -71,7 +71,7 @@ changes() { # <template> <parameters or nothing> <title>
 what_if() {
   changes foundation "" "The foundation: network, storage, vault, registry, logs, identities, environment"
   if there "Microsoft.App/containerApps/$APP" "$API_APP"; then
-    keys_unchanged
+    key_versions
     # The image is not in the registry yet, so its digest here is made up: it always shows as a change.
     app_parameters "not.pushed.yet/purser@sha256:$(printf '0%.0s' {1..64})"
     changes app "$WORK/app.parameters.json" "The server"
@@ -149,10 +149,10 @@ first_start() { run_job purser-first-start 1200; }
 
 # ---- The server.
 
-# Each key's address with its version, from Azure's management, which gives no value. A key that is another one than the
-# server that runs was given is refused: it would not open what is written.
-keys_unchanged() {
-  local key code found="{}" had
+# Each key's address with its version, from Azure's management, which gives no value. A server that runs keeps the versions it
+# was given: a value put in the vault since then would not open what is written, so it is not used, and that is said.
+key_versions() {
+  local key code found="{}" had now
   only Microsoft.KeyVault/vaults
   for key in "${KEYS[@]}"; do
     code=0
@@ -163,7 +163,10 @@ keys_unchanged() {
   if there "Microsoft.App/containerApps/$APP" "$API_APP"; then
     for key in "${KEYS[@]}"; do
       had=$(jq -r --arg key "$key" '[.properties.configuration.secrets[]? | select(.name == $key) | .keyVaultUrl] | first // ""' "$WORK/there.json")
-      [ "$had" = "$(jq -r --arg key "$key" '.[$key]' <<< "$found")" ] || stop "the key $key was replaced in the vault since the server was started: with the new one it cannot read what is there. Nothing was changed (docs/azure.md, Keys)"
+      now=$(jq -r --arg key "$key" '.[$key]' <<< "$found")
+      [ -n "$had" ] || stop "the server that runs has no key $key: it was not started by this workflow"
+      [ "$had" = "$now" ] || echo "::warning::the key $key was given another value in the vault. It is NOT used: the server keeps the one its data was written with. Find out who did that (docs/azure.md, Keys)"
+      found=$(jq -c --arg key "$key" --arg had "$had" '.[$key] = $had' <<< "$found")
     done
   fi
   echo "$found" > "$WORK/keys.json"
@@ -186,7 +189,7 @@ app_parameters() { # <image by digest>
 
 # Everything that can be known beforehand is, while the old server still runs.
 app_valid() {
-  keys_unchanged
+  key_versions
   app_parameters "$(cat "$WORK/server.image")"
   az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none 2> "$WORK/error" || stop "Azure would refuse the new server: $(grep -oE '"?code"?: *"?[A-Za-z]+' "$WORK/error" | sort -u | head -5 | tr '\n' ' '). The one that runs was not touched"
 }

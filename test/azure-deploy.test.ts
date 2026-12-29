@@ -129,13 +129,15 @@ describe("its steps", () => {
     }
   });
 
-  it("a key that was replaced, or is gone, stops it while the old server still runs", () => {
+  it("a value put in a key's place is not used and is said; a key that is gone stops it while the old server still runs", () => {
     const image = (r: ReturnType<typeof rig>) => { expect(r.run("push_images").status).toBe(0); return r; };
-    const other = image(rig(running({ keys: { ...keys(), "oauth-token-key": "v2" } }))).run("app_valid");
-    expect([other.status, other.said.includes("the key oauth-token-key was replaced in the vault")]).toEqual([1, true]);
-    const r = image(rig(running({ keys: { ...keys(), "purser-cloud-checkpoint-key": "" } }))), gone = r.run("app_valid");
-    expect([gone.status, gone.said.includes("bring it back, do not make a new one"), r.world().app!.revisions["purser--r11-1"]!.active]).toEqual([1, true, true]);
-    expect(gone.said).not.toContain("vault.azure.net");
+    const r = image(rig(running({ keys: { ...keys(), "oauth-token-key": "v2" } }))), other = r.run("app_valid");
+    expect(other.said).toContain("::warning::the key oauth-token-key was given another value in the vault. It is NOT used");
+    for (const s of ["stop_old", "app", "healthy"]) expect(r.run(s).status).toBe(0);
+    expect(r.world().app!.given!.keyUrls!.value).toMatchObject({ "oauth-token-key": url("oauth-token-key", "v1") });
+    const g = image(rig(running({ keys: { ...keys(), "purser-cloud-checkpoint-key": "" } }))), gone = g.run("app_valid");
+    expect([gone.status, gone.said.includes("bring it back, do not make a new one"), g.world().app!.revisions["purser--r11-1"]!.active]).toEqual([1, true, true]);
+    expect(gone.said + other.said).not.toContain("vault.azure.net");
   });
 
   it("an admin's key in place of its hash, or a range that is none, is refused and not repeated", () => {

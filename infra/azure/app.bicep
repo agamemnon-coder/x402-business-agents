@@ -9,7 +9,7 @@ param commit string
 @description('Names this revision: letters, digits and dashes, new for each deployment.')
 @maxLength(30)
 param suffix string
-@description('Each of the six keys as its address in Key Vault with its version. The workflow reads them, compares them with what runs, and passes them on.')
+@description('Each of the six keys as its address in Key Vault with its version. The workflow passes on the versions the server that runs was given.')
 param keyUrls object
 @secure()
 @description('ADMIN_KEYS: the hashes of the platform admin\'s keys (npm run cloud:admin-key), never a key. Empty: nobody can make a company.')
@@ -48,8 +48,7 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
       activeRevisionsMode: 'Multiple'
       maxInactiveRevisions: 10
       registries: [{ server: registry.properties.loginServer, identity: server.id }]
-      // Each at the version it has now: a value put in its place later changes nothing until the next deployment, and the workflow
-      // refuses that one (deploy.sh keys_unchanged).
+      // Each at the version the server began with: a value put in its place later is never used (deploy.sh key_versions).
       secrets: concat(
         map(keyNames, key => { name: key, keyVaultUrl: keyUrls[key], identity: server.id }),
         empty(adminKeys)
