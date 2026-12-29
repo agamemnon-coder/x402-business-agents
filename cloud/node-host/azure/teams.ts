@@ -17,7 +17,7 @@ import { isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
 import { edgeKey } from "../../src/netKey.js";
 import { NOTICE_WORDS, tellEveryOwner, type OwnerNoticeEnv } from "../../src/ownerNotice.js";
-import { freezeState } from "../../src/platformFreeze.js";
+import { freezeState, FREEZE_THROUGH } from "../../src/platformFreeze.js";
 import { useSealingKeys } from "../../src/sealingEnv.js";
 import { SECURITY_ROUTES } from "../../src/securityAudit.js";
 import { freshPasskey, StepUpRequired } from "../../src/stepUp.js";
@@ -166,6 +166,8 @@ export async function startTeams(o: { settings: TeamsSettings; bindings: Binding
   ROUTES.push(...it.routes);
   Object.assign(NOTICE_WORDS, NOTICES);
   for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices"]) SECURITY_ROUTES[r] = "access.change";
+  // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
+  (FREEZE_THROUGH as Set<string>).add("DELETE /v1/teams/tie/{user}");
   MORE_IN_CONSOLE.connections = teamsCard(MORE_IN_CONSOLE.connections);
   let under: Promise<void> | null = null;
   const timer = setInterval(() => {

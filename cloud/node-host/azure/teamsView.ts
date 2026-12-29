@@ -99,8 +99,9 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
 
 export const whyWords = (w: Why, l: Lang): string => (w.today ? TODAY_WORDS[l][w.today] as string : word(l, w.own ?? "unknown")).replace("{id}", w.of ?? "").replace("{why}", "").replace(/[.\s]+$/, "");
 export const dueWords = (p: Pick<Payment, "due" | "state">, now: Date, l: Lang): { text: string; late: boolean } | null => {
-  if (!p.due) return null;
-  const today = localDay(now.toISOString()), late = p.due < today && p.state !== "paid" && p.state !== "ended";
+  // Of what is paid, or will not be, the day says nothing any more.
+  if (!p.due || p.state === "paid" || p.state === "ended") return null;
+  const today = localDay(now.toISOString()), late = p.due < today;
   return { text: word(l, late ? "late" : "due", { day: dayWords(p.due, today, l) }), late };
 };
 /** The invoice's page in Purser: an address with no token, code or word that does anything. */
