@@ -1,0 +1,8 @@
+// A security alarm did not reach the owner by Purser's own way, or the security log has not reached Azure for about ten minutes.
+ContainerAppConsoleLogs
+| where ContainerAppName == 'purser' and (Log contains 'alarm_push' or Log contains 'log_shipping' or Log contains 'azure_monitor_log_failed')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event), source = tostring(line.source)
+| where event in ('alarm_push_off', 'alarm_push_failed', 'azure_monitor_log_failed') or (event == 'log_shipping.failed' and source == 'purser-azure')
+| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated) by event
+| where event == 'alarm_push_off' or (times >= 3 and until - since >= 9m)

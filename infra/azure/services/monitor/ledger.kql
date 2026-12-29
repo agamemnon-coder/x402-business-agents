@@ -1,0 +1,9 @@
+// A ledger was refused, or its file failed while it was open: that company, or every company, is not paid for. One that another
+// process only holds is tried again by the server itself (again_ms): that is this only when it goes on for about ten minutes.
+ContainerAppConsoleLogs
+| where ContainerAppName == 'purser' and Log contains 'node_host'
+| extend line = parse_json(Log)
+| extend event = tostring(line.event), company = tostring(line.company), error = tostring(line.error)
+| where event in ('node_host_ledger_refused', 'node_host_file_failed') or (event == 'node_host_not_started' and error contains 'nothing is paid from it')
+| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated), again = max(tolong(line.again_ms)) by event, company, error
+| where isnull(again) or (times >= 4 and until - since >= 9m)
