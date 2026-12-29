@@ -39,7 +39,7 @@ type Route = (typeof ROUTES)[number];
 type Ctx = Parameters<Route["run"]>[0];
 
 export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date }
-export interface Teams { routes: Route[]; /** One round: rows that are no tie any more go, then everybody's messages, one person after the other. */ round(): Promise<void> }
+export interface Teams { routes: Route[]; /** One round: rows that are no tie any more go, then everybody's messages, one person after the other. */ round(): Promise<void>; /** Nothing new is sent from here on. */ halt(): void }
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const CODE = /^[\x21-\x7e]{1,4096}$/, STATE = /^[A-Za-z0-9_-]{16,200}$/, USER = /^[A-Za-z0-9_-]{1,80}$/;
@@ -146,17 +146,17 @@ export function teams(d: TeamsDeps): Teams {
     await ties.sweep();
     if ((await freezeState(sql)).on) return;
     await notices?.round();
-  } };
+  }, halt: () => { notices?.halt(); } };
 }
 
 const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser" };
-/** How often everybody's messages are looked at. */
-const EVERY_MS = 60_000;
+/** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
+const EVERY_MS = 60_000, STOP_MS = 3_000;
 
 /**
  * Switches it on in this process, once, before the first request: its tables, its routes among the Worker's, its card on the
  * console's page and its clock. After startM365 where both are on: that one sets the page's card, and this one adds its own to it.
- * `stop`: no new round, and the one under way is waited for.
+ * `stop`: nothing new is sent, and the message under way is waited for, three seconds at most: a server that stops has payments to finish.
  */
 export async function startTeams(o: { settings: TeamsSettings; bindings: Bindings; proof: TokenSource | null; everyMs?: number }): Promise<{ stop(): Promise<void> }> {
   const b = o.bindings, sql = d1Sql(b.DB);
@@ -174,5 +174,10 @@ export async function startTeams(o: { settings: TeamsSettings; bindings: Binding
     under ??= it.round().catch((e: unknown) => { logEvent("error", "teams_round_failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }).finally(() => { under = null; });
   }, o.everyMs ?? EVERY_MS);
   logEvent("info", "teams_on", { proof: "secret" in o.settings.proof ? "secret" : "identity", notices: o.settings.notices });
-  return { stop: async () => { clearInterval(timer); await under; } };
+  return { stop: async () => {
+    clearInterval(timer); it.halt();
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([under, new Promise((ok) => { late = setTimeout(ok, STOP_MS); })]);
+    clearTimeout(late);
+  } };
 }

@@ -104,6 +104,7 @@ export interface NoticeDeps { sql: Sql; bot: Bot; ties: Ties; origin: string; no
 
 export class Notices {
   private readonly going = new Map<string, Promise<void>>();
+  private halted = false;
   constructor(private readonly d: NoticeDeps) {}
 
   private row(t: string, u: string): Promise<Row | null> { return this.d.sql.first<Row>("SELECT * FROM teams_notices WHERE tenant_id = ? AND user_id = ?", [t, u]); }
@@ -123,13 +124,15 @@ export class Notices {
   }
   /** The one switch: from the next line on nothing is sent and nothing is changed. */
   async off(t: string, u: string): Promise<void> { await this.d.sql.run("UPDATE teams_notices SET is_on = 0, trouble = NULL WHERE tenant_id = ? AND user_id = ?", [t, u]); }
+  /** The server stops: nothing new is sent, and a run under way ends at its next message. */
+  halt(): void { this.halted = true; }
   /** With the tie goes everything that hung on it. */
   async forget(t: string, u: string): Promise<void> { for (const x of ["teams_notices", "teams_messages"]) await this.d.sql.run(`DELETE FROM ${x} WHERE tenant_id = ? AND user_id = ?`, [t, u]); }
 
   async round(): Promise<void> {
     for (const x of ["teams_notices", "teams_messages"]) await this.d.sql.run(`DELETE FROM ${x} WHERE NOT EXISTS (SELECT 1 FROM teams_ties t WHERE t.tenant_id = ${x}.tenant_id AND t.user_id = ${x}.user_id)`);
     await this.d.sql.run("DELETE FROM teams_messages WHERE needs = 0 AND old IS NULL AND state IN ('paid', 'ended') AND at < ?", [new Date(this.d.now().getTime() - KEPT_DAYS * DAY).toISOString()]);
-    for (const r of await this.d.sql.all<{ tenant_id: string; user_id: string }>("SELECT tenant_id, user_id FROM teams_notices WHERE is_on = 1 ORDER BY tenant_id, user_id")) await this.run(r.tenant_id, r.user_id);
+    for (const r of await this.d.sql.all<{ tenant_id: string; user_id: string }>("SELECT tenant_id, user_id FROM teams_notices WHERE is_on = 1 ORDER BY tenant_id, user_id")) if (!this.halted) await this.run(r.tenant_id, r.user_id);
   }
 
   /** One person's messages, one run at a time. Never throws: what went wrong is noted for the page. */
@@ -151,9 +154,9 @@ export class Notices {
 
   private async once(t: string, u: string): Promise<void> {
     const { sql } = this.d, now = this.d.now(), r = await this.row(t, u), tie = await this.d.ties.ofUser(t, u);
-    if (r?.is_on !== 1 || !tie || r.not_before > now.getTime()) return;
+    if (this.halted || r?.is_on !== 1 || !tie || r.not_before > now.getTime()) return;
     /** Asked again before each thing that is sent: untied, or switched off, stops it in the middle. */
-    const stands = async (): Promise<boolean> => (await this.row(t, u))?.is_on === 1 && (await this.d.ties.ofUser(t, u))?.person === tie.person;
+    const stands = async (): Promise<boolean> => !this.halted && (await this.row(t, u))?.is_on === 1 && (await this.d.ties.ofUser(t, u))?.person === tie.person;
     let chat: Chat | null = r.chat && r.service ? { id: r.chat, service: r.service } : null;
     const there = async (): Promise<Chat> => {
       if (chat) return chat;
@@ -206,7 +209,8 @@ export class Notices {
     if (was && was.next_at > o.now.getTime()) return;
     // Rung for: something this person can do, that they were not told of in this state.
     if (need && (!was || was.state !== p.state || was.needs !== 1)) {
-      if (by.full.new ||= !(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }))) return;
+      by.full.new ||= !(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }));
+      if (by.full.new) return;
       if (!(await by.stands())) return "stop";
       let id: string;
       try { id = await bot.post(await by.there(), activity); } catch (e) {
@@ -226,7 +230,8 @@ export class Notices {
     if (!was) return;
     if (!was.activity) { if (was.state !== p.state || was.needs !== (need ? 1 : 0)) await keep({ activity: null, old: null }); return; }
     if (was.says_sha256 === sha) return;
-    if (by.full.change ||= !(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }))) return;
+    by.full.change ||= !(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }));
+    if (by.full.change) return;
     if (!(await by.stands())) return "stop";
     try { await bot.change(await by.there(), was.activity, activity); } catch (e) {
       // One that Teams does not take keeps no other waiting: it stays as it was, with its time, until its words change.

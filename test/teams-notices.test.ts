@@ -310,6 +310,13 @@ describe("when Teams does not do as asked", () => {
   });
 });
 
+it("the server stops: a run under way sends nothing more, and Teams that hangs holds nothing up for long", async () => {
+  await on();
+  for (let i = 1; i <= 3; i++) await invoice(c, A.id, `AP-${i}`);
+  ms.wrong = (m, url) => { if (m === "POST" && /activities$/.test(url)) t.halt(); return null; };
+  await round(); await round();
+  expect(ms.there()).toHaveLength(1);
+});
 it("switched on in a process: its tables, its routes, its card beside the one that was there, until the process stops", async () => {
   t.off();
   const file = new Database(":memory:"), n = ROUTES.length;
