@@ -901,7 +901,7 @@ function startView(q){
     ${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}
     a.onclick=()=>S?switchTo('#/sign-in',inv.c):siPasskey(a,said,inv.c);
     body.replaceChildren();for(const x of [$('#start-for'),$('#other-browser'),box.querySelector('.st-state')])if(x)x.remove();
-    status.replaceChildren(...(used?[a,said,el('p','hint',si('used_p'))]:[el('p','hint',siLink(t('cs.log_in'),'#/sign-in'))]));(used?a:h).focus()};
+    status.replaceChildren(...(used?[a,said,el('p','hint',[si('used_p')+' ',siLink(si('more'),'#/sign-in')])]:[el('p','hint',siLink(t('cs.log_in'),'#/sign-in'))]));(used?a:h).focus()};
   const deadKey=(e)=>{if(inv)return deadLink(e);const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',null)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);

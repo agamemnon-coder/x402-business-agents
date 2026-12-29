@@ -25,7 +25,7 @@ export const PORTAL_BUDGET = {
     // to take it back (../ownReadConsent.ts), all on the screen where it is decided.
     // 29 December 2026, later: the names a test stands in for are a word and a number, so two tests are never taken for one another (131 bytes over 18,700).
     // And last: the tick under what was found on a small phone, a scan that says Purser can read it too, and the words for a device without Face ID (was 18,900).
-    ownView: 19_200,
+    ownView: 19_300,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.

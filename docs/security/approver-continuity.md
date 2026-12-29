@@ -136,7 +136,10 @@ What the pages ask (no page sets `hints`):
 
 **Error texts when a ceremony is cancelled or fails.** Since 2 December the phone page's `ph.cancelled`, the console's
 `cs.eng.cancelled` and the step-up's `cs.stepup.cancelled` (English and Dutch, `src/ui/i18n.ts`) say the passcode and
-the second key are the way out; the runner's enrolment text is still the old one. The table keeps what was there before:
+the second key are the way out; the runner's enrolment text is still the old one. Since 29 December the console says it in
+two steps, because a pilot could not find the first in ten lines: "Not signed. Nothing was paid. Try again."
+(`cs.eng.not_signed`), and under "Not working?" the passcode, the second key and the name of the approval passkey
+(`cs.eng.help`, `cs.eng.other_device`). The table keeps what was there before:
 
 | Where | Before | Now |
 |---|---|---|

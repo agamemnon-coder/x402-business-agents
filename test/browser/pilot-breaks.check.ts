@@ -135,8 +135,8 @@ const walks: Record<string, () => Promise<void>> = {
     // The passkey made, and the same link opened again on another device: it says why, and the way in is one press.
     if (await p.page.locator("dialog.pkdlg").count()) { await p.page.check("#privacy-ok"); await p.page.click("#pk-first"); await p.page.waitForSelector("dialog.pkdlg", { state: "detached", timeout: 30_000 }); } else await w.enter(p);
     ok((await w.c.env.sql.first<{ language: string | null }>("SELECT language FROM users WHERE tenant_id = ? ORDER BY created_at LIMIT 1", [w.t.id]))?.language === (nl ? "nl" : "en"), "the language is the person's own from now on");
-    const q = await w.phone(); await q.page.goto(`${w.ORIGIN}/#/start?c=bakkerij-opnieuw&k=${w.t.starter}${nl ? "&l=nl" : ""}`); await q.page.check("#terms-ok"); await q.page.click("#start-go");
-    await q.page.waitForSelector("#start-login", { timeout: 20_000 }); ok(!/undefined/.test(await w.text(q.page)), "a link that was used says so"); await q.page.click("#start-login"); await q.page.waitForFunction(() => location.hash === "#/sign-in"); ok(true, "and the button under it opens the log-in page");
+    const q = await w.phone(); await q.page.goto(`${w.ORIGIN}/#/start?c=bakkerij-opnieuw&k=${w.t.starter}${nl ? "&l=nl" : ""}`); await q.page.waitForSelector("#start-login", { timeout: 20_000 });
+    ok(!/undefined/.test(await w.text(q.page)) && await q.page.locator("#terms-ok, #start-key").count() === 0, "a link that was used says so at once"); await q.page.click(".auth.start .hint a"); await q.page.waitForFunction(() => location.hash === "#/sign-in"); ok(true, "and under its one button is the way to the log-in page");
     await q.page.goto(`${w.ORIGIN}/#/start`); await q.page.reload(); await q.page.waitForSelector("#start-key"); ok(/link/i.test(await q.page.locator(".note-info").first().innerText()), "the page without its key says where the key is");
     w.close(); await p.ctx.close(); await q.ctx.close();
   },
