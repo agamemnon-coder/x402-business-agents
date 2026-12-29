@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { ibanSha } from "../agents/invoice.js";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
+import { practicePayee } from "../policy/testSupplier.js";
 import {
   addedAfter, CALLBACK_OUTCOMES, callbackOn, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
@@ -143,6 +144,8 @@ export function callbackQueue(db: DB): CallbackQueue {
     // that came by e-mail). An open question by e-mail keeps it here: only a call can confirm it.
     if ("task" in standingConfirmation(db, row.vendor, row.account_sha256)) { for (const t of mine) if (t.status === "OPEN" && kindOf(t) === "email") settled.add(t.task_id); continue; }
     if (mine.some((t) => t.status === "OPEN" && kindOf(t) === "phone")) continue;
+    // A sandbox company's test supplier: nobody is behind a published test account, so nobody is asked to ring (../policy/callbackVerify.ts).
+    if (practicePayee(db, row.beneficiary_id)) continue;
     const denied = recordedDenial(db, row.vendor, row.account_sha256);
     const chosen = phoneFor(db, change) ?? undefined;
     const dead = unreachableFor(db, row.vendor, row.account_sha256), unreachable = all.filter((c) => c.kind === "phone" && c.status === "ACTIVE" && dead.has(c.contact_id)).map((c) => contactView(c, change));

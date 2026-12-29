@@ -75,7 +75,12 @@ describe("what the pages make of it", () => {
     expect(page).toContain("n.name_check.code==='VERIFIED'".replace("n.", "r.")); expect(page).toContain("test&&ok&&!lone");
     // It presses the card's own button, so the terms on it, and what is read again before a signature, are the same as by hand.
     expect(page).toMatch(/async function signOn\(p\)\{[^\n]*\n?[^\n]*await b\.onclick\(\)/); expect(page.match(/signOn\(p\)/g)).toHaveLength(2);
-    // The payment after it is put on the card and never signed by that press; what Purser may pay alone is left to the person's own press.
-    const next = /async function paysNext\(\)\{[\s\S]*?scrollIntoView[^\n]*\}/.exec(page)![0]; expect(next).toContain(".test_account)||askWhy("); expect(next).not.toMatch(/onclick|approve\(|\.click\(/);
+    // It never presses for a payment that needs two people or has to be read first.
+    expect(page).toContain("async function signOn(p){if(p.needs_two||p.read_first)return;");
+    // The payment after it is put on the card. It is asked for at once only from the one button that says amount, name and account and "sign" (29 Dec
+    // 2026, the owner: "sign once and done"); after a supplier's own signature it is read first. What Purser may pay alone is left to the person's own press.
+    expect(page).toContain("if(p.kind==='payee_add')await paysNext();"); expect(page.match(/paysNext\(true\)/g)).toHaveLength(1); expect(page).toContain("pay:()=>paysNext(true)");
+    expect(page).toMatch(/if\(test&&!N\.two_people&&o&&o\.pay&&!o\.form\)\{/);
+    const next = /async function paysNext\(on\)\{[\s\S]*?scrollIntoView[^\n]*\}/.exec(page)![0]; expect(next).toContain(".test_account)||askWhy("); expect(next).toContain("if(on&&o.approve)await signOn(r.proposal)"); expect(next).not.toMatch(/onclick|approve\(|\.click\(/);
   });
 });

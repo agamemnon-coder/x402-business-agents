@@ -83,7 +83,10 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
  * A policy, limit, payee, role or key change (A4f, 5 Dec 2026): a fresh passkey check always, whatever the company's
  * setting. Policy and limits are the CFO's passkey-signed proposals (the engine's policy routes); a payee is added only
  * through the CFO's passkey too (POST /v1/engine/invoices/{id}/supplier): both stay as they were for a key, and a
- * session filing them needs the fresh check. Roles are people and their passkeys; keys are API keys, the runner's
+ * session filing them needs the fresh check. Not here: POST /v1/engine/invoices/{id}/practice-supplier (29 Dec 2026, the
+ * owner: "sign once and done"). It takes a published test account of a sandbox company and nothing else, pays nothing, and
+ * the first payment to it is always signed (src/policy/testSupplier.ts awaitsFirstSignature), so that signature is the
+ * passkey a second question would only ask twice. Roles are people and their passkeys; keys are API keys, the runner's
  * pinned sync key and the network they may call from.
  */
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([

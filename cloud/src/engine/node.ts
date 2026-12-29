@@ -373,6 +373,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         return simulatePayout({ company: tenantId, proposalId, source: env.livePayout.source, allowed: env.livePayout.allowed, db, keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } } });
       },
       addSupplier: async (invoiceId, v) => (await acts()).addSupplier(invoiceId, v),
+      practiceSupplier: async (invoiceId, v) => (await acts()).practiceSupplier(invoiceId, v),
       proposeBatch: async (ids) => told(await (await acts()).proposeBatch(ids)),
       depositIn: async (a) => (await acts()).depositIn(a),
       airwallex: async () => (await acts()).view(),

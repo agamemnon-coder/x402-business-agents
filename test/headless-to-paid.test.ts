@@ -106,11 +106,12 @@ describe("where the payment stands", () => {
 
 describe("signed, then cancelled by the CFO", () => {
   it("ends as cancelled, never paid, and waitForAsk comes back; unknown for as long as its payment may still be live", async () => {
-    // A real company's defaults: an approved payment waits ten minutes, and the CFO can cancel it in that time.
+    // The CFO chose a window, so an approved payment waits and can be cancelled in that time: by itself a sandbox payment goes out at once (src/policy/practiceNow.ts).
     const v = await twoAgents("ask-cancelled", { cloud: testCloud({ engine: true, tryIt: {}, secureDefaults: true }) });
     try {
       const key = await v.supplierKey(STOCKLINE.name), purser = new Purser({ baseUrl: ORIGIN, apiKey: v.buyerKey, retries: 0, fetch: (u, init) => v.c.fetch(u, init) });
       expect((await v.submit(key, invoiceOf(STOCKLINE, "TOPAID-3", "240.00"), "m-cancel")).result?.status.state).toBe("working");
+      const w = (await v.c.req("POST", "/v1/engine/policy/cooldown", { key: v.A.session, body: { minutes: 5 } })).json.proposal as { id: string }; expect((await v.person.sign(w.id)).json).toMatchObject({ status: "approved" });
       const inv = (await v.invoices())[0]!.id, ask = await purser.ask("payment", { invoice_id: inv });
       const filed = await v.c.req("POST", `/v1/headless/asks/${ask.id}/file`, { key: v.A.session, headers: await stepUpHeaders(v.c, v.A.session, v.A.ownerPasskey) });
       const p = (filed.json.proposal as { id: string }).id;

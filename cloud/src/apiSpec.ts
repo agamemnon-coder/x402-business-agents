@@ -502,7 +502,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/policy/security": "changeSecuritySettingsArea",
   "POST /v1/engine/proposals/{id}/retry": "retryProposal",
   "GET /v1/engine/airwallex": "getEngineBanks",
-  "POST /v1/engine/invoices/{id}/supplier": "addSupplierFromInvoice",
+  "POST /v1/engine/invoices/{id}/supplier": "addSupplierFromInvoice", "POST /v1/engine/invoices/{id}/practice-supplier": "addPracticeSupplier",
   "POST /v1/engine/batch": "proposeBatch",
   "POST /v1/engine/deposit": "depositTestMoney",
   "POST /v1/engine/sync": "syncEngine",

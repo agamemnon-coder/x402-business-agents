@@ -75,6 +75,6 @@ export const MAY_CSS = `
 #view .may-one { border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 20px; } #view .may-one p { margin: 0; line-height: 1.5; flex: 1 1 280px; } .may-one .btn { margin: 0; }
 #view .may-to { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 14px 0; display: grid; gap: 10px; } #view .may-to p { margin: 0; line-height: 1.5; max-width: 72ch; }
 .may-to .acts, .ai-told .acts { display: flex; flex-wrap: wrap; gap: 8px; } .may-to .acts .btn, .ai-told .acts .btn { margin: 0; }
-#view .card.ai-told { padding: 20px 22px; margin: 20px 0; } #view .ai-told h2 { margin: 0 0 10px; } #view .ai-told ul { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; max-width: 68ch; }
+#view .card.ai-told { padding: 26px 28px; margin: 20px 0; } #view .ai-told h2 { margin: 0 0 12px; } #view .ai-told ul { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 8px 40px; line-height: 1.5; } @media (min-width: 1100px) { #view .card.ai-told:has(> ul) { display: grid; grid-template: auto 1fr / minmax(200px, 3fr) 7fr; gap: 0 40px; } #view .ai-told > ul { grid-area: 1 / 2 / 4 / 3; margin: 0; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-content: start; } .ai-told > .acts { align-items: start; } }
 @media (max-width: 760px) { .may-to .acts .btn, .ai-told .acts .btn, .may-one .btn { flex: 1 1 auto; min-height: 44px; } }
 `;

@@ -18,7 +18,7 @@ export const SECURITY_TOP_WORDS = {
     h0: "Nothing needs your attention.", h1: "One thing needs your attention.", hn: "{n} things need your attention.", words: ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"],
     all_on: "Everything below is on.", rest_on: "Everything else is on.", some_off: "What is not on says so below.",
     p_stop: "Payments are stopped", p_stop_p: "Nothing leaves until an owner starts it again.", p_stop_b: "Start again",
-    p_none: "Set up a passkey for payments", p_none_p: "Without one, no payment above the limit can be signed.", p_none_b: "Set it up",
+    p_none: "Set up a passkey for payments", p_none_p: "Without one, no payment above the limit can be signed.", p_none_b: "Set it up", p_key: "Turn on Face ID for payments", p_key_p: "Face ID already signs you in. Payments have a key of their own, so signing in alone can never pay. You make it once.", p_key_b: "Turn it on",
     p_one: "Add a second key", p_one_p: "If you lose your phone, you can't sign payments. A second phone or a security key fixes that.", p_one_b: "Add a key",
     p_list: "The sanctions list is out of date", p_list_p: "Payments above the limit wait until the platform's owner updates it.", p_list_b: "See suppliers",
     p_pause: "An alarm paused every payment", p_pause_p: "It ends by itself at {until}. An owner can lift it sooner with a passkey, under What stands out.", p_pause_b: "Look at it",
@@ -38,7 +38,7 @@ export const SECURITY_TOP_WORDS = {
     i_bank_difference_late: "A payment is not the same at the bank, and its day has passed", i_bank_difference_late_p: "Look at it under Payments. One of you looks into it, someone else closes it.",
     i_keylog: "The list of approval keys does not add up", i_keylog_p: "Check who can approve before the next payment.",
     s_h: "Signing", w_h: "Watching", all_set: "All security settings", on: "On", off: "Off", always: "Always on", change: "Change", setup: "Set it up", add: "Add", invite: "Invite someone", stop: "Stop",
-    k_both: "A passkey and a post-quantum key", k_both_p: "Every approval needs both signatures.", k_pass: "A passkey", k_pass_p: "Every approval carries its signature over the exact terms.", k_pass_pq: "Every approval carries its signature over the exact terms. The post-quantum key counts from the first one you add.", k_no: "No passkey for payments yet.",
+    k_both: "A passkey and a post-quantum key", k_both_p: "Every approval needs both signatures.", k_pass: "A passkey", k_pass_p: "Every approval carries its signature over the exact terms.", k_pass_pq: "Every approval carries its signature over the exact terms. The post-quantum key counts from the first one you add.", k_no: "No passkey for payments yet.", k_in: "You can sign in with it. Signing payments is not on yet.",
     a_alone: "Purser pays alone up to {amt}", a_alone_p: "Raising it needs a signature.", a_prac: "Purser pays practice invoices up to {amt}", a_prac_p: "You switched it on. Every other payment needs a signature.", a_none: "Every payment needs a signature", a_none_p: "Purser pays nothing by itself. Setting a limit needs a signature.",
     two: "A second person above {amt}", two_p: "Two people sign those payments.", two_off: "You are the only one who can sign, so this is off. A payment above that amount waits until someone else can sign too.", two_no: "A second person for large payments", two_no_p: "Not set. Invite someone first, then set the amount.",
     b_h: "A changed bank account is always stopped", b_0: "It did not happen in the last eight weeks.", b_1: "Once in the last eight weeks.", b_n: "{n} times in the last eight weeks.",
@@ -51,7 +51,7 @@ export const SECURITY_TOP_WORDS = {
     h0: "Er is niets dat je aandacht nodig heeft.", h1: "Eén ding heeft je aandacht nodig.", hn: "{n} dingen hebben je aandacht nodig.", words: ["", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"],
     all_on: "Alles hieronder staat aan.", rest_on: "De rest staat aan.", some_off: "Wat niet aan staat, zie je hieronder.",
     p_stop: "Betalingen staan stil", p_stop_p: "Er gaat niets weg tot een eigenaar het weer aanzet.", p_stop_b: "Weer starten",
-    p_none: "Stel een passkey voor betalingen in", p_none_p: "Zonder passkey kan geen betaling boven de limiet getekend worden.", p_none_b: "Instellen",
+    p_none: "Stel een passkey voor betalingen in", p_none_p: "Zonder passkey kan geen betaling boven de limiet getekend worden.", p_none_b: "Instellen", p_key: "Zet Face ID aan voor betalingen", p_key_p: "Met Face ID log je al in. Betalingen hebben een eigen sleutel, zodat iemand met alleen je inlog nooit kan betalen. Je maakt hem één keer.", p_key_b: "Zet aan",
     p_one: "Voeg een tweede sleutel toe", p_one_p: "Raak je je telefoon kwijt, dan kun je niet tekenen. Een tweede telefoon of een beveiligingssleutel lost dat op.", p_one_b: "Sleutel toevoegen",
     p_list: "De sanctielijst is verouderd", p_list_p: "Betalingen boven de limiet wachten tot de eigenaar van het platform hem bijwerkt.", p_list_b: "Bekijk leveranciers",
     p_pause: "Een alarm heeft elke betaling gepauzeerd", p_pause_p: "De pauze eindigt vanzelf om {until}. Een eigenaar kan hem eerder opheffen met een passkey, onder Wat opvalt.", p_pause_b: "Bekijk het",
@@ -71,7 +71,7 @@ export const SECURITY_TOP_WORDS = {
     i_bank_difference_late: "Een betaling is bij de bank anders, en de dag ervoor is voorbij", i_bank_difference_late_p: "Bekijk hem bij Betalingen. Een van jullie zoekt het uit, iemand anders sluit het af.",
     i_keylog: "De lijst met goedkeuringssleutels klopt niet", i_keylog_p: "Controleer wie mag goedkeuren voor de volgende betaling.",
     s_h: "Tekenen", w_h: "Bewaken", all_set: "Alle beveiligingsinstellingen", on: "Aan", off: "Uit", always: "Altijd aan", change: "Wijzig", setup: "Instellen", add: "Toevoegen", invite: "Nodig iemand uit", stop: "Stop",
-    k_both: "Een passkey en een post-quantumsleutel", k_both_p: "Elke goedkeuring heeft beide handtekeningen nodig.", k_pass: "Een passkey", k_pass_p: "Elke goedkeuring heeft zijn handtekening over de exacte betaling.", k_pass_pq: "Elke goedkeuring heeft zijn handtekening over de exacte betaling. De post-quantumsleutel telt vanaf de eerste die je toevoegt.", k_no: "Nog geen passkey voor betalingen.",
+    k_both: "Een passkey en een post-quantumsleutel", k_both_p: "Elke goedkeuring heeft beide handtekeningen nodig.", k_pass: "Een passkey", k_pass_p: "Elke goedkeuring heeft zijn handtekening over de exacte betaling.", k_pass_pq: "Elke goedkeuring heeft zijn handtekening over de exacte betaling. De post-quantumsleutel telt vanaf de eerste die je toevoegt.", k_no: "Nog geen passkey voor betalingen.", k_in: "Je kunt ermee inloggen. Betalingen tekenen staat nog niet aan.",
     a_alone: "Purser betaalt alleen tot {amt}", a_alone_p: "Verhogen kan alleen met een handtekening.", a_prac: "Purser betaalt oefenfacturen tot {amt}", a_prac_p: "Dat heb je zelf aangezet. Elke andere betaling heeft een handtekening nodig.", a_none: "Elke betaling heeft een handtekening nodig", a_none_p: "Purser betaalt niets vanzelf. Een limiet instellen kan alleen met een handtekening.",
     two: "Een tweede persoon boven {amt}", two_p: "Twee mensen tekenen die betalingen.", two_off: "Jij bent de enige die kan tekenen, dus dit staat uit. Een betaling boven dat bedrag wacht tot iemand anders ook kan tekenen.", two_no: "Een tweede persoon voor grote betalingen", two_no_p: "Niet ingesteld. Nodig eerst iemand uit en stel dan het bedrag in.",
     b_h: "Een gewijzigd rekeningnummer wordt altijd tegengehouden", b_0: "Het gebeurde niet in de laatste acht weken.", b_1: "Eén keer in de laatste acht weken.", b_n: "{n} keer in de laatste acht weken.",
@@ -101,20 +101,21 @@ function securityTopOf(m,o){
   if(E&&E.payees_unreadable)open.push({k:'p_read',p:st1('p_read_p',{since:stamp(E.payees_unreadable.since),n:E.payees_unreadable.payees}),href:'#/invoices'});
   ${/* A key of a kind the FIDO Alliance reports unsafe (./continuity.ts): each key by its name, the line as the server wrote it. */""}
   open.push(...E?.continuity?.top?.[l]||[]);
-  if(E&&may&&!E.my_passkey)open.push({k:'p_none',act:'passkey'});
-  else if(may&&E?.continuity?.warnings?.some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
+  if(E&&may&&!E.my_passkey)open.push({k:o.signedIn?'p_key':'p_none',act:'passkey'});
+  ${/* A pilot plays with test money and one phone: a second key is offered in Settings, not as something that is wrong. */""}
+  else if(may&&!(m.sandbox&&m.sandbox.on)&&E?.continuity?.warnings?.some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
   if(L&&!L.ok)open.push({k:'p_list',href:'#/suppliers'});
   if(G&&(G.proposals||[]).length)open.push({k:'p_guard',p:G.proposals.length===1?st1('p_guard_p1'):st1('p_guard_p',{n:G.proposals.length}),at:'sc-guard'});
   ${/* What the guard stopped and nobody looked at yet (./guardFacts.ts): never "nothing needs your attention" while a supplier or a payment stands still. */""}
   for(const c of ((G&&G.cases)||[]).filter((x)=>x.stops.length&&!(E&&E.alarm_pause&&x.stops.every((s)=>s.action==='alarm_pause'))).slice(0,3))open.push({k:'p_case',h:c.title[l],p:c.lines[l][0]+' '+c.lines[l][3],at:'sc-guard'});
   ${/* Who hears of a payment outside Purser: a channel that works now or waits out its first day. A fact of the set-up, not an alarm. */""}
-  if(E&&owner&&T&&!(T.targets||[]).length&&!(T.channels&&T.channels.webhook))open.push({k:'p_tell',href:'#/connections?at=alerts'});
+  if(E&&owner&&T&&!(m.sandbox&&m.sandbox.on)&&!(T.targets||[]).length&&!(T.channels&&T.channels.webhook))open.push({k:'p_tell',href:'#/connections?at=alerts'});
   ${/* Only this company's own signals count here, each by its name in words: the repository's record is the platform's work, listed further down. */""}
   for(const f of ((P&&P.findings)||[]).filter((x)=>x.layer==='runtime'&&['critical','high'].includes(x.severity)).slice(0,3)){const id=String(f.id||'').replace('runtime:','');
     const whats=id==='integrity_alarms'?(P.integrity||[]).map((w)=>/^(keylog|revocation)_/.test(w)?'keylog':/^approval_log_/.test(w)?'approval_log':w):[],i=whats.find((w)=>ST_W.en['i_'+w]);
     const k=i?'i_'+i:ST_W.en['f_'+id]?'f_'+id:null;open.push(k?{k:'p_find',h:st1(k),p:st1(k+'_p'),at:'sc-findings'}:{k:'p_find',p:st1('p_find_p',{name:f.subject||f.title}),at:'sc-findings'})}
   if(E){const n=(E.passkeys||[]).length,both=!!(E.require_hybrid&&E.require_hybrid.enforced);
-    sign.push(n?{h:st1(both?'k_both':'k_pass'),p:st1(both?'k_both_p':E.require_hybrid&&E.require_hybrid.on?'k_pass_pq':'k_pass_p'),on:true,act:'change',href:'#/settings?at=continuity'}:{h:st1('k_pass'),p:st1('k_no'),on:false,act:may?'setup':null,does:'passkey'})}
+    sign.push(n?{h:st1(both?'k_both':'k_pass'),p:st1(both?'k_both_p':E.require_hybrid&&E.require_hybrid.on?'k_pass_pq':'k_pass_p'),on:true,act:'change',href:'#/settings?at=continuity'}:{h:st1('k_pass'),p:st1(o.signedIn&&may?'k_in':'k_no'),on:false,act:may?'setup':null,does:'passkey'})}
   if(A){const alone=set('ap.alone_eur'),two=set('approval.four_eyes_eur'),pos=(v)=>!!v&&toCents(v)>0;
     const pl=E&&E.practice_limit;sign.push({h:pos(alone)?st1('a_alone',{amt:ma('EUR',alone)}):pl?st1('a_prac',{amt:ma(pl.currency,pl.amount)}):st1('a_none'),p:st1(pos(alone)?'a_alone_p':pl?'a_prac_p':'a_none_p'),act:owner?'change':null,href:'#/security-settings',on:true});
     ${/* On only when a second person can really sign: with one approver the engine lets such a payment wait, and this page says that. */""}

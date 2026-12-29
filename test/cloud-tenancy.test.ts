@@ -155,6 +155,7 @@ describe("two companies", () => {
       "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/proposals/{id}/retry",
       // 14 Nov: a new supplier from an invoice (Purser Cloud's Airwallex actions).
       "POST /v1/engine/invoices/{id}/supplier",
+      "POST /v1/engine/invoices/{id}/practice-supplier",
       // The hands-on demo's (cloud/src/try/engineRoutes.ts): the signed terms, and the one pay route (a test company's only).
       // 14 Nov: the sandbox override of a possible duplicate, and Reject (a test company's only).
       "POST /v1/engine/invoices/{id}/clear", "POST /v1/engine/invoices/{id}/reject",

@@ -82,7 +82,6 @@ const seen = async (name: string) => {
 /** The line on top, and the head of the invoice as received: read whole, never cut to a letter and three dots. */
 const cut = (sel: string) => page.evaluate((q) => { const e = document.querySelector(q) as HTMLElement | null; return !e || !e.innerText.trim() ? `${q} is empty` : e.scrollWidth > e.clientWidth + 1 ? `${e.innerText} is cut` : null; }, sel);
 /** The number beside Invoices in the menu. */
-const beside = () => page.evaluate(() => (document.querySelector("#tabs a[data-tab=invoices]") as HTMLElement | null)?.dataset.n ?? "0");
 const go = async (hash: string, wait: string) => { await page.goto(`${ORIGIN}/#/${hash}`); await page.locator(wait).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); };
 const token = () => page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
 const answer = (path: RegExp) => page.waitForResponse((r) => path.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 60_000 });
@@ -112,31 +111,26 @@ try {
   await page.waitForSelector("#as-received .fn"); ok(!(await cut("#as-received .fn")), "so can the heading of the invoice as received");
   // A supplier she never paid before: who she called and the address, then the bank's answer and the supplier to sign for.
   // She is alone, and it is a published test account: one passkey is enough for it (src/policy/testSupplier.ts), and nothing asks for a second person.
-  ok(await page.locator("#sup-two").count() === 0 && !/twee mensen|two people/i.test(flat(await page.innerText("#pay"))), "alone, with a test account: nobody else is asked for"); await page.click(".sup-a > summary");
+  ok(await page.locator("#sup-two").count() === 0 && !/twee mensen|two people/i.test(flat(await page.innerText("#pay"))), "alone, with a test account: nobody else is asked for");
   const form = page.locator(".awx-form"), asks = flat(await form.innerText());
-  ok(!/\b[Uu]w?\b|CFO/.test(asks), `the card for a new supplier speaks to her, and names no CFO in a firm of one: ${asks.slice(0, 80)}`);
-  for (const [name, v] of [["how", "Kees, 040 555 01 42"], ["street", "Havenstraat 12"], ["city", "Eindhoven"], ["postcode", "5611 AB"]] as const) await form.locator(`input[name=${name}]`).fill(v);
-  // Too short an answer is said in her language with an example, before anything is asked; her words stay.
-  await form.locator("[data-act=new_supplier]").click(); const hint = flat(await form.locator(".note-bad").innerText());
-  ok((nl ? /Schrijf wie je belde.*zoals: Kim/ : /Write who you called.*such as: Kim/).test(hint) && await form.locator("input[name=how]").inputValue() !== "", `a short answer is met with what to write: ${hint}`);
-  await form.locator("input[name=how]").fill("Kees, 040 555 01 42, uit ons contract");
-  const checked = answer(/\/supplier$/); await form.locator("[data-act=new_supplier]").click();
-  ok((await checked).ok(), "the supplier is checked, and put to her");
-  // The same press goes on to her passkey for the supplier; then the payment itself stands on the card, for her to read and sign.
-  const known = nl ? /De leverancier is nu bekend/ : /The supplier is on file now/; for (let n = 0; n < 240 && !known.test(flat(await page.innerText("#pay"))); n++) await page.waitForTimeout(250);
-  const bank = flat(await seen("03b-supplier-to-sign")); ok(known.test(bank) && /1[.,]210[.,]00/.test(bank), `one press later the supplier is on file, and the payment waits for her signature: ${bank.slice(0, 120)}`);
+  ok(!/\b[Uu]w?\b|CFO/.test(asks) && /1[.,]210[.,]00/.test(asks), `the card for a new supplier speaks to her, names who, how much and which account, and no CFO in a firm of one: ${asks.slice(0, 160)}`);
+  // 29 Dec 2026 (the owner: "sign once and done"): one press, one passkey over the payment's exact terms, and it is paid.
+  const filed0 = answer(/\/practice-supplier$/), signed0 = answer(/\/approve$/); await form.locator("[data-act=new_supplier]").click();
+  ok((await filed0).ok() && ((await (await signed0).json()) as { status: string }).status === "approved", "one press: the supplier on file, and the payment signed");
+  await page.waitForFunction((w) => new RegExp(w, "i").test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), nl ? "Betaald op \\d" : "Paid on \\d", { timeout: 30_000 });
+  ok(await paidInLedger() === 1, "and it is paid, once"); await seen("03b-own-paid");
 
   // 3. Practice invoices, and one that is held.
   await go("sandbox", `button:has-text('${W.generate}')`);
   const made = answer(/\/v1\/sandbox\/generate$/); await page.click(`button:has-text('${W.generate}')`);
   ok((await made).ok(), "practice invoices are made");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
-  // The page sends her to the one invoice her first signature pays at once. She tried one of her own, so Home sends her back to no start.
-  const start = await page.locator("#sbx-first").getAttribute("href");
-  await go("overview", ".td-h"); await seen("04a-home-start");
-  ok(!!start && await page.locator("#td-welcome").count() === 0 && await page.locator("#view a[href^='#/invoices/AP-']").count() > 0, `after generating there is one to sign (${start}), and Home shows her invoices and no longer the start`);
-  await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
+  // Her own is paid already, so the page points at no first one any more: she opens one that is ready.
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
+  const start = `#/invoices/${await one("ready")}`;
+  await go("overview", ".td-h"); await seen("04a-home-start");
+  ok(!/undefined/.test(start) && await page.locator("#td-welcome").count() === 0 && await page.locator("#view a[href^='#/invoices/AP-']").count() > 0, `after generating there is one to sign (${start}), and Home shows her invoices and no longer the start`);
+  await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const held = await one("needs_review");
   if (held) { await go(`invoices/${held}`, "main .card:visible"); await seen("05-held"); }
 
@@ -148,7 +142,7 @@ try {
   await page.waitForTimeout(1200);
   const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);
-  ok(await paidInLedger() === 0, "nothing is paid before she signs");
+  ok(await paidInLedger() === 1, "nothing more is paid before she signs");
   // What only explains is in one closed fold; amount, payee, terms, the sentence, the button and the bank stand in that order.
   const inSight = await page.evaluate(`(() => { const card = document.querySelector("#pay"), said = [...card.querySelectorAll("p")].find((x) => x.checkVisibility() && x.innerText.includes(${JSON.stringify(promise.slice(0, 30)).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}));
     return { order: [card.querySelector("dl.facts"), said, card.querySelector(".acts .btn"), card.querySelector("#pay-bank"), card.querySelector("#about-sign")].map((e) => (e ? e.getBoundingClientRect().top + scrollY : -1)), text: card.innerText }; })()`) as { order: number[]; text: string };
@@ -159,31 +153,22 @@ try {
   ok(at_once.status === "approved" && at_once.settled?.invoice_status === "paid" && !at_once.cooldown_until, "signed, and paid at once");
   await page.waitForFunction((w) => new RegExp(w, "i").test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), nl ? "Betaald op \\d" : "Paid on \\d", { timeout: 20_000 });
   const toPaid = Math.round((performance.now() - invited) / 1000);
-  ok(await paidInLedger() === 1, `the page says it is paid, ${toPaid} seconds after the invite opened`);
+  ok(await paidInLedger() === 2, `the page says it is paid, ${toPaid} seconds after the invite opened`);
   console.log(`      ${flat(await page.locator("main").innerText()).slice(0, 200)}`);
   await seen("05b-practice-paid");
 
-  // 4b. An invoice she typed in herself. No alert channel is set, so it is held: said before and after the signature.
+  // 4b. An invoice she typed in herself goes out at once too: test money, at Purser's made-up bank (src/policy/practiceNow.ts).
   const typed = await c.req("POST", "/v1/sandbox/invoices", { key: await token(), headers: { origin: ORIGIN }, body: { supplier: { name: "Bergtex Textil GmbH", iban: "DE89370400440532013000", bic: "COBADEFFXXX", language: "nl" }, invoice_no: "TYP-2026-7", issue_date: new Date().toISOString().slice(0, 10), due_date: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10), currency: "EUR", lines: [{ description: "Linnen, 10 m", quantity: 1, unit_price: "120.00" }] } });
   ok(typed.status === 201, `she types an invoice in: ${typed.status}`);
   const ready = (typed.json.invoice as { id: string }).id;
   await go(`invoices/${ready}`, "#pay .btn");
   const filed = answer(/\/pay$/); await page.click("#pay .btn"); ok((await filed).ok(), "the payment is put to her");
-  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await seen("06-to-sign");
-  ok(!flat(await page.locator("#pay").innerText()).includes(promise), "of this one the page does not say that it goes out at once");
-  await page.waitForTimeout(1200); ok(W.tap.test(await page.locator("#pay").innerText()), "before she signs, the card says it will wait for one more confirmation");
-  const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
-  const answered = await signed, id = /proposals\/([^/]+)\/approve/.exec(answered.url())![1]!;
-  const a = await answered.json() as { status: string; settled: unknown; cooldown_until?: string };
-  ok(a.status === "approved" && !a.settled && !!a.cooldown_until, "signed, and it waits so she can still cancel");
-  await page.waitForSelector("#held-look", { timeout: 20_000 }); ok(W.tap.test(await seen("07-signed")), "after she signed, it says so again");
-  // The number in the menu follows what she did, without Home being opened: the same as read afresh.
-  await page.waitForTimeout(2500); const stood = await beside(); await page.reload(); await page.waitForSelector("#held-look", { timeout: 20_000 }); await page.waitForTimeout(2500);
-  ok(stood === await beside() && stood !== "0", `the number beside Invoices is right at once: ${stood}, and ${await beside()} read afresh`);
-  ok(await paidInLedger() === 1, "it is not paid in the waiting time");
+  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await page.waitForTimeout(1200); await seen("06-to-sign");
+  ok(flat(await page.locator("#pay").innerText()).includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), "of this one too the page says that it goes out at once, and asks for nothing after it");
+  const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click(); const answered = await signed, id = /proposals\/([^/]+)\/approve/.exec(answered.url())![1]!;
+  const a = await answered.json() as { status: string; settled: { invoice_status: string } | null; cooldown_until?: string };
+  ok(a.status === "approved" && a.settled?.invoice_status === "paid" && !a.cooldown_until && await paidInLedger() === 3, "signed once, and paid"); await page.waitForTimeout(900); await seen("07-signed");
   await go("overview", "main .card, main h1"); await seen("08-home");
-  const row = page.locator("#td-need :is(.td-r, .sg)", { has: page.locator(`a[href='#/invoices/${ready}']`) });
-  ok(await row.count() === 1 && W.tap.test(await row.innerText()), "home asks for it, and says it is signed");
 
   // 5. A question, answered from her own books.
   await page.click("#pask-fab");
@@ -192,29 +177,12 @@ try {
   await f.locator(".msg.bot:not([aria-busy]) .meta").first().waitFor({ timeout: 20_000 });
   const said = await f.locator(".msg.bot").first().innerText();
   ok(!/Northwind/i.test(said) && said.length > 20, `Ask Purser answers from her own books: ${said.replace(/\s+/g, " ").slice(0, 120)}`);
-  ok(W.tap.test(said) && !/meldkanaal|alert channel/i.test(said), "and says that a signed one waits for her, not about a channel nobody set up");
+  ok(!W.tap.test(said), "and nothing signed waits for one more confirmation");
   await seen("09-ask"); await f.locator(".cx, #x, button[aria-label]").last().press("Escape").catch(() => {});
 
-  // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
-  await go(`invoices/${ready}`, "#held-look");
-  // Read the moment the button is there: it sleeps 900 ms, and a busy machine may ask later than that.
-  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const every = setInterval(() => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) { clearInterval(every); done(b.disabled); } }, 5); }));
-  await page.click("#held-look");
-  ok(await asleep, "the second button is not awake yet: a double tap pays nothing");
-  const again = await seen("10-look-again"), terms = (await c.env.sql.first<{ vendor: string; total: string }>("SELECT vendor, total FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, ready]))!;
-  const card = await page.locator("#pay").innerText();
-  ok(card.includes(terms.vendor) && card.replace(/\D/g, "").includes(terms.total.replace(/\D/g, "")) && /\d{4}\b/.test(card) && again.length > 0, "it shows again who is paid and how much");
-  await page.waitForTimeout(900);
-  const asked = answer(/\/release$/), let_ = page.waitForResponse((r) => /\/release$/.test(new URL(r.url()).pathname) && r.request().method() === "POST" && r.status() !== 403, { timeout: 60_000 }); await page.click("#held-yes");
-  ok((await asked).status() === 403, "a tap alone lets nothing go: her passkey is asked again");
-  ok(((await (await let_).json()) as { status: string }).status === "waits_in_window" && await paidInLedger() === 1, "let go, and it still waits its time out");
-  await page.waitForTimeout(900); await seen("11-let-go");
-  later(Date.parse(a.cooldown_until!) - Date.now() + 5_000);
-  for (const want of [200, 409]) {
-    const r = await c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: await token(), headers: { origin: ORIGIN } });
-    if (want === 200) ok(r.status === 200, `the payment goes out: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`); else ok(r.status !== 200 || await paidInLedger() === 2, "asked again, it is not paid again");
-  }
-  ok(await paidInLedger() === 2, `after the waiting time it is paid too (${await paidInLedger()})`);
+  // 6. Sent again, it is not paid again.
+  const r = await c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: await token(), headers: { origin: ORIGIN } });
+  ok(r.status !== 200 || await paidInLedger() === 3, `asked again, it is not paid again (${r.status})`); ok(await paidInLedger() === 3, `three paid, each once (${await paidInLedger()})`);
   await page.goto(`${ORIGIN}/#/overview`); await page.reload();
   await go(`invoices/${ready}`, "a.back");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");

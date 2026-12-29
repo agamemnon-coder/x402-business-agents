@@ -10,6 +10,8 @@ import { CLOSE_DAYS, runPilotEnds } from "../cloud/src/pilotEnd.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import type { Sql } from "../cloud/src/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { audit } from "../src/audit/log.js";
+import { TEST_PLANNED } from "../src/policy/practiceNow.js";
 import { closedPayoutWords } from "../src/policy/emergencyStop.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { setSetting } from "../src/world/settings.js";
@@ -42,6 +44,8 @@ async function signedInWindow() {
   const pay = await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: t.session });
   expect(pay.json.proposal, JSON.stringify(pay.json)).toBeDefined();
   const p = pay.json.proposal as { id: string; terms_sha256: string; challenge: string };
+  // By itself a sandbox payment goes out at once (src/policy/practiceNow.ts). A second record of that and neither counts, so this one waits.
+  audit(ledger(), "system", TEST_PLANNED, p.id, {}, new Date());
   const a = await c.env.engine!(t.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(p.challenge), person: t.owner });
   expect(a).toMatchObject({ status: "approved", cooldown_until: expect.any(String) as string });
   await c.env.engine!(t.id).confirmation({ proposal_id: p.id, delivered: true });

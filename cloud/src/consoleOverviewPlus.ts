@@ -213,8 +213,8 @@ async function overviewNext(){
   ${/* 13 Dec 2026 (Max: "remove the system map; make it enterprise"): the system map is gone; the
      key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
      work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts. */""}
-  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[days.length>1?cash:null,agents])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
-    ['activity',m.demo?el('div','ov-row ov-r75',[act,ovRails()]):el('div','ov-row',[act])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',days.length>1?el('div','ov-row ov-r75',[cash,agents]):el('div','ov-row ov-r66 ov-even',[agents,m.demo?null:act])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
+    ['activity',m.demo?el('div','ov-row ov-r75',[act,ovRails()]):days.length>1?el('div','ov-row',[act]):null],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[first]);
   ${/* On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
      A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere). */""}
@@ -224,9 +224,10 @@ async function overviewNext(){
   ${/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */""}
   const live=m.sandbox&&m.sandbox.on?null:awlOverview(),tail=net&&!phone&&live?el('div','ov-row ov-r66',[net,live]):live;ovFill(dash);
   ${/* What was on this page before stays, folded under its own line: open or closed as this person left it. */""}
-  const rest=items.length||m.demo||inSandbox(m)?el('details','td-rest',[el('summary','',td('rest')),...later,dash,tail]):dash;
-  if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
-  view().replaceChildren(el('div','td-page',[...today1,...(rest===dash?later:[]),rest,...end]));PurserSeal.slots(view());
+  ${/* A pilot with nothing in it yet has no figures: the page is its one next step (29 Dec 2026, the owner: a column of zeros under it said nothing). */""}
+  const none=!items.length&&!m.demo&&inSandbox(m),rest=none?null:items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),...later,dash,tail]):dash;
+  if(rest&&rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
+  view().replaceChildren(el('div','td-page',[...today1,...(rest===dash?later:[]),...(rest?[rest]:[]),...end]));PurserSeal.slots(view());
   ${/* The small Earth measures its card, so it is drawn once the card shows. */""}
   if(m.demo){if(rest!==dash&&!rest.open)rest.addEventListener('toggle',()=>ovGlobe(),{once:true});else ovGlobe()}
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
@@ -266,7 +267,7 @@ function wgMount(dash,m,W){
     return links.length?el('div','wg-freq',[el('span','wg-fl',[ic('sparkles'),t('cs.wg.for_you')]),...links]):null};
   const draw=(editing)=>{
     const order=wgOrder(s);
-    const tiles=order.filter((id)=>map.has(id)&&(editing||!s.hidden.includes(id))).map((id)=>{const n=map.get(id);n.dataset.w=id;n.dataset.size=s.size[id]||'m';n.classList.add('wg');n.classList.toggle('wg-off',s.hidden.includes(id));
+    const tiles=order.filter((id)=>map.has(id)&&(editing||!s.hidden.includes(id))).map((id)=>{const n=map.get(id);n.dataset.w=id;n.dataset.size=s.size[id]||'m';n.classList.add('wgt');n.classList.toggle('wgt-off',s.hidden.includes(id));
       if(!editing)return n;
       const i=order.indexOf(id);const up=btn('','wg-mv wg-up','chevron-down'),dn=btn('','wg-mv','chevron-down'),tg=btn(s.hidden.includes(id)?t('cs.wg.show'):t('cs.wg.hide'),'wg-tg',s.hidden.includes(id)?'circle-check':'circle-minus');
       up.setAttribute('aria-label',t('cs.wg.up',{w:t('cs.wg.n.'+id)}));dn.setAttribute('aria-label',t('cs.wg.down',{w:t('cs.wg.n.'+id)}));up.disabled=i===0;dn.disabled=i===order.length-1;
@@ -314,8 +315,8 @@ ${/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how 
 .wg-acts { display: inline-flex; gap: 6px; }
 .wg-up svg { transform: rotate(180deg); }
 .wg-mv, .wg-tg { min-height: 32px; padding: 0 10px; font-size: 13px; }
-.wg-editing .wg-edit > .wg { pointer-events: none; transform: scale(.985); transform-origin: top center; transition: transform .25s ease, opacity .25s ease; }
-.wg-editing .wg-edit > .wg.wg-off { opacity: .35; filter: grayscale(1); }
+.wg-editing .wg-edit > .wgt { pointer-events: none; transform: scale(.985); transform-origin: top center; transition: transform .25s ease, opacity .25s ease; }
+.wg-editing .wg-edit > .wgt.wgt-off { opacity: .35; filter: grayscale(1); }
 @keyframes wg-in { from { opacity: 0; transform: translateY(6px) scale(.99); } }
 @keyframes wg-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-.25deg); } 75% { transform: rotate(.25deg); } }
 .wg-editing .wg-edit { animation: wg-in .3s cubic-bezier(.2,.7,.2,1) both, wg-wiggle .9s ease-in-out .3s infinite; }
@@ -350,7 +351,7 @@ canvas.ovn-c { position: absolute; z-index: -1; left: 0; top: 0; width: 100%; he
 .ov-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; } .ov-row.ov-k { align-items: stretch; }
 .ov-row > * { min-width: 0; margin: 0 !important; box-sizing: border-box; } .ov-row > a.ovn { width: 100%; } .td-rest > .ov-row { margin: 16px 0 26px; } .ov-row > :only-child { grid-column: 1 / -1; }
 .ov-k > * { grid-column: span 4; } .ov-r84 > :first-child { grid-column: span 8; } .ov-r84 > :last-child { grid-column: span 4; }
-.ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; }
+.ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; } .ov-even { align-items: stretch; }
 @media (max-width: 1279px) { .ov-r75 > *, .ov-r84 > * { grid-column: span 12 !important; } }
 @media (max-width: 760px) { .dash.ov2, .ov-row { gap: 12px; } .ov-row > * { grid-column: span 12 !important; } .ov-row.ov-k > * { grid-column: span 6 !important; }
   a.ovk { padding: 14px; gap: 10px; } a.ovk svg.ovspark { display: none; } a.ovk .ovk-top { align-items: flex-start; } a.ovk .ovk-l { font-size: 12.5px; line-height: 1.25; } a.ovk .ovk-v { font-size: 18px; } a.ovk .ovk-s { font-size: 12px; } }

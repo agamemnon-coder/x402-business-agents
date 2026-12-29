@@ -160,11 +160,12 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
   // 28 December 2026: 4.4 MiB. Purser at work, one's own invoice, the end report and the answers under notes, in two languages: 4,565,465
   // bytes gzipped, about 4 KB over; the pages are in late files, and the report's PDF is loaded only when it is asked for.
+  // 29 December 2026, later: 4.57 MiB, 3 KB more: a pilot's one passkey, and its test supplier without a signature of its own.
   // 29 December 2026: 14 MB and 4.55 MiB. The engine's own rules for words that steer the reader and for letters of another alphabet, built once more
   // for a person's own device (cloud/src/ownScreen.gen.ts: 95 KB, 39 KB of it compressed), and what the walk for hidden text learned.
-  it("stays under 14 MB, and under 4.55 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  it("stays under 14 MB, and under 4.57 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(14 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.55 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.57 * 1024 * 1024);
   });
 });

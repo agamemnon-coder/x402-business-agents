@@ -277,6 +277,7 @@ describe("SPC on the pages: what they are handed and how they ask", () => {
     expect(html).toMatch(/spcCreate\([\s\S]{0,900}?attestation:'none',timeout:120000,extensions:pqExt\(\)\}\)/);
     expect(html).toContain("supportedMethods:'secure-payment-confirmation'");
     expect(html).toContain("payment:{isPayment:true}");
-    expect(scriptCalls(html, "spcCreate")).toHaveLength(1);
+    // Two places make such a key: the approval key of its own, and a pilot's one passkey (cloud/src/firstKey.ts), which signs payments too.
+    expect(scriptCalls(html, "spcCreate").map((a) => a.length)).toEqual([1, 1]); expect(html).toContain("spcCreate({...ask,extensions:pqExt()})");
   }, 30_000); // building the whole console page takes seconds on a busy machine
 });

@@ -208,10 +208,8 @@ try {
   ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
   await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
-  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Make my passkey for signing", "the first approval starts by setting up approval on this device");
-  await C.page.click("#pay .btn");
-  await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
-  await full("14-approval-set-up");
+  // 29 Dec 2026: the passkey made at the start signs payments too (cloud/src/firstKey.ts), so there is nothing to set up here.
+  ok(await C.page.locator("#pay .acts .btn.sign").count() === 1 && !/Make my passkey/.test(await C.page.innerText("#pay")), "this device can sign already: no second passkey is asked for");
   const atOnce = /goes out at once after Face ID/.test(await C.page.innerText("#pay"));
   const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await C.page.click("#pay .btn");

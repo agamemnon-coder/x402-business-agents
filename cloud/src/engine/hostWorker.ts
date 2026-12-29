@@ -487,6 +487,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     payoutSimulate: async (proposalId) => payoutOn ? simulatePayout({ ...payoutKit, proposalId }) : { ok: false as const, reason: "no_binding" as const, note: null },
     addSupplier: async (invoiceId, v) => kept(acts.addSupplier(invoiceId, v)),
+    practiceSupplier: async (invoiceId, v) => kept(acts.practiceSupplier(invoiceId, v)),
     proposeBatch: async (ids) => afterProposal(await kept(acts.proposeBatch(ids)), tenantId, () => kept(host.sync())),
     depositIn: async (a) => kept(acts.depositIn(a)),
     airwallex: async () => acts.view(),

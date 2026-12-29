@@ -885,7 +885,7 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
 }
 
 /** Finishes an enrolment: the secret matches, it is unused and unexpired, and the new passkey signed the secret. */
-export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true; accounts_unlinked?: string[] }> {
+export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion?: AssertionB64; /** Instead of a signature: the registration itself was checked (./firstKey.ts), for a sandbox company's first owner only. */ registered?: { counter: number }; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true; accounts_unlinked?: string[] }> {
   const db = new TenantDb(sql, a.tenantId);
   const e = await db.one<{ user_id: string; token_sha256: string; created_by: string; created_by_kind: "key" | "session"; by_owner: number; recovery: number }>("enrolments", { id: a.enrolmentId });
   if (!e || !sameString(e.token_sha256, await sha256Hex(a.token))) throw new AuthError(401, "the enrolment is unknown, used or expired");
@@ -896,7 +896,9 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // The new passkey proves itself by signing the sign-in challenge of the enrolment's secret (30 Nov), as a sign-in does.
   let expected: string;
   try { expected = await signInChallengeOf(a.token); } catch { throw new AuthError(401, "the enrolment is unknown, used or expired"); }
-  const v = await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: expected, origin: a.origin, rpId: a.rpId, lastCounter: 0 });
+  // Only the invite a starter key started: a recovery's, a colleague's and any other passkey still prove themselves by signing.
+  if (a.registered && (e.created_by_kind !== "key" || e.recovery === 1 || a.assertion)) throw new AuthError(401, "this passkey has to sign for itself");
+  const v = a.registered ? { ok: true as const, counter: a.registered.counter } : a.assertion ? await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: expected, origin: a.origin, rpId: a.rpId, lastCounter: 0 }) : { ok: false as const, why: "no signature" };
   if (!v.ok) throw new AuthError(401, `the new passkey's signature does not check (${v.why})`);
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
   if (!person || person.erased_at || (await isDeactivated(sql, a.tenantId, e.user_id))) throw new AuthError(401, "this person has no access");
@@ -912,6 +914,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // (the key not revoked or expired, the signed-in person not erased); and an owner's passkey that no signed-in owner
   // started still needs no owner to have one. The first owner's passkey revokes the starter key in the same write.
   const owner = person.role === "owner";
+  if (a.registered && !owner) throw new AuthError(401, "this passkey has to sign for itself");
   // An owner recovery: in the same write as the new passkey, the owner's other passkeys go, their sessions end and the
   // recovery key is spent. Until this commits nothing of the old access changes (a recovery never finished does nothing).
   const recovery = owner && e.recovery === 1 && e.created_by_kind === "key";

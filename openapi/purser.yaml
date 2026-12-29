@@ -10605,6 +10605,64 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/practice-supplier":
+    post:
+      operationId: addPracticeSupplier
+      tags:
+        - Engine (payments)
+      summary: "The new supplier of a sandbox company's own test invoice, put on file by the press of a signed-in person: { how, street, city, postcode }. Only for a published test account at Purser's own test bank, in a company where nobody else can sign; it pays nothing and no signature is asked, because the payment that follows is signed over terms that name this supplier and this account. Anything else: 409 with the reason, and POST /v1/engine/invoices/{id}/supplier is the way."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                how:
+                  type: string
+                  minLength: 20
+                  maxLength: 300
+                street:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                city:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                postcode:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+              required:
+                - how
+                - street
+                - city
+                - postcode
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/batch":
     post:
       operationId: proposeBatch
