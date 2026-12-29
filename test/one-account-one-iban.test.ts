@@ -75,8 +75,8 @@ describe("the engine refuses it as it is filed", () => {
     const e = await engine(), before = e.counts();
     const a = await e.upload(`${NL}\nABA routing number: 021000021`), b = await e.upload(NL.replaceAll("ZV-4471", "ZV-4472").replace("ABNANL2A", "INGBNL2A"));
     stopped(a, "the code of another bank"); stopped(b, "the BIC of another bank");
-    // And no supplier comes of it, nor does paying it.
-    for (const i of [a, b]) { expect(await e.host.addSupplier(i.id, ADDED)).toMatchObject({ ok: false, reason: expect.stringContaining("this supplier is not added") as string }); expect((await e.host.pay(i.id).catch((x: Error) => ({ ok: false, x }))).ok).not.toBe(true); }
+    // And no supplier comes of it, and no payment is proposed for it, alone or in a batch.
+    for (const i of [a, b]) { expect(await e.host.addSupplier(i.id, ADDED)).toMatchObject({ ok: false, reason: expect.stringContaining("this supplier is not added") as string }); expect(await e.host.propose(i.id)).toMatchObject({ ok: false }); expect(await e.host.proposeBatch([i.id])).toMatchObject({ ok: false }); }
     // The supplier on file, at its own IBAN: the same.
     stopped(await e.upload(`${EN}\nABA routing number: 021000021`), "the code of another bank");
     expect(e.counts()).toEqual(before);

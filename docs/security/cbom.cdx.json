@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:0f91168b-e3e7-5eb0-a9e4-0fcd148bee9f",
+  "serialNumber": "urn:uuid:f150c594-8599-5f5c-a153-ed8eeb0481ed",
   "version": 1,
   "metadata": {
     "component": {
@@ -4535,6 +4535,9 @@
           },
           {
             "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/consoleFool.ts"
           },
           {
             "location": "cloud/src/consoleOwn.ts"
