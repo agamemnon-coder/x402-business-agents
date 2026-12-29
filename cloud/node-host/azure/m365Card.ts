@@ -20,7 +20,7 @@ const WORDS = {
     files: "Paid invoices in OneDrive or SharePoint", files_why: "Each paid invoice and its proof go into one folder, by year and month, with the month's workbook. Purser never writes over a file somebody changed.",
     od: "OneDrive", od_why: "Purser gets a folder of its own and sees nothing else there.", od_do: "Use OneDrive", sp: "SharePoint", sp_why: "Your administrator first lets Purser into one site. Then you choose the folder.", sp_do: "Allow SharePoint", sp_url: "The folder's address", sp_save: "Use this folder",
     f_in: "Files go to", f_n: "{n} files written", f_stuck: "{n} could not be written", open: "Open the folder",
-    book: "The month as a workbook", book_why: "For your bookkeeper: the booked lines, what was paid, and what is still missing.", bye: "Disconnect", bye_q: "Disconnect Microsoft 365? No invoice comes in from Outlook any more, and nothing is filed there.", refused: "You did not allow it at Microsoft, so nothing changed.", done: "Connected. Now choose what Purser does with it.",
+    book: "The month as a workbook", book_why: "For your bookkeeper: the booked lines, what was paid, and what is still missing.", bye: "Disconnect", bye_why: "After disconnecting, what is in Purser stays, and so do the files it wrote at Microsoft.", bye_q: "Disconnect Microsoft 365? No invoice comes in from Outlook any more, and nothing is filed there.", is_off: "Off", no_folder: "Choose a folder", not_in: "Not taken in:", not_out: "Not written:", refused: "You did not allow it at Microsoft, so nothing changed.", done: "Connected. Now choose what Purser does with it.",
   },
   nl: {
     title: "Microsoft 365", lede: "Purser haalt facturen op uit één map in Outlook, zegt in Teams wanneer een betaling op je wacht, en bergt elke betaalde factuur op met het bewijs. Niets daar kan een betaling goedkeuren: dat kan alleen jouw passkey in Purser.",
@@ -37,7 +37,7 @@ const WORDS = {
     files: "Betaalde facturen in OneDrive of SharePoint", files_why: "Elke betaalde factuur gaat met het bewijs in één map, per jaar en maand, samen met de werkmap van de maand. Purser schrijft nooit over een bestand heen dat iemand heeft gewijzigd.",
     od: "OneDrive", od_why: "Purser krijgt daar een eigen map en ziet verder niets.", od_do: "OneDrive gebruiken", sp: "SharePoint", sp_why: "Jullie beheerder laat Purser eerst toe tot één site. Daarna kies je de map.", sp_do: "SharePoint toestaan", sp_url: "Adres van de map", sp_save: "Gebruik deze map",
     f_in: "Bestanden gaan naar", f_n: "{n} bestanden opgeborgen", f_stuck: "{n} niet gelukt", open: "Open de map",
-    book: "De maand als werkmap", book_why: "Voor je boekhouder: de geboekte regels, wat er is betaald en wat nog ontbreekt.", bye: "Ontkoppelen", bye_q: "Microsoft 365 ontkoppelen? Er komt dan geen factuur meer binnen uit Outlook en er wordt daar niets meer opgeborgen.", refused: "Je stond het bij Microsoft niet toe, dus er is niets veranderd.", done: "Gekoppeld. Kies nu wat Purser ermee doet.",
+    book: "De maand als werkmap", book_why: "Voor je boekhouder: de geboekte regels, wat er is betaald en wat nog ontbreekt.", bye: "Ontkoppelen", bye_why: "Na het ontkoppelen blijft staan wat al in Purser is, en ook de bestanden die het bij Microsoft schreef.", bye_q: "Microsoft 365 ontkoppelen? Er komt dan geen factuur meer binnen uit Outlook en er wordt daar niets meer opgeborgen.", is_off: "Uit", no_folder: "Kies een map", not_in: "Niet binnengehaald:", not_out: "Niet opgeborgen:", refused: "Je stond het bij Microsoft niet toe, dus er is niets veranderd.", done: "Gekoppeld. Kies nu wat Purser ermee doet.",
   },
 } as const satisfies Record<"en" | "nl", Record<string, string>>;
 
@@ -51,45 +51,47 @@ async function moreConnections(m,q){
   if(m.kind!=='session'||m.demo||m.role!=='owner')return el('span','');
   const card=el('div','card panel');card.id='m365';
   const said=el('div','');said.setAttribute('role','status');
-  const bodyBox=el('div','');
+  const bodyBox=el('div','connections');
   const tell=(text,tone)=>{said.replaceChildren(note(text,tone))};
   const press=(label,cls,icon,run)=>{const b=btn(label,cls,icon);b.onclick=async()=>{b.disabled=true;said.replaceChildren();try{await run()}catch(e){if(!(e instanceof Expired))tell(m3said(e.message),'bad')}finally{b.disabled=false}};return b};
   const post=(path,body)=>api('/v1/m365/'+path,{method:'POST',body:body||{}});
   const allow=async(part)=>{const r=await post('connect',{parts:[part]});location.assign(r.url)};
   const line=(kids)=>el('p','',kids);
   const counts=(list)=>list.filter((x)=>x[1]>0).map((x)=>m3(x[0],x[1])).join(' · ');
-  const part=(title,why,kids)=>[el('h2','sub-h',title),el('p','',why),...kids.filter(Boolean)];
+  ${/* Each part folds: its name and where it stands, and open where the person is busy with it. */""}
+  const open=new Set();
+  const part=(key,state,kids)=>{const d=el('details','cx-fold',[el('summary','',[el('span','',m3(key)),el('span','sub',state)]),el('p','',m3(key+'_why')),...kids.filter(Boolean)]);d.id='m365-'+key;d.open=open.has(key);d.ontoggle=()=>{if(d.open)open.add(key);else open.delete(key)};return d};
   function mailPart(s){
-    if(!s.connection.parts.includes('mail'))return part(m3('mail'),m3('mail_why'),[note(m3('mail_all')),el('div','row2',[press(m3('mail_do'),'primary','shield-check',()=>allow('mail'))])]);
+    if(!s.connection.parts.includes('mail'))return part('mail',m3('is_off'),[note(m3('mail_all')),el('div','row2',[press(m3('mail_do'),'primary','shield-check',()=>allow('mail'))])]);
     const box=el('div','');
     const choose=async()=>{const r=await api('/v1/m365/folders');const sel=el('select','field');sel.id='m365-folder';
       for(const f of r.items){const o=el('option','','\u00a0'.repeat(f.depth*3)+f.name);o.value=f.id;sel.append(o)}
       box.replaceChildren(note(m3('inbox')),el('div','form-row',[fld(m3('folder'),sel),el('div','',[press(m3('save'),'primary','check',async()=>{await post('mail',{folder_id:sel.value});await draw()})])]));sel.focus()};
-    if(!s.mail.folder)return part(m3('mail'),m3('mail_why'),[el('div','row2',[press(m3('pick'),'primary','inbox',choose)]),box]);
+    if(!s.mail.folder)return part('mail',m3('no_folder'),[el('div','row2',[press(m3('pick'),'primary','inbox',choose)]),box]);
     const n=counts([['n_in',s.mail.filed],['n_busy',s.mail.busy],['n_no',s.mail.refused],['n_alone',s.mail.left_alone]]);
-    return part(m3('mail'),m3('mail_why'),[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3said(w),'bad')),note(m3('sender')),
+    return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),note(m3('sender')),
       el('div','row2',[press(m3('look'),'','search',async()=>{await post('run');await draw();tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()})]),box]);
   }
   function teamsPart(alerts){
-    if(!alerts)return [];
+    if(!alerts)return null;
     const own=alerts.targets.filter((x)=>x.channel==='teams'),url=el('input','field');url.id='m365-teams';url.type='url';url.maxLength=500;url.autocomplete='off';url.placeholder='https://';
     const all=el('a','',m3('teams_all'));all.href='#/connections/alerts';
-    return part(m3('teams'),m3('teams_why'),own.length?[line([el('span','pill ok',m3('teams_on')),' ',el('span','mono',own.map((x)=>x.target).join(', ')),' · ',all])]
+    return part('teams',m3(own.length?'teams_on':'is_off'),own.length?[line([el('span','pill ok',m3('teams_on')),' ',el('span','mono',own.map((x)=>x.target).join(', ')),' · ',all])]
       :[el('p','sub',m3('teams_how')),el('div','form-row',[fld(m3('teams_url'),url),el('div','',[press(m3('teams_do'),'primary','plug',async()=>{const v=url.value.trim();if(!v)return;const r=await api('/v1/alerts/targets',{method:'POST',body:{channel:'teams',target:v}});await draw();tell(r.active_from?m3('teams_wait'):m3('teams_on'),'ok')})])])]);
   }
   function filesPart(s){
     const f=s.files,has=(p)=>s.connection.parts.includes(p);
     if(f.kind){const n=counts([['f_n',f.filed],['f_stuck',f.stuck]]),kids=[m3('f_in')+' ',el('b','',f.folder),n?'. '+n+'.':'.'];
       if(/^https:\/\/[a-z0-9.-]+\.sharepoint\.com\//.test(f.web_url||'')){const a=el('a','',m3('open')+' ↗');a.href=f.web_url;a.target='_blank';a.rel='noopener noreferrer';kids.push(' ',a)}
-      return part(m3('files'),m3('files_why'),[line(kids),...f.why.map((w)=>note(m3said(w),'bad')),el('div','row2',[press(m3('stop'),'','x',async()=>{await post('files',{to:null});await draw()})])])}
+      return part('files',f.folder,[line(kids),...f.why.map((w)=>note(m3('not_out')+' '+m3said(w),'bad')),el('div','row2',[press(m3('stop'),'','x',async()=>{await post('files',{to:null});await draw()})])])}
     const link=el('input','field');link.id='m365-link';link.type='url';link.maxLength=3000;link.autocomplete='off';link.placeholder='https://';
-    return part(m3('files'),m3('files_why'),[line([el('b','',m3('od')+'. '),m3('od_why')]),el('div','row2',[press(m3('od_do'),'primary','file-check',async()=>{if(!has('onedrive'))return allow('onedrive');await post('files',{to:'onedrive'});await draw()})]),
+    return part('files',m3('is_off'),[line([el('b','',m3('od')+'. '),m3('od_why')]),el('div','row2',[press(m3('od_do'),'primary','file-check',async()=>{if(!has('onedrive'))return allow('onedrive');await post('files',{to:'onedrive'});await draw()})]),
       line([el('b','',m3('sp')+'. '),m3('sp_why')]),has('sharepoint')?el('div','form-row',[fld(m3('sp_url'),link),el('div','',[press(m3('sp_save'),'','check',async()=>{const v=link.value.trim();if(!v)return;await post('files',{to:'sharepoint',link:v});await draw()})])])
         :el('div','row2',[press(m3('sp_do'),'','shield-check',()=>allow('sharepoint'))])]);
   }
   function bookPart(){
     const d=new Date(),of=(back)=>{const x=new Date(Date.UTC(d.getFullYear(),d.getMonth()-back,1));return x.toISOString().slice(0,7)};
-    return part(m3('book'),m3('book_why'),[el('div','row2',[0,1].map((back)=>press(of(back),'','download',()=>download('/v1/m365/workbook/'+of(back),'purser-'+of(back)+'.xlsx'))))]);
+    return part('book','',[el('div','row2',[0,1].map((back)=>press(of(back),'','download',()=>download('/v1/m365/workbook/'+of(back),'purser-'+of(back)+'.xlsx'))))]);
   }
   async function draw(){
     const [s,alerts]=await Promise.all([api('/v1/m365'),api('/v1/alerts').catch((e)=>{if(e instanceof Expired)throw e;return null})]);
@@ -100,8 +102,9 @@ async function moreConnections(m,q){
     const kids=[dl(rows)];
     if(!on&&(c.ended_reason==='refused'||c.ended_reason==='person_left'))kids.push(note(m3('e_'+c.ended_reason),'bad'));
     if(on&&t&&M365_W.en['t_'+t])kids.push(note(m3('t_'+t),t==='busy'?'info':'bad'));
-    kids.push(...mailPart(s),...teamsPart(alerts),...filesPart(s),...bookPart());
-    if(on)kids.push(el('div','row2',[press(m3('bye'),'danger','x',async()=>{if(!confirm(m3('bye_q')))return;const r=await api('/v1/m365',{method:'DELETE'});await draw();tell(m3said(r.note),'info')})]));
+    if(on&&c.parts.includes('mail')&&!s.mail.folder)open.add('mail');
+    kids.push(...[mailPart(s),teamsPart(alerts),filesPart(s),bookPart()].filter(Boolean));
+    if(on)kids.push(el('p','sub',m3('bye_why')),el('div','row2',[press(m3('bye'),'danger','x',async()=>{if(!confirm(m3('bye_q')))return;const r=await api('/v1/m365',{method:'DELETE'});await draw();tell(m3said(r.note),'info')})]));
     bodyBox.replaceChildren(...kids);
   }
   card.replaceChildren(el('h2','',m3('title')),el('p','',m3('lede')),said,bodyBox);

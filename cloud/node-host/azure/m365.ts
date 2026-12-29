@@ -30,7 +30,7 @@ import type { EngineApi } from "../../src/engine/api.js";
 import { alertsOf, type Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
 import { M365_CARD_JS } from "./m365Card.js";
-import { CONNECTION_TABLES, Connections, isPart, PARTS, type EndedBy, type Part } from "./m365Connection.js";
+import { CONNECTION_TABLES, Connections, PARTS, type Part } from "./m365Connection.js";
 import { FILE_TABLES, FilesOut } from "./m365Files.js";
 import { Graph, GRAPH_ID, GraphRefused, type Fetch } from "./m365Graph.js";
 import { MAIL_TABLES, mailFolders, MailIn } from "./m365Mail.js";
