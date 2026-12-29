@@ -87,7 +87,7 @@ describe("a plan, then one at a time", () => {
       expect({ vendor: v.vendor, no: v.invoice_no, issue: v.issue_date, due: v.due_date, currency: v.currency, total: Number(v.total) })
         .toEqual({ vendor: item.supplier.name, no: item.invoice_no, issue: item.issue_date, due: item.due_date, currency: item.currency, total });
       if (v.reading) expect({ subtotal: Math.abs(Number(v.reading.subtotal)), reference: v.reading.reference }).toEqual({ subtotal: Math.abs(Number(item.subtotal)), reference: item.reference });
-      if (item.after) expect(f!.invoice!.findings).toContain("possible_duplicate");
+      if (item.after) expect(f!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
     }
   }, 120_000);
 
@@ -104,7 +104,7 @@ describe("a plan, then one at a time", () => {
     const p = await ask({ pack: "fraud_week", n: 1, trap: "duplicate", plan: true }), of = { pack: "fraud_week", n: 1, trap: "duplicate", seed: p.json.seed as string };
     expect((p.json.plan as PlannedInvoice[]).map((x) => x.after)).toEqual([null, 1]);
     expect(((await ask({ ...of, at: 1 })).json.filed as Filed[])[0]!.scenario).toBe("clean");
-    expect(((await ask({ ...of, at: 2 })).json.filed as Filed[])[0]!.invoice!.findings).toContain("possible_duplicate");
+    expect(((await ask({ ...of, at: 2 })).json.filed as Filed[])[0]!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
     expect((await ask({ ...of, at: 3 })).status).toBe(400);
   }, 60_000);
 

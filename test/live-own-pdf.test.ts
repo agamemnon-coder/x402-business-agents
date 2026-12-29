@@ -41,7 +41,7 @@ afterAll(async () => { await browser?.close(); await new Promise((ok) => server?
 describe("npm run live:own-pdf", () => {
   it("fails, and says what is missing, when what is sent to the browser does not run there", async () => {
     // As on 29 December: a helper of the bundler that has no meaning outside the bundle.
-    change = (path, text) => (path === "/assets/pdfhidden.mjs" ? `${text.replace(/export \{ scanPdfText \};\s*$/, "")}\nconst broken = async (...a) => { helperOfTheBundle(1); return scanPdfText(...a); };\nexport { broken as scanPdfText };` : text);
+    change = (path, text) => (path === "/assets/pdfhidden.mjs" ? `${text.replace(/export \{ scanPdfText, besidePdfText, PurserPaper \};\s*$/, "")}\nconst broken = async (...a) => { helperOfTheBundle(1); return scanPdfText(...a); };\nexport { broken as scanPdfText, besidePdfText, PurserPaper };` : text);
     const r = await checkOwnPdf(browser, origin, 20_000); change = null;
     expect(r.ok).toBe(false); expect(r.wrong.join(" | ")).toMatch(/not looked through.*white on white was not found/);
     change = (path, text) => (path === "/assets/pdfhidden.mjs" ? "}" : text);
