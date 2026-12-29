@@ -176,14 +176,15 @@ export function m365(d: M365Deps): M365 {
       await requireOwnInvoicesOpen(sql, t, c.now);
       const { other } = await connections.finish(t, user, b.code, b.state);
       // Another mailbox: the folders chosen in the one before name nothing here.
-      if (other) { await mail.forget(t); await files.forget(t); }
+      if (other) { await mail.forget(t); await files.stop(t); }
       await noted(t, null);
       await event(t, "m365.connected", user, { person: user, reads_or_writes: (await parts(t)).join(", ") });
       return json(201, { connection: await connections.view(t) });
     } },
     { method: "DELETE", path: "/v1/m365", summary: "Disconnect Microsoft 365: Purser's tokens go at once, and nothing is read or written there any more. Microsoft offers an app no way to take its own permission away: the answer says where a person does.", need: "admin", run: async (c) => {
       const user = owner(c), t = c.caller!.tenantId, ended = await connections.end(t, "owner");
-      await mail.forget(t); await files.forget(t);
+      // Which mails came in and which files were written stays known (ids and names, no token): after connecting again nothing comes twice.
+      await mail.stop(t); await files.stop(t);
       await sql.run("DELETE FROM m365_runs WHERE tenant_id = ?", [t]);
       if (ended) await event(t, "m365.disconnected", user, { person: user });
       return json(200, { disconnected: ended, note: say("where_to_revoke") });

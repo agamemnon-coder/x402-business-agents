@@ -164,6 +164,42 @@ describe("a paid invoice and its proof", () => {
     expect(pdfs()).toHaveLength(2);
     expect((await c.req("GET", "/v1/m365", { key: A.session })).json.last_run).toMatchObject({ trouble: "not_found" });
   });
+  it("disconnected, connected again and the same folder chosen: nothing is written a second time, and the workbook is still Purser's own", async () => {
+    await paid(A, "AP-1001");
+    await m.run(A.id);
+    const was = anna.names();
+    expect(was).toHaveLength(3);
+    await c.req("DELETE", "/v1/m365", { key: A.session });
+    expect((await c.req("GET", "/v1/m365", { key: A.session })).json.files).toMatchObject({ kind: null });
+    await connect(c, ms, A, anna, ["onedrive"]); await to({ to: "onedrive" });
+    await m.run(A.id);
+    expect(anna.names()).toEqual(was);
+    await paid(A, "AP-1002");
+    hour(); await m.run(A.id);
+    expect(books().map((f) => f.name)).toEqual(["Purser 2026-11.xlsx"]);
+    expect(pdfs()).toHaveLength(4);
+  });
+  it("nor when a colleague's account is connected and the same SharePoint folder chosen", async () => {
+    await connect(c, ms, A, anna, ["sharepoint"]); await to({ to: "sharepoint", link: LINK });
+    await paid(A, "AP-1001");
+    await m.run(A.id);
+    const was = anna.names(), ben = ms.account("bbbbbbbb-0000-4000-8000-000000000002", "ben@made-up.example");
+    ben.files = anna.files;
+    await connect(c, ms, A, ben, ["sharepoint"]);
+    expect((await c.req("GET", "/v1/m365", { key: A.session })).json.files).toMatchObject({ kind: null });
+    await to({ to: "sharepoint", link: LINK }); await m.run(A.id);
+    expect(anna.names()).toEqual(was);
+  });
+  it("given up after many attempts: chosen again, it is tried again, and one that was written after all is found", async () => {
+    await paid(A, "AP-1001"); await m.run(A.id);
+    const was = pdfs(), sql = c.env.sql;
+    anna.files = anna.files.filter((f) => !f.name.includes("proof"));
+    await sql.run("UPDATE m365_files SET state = 'stuck', tries = 12, why = 'Microsoft did not take this file' WHERE what LIKE 'AP-%'");
+    await m.run(A.id);
+    expect(pdfs()).toHaveLength(1);
+    await to({ to: null }, {}); await to({ to: "onedrive" }); await m.run(A.id);
+    expect(pdfs()).toEqual(was);
+  });
   it("stopped by an owner: nothing more is written", async () => {
     await to({ to: null });
     await paid(A, "AP-1001");

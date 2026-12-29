@@ -38,7 +38,7 @@ const Drives = z.object({ value: z.array(z.object({ id: z.string().max(1024), we
 const WANTED = "$select=id,name,webUrl,eTag,cTag,folder,parentReference,createdBy,lastModifiedBy";
 
 interface Place { tenant_id: string; kind: "onedrive" | "sharepoint"; drive_id: string; item_id: string; name: string; web_url: string | null; since: string }
-const placeOf = (p: Place): string => `${p.drive_id} ${p.item_id}`;
+const placeOf = (p: Pick<Place, "drive_id" | "item_id">): string => `${p.drive_id} ${p.item_id}`;
 interface FileRow { state: "writing" | "there" | "none" | "stuck"; name: string; item_id: string | null; ctag: string | null; sha256: string | null; tries: number; next_at: number }
 export interface FilesView { kind: "onedrive" | "sharepoint" | null; folder: string | null; web_url: string | null; filed: number; stuck: number; why: string[] }
 
@@ -111,14 +111,17 @@ export class FilesOut {
     // A folder it may not write in is said now, to the person who chose it, and not found out at the first payment.
     await this.folder(g, driveId, item.id, month.slice(0, 4));
     const web = item.webUrl && /^https:\/\/[a-z0-9.-]+\.sharepoint\.com\//.test(item.webUrl) ? item.webUrl : null;
+    const place = placeOf({ drive_id: driveId, item_id: item.id });
     // From the first of this month: a month that a bookkeeper gets is whole.
-    await this.d.sql.run(`INSERT INTO m365_places (tenant_id, kind, drive_id, item_id, name, web_url, since, chosen_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    await this.d.sql.batch([{ sql: `INSERT INTO m365_places (tenant_id, kind, drive_id, item_id, name, web_url, since, chosen_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (tenant_id) DO UPDATE SET kind = excluded.kind, drive_id = excluded.drive_id, item_id = excluded.item_id, name = excluded.name, web_url = excluded.web_url, since = excluded.since, chosen_by = excluded.chosen_by`,
-      [tenantId, kind, driveId, item.id, clean(item.name, 200) || "Purser", web, `${month}-01`, by]);
+      params: [tenantId, kind, driveId, item.id, clean(item.name, 200) || "Purser", web, `${month}-01`, by] },
+    // What was given up there gets another chance: begun, so one that was written after all is found; or from the first name, where each was taken.
+    { sql: "DELETE FROM m365_files WHERE tenant_id = ? AND place = ? AND state = 'stuck' AND why = ?", params: [tenantId, place, say("file_names")] },
+    { sql: "UPDATE m365_files SET state = 'writing', tries = 0, next_at = 0, why = NULL WHERE tenant_id = ? AND place = ? AND state = 'stuck'", params: [tenantId, place] }]);
   }
-  /** Nothing more is written. What was written where stays known, so choosing the folder again writes nothing twice. */
+  /** Nothing more is written. What was written where stays known, also after disconnecting and for whoever connects next, so choosing the folder again writes nothing twice. */
   async stop(tenantId: string): Promise<void> { await this.d.sql.run("DELETE FROM m365_places WHERE tenant_id = ?", [tenantId]); }
-  async forget(tenantId: string): Promise<void> { await this.stop(tenantId); await this.d.sql.run("DELETE FROM m365_files WHERE tenant_id = ?", [tenantId]); }
 
   private async folder(g: Graph, driveId: string, parent: string, name: string): Promise<string> {
     const at = `/drives/${idIn(driveId)}/items/${idIn(parent)}`, find = () => g.json(`${at}:/${encodeURIComponent(name)}?${WANTED}`, Item);
