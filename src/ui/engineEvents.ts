@@ -34,14 +34,14 @@ const eventLineOf=(m,money)=>{
   const code=(v)=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,48}$/.test(v)?v:'';
   const words=(v)=>code(v).replace(/[_.]/g,' ').toLowerCase();
   const num=(v)=>typeof v==='number'&&isFinite(v)?String(v):'';
-  const modelName=(id)=>{const x=/^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2})(?!\d))?/.exec(String(id||''));return x?'Claude '+x[1].charAt(0).toUpperCase()+x[1].slice(1)+' '+x[2]+(x[3]?'.'+x[3]:''):'Claude'};
+  const modelName=(id)=>{const x=/^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2})(?!\d))?/.exec(String(id||''));return x?'Claude '+x[1].charAt(0).toUpperCase()+x[1].slice(1)+' '+x[2]+(x[3]?'.'+x[3]:''):code(id)||'Claude'};
   const amount=(f)=>/^-?\d{1,15}(\.\d{1,4})?$/.test(String(f.amount))&&/^[A-Z]{3,4}$/.test(String(f.currency))?String(money(f.currency,String(f.amount))):'';
   const status=(v)=>['blocked','needs_review','needs_vendor'].includes(v)&&has('status.stopped')?lower(m['status.stopped']):code(v)?(has('status.'+v)?lower(m['status.'+v]):words(v)):'';
   const found=(v)=>(typeof v==='string'?v:'').split(',').filter(code).slice(0,3).map((c)=>lower(has('cs.w.f.'+c)?m['cs.w.f.'+c]:has('finding.'+c)?m['finding.'+c]:words(c))).join('; ');
   const fill=(s,v)=>{let whole=true;const out=s.replace(/\{(\w+)\}/g,(_,k)=>{if(!v[k])whole=false;return v[k]||''});return whole?out:null};
   return (e)=>{
-    e=e||{};const f=e.fields||{};const name=typeof e.event==='string'?e.event:'';
-    const by=/^claude(?:-scan)?:(.+)$/.exec(typeof f.read_by==='string'?f.read_by:'');
+    e=e||{};const f=e.fields||{};const name=typeof e.event==='string'?e.event.replace(/^azure\./,'claude.'):'';
+    const by=/^[a-z]+(?:-scan)?:(.+)$/.exec(typeof f.read_by==='string'?f.read_by:'');
     const claude=by?by[1]:(name==='claude.read'||name==='ap.scan_read'||name==='claude.asking')?String(f.model||''):null;
     let who=m['cs.eng.who.code'],tag='code';
     if(claude!==null){who=modelName(claude);tag='claude'}

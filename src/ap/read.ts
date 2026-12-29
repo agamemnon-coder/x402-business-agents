@@ -17,6 +17,8 @@ import type { Finding } from "./checkerCore.js";
 /** What the inbox needs of a reader: ClaudeReader, or a stand-in in tests. */
 export interface Asker {
   ask: ClaudeReader["ask"];
+  /** Whose AI it is, in the words a person reads when it does not answer; Claude where it does not say. */
+  name?: string;
   /** Reading a scan (a PDF with no text layer) as pages; a reader without it leaves scans to a person. */
   askPdf?: ClaudeReader["askPdf"];
 }
@@ -62,10 +64,10 @@ export const AI_HOLD_CODE = { unavailable: "ai_unavailable", refused: "ai_readin
  * lines. Either the parser or the document is odd there, so the parser's reading alone is not enough: `fields` names where
  * the second reading differs, never a value (it is a model's and the document's words).
  */
-export function aiHoldFinding(why: AiHold, fields: readonly string[] = []): Finding {
+export function aiHoldFinding(why: AiHold, fields: readonly string[] = [], name = "Claude"): Finding {
   if (why === "unmatched") return { code: AI_HOLD_CODE.unmatched, level: "review", detail: `AI reading not used, held for review: Purser's AI read this invoice twice and both readings ${fields.length ? `differ from the document's own lines (${fields.join(", ")})` : "could not be checked against the document's own lines"}; Purser's parser read the invoice, and a person checks it before anything is proposed or paid` };
   return why === "unavailable"
-    ? { code: AI_HOLD_CODE.unavailable, level: "review", detail: "AI unavailable, held for review: Claude could not be reached on any configured route (down, slow or rate-limited); Purser's parser read the invoice, and a person checks it before anything is proposed or paid" }
+    ? { code: AI_HOLD_CODE.unavailable, level: "review", detail: `AI unavailable, held for review: ${name} could not be reached on any configured route (down, slow or rate-limited); Purser's parser read the invoice, and a person checks it before anything is proposed or paid` }
     : { code: AI_HOLD_CODE[why], level: "review", detail: `AI reading not used, held for review: the model ${why === "refused" ? "declined to read this document" : "gave no reading that fits, or another model answered"}; Purser's parser read the invoice, and a person checks it before anything is proposed or paid` };
 }
 

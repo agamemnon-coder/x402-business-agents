@@ -112,7 +112,7 @@ export function claudeAccess(o: {
     },
     reader: (db, budget, about) => other ? other(db, budget, o.stop ? { stop: o.stop } : {}) : new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true, ...(about ? { about } : {}) }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
-    ...(other ? {} : { agents: (budget: Budget, about?: string) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null) }),
+    ...(other ? { by: "azure" as const } : { agents: (budget: Budget, about?: string) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null) }),
     status: async () => (client || other ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),
   };
 }

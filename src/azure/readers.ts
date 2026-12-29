@@ -16,6 +16,7 @@ import { fallbackRecorded } from "../compliance/recordedServices.js";
 import type { DB } from "../db/open.js";
 import type { Budget } from "../engine/budget.js";
 import type { AiStop } from "../lib/aiChain.js";
+import { aiName } from "../lib/readBy.js";
 import type { AzureDeps } from "./askOnce.js";
 import { DOCUMENT_AUDIENCE, DOCUMENT_READER, DocumentIntelligenceReader } from "./documentIntelligence.js";
 import { AZURE_EVALUATED } from "./evaluated.js";
@@ -36,6 +37,7 @@ export function azureAsker(db: DB, s: AzureSettings, tokens: AzureTokens, deps: 
   const first = new AzureOpenAiReader(db, s.openai, { ...deps, tokens: tokens.openai });
   const second = new DocumentIntelligenceReader(db, s.document_intelligence, { ...deps, tokens: tokens.documents });
   return {
+    name: aiName("azure"),
     ask: (a, fallback) => first.ask(a, fallback),
     askPdf: (a, fallback) => ((a.schema as unknown) === SecondReadingSchema
       ? second.second(a, fallback as () => SecondReading) as Promise<Read<never>>

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ASK_MODEL } from "../cloud/src/ask/model.js";
 import { ANNOUNCED_SCHEMA, announcedTable, tellAnnounced } from "../cloud/src/announcedTold.js";
+import { notHere } from "../cloud/src/aiReader.js";
 import { READER_MODELS, PILOT_READER_MODELS } from "../cloud/src/engine/claudeAccess.js";
 import { RULES } from "../cloud/src/whoGets.js";
 import { comingWords } from "../cloud/src/yourData.js";
@@ -21,7 +22,7 @@ const model = change({ id: "2027-01-model", what: "model", adds: "claude-next", 
 describe("the build stops on a change nobody was told of", () => {
   it("every service that can get a company's data and every model Purser may ask is in the baseline or announced in time", () => {
     const models = new Set([...EVALUATED_MODELS, ...Object.values(ROLE_MODELS).flat(), ...Object.values(READER_MODELS), ...Object.values(PILOT_READER_MODELS), ASK_MODEL]);
-    expect(announceProblems({ services: Object.keys(RULES), models: [...models] }, new Date().toISOString().slice(0, 10))).toEqual([]);
+    expect(announceProblems({ services: Object.keys(RULES).filter((id) => !notHere(id)), models: [...models] }, new Date().toISOString().slice(0, 10))).toEqual([]);
   });
 
   it("a new service or model that nobody was told of is a problem; the ones in use are not", () => {

@@ -65,7 +65,8 @@ import { readOnlyLedger, quoteFreeRail } from "../payouts/probe.js";
 import { unmatchedLines } from "../payouts/unmatchedLines.js";
 import { planFromOwnBank, type OwnBankOutcome } from "../payouts/ownBank.js";
 import { MAX_REFERENCE, payableCurrency, referenceProblem } from "../payouts/routes.js";
-import { readByModel } from "../lib/readBy.js";
+import { modelIn, readByModel } from "../lib/readBy.js";
+import { reviewIsAi } from "../lib/aiMark.js";
 
 export type PayOutcome = InvoiceOutcome | SupplierPaymentOutcome | OwnBankOutcome;
 
@@ -464,7 +465,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
     // Opus's advisory note goes with the proposal the CFO sees (its explanation; never part of the signed terms).
     // Stored as every review is ("[model] RECOMMENDATION: text"), so the phone names its real source: the model, or
     // Purser's code when no model wrote it (screenshot pass S3).
-    const words = (n: ApInvoiceRow): string => `[${n.review_by?.startsWith("claude:") ? n.review_by.slice("claude:".length) : "no model"}] NOTE: ${n.review_note ?? ""}`;
+    const words = (n: ApInvoiceRow): string => `[${reviewIsAi(n.review_by) ? modelIn(n.review_by!) : "no model"}] NOTE: ${n.review_note ?? ""}`;
     // Behind the answer (28 Dec 2026), code's words stand here at once; the model's take their place only while exactly
     // these terms still wait for the signature. The terms, and what is signed of them, never hold either.
     const { proposal_id: pid, terms_sha256: terms } = out.proposal;

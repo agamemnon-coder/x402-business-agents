@@ -39,6 +39,8 @@ import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { tellAnnounced } from "./announcedTold.js";
 import { runMailEnds } from "./mailEnds.js";
+import { readElsewhere, useOtherReader } from "./aiReader.js";
+import type { OtherReader } from "./engine/claudeAccess.js";
 import { pruneAgreements, useBedrockSetting, useMailSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -181,6 +183,8 @@ export interface Bindings extends Pick<WrappedEnv, "PURSER_SETTINGS_KMS_KEY" | "
   PURSER_PLAIN_FILES_REFUSED?: string;
   /** "on": the engine may call Claude (with its key, under the demo's caps). */
   ENGINE_CLAUDE?: string;
+  /** A reader that is not Claude, from a host outside Cloudflare (./engine/claudeAccess.ts); no Worker has one. */
+  OTHER_READER?: OtherReader;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
   /**
@@ -430,6 +434,8 @@ function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
   useBedrockSetting(Boolean(b.AI_BEDROCK_REGION && b.AI_BEDROCK_MODELS && b.AWS_BEARER_TOKEN_BEDROCK));
+  // And where another AI than Claude reads, everything that says who gets the text (./aiReader.ts).
+  useOtherReader(typeof b.OTHER_READER === "function");
   // And for Resend's row only where Resend sends the mail (./mailOut.ts).
   useMailSetting(alertsOf(b).email?.name === "cloudflare");
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
@@ -466,7 +472,7 @@ function envOf(b: Bindings): CloudEnv {
     ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : {}),
     ai: (refused) => aiStatus(b, { refused, claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
-    pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
+    pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on" || readElsewhere(), key: !!b.KIT11_ANTHROPIC_API_KEY || readElsewhere() },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
     guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off", hourly: b.GUARD_EVERY === "hourly" && b.DEPLOYMENT !== "production" },
     edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}), ...(b.PILOT_INBOX ? { pilotInbox: b.PILOT_INBOX } : {}) };

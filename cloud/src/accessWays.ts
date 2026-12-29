@@ -8,6 +8,7 @@
 // (./sealedFields.ts): `mark` holds ids and dates only, never the stored text, or a key rotation would say that the
 // list changed. A new table that lets someone in or sends data out is listed here, or left out with a reason, in
 // test/access-review-ways.test.ts, which reads every table. Every query carries the tenant id.
+import { named } from "./aiReader.js";
 import { csvQuoted } from "../../src/lib/csv.js";
 import { targetsOf, maskStored } from "./alerts.js";
 import { chatHooks } from "./chatHooks.js";
@@ -80,7 +81,7 @@ export function accessReviewCsv(l: AccessList, last: SignOff | null, fingerprint
     ...l.agents.map((a) => ["agents", a.name, a.kind, a.can, "", a.since, a.last_used_at, a.until, "", "", "live", ""]),
     ...l.links.map((x) => ["links", x.name, x.kind, x.can, "", x.since, "", x.until, x.by, "", "live", ""]),
     ...l.outlets.map((x) => ["data_goes_to", x.name, x.kind, "", x.to, x.since, "", "", x.by, "", "set", ""]),
-    ...l.receivers.map((x) => ["data_goes_to", x.name, "purser_service", x.gets, x.where, "", "", "", "", "", x.company === "off" ? "turned off by the company: Purser sends nothing to Claude" : `${x.always ? "used by Purser" : "only when switched on"}${x.company === "can_turn_off" ? "; the company can turn this off" : ""}`, ""]),
+    ...l.receivers.map((x) => ["data_goes_to", x.name, "purser_service", x.gets, x.where, "", "", "", "", "", x.company === "off" ? named("turned off by the company: Purser sends nothing to Claude") : `${x.always ? "used by Purser" : "only when switched on"}${x.company === "can_turn_off" ? "; the company can turn this off" : ""}`, ""]),
     ["last_sign_off", last ? l.people.find((p) => p.id === last.by)?.person ?? last.by : "", "", "", "", last?.at ?? "", "", "", "", "", !last ? "never" : last.fingerprint === fingerprint ? "this list" : "another list", ""],
   ];
   return [head.join(","), ...rows.map((r) => head.map((_, i) => csvQuoted(r[i] ?? null)).join(","))].join("\r\n") + "\r\n";

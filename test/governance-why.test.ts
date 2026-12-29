@@ -4,6 +4,7 @@
 // lines themselves, from a dossier the Node engine made on test money (no network).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DOSSIER_JS } from "../cloud/src/consoleDossier.js";
+import { UI_JS } from "../cloud/src/consoleUi.js";
 import { consolePage } from "../cloud/src/console.js";
 import type { PaymentDossier } from "../src/dossier/dossier.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -24,7 +25,7 @@ const day = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); r
 function load(lang: "en" | "nl", answer: () => Promise<unknown>) {
   const asked: string[] = [];
   const api = (path: string) => { asked.push(path); return answer(); };
-  const f = new Function("el", "t", "ma", "api", "btn", "dl", "note", "download", "Expired", "day", `${DOSSIER_JS}\nreturn { dossierLines, dossierCard };`);
+  const f = new Function("el", "t", "ma", "api", "btn", "dl", "note", "download", "Expired", "day", `${/const readIsAi=.*/.exec(UI_JS)![0]}\n${DOSSIER_JS}\nreturn { dossierLines, dossierCard };`);
   const btn = (label: string) => el("button", "btn", label);
   const dl = (rows: [string, string][]) => el("dl", "", rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   return { ...(f(el, tr(lang), ma, api, btn, dl, (s: string) => el("p", "note", s), async () => undefined, class Expired extends Error {}, day) as { dossierLines: (d: unknown, t: unknown, ma: unknown, dy?: unknown) => [string, string][]; dossierCard: (id: string) => Node }), asked };
@@ -158,7 +159,7 @@ describe("one true sentence per status, on a payment the engine made (review a62
     expect(m((x) => { x.checks.invoices = []; })[1]![1]).toBe("No invoice: no invoice checks ran.");
     // Read by code, by a structured e-invoice, by nothing, by a model: each as it was.
     expect(L(real)[0]![0]).toBe("What was read");
-    expect(m((x) => { x.checks.invoices[0]!.read_by = "peppol-bis-3"; })[0]).toEqual(["What was read", expect.stringMatching(/Read from its structured e-invoice \(peppol-bis-3\), without a model\.$/)]);
+    expect(m((x) => { x.checks.invoices[0]!.read_by = "peppol-ubl"; })[0]).toEqual(["What was read", expect.stringMatching(/Read from its structured e-invoice \(peppol-ubl\), without a model\.$/)]);
     expect(m((x) => { x.checks.invoices[0]!.read_by = "none"; })[0]![1]).toMatch(/No reading is on record\.$/);
     expect(m((x) => { x.checks.invoices[0]!.read_by = "claude-sonnet-4-5"; })[0]).toEqual(["What the AI read", expect.stringMatching(/Read by claude-sonnet-4-5\.$/)]);
     // Below the limit and signed by a person all the same.

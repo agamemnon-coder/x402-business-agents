@@ -22,6 +22,7 @@
 // deleted and nothing already in is hidden: a company from before this gate keeps all it has, and takes in nothing new of
 // its own until its agreement is recorded.
 import { z } from "zod";
+import { readElsewhere, readerRow } from "./aiReader.js";
 import BINDING from "../../docs/compliance/binding-texts.json" with { type: "json" };
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { type GateCode, isGateCode } from "../../src/compliance/gateCodes.js";
@@ -236,7 +237,7 @@ export const SUBPROCESSOR_MISSING = (name: string): string => `Your own invoices
 export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
 
 /** The register's row ids the gate asks for, and when. */
-export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "resend" | "twilio";
+export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "microsoft-azure-ai" | "resend" | "twilio";
 
 /** Whether this deployment has Claude's second route (Amazon Bedrock) switched on: set by the Worker from its own settings. */
 let bedrockOn = false;
@@ -257,7 +258,7 @@ export const bedrockInUse = (): boolean => bedrockOn;
  */
 export async function servicesTouching(sql: Sql, tenantId: string): Promise<TouchingService[]> {
   const out: TouchingService[] = ["cloudflare"];
-  if (!(await companyClaudeOff(sql, tenantId))) out.push("anthropic", ...switchedOnServices());
+  if (!(await companyClaudeOff(sql, tenantId))) out.push(readerRow(), ...switchedOnServices());
   const channels = new Set((await sql.all<{ channel: string }>("SELECT DISTINCT channel FROM alert_targets WHERE tenant_id = ?", [tenantId])).map((r) => r.channel));
   // Cloudflare's own mail (./mailOut.ts) is Cloudflare, named above.
   if (channels.has("email") && !mailByCloudflare) out.push("resend");
@@ -276,7 +277,10 @@ interface GateState { state: OwnInvoices; provider?: string; gaps?: string[]; ol
 async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRows): Promise<GateState> {
   // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
   // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
-  if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return { state: "open", old: [] };
+  if (isDemoTenant(tenantId)) return { state: "open", old: [] };
+  // Where another company's AI reads (./aiReader.ts), neither the agreement nor an owner's consent names who gets the invoice: closed, whatever is on record.
+  if (readElsewhere()) return { state: "transfer_record_missing", provider: readerRow(), gaps: ["its name in the agreement and the consent"], old: [] };
+  if (isTryTenant(tenantId)) return { state: "open", old: [] };
   const agreement = await agreementOf(sql, tenantId);
   if (!agreement) return { state: "agreement_missing", old: [] };
   if (agreement.withdrawn_at) return { state: "agreement_withdrawn", old: [] };

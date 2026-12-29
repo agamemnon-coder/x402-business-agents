@@ -247,12 +247,12 @@ function render(d){
   for(const c of d.checks){const [icon,word]=RES[c.result];if(c.result==='passed')passed++;const li=el('li','',[el('span','ic res-'+c.result),el('span','t',tk('check.'+c.key,c.title)),el('span','r res-'+c.result,word)]);li.firstChild.innerHTML=IC[icon];c.reasons.forEach((w,k)=>li.append(el('span','why',cap(finding({code:(c.codes||[])[k],detail:w})))));ul.append(li)}
   const checks=el('div','card panel',[el('h2','',[t('dt.checks'),el('span','cnt',t('dt.passed_of',{n:passed,m:d.checks.length}))]),ul]);
   // Note
-  const by=i.review_by||'';
+  const by=i.review_by||'',ai=by!==''&&by!=='code';
   // The code's own note is rebuilt in the page's language from the same facts (src/ap/review.ts codeNote); a model's note stays its own words.
   const codeNote=()=>{const fs=i.findings.map(f=>finding(f)).filter(Boolean);return statusWords(i.status)+': '+(i.vendor||t('unknown_supplier'))+' · '+t('dt.invoice',{no:i.invoice_no||t('no_number')})+(i.total?', '+ma(i.currency,i.total):'')+'. '+(fs.length?cap(fs.join('; '))+'.':t('dt.note_nothing'))};
   // EU AI Act Art. 50(2) (v1.7.0): the note card says for machines whether a model wrote it (src/lib/aiMark.ts).
-  const noteCard=i.review_note?el('div','card notecard',[el('div','who',by.startsWith('claude:')?t('dt.note_by_model',{model:by.slice(7)}):t('dt.note_by_code')),el('p','',NL&&!by.startsWith('claude:')?codeNote():i.review_note)]):null;
-  if(noteCard)noteCard.setAttribute('data-ai-generated',by.startsWith('claude:')?'true':'false');
+  const noteCard=i.review_note?el('div','card notecard',[el('div','who',ai?t('dt.note_by_model',{model:by.slice(by.indexOf(':')+1)}):t('dt.note_by_code')),el('p','',NL&&!ai?codeNote():i.review_note)]):null;
+  if(noteCard)noteCard.setAttribute('data-ai-generated',ai?'true':'false');
   // Timeline
   const ol=el('ol','tl');for(const row of d.timeline){const [w,dt]=timelineWords(row);ol.append(el('li','',[el('div','',[el('span','w',w),el('span','at',stamp(row.at))]),dt?el('div','d',cap(dt)):null]))}
   const tl=el('div','card panel',[el('h2','',t('dt.timeline')),ol]);

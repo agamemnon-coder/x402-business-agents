@@ -83,7 +83,7 @@ import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
 import { fewMarks } from "../lib/marks.js";
-import { readByModel, readerName, readFromScan } from "../lib/readBy.js";
+import { aiName, readByModel, readerName, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
 
@@ -214,7 +214,7 @@ function glFor(db: DB, r: ApReading, readBy: string): { account: string; rule: s
   const earlier = (db.prepare("SELECT vendor, gl_account FROM ap_invoices WHERE status NOT IN ('blocked', 'rejected') ORDER BY received_at DESC").all() as { vendor: string; gl_account: string }[])
     .find((x) => r.vendor && skeleton(x.vendor) === skeleton(r.vendor));
   if (earlier) return { account: earlier.gl_account, rule: "as this supplier's earlier invoices" };
-  if (readByModel(readBy) && !readFromScan(readBy) && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: `suggested by ${readBy.startsWith("claude:") ? "Claude" : "a model"}, from the chart` };
+  if (readByModel(readBy) && !readFromScan(readBy) && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: `suggested by ${aiName(readBy)}, from the chart` };
   return { account: "6900", rule: "default for supplier invoices" };
 }
 
@@ -616,7 +616,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
     if (partly) findings.push(partly);
-    if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined));
+    if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));

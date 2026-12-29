@@ -14,6 +14,7 @@
 // staged export, POST /v1/users/{id}/erase). Reads only; every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
+import { notHere, readerRow } from "./aiReader.js";
 import { CLOSE_DAYS, WAIT_DAYS } from "./pilotEnd.js";
 import { companySaidClaudeOff, mayChooseClaude } from "./pilotReads.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
@@ -41,14 +42,14 @@ type Provider = { id: string; name: string; service: string; criticality: string
  * (it is on and the company can turn it off), null (on, and the company has no switch for it). */
 export interface Receiver { id: string; name: string; gets: string; where: string; always: boolean; company?: "off" | "can_turn_off" | null }
 /** Both ways to Claude stop on the one choice (./pilotReads.ts companyClaudeOff): asked before an invoice is read, a question is answered and the guard's findings are sorted (./guard.ts). */
-const CLAUDE_WAYS = new Set(["anthropic", "aws-bedrock"]);
+const CLAUDE_WAYS = new Set(["anthropic", "aws-bedrock", "microsoft-azure-ai"]);
 /** What a company says of Claude, for its own list; a choice that cannot be read fails the list. */
 export const claudeChoice = async (sql: Sql, tenantId: string): Promise<Receiver["company"]> =>
   (await companySaidClaudeOff(sql, tenantId)) ? "off" : (await mayChooseClaude(sql, tenantId)) ? "can_turn_off" : null;
 /** The services of the register that get company data: the level Restricted (docs/security/data-classification.md), so not a public list Purser only reads; `claude`: the company's say over Claude. */
 export const receivers = (claude: Receiver["company"]): Receiver[] => (REGISTER as { providers: Provider[] }).providers
-  .filter((p) => p.criticality !== "not-in-product")
-  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional", ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
+  .filter((p) => p.criticality !== "not-in-product" && !notHere(p.id))
+  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional" || p.id === readerRow(), ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
   .filter((p) => p.gets);
 export const REGISTER_AS_OF = (REGISTER as { as_of: string }).as_of;
 

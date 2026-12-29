@@ -21,3 +21,7 @@ export const readFromScan = (readBy: string): boolean => /^[^:]*-scan(?::|$)/.te
 export const READ_FROM_SCAN_SQL = "read_by LIKE '%-scan:%'";
 /** The name a model's reading is filed under: whose it is, whether from a scan's pages, and the model. */
 export const readerName = (source: string, model: string | null | undefined, scan = false): string => `${source}${scan ? "-scan" : ""}:${model}`;
+/** The model in such a name, or in a note's author (ap_invoices.review_by): what stands after the first colon. */
+export const modelIn = (by: string): string => by.slice(by.indexOf(":") + 1);
+/** Whose AI it is, in words for a person. */
+export const aiName = (by: string): string => (by.startsWith("claude") ? "Claude" : by.startsWith("azure") ? "Azure OpenAI" : "an AI model");

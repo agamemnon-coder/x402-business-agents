@@ -14,6 +14,7 @@
 // Which services: ./whoGets.ts, for this company, read before its switches go. test/copies-elsewhere.test.ts holds the
 // words below to that list, so a new service cannot be left out.
 import { holdsAccountOrAddress } from "../../src/lib/personalData.js";
+import { readerRow } from "./aiReader.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { twilioDelete, type AlertProviders } from "./alerts.js";
 import { randomToken } from "./crypto.js";
@@ -74,7 +75,7 @@ export const ASKS: Readonly<Record<string, { person: Ask; company: Ask }>> = {
       ask: { en: "Purser asks to close the company's account and cards there and to erase its suppliers, and which payments the law makes it keep, and until when.", nl: "Purser vraagt om het account en de kaarten van het bedrijf daar te sluiten en de leveranciers te wissen, en welke betalingen het volgens de wet moet bewaren, en tot wanneer." },
       todo: { en: "Ask to close the company's account and cards there and to erase its suppliers, and which payments the law makes it keep, and until when.", nl: "Vraag om het account en de kaarten van het bedrijf daar te sluiten en de leveranciers te wissen, en welke betalingen het volgens de wet moet bewaren, en tot wanneer." } },
   },
-  anthropic: both(MODEL), "aws-bedrock": both(MODEL),
+  anthropic: both(MODEL), "aws-bedrock": both(MODEL), "microsoft-azure-ai": both(MODEL),
   resend: both({ way: "itself", ask: { en: "Resend says it keeps sent e-mail 30 days. Purser sends nothing more there.", nl: "Resend zegt verstuurde e-mail 30 dagen te bewaren. Purser stuurt daar niets meer heen." } }),
   twilio: {
     person: own({ en: "WhatsApp alerts belong to a number, not to a person. An owner of the company takes this person's number out in Settings, Alerts.", nl: "WhatsApp-meldingen horen bij een nummer, niet bij een persoon. Een eigenaar van het bedrijf haalt het nummer van deze persoon weg bij Instellingen, Meldingen." }),
@@ -123,7 +124,7 @@ async function placesOf(sql: Sql, tenantId: string, person: string | null, d: De
   const by: Record<string, string> = { whatsapp: "twilio", email: d.mail === "cloudflare" ? "cloudflare" : "resend", slack: "slack", teams: "microsoft", ntfy: "ntfy" };
   for (const s of sent) if (by[s.v]) on.add(by[s.v]!);
   // Switched off since, but it read for this company before.
-  if (!on.has("anthropic") && (await rowsOf(sql, "SELECT 1 AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' LIMIT 1", [tenantId])).length) on.add("anthropic");
+  if (!on.has(readerRow()) && (await rowsOf(sql, "SELECT 1 AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' LIMIT 1", [tenantId])).length) on.add(readerRow());
   if (person) {
     // Sign-in and push services are a person's own: only the ones this person used.
     const signs = new Set((await rowsOf<{ v: string }>(sql, "SELECT DISTINCT provider AS v FROM identity_links WHERE tenant_id = ? AND user_id = ?", [tenantId, person])).map((r) => r.v));

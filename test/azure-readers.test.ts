@@ -17,7 +17,7 @@ import type { ScanReading } from "../src/ap/scan.js";
 import { apInvoice } from "../src/ap/store.js";
 import { secondOf } from "../src/azure/documentIntelligence.js";
 import { azureAsker, readersFor } from "../src/azure/readers.js";
-import { azureSettings } from "../src/azure/settings.js";
+import { azureSettings, roomOf } from "../src/azure/settings.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, type Budget } from "../src/engine/budget.js";
 import { accepted, ALL, analysed, azureFetch, DOCS, FIELDS, gone, json, LARGE, RESULT_ID, running, said, SETTINGS_TEXT, settingsOf, SMALL, tokens, type Answer, type Sent } from "./fakes/azure.js";
@@ -63,6 +63,7 @@ describe("Azure OpenAI reads an invoice's text", () => {
     ["is cut off, although what came fits", () => [said(OWN, { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } })], "ai_reading_refused", /cut off/],
     ["is cut off in the middle", () => [said(JSON.stringify(OWN).slice(0, 80))], "ai_reading_refused", /not JSON/],
     ["gives the wrong shape", () => [said({ ...OWN, total: 484 })], "ai_reading_refused", /does not fit its schema \(total\)/],
+    ["gives a text it did not finish, in an answer that says it is whole", () => [said(OWN, { output: [{ type: "message", status: "incomplete", content: [{ type: "output_text", text: JSON.stringify(OWN) }] }] })], "ai_reading_refused", /its text was not completed/],
     ["gives two texts", () => [said(OWN, { output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(OWN) }, { type: "output_text", text: "{}" }] }] })], "ai_reading_refused", /no single text/],
     ["is another model", () => [said(OWN, { model: "stand-in-other-2026-01-02" })], "ai_reading_refused", /model unexpected/],
     ["answers something else than an answer", () => [json({ hello: 1 })], "ai_reading_refused", /does not fit/],
@@ -83,6 +84,13 @@ describe("Azure OpenAI reads an invoice's text", () => {
     // The classifying question cost 1000 x 1 + 200 x 4 micro-USD; the one that was not used cost something too.
     expect(1e6 - w.budget.left()).toBeGreaterThan(1_800);
     expect(w.sent.every((s) => s.redirect === "error")).toBe(true);
+  });
+
+  it("the person who has to look is told whose AI did not answer", async () => {
+    const { inv } = await fileText([json({}, 500)]);
+    const { detail } = inv.findings.find((f) => f.code === "ai_unavailable")!;
+    expect(detail).toContain("Azure OpenAI could not be reached");
+    expect(detail).not.toContain("Claude");
   });
 
   it("does not answer in time: it is left, and held", async () => {
@@ -120,6 +128,31 @@ describe("Azure OpenAI reads an invoice's text", () => {
     expect(rows("azure.capped")[0]).toMatchObject({ reason: "action_budget", model: SMALL });
   });
 
+  it("two questions at once never have the same room: the worst case is taken before a question is sent, and what it did not cost given back", async () => {
+    const { ApReadingSchema } = await import("../src/ap/reading.js");
+    const ask = (w: ReturnType<typeof world>) => w.reader.ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    await ask(world([], { budget: actionBudget(1) }));
+    const worst = rows("azure.capped").at(-1)!.worst_case_usd_micros as number;
+    const w = world([said(OWN), said(OWN)], { budget: actionBudget(worst) });
+    expect((await Promise.all([ask(w), ask(w), ask(w)])).map((r) => r.source)).toEqual(["azure", "fallback", "fallback"]);
+    expect(w.sent).toHaveLength(1);
+    expect(w.budget.left()).toBe(worst - 1_800);
+    // Room for it again, now that it is known what the first one cost.
+    expect((await ask(world([said(OWN)], { budget: actionBudget(worst + 1_800) }))).source).toBe("azure");
+  });
+
+  it("a source of tokens that hangs is left at the deadline: nothing was sent, nothing is spent", async () => {
+    const { ApReadingSchema } = await import("../src/ap/reading.js"), f = azureFetch([]), budget = actionBudget(1e6), hang = { get: () => new Promise<string>(() => undefined), forget: () => undefined };
+    const read = await azureAsker(db, settingsOf(), { openai: hang, documents: hang }, { budget, evaluated: ALL, fetcher: f.fetcher, timeoutMs: 50 }).ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    expect(read).toMatchObject({ source: "fallback", held: "unavailable" });
+    expect([f.sent.length, budget.left()]).toEqual([0, 1e6]);
+  });
+
+  it("a model that thinks has the room Microsoft advises unless the setting says otherwise; another has what Claude has", () => {
+    const { openai: { read, review } } = azureSettings({ AZURE_READERS: SETTINGS_TEXT })!;
+    expect([roomOf(read), roomOf(review), roomOf({ ...review, max_output_tokens: 6_000 })]).toEqual([4_000, 25_000, 6_000]);
+  });
+
   it("a company that reads without AI meanwhile: nothing is sent, nothing spent, nothing held for it", async () => {
     const w = world([], { stop: async () => "company_off" }), inv = await file(w, await pdfOf(NL));
     expect(w.sent).toEqual([]);
@@ -144,9 +177,9 @@ describe("Azure OpenAI reads an invoice's text", () => {
 
   it("reads it: filed under its own name, never Claude's, at its real cost; asked as the documentation says, without a key and not kept", async () => {
     const { w, inv } = await fileText([said({ ...OWN, gl_account: "6200" })]);
-    expect(inv).toMatchObject({ read_by: `azure:${SMALL}`, status: "ready", total: "484.00", gl_account: "6200", gl_rule: "suggested by a model, from the chart" });
+    expect(inv).toMatchObject({ read_by: `azure:${SMALL}`, status: "ready", total: "484.00", gl_account: "6200", gl_rule: "suggested by Azure OpenAI, from the chart" });
     expect(1e6 - w.budget.left()).toBe(2 * 1_800);
-    expect(rows("azure.read").at(-1)).toMatchObject({ model: SMALL, request_id: "req-1", cost_usd_micros: 1_800, usage: { input: 1000, output: 200 } });
+    expect(rows("azure.read").at(-1)).toMatchObject({ model: SMALL, request_id: "req-1", served: SMALL, cost_usd_micros: 1_800, usage: { input: 1000, output: 200 } });
     expect(rows("claude.read")).toEqual([]);
     const q = w.sent[1]!;
     expect(q).toMatchObject({ method: "POST", url: "https://purser-test.openai.azure.com/openai/v1/responses", auth: "Bearer stand-in-token-0" });
@@ -178,7 +211,7 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(inv).toMatchObject({ read_by: `azure-scan:${SMALL}`, status: "ready", total: "484.00" });
     expect(verdict()).toMatchObject({ agreed: true, model: DOCS, differ: [] });
     const [post, get, , del] = w.sent.slice(2);
-    expect(post).toMatchObject({ method: "POST", url: "https://purser-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice:analyze?_overload=analyzeDocument&api-version=2024-11-30&pages=1-3" });
+    expect(post).toMatchObject({ method: "POST", url: "https://purser-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice:analyze?_overload=analyzeDocument&api-version=2024-11-30&pages=1-1" });
     expect(Object.keys(post!.body!)).toEqual(["base64Source"]);
     expect(get!.url).toBe(`https://purser-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice/analyzeResults/${RESULT_ID}?api-version=2024-11-30`);
     // The document and its result are taken away at the service.
@@ -189,12 +222,20 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(JSON.stringify(w.sent[0]!.body)).not.toBe(JSON.stringify(w.sent[1]!.body));
   });
 
+  const ways = (...valueObject: Record<string, unknown>[]) => ({ PaymentDetails: { valueArray: valueObject.map((v) => ({ valueObject: v })) } }), GOOD = { IBAN: { content: "NL91 ABNA 0417 1643 00" } };
   const pay = (...ibans: string[]) => ({ PaymentDetails: { valueArray: ibans.map((i) => ({ valueObject: { IBAN: { content: i, valueString: i } } })) } });
   const total = (amount: number | undefined, currencyCode: string | undefined = "EUR") => ({ content: "x", valueCurrency: { ...(amount === undefined ? {} : { amount }), ...(currencyCode ? { currencyCode } : {}) } });
   const holds: [string, Record<string, unknown>, string][] = [
     ["another account", pay("NL02 ABNA 0123 4567 89"), "second_reader_account"],
     ["the letter O for a zero in it", pay("NL91 ABNA O417 1643 00"), "second_reader_account"],
     ["two accounts, one of them right", pay("NL91 ABNA 0417 1643 00", "NL02 ABNA 0123 4567 89"), "second_reader_account"],
+    ["a plain account number beside the right IBAN", ways(GOOD, { BankAccountNumber: { content: "0123456789" } }), "second_reader_account"],
+    ["another account number in the IBAN's own entry", ways({ ...GOOD, BankAccountNumber: { content: "0123456789" } }), "second_reader_account"],
+    ["a second IBAN with an empty value, its print another account", ways(GOOD, { IBAN: { valueString: "", content: "NL02ABNA0123456789" } }), "second_reader_account"],
+    ["a second IBAN it saw and could not read", ways(GOOD, { IBAN: { valueString: "", content: "" } }), "second_reader_account"],
+    ["a value that is not what is printed", ways({ IBAN: { valueString: "NL91 ABNA 0417 1643 00", content: "NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
+    ["a biller's code beside the right IBAN", ways(GOOD, { BPayBillerCode: { content: "123456" } }), "second_reader_account"],
+    ["a currency on one of its two totals", { AmountDue: { content: "484,00", valueCurrency: { amount: 484 } } }, "second_reader_currency"],
     ["no account", { PaymentDetails: undefined }, "second_reader_account"],
     ["another amount", { InvoiceTotal: total(4840) }, "second_reader_amount"],
     ["an amount of parts of a cent", { InvoiceTotal: total(484.001) }, "second_reader_amount"],
@@ -210,6 +251,45 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(inv).toMatchObject({ status: "needs_review", total: "484.00" });
     expect(inv.reading.iban).toBe(IBAN);
     expect(verdict()).toMatchObject({ agreed: false, differ: expect.arrayContaining([differ]) });
+  });
+
+  it("a person is told what is printed, not that nothing was: two accounts, two totals; and never a number of an account", async () => {
+    const { inv } = await fileScan([accepted(), analysed({ ...FIELDS, ...pay("NL91 ABNA 0417 1643 00", "NL11 INGB 0990 0000 00"), AmountDue: total(500) }), gone()]);
+    const { detail } = inv.findings.find((f) => f.code === "read_from_scan")!;
+    expect(detail).toContain("account: read “ending 4300”, the second time “2 accounts printed, not one”");
+    expect(detail).toContain("the second time “2 totals that are not one amount”");
+    expect(detail).not.toMatch(/“nothing”|INGB|0990/);
+  });
+
+  it("fewer pages read than the document has (the free tier reads two): held, although every field agrees; the pages it read are what it costs", async () => {
+    const { readScan } = await import("../src/ap/scan.js"), pages = (n: number) => ({ pages: Array.from({ length: n }, (_, k) => ({ pageNumber: k + 1 })) });
+    for (const [read, agreed] of [[2, false], [4, false], [3, true]] as const) {
+      const w = world([said(SCAN), said(SCAN), accepted(), analysed(FIELDS, pages(read)), gone()]);
+      const out = await readScan(db, w.reader, await scanPdf(), String(read).repeat(64), 3, {}, now);
+      expect(out, `${read} of 3`).toMatchObject({ agreed, differ: agreed ? [] : ["second_reader_answer"] });
+      expect(w.sent[2]!.url).toMatch(/&pages=1-3$/);
+      if (read === 2) expect(rows("azure.fallback").at(-1)).toMatchObject({ note: "it read 2 of 3 pages", cost_usd_micros: 20_000, deleted_at_service: true });
+    }
+  });
+
+  it("without the number of pages it is not asked at all, so nothing is confirmed", async () => {
+    const { secondRead } = await import("../src/ap/secondReader.js"), w = world([]);
+    expect(await secondRead(db, w.reader, new Uint8Array([37]), "a".repeat(64), { vendor: "x", iban: IBAN, account_number: "", routing_value: "", total: "1.00", currency: "EUR", due_date: "" }, SMALL, now)).toMatchObject({ agreed: false });
+    expect(w.sent).toEqual([]);
+  });
+
+  it("it is asked for its result every two seconds at most, and later where it asks for that", async () => {
+    const { w } = await fileScan([accepted(), running(), json({ status: "running" }, 200, { "retry-after": "7" }), json({ status: "running" }), analysed(), gone()]);
+    expect(w.slept).toEqual([2_000, 2_000, 7_000, 2_000]);
+  });
+
+  it("a deletion that did not work is on record as that, after an answer and after none", async () => {
+    await fileScan([accepted(), analysed(), json({}, 500)]);
+    expect(rows("azure.read").at(-1)).toMatchObject({ model: DOCS, deleted_at_service: false });
+    await fileScan([accepted(), json({ status: "partly" }), json({}, 500)]).catch(() => undefined);
+    const w = world([said(SCAN), said(SCAN), accepted(), json("x", 500), json({}, 500)]);
+    await file(w, await scanPdf(220));
+    expect(rows("azure.fallback").filter((r) => r.request_id === RESULT_ID)[0]).toMatchObject({ deleted_at_service: false });
   });
 
   const nothing: [string, () => Answer[]][] = [
@@ -241,12 +321,14 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget, evaluated: ALL, fetcher: f.fetcher, now: () => at, sleep: async (ms) => { at += ms; }, timeoutMs: 5_000 });
     const { secondRead } = await import("../src/ap/secondReader.js");
     // The played service has more "running" than fit; the last request has to be the DELETE.
-    const v = await secondRead(db, reader, new Uint8Array([37]), "a".repeat(64), { vendor: "x", iban: IBAN, account_number: "", routing_value: "", total: "1.00", currency: "EUR", due_date: "" }, SMALL, now);
+    const v = await secondRead(db, reader, new Uint8Array([37]), "a".repeat(64), { vendor: "x", iban: IBAN, account_number: "", routing_value: "", total: "1.00", currency: "EUR", due_date: "" }, SMALL, now, { pages: 1 });
     expect(v).toMatchObject({ agreed: false, differ: ["second_reader_answer"] });
     expect(f.sent.at(-1)!.method).toBe("DELETE");
     expect(f.sent.filter((s) => s.method === "GET").length).toBeLessThan(6);
     expect(f.sent.filter((s) => s.method === "POST")).toHaveLength(1);
-    expect(1e6 - budget.left()).toBe(30_000);
+    expect(1e6 - budget.left()).toBe(10_000);
+    // Whether the document was taken away is on record also when nothing came of it.
+    expect(rows("azure.fallback").at(-1)).toMatchObject({ note: "call failed: timed out", request_id: RESULT_ID, deleted_at_service: true });
   });
 
   it("it is asked the second question only: a scan's own two readings never come from it, so none of its figures is filed", async () => {
@@ -259,8 +341,11 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
   });
 
   it("its fields, as they are: spaces are no difference to an IBAN and nothing else is mended", () => {
-    expect(secondOf(FIELDS as never)).toEqual({ supplier: "Zeeland Verpakkingen B.V.", iban: IBAN, account_number: "", routing_value: "", amount: "484.00", currency: "EUR", due_date: "2026-11-17" });
-    expect(secondOf({} as never)).toEqual({ supplier: "", iban: "", account_number: "", routing_value: "", amount: "", currency: "", due_date: "" });
+    expect(secondOf(FIELDS as never)).toEqual({ value: { supplier: "Zeeland Verpakkingen B.V.", iban: IBAN, account_number: "", routing_value: "", amount: "484.00", currency: "EUR", due_date: "2026-11-17" } });
+    expect(secondOf({} as never)).toEqual({ value: { supplier: "", iban: "", account_number: "", routing_value: "", amount: "", currency: "", due_date: "" } });
+    // The same account twice is one; an account number that is the end of its own IBAN is one; a BIC alone names none.
+    for (const more of [{ IBAN: { content: "NL91ABNA0417164300" } }, { IBAN: { content: "NL91 ABNA 0417 1643 00" }, BankAccountNumber: { content: "0417164300" } }, { SWIFT: { content: "ABNANL2A" } }])
+      expect(secondOf(ways(GOOD, more) as never).value.iban, JSON.stringify(more)).toBe(IBAN);
   });
 });
 

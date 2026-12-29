@@ -10,6 +10,7 @@
 // owner) is not shown, each with its reason below. test/who-gets-your-data.test.ts holds the rules to the register, so a
 // new service cannot be left out. Every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
+import { notHere } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
 import { companyClaudeOff, isPilot } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -71,6 +72,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   airwallex: (u, d) => (d.bank === false && !u.airwallex ? "off" : "always"),
   // Claude reads the invoices until the company switches it off; Amazon is the second road to the same models.
   anthropic: claude,
+  // In the sandbox on Azure, in their place (./aiReader.ts); a deployment shows only its own.
+  "microsoft-azure-ai": claude,
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
   // Where Cloudflare sends the mail, nothing goes to Resend.
@@ -95,7 +98,6 @@ const PUBLIC_LIST = "a public list or service Purser reads from: nothing of a co
 /** The services of the register that get nothing of a company in Purser Cloud, and why. */
 export const NEVER: Readonly<Record<string, string>> = {
   "cloudflare-workers-ai": "a company's question to Ask Purser goes to Claude only (cloud/src/ask/routes.ts); this second model answers on Purser's public pages and in the demo",
-  "microsoft-azure-ai": "not in use: two readers for a separate sandbox on Azure with made-up invoices; this deployment does not carry their code",
   "visa-airi": "one recorded test purchase of Purser itself, never a company's payment",
   alta: "the testnet carries Purser's own agents and the hash of a log, never a company's invoice or person",
   github: "Purser's source code and its checks; signing in with GitHub gives Purser an address and sends GitHub no data of the company",
@@ -113,13 +115,13 @@ export const NEVER: Readonly<Record<string, string>> = {
   "fido-metadata": PUBLIC_LIST, "globalsign-crl": PUBLIC_LIST,
 };
 
-const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock"];
+const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock", "microsoft-azure-ai"];
 const placeOf = (p: Provider): Place => (/created in the EU jurisdiction/.test(p.location) ? "eu_in_part" : p.transfer.data_country === "US" ? "us" : null);
 
 /** Every service that gets, or could get, this company's data, sorted; the register's own words for what and where. */
 export async function whoGets(sql: Sql, tenantId: string, d: Deployment = {}): Promise<Party[]> {
   const u = await usesOf(sql, tenantId);
-  return PROVIDERS.filter((p) => RULES[p.id]).map((p) => ({ p, group: RULES[p.id]!(u, d) })).map(({ p, group }) => ({
+  return PROVIDERS.filter((p) => RULES[p.id] && !notHere(p.id)).map((p) => ({ p, group: RULES[p.id]!(u, d) })).map(({ p, group }) => ({
     id: p.id, name: p.name, does: p.service, data: (p.data_shared ?? []).filter((x) => x.level === "Restricted" || x.level === "Secret").map((x) => x.what), where: p.location, place: placeOf(p), group,
     ...(group === "on" && CLAUDE.includes(p.id) ? { switch_at: CLAUDE_SWITCH } : {}),
   }));

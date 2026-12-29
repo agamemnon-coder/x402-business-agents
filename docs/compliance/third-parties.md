@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 42](../assets/badges/providers-42-007f78.svg)](#the-register)&nbsp;[![Critical: 3](../assets/badges/critical-3-46596a.svg)](exit-plans.md)&nbsp;[![Contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md)
+[![Providers: 43](../assets/badges/providers-43-007f78.svg)](#the-register)&nbsp;[![Critical: 3](../assets/badges/critical-3-46596a.svg)](exit-plans.md)&nbsp;[![Contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md)
 
 </div>
 
@@ -41,13 +41,13 @@ flowchart LR
   P --> github
   eusanctionslist["European Commission (EU consolidated financial sanctions list)<br/>important"]
   P --> eusanctionslist
-  OPT["34 optional integrations<br/>opt-in, per company"]
+  OPT["35 optional integrations<br/>opt-in, per company"]
   P -.-> OPT
 ```
 
 ## The register
 
-42 providers: 3 critical, 4 important, 34 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
+43 providers: 3 critical, 4 important, 35 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
 
 | Provider | Function for Purser | Data it receives (level) | Criticality | Hosts the code calls | Location | Contract | Exit and substitution |
 |---|---|---|---|---|---|---|---|
@@ -66,6 +66,7 @@ flowchart LR
 | **Exact Online** | Bookkeeping sink (opt-in) | Invoices, suppliers and journal entries (Restricted) | optional (opt-in) | `start.exactonline.nl` | The provider's (docs/privacy/data-inventory.md) | none: a developer app | Any other bookkeeping sink, or none |
 | **Odoo** | Bookkeeping sink (opt-in) | Invoices, suppliers and journal entries (Restricted) | optional (opt-in) | none (Each company's own Odoo address, set by the company) | The provider's (docs/privacy/data-inventory.md) | none | Any other bookkeeping sink, or none |
 | **Microsoft (Entra ID, Graph, Business Central, Teams)** | Sign-in to Purser Cloud (opt-in); Invoice source and bookkeeping sink (opt-in); Approval alerts to the company's own Teams channel (opt-in) | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message (Restricted) | optional (opt-in) | `login.microsoftonline.com`, `graph.microsoft.com`, `api.businesscentral.dynamics.com` (A Teams incoming webhook is the company's own URL) | The provider's (docs/privacy/data-inventory.md) | none: developer apps | Passkey sign-in without a linked account; other invoice sources |
+| **Microsoft (Azure OpenAI, Document Intelligence)** | Reads an invoice; code checks it. Never approves or pays | Nothing today. In use: the text and pages of that sandbox's invoices (Restricted) | optional (opt-in) | none (The owner's Azure resources named in AZURE_READERS) | Not in use | none in use | Purser's parser, or Claude |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | Sign-in to Purser Cloud (opt-in); Invoice source (opt-in) | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder (Restricted) | optional (opt-in) | `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`, `gmail.googleapis.com`, `sheets.googleapis.com` | The provider's (docs/privacy/data-inventory.md) | none: developer apps | Passkey sign-in without a linked account; other invoice sources |
 | **Apple (Sign in with Apple)** | Sign-in to Purser Cloud (opt-in) | A sign-in request; Purser receives the account's subject and e-mail (Restricted) | optional (opt-in) | `appleid.apple.com` | The provider's (docs/privacy/data-inventory.md) | none: a developer account | Passkey sign-in without a linked account |
 | **Mozilla (push messages to Firefox)** | Tells an approver's own Firefox that something waits for their Face ID (opt-in) | The browser's own push address, and a message sealed to that browser that says how many payments wait: no amount, no supplier, no link (Restricted) | optional (opt-in) | none (updates.push.services.mozilla.com, only when a person at the company switches on push messages in Firefox: the browser names the address, and only the push services in cloud/src/headless/push.ts are taken) | The provider's (docs/privacy/data-inventory.md) | none: the browser's own push service, used without an account | Another browser, or e-mail, WhatsApp, Slack or Teams alerts |
@@ -115,6 +116,7 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **Exact Online** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Odoo** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Microsoft (Entra ID, Graph, Business Central, Teams)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Microsoft (Azure OpenAI, Document Intelligence)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Apple (Sign in with Apple)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Mozilla (push messages to Firefox)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
