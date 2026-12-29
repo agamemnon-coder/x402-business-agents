@@ -54,8 +54,8 @@ Once, before the first run, in Azure. Only the owner of the subscription can do 
 
 1. **The kinds of service it uses are switched on** (Subscriptions, the subscription, Resource providers, Register). Needed: `Microsoft.App`,
    `Microsoft.ContainerRegistry`, `Microsoft.ContainerService`, `Microsoft.Insights`, `Microsoft.KeyVault`, `Microsoft.ManagedIdentity`,
-   `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage`. On 29 December 2026 all were, **except
-   `Microsoft.ContainerService`**: no template names it, but Microsoft's own steps for an environment in a network of one's own
+   `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage`. The portal's list shows which are.
+   `Microsoft.ContainerService` is easily missed: no template names it, but Microsoft's own steps for an environment in a network of one's own
    [register it](https://learn.microsoft.com/azure/container-apps/vnet-custom). It costs nothing.
 2. **The app `purser-github` has two roles on `purser-azure`**: Contributor, to build, and Role Based Access Control Administrator, to give the
    two identities theirs. Without the second the first start stops at the foundation.
@@ -74,14 +74,22 @@ Then Actions, **azure-deploy**, Run workflow, on `main`:
 | `first start` | Once. Builds; shows what would change; then foundation, keys, the check of the share, the data folder, the server |
 | `new version` | Builds; shows what would change; foundation; stops the server that runs, sees that it is gone, starts the new one, asks for its health. Refused before a first start got as far as the data folder |
 | `check the share` | Renews the setup jobs and runs the check, nothing else. The server may run beside it: it has a folder and a lease of its own |
-| `stop the server` | Stops it and keeps everything. It waits behind no other run, only for your approval. If another run is under way, cancel that one first, or it may start a server afterwards |
+| `stop the server` | Stops it, and a deployment of one that Azure is still at, and keeps everything. It waits behind no other run, only for your approval |
+
+**To stop in a hurry: first cancel the run that is under way or waiting, then choose `stop the server`.** Cancelling a run in GitHub does not
+cancel what it already asked of Azure; the stop does that. But a run that was not cancelled can still start a server after the stop.
 
 You approve twice: before the what-if, which changes nothing, and after you have read it. The server is away for a minute or more during a
 new version. That is on purpose: two servers on one set of ledgers is the worst that can happen to them.
 
 Before the very first start there is nothing to compare with, so the what-if lists what the templates make instead.
 
-If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is.
+If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is. If Azure refused the
+first server itself, for example because it could not read a key, choose `new version`.
+
+One case has no button: the first start was cut off in the moment its files were made, and the server refuses the folder as not whole. **Only
+if no company was ever made here**: delete the Container App if there is one, delete the file share `ledgers` in the portal, and choose
+`first start` again. The share can be brought back for 14 days.
 
 The address is in the portal: `purser-azure`, Container App `purser`, Application Url. It belongs to the environment. If the environment
 is made anew, the address is another one, and every passkey made at the old one is of no use.

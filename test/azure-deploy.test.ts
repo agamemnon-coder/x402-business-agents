@@ -64,6 +64,28 @@ describe("the workflow", () => {
     for (const j of Object.values(wf.jobs)) expect(JSON.stringify(j.env ?? {})).not.toContain("secrets.");
   });
 
+  it("after the images are unpacked, last before anything runs, the commit's files and the templates are looked at again", () => {
+    const steps = wf.jobs.deploy!.steps, at = steps.findIndex((s) => s.run?.includes("git diff"));
+    expect(steps.findIndex((s) => s.with?.name === "azure-images")).toBeLessThan(at);
+    expect(steps.findIndex((s) => s.run?.includes("deploy.sh"))).toBeGreaterThan(at);
+    const repo = mkdtempSync(join(tmpdir(), "purser-azure-diff-")), git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.hooksPath=/dev/null", ...a], { cwd: repo, encoding: "utf8" });
+    git("init", "-q");
+    writeFileSync(join(repo, "deploy.sh"), "good\n");
+    git("add", "."); git("commit", "-qm", "x");
+    const commit = git("rev-parse", "HEAD").stdout.trim();
+    mkdirSync(join(repo, "azure-templates"));
+    for (const f of ["foundation", "jobs", "app"]) writeFileSync(join(repo, "azure-templates", `${f}.json`), f);
+    const sums = spawnSync("sha256sum", ["foundation.json", "jobs.json", "app.json"], { cwd: join(repo, "azure-templates"), encoding: "utf8" }).stdout.trimEnd();
+    const run = (c = commit) => spawnSync("bash", ["-c", steps[at]!.run!], { cwd: repo, env: { PATH: process.env.PATH, BUNDLE: "azure-templates", SUMS: sums, COMMIT: c } }).status;
+    expect([run(), run("another")]).toEqual([0, 1]);
+    writeFileSync(join(repo, "azure-templates/app.json"), "another");
+    expect(run()).not.toBe(0);
+    writeFileSync(join(repo, "azure-templates/app.json"), "app");
+    writeFileSync(join(repo, "deploy.sh"), "bad\n");
+    expect(run()).not.toBe(0);
+    rmSync(repo, { recursive: true });
+  });
+
   it("a template that is not the compiled one stops the job before the sign-in", () => {
     const at = mkdtempSync(join(tmpdir(), "purser-azure-sums-")), check = wf.jobs.deploy!.steps.find((s) => s.env?.SUMS)!.run!;
     for (const f of ["foundation", "jobs", "app"]) writeFileSync(join(at, `${f}.json`), f);
@@ -203,7 +225,7 @@ describe("its steps", () => {
     }
     // "There is none", and a list that has one.
     const odd = rig({ servers: 1 }).run("stop_old");
-    expect([odd.status, odd.said.includes("and that there are 1")]).toEqual([1, true]);
+    expect([odd.status, odd.said.includes("a list of servers has 1")]).toEqual([1, true]);
     expect(rig({}).run("stop_old").status).toBe(0);
   });
 
@@ -216,8 +238,53 @@ describe("its steps", () => {
     expect(again.status, again.said).toBe(0);
   });
 
+  it("a deployment that a cancelled run left behind in Azure is cancelled, and what it had already asked for is stopped too", () => {
+    const left = (more: object) => ({ name: "purser-app-11-1", state: "Running", makes: "purser--r11-1", ...more });
+    // Nothing there yet, and it would make a server while the stop looks elsewhere.
+    const early = rig({ deployments: [left({ makesAfter: 3 })] } as unknown as World), a = early.run("stop_old");
+    expect([a.status, early.world().deployments, early.world().app]).toEqual([0, [expect.objectContaining({ state: "Canceled" })], undefined]);
+    // Its server was asked for before it was cancelled: it comes all the same, and is stopped.
+    for (const world of [{}, running()]) {
+      const late = rig({ ...world, deployments: [left({ asked: true, makes: "purser--late" })] } as unknown as World), b = late.run("stop_old");
+      expect(b.status, b.said).toBe(0);
+      expect(late.world().app!.revisions["purser--late"]).toMatchObject({ active: false, replicas: 0 });
+    }
+    // It cannot be cancelled any more, and ends by itself.
+    const slow = rig({ deployments: [left({ stubborn: true, makesAfter: 2 })] } as unknown as World), c = slow.run("stop_old", { STOP_WITHIN: "20" });
+    expect([c.status, slow.world().app!.revisions["purser--r11-1"]]).toEqual([0, expect.objectContaining({ active: false, replicas: 0 })]);
+    // It does not end: nothing is said to be stopped.
+    const never = rig({ deployments: [left({ stubborn: true })] } as unknown as World).run("stop_old");
+    expect([never.status, never.said.includes("Azure is still making one (purser-app-11-1)"), /No server runs$|is stopped/m.test(never.said)]).toEqual([1, true, false]);
+    // On the second page, among others and finished ones.
+    const other = (name: string, state = "Succeeded") => ({ name, state });
+    const paged = rig({ pages: 2, deployments: [other("purser-app-9-1"), other("purser-foundation-11-1", "Running"), other("purser-app-10-1", "Failed"), left({})] } as unknown as World);
+    expect([paged.run("stop_old").status, (paged.world().deployments as { state: string }[]).map((d) => d.state)]).toEqual([0, ["Succeeded", "Running", "Failed", "Canceled"]]);
+    expect(rig({ pages: 1, nextLink: "https://example.test/x", deployments: [other("a"), other("b")] } as unknown as World).run("stop_old").status).toBe(1);
+  });
+
+  it("the stop ends with what it cannot do for the one who asked for it", () => {
+    for (const world of [{}, running()]) {
+      const last = rig(world as World).run("stop_old", { WHAT: "stop the server" }).said.trimEnd().split("\n").at(-1);
+      expect(last).toContain("First cancel the other runs of azure-deploy, then stop");
+    }
+    expect(rig(running()).run("stop_old").said).not.toContain("First cancel");
+    expect(wf.jobs.stop!.env!.WHAT).toBe("stop the server");
+  });
+
+  it("a server Azure refused before it had a version is in nobody's way: the next run takes the vault's keys and starts it", () => {
+    const refusedOnce = (more = {}) => ({ keys: keys("v2"), jobs: first, serves: COMMIT, app: { state: "Failed", given: { keyUrls: { value: { "oauth-token-key": url("oauth-token-key", "v1") } } }, revisions: {}, ...more } }) as unknown as World;
+    const r = rig(refusedOnce());
+    for (const step of ["push_server", "app_valid", "stop_old", "app", "healthy"]) { const out = r.run(step); expect(out.status, `${step}: ${out.said}`).toBe(0); }
+    expect(r.world().app!.given!.keyUrls!.value).toEqual(Object.fromEntries(NAMES.map((k) => [k, url(k, "v2")])));
+    // It names a version, and the list has none: that is not clear, and not this.
+    for (const step of ["app_valid", "stop_old"]) { const odd = rig(refusedOnce({ latest: "purser--r11-1" })); odd.run("push_server"); expect(odd.run(step).status, step).toBe(1); }
+    const none = rig({ ...refusedOnce(), jobs: undefined } as unknown as World);
+    none.run("push_server");
+    expect(none.run("app_valid").said).toContain("choose \"first start\"");
+  });
+
   it("an old server that does not end, or of which it is not certain: nothing new is started", () => {
-    for (const [more, why] of [[{ stuck: true }, "it is not certain that it is gone"], [{ down: "/deactivate" }, "stopping purser--r11-1"], [{ down: "/replicas" }, "it is not certain that it is gone"], [{ down: "purser/revisions" }, "None was stopped"]] as const) {
+    for (const [more, why] of [[{ stuck: true }, "a container of purser--r11-1 is still there"], [{ down: "/deactivate" }, "purser--r11-1"], [{ down: "/replicas" }, "a container of purser--r11-1"], [{ down: "purser/revisions" }, "its versions could not be read"], [{ down: "Resources/deployments" }, "whether Azure is making one is not known"]] as const) {
       const r = rig(running(more as unknown as World)), out = r.run("stop_old");
       expect([out.status, Object.keys(r.world().app!.revisions)]).toEqual([1, ["purser--r11-1"]]);
       expect(out.said).toContain(why);
@@ -239,8 +306,8 @@ describe("its steps", () => {
     const half = rig({ keys: keys(), jobs: first } as unknown as World);
     half.run("push_server");
     expect(half.run("app_valid").status).toBe(0);
-    const again = half.run("first_start");
-    expect([again.status, again.said.includes("made by an earlier first start"), half.calls().includes("/start?")]).toEqual([0, true, false]);
+    // Asked again, the job looks at the folder itself: an old run on the list says nothing about a share that was made anew.
+    expect([half.run("first_start").status, half.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
     const fresh = rig({ jobs: { "purser-first-start": [] } } as unknown as World);
     expect([fresh.run("first_start").status, fresh.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
   });
@@ -252,8 +319,15 @@ describe("its steps", () => {
     const r = rig(world);
     expect(r.run("tidy").status).toBe(0);
     expect(r.world().repositories).toEqual([...old.filter((n) => n !== "purser-server-r2-1"), ...others]);
-    const blind = rig({ ...world, down: "revisions" } as unknown as World), out = blind.run("tidy");
-    expect([out.status, (blind.world().repositories as string[]).length, out.said.includes("so none was removed")]).toEqual([0, 10, true]);
+    // The version that names the oldest one is on the second page.
+    const paged = rig({ ...world, pages: 1 } as unknown as World);
+    expect([paged.run("tidy").status, (paged.world().repositories as string[]).includes("purser-server-r1-1")]).toEqual([0, true]);
+    // The server is healthy by then: nothing that goes wrong here makes the run red.
+    for (const [more, removed] of [[{ down: "revisions" }, 0], [{ nextLink: "https://example.test/", pages: 1 }, 0], [{ fails: { "resource list": 9 } }, 0], [{ fails: { "repository list": 9 } }, 0], [{ fails: { "group show": 9 } }, 0], [{ fails: { "repository delete": 9 } }, 0], [{ down: "jobs/purser-keys" }, 0]] as const) {
+      const blind = rig({ ...world, ...more } as unknown as World), out = blind.run("tidy");
+      expect([out.status, 10 - (blind.world().repositories as string[]).length, out.said.includes("::error::"), out.said.includes("::warning::")], JSON.stringify(more)).toEqual([0, removed, false, true]);
+      expect(visible(out.said)).not.toMatch(SECRETLY);
+    }
   });
 
   it("each run's image has a repository of its own, so the registry is never asked for a layer it has", () => {
@@ -307,7 +381,7 @@ describe("its steps", () => {
     const two = running();
     two.app!.revisions["purser--r12-1"] = { active: true, replicas: 1, health: "Healthy" };
     const out = rig(two).run("healthy");
-    expect([out.status, out.said.includes("more than one version of the server is active")]).toEqual([1, true]);
+    expect([out.status, out.said.includes("not exactly one version of the server is active")]).toEqual([1, true]);
   });
 
   it("a job's own run is waited for, not an older one, and one that fails stops everything after it", () => {
@@ -315,6 +389,9 @@ describe("its steps", () => {
     expect(rig({ jobs }).run("check_share").status).toBe(0);
     const out = rig({ jobs, jobEnds: "Failed" }).run("check_share");
     expect([out.status, out.said.includes("the job purser-share-check did not succeed (Failed)")]).toEqual([1, true]);
+    // A start that Azure refuses is known at once; one it does not answer to is looked for on the list.
+    const no = rig({ jobs, refusesStart: true }), began = Date.now(), said = no.run("check_share", { POLL_SECONDS: "1" });
+    expect([said.status, said.said.includes("Azure refused to start the job purser-share-check (ContainerAppImageRequired)"), Date.now() - began < 30_000]).toEqual([1, true, true]);
     expect(rig(running()).run("no_server_yet").said).toContain("a first start is once");
     expect(rig({}).run("no_server_yet").status).toBe(0);
   });

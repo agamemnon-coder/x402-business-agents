@@ -1,11 +1,11 @@
 // The keys of the Azure sandbox (infra/azure/setup/makeSecrets.ts): made once inside Azure, never replaced, never said.
 // Key Vault is a stand-in; no network.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readSettings, SECRETS } from "../cloud/node-host/settings.js";
-import { keysFrom } from "../infra/azure/setup/firstStart.js";
+import { firstStart, keysFrom } from "../infra/azure/setup/firstStart.js";
 import { makeSecrets, vaultName } from "../infra/azure/setup/makeSecrets.js";
 
 const root = mkdtempSync(join(tmpdir(), "purser-azure-secrets-"));
@@ -119,5 +119,20 @@ describe("the first start's keys", () => {
     expect(keys).toEqual(Object.fromEntries(Object.keys(SECRETS).map((s) => [s, v.versions.get(vaultName(s))![0]])));
     v.versions.delete("session-secret");
     await expect(keysFrom({ vault: VAULT, token, fetch: v.fetch })).rejects.toThrow("the vault answered 404 for session-secret");
+  });
+});
+
+describe("the first start", () => {
+  it("hands the keys to the server's own; one that broke off after the host's list was made is left to the server, and is no failure", async () => {
+    const dir = empty(), did: string[] = [];
+    const go = (code: number) => firstStart({ dataDir: dir, keys: async () => { did.push("keys"); return { A: "k" }; }, init: (k) => { did.push(`init ${k.A}`); return code; } });
+    expect([await go(0), await go(1), did]).toEqual([0, 1, ["keys", "init k", "keys", "init k"]]);
+    // Something else of a host is there and not its list: the server's own refusal stands.
+    mkdirSync(join(dir, "ledgers"));
+    writeFileSync(join(dir, "ledgers/cloud.sqlite"), "");
+    expect(await go(1)).toBe(1);
+    did.length = 0;
+    writeFileSync(join(dir, "ledgers/host.sqlite"), "x");
+    expect([await go(1), did]).toEqual([0, []]);
   });
 });

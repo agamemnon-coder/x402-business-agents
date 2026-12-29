@@ -9,8 +9,9 @@
 #   what-if   signed in; changes nothing. Shows what would change: read it before the next approval
 #   deploy    signed in. The script is the commit's own, from a checkout; the templates are checked against the checksums, the
 #             images against their attestations. The server that runs is stopped, and gone, before the new one starts
-#   stop      only when chosen: stops the server and keeps everything. It waits behind no other run, since it starts nothing. A
-#             run that is under way can still start a server after it: cancel that one too
+#   stop      only when chosen: stops the server, and a deployment of one that Azure is still at, and keeps everything. It waits
+#             behind no other run, since it starts nothing. Cancel the other run first: one that is not cancelled can still
+#             start a server afterwards
 #
 # "first start" is once: it makes the sandbox's own keys inside Azure (never here), checks that the file share holds a lock and a
 # commit when processes are killed on it, and only then makes the data folder. The server refuses it on a folder that holds
@@ -277,6 +278,17 @@ jobs:
           for f in server.tar setup.tar; do
             gh attestation verify "$IMAGES/$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/azure-deploy.yml" --source-digest "$COMMIT" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
           done
+      # The images come from the job where npm's packages ran. Their archive was unpacked beside the commit's files and the
+      # templates, so both are looked at once more, last, before anything of them runs.
+      - name: Neither the commit's files nor the templates were changed by what was downloaded
+        env:
+          SUMS: ${{ needs.templates.outputs.sums }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          git diff --exit-code --stat HEAD
+          test "$(wc -l <<< "$SUMS")" = 3
+          cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
       - name: Sign in with GitHub's token, no password
         env:
           CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
@@ -354,6 +366,7 @@ jobs:
       contents: read
       id-token: write # the OIDC token Azure trades for its own
     env:
+      WHAT: stop the server
       AZURE_CORE_COLLECT_TELEMETRY: "false"
       AZURE_CORE_OUTPUT: none
     steps:

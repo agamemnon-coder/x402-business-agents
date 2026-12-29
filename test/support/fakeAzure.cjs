@@ -53,17 +53,33 @@ if (args[0] === "rest") {
   if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
   if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
   let m;
+  // Two at a time where the test wants pages, with an address for the next as Azure writes it.
+  const list = (all) => { const from = Number(/skip=(\d+)/.exec(after("--url"))?.[1] ?? 0), size = w.pages ?? 1_000; done({ value: all.slice(from, from + size), nextLink: from + size < all.length ? w.nextLink ?? `https://management.azure.com${SUB}/providers/${path}?api-version=x&skip=${from + size}` : null }); };
+  // A deployment inside Azure goes on by itself, whoever started it: after so many questions it has made its server.
+  if (/Microsoft\.Resources\/deployments$/.test(path)) {
+    for (const d of w.deployments ?? []) if (d.makesAfter !== undefined && d.state === "Running" && d.makesAfter-- <= 0) { d.state = "Succeeded"; w.app ??= { revisions: {} }; w.app.revisions[d.makes] = { active: true, replicas: 1, health: "Healthy" }; }
+    list((w.deployments ?? []).map((d) => ({ name: d.name, properties: { provisioningState: d.state } })));
+  }
+  if ((m = /Microsoft\.Resources\/deployments\/([^/]+)\/cancel$/.exec(path))) {
+    const d = w.deployments.find((x) => x.name === m[1]);
+    if (d.state !== "Running" || d.stubborn) fail(`ERROR: Conflict({"error":{"code":"DeploymentCannotBeCancelled","message":"${SUB}"}})`);
+    d.state = "Canceled";
+    // What it had asked for already is still made.
+    if (d.asked) { w.app ??= { revisions: {} }; w.app.changing = 2; w.app.then = d.makes; }
+    done();
+  }
   if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notFound(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` } }); }
-  if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
+  if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();
     const value = JSON.parse(JSON.stringify(w.jobs[m[1]])), last = w.jobs[m[1]].at(-1);
     if (last?.name.endsWith("-new")) last.properties.status = w.jobEnds ?? "Succeeded";
-    done({ value });
+    list(value);
   }
   if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
   if (!w.app) notFound();
-  if (/containerApps\/purser$/.test(path)) done({ properties: { configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
+  if (/containerApps\/purser$/.test(path) && w.app.changing) { if (--w.app.changing === 0 && w.app.then) w.app.revisions[w.app.then] = { active: true, replicas: 1, health: "Healthy" }; done({ properties: { provisioningState: "InProgress" } }); }
+  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
   if ((m = /revisions\/([^/]+)\/deactivate$/.exec(path))) { w.app.revisions[m[1]].active = false; done(); }
   if ((m = /revisions\/([^/]+)\/replicas$/.exec(path))) {
     const r = w.app.revisions[m[1]];
@@ -74,7 +90,7 @@ if (args[0] === "rest") {
     done({ value });
   }
   const shown = ([name, r]) => ({ name, properties: { active: r.active, replicas: r.replicas, template: { containers: [{ image: r.image ?? "" }] }, healthState: r.health, runningState: r.health === "Healthy" ? "RunningAtMaxScale" : "Failed" } });
-  if (/revisions$/.test(path) && method === "get") done({ value: Object.entries(w.app.revisions).map(shown) });
+  if (/revisions$/.test(path) && method === "get") list(Object.entries(w.app.revisions).map(shown));
   if ((m = /revisions\/([^/]+)$/.exec(path))) { if (!w.app.revisions[m[1]]) notFound(); done(shown([m[1], w.app.revisions[m[1]]])); }
 }
 done();
