@@ -6,7 +6,7 @@
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
 import { accountToPay, bare } from "./accountPrinted.js";
-import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, strokeOrder, TOTAL_AMOUNT } from "./labels.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NO_DAYS, strokeOrder, TOTAL_AMOUNT } from "./labels.js";
 import { bicIn } from "./bic.js";
 import { headingRows } from "./headingRows.js";
 import { referenceIn } from "./paymentRef.js";
@@ -1099,7 +1099,7 @@ export function parseApFallback(text: string): ApReading {
   // And in the other languages suppliers write in (29 Dec 2026, ./labels.ts); a word for "date" alone only right before a day.
   const order = strokeOrder(text), dated = (labels: string): string => labelledDate(text, labels, order) || labelledDate(rows, labels, order);
   const due = dated("due\\s+date|payment\\s+due|due|vervaldatum|vervaldag|vervalt\\s+op|uiter(?:st|lijk)e\\s+betaaldatum|(?:uiterlijk\\s+)?te\\s+(?:betalen|voldoen)\\s+(?:v[óo][óo]r|op|uiterlijk(?:\\s+op)?)|(?:graag\\s+)?betalen\\s+(?:v[óo][óo]r|uiterlijk(?:\\s+op)?)|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel") || dated(label(DUE_DAY));
-  const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || dated(label(ISSUE_DAY)) || dated(`(?:${label(BARE_DAY)})(?=[ \\t]*:?[ \\t]*\\d)`) || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
+  const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || dated(label(ISSUE_DAY)) || dated(`(?:${label(BARE_DAY)})(?=[ \\t]*:?[ \\t]*\\d)${NO_DAYS}`) || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
   // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).

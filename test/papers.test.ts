@@ -7,7 +7,7 @@ import { DEVICE_WHYS } from "../src/ap/pdfHidden.js";
 import { deviceFindings } from "../src/ap/inbox.js";
 import { strokeOrder } from "../src/ap/labels.js";
 import { accountWithOtherLetters, besideOrders, saidOnPaper } from "../src/ap/paperWords.js";
-import { readDate } from "../src/ap/reading.js";
+import { parseApFallback, readDate } from "../src/ap/reading.js";
 import { ownScreenGen } from "../scripts/own-screen.js";
 import { pdfFile, type Say } from "./fakes/paperKit.js";
 import { bill, ORDER, PAPER_GROUPS, PAPERS } from "./fakes/papers.js";
@@ -34,6 +34,14 @@ describe("a field of its own", () => {
   });
   it("a day is no amount, and a whole amount needs its currency beside it", async () => {
     expect(await one([["Te betalen voor", "02.01.2027"]])).toBeNull(); expect(await one([["Totaal te betalen", "EUR 1.200"]])).toBe("1200.00"); expect(await one([["Totaal te betalen", "1200"]])).toBeNull(); expect(await one([["Totaal te betalen", "€12,5"]])).toBeNull();
+  });
+});
+
+describe("a word that is a date in one language and days in another", () => {
+  it("\"Data 15 en 16 april\" on a course's bill is when the course is; \"Data 3.12.2026\" is the day of the bill", () => {
+    const bill = (l: string) => parseApFallback(`Opleidingshuis Rugwijs\nFactuur R260077\n${l}\nTotaal € 940,00`).issue_date;
+    for (const l of ["Data          15 en 16 april 2026", "Data: 15, 16 en 17 april 2026", "Data 15 t/m 17 april 2026"]) expect(bill(l), l).toBe("");
+    for (const l of ["Data: 3.12.2026", "Data 03-12-2026", "Fecha: 3 de diciembre de 2026"]) expect(bill(l), l).toBe("2026-12-03");
   });
 });
 

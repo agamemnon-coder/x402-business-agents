@@ -14,7 +14,7 @@
 //
 // Words in plain sight that speak to the AI, a name or an account with letters of another alphabet, and orders in the file's own
 // details are asked of the engine's own rules (src/ap/paperWords.ts, built into ./ownScreen.gen.ts), and shown as hidden text is.
-import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, strokeOrder, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, NO_DAYS, strokeOrder, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
 import { HIDDEN_SCAN_SOURCE } from "../../src/ap/pdfHidden.js";
 import { OWN_SCREEN_JS } from "./ownScreen.gen.js";
 
@@ -30,7 +30,7 @@ const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
 
 /** Labels in the languages suppliers write in, the engine's own lists (src/ap/labels.ts), each as one pattern. */
 const any = (xs: readonly string[]): string => `(?<!\\p{L})(?:${xs.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|")})(?!\\p{L})`;
-const LABELS = { due: any(DUE_AMOUNT), total: any(TOTAL_AMOUNT), net: any(NET_AMOUNT), no: any(BILL_NUMBER), issue: any(ISSUE_DAY), bare: any(BARE_DAY), pay: any(DUE_DAY), titles: any(TITLES), vat: any(VAT_NAMES) };
+const LABELS = { due: any(DUE_AMOUNT), total: any(TOTAL_AMOUNT), net: any(NET_AMOUNT), no: any(BILL_NUMBER), issue: any(ISSUE_DAY), bare: any(BARE_DAY), pay: any(DUE_DAY), titles: any(TITLES), vat: any(VAT_NAMES), nodays: NO_DAYS };
 const script = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /**
@@ -83,7 +83,7 @@ function pdfSpots(text,days){
   ${/* The first day in a piece of the text, from a to b. */""}
   const day=(a,b)=>{const x=s.slice(a,b);let best=null;for(const [re,to] of DAY){const m=re.exec(x),v=m&&to(m);if(v&&(!best||m.index<best.i))best={v,i:m.index,a:a+m.index,b:a+m.index+m[0].length}}return best&&{v:best.v,a:best.a,b:best.b}};
   const near=(k,w)=>{const r=new RegExp('(?:'+w+')([^\\n]{0,40})','gidu');for(let m,n=0;(m=r.exec(s))&&n<20;n++){const d=day(m.indices[1][0],m.indices[1][1]);if(d){out[k]=d;return true}}return false};
-  near('issue','invoice date|date of invoice|date of issue|issue date|issued|factuurdatum|rechnungsdatum|date de facture|date d.[eé]mission|'+L.issue)||near('issue','(?<!\\p{L})(?<!due |delivery |ship )(?!'+L.pay+')(?:datum|date)(?! due)')||near('issue',L.bare+'(?=\\s*:?\\s*\\d)');
+  near('issue','invoice date|date of invoice|date of issue|issue date|issued|factuurdatum|rechnungsdatum|date de facture|date d.[eé]mission|'+L.issue)||near('issue','(?<!\\p{L})(?<!due |delivery |ship )(?!'+L.pay+')(?:datum|date)(?! due)')||near('issue',L.bare+'(?=\\s*:?\\s*\\d)'+L.nodays);
   near('due','due date|payment due|due by|due on|pay by|pay before|payable by|vervaldatum|vervaldag|betaaldatum|uiterlijk|betalen v[oó][oó]r|voldoen v[oó][oó]r|f[aä]llig|zahlbar bis|[eé]ch[eé]ance|'+L.pay)||near('due','(?<![a-z])due');
   ${/* "Within 14 days": worked out from the invoice's own day. */""}
   if(!out.due&&out.issue&&(m=/(?:binnen|within|innerhalb von|innert|sous|net|betalingstermijn:?|payment terms?:?)\s*(\d{1,3})\s*(?:dagen|days|tagen?|jours|d\b)/di.exec(s)))put('due',new Date(Date.parse(out.issue.v+'T00:00:00Z')+Number(m[1])*864e5).toISOString().slice(0,10),m,0);

@@ -44,6 +44,8 @@ export const ISSUE_DAY: readonly string[] = [
 ];
 /** A word for "date" by itself: the day it was made, where a day stands right behind it. */
 export const BARE_DAY: readonly string[] = ["fecha", "data", "tarih", "ημερομηνία", "дата", "päivämäärä", "päiväys", "kelt", "תאריך", "dato"];
+/** Behind such a word: not two days at once. "Data 15 en 16 april 2026" on a Dutch bill is when the course is, no invoice date. */
+export const NO_DAYS = "(?![ \\t]*:?[ \\t]*\\d{1,2}\\.?[ \\t]*(?:,|&|\\+|\\u2013|t/m|tot|en|e|y|et|und|and|i)[ \\t]*\\d)";
 /** The day it has to be paid. */
 export const DUE_DAY: readonly string[] = [
   "date d'échéance", "date d\u2019échéance", "échéance", "à payer avant le", "à payer avant", "fecha de vencimiento", "vencimiento", "data di scadenza", "data scadenza", "scadenza", "termin płatności", "termin zapłaty", "datum splatnosti", "splatnost",
