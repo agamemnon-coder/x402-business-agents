@@ -84,7 +84,7 @@ async function main(what: string[]): Promise<void> {
   else if (!existsSync(s.dataDir)) throw new Error("the data folder is not there; node main.mjs init makes a new one, once");
   const kept = blob ?? localLease(join(s.dataDir, "host.lease"));
   // A host that finds the lease taken waits; any other reason not to start is one to stop for.
-  let taken = false;
+  let taken: boolean;
   const lease: LeaseStore = { ...kept, acquire: async (ttl) => { const token = await kept.acquire(ttl); taken = token === null; return token; } };
   // Opened once this process has the lease, not before: two of them may stand here at once.
   let docs: R2Like | null = null;
@@ -111,6 +111,7 @@ async function main(what: string[]): Promise<void> {
   while (!host) {
     if (asked.signal.aborted) gone("waiting");
     // It returns once every ledger was read through; until then this server is not ready.
+    taken = false;
     try { host = await start(); } catch (e) {
       if (!taken) throw e;
       await wait(ASK_AGAIN_MS, undefined, { signal: asked.signal }).catch(() => undefined);

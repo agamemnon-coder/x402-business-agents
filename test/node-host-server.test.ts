@@ -248,6 +248,20 @@ describe("the health checks", () => {
     expect(await from("2001:db8:1:2::ffff", "/")).toMatch(/^HTTP\/1\.1 200 /);
   });
 
+  it("health checks and refusals in line behind an answer nobody reads take no place: another client is served", async () => {
+    const { port } = await up(page, { maxAtOnce: 40, maxPerClient: 4, trusted: PROXY });
+    const from = (client: string) => `Host: x\r\nX-Forwarded-For: ${client}\r\n`;
+    for (const behind of ["/-/live", "/"]) {
+      const c = connect(port, "127.0.0.1");
+      c.on("error", () => undefined); c.pause();
+      c.write(`GET /big HTTP/1.1\r\n${from("192.0.2.1")}\r\n`.repeat(4) + `GET ${behind} HTTP/1.1\r\n${from("192.0.2.1")}\r\n`.repeat(60));
+      await pause(150);
+      expect([behind, (await raw(port, `GET / HTTP/1.1\r\n${from("192.0.2.2")}Connection: close\r\n\r\n`)).split(" ")[1]]).toEqual([behind, "200"]);
+      c.destroy();
+      await pause(50);
+    }
+  });
+
   it("the count per address lets the limit through and no more, until its time is over, and remembers no more than it may", async () => {
     let t = 0;
     const e = edgeLimit({ limit: 2, periodMs: 100, keep: 2, now: () => t });

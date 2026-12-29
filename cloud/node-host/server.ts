@@ -36,6 +36,8 @@ export class HttpHost {
   private stopping = false;
   private broken = false;
   private readonly under = new Set<Promise<void>>();
+  /** The places in use. A health check or a refusal takes none: in line behind an answer nobody reads it would keep one from everybody else. */
+  private taken = 0;
   private readonly clients = new Map<string, number>();
   private readonly server: Server;
 
@@ -91,9 +93,11 @@ export class HttpHost {
     if (!handler || this.stopping) return send(say(503, { error: "Purser is starting or stopping here; try again in a moment", code: "not_ready" }, { "retry-after": "5" }));
     const client = clientAddress(req.socket.remoteAddress, req.headers["x-forwarded-for"] as string | undefined, this.o.trusted);
     const who = client === null ? "unknown" : edgeKey(client), has = this.clients.get(who) ?? 0;
-    if (this.under.size >= (this.o.maxAtOnce ?? 256) || has >= (this.o.maxPerClient ?? 32)) return send(say(503, { error: "too many requests at once; try again in a moment", code: "busy" }, { "retry-after": "2" }));
+    if (this.taken >= (this.o.maxAtOnce ?? 256) || has >= (this.o.maxPerClient ?? 32)) return send(say(503, { error: "too many requests at once; try again in a moment", code: "busy" }, { "retry-after": "2" }));
     this.clients.set(who, has + 1);
+    this.taken++;
     try { await send(await this.ask(handler, req, client)); } finally {
+      this.taken--;
       const left = this.clients.get(who)! - 1;
       if (left) this.clients.set(who, left); else this.clients.delete(who);
     }

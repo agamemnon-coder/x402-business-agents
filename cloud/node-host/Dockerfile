@@ -3,7 +3,7 @@
 #
 # Once, on a new and empty data volume:   docker run --rm <the options below> purser-node-host main.mjs init
 # Then:
-#   docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges -v purser-data:/data \
+#   docker run -d --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges -v purser-data:/data \
 #     --env-file <the settings, from a secret store> -p 127.0.0.1:8080:8080 purser-node-host
 # One container at a time writes in the volume; a second one waits (cloud/node-host/lease.ts). No secret is in the image.
 #
