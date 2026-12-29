@@ -85,7 +85,8 @@ new version. That is on purpose: two servers on one set of ledgers is the worst 
 Before the very first start there is nothing to compare with, so the what-if lists what the templates make instead.
 
 If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is. If Azure refused the
-first server itself, for example because it could not read a key, choose `new version`.
+first server itself, for example because it could not read a key, choose `new version`. If that stops because the versions
+of the server do not add up, delete the Container App in the portal and choose `new version` again: nothing ever ran in it.
 
 One case has no button: the first start was cut off in the moment its files were made, and the server refuses the folder as not whole. **Only
 if no company was ever made here**: delete the Container App if there is one, delete the file share `ledgers` in the portal, and choose

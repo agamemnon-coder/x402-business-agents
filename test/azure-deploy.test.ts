@@ -231,7 +231,7 @@ describe("its steps", () => {
 
   it("a moment without an answer is outlived, also in the middle of a stop and of the wait for health", () => {
     const r = rig(running({ fails: { "group show": 2, "/deactivate": 2, "/replicas": 3, "containerApps/purser/revisions?": 1 } } as unknown as World));
-    for (const step of ["push_server", "app_valid", "stop_old", "app"]) { const out = r.run(step); expect(out.status, `${step}: ${out.said}`).toBe(0); }
+    for (const step of ["push_server", "app_valid", "stop_old", "app"]) { const out = r.run(step, { STOP_WITHIN: "20" }); expect(out.status, `${step}: ${out.said}`).toBe(0); }
     expect(r.world().twoAtOnce).toBe(false);
     const w = r.world();
     const again = rig({ ...w, fails: { "revisions/purser--r12-1": 6 } } as unknown as World).run("healthy", { HEALTHY_WITHIN: "20" });
