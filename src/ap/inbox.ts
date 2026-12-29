@@ -83,6 +83,7 @@ import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
 import { fewMarks } from "../lib/marks.js";
+import { readByModel, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
 
@@ -206,14 +207,14 @@ export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 export const AP_COST_CENTRE = "CC300";
 
 
-/** The expense account: the supplier's in the chart, its earlier invoices', Claude's suggestion from the chart, or the default. */
+/** The expense account: the supplier's in the chart, its earlier invoices', a model's suggestion from the chart (never one from a scan), or the default. */
 function glFor(db: DB, r: ApReading, readBy: string): { account: string; rule: string } {
   const known = Object.entries(VENDOR_GL).find(([v]) => skeleton(v) === skeleton(r.vendor));
   if (known) return { account: known[1], rule: "the supplier's account in the chart" };
   const earlier = (db.prepare("SELECT vendor, gl_account FROM ap_invoices WHERE status NOT IN ('blocked', 'rejected') ORDER BY received_at DESC").all() as { vendor: string; gl_account: string }[])
     .find((x) => r.vendor && skeleton(x.vendor) === skeleton(r.vendor));
   if (earlier) return { account: earlier.gl_account, rule: "as this supplier's earlier invoices" };
-  if (readBy.startsWith("claude:") && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: "suggested by Claude, from the chart" };
+  if (readByModel(readBy) && !readFromScan(readBy) && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: `suggested by ${readBy.startsWith("claude:") ? "Claude" : "a model"}, from the chart` };
   return { account: "6900", rule: "default for supplier invoices" };
 }
 

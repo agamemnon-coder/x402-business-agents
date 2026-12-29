@@ -65,6 +65,7 @@ import { readOnlyLedger, quoteFreeRail } from "../payouts/probe.js";
 import { unmatchedLines } from "../payouts/unmatchedLines.js";
 import { planFromOwnBank, type OwnBankOutcome } from "../payouts/ownBank.js";
 import { MAX_REFERENCE, payableCurrency, referenceProblem } from "../payouts/routes.js";
+import { readByModel } from "../lib/readBy.js";
 
 export type PayOutcome = InvoiceOutcome | SupplierPaymentOutcome | OwnBankOutcome;
 
@@ -192,7 +193,7 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
   // One a person typed goes as they typed it.
   const fixed = correctionOf(db, id);
-  const reference = r.reference && (!inv.read_by.startsWith("claude") || fixed?.typedReference || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
+  const reference = r.reference && (!readByModel(inv.read_by) || fixed?.typedReference || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
   if (refWrong) throw new Error(`${id}: ${refWrong}`);
   // The supplier's own total line and its currency go with the terms, so the CFO sees them beside the amount.
