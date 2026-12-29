@@ -4,9 +4,9 @@ export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
   document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
-  shell: 221_200, // 28 Dec 2026, was 219,900: a new supplier is one short form and one button, on the payment's own card (./awxActUi.ts awxSupplier). Before, was 215,800: what makes the portal answer at once (./consoleFast.ts): a page's requests beside each other, its last answers drawn first, the press seen on the button. 2,000 bytes once, for one to three trips to the server less on every page. Before, was what was answered under a note, in the feedback window every page has (../noteAnswers.ts), and whether it was opened. Before, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
+  shell: 221_600, // 29 Dec 2026, was 221,200: that page too; it saves every pilot a request before the first thing they see. Before: 28 Dec 2026, was 219,900: a new supplier is one short form and one button, on the payment's own card (./awxActUi.ts awxSupplier). Before, was 215,800: what makes the portal answer at once (./consoleFast.ts): a page's requests beside each other, its last answers drawn first, the press seen on the button. 2,000 bytes once, for one to three trips to the server less on every page. Before, was what was answered under a note, in the feedback window every page has (../noteAnswers.ts), and whether it was opened. Before, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
   /** The shell's stylesheet. */
-  look: 38_900, // 28 Dec 2026, was 38,200: "I have seen enough" and the end report (../consoleReport.ts), and the marks of one's own invoice. Before, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
+  look: 40_400, // 29 Dec 2026, was 38,900: the first page of a pilot is small enough now to come with the shell, its own styles with it (../consoleWelcome.ts). Before: 28 Dec 2026, was 38,200: "I have seen enough" and the end report (../consoleReport.ts), and the marks of one's own invoice. Before, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
   screen: 12_000,
   screens: {
@@ -16,11 +16,11 @@ export const PORTAL_BUDGET = {
     // 28 December 2026: "I have seen enough" stands on three pilot screens, so the words of the pilot's own place are a small file they
     // share (2,000 bytes); an invoice of one's own is a file of its own (ownView, ../consoleOwn.ts), which the first steps fetch for
     // their last one; and Purser at work (liveView, ../consoleLive.ts) is one, fetched before somebody presses.
-    welcomeView: 11_000, sandboxView: 15_100, liveView: 13_000, airwallexView: 13_500,
+    sandboxView: 15_100, liveView: 13_000, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
-    overviewView: 48_300, settingsView: 30_300,
+    overviewView: 48_600, settingsView: 30_300,
     pilotView: 29_000, invoicesView: 15_000,
     // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
     // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these

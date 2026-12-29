@@ -197,7 +197,7 @@ function todayTop(m,items,H,o){
   const group=(id,k,list,f,row,word,open)=>{if(!list.length)return;const plain=(i)=>{const r=row(i);r.firstChild.remove();return r};
     if(Q.k===k){const lab=k==='sign'&&st(list[0])?td('need_h2'):null,rest=[el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)];if(on){stand(k,list[0],row(list[0]),lab,id,rest);return}
       const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),lab),...rest]);c.id=id;out.push(c);return}
-    const c=el('div','td-list',[...list.slice(0,6).map(plain),more(list,6,f)]);c.id=id;const d=el('details','td-fold',[el('summary','',td(word==='f_open'&&list.length===1?'f_open1':word,{n:tdN(list.length)})),c]);d.open=!!open;folds.push(d)};
+    const c=el('div','td-list',[...list.slice(0,6).map(plain),more(list,6,f)]);c.id=id;const d=el('details','td-fold',[el('summary','',td(list.length===1?{f_open:'f_open1',f_newn:'f_new'}[word]||word:word,{n:tdN(list.length)})),c]);d.open=!!open;folds.push(d)};
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>['blocked','unfinished','refused_there'].includes(st(i));
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
   const need=(i,right)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)?atWords(i):due(i),amt:maI(i),mark:markOf(i),right});
