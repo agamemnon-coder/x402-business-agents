@@ -212,6 +212,7 @@ const EN = {
   "finding.peppol_direct_debit": "the e-invoice says the supplier collects this itself; a person checks before anything is paid",
   "finding.peppol_not_a_bill": "this e-invoice is an offer, a pro forma or a data sheet, not a bill; ask the supplier for the invoice",
   "finding.peppol_not_a_transfer": "the e-invoice says it is not paid by bank transfer; it may be paid already, so a person checks",
+  "finding.sandbox_second_account": "another account stands beside the test IBAN; a test supplier has one IBAN and nothing else, so this is never paid",
   "finding.sandbox_real_iban": "this is a real bank account: read and checked, never paid in the pilot",
 
   // --- why an action is closed (src/ap/detail.ts actionsFor codes) --------------------------------------------------
@@ -3193,6 +3194,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.peppol_direct_debit": "volgens de e-factuur schrijft de leverancier dit zelf af; een mens kijkt dat na voordat er iets betaald wordt",
   "finding.peppol_not_a_bill": "deze e-factuur is een offerte, een pro forma of een gegevensblad, geen rekening; vraag de leverancier om de factuur",
   "finding.peppol_not_a_transfer": "volgens de e-factuur betaal je niet met een overschrijving; hij kan al betaald zijn, dus een mens kijkt dat na",
+  "finding.sandbox_second_account": "naast het test-IBAN staat nog een andere rekening; een testleverancier heeft één IBAN en verder niets, dus dit wordt nooit betaald",
   "finding.sandbox_real_iban": "dit is een echte bankrekening: gelezen en gecontroleerd, in de pilot nooit betaald",
 
   "action.currency_not_paid": "Purser betaalt geen {currency}; een mens betaalt het met de hand",

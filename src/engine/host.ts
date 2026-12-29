@@ -23,6 +23,8 @@ import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
 import { toCents } from "../lib/money.js";
+import { besideInReading } from "../ap/oneAccount.js";
+import { besideIban, SECOND_ACCOUNT_FINDING, secondAccountWords } from "../lib/oneIban.js";
 import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
 import type { NoteBehind } from "../ap/review.js";
 import { supplierChecks } from "../ap/passedChecks.js";
@@ -168,7 +170,7 @@ import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
+import { addedAccount, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
 import { BatchRefused, payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
@@ -1321,16 +1323,20 @@ export class EngineHost {
   /**
    * A sandbox company's invoice whose IBAN is read and is not a test IBAN: blocked, with finding sandbox_real_iban added
    * to what the checks found (never payable; a person may only reject it). True when it blocked it.
+   * One account, one IBAN: a test IBAN with another account beside it is blocked the same way, as sandbox_second_account.
    */
   private blockRealIban(inv: ApInvoiceRow): boolean {
     const sandbox = this.deps.sandbox;
     // Not opened now, it is not paid either; the next check that reads it looks again.
     if (inv.unopened) return false;
     const iban = inv.reading.iban;
-    if (!sandbox || !iban || sandbox.ibanAllowed(iban) || inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return false;
+    if (!sandbox || !iban || inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return false;
+    const real = !sandbox.ibanAllowed(iban), beside = real ? null : besideInReading(inv.reading);
+    if (!real && !beside) return false;
     const now = this.now();
-    const findings = [...inv.findings.filter((f) => f.code !== "sandbox_real_iban"), { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN }];
-    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: "sandbox: not a test IBAN" }, now);
+    const why = beside ? { code: SECOND_ACCOUNT_FINDING, level: "block" as const, detail: secondAccountWords(beside, "this invoice is blocked and is never paid") } : { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN };
+    const findings = [...inv.findings.filter((f) => f.code !== why.code), why];
+    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: real ? "sandbox: not a test IBAN" : "sandbox: another account beside the test IBAN" }, now);
     return true;
   }
 
@@ -4598,11 +4604,18 @@ export class EngineHost {
       const { db } = this.deps;
       const now = this.now();
       // A sandbox company never puts a real account number on file (cloud/src/pilot.ts).
-      const iban = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading.iban ?? "" : "";
+      const reading = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading : undefined, iban = reading?.iban ?? "";
       if (this.deps.sandbox && !this.deps.sandbox.ibanAllowed(iban)) return { ok: false, reason: SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"), name_check: null };
+      const beside = reading ? besideInReading(reading) : null;
+      if (beside) return { ok: false, reason: secondAccountWords(beside, "this supplier is not added"), name_check: null };
       try {
         const open = db.prepare("SELECT add_id, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string; status: string } | undefined;
         const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now);
+        // The request itself too: one made earlier holds the account as it was read then.
+        if (this.deps.sandbox) {
+          const asked = addedAccount(db, req.add_id), second = besideIban(asked);
+          if (second || !this.deps.sandbox.ibanAllowed(asked.iban)) throw new Error(second ? secondAccountWords(second, "this supplier is not added") : SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"));
+        }
         // Also when an earlier try stopped after it was verified: what the person says now is what the CFO signs.
         recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });

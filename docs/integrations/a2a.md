@@ -218,8 +218,9 @@ or an invoice id is `-32001` task not found, never "forbidden". A new key for th
   Poll `tasks/get`.
 - Any public skill (below) in a data part: answered as the public endpoint answers it.
 - Another method: `-32601`; a part that does not read, an unknown skill or field: `-32602`, with `error.data.code`
-  (`invalid_invoice`, `invalid_arguments`, `another_supplier`, `message_replayed`, `sandbox_real_iban`, `sandbox_only`,
-  `unknown_skill`); the first two and `sandbox_real_iban` name each field in `data.fields`.
+  (`invalid_invoice`, `invalid_arguments`, `another_supplier`, `message_replayed`, `sandbox_real_iban`,
+  `sandbox_second_account` (a BIC of another bank than the IBAN's), `sandbox_only`, `unknown_skill`); the first two and the two
+  about the account name each field in `data.fields`.
 - At the public endpoint a supplier's skill, and `agent/getAuthenticatedExtendedCard`, answer `supplier_key_needed` with the
   address to use in `data.url`.
 - A body that is not JSON: `-32700`; a wrong JSON-RPC envelope: `-32600`. Both come with HTTP 200 and your `id` when it

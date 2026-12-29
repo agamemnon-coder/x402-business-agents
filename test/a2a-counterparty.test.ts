@@ -178,6 +178,8 @@ describe("invoice_submit and tasks/get", () => {
     expect(extra.json.error).toMatchObject({ data: { code: "invalid_invoice" } });
     const real = await send(stockA, { skill: "invoice_submit", invoice: invoice("STO-A2A-0009", { supplier: { ...STOCKLINE, iban: "NL02ABNA0123456789" } }) });
     expect(real.json.error).toMatchObject({ data: { code: "sandbox_real_iban" } });
+    const other = await send(stockA, { skill: "invoice_submit", invoice: invoice("STO-A2A-0009", { supplier: { ...STOCKLINE, bic: "INGBNL2A" } }) });
+    expect(other.json.error).toMatchObject({ data: { code: "sandbox_second_account", fields: [{ path: "invoice.supplier.bic" }] } });
     expect(await used(A)).toBe(n);
   }, 60_000);
 

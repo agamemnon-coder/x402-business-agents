@@ -59,6 +59,8 @@ import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
+import { SECOND_ACCOUNT_FINDING } from "../lib/oneIban.js";
+import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
@@ -1082,6 +1084,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // (./ownBills.ts).
       const real = realIbanOf(before);
       if (real) findings.push({ ...real, compared: comparedSha(db, inv, now) });
+      // So does one with another account beside its test IBAN, for as long as the reading says so.
+      const second = before.find((x) => x.code === SECOND_ACCOUNT_FINDING);
+      if (second && besideInReading(inv.reading)) findings.push(second);
       return { c, findings: withClearance(findings, clearance, content) };
     };
     // KIT11_AP_AGENTS=on: the Checker agent decides again on the case as it stands now; code enforces it as on arrival.
