@@ -395,9 +395,9 @@ describe("the migrations", () => {
   });
 
   it("a trigger with semicolons of its own runs whole, and a later file with a lower number runs too", async () => {
-    const { db, d1 } = cloud(), d = dir({ "0002_a.sql": "CREATE TABLE a (x);\nCREATE TRIGGER t BEFORE DELETE ON a BEGIN SELECT 1; SELECT RAISE(ABORT, 'kept'); END; -- the end" });
+    const { db, d1 } = cloud(), d = dir({ "0002_a.sql": "CREATE TABLE a (x);\nCREATE TRIGGER t BEFORE DELETE ON a BEGIN SELECT 1; SELECT RAISE(ABORT, 'kept'); END; -- the end; or not\n/* ; */ INSERT INTO a VALUES ('a; b')" });
     await migrate(d1, d);
-    db.exec("INSERT INTO a VALUES (1)");
+    expect(db.prepare("SELECT x FROM a").all()).toEqual([{ x: "a; b" }]);
     expect(() => db.exec("DELETE FROM a")).toThrow("kept");
     writeFileSync(join(d, "0001_z.sql"), "CREATE TABLE z (x)");
     expect(await migrate(d1, d)).toEqual(["0001_z.sql"]);

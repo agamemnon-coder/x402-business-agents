@@ -15,8 +15,8 @@ function value(v: unknown): unknown {
   return typeof v === "boolean" ? Number(v) : v;
 }
 
-export function fileD1(db: Database.Database, mayAct: () => void): D1Like {
-  const latch = new FileLatch("the cloud's database");
+export function fileD1(db: Database.Database, mayAct: () => void, failed?: (file: string) => void): D1Like {
+  const latch = new FileLatch("the cloud's database", failed);
   const guarded = <T>(act: () => T): T => {
     latch.check();
     mayAct();

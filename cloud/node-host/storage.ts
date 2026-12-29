@@ -63,8 +63,8 @@ export class CompanyStorage implements DoStorage {
 
   readonly sql = { exec: (query: string, ...bindings: unknown[]): DoCursor => this.guarded(() => this.exec(query, bindings)) };
 
-  constructor(private readonly db: Database.Database, private readonly mayAct: () => void, name = "this company's ledger") {
-    this.latch = new FileLatch(name);
+  constructor(private readonly db: Database.Database, private readonly mayAct: () => void, name = "this company's ledger", failed?: (file: string) => void) {
+    this.latch = new FileLatch(name, failed);
     this.guarded(() => db.exec(ALARM_TABLE));
   }
 

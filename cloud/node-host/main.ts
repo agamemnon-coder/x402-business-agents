@@ -48,15 +48,6 @@ function settingsOrExit(): Settings {
   }
 }
 
-/**
- * Told when a file of the host's failed (its disk, or the file itself): it then refuses until a restart. The host says it in
- * its log, by this event, and in no other way.
- */
-function onFileFailed(told: () => void): void {
-  const { error } = console;
-  console.error = (...a: unknown[]) => { error(...a); if (typeof a[0] === "string" && a[0].includes("\"event\":\"node_host_file_failed\"")) told(); };
-}
-
 /** The day the last daily run was started, kept in the cloud's database. */
 function dayKept(db: D1Like): { lastDay: () => Promise<string | null>; setLastDay: (day: string) => Promise<void> } {
   const made = db.exec("CREATE TABLE IF NOT EXISTS _node_crons (cron TEXT PRIMARY KEY, day TEXT NOT NULL) WITHOUT ROWID");
@@ -91,8 +82,9 @@ async function main(what: string[]): Promise<void> {
   let docs: R2Like | null = null;
   const files = (): R2Like => { if (!docs) throw new Error("the documents are not open yet"); return docs; };
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
+  const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
   const start = () => NodeHost.start({
-    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets },
+    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets }, onFileFailed: () => { http.failed(); },
     prepare: async (db) => {
       docs = diskFiles(join(s.dataDir, "files"), { create });
       const ran = await migrate(db, join(here, "migrations"));
@@ -106,8 +98,6 @@ async function main(what: string[]): Promise<void> {
 
   // Loaded before the engines open, and after the rule above was put on fetch, which it takes hold of.
   const { default: worker } = await import("../src/worker.js");
-  const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
-  onFileFailed(() => { http.failed(); });
   logEvent("info", "node_host_waiting", { port: await http.listen() });
   let host: NodeHost | null = null;
   while (!host) {

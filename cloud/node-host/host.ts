@@ -48,6 +48,8 @@ export interface NodeHostOptions {
   inEu?: boolean;
   /** After the lease was lost and every file was closed to the engine. Default: the process ends at once. */
   onLost?: (why: string) => void;
+  /** A file failed, by its name in the log (node_host_file_failed): nothing more is done on it until the host is started again. */
+  onFileFailed?: (file: string) => void;
   /** The clock is looked at this often while an alarm is waited for: a machine that slept rings late by no more. */
   alarmCheckMs?: number;
 }
@@ -109,7 +111,7 @@ export class NodeHost {
       this.enlist("cloud");
       this.cloud = cloud;
     } catch (e) { cloud?.close(); this.list.close(); throw e; }
-    this.db = fileD1(this.cloud, () => { lease.check(); });
+    this.db = fileD1(this.cloud, () => { lease.check(); }, o.onFileFailed);
     const bindings = Object.entries(o.env).map(([k, v]: [string, unknown]) => [k, typeof v === "object" && v !== null ? confirmed(v, lease) : v]);
     this.env = { ...(Object.fromEntries(bindings) as Omit<HostEnv, "DB">), DB: this.db };
     // One file per company wherever it was placed: this host is in one place.
@@ -218,7 +220,7 @@ export class NodeHost {
       // Nobody's yet, or wiped: there is nothing in it to look at.
       isNew = pinned === undefined;
       this.enlist(id);
-      storage = new CompanyStorage(db, () => { this.lease.check(); }, name);
+      storage = new CompanyStorage(db, () => { this.lease.check(); }, name, this.o.onFileFailed);
     } catch (e) { db.close(); throw e; }
     const live: Live = { id, storage, engine: new this.Engine({ storage }, this.env), timer: null, ringing: false, calls: 0, lookedAt: isNew, owed: !isNew, failed: 0, notBefore: 0 };
     storage.onAlarm = () => { this.arm(live); };

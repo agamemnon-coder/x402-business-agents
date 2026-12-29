@@ -7,10 +7,25 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { scanSql } from "../../src/db/doSql.js";
 import type { D1Like } from "../src/store.js";
 
 const LIST = "_node_migrations";
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+
+/** A file's statements. One ends at the first semicolon after which a new one would begin: not in a text, a comment or a trigger's body. */
+function statementsOf(sql: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  for (let at = sql.indexOf(";"); at >= 0; at = sql.indexOf(";", at + 1)) {
+    const one = sql.slice(from, at + 1);
+    if (scanSql(`${one} SELECT`).statements === scanSql(one).statements) continue;
+    if (scanSql(one).statements) out.push(one);
+    from = at + 1;
+  }
+  const rest = sql.slice(from);
+  return scanSql(rest).statements ? [...out, rest] : out;
+}
 
 /** Runs what has not run yet; answers the names. Throws, with nothing of the failed file written. */
 export async function migrate(db: D1Like, dir: string): Promise<string[]> {
@@ -30,10 +45,8 @@ export async function migrate(db: D1Like, dir: string): Promise<string[]> {
   const done: string[] = [];
   for (const f of files.filter((x) => !ran.has(x.name))) {
     try {
-      // One script, which SQLite takes apart itself (a trigger holds semicolons of its own). The name and the hash are of the form above.
-      await db.exec(`BEGIN IMMEDIATE;\n${f.sql}\n;INSERT INTO ${LIST} (name, sha256, applied_at) VALUES ('${f.name}', '${f.sha256}', '${new Date().toISOString()}');\nCOMMIT;`);
+      await db.batch([...statementsOf(f.sql).map((q) => db.prepare(q)), db.prepare(`INSERT INTO ${LIST} (name, sha256, applied_at) VALUES (?, ?, ?)`).bind(f.name, f.sha256, new Date().toISOString())]);
     } catch (e) {
-      await db.exec("ROLLBACK").catch(() => undefined);
       throw new Error(`the migration ${f.name} failed, and nothing of it was written: ${words(e)}`, { cause: e });
     }
     done.push(f.name);

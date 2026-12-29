@@ -74,7 +74,8 @@ const BROKEN = /^SQLITE_(IOERR|CORRUPT|NOTADB|READONLY|CANTOPEN|PROTOCOL)/;
 /** Closed for good by the first error of the disk or the file itself: what reached the disk is known again only at the next open. */
 export class FileLatch {
   private why: string | null = null;
-  constructor(private readonly name: string) {}
+  /** `failed`: told once, with the name of the file, when it was an error that shut it and not the host itself. */
+  constructor(private readonly name: string, private readonly failed: (file: string) => void = () => undefined) {}
   get shut(): boolean { return this.why !== null; }
   /** Throws once the file failed. */
   check(): void { if (this.why) throw new Error(`${this.name} is closed (${this.why}); nothing was done`); }
@@ -83,6 +84,8 @@ export class FileLatch {
   shutFor(why: string, e?: unknown): void {
     if (this.why) return;
     this.why = why;
-    if (e !== undefined) logEvent("error", "node_host_file_failed", { file: this.name, error: e });
+    if (e === undefined) return;
+    logEvent("error", "node_host_file_failed", { file: this.name, error: e });
+    this.failed(this.name);
   }
 }
