@@ -1,0 +1,189 @@
+// Purser in Microsoft Teams (the design and what it does not protect: infra/azure/services/teams.md): a tab that shows an owner or the CFO
+// what waits for them, and one message for each payment that is kept up to date. Nothing in Teams approves, pays or changes
+// anything: every row and every message has one link, to the invoice in Purser, where the passkey signs.
+//
+// The part adds its routes to the Worker's own list, so the Worker's router decides who is asked in for all but three of them. Those are
+// public for the router: the page of the tab, which holds nothing; the address Microsoft sends a browser back to, which stores
+// nothing; and what the tab reads, which takes Teams' token and no other (./teamsToken.ts), for a person who tied their account
+// (./teamsTies.ts). No other route of Purser takes that token. The Worker on Cloudflare never loads this file.
+import { z } from "zod";
+import { cappedText } from "../../../src/lib/cappedBody.js";
+import { plain } from "../../src/alertWords.js";
+import { ROUTES } from "../../src/app.js";
+import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
+import { ConnectRefused } from "../../src/connect.js";
+import { MORE_IN_CONSOLE } from "../../src/console.js";
+import { randomToken } from "../../src/crypto.js";
+import { isDemoTenant } from "../../src/guest/guest.js";
+import { logEvent } from "../../src/log.js";
+import { edgeKey } from "../../src/netKey.js";
+import { NOTICE_WORDS, tellEveryOwner, type OwnerNoticeEnv } from "../../src/ownerNotice.js";
+import { freezeState, FREEZE_THROUGH } from "../../src/platformFreeze.js";
+import { useSealingKeys } from "../../src/sealingEnv.js";
+import { SECURITY_ROUTES } from "../../src/securityAudit.js";
+import { freshPasskey, StepUpRequired } from "../../src/stepUp.js";
+import { d1Sql, type Sql } from "../../src/store.js";
+import { alertsOf, type Bindings } from "../../src/worker.js";
+import type { TokenSource } from "../managedIdentity.js";
+import type { Fetch } from "./m365Graph.js";
+import { Bot } from "./teamsBot.js";
+import { teamsCard } from "./teamsCard.js";
+import { forgetting, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
+import type { TeamsSettings } from "./teamsSettings.js";
+import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
+import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
+import { TabRefused, TabTokens } from "./teamsToken.js";
+import { paymentsOf, tabAnswer } from "./teamsView.js";
+import { say } from "./teamsWords.js";
+
+type Route = (typeof ROUTES)[number];
+type Ctx = Parameters<Route["run"]>[0];
+
+export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date }
+export interface Teams { routes: Route[]; /** One round: rows that are no tie any more go, then everybody's messages, one person after the other. */ round(): Promise<void>; /** Nothing new is sent from here on. */ halt(): void }
+
+const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+const CODE = /^[\x21-\x7e]{1,4096}$/, STATE = /^[A-Za-z0-9_-]{16,200}$/, USER = /^[A-Za-z0-9_-]{1,80}$/;
+/** What one address, and one person, may ask of the tab's route in a minute; the page itself asks once. */
+const PER_ADDRESS = 120, PER_PERSON = 30;
+
+/** An owner or the CFO, signed in with their passkey: never a key, an agent or another sign-in. */
+function person(c: Ctx): { tenantId: string; user: string; owner: boolean } {
+  const who = c.caller!;
+  if (who.via && (MAY_TIE as readonly string[]).includes(who.role ?? "")) throw new PasskeyRequired("use Purser in Teams");
+  if (who.kind !== "session" || who.via || !who.user || !(MAY_TIE as readonly string[]).includes(who.role ?? "") || isDemoTenant(who.tenantId)) throw new AuthError(403, "only a signed-in owner or CFO uses Purser in Teams");
+  return { tenantId: who.tenantId, user: who.user, owner: who.role === "owner" };
+}
+/** And who gave the passkey in the last minutes: for what lets something out. */
+async function personNow(c: Ctx): Promise<ReturnType<typeof person>> {
+  const p = person(c);
+  if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+  return p;
+}
+async function body<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
+  if (!/^application\/json\s*(?:;|$)/i.test(c.req.headers.get("content-type") ?? "")) throw new ConnectRefused(400, "send the body as JSON");
+  const text = await cappedText(c.req, 8_192);
+  let raw: unknown = null;
+  try { raw = text === null ? null : JSON.parse(text); } catch { /* does not fit, below */ }
+  const p = schema.safeParse(raw);
+  if (!p.success) throw new ConnectRefused(400, "the body does not fit");
+  return p.data;
+}
+
+/** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
+export async function teamsTables(sql: Sql): Promise<void> { for (const t of [...TIE_TABLES, ...NOTICE_TABLES]) await sql.run(t); }
+
+export function teams(d: TeamsDeps): Teams {
+  const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
+  // To the owners and the CFO, one of whom it is: the messages in Teams stopped, and only this says so.
+  const ended = async (t: { tenant_id: string; user_id: string }): Promise<void> => {
+    const who = plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [t.tenant_id, t.user_id]))?.display_name ?? "") || "A person in your company";
+    await tellEveryOwner(d.tell, t.tenant_id, { kind: "teams.ended", actor: "purser", hook: "security.teams_ended", deciders: true, detail: { person: t.user_id },
+      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. A tie lasts ${TIE_DAYS} days, and this one is over.\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
+  };
+  const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof, ended }), tokens = new TabTokens({ settings, fetch: fetch_, now });
+  const notices = settings.notices ? new Notices({ sql, ties, origin, now, bot: new Bot({ settings, fetch: fetch_, now, proof: d.proof }) }) : null;
+  const event = (tenantId: string, kind: string, actor: string, of: string) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail: { person: of } }, now());
+  const mine = async (p: ReturnType<typeof person>): Promise<Tied> => { const t = await ties.ofUser(p.tenantId, p.user); if (!t) throw new ConnectRefused(409, say("not_tied")); return t; };
+  const view = async (p: ReturnType<typeof person>) => ({
+    me: (await ties.ofUser(p.tenantId, p.user)) ? (await ties.list(p.tenantId, p.user))[0] ?? null : null,
+    // Who else sees the company's payments in Teams: an owner's to know, and to end.
+    others: p.owner ? (await ties.list(p.tenantId)).filter((t) => t.user !== p.user) : [],
+    notices: notices ? await notices.view(p.tenantId, p.user) : null,
+    rule: "Teams shows what waits. Nothing there can approve a payment: only the passkey in Purser can.",
+  });
+
+  const routes: Route[] = [
+    { method: "GET", path: "/v1/teams/tab", summary: "The page of Purser's tab in Microsoft Teams. It holds nothing of a company; only Teams may show it in a frame.", need: "public", run: async (c) => {
+      const nonce = randomToken(16);
+      return new Response(tabPage({ origin, nonce, theme: themeOf(c.url.searchParams.get("theme")), lang: langOf(c.url.searchParams.get("lang")) }), { status: 200, headers: tabHeaders(nonce) });
+    } },
+    { method: "GET", path: "/v1/teams/mine", summary: "What waits for the person whose Teams account this is: supplier, amount, due date, what the checks said and the state, in words. Authorization: Bearer <the token Teams gives the tab>, for an owner or CFO who tied that account in Purser. It only reads.", need: "public", run: async (c) => {
+      if (!(await withinRate(sql, `teams-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: PER_ADDRESS }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+      const token = /^Bearer (\S+)$/.exec(c.req.headers.get("authorization") ?? "")?.[1];
+      if (!token) return json(401, { error: "Teams' token for the tab is missing", code: "token" });
+      let who;
+      try { who = await tokens.who(token); } catch (e) {
+        if (!(e instanceof TabRefused)) throw e;
+        logEvent("warn", "teams_token_refused", { why: e.message }, c.now);
+        return e.kind === "away" ? json(503, { error: "Purser cannot look now; try again", code: "away" }) : json(401, { error: "Teams' token does not check", code: "token" });
+      }
+      // The same answer whether there never was a tie, it ended, or its person may not any more.
+      const t = await ties.of(who);
+      if (!t) return json(403, { error: "this Teams account is not tied to anyone in Purser", code: "not_tied" });
+      if (!(await withinRate(sql, `teams:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: PER_PERSON }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+      const { items, cut } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
+      return json(200, tabAnswer(items, { now: c.now, origin, cut, lang: lang ? langOf(lang) : t.lang }));
+    } },
+    { method: "GET", path: "/v1/teams", summary: "Purser in Teams, for a signed-in owner or CFO: whether their Teams account is tied and until when, their messages' settings, and for an owner whose accounts are tied besides. Never a token.", need: "read", run: async (c) => json(200, await view(person(c))) },
+    { method: "POST", path: "/v1/teams/tie", summary: "Start tying one's own Teams account: answers Microsoft's sign-in address. A signed-in owner or CFO after a fresh passkey assertion.", need: "read", run: async (c) => { const p = await personNow(c); await body(c, z.object({}).strict()); return json(200, await ties.start(p.tenantId, p.user)); } },
+    { method: "GET", path: "/v1/teams/callback", summary: "Where Microsoft sends the browser back: hands the code and the state to the console, in the part of the address no server sees. Stores nothing.", need: "public", run: async (c) => {
+      const q = c.url.searchParams, code = q.get("code") ?? "", state = q.get("state") ?? "";
+      const out = new URLSearchParams(CODE.test(code) && STATE.test(state) ? { teams: "back", code, state } : { teams: "refused" });
+      return new Response(null, { status: 302, headers: { location: `${origin}/#/connections?${out.toString()}`, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    } },
+    { method: "POST", path: "/v1/teams/finish", summary: "Finish tying: { code, state } by the person who started it. Kept is which account it is, no token. Every owner is told.", need: "read", run: async (c) => {
+      const p = person(c), b = await body(c, z.object({ code: z.string().regex(CODE), state: z.string().regex(STATE) }).strict());
+      // Another account than before: what was sent to the old one is not this one's. The same one again goes on as it was.
+      await ties.finish(p.tenantId, p.user, b.code, b.state, forgetting(p.tenantId, p.user));
+      await event(p.tenantId, "teams.tied", p.user, p.user);
+      return json(201, await view(p));
+    } },
+    { method: "DELETE", path: "/v1/teams/tie/{user}", summary: "Untie a Teams account: one's own, or as an owner anyone's. From then on it reads nothing and gets no message. No passkey is asked for closing. Every owner is told.", need: "read", run: async (c) => {
+      const p = person(c), user = c.params[0]!;
+      if (!USER.test(user) || (user !== p.user && !p.owner)) throw new AuthError(403, "only an owner unties somebody else's account");
+      if (!(await ties.end(p.tenantId, user))) throw new ConnectRefused(404, say("no_tie"));
+      await sql.batch(forgetting(p.tenantId, user));
+      await event(p.tenantId, "teams.untied", p.user, user);
+      return json(200, await view(p));
+    } },
+    { method: "POST", path: "/v1/teams/notices", summary: "One's own messages in Teams: { on: true, quiet_from, quiet_to, summary_at } (times in Amsterdam, summary_at null for none) after a fresh passkey assertion, or { on: false }, which stops all of them and asks for none.", need: "read", run: async (c) => {
+      const p = person(c), b = await body(c, NoticesBody);
+      if (!notices) throw new ConnectRefused(409, say("no_notices"));
+      if (!b.on) { await notices.off(p.tenantId, p.user); return json(200, await view(p)); }
+      await personNow(c);
+      await notices.on(await mine(p), b);
+      // The first message at once, so the person sees whether it arrives.
+      if (!(await freezeState(sql)).on) await notices.run(p.tenantId, p.user);
+      return json(200, await view(p));
+    } },
+  ];
+  return { routes, round: async () => {
+    await ties.sweep();
+    if ((await freezeState(sql)).on) return;
+    await notices?.round();
+  }, halt: () => { notices?.halt(); } };
+}
+
+const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser", "teams.ended": "A Teams account's 90 days are over: no messages there any more" };
+/** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
+const EVERY_MS = 60_000, STOP_MS = 3_000;
+
+/**
+ * Switches it on in this process, once, before the first request: its tables, its routes among the Worker's, its card on the
+ * console's page and its clock. After startM365 where both are on: that one sets the page's card, and this one adds its own to it.
+ * `stop`: nothing new is sent, and the message under way is waited for, three seconds at most: a server that stops has payments to finish.
+ */
+export async function startTeams(o: { settings: TeamsSettings; bindings: Bindings; proof: TokenSource | null; everyMs?: number }): Promise<{ stop(): Promise<void> }> {
+  const b = o.bindings, sql = d1Sql(b.DB);
+  await useSealingKeys(b, sql).ready();
+  const it = teams({ settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
+  await teamsTables(sql);
+  ROUTES.push(...it.routes);
+  Object.assign(NOTICE_WORDS, NOTICES);
+  for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices"]) SECURITY_ROUTES[r] = "access.change";
+  // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
+  (FREEZE_THROUGH as Set<string>).add("DELETE /v1/teams/tie/{user}");
+  MORE_IN_CONSOLE.connections = teamsCard(MORE_IN_CONSOLE.connections);
+  let under: Promise<void> | null = null;
+  const timer = setInterval(() => {
+    under ??= it.round().catch((e: unknown) => { logEvent("error", "teams_round_failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }).finally(() => { under = null; });
+  }, o.everyMs ?? EVERY_MS);
+  logEvent("info", "teams_on", { proof: "secret" in o.settings.proof ? "secret" : "identity", notices: o.settings.notices });
+  return { stop: async () => {
+    clearInterval(timer); it.halt();
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([under, new Promise((ok) => { late = setTimeout(ok, STOP_MS); })]);
+    clearTimeout(late);
+  } };
+}
