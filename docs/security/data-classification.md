@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![511 tables, each once, by protection level](../assets/badges/tables-511_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 280 tables](../assets/badges/Restricted-280_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![512 tables, each once, by protection level](../assets/badges/tables-512_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 281 tables](../assets/badges/Restricted-281_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 280
+  "Restricted" : 281
   "Internal" : 195
   "Secret" : 36
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 511 tables, each named once; Restricted 280, Internal 195, Secret 36; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 512 tables, each named once; Restricted 281, Internal 195, Secret 36; none Public.</sub>
 
 ### Secret
 
