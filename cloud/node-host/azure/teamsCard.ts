@@ -43,19 +43,21 @@ async function teamsOwnCard(m,q){
   const time=(id,v,none)=>{const s=el('select','field');s.id=id;if(none){const o=el('option','',tms('none'));o.value='';s.append(o)}
     const all=[];for(let h=0;h<24;h++)for(const x of ['00','30'])all.push(String(h).padStart(2,'0')+':'+x);if(v&&!all.includes(v))all.push(v);all.sort();
     for(const t of all){const o=el('option','',t);o.value=t;s.append(o)}s.value=v||(none?'':all[0]);return s};
+  const part=(k)=>{const h=el('h3','sub-h',tms(k));h.style.marginTop='26px';return h};
   function messages(s){const n=s.notices;if(!n)return [];
     const from=time('teams-from',n.quiet_from),to=time('teams-to',n.quiet_to),sum=time('teams-sum',n.summary_at,true);
     const save=async()=>{const was=n.on,r=await post('notices',{on:true,quiet_from:from.value,quiet_to:to.value,summary_at:sum.value||null});draw(r);if(!was&&r.notices&&!r.notices.trouble)tell(tms('works'),'ok')};
-    return [el('h3','sub-h',[tms('msg')+' ',el('span','pill'+(n.on?' ok':''),tms(n.on?'is_on':'is_off'))]),el('p','',tms('msg_why')),n.on&&n.trouble?note(tms('t_'+n.trouble),n.trouble==='busy'?'info':'bad'):null,
+    return [part('msg'),el('p','',tms('msg_why')),n.on&&n.trouble?note(tms('t_'+n.trouble),n.trouble==='busy'?'info':'bad'):null,
       el('div','form-row',[fld(tms('quiet_from'),from),fld(tms('quiet_to'),to),fld(tms('sum'),sum)]),el('p','sub',tms('hours')+' '+tms('lock')),
       el('div','row2',n.on?[press(tms('save'),'','check',save),press(tms('off_b'),'','x',async()=>{draw(await post('notices',{on:false}))})]:[press(tms('on_b'),'primary','check',save)])].filter(Boolean)}
   function draw(s){
     const rows=[[tms('title'),el('span','pill'+(s.me?' ok':''),tms(s.me?'on':'off'))]];
     if(s.me)rows.push([tms('as'),s.me.account||tms('unnamed')],[tms('until'),day(s.me.until)]);
+    if(s.me&&s.notices)rows.push([tms('msg'),el('span','pill'+(s.notices.on?' ok':''),tms(s.notices.on?'is_on':'is_off'))]);
     const kids=[dl(rows)];
     if(s.me)kids.push(el('p','sub',tms('app')),...messages(s),el('p','sub',tms('again_why')),el('div','row2',[press(tms('again'),'','shield-check',tie),press(tms('untie'),'danger','x',async()=>{if(!confirm(tms('untie_q')))return;draw(await end(s.me.user))})]));
     else kids.push(el('p','',tms('tie_why')),el('p','sub',tms('app')),el('div','row2',[press(tms('tie'),'primary','shield-check',tie)]));
-    if(s.others.length)kids.push(el('h3','sub-h',tms('others')),el('ul','plain',s.others.map((t)=>el('li','',[el('b','',t.name),' · '+(t.account||tms('unnamed'))+' · '+tms('until').toLowerCase()+' '+day(t.until)+' ',press(tms('untie'),'danger','x',async()=>{if(!confirm(tms('untie_q')))return;draw(await end(t.user))})]))));
+    if(s.others.length)kids.push(part('others'),el('ul','plain',s.others.map((t)=>el('li','',[el('b','',t.name),el('p','sub',(t.account||tms('unnamed'))+', '+tms('until').toLowerCase()+' '+day(t.until)),press(tms('untie'),'danger','x',async()=>{if(!confirm(tms('untie_q')))return;draw(await end(t.user))})]))));
     box.replaceChildren(...kids);
   }
   card.replaceChildren(el('h2','',tms('title')),el('p','',tms('lede')),said,box);

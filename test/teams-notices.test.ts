@@ -249,6 +249,12 @@ describe("when Teams does not do as asked", () => {
     ms.wrong = null; wait(5); await t.round();
     expect(heads()).toEqual(["Tegengehouden"]);
   });
+  it("the chat is not there any more: it is asked for again, and nothing is lost", async () => {
+    await on(); await c.env.sql.run("UPDATE teams_notices SET chat = 'a:nobody'"); await invoice(c, A.id, "AP-1");
+    ms.wrong = (m, url) => (url.includes("a%3Anobody") ? new Response("", { status: 404 }) : null);
+    await round(); wait(3); await t.round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
   it("the message is not there any more: no error every minute, and told anew only when it needs the person anew", async () => {
     await on(); await invoice(c, A.id, "AP-1"); await audit(c, A.id, "proposal.created", "P-AP-1"); await round();
     ms.messages[0]!.gone = true;

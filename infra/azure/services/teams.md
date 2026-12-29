@@ -58,3 +58,97 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 | Graph, a chat message | Not for a program: application rights can only change `policyViolation`; otherwise it takes a signed-in person's `Chat.ReadWrite`, which is every chat they have ([page](https://learn.microsoft.com/en-us/graph/api/chatmessage-update), 3 April 2026) | Far too much | No |
 | Graph, a notice in the activity feed | A new one can take the place of the last (`chainId`), it is a line of text and not a card | `TeamsActivity.Send.User`, which each person allows ([page](https://learn.microsoft.com/en-us/graph/api/userteamwork-sendactivitynotification)) | No |
 | A webhook of Workflows | No. The company's address takes a message and gives back no id to change it with. A workflow of the company's own could; the standard template does not | Nothing at Microsoft. The old connector webhooks stopped in May 2026 ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook)) | Only for the notice that was there already (`cloud/src/alerts.ts`): one message when a payment waits, never changed |
+
+## What the messages hold to
+
+- **One for each payment.** It waits, is signed, on its way, paid, or stopped with why: the same message is changed where it stands. When it needs the person
+  anew (stopped after it was signed, say) a new one is sent, because Microsoft's pages do not say that a changed message makes a sound, and the old one
+  is taken away.
+- **"Paid" only when the bank says so.** Until then it says "sent, waiting for the bank".
+- **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything, and the bot reads nothing: the app is marked
+  as one that only writes, and the Azure Bot has no address to be written to.
+- **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.
+- **Quiet hours** (19:00 to 07:30 unless the person chooses others): nothing is sent or changed; after them each message says how it stands then.
+- **A short summary at 08:00**, Monday to Friday, when something waits: how many, how much together, what is past its date, what is stopped.
+- **Off with one switch** in Purser, without a passkey. Switching on takes one. Each person has their own; it is off until they switch it on.
+- **At most 12 new messages an hour for one person**, so a heap of false invoices does not ring all day. The rest follow, and the tab has them all.
+- **Words from an invoice are words.** Links, markup and hidden characters are taken out, and what is left stands in a piece of text in which Teams reads no markup.
+
+## What it does not protect, and does not do
+
+- **What was sent stays in Teams.** Suppliers and amounts stand in the person's chat, under the rules of their Microsoft 365 (retention, search by an
+  administrator). Untying stops new ones; Purser does not take the old ones back, and they are not kept up to date after that.
+- **Whoever administers the Microsoft 365 of the company can become its owner's account there**, and then sees the list. They cannot sign.
+- **Purser believes Microsoft about who is signed in to Teams.** Whoever takes that account over sees the list, and only that.
+- **Microsoft's script runs in the tab.** Teams shows no tab without it. It is held to one exact file by its hash; it could read what the tab shows, as Teams itself can.
+- **The tab shows what the cloud's copy of the record says**, which follows the engine after each act. The page in Purser is the one that counts.
+- **A message can come twice**, when Teams took it and its answer was lost: three times at most. The summary is missed rather than sent twice.
+- **A message is up to a minute late**, and everybody is looked at one after the other. With many people it takes longer.
+- **It comes beside the notice in a channel**, where a company has that on (Connections, Alerts): both are sent, and only this one changes.
+- **Someone else's payments are not hidden.** An owner beside a CFO sees what waits for the CFO, as in Purser itself.
+- **Only this directory.** A person of another directory needs the app and the registration there. An Azure Bot for all directories cannot be made any more
+  ([since 31 July 2025](https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration)).
+- **One Teams account, one company.** Whoever owns two companies in Purser ties the account to one of them.
+- Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
+
+**Not known until it ran in a real tenant**: whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
+whether the first call to Teams answers with its regional address; whether Entra takes `botid-` in the address with a token of version 2.0.
+
+## What it costs (looked up on 29 December 2026)
+
+- Azure Bot: the free tier F0. Teams is a standard channel, with unlimited messages at no charge ([prices](https://azure.microsoft.com/en-us/pricing/details/bot-services/)).
+- The tab and single sign-on: nothing. No other service, and no Microsoft Graph call at all.
+- Each person needs Teams with a work account: for the test tenant that is the Microsoft 365 Business Basic of [m365.md](m365.md).
+- Limits: 7 messages a second and 1,800 an hour in one chat, 50 calls a second for the app in one directory ([limits](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit), 11 December 2026).
+
+## Putting it in a tenant of your own
+
+Once, by Purser's owner. In a tenant of Purser's own, never a school's, an employer's or a customer's. Made-up names and test money only.
+It takes an administrator of that tenant for steps 1 to 4 and 7.
+
+**1. The registration.** At [entra.microsoft.com](https://entra.microsoft.com), top right: check that it is the right directory. **App registrations**, **New registration**. Name:
+`Purser for Teams`. Accounts: **Single tenant only**. Register. Write down **Application (client) ID** and **Directory (tenant) ID**. Do not use the
+registration of Microsoft 365 (m365.md) again: this one has no right at all to mail or files, and stays that way.
+
+**2. Where the browser comes back.** **Authentication**, **Add Redirect URI**, **Web**: `https://<server>/v1/teams/callback`. Nothing else.
+
+**3. What Teams may ask for.** **Expose an API**:
+- **Application ID URI**, **Add**: `api://<server>/botid-<client ID>`, in small letters. Step 6 prints it for you to copy.
+- **Add a scope**: name `access_as_user`, **Admins and users**, any clear words, **Enabled**.
+- **Add a client application**, twice, each with that scope ticked: `1fec8e78-bce4-4aaf-ab1b-5451cc387264` (Teams on desktop and phone) and
+  `5e3ce6c0-2b1f-4285-8d4b-75ee78787346` (Teams in a browser). No others: Purser refuses a token that any other program asked for.
+- **Manifest**: `requestedAccessTokenVersion` is `2`. Save.
+- **API permissions**: remove `User.Read`. The list is empty.
+
+**4. How the server proves it is this application.** The same two ways as in [m365.md](m365.md), step 5: a federated credential for the server's managed identity when the
+registration is in the subscription's own directory, else a client secret in the vault as `teams-client-secret` (its value, not its id), and its last day in the calendar.
+
+**5. The bot and the settings.** [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel, and gives the settings out:
+`PURSER_AZURE_TEAMS_TENANT`, `PURSER_AZURE_TEAMS_CLIENT_ID`, `PURSER_AZURE_TEAMS_CLIENT_SECRET` or `PURSER_AZURE_TEAMS_IDENTITY`, and `PURSER_AZURE_TEAMS_NOTICES=bot`.
+The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing. Without the last one there is the
+tab alone.
+
+**6. The package.** On a clone of this repository:
+
+```sh
+npx tsx scripts/teams-package.ts --host <server> --client-id <client ID>
+```
+
+It writes `purser-teams.zip` after checking it against Microsoft's schema of the present manifest (1.31, November 2026), and prints the address for step 3.
+For the tab alone add `--no-messages`; the address then has no `botid-`. A later version: `--version 1.0.1`, and the same file name.
+
+**7. Into Teams.** For everybody in the tenant: [admin.teams.microsoft.com](https://admin.teams.microsoft.com), **Teams apps**, **Manage apps**, **Upload new app**, the zip. Then **Setup policies** to pin it for the
+owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app** ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload), desktop or browser, not on a phone).
+
+**8. Tie yourself.** Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits. Back in Purser, **Switch messages on**;
+the first message comes at once, or Purser says why not.
+
+**9. Look at it once on each**: desktop, a browser, an iPhone, an Android phone. Press a row and see that it opens your own browser, that you sign there with your passkey,
+and that the message in Teams then says signed, and paid. Write down what did not go so; that decides what changes here.
+
+## How to switch it off
+
+- One person: **Untie** in Purser, or an owner does it for them. In Teams the app can be removed as well; Purser then says that Teams cannot reach the person.
+- Only the messages: **Switch messages off**.
+- Everybody: take the settings away and start the server again. Its routes and its card are gone, and nothing is asked of Microsoft. To end it at Microsoft too, delete the Azure Bot and
+  the registration, and remove the app in the Teams admin centre.

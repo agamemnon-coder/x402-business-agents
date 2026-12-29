@@ -116,7 +116,7 @@ export function tabAnswer(items: readonly Payment[], o: { now: Date; lang: Lang;
   const { lang: l } = o, day = localDay(o.now.toISOString());
   const by = (a: Payment, b: Payment) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id.localeCompare(b.id);
   const waits = items.filter((p) => p.state === "waits" && p.mine).sort(by), stopped = items.filter((p) => p.state === "stopped").sort(by);
-  const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid").slice(0, 10)]];
+  const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid")]];
   const n = waits.length, s = stopped.length, head = n ? word(l, n === 1 ? "h1" : "hn", { n }) + (s ? `, ${word(l, s === 1 ? "s1" : "sn", { n: s })}` : "") : s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : word(l, "h0");
   return {
     lang: l, heading: `${head}.`, test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot"), note: o.cut ? word(l, "cut") : "",

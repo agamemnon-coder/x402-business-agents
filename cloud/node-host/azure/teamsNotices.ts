@@ -116,9 +116,8 @@ export class Notices {
   async on(tie: Tied, b: Extract<NoticesBody, { on: true }>): Promise<void> {
     if (b.summary_at && isQuiet(b.summary_at, b.quiet_from, b.quiet_to)) throw new ConnectRefused(400, say("summary_quiet"));
     const { tenant_id: t, user_id: u } = tie, was = await this.row(t, u), now = this.d.now();
-    if (was?.is_on !== 1) for (const p of (await paymentsOf(this.d.sql, { tenantId: t, role: tie.role }, now)).items) {
-      await this.d.sql.run("INSERT OR IGNORE INTO teams_messages (tenant_id, user_id, invoice_id, state, needs, says_sha256, at) VALUES (?, ?, ?, ?, ?, '', ?)", [t, u, p.id, p.state, needs(p) ? 1 : 0, now.toISOString()]);
-    }
+    const { items } = was?.is_on === 1 ? { items: [] } : await paymentsOf(this.d.sql, { tenantId: t, role: tie.role }, now);
+    for (let i = 0; i < items.length; i += 200) await this.d.sql.batch(items.slice(i, i + 200).map((p) => ({ sql: "INSERT OR IGNORE INTO teams_messages (tenant_id, user_id, invoice_id, state, needs, says_sha256, at) VALUES (?, ?, ?, ?, ?, '', ?)", params: [t, u, p.id, p.state, needs(p) ? 1 : 0, now.toISOString()] })));
     await this.d.sql.run(`INSERT INTO teams_notices (tenant_id, user_id, is_on, quiet_from, quiet_to, summary_at, hello) VALUES (?, ?, 1, ?, ?, ?, 1)
       ON CONFLICT (tenant_id, user_id) DO UPDATE SET hello = CASE WHEN is_on = 1 THEN hello ELSE 1 END, is_on = 1, quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to, summary_at = excluded.summary_at, trouble = NULL, not_before = 0`, [t, u, b.quiet_from, b.quiet_to, b.summary_at]);
   }
@@ -141,6 +140,8 @@ export class Notices {
       r = this.once(t, u).catch(async (e: unknown) => {
         const b = e instanceof BotRefused ? e : null, trouble: NoticeTrouble = b?.kind === "not_there" ? "not_there" : b?.kind === "busy" || b?.kind === "gone" ? "busy" : "purser";
         logEvent(trouble === "purser" ? "error" : "warn", "teams_notice_failed", { tenant: t, trouble, status: b?.status ?? null, ...(b ? {} : { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }) }, this.d.now());
+        // The chat is not the one it was: the next run asks for it again.
+        if (b?.kind === "gone") await this.d.sql.run("UPDATE teams_notices SET chat = NULL, service = NULL WHERE tenant_id = ? AND user_id = ?", [t, u]);
         await this.d.sql.run("UPDATE teams_notices SET trouble = ?, not_before = ? WHERE tenant_id = ? AND user_id = ?", [trouble, this.d.now().getTime() + Math.max(b?.waitMs ?? 0, trouble === "busy" ? 2 * MINUTE : 30 * MINUTE), t, u]);
       }).finally(() => { this.going.delete(key); });
       this.going.set(key, r);
@@ -175,8 +176,8 @@ export class Notices {
         const m = summaryMessage(items, o);
         if (m && await stands()) { await this.d.bot.post(await there(), m); await sent(); }
       }
-      const seen = new Set(items.map((p) => p.id));
-      for (const p of [...items].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent }) === "stop") return;
+      const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };
+      for (const p of [...items].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
       // The invoice is not in Purser any more: its message goes too.
       for (const m of had.values()) if (!seen.has(m.invoice_id) && (m.activity || m.needs === 1)) {
         if (!(await stands())) return;
@@ -187,7 +188,7 @@ export class Notices {
     await sql.run("UPDATE teams_notices SET trouble = NULL, not_before = 0 WHERE tenant_id = ? AND user_id = ?", [t, u]);
   }
 
-  private async payment(t: string, u: string, p: Payment, was: Message | null, o: { now: Date; lang: Lang; origin: string }, by: { stands: () => Promise<boolean>; there: () => Promise<Chat>; sent: () => Promise<unknown> }): Promise<"stop" | void> {
+  private async payment(t: string, u: string, p: Payment, was: Message | null, o: { now: Date; lang: Lang; origin: string }, by: { stands: () => Promise<boolean>; there: () => Promise<Chat>; sent: () => Promise<unknown>; /** The hour's share is used: the rest of this run asks no more. */ full: { new: boolean; change: boolean } }): Promise<"stop" | void> {
     const { sql, bot } = this.d, need = needs(p), at = o.now.toISOString(), { activity, says } = paymentMessage(p, o), sha = await sha256Hex(says);
     const keep = (m: { activity: string | null; old: string | null; tries?: number; next_at?: number; state?: string; says?: string }) => sql.run(`INSERT INTO teams_messages (tenant_id, user_id, invoice_id, state, needs, says_sha256, activity, old, tries, next_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (tenant_id, user_id, invoice_id) DO UPDATE SET state = excluded.state, needs = excluded.needs, says_sha256 = excluded.says_sha256, activity = excluded.activity, old = excluded.old, tries = excluded.tries, next_at = excluded.next_at, at = excluded.at`,
@@ -197,11 +198,11 @@ export class Notices {
     if (was && was.next_at > o.now.getTime()) return;
     // Rung for: something this person can do, that they were not told of in this state.
     if (need && (!was || was.state !== p.state || was.needs !== 1)) {
-      if (!(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }))) return;
+      if (by.full.new ||= !(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }))) return;
       if (!(await by.stands())) return "stop";
       let id: string;
       try { id = await bot.post(await by.there(), activity); } catch (e) {
-        if (!(e instanceof BotRefused) || e.kind !== "busy" || e.status !== 0) { if (e instanceof BotRefused && e.kind === "gone") await this.lostChat(t, u); throw e; }
+        if (!(e instanceof BotRefused) || e.kind !== "busy" || e.status !== 0) throw e;
         // Nobody knows whether it arrived: again, a few times, and then it counts as told. The tab and the morning have it all the same.
         const tries = (was?.tries ?? 0) + 1, over = tries >= MOST_TRIES;
         await keep({ activity: was?.activity ?? null, old: null, tries, next_at: over ? 0 : o.now.getTime() + 2 ** tries * MINUTE, says: over ? "" : was?.says_sha256 ?? "", ...(over ? {} : { state: was?.state ?? "new" }) });
@@ -215,7 +216,7 @@ export class Notices {
     if (!was) return;
     if (!was.activity) { if (was.state !== p.state || was.needs !== (need ? 1 : 0)) await keep({ activity: null, old: null }); return; }
     if (was.says_sha256 === sha) return;
-    if (!(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }))) return;
+    if (by.full.change ||= !(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }))) return;
     if (!(await by.stands())) return "stop";
     try { await bot.change(await by.there(), was.activity, activity); } catch (e) {
       if (!(e instanceof BotRefused && e.kind === "gone")) throw e;
@@ -228,8 +229,6 @@ export class Notices {
 
   /** Gone already is gone. */
   private async remove(c: Chat, id: string): Promise<void> { try { await this.d.bot.remove(c, id); } catch (e) { if (!(e instanceof BotRefused && e.kind === "gone")) throw e; } }
-  /** The chat is not the one it was: the next run asks for it again. */
-  private async lostChat(t: string, u: string): Promise<void> { await this.d.sql.run("UPDATE teams_notices SET chat = NULL, service = NULL WHERE tenant_id = ? AND user_id = ?", [t, u]); }
 }
 
 /** What rings: something to sign, or something stopped, that is this person's to decide. */
