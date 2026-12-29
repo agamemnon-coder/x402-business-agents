@@ -17,6 +17,9 @@ there is no HTTP server, no image and no cloud account behind it yet. The Worker
 | `register.ts`, `workers.ts`, `pdfkit.ts` | What Cloudflare's bundler does for three imports, on Node |
 
 The data folder holds `cloud.sqlite`, `host.sqlite` (the list of the files this host made) and `companies/<company id>.sqlite`.
+The very first start on a folder says `create: true` and makes it; every later one leaves that out. A folder that is empty, not
+there, or without `host.sqlite` is refused otherwise, since that is what a disk that was not mounted looks like, and `create` is refused
+on a folder that holds any of these, so it cannot be left on. (A first start that broke off halfway: empty the folder, start again.)
 A program that uses it starts with `node --import tsx --import ./cloud/node-host/register.ts <program>`.
 
 ## What it guarantees, and the test of each
@@ -31,10 +34,15 @@ The tests are `test/node-host-money.test.ts` (the real engine and a payment the 
   end it before another host can have it. It is asked before every read and write of a ledger, and confirmed where it is kept
   before every call through a binding, the bank among them. Lost: the files are closed and the process ends. Behind it,
   SQLite holds each file locked for as long as it is open, so a process that stood still past its lease still keeps others out.
-- **An alarm outlives a stop.** It is in the company's own file, every one is found again at the start, and one that fails is
-  rung again, later each time, never given up.
+- **An alarm outlives a stop.** It is in the company's own file, and one that fails is rung again, later each time and at least every
+  five minutes, for as long as the host runs, also while the disk is full and nothing can be written.
+- **A waiting payment without an alarm is found.** A Durable Object writes at once what this host writes one after the other, so a kill
+  can fall between the write that takes an alarm away and the one that keeps a payment's time. So each company's engine is opened once when
+  its file is opened, at the start for all of them, and keeps a time again for whatever waits, is stuck or is open at the bank.
 - **A ledger that cannot be trusted pays nothing.** Damaged, locked by another process, empty or gone when it was here before,
-  another company's, or not made by this host: that company is refused, in words, and the others go on.
+  another company's, or not made by this host: that company is refused, in words, and the others go on. After one error of the disk
+  under an open ledger, nothing more is read or written in it until the host is started again; under the cloud's database, no company is
+  paid for until then.
 - **One company, one file.** A call for another company's engine is refused, also the very first one. An id is letters,
   digits, `_` and `-` only, so it names no other file.
 - **The cloud's database behaves as the code expects of D1.** A batch is all or nothing, and errors carry D1's texts, which
@@ -53,8 +61,13 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
   cloud's database, and the bank looked up by request id. Put back together with an older `cloud.sqlite`, they know no more than it does.
   Copy the folder only while the host is stopped, `-journal` files included.
 - **Mail and webhooks once a lease is lost.** They go out over plain `fetch` and are not held back by it; the process ends at once.
+- **A ledger that was locked at the start.** It is opened by the next call for that company, and its alarm is set then. Until such a
+  call comes nothing tries again.
+- **A full disk while a payment's time is written.** The call fails and says so; the time may be missing until the next start finds it. The
+  payment is late then, never made twice.
 - **Being up.** One process, no standby. After a crash the next host waits until the lease is over, up to a minute.
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
-  others; a minute without a renewal ends the host.
+  others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
+  renewed in between; one file that takes most of a minute alone still ends the start.
 - **Encryption.** The files are as private as the disk and the folder's rights (made for its owner only). The engine encrypts
   its documents only when the sealing key is set, as in the Worker.
