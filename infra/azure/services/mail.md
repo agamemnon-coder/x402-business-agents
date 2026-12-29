@@ -26,13 +26,13 @@ address. A real address needs what is not built here:
 1. A domain, or a part of one, that is this sandbox's own, with an MX record. Never one of Purser's live domains; those are refused.
 2. A server that receives the mail, checks SPF, DKIM and DMARC, refuses unknown companies while the sender is still there to be told, and puts
    the message in the drop. A Microsoft 365 mailbox read by a program of its own is one way.
-3. A way for Purser to know that server's results from lines the sender wrote himself. Until then every mail from the drop counts as from an
+3. A way for Purser to know that server's results from lines the sender wrote. Until then every mail from the drop counts as from an
    unproven sender, and its invoice waits for a person.
 
 ## What it does for a customer
 
 - A supplier's invoice comes in without anyone typing it over, and the sender's side never waits for the engine.
-- An infected file never reaches Purser or the person who would open it.
+- A file Defender finds infected never reaches Purser or the person who would open it.
 - A mail is filed once, also when a message comes twice or the server stops halfway. If the engine is away it is tried again, later each time.
 
 ## What is held to, and by what
@@ -53,7 +53,7 @@ longer than an hour (`mail_drop_waits`). After 14 days Azure deletes it. To try 
 | `mail_drop_infected`, `mail_drop_not_scanned` | Defender's verdict, with its code. Not read |
 | `mail_drop_changed`, `mail_drop_verdicts_differ` | Another version than the one scanned; or the message and the tag disagree. Not read |
 | `mail_drop_no_company`, `mail_drop_too_large`, `mail_drop_refused` | The name is no company's; over 25 MB; or the Worker refused it, with its reason |
-| `mail_drop_waits` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and never handed on |
+| `mail_drop_waits` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused by the Worker or never handed on |
 | `azure_message_dead`, `azure_queue_failed` | A message was given up (look in `mail-dead`); a queue does not answer |
 
 ## What it costs
@@ -72,7 +72,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 - **What Defender misses.** "No threats found" is not "safe". A PDF with a password may not be seen as such. Purser's own checks come after it.
 - **Who sent it, and to whom.** Whoever may write to the drop can put any mail there, for any company.
-- **Someone who manages the resource group.** He can change roles, tags and settings.
+- **Someone who manages the resource group.** They can change roles, tags and settings.
 - **The queues' and the topic's address.** They are on the internet and take only Azure's sign-in. A private address needs Service Bus Premium
   (0.8454 an hour, about 617 a month), and Defender does not deliver to a topic without a public one.
 - **The cap.** Over it nothing is scanned, so no mail is taken until the next month. The log says so.

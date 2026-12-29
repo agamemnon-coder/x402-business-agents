@@ -154,6 +154,16 @@ describe("a mail in the drop", () => {
     az.drop("northwind/b.eml", new Uint8Array(MAX_DROPPED_BYTES - NOBODY_CHECKED.length));
     while (await scans.one());
     expect([got.map((g) => g.size), events()]).toEqual([[MAX_MAIL_BYTES], ["error mail_drop_too_large", "info mail_drop_taken"]]);
+    // One that says its length is let go before a byte of it is read; one that does not is cut off just past the limit.
+    for (const length of [String(MAX_DROPPED_BYTES + 1), null]) {
+      const c = az.drop("northwind/c.eml", EML, null), part = new Uint8Array(1024 * 1024);
+      c.tags = { "Malware Scanning scan result": "No threats found" };
+      let parts = 0;
+      const endless = () => new ReadableStream<Uint8Array>({ pull: (s) => { if (++parts > 100) s.error(new Error("read on")); else s.enqueue(part); } }, { highWaterMark: 0 });
+      const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => (u.endsWith("c.eml") ? new Response(endless(), { headers: { etag: `"${c.etag}"`, ...(length ? { "content-length": length } : {}) } }) : az.fetch(u, i)) });
+      await odd.take({ body: az.result("northwind/c.eml", c, "No threats found"), attempts: 1, ack: () => undefined, retry: () => { throw new Error("again"); } });
+      expect([parts, events().at(-1)]).toEqual([length ? 0 : 25, "error mail_drop_too_large"]);
+    }
   });
 
   it("refused by the Worker: it stays in the drop, and the reason is said", async () => {
