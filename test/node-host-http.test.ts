@@ -4,7 +4,7 @@
 // that is lost ends the process, and a migration that fails or a secret that is missing keeps it from starting.
 // Made-up invoices on the simulated bank, made-up keys, no network.
 import Database from "better-sqlite3";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,14 +13,14 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP } from "./support/cloud.js";
-import { built, serve, SETTINGS, withMigrations, type Ask, type Server } from "./support/nodeHttpHost.js";
+import { built, init, serve, SETTINGS, withMigrations, type Ask, type Server } from "./support/nodeHttpHost.js";
 import { workerdPeople } from "./support/workerdPeople.js";
 
 type Proposal = { id: string; terms_sha256: string; challenge: string };
 
 const root = mkdtempSync(join(tmpdir(), "purser-node-http-"));
 const started: Server[] = [];
-let app: string, n = 0, adminKeys: string;
+let app: string, inputs: string[], n = 0, adminKeys: string;
 let at: Server;
 const people = workerdPeople((method, path, o) => at.ask(path, { method, ...(o as Ask) }));
 const phone = new FakeAuthenticator();
@@ -65,8 +65,9 @@ function twoMinutesOn(data: string): void {
 }
 
 beforeAll(async () => {
-  app = await built(root);
+  ({ app, inputs } = await built(root));
   adminKeys = await people.adminKeys;
+  expect(await init(app, join(root, "data"))).toMatchObject({ code: 0, said: expect.stringContaining("migrations_ran") as string });
   at = await up(join(root, "data"));
 }, 120_000);
 afterAll(() => { for (const s of started) s.child.kill("SIGKILL"); rmSync(root, { recursive: true, force: true }); });
@@ -159,7 +160,7 @@ describe("a payment under way", { timeout: 180_000 }, () => {
     at.child.kill("SIGTERM");
     await at.gone;
     cpSync(join(root, "data"), data, { recursive: true });
-    at = await up(data, { env: { STOP_AT_PAYOUT: signal }, preload: [resolve("test/support/stopAtPayout.cjs")] });
+    at = await up(data, { env: { STOP_AT_PAYOUT: signal }, preload: [resolve("test/support/nodeHostFaults.cjs")] });
     const { p } = await proposed();
     const answered = await approve(p).catch(() => null);
     expect((await at.gone)).toEqual(signal === "SIGTERM" ? { code: 0, signal: null } : { code: null, signal: "SIGKILL" });
@@ -222,6 +223,70 @@ describe("what ends it, and what keeps it from starting", { timeout: 120_000 }, 
     expect((await at.ask("/-/ready")).status).toBe(200);
   });
 
+  it("the first start is one act of the operator: serving makes no folder and fills no empty one, and init is refused where there is anything", async () => {
+    const none = join(root, "not-there"), empty = join(root, "not-mounted");
+    mkdirSync(empty);
+    for (const [data, why] of [[none, "the data folder is not there"], [empty, "it is empty, or its disk is not mounted"]] as const) {
+      const s = await serve(app, data, { until: null });
+      started.push(s);
+      expect((await s.gone).code).toBe(1);
+      expect(s.said).toContain(why);
+      expect(s.events("node_host_ready")).toEqual([]);
+    }
+    expect(existsSync(none)).toBe(false);
+    expect(readdirSync(empty).filter((f) => !f.startsWith("host.lease"))).toEqual([]);
+    // Init on the live folder, while its host runs and after it stopped; the company is there afterwards.
+    const data = join(root, "data");
+    expect(await init(app, data)).toMatchObject({ code: 1, said: expect.stringContaining("another host holds the lease") as string });
+    at.child.kill("SIGTERM");
+    await at.gone;
+    expect(await init(app, data)).toMatchObject({ code: 1, said: expect.stringContaining("it was to be made new, and it holds host.sqlite, cloud.sqlite, companies already") as string });
+    at = await up(data);
+    expect((await items("/v1/payments")).map((x) => x.status)).toEqual(["PAID"]);
+  });
+
+  it("an init that failed in a migration is gone on with by the server, not by a second init", async () => {
+    const data = join(root, "half-made"), bad = withMigrations(app, join(root, "bad-first"), (dir) => { writeFileSync(join(dir, "0100_bad.sql"), "CREATE TABLE half_run (x); INSERT INTO no_such_table VALUES (1);"); });
+    expect(await init(bad, data)).toMatchObject({ code: 1, said: expect.stringContaining("the migration 0100_bad.sql failed") as string });
+    expect((await init(app, data)).code).toBe(1);
+    const s = await up(data);
+    expect(s.events("migrations_ran")).toMatchObject([{ last: "0159_own_read_consents.sql" }]);
+    s.child.kill("SIGTERM");
+    expect((await s.gone).code).toBe(0);
+  });
+
+  it("the documents' folder lost: it does not start and makes no new one", async () => {
+    const data = join(root, "no-files");
+    expect((await init(app, data)).code).toBe(0);
+    rmSync(join(data, "files"), { recursive: true });
+    const s = await serve(app, data, { until: null });
+    started.push(s);
+    expect((await s.gone).code).toBe(1);
+    expect(s.said).toContain("the documents' folder is gone");
+    expect(existsSync(join(data, "files"))).toBe(false);
+  });
+
+  it("a disk that fails under a company's ledger: both health checks say so until a restart, and then all is as it was", async () => {
+    const data = join(root, `case-${++n}`);
+    at.child.kill("SIGTERM");
+    await at.gone;
+    cpSync(join(root, "data"), data, { recursive: true });
+    at = await up(data, { env: { FAIL_A_WRITE: company }, preload: [resolve("test/support/nodeHostFaults.cjs")] });
+    expect((await at.ask("/-/live")).json).toEqual({ state: "ready" });
+    await post("/v1/sandbox/generate", { pack: "mixed", n: 1, one: "small" });
+    await at.until("node_host_file_failed", 5_000);
+    expect((await at.ask("/v1/engine", { key: session })).status).toBeGreaterThanOrEqual(500);
+    expect([await at.ask("/-/live"), await at.ask("/-/ready")]).toMatchObject([{ status: 503, json: { state: "failed" } }, { status: 503, json: { state: "failed" } }]);
+    at.child.kill("SIGTERM");
+    expect((await at.gone).code).toBe(0);
+    at = await up(data);
+    expect((await at.ask("/-/live")).status).toBe(200);
+    expect((await items("/v1/payments")).map((x) => x.status)).toEqual(["PAID"]);
+    at.child.kill("SIGTERM");
+    await at.gone;
+    at = await up(join(root, "data"));
+  });
+
   it.each([...Object.keys(SECRETS), "ORIGIN", "RP_ID"])("without %s it does not start: exit 2, that name and no value on the way out, and no file is made", async (name) => {
     const data = join(root, `none-${name}`);
     const s = await serve(app, data, { env: { [name]: undefined }, until: null });
@@ -238,5 +303,26 @@ describe("what ends it, and what keeps it from starting", { timeout: 120_000 }, 
     started.push(s);
     expect((await s.gone).code).toBe(2);
     expect(s.said).toMatch(/ORIGIN is one of Purser's live addresses[\s\S]*RP_ID is one of Purser's live addresses/);
+  });
+});
+
+describe("the image", () => {
+  const dockerfile = readFileSync("cloud/node-host/Dockerfile", "utf8"), lets = readFileSync("cloud/node-host/Dockerfile.dockerignore", "utf8").split("\n").filter((l) => l.startsWith("!")).map((l) => l.slice(1));
+
+  it("is given every file the program is made of, and no folder of keys or ledgers", () => {
+    const through = (f: string) => lets.some((l) => (l.includes("*") ? new RegExp(`^${l.replaceAll(".", "\\.").replace("**/", "(?:.+/)?").replace(/(?<!\.)\*(?!\))/g, "[^/]*")}$`).test(f) : f === l || f.startsWith(`${l}/`)));
+    expect(inputs.length).toBeGreaterThan(500);
+    expect(inputs.filter((f) => !through(f))).toEqual([]);
+    for (const f of [".env", ".git/config", "data/cloud.sqlite", "docs/security/README.md", "worker/.dev.vars"]) expect([f, through(f)]).toEqual([f, false]);
+  });
+
+  it("starts from images pinned by digest, runs without rights, and names no secret", () => {
+    const from = [...dockerfile.matchAll(/^FROM (\S+)/gm)].map((m) => m[1]!);
+    expect(from).toHaveLength(2);
+    for (const f of from) expect(f).toMatch(/@sha256:[0-9a-f]{64}$/);
+    expect(dockerfile).toMatch(/^USER 65532:65532$/m);
+    for (const name of Object.keys(SECRETS)) expect(dockerfile).not.toContain(name);
+    // The first start is asked for by a person, not by the image.
+    expect(/^CMD (.*)$/m.exec(dockerfile)?.[1]).toBe("[\"main.mjs\"]");
   });
 });

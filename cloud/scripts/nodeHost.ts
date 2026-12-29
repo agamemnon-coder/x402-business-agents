@@ -33,13 +33,13 @@ const hostsOwn: Plugin = {
   },
 };
 
-/** Builds it into `out` (made anew), with the static files of `publicDir`. */
-export async function buildNodeHost(out: string, publicDir: string = join(CLOUD, "public")): Promise<void> {
+/** Builds it into `out` (made anew), with the static files of `publicDir`; answers the repository's files the program is made of. */
+export async function buildNodeHost(out: string, publicDir: string = join(CLOUD, "public")): Promise<string[]> {
   const { alias, define } = rules();
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  await build({
-    entryPoints: [join(HOST, "main.ts")], outfile: join(out, "main.mjs"), bundle: true, format: "esm", target: "node22", platform: "neutral",
+  const { metafile } = await build({
+    absWorkingDir: resolve(CLOUD, ".."), metafile: true, entryPoints: [join(HOST, "main.ts")], outfile: join(out, "main.mjs"), bundle: true, format: "esm", target: "node22", platform: "neutral",
     mainFields: ["browser", "module", "main"], conditions: ["workerd", "worker", "browser"],
     external: ["node:*", ...builtinModules], loader: { ".sql": "text" }, define,
     // better-sqlite3 is not among them: the plugin above decides that one by who asks.
@@ -55,6 +55,7 @@ export async function buildNodeHost(out: string, publicDir: string = join(CLOUD,
   for (const part of ["package.json", "LICENSE", "lib"]) cpSync(join(sqlite, part), join(to, part), { recursive: true });
   for (const f of new Set(["linux-x64", "linux-arm64", `${process.platform}-${process.arch}`])) cpSync(join(sqlite, "prebuilds", `${f}.node`), join(to, "prebuilds", `${f}.node`));
   writeFileSync(join(out, "package.json"), `${JSON.stringify({ name: "purser-node-host", private: true, type: "module" })}\n`);
+  return Object.keys(metafile.inputs).filter((f) => !f.includes("node_modules/"));
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
