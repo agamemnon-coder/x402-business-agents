@@ -113,6 +113,14 @@ describe("each mail once", { timeout: 60_000 }, () => {
     expect((await invoices()).map((i) => i.vendor)).toEqual(["Bergtex Textil GmbH"]);
     expect((await view()).mail).toMatchObject({ filed: 1, was_there: 1, passing: false });
   });
+  it("the folder that is read already, chosen once more: what was moved in since the last look still comes in", async () => {
+    anna.put({ id: "late", folder: "f-inbox", receivedDateTime: BEFORE, hasAttachments: true, raw: eml() });
+    await choose("f-invoices");
+    anna.move("late", "f-invoices");
+    expect((await choose("f-invoices")).status).toBe(200);
+    await m.run(A.id);
+    expect(await invoices()).toHaveLength(1);
+  });
   it("what lay there stays left alone when somebody reads or flags it; moved out and in again, it came in", async () => {
     anna.put({ id: "old", receivedDateTime: BEFORE, hasAttachments: true, raw: eml() });
     await choose("f-invoices"); await m.run(A.id);
@@ -162,6 +170,14 @@ describe("each mail once", { timeout: 60_000 }, () => {
     expect(read("m1")).toBe(n);
     await choose("f-invoices"); await m.run(A.id);
     expect(await invoices()).toHaveLength(1);
+  });
+  it("however many wait with a folder that is read no more, those of this one get their turn", async () => {
+    await choose("f-invoices");
+    for (let i = 0; i < 45; i++) await c.env.sql.run("INSERT INTO m365_mail (tenant_id, message_id, folder_id, state, found_at) VALUES (?, ?, 'f-inbox', 'found', '2026-11-01')", [A.id, `other${i}`]);
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    await m.run(A.id);
+    expect(await invoices()).toHaveLength(1);
+    expect((await view()).mail.busy).toBe(0);
   });
   it("disconnected and connected again with the same account: what came in stays known, what was on its way comes in, nothing twice", async () => {
     await choose("f-invoices");
@@ -271,8 +287,8 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     ms.wrong = (_m, u) => (u.pathname.includes("m1") ? new Response("{}", { status: 500 }) : null);
     for (let i = 0; i < 4; i++) { await m.run(A.id); minutes(20); }
     ms.wrong = null;
-    await m.run(A.id);
-    expect(await rows()).toMatchObject([{ state: "taken" }]);
+    // Twice it is not filed: the second attempt is the second, not the sixth.
+    for (let i = 0; i < 2; i++) { await m.run(A.id); minutes(20); expect(await rows()).toMatchObject([{ state: "taken", tries: i + 1 }]); }
     down = false; minutes(20); await m.run(A.id);
     expect(await rows()).toMatchObject([{ state: "filed" }]);
     expect(await invoices()).toHaveLength(1);
