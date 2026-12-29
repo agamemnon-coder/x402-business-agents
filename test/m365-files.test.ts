@@ -108,6 +108,16 @@ describe("a paid invoice and its proof", () => {
     hour(); await m.run(A.id);
     expect(pdfs().filter((x) => !x.includes("proof"))).toEqual(["2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001.pdf"]);
   });
+  it("begun, and in the meantime somebody else put a file there under that very name: theirs stays, and is not taken for Purser's", async () => {
+    await paid(A, "AP-1001");
+    await m.run(A.id);
+    const f = anna.files.find((x) => x.name.endsWith("AP-1001.pdf"))!;
+    Object.assign(f, { bytes: new TextEncoder().encode("theirs"), by: OTHER_APP });
+    await c.env.sql.run("UPDATE m365_files SET state = 'writing' WHERE tenant_id = ? AND what = 'AP-1001|invoice'", [A.id]);
+    await m.run(A.id);
+    expect(new TextDecoder().decode(f.bytes)).toBe("theirs");
+    expect(pdfs()).toContain("2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001 (2).pdf");
+  });
   it("the file that is filed is the very one that was read, or none", async () => {
     await paid(A, "AP-1001"); await paid(A, "AP-1002", { bytes: "%PDF not kept", keep: false });
     const d = (await c.env.sql.first<{ blob_key: string }>("SELECT d.blob_key FROM documents d JOIN invoices i ON i.tenant_id = d.tenant_id AND i.doc_sha256 = d.sha256 WHERE i.id = 'AP-1001'"))!;

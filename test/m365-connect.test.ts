@@ -1,7 +1,13 @@
 // Microsoft 365 on the Node host: who may connect it, what is kept of it and how it ends (cloud/node-host/azure/m365.ts,
 // m365Connection.ts, m365Settings.ts). The refusals first. Microsoft is a stand-in (./support/fakeMicrosoft.ts); no network.
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { M365_NAMES, M365SettingsRefused, readM365Settings } from "../cloud/node-host/azure/m365Settings.js";
+import { z } from "zod";
+import { fileD1 } from "../cloud/node-host/d1.js";
+import { M365_TABLES, startM365 } from "../cloud/node-host/azure/m365.js";
+import { Graph } from "../cloud/node-host/azure/m365Graph.js";
+import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { NEVER_ASKED } from "../src/workplace/oauth.js";
 import { openApi, ROUTES } from "../cloud/src/app.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
@@ -58,6 +64,13 @@ describe("who may connect", () => {
     }
     expect(await start(A, {})).toMatchObject({ status: 403, json: { code: "step_up_required" } });
     expect(ms.calls).toEqual([]);
+  });
+  it("not another role either if a session of one ever had the owner's scopes, nor an owner signed in another way", async () => {
+    const route = m.routes.find((r) => r.method === "POST" && r.path === "/v1/m365/connect")!, caller = { tenantId: A.id, kind: "session", principal: "u", user: "u", scopes: new Set(["read", "admin", "approve"]) };
+    for (const as of [{ role: "cfo" }, { role: "accountant" }, { role: "owner", via: "google" }, { role: "owner", user: null }]) {
+      const c2 = { env: c.env, req: new Request(`${ORIGIN}/v1/m365/connect`, { method: "POST", headers: up }), url: new URL(ORIGIN), now: c.clock.now, params: [], caller: { ...caller, ...as }, db: null, audit: {} } as unknown as Parameters<typeof route.run>[0];
+      await expect(route.run(c2), JSON.stringify(as)).rejects.toMatchObject({ status: 403 });
+    }
   });
   it("nobody without signing in", async () => {
     for (const r of m.routes.filter((x) => x.need !== "public")) expect((await c.req(r.method, r.path.replace("{month}", "2026-11"), r.method === "POST" ? { body: {} } : {})).status, r.path).toBe(401);
@@ -220,11 +233,34 @@ describe("how it ends", () => {
   });
   it("while the platform is frozen nothing is asked of Microsoft", async () => {
     await connect(c, ms, A, anna);
+    await later();
     await setFreeze(c.env.sql, { on: true, by: "test", reason: "a test of the freeze", now: c.clock.now });
     const n = ms.calls.length;
     await m.round();
     expect(ms.calls).toHaveLength(n);
   });
+});
+
+it("a token goes to Graph and nowhere else, whatever address is asked", async () => {
+  const asked: string[] = [], g = new Graph({ token: "t", fetch: async (u) => { asked.push(u); return new Response("{}"); } });
+  for (const u of ["https://evil.example/v1.0/me", "https://graph.microsoft.com.evil.example/v1.0/me", "https://graph.microsoft.com@evil.example/v1.0/me", "http://graph.microsoft.com/v1.0/me", "https://graph.microsoft.com/beta/me", "/../beta/me", "me"]) await expect(g.json(u, z.object({})), u).rejects.toMatchObject({ kind: "invalid" });
+  expect(asked).toEqual([]);
+  await g.json("/me", z.object({}));
+  expect(asked).toEqual(["https://graph.microsoft.com/v1.0/me"]);
+});
+
+it("switched on in a process: its tables, its routes, its card and its words, until the process stops", async () => {
+  m.off();
+  const file = new Database(":memory:"), n = ROUTES.length;
+  file.exec("CREATE TABLE tenants (id TEXT, closed_at TEXT)");
+  try {
+    const on = await startM365({ settings: SETTINGS, proof: null, everyMs: 5, bindings: { DB: fileD1(file, () => {}), ORIGIN, OAUTH_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64"), ENGINE: {} } as never });
+    expect(M365_TABLES.every((t) => file.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t))).toBe(true);
+    expect(ROUTES.length - n).toBe(m.routes.length);
+    expect(MORE_IN_CONSOLE.connections).toContain("function moreConnections");
+    await new Promise((ok) => setTimeout(ok, 30));
+    await on.stop();
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; ROUTES.push(...m.routes); }
 });
 
 it("its routes are the Worker's in every way, and gone when the part is off", () => {

@@ -16,7 +16,7 @@ const WORDS = {
     inbox: "Choose a folder with only invoices in it. Every mail with an attachment in it is kept in Purser.", sender: "Purser cannot see yet that Microsoft checked the sender, so somebody looks at each of these invoices before it can be paid.",
     n_in: "{n} came in", n_busy: "{n} on the way", n_no: "{n} not taken in", n_alone: "{n} without an attachment, left alone", reads: "Purser reads", look: "Look now", looked: "Purser looked.",
     teams: "A notice in Teams", teams_why: "When a payment waits for you, a message says how much, to whom, what the checks said, and has one link to the page where you sign. Nobody can approve in Teams.",
-    teams_how: "In Teams, open the channel's menu, choose Workflows, then the one that posts to a channel when a webhook request comes in. Paste its address here.", teams_url: "Address from Teams", teams_do: "Add", teams_on: "Teams hears it", teams_wait: "Added. A new address starts to hear after a day, or as soon as a second owner confirms it.", teams_all: "All notices",
+    teams_how: "In Teams, open the channel's menu, choose Workflows, then Send webhook alerts to a channel. Paste its address here.", teams_url: "Address from Teams", teams_do: "Add", teams_on: "Teams hears it", teams_wait: "Added. A new address starts to hear after a day, or as soon as a second owner confirms it.", teams_all: "All notices",
     files: "Paid invoices in OneDrive or SharePoint", files_why: "Each paid invoice and its proof go into one folder, by year and month, with the month's workbook. Purser never writes over a file somebody changed.",
     od: "OneDrive", od_why: "Purser gets a folder of its own and sees nothing else there.", od_do: "Use OneDrive", sp: "SharePoint", sp_why: "Your administrator first lets Purser into one site. Then you choose the folder.", sp_do: "Allow SharePoint", sp_url: "The folder's address", sp_save: "Use this folder",
     f_in: "Files go to", f_n: "{n} files written", f_stuck: "{n} could not be written", open: "Open the folder",
@@ -74,7 +74,7 @@ async function moreConnections(m,q){
   }
   function teamsPart(alerts){
     if(!alerts)return null;
-    const own=alerts.targets.filter((x)=>x.channel==='teams'),url=el('input','field');url.id='m365-teams';url.type='url';url.maxLength=500;url.autocomplete='off';url.placeholder='https://';
+    const own=alerts.targets.filter((x)=>x.channel==='teams'),url=el('input','field');url.id='m365-teams-url';url.type='url';url.maxLength=500;url.autocomplete='off';url.placeholder='https://';
     const all=el('a','',m3('teams_all'));all.href='#/connections/alerts';
     return part('teams',m3(own.length?'teams_on':'is_off'),own.length?[line([el('span','pill ok',m3('teams_on')),' ',el('span','mono',own.map((x)=>x.target).join(', ')),' · ',all])]
       :[el('p','sub',m3('teams_how')),el('div','form-row',[fld(m3('teams_url'),url),el('div','',[press(m3('teams_do'),'primary','plug',async()=>{const v=url.value.trim();if(!v)return;const r=await api('/v1/alerts/targets',{method:'POST',body:{channel:'teams',target:v}});await draw();tell(r.active_from?m3('teams_wait'):m3('teams_on'),'ok')})])])]);

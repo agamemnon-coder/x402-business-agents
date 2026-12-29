@@ -61,6 +61,8 @@ describe("the card", () => {
     expect(buttons(el)).not.toContain("Disconnect");
     expect(el.textContent).toContain("only your passkey in Purser can");
     expect(asked).toEqual(["GET /v1/m365", "GET /v1/alerts"]);
+    const ids = [el, ...el.descendants()].map((e) => e.id).filter(Boolean);
+    expect(new Set(ids).size).toBe(ids.length);
   });
   it.each(["cfo", "accountant", "viewer"])("a %s sees nothing of it and nothing is asked", async (role) => {
     const { card: el, asked } = await card(() => OFF, { m: { ...OWNER, role } });
@@ -105,7 +107,7 @@ describe("the card", () => {
   it("the address from Teams goes to Purser Cloud's own alerts, which wait before a new one hears anything", async () => {
     const url = "https://prod-1.westeurope.logic.azure.com/workflows/abcdef0123456789/triggers/manual/paths/invoke?sig=x";
     const { card: el, asked } = await card(() => OFF, { answers: { "POST /v1/alerts/targets": () => ok({ active_from: "2026-11-09T12:00:00Z" }, 201) } });
-    (byId(el, "m365-teams") as unknown as { value: string }).value = url;
+    (byId(el, "m365-teams-url") as unknown as { value: string }).value = url;
     await press(tags(el, "button").find((b) => b.textContent === "Add"));
     expect(asked).toContain(`POST /v1/alerts/targets ${JSON.stringify({ channel: "teams", target: url })}`);
     expect(el.textContent).toContain("starts to hear after a day");

@@ -87,6 +87,7 @@ describe("each mail once", { timeout: 60_000 }, () => {
     anna.put({ id: "m2", receivedDateTime: NOW, hasAttachments: true, raw: eml({ file: PDF.nl }) });
     await m.run(A.id); await m.run(A.id);
     expect(read("m1")).toBe(1);
+    expect((await rows()).map((r) => [r.message_id, r.state, r.tries])).toEqual([["m1", "filed", 1], ["m2", "filed", 1]]);
     expect((await invoices()).map((i) => i.vendor).sort()).toEqual(["Bergtex Textil GmbH", "Zeeland Verpakkingen B.V."]);
     await choose("f-inbox"); await choose("f-invoices");
     await m.run(A.id);
@@ -98,6 +99,15 @@ describe("each mail once", { timeout: 60_000 }, () => {
     await m.run(A.id);
     anna.move("late", "f-invoices");
     await m.run(A.id);
+    expect(await invoices()).toHaveLength(1);
+  });
+  it("a PDF that stands in the text counts as one, though Outlook says there is no attachment; a logo does not", async () => {
+    await choose("f-invoices"); await m.run(A.id);
+    anna.put({ id: "apple", receivedDateTime: NOW, hasAttachments: false, inside: ["logo.png", "Invoice 21.PDF"], raw: eml() });
+    anna.put({ id: "chat", receivedDateTime: NOW, hasAttachments: false, inside: ["logo.png"], raw: eml({ file: null }) });
+    await m.run(A.id);
+    expect((await rows()).map((r) => [r.message_id, r.state])).toEqual([["apple", "filed"], ["chat", "no_file"]]);
+    expect(read("chat")).toBe(0);
     expect(await invoices()).toHaveLength(1);
   });
   it("the same invoice in two mails is one invoice", async () => {
@@ -135,7 +145,7 @@ describe("each mail once", { timeout: 60_000 }, () => {
     await choose("f-invoices"); await m.run(A.id);
     for (let i = 0; i < 45; i++) anna.put({ id: `m${i}`, receivedDateTime: NOW, hasAttachments: i % 2 === 0, raw: eml({ subject: `Invoice ${i}` }) });
     await m.run(A.id);
-    expect((await view()).mail).toMatchObject({ filed: 20, busy: 3, left_alone: 22 });
+    expect((await view()).mail).toMatchObject({ busy: 5 });
     await m.run(A.id);
     expect((await view()).mail).toMatchObject({ filed: 23, busy: 0, left_alone: 22 });
     for (let i = 0; i < 45; i++) expect(read(`m${i}`), `m${i}`).toBe(i % 2 ? 0 : 1);

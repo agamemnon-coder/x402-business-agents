@@ -13,7 +13,7 @@ export const APP = "0a0a0a0a-1111-4222-8333-444444444444", DIRECTORY = "11111111
 export const SETTINGS: M365Settings = { tenant: DIRECTORY, clientId: APP, proof: { secret: "a-made-up-client-secret" } };
 const LOGIN = `https://login.microsoftonline.com/${DIRECTORY}`, V1 = "https://graph.microsoft.com/v1.0";
 
-export interface Mail { id: string; folder: string; receivedDateTime: string; hasAttachments: boolean; raw: Uint8Array | null }
+export interface Mail { id: string; folder: string; receivedDateTime: string; hasAttachments: boolean; raw: Uint8Array | null; /** What stands in it, by name. */ inside?: string[] }
 export interface FileThere { id: string; parent: string; name: string; folder: boolean; bytes: Uint8Array; cTag: string; eTag: string; by: string; made_by: string }
 /** One person at Microsoft: a mailbox, and a drive. */
 export class Account {
@@ -102,6 +102,8 @@ export class FakeMicrosoft {
         return json(200, { value: page.map((c) => { const m = a.mails.find((x) => x.id === c.id); return m ? { "@odata.type": "#microsoft.graph.message", id: m.id, receivedDateTime: m.receivedDateTime, hasAttachments: m.hasAttachments, isDraft: false } : { id: c.id.replace(/^-/, ""), "@removed": { reason: "deleted" } }; }),
           ...(rest ? { "@odata.nextLink": link("$skiptoken", page.at(-1)!.i + 1) } : { "@odata.deltaLink": link("$deltatoken", a.changes.length) }) });
       }
+      const inside = /^\/me\/messages\/([^/]+)\/attachments$/.exec(p);
+      if (inside) return json(200, { value: (a.mails.find((x) => x.id === inside[1])?.inside ?? []).map((name) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name, contentType: "application/octet-stream" })) });
       const raw = /^\/me\/messages\/([^/]+)\/\$value$/.exec(p);
       if (raw) { const m = a.mails.find((x) => x.id === raw[1]); return m?.raw ? new Response(m.raw as BodyInit, { status: 200, headers: { "content-type": "text/plain" } }) : no(404, "ErrorItemNotFound"); }
       const one = /^\/me\/mailFolders\/([^/]+)$/.exec(p);
