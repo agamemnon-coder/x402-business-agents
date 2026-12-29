@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import type { TokenSource } from "../azure/http.js";
 import { readerNames, tokensOf } from "../azure/readers.js";
 import { azureModelId, azureSettings, type AzureSettings } from "../azure/settings.js";
-import { AZURE_CASES, AZURE_RECORD, deploymentProblem, estimateUsd, runAzureEval } from "../evals/azureReaders.js";
+import { AZURE_CASES, AZURE_RECORD, deploymentProblem, estimateUsd, runAzureEval, THINKING_TOKENS } from "../evals/azureReaders.js";
 import { evalCommit } from "../evals/commit.js";
 
 const fail = (why: string): never => { console.error(why); process.exit(2); };
@@ -24,7 +24,7 @@ try { s = azureSettings(process.env); } catch (e) { fail((e as Error).message); 
 if (!s) throw new Error(fail("AZURE_READERS names no readers (src/azure/settings.ts says how): nothing was asked"));
 
 const cost = estimateUsd(s);
-console.log(`${AZURE_CASES.length} made-up bills, each as text and as a scan, by ${readerNames(s).join(", ")}: about ${cost.usual.toFixed(2)} USD, and at most ${cost.most.toFixed(2)} USD, at the prices in the settings.`);
+console.log(`${AZURE_CASES.length} made-up bills, each as text and as a scan, by ${readerNames(s).join(", ")}: about ${cost.usual.toFixed(2)} USD, and at most ${cost.most.toFixed(2)} USD, at the prices in the settings.${[s.openai.read, s.openai.review].some((m) => m.reasoning) ? ` "About" guesses ${THINKING_TOKENS} tokens of thinking a question.` : ""}`);
 const maxUsd = args.includes("--max-usd") ? Number(args[args.indexOf("--max-usd") + 1]) : NaN;
 if (!args.includes("--yes")) { console.log("Nothing was asked. To run it: --yes --max-usd N"); process.exit(0); }
 if (!Number.isFinite(maxUsd) || maxUsd <= 0) fail("say the most it may spend, for example --max-usd 2. Nothing was asked.");

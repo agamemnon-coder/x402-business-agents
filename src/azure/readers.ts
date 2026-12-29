@@ -6,8 +6,8 @@
 //
 // Off three times over: no setting names them (./settings.ts), the register of third parties does not hold Microsoft's row
 // in full (src/compliance/recordedServices.ts), or no evaluation has measured the models (./evaluated.ts). The Worker on
-// Cloudflare never loads this file (test/azure-readers.test.ts); a host on Azure hands readersFor's answer to the engine
-// (cloud/src/engine/claudeAccess.ts OtherReader).
+// Cloudflare never loads this file (test/azure-readers.test.ts); a host on Azure hands readersFor's reader to
+// the Worker and the engine, with the words that go with it (./elsewhere.ts).
 
 import type { Asker } from "../ap/read.js";
 import { SecondReadingSchema, type SecondReading } from "../ap/secondReader.js";
@@ -21,7 +21,7 @@ import type { AzureDeps } from "./askOnce.js";
 import { DOCUMENT_AUDIENCE, DOCUMENT_READER, DocumentIntelligenceReader } from "./documentIntelligence.js";
 import { AZURE_EVALUATED } from "./evaluated.js";
 import type { TokenSource } from "./http.js";
-import { AzureOpenAiReader, OPENAI_AUDIENCE } from "./openai.js";
+import { AzureOpenAiReader, OPENAI_AUDIENCE, tooDear } from "./openai.js";
 import { azureModelId, azureSettings, type AzureSettings } from "./settings.js";
 
 /** A source of tokens for each of the two audiences. */
@@ -48,12 +48,14 @@ export function azureAsker(db: DB, s: AzureSettings, tokens: AzureTokens, deps: 
 export type AzureReaders = { on: false; why: string } | { on: true; reader: (db: DB, budget: Budget, o: { stop?: AiStop }) => Asker };
 
 /** What a host on Azure has from its settings: a reader for the engine, or why there is none. Throws where the settings are not right. */
-export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFor: TokensFor, o: { fetcher?: typeof fetch; recorded?: boolean; evaluated?: readonly string[] } = {}): AzureReaders {
+export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFor: TokensFor, o: { /** The most one action may spend here, in micro-USD (cloud/src/pilotReads.ts PILOT_CLAUDE_CAPS.action_micros, or the owner's own switch). */ actionMicros: number; fetcher?: typeof fetch; recorded?: boolean; evaluated?: readonly string[] }): AzureReaders {
   const s = azureSettings(env);
   if (!s) return { on: false, why: "no Azure reader is named" };
-  if (!(o.recorded ?? fallbackRecorded("microsoft-azure-ai"))) return { on: false, why: "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" };
+  if (!(o.recorded ?? fallbackRecorded("microsoft-azure"))) return { on: false, why: "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" };
   const evaluated = o.evaluated ?? AZURE_EVALUATED, not = readerNames(s).filter((n) => !evaluated.includes(n));
   if (not.length) return { on: false, why: `not evaluated (npm run eval:azure-readers): ${not.join(", ")}` };
+  const dear = tooDear(s, o.actionMicros);
+  if (dear) throw new Error(`AZURE_READERS cannot be used: ${dear}`);
   const tokens = tokensOf(tokensFor);
   return { on: true, reader: (db, budget, on) => azureAsker(db, s, tokens, { budget, evaluated, ...on, ...(o.fetcher ? { fetcher: o.fetcher } : {}) }) };
 }

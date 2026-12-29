@@ -14,7 +14,7 @@
 // Which services: ./whoGets.ts, for this company, read before its switches go. test/copies-elsewhere.test.ts holds the
 // words below to that list, so a new service cannot be left out.
 import { holdsAccountOrAddress } from "../../src/lib/personalData.js";
-import { readerRow } from "./aiReader.js";
+import { AZURE, readerRow } from "./aiReader.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { twilioDelete, type AlertProviders } from "./alerts.js";
 import { randomToken } from "./crypto.js";
@@ -51,7 +51,7 @@ const OWN_NAMES: Readonly<Record<string, Said>> = {
   [WITNESSES]: { en: "Outside witnesses of the log", nl: "Getuigen van het logboek buiten Purser" },
 };
 /** Of a company: these can only be asked once its data is deleted here; until then Purser still needs or renews them. */
-const AFTER_PURGE: ReadonlySet<string> = new Set(["cloudflare", "airwallex", OFFSITE]);
+const AFTER_PURGE: ReadonlySet<string> = new Set(["cloudflare", AZURE, "airwallex", OFFSITE]);
 
 const own = (what: Said): Ask => ({ way: "theirs", ask: what });
 const none = (en: string, nl: string): Ask => ({ way: "nothing", ask: { en, nl } });
@@ -75,7 +75,7 @@ export const ASKS: Readonly<Record<string, { person: Ask; company: Ask }>> = {
       ask: { en: "Purser asks to close the company's account and cards there and to erase its suppliers, and which payments the law makes it keep, and until when.", nl: "Purser vraagt om het account en de kaarten van het bedrijf daar te sluiten en de leveranciers te wissen, en welke betalingen het volgens de wet moet bewaren, en tot wanneer." },
       todo: { en: "Ask to close the company's account and cards there and to erase its suppliers, and which payments the law makes it keep, and until when.", nl: "Vraag om het account en de kaarten van het bedrijf daar te sluiten en de leveranciers te wissen, en welke betalingen het volgens de wet moet bewaren, en tot wanneer." } },
   },
-  anthropic: both(MODEL), "aws-bedrock": both(MODEL), "microsoft-azure-ai": both(MODEL),
+  anthropic: both(MODEL), "aws-bedrock": both(MODEL), [AZURE]: both(MODEL),
   resend: both({ way: "itself", ask: { en: "Resend says it keeps sent e-mail 30 days. Purser sends nothing more there.", nl: "Resend zegt verstuurde e-mail 30 dagen te bewaren. Purser stuurt daar niets meer heen." } }),
   twilio: {
     person: own({ en: "WhatsApp alerts belong to a number, not to a person. An owner of the company takes this person's number out in Settings, Alerts.", nl: "WhatsApp-meldingen horen bij een nummer, niet bij een persoon. Een eigenaar van het bedrijf haalt het nummer van deze persoon weg bij Instellingen, Meldingen." }),

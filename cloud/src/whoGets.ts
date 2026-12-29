@@ -10,7 +10,7 @@
 // owner) is not shown, each with its reason below. test/who-gets-your-data.test.ts holds the rules to the register, so a
 // new service cannot be left out. Every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
-import { notHere } from "./aiReader.js";
+import { AZURE, notHere } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
 import { companyClaudeOff, isPilot } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -72,8 +72,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   airwallex: (u, d) => (d.bank === false && !u.airwallex ? "off" : "always"),
   // Claude reads the invoices until the company switches it off; Amazon is the second road to the same models.
   anthropic: claude,
-  // In the sandbox on Azure, in their place (./aiReader.ts); a deployment shows only its own.
-  "microsoft-azure-ai": claude,
+  // In Cloudflare's place on a host on Azure, and in Anthropic's where its AI reads (./aiReader.ts); a deployment shows only its own.
+  [AZURE]: () => "always",
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
   // Where Cloudflare sends the mail, nothing goes to Resend.
@@ -115,7 +115,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   "fido-metadata": PUBLIC_LIST, "globalsign-crl": PUBLIC_LIST,
 };
 
-const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock", "microsoft-azure-ai"];
+const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock"];
 const placeOf = (p: Provider): Place => (/created in the EU jurisdiction/.test(p.location) ? "eu_in_part" : p.transfer.data_country === "US" ? "us" : null);
 
 /** Every service that gets, or could get, this company's data, sorted; the register's own words for what and where. */

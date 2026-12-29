@@ -1,6 +1,7 @@
 // Where a company's engine stands, said from its own row and held to the deployment's setting (P15-012; 26 Dec 2026). The row
 // (./placement.ts) is written once, when the company is made, and decides where its engine is reached: so what is said here is
 // what is, never what was meant. A company with no row was made before 30 November and has its engine outside a jurisdiction.
+import { named } from "../aiReader.js";
 import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { placementLookup, type Placement } from "./placement.js";
@@ -15,7 +16,7 @@ const SAID: Record<Placement, { en: string; nl: string }> = {
 /** For the company's own page (../yourData.ts): where, and one sentence. */
 export async function engineStands(sql: Sql, tenantId: string, nl: boolean): Promise<{ where: Placement; says: string }> {
   const where = await placementLookup(sql)(tenantId);
-  return { where, says: SAID[where][nl ? "nl" : "en"] };
+  return { where, says: named(SAID[where][nl ? "nl" : "en"]) };
 }
 
 /** The companies whose engine is not in the EU, for the platform operator: open ones, no test company. `since_rule`: made after every company got a row. */

@@ -20,7 +20,7 @@
 // It is a permission and an instruction, never a signed agreement, and it does not say that a lawyer read it.
 import { transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
-import { readElsewhere } from "./aiReader.js";
+import { elsewhere } from "./aiReader.js";
 import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
@@ -111,7 +111,7 @@ const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; tran
 
 /** Why this company cannot have the second door at all, whoever asks and whatever was ticked; null: a tick can open it. */
 async function shutFor(sql: Sql, tenantId: string, now: Date, rows: TransferRows): Promise<PilotRefused | "not_offered" | null> {
-  if (readElsewhere() || isDemoTenant(tenantId) || isTryTenant(tenantId) || !(await isSandbox(sql, tenantId))) return "not_offered";
+  if (elsewhere() || isDemoTenant(tenantId) || isTryTenant(tenantId) || !(await isSandbox(sql, tenantId))) return "not_offered";
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t || t.closed_at) return "not_offered";
   if ((await agreementOf(sql, tenantId))?.withdrawn_at) return new PilotRefused(403, "agreement_withdrawn", AGREEMENT_WITHDRAWN);

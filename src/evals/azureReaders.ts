@@ -90,8 +90,10 @@ export function deploymentProblem(m: AzureModel, shown: unknown): string | null 
 /** One question, in micro-USD: `usual` from the size of its text and a short answer, `most` with all of the answer it may give. */
 const ask = (m: AzureModel, chars: number, pages: number, answer: number) => {
   const input = (perChar: number, page: number) => (4_000 + chars) / perChar + pages * page;
-  return { usual: input(4, 1_500) * m.input_usd_per_million + answer * m.output_usd_per_million, most: input(3, 5_000) * m.input_usd_per_million + roomOf(m) * m.output_usd_per_million };
+  return { usual: input(4, 1_500) * m.input_usd_per_million + (answer + (m.reasoning ? THINKING_TOKENS : 0)) * m.output_usd_per_million, most: input(3, 5_000) * m.input_usd_per_million + roomOf(m) * m.output_usd_per_million };
 };
+/** What a model that thinks is counted for its thinking in the "about" figure, a question: a guess, as nothing was measured yet; it is billed as answer. */
+export const THINKING_TOKENS = 2_000;
 /** The estimate of a whole run, in USD. */
 export function estimateUsd(s: AzureSettings, cases: readonly PilotCase[] = AZURE_CASES): { usual: number; most: number } {
   let usual = 0, most = 0;

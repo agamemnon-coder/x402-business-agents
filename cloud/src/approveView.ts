@@ -30,6 +30,7 @@
 // server asks for a fresh passkey check of the session (./guard.ts), this page asks it, once, and sends the same signed
 // body again. A session that ended leads to the sign-in and back to this approval (./sessionWarn.ts), nowhere else.
 
+import { named } from "./aiReader.js";
 import { BROWSER_MARK_JS } from "./sameBrowser.js";
 import { AFTER_SIGN_JS } from "./afterSign.js";
 import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
@@ -553,7 +554,7 @@ const WORDS = (lang: "en" | "nl") =>
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
-  const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
+  const words = named(JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") })).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + APPROVE_OPEN_JS + KEY_STEP_JS + APPROVAL_ANSWER_JS + AFTER_SIGN_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
   return `<!doctype html>

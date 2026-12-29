@@ -14,7 +14,7 @@
 // staged export, POST /v1/users/{id}/erase). Reads only; every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
-import { notHere, readerRow } from "./aiReader.js";
+import { allNamed, AZURE, elsewhere, notHere } from "./aiReader.js";
 import { CLOSE_DAYS, WAIT_DAYS } from "./pilotEnd.js";
 import { companySaidClaudeOff, mayChooseClaude } from "./pilotReads.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
@@ -42,14 +42,14 @@ type Provider = { id: string; name: string; service: string; criticality: string
  * (it is on and the company can turn it off), null (on, and the company has no switch for it). */
 export interface Receiver { id: string; name: string; gets: string; where: string; always: boolean; company?: "off" | "can_turn_off" | null }
 /** Both ways to Claude stop on the one choice (./pilotReads.ts companyClaudeOff): asked before an invoice is read, a question is answered and the guard's findings are sorted (./guard.ts). */
-const CLAUDE_WAYS = new Set(["anthropic", "aws-bedrock", "microsoft-azure-ai"]);
+const CLAUDE_WAYS = new Set(["anthropic", "aws-bedrock"]);
 /** What a company says of Claude, for its own list; a choice that cannot be read fails the list. */
 export const claudeChoice = async (sql: Sql, tenantId: string): Promise<Receiver["company"]> =>
   (await companySaidClaudeOff(sql, tenantId)) ? "off" : (await mayChooseClaude(sql, tenantId)) ? "can_turn_off" : null;
 /** The services of the register that get company data: the level Restricted (docs/security/data-classification.md), so not a public list Purser only reads; `claude`: the company's say over Claude. */
 export const receivers = (claude: Receiver["company"]): Receiver[] => (REGISTER as { providers: Provider[] }).providers
   .filter((p) => p.criticality !== "not-in-product" && !notHere(p.id))
-  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional" || p.id === readerRow(), ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
+  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional" || p.id === AZURE, ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
   .filter((p) => p.gets);
 export const REGISTER_AS_OF = (REGISTER as { as_of: string }).as_of;
 
@@ -90,7 +90,12 @@ const KEPT_ROWS: { en: Kept[]; nl: Kept[] } = {
 /** The row about mail that was no invoice, by its rule: true only where a person can say that a mail was none. */
 export const NO_INVOICE_RULE = "MAIL_KEEP_DAYS, runMailEnds (cloud/src/mailEnds.ts)";
 /** How long each kind stays here: retention() with the days this company chose, without what this deployment cannot do yet. */
-export const retentionHere = async (sql: Sql, tenantId: string, nl = false): Promise<Kept[]> => (await mailCanEnd(sql)) ? retention(nl, (await securityChoices(sql, tenantId)).mail_days) : retention(nl).filter((k) => k.rule !== NO_INVOICE_RULE);
+export const retentionHere = async (sql: Sql, tenantId: string, nl = false): Promise<Kept[]> => {
+  const rows = (await mailCanEnd(sql)) ? retention(nl, (await securityChoices(sql, tenantId)).mail_days) : retention(nl).filter((k) => k.rule !== NO_INVOICE_RULE);
+  // Elsewhere (./aiReader.ts) nothing makes the copies that Cloudflare makes by itself.
+  const there = elsewhere();
+  return there ? allNamed(rows.map((k) => (k.rule.startsWith("D1 Time Travel") ? there.backups[nl ? "nl" : "en"] : k))) : rows;
+};
 
 /** How long each kind stays, from the constants the code that deletes it uses; English or Dutch. */
 export const retention = (nl = false, mailDays: number = MAIL_KEEP_DAYS): Kept[] => nl ? [
@@ -160,7 +165,7 @@ export const sealedData = (nl = false): Sealed[] => nl ? [
 /** The page's facts; the legal hold only for a signed-in owner (it may name an order), never a key. */
 export async function yourData(sql: Sql, tenantId: string, owner: boolean, nl = false, deployment: Deployment = {}, now = new Date()): Promise<Record<string, unknown>> {
   const hold = owner ? await legalHold(sql, tenantId) : null;
-  return { engine: tenantId === "t_demo_company" ? null : await engineStands(sql, tenantId, nl), processors: await whoGets(sql, tenantId, deployment), coming: comingWords(now, nl), register_as_of: REGISTER_AS_OF, retention: await retentionHere(sql, tenantId, nl), erasure_keeps: erasureKeeps(nl), sealed: sealedData(nl), sealed_said: SEALED_SAID[nl ? "nl" : "en"], legal_hold: owner ? (hold ? { since: hold.set_at, reason: hold.reason } : null) : undefined };
+  return { engine: tenantId === "t_demo_company" ? null : await engineStands(sql, tenantId, nl), processors: await whoGets(sql, tenantId, deployment), coming: comingWords(now, nl), register_as_of: REGISTER_AS_OF, retention: await retentionHere(sql, tenantId, nl), erasure_keeps: erasureKeeps(nl), sealed: allNamed(sealedData(nl)), sealed_said: SEALED_SAID[nl ? "nl" : "en"], legal_hold: owner ? (hold ? { since: hold.set_at, reason: hold.reason } : null) : undefined };
 }
 
 /** The changes still to come, and an emergency that began a short while ago (`began`), in the reader's language (also on the Agents page: a new model). */

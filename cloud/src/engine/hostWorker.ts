@@ -51,7 +51,7 @@ import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
-import type { OtherReader } from "./claudeAccess.js";
+import { otherReader, useDeployment, type Placed } from "../aiReader.js";
 import { anchoring, anchorSignerFrom, checkpointResets, checkpointSecretsOf, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
@@ -115,8 +115,8 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEn
   ENGINE_TEST_DEFAULTS?: string;
   /** "on": the engine may read with Claude, under the caps (./claudeAccess.ts). Unset: the parser reads, as before. */
   ENGINE_CLAUDE?: string;
-  /** A reader that is not Claude, from a host outside Cloudflare (./claudeAccess.ts OtherReader). No Worker has one. */
-  OTHER_READER?: OtherReader;
+  /** Who reads and who keeps the data on a host outside Cloudflare (../aiReader.ts). No Worker has one. */
+  ELSEWHERE?: Placed["ELSEWHERE"];
   /** The demo's own capped Claude key, a secret of the Worker (wrangler secret put); never in a file or a log. */
   KIT11_ANTHROPIC_API_KEY?: string;
   /** Optional, not a secret: the owner's AI Gateway for Claude (src/lib/anthropicBase.ts); unset: api.anthropic.com. */
@@ -174,6 +174,8 @@ function prepareRuntime(): void {
 }
 
 export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Promise<EngineHandle> {
+  // The same answer as the Worker's to who reads and keeps the data, or this engine does not open (../aiReader.ts).
+  useDeployment(env);
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
@@ -563,7 +565,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 function withClaude(env: HostEnv, sql: ReturnType<typeof d1Sql>, tenantId: string) {
   // The demo's own switches and the company's pool (./tryClaude.ts), the ones the start answer's mode is read from.
   const claude = tryClaudeAccess({
-    OTHER_READER: env.OTHER_READER, ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL,
+    OTHER_READER: otherReader() ?? undefined, ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL,
     AI_BEDROCK_REGION: env.AI_BEDROCK_REGION ?? process.env.AI_BEDROCK_REGION, AI_BEDROCK_MODELS: env.AI_BEDROCK_MODELS ?? process.env.AI_BEDROCK_MODELS, AWS_BEARER_TOKEN_BEDROCK: env.AWS_BEARER_TOKEN_BEDROCK ?? process.env.AWS_BEARER_TOKEN_BEDROCK,
   }, sql, tenantId);
   return claude ? { claude } : {};

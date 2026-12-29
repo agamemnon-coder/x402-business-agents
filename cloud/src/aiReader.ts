@@ -1,20 +1,43 @@
-// Whose AI reads the invoices in this deployment (29 Dec 2026): Claude, everywhere but on a host that hands the engine
-// another reader (./engine/claudeAccess.ts OtherReader; the sandbox on Azure). One place says it: which row of the register of
-// third parties gets the text (./whoGets.ts, ./yourData.ts, ./copiesElsewhere.ts, ./pilotAgreement.ts), and what the pages'
-// own sentences call it. Set by the Worker from its bindings with every request; on Cloudflare it is always Claude.
-import { aiName } from "../../src/lib/readBy.js";
+// Whose AI reads the invoices in this deployment, and who keeps its data (29 Dec 2026): Claude and Cloudflare, unless a host
+// outside Cloudflare hands in another answer (the sandbox on Azure: src/azure/elsewhere.ts, which no Worker carries). It is
+// one thing, a function that both the Worker (./worker.ts) and the engine (./engine/hostWorker.ts) are given: the reader, the
+// register's row, and the words. No setting or binding of a Worker is a function, so there it is always Claude and Cloudflare,
+// and no text changes by a letter. Every list and every page asks here (./whoGets.ts, ./yourData.ts, ./copiesElsewhere.ts,
+// ./pilotAgreement.ts, ./console.ts, ./approveView.ts).
+import type { OtherReader } from "./engine/claudeAccess.js";
+import { SettingsRefused } from "./wrappedEnv.js";
+import type { Kept } from "./yourData.js";
 
-const AZURE = "microsoft-azure-ai", CLAUDE_WAYS = ["anthropic", "aws-bedrock"];
-let elsewhere = false;
-export const useOtherReader = (on: boolean): void => { elsewhere = on; };
-/** Whether the invoices go to another company than the agreement and an owner's consent name: a company's own are then not taken in. */
-export const readElsewhere = (): boolean => elsewhere;
-/** The register's row of the company that gets the text. */
-export const readerRow = (): "anthropic" | typeof AZURE => (elsewhere ? AZURE : "anthropic");
-/** A road to an AI that this deployment does not have: its row is not shown as one that could be switched on. */
-export const notHere = (id: string): boolean => (elsewhere ? CLAUDE_WAYS.includes(id) : id === AZURE);
+/** The register's row of such a host. */
+export const AZURE = "microsoft-azure";
+export interface Elsewhere {
+  /** The reader in Claude's place, or null where Claude reads there too. */
+  reader: OtherReader | null;
+  /** A sentence of ours with the right names in it. */
+  named(text: string): string;
+  /** What is true of copies there, for the row about backups. */
+  backups: Record<"en" | "nl", Kept>;
+}
+export interface Placed { ELSEWHERE?: (() => Elsewhere) | undefined }
+let from: Placed["ELSEWHERE"] | null = null, given: Elsewhere | null = null;
 
-/** Claude as the app a person connects, not as the reader: those sentences stay ("In Claude, open Settings", "Claude, ChatGPT or"). */
-const READER = /(?<!\b(?:for|voor|Connect|Koppel|In|in|Ask|Vraag|and|en|makes|maakt) |· )\bClaude\b(?!,(?! from| uit)| (?:Desktop|Code|·|opens?|about|iets|reads your books|leest je boek|should file|betalingen ter|\()|'s connection| ermee|\.ai| ?'\+)/g;
-/** A text about the reader, with the reader's name in it. On Cloudflare: the text itself. */
-export const named = (text: string): string => (elsewhere ? text.replace(READER, aiName("azure")).replace(/\bAnthropic\b/g, "Microsoft") : text);
+/** Settles it, at the first request or the first engine. Another answer after that is refused: what is said would be true of one only. */
+export function useDeployment(e: Placed): void {
+  const f = typeof e.ELSEWHERE === "function" ? e.ELSEWHERE : undefined;
+  if (from === null) { given = f?.() ?? null; from = f; }
+  if (from !== f) throw new SettingsRefused("the Worker and the engine were not given the same answer to who reads and who keeps the data");
+}
+/** For tests: as before the first request. */
+export const forgetDeployment = (): void => { from = given = null; };
+
+export const otherReader = (): OtherReader | null => given?.reader ?? null;
+/** Whether the data is with another company than the agreement and an owner's consent name: a company's own invoices are then not taken in. */
+export const elsewhere = (): Elsewhere | null => given;
+/** The register's rows of who keeps the data, and of whose AI gets the text. */
+export const keeperRow = (): "cloudflare" | typeof AZURE => (given ? AZURE : "cloudflare");
+export const readerRow = (): "anthropic" | typeof AZURE => (otherReader() ? AZURE : "anthropic");
+/** A service that this deployment does not have: its row is not shown, not even as one that could be switched on. */
+export const notHere = (id: string): boolean => (given ? id === "cloudflare" || (!!given.reader && (id === "anthropic" || id === "aws-bedrock")) : id === AZURE);
+/** A text about the reader or the keeper, and every text in a list. */
+export const named = (text: string): string => given?.named(text) ?? text;
+export const allNamed = <T>(v: T): T => (given ? JSON.parse(named(JSON.stringify(v))) as T : v);

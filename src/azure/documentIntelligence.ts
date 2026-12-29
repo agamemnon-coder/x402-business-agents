@@ -49,7 +49,12 @@ const Operation = z.object({ status: z.string(), analyzeResult: z.unknown().opti
 
 /** What stands in a field: its value, or, where that is empty, its print. */
 const said = (f: Field | undefined): string => (f?.valueString || f?.content || "").replace(/\s+/g, " ").trim();
-const plain = (s: string): string => s.replace(/[\s-]/g, "").toUpperCase();
+/** An account without what is only its printing: spaces, dots, hyphens, the word before it. */
+const plain = (s: string): string => s.toUpperCase().replace(/^\s*IBAN\b\s*:?/, "").replace(/[\s.-]/g, "");
+/** Whether a print holds more than one account: two that begin as an IBAN does, or more than one after the one that was taken from it. */
+const twoIn = (print: string, iban: string): boolean => (print.toUpperCase().match(/\b[A-Z]{2}\d{2}(?=[\s.-]*[A-Z0-9])/g) ?? []).length > 1 || iban.length > 34 || /[A-Z]{2}\d{2}[A-Z0-9]{8,}/.test(plain(print).replace(iban, ""));
+/** Whether a number is only the end of that IBAN, as older bills print it beside it. */
+const endOf = (number: string, iban: string): boolean => number.length >= 7 && iban.endsWith(number);
 /** "1190.00", only for a number that is whole cents. */
 const amountOf = (f: Field): string => {
   const n = f.valueCurrency?.amount;
@@ -61,8 +66,8 @@ const same = (all: string[]): string => (all.length && all.every((x) => x && x =
 /** The one account a way to pay names, or "" where it names none that can be read, or two: an account number beside an IBAN has to be the end of it. */
 function accountOf(w: z.infer<typeof Way>): string {
   const iban = plain(said(w.IBAN)), print = plain(w.IBAN?.content ?? ""), number = plain(said(w.BankAccountNumber));
-  if (w.BPayBillerCode || (w.IBAN && !iban) || (w.BankAccountNumber && !number) || (print && !print.includes(iban))) return "";
-  return iban ? (iban.endsWith(number) ? `IBAN ${iban}` : "") : number;
+  if (w.BPayBillerCode || (w.IBAN && !iban) || (w.BankAccountNumber && !number) || (print && !print.includes(iban)) || twoIn(w.IBAN?.content ?? iban, iban)) return "";
+  return iban ? (!number || endOf(number, iban) ? `IBAN ${iban}` : "") : number;
 }
 
 /**
@@ -71,7 +76,9 @@ function accountOf(w: z.infer<typeof Way>): string {
  */
 export function secondOf(fields: z.infer<typeof Fields>): { value: SecondReading; unclear?: Partial<Record<Compared, string>> } {
   // An entry that names no account at all (a BIC alone) is no way to pay; one that names an account nobody can read is.
-  const ways = (fields.PaymentDetails?.valueArray ?? []).flatMap(({ valueObject: w }) => (w && (w.IBAN || w.BankAccountNumber || w.BPayBillerCode) ? [accountOf(w)] : []));
+  const all = (fields.PaymentDetails?.valueArray ?? []).flatMap(({ valueObject: w }) => (w && (w.IBAN || w.BankAccountNumber || w.BPayBillerCode) ? [accountOf(w)] : []));
+  // A number that is the end of the one IBAN beside it is that account once more, not another.
+  const ibans = new Set(all.filter((x) => x.startsWith("IBAN "))), main = ibans.size === 1 ? [...ibans][0]! : "", ways = all.map((x) => (main && endOf(x, main) ? main : x));
   const totals = [fields.AmountDue, fields.InvoiceTotal].filter((f) => f !== undefined);
   // What is due and what the bill comes to can differ (an old balance, a part already paid): then neither is confirmed.
   const account = same(ways), amount = same(totals.map(amountOf)), isIban = account.startsWith("IBAN "), kinds = new Set(ways).size;

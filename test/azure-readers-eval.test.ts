@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AZURE_EVALUATED } from "../src/azure/evaluated.js";
-import { AZURE_CASES, AZURE_RECORD, AzureRecordSchema, deploymentProblem, estimateUsd, fitReaders, runAzureEval, type AzureRow } from "../src/evals/azureReaders.js";
+import { AZURE_CASES, AZURE_RECORD, AzureRecordSchema, deploymentProblem, estimateUsd, fitReaders, runAzureEval, THINKING_TOKENS, type AzureRow } from "../src/evals/azureReaders.js";
 import { accepted, analysed, azureFetch, DOCS, gone, json, LARGE, said, settingsOf, SMALL, tokens } from "./fakes/azure.js";
 
 const now = new Date("2026-11-09T10:00:00Z");
@@ -23,6 +23,9 @@ describe("the evaluation (not run: no figure exists)", () => {
     expect(e.most).toBeGreaterThan(e.usual);
     const dear = settingsOf(); dear.openai.read.output_usd_per_million *= 10;
     expect(estimateUsd(dear).most).toBeGreaterThan(e.most);
+    // A model that thinks is billed for it as for its answer, so the "about" counts it too.
+    const quick = settingsOf(); quick.openai.review.reasoning = false;
+    expect(e.usual - estimateUsd(quick).usual).toBeCloseTo(AZURE_CASES.length * THINKING_TOKENS * quick.openai.review.output_usd_per_million / 1e6, 6);
   });
 
   it("scores what a played reader says against what each bill was built from; a wrong reading that is let through is no pass", async () => {

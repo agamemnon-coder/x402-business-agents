@@ -10,6 +10,7 @@ import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claudeAccess, type OtherReader } from "../cloud/src/engine/claudeAccess.js";
 import { tryClaudeAccess } from "../cloud/src/engine/tryClaude.js";
+import { PILOT_CLAUDE_CAPS } from "../cloud/src/pilotReads.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import { parseApFallback, type ApReading } from "../src/ap/reading.js";
@@ -232,6 +233,10 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     ["a plain account number beside the right IBAN", ways(GOOD, { BankAccountNumber: { content: "0123456789" } }), "second_reader_account"],
     ["another account number in the IBAN's own entry", ways({ ...GOOD, BankAccountNumber: { content: "0123456789" } }), "second_reader_account"],
     ["a second IBAN with an empty value, its print another account", ways(GOOD, { IBAN: { valueString: "", content: "NL02ABNA0123456789" } }), "second_reader_account"],
+    ["two IBANs in the print of one field, the right one as its value", ways({ IBAN: { valueString: "NL91ABNA0417164300", content: "NL91 ABNA 0417 1643 00 of NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
+    ["two IBANs printed as one, the right one as its value", ways({ IBAN: { valueString: "NL91ABNA0417164300", content: "NL91ABNA0417164300NL02ABNA0123456789" } }), "second_reader_account"],
+    ["two IBANs in a field without a value", ways({ IBAN: { content: "NL91 ABNA 0417 1643 00 / NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
+    ["a few digits that end the right IBAN and are no account", ways(GOOD, { BankAccountNumber: { content: "4300" } }), "second_reader_account"],
     ["a second IBAN it saw and could not read", ways(GOOD, { IBAN: { valueString: "", content: "" } }), "second_reader_account"],
     ["a value that is not what is printed", ways({ IBAN: { valueString: "NL91 ABNA 0417 1643 00", content: "NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
     ["a biller's code beside the right IBAN", ways(GOOD, { BPayBillerCode: { content: "123456" } }), "second_reader_account"],
@@ -344,16 +349,35 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(secondOf(FIELDS as never)).toEqual({ value: { supplier: "Zeeland Verpakkingen B.V.", iban: IBAN, account_number: "", routing_value: "", amount: "484.00", currency: "EUR", due_date: "2026-11-17" } });
     expect(secondOf({} as never)).toEqual({ value: { supplier: "", iban: "", account_number: "", routing_value: "", amount: "", currency: "", due_date: "" } });
     // The same account twice is one; an account number that is the end of its own IBAN is one; a BIC alone names none.
-    for (const more of [{ IBAN: { content: "NL91ABNA0417164300" } }, { IBAN: { content: "NL91 ABNA 0417 1643 00" }, BankAccountNumber: { content: "0417164300" } }, { SWIFT: { content: "ABNANL2A" } }])
+    for (const more of [{ IBAN: { content: "NL91ABNA0417164300" } }, { IBAN: { content: "IBAN: NL91.ABNA.0417.1643.00" } }, { BankAccountNumber: { content: "41.71.64.300" } }, { BankAccountNumber: { content: "0417 164 300" } }, { IBAN: { content: "NL91 ABNA 0417 1643 00 t.n.v. Zeeland Verpakkingen", valueString: "NL91ABNA0417164300" } }, { IBAN: { content: "NL91 ABNA 0417 1643 00" }, BankAccountNumber: { content: "0417164300" } }, { SWIFT: { content: "ABNANL2A" } }])
       expect(secondOf(ways(GOOD, more) as never).value.iban, JSON.stringify(more)).toBe(IBAN);
   });
 });
 
 describe("off, unless everything that has to be there is", () => {
-  const noTokens = () => { throw new Error("asked for a token"); };
+  const noTokens = () => { throw new Error("asked for a token"); }, ROOM = { actionMicros: PILOT_CLAUDE_CAPS.action_micros };
 
   it("no setting: no reader, and nothing asked", () => {
-    for (const v of [undefined, "", "  "]) expect(readersFor({ AZURE_READERS: v }, noTokens)).toEqual({ on: false, why: "no Azure reader is named" });
+    for (const v of [undefined, "", "  "]) expect(readersFor({ AZURE_READERS: v }, noTokens, ROOM)).toEqual({ on: false, why: "no Azure reader is named" });
+  });
+
+  it("settings under which a question could cost more than an action may spend stop the start: that reader would never be asked, and no screen would say so", () => {
+    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: ALL, recorded: true, actionMicros }); };
+    // 25,000 tokens of room at 8 USD a million is 0.20 USD, asked once: fits. At 24 USD it is 0.60: does not.
+    expect(at(() => undefined)().on).toBe(true);
+    expect(at((s) => { s.openai.review.output_usd_per_million = 24; })).toThrow(new RegExp(`${LARGE}: reading an invoice once more can cost up to 0\\.\\d\\d USD, more than the 0\\.50 USD`));
+    // The first model labels and reads at once, so it has to fit twice.
+    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 12 }); })).toThrow(/labelling and reading an invoice, asked at once/);
+    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 12, max_output_tokens: 8_000 }); })().on).toBe(true);
+    expect(at(() => undefined, 100_000)).toThrow(/more than the 0\.10 USD one action may spend/);
+    expect(at((s) => { s.document_intelligence.usd_per_1000_pages = 500; })).toThrow(/Document Intelligence/);
+    expect(at(() => undefined, NaN)).toThrow(/more than/);
+  });
+
+  it("a scan is asked about whatever the size of the photo in it: it is counted by its pages", async () => {
+    const { readScan } = await import("../src/ap/scan.js"), big = Buffer.concat([await scanPdf(), Buffer.alloc(6_000_000)]);
+    const w = world([said(SCAN), said(SCAN), accepted(), analysed(), gone()], { budget: actionBudget(ROOM.actionMicros) });
+    expect(await readScan(db, w.reader, big, "d".repeat(64), 1, {}, now)).toMatchObject({ agreed: true });
   });
 
   it("a setting that is not right stops the start and names what is wrong, never a value", () => {
@@ -373,11 +397,11 @@ describe("off, unless everything that has to be there is", () => {
 
   it("named, but Microsoft's row is not recorded in full, or a model was not evaluated: off, and it says so", () => {
     const env = { AZURE_READERS: SETTINGS_TEXT };
-    expect(readersFor(env, noTokens, { evaluated: ALL, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
-    expect(readersFor(env, noTokens, { evaluated: [SMALL, DOCS], recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
-    expect(readersFor(env, () => tokens(), { evaluated: ALL, recorded: true }).on).toBe(true);
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: ALL, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: [SMALL, DOCS], recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
+    expect(readersFor(env, () => tokens(), { ...ROOM, evaluated: ALL, recorded: true }).on).toBe(true);
     // As it stands today: named or not, it is off.
-    expect(readersFor(env, noTokens).on).toBe(false);
+    expect(readersFor(env, noTokens, ROOM).on).toBe(false);
   });
 });
 

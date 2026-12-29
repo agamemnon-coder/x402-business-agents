@@ -5,7 +5,7 @@
 // A value is not a choice: test/fallback-recorded.test.ts holds each to transferGaps of the register's row, so it turns
 // true only with a complete row, in the same change. Booleans and no import, so every Worker's bundle can carry it.
 // 29 Dec 2026: Azure's two readers (src/azure/readers.ts), for the sandbox on Azure, are held to it too.
-export const RECORDED_FALLBACKS = { "aws-bedrock": false, "cloudflare-workers-ai": false, "microsoft-azure-ai": false } as const satisfies Record<string, boolean>;
+export const RECORDED_FALLBACKS = { "aws-bedrock": false, "cloudflare-workers-ai": false, "microsoft-azure": false } as const satisfies Record<string, boolean>;
 export type OptionalFallback = keyof typeof RECORDED_FALLBACKS;
 /** Whether the register holds the whole row: the company, its country, where data goes, the legal basis, a link and a date. */
 export const fallbackRecorded = (id: OptionalFallback): boolean => RECORDED_FALLBACKS[id];

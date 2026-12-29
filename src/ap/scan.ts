@@ -151,7 +151,7 @@ export function scanRefusal(db: DB, reader: Asker, pdf: Uint8Array, pages: numbe
 export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: string, pages: number, expenseAccounts: Record<string, string>, now: Date, opts: { secondReadTimeoutMs?: number } = {}): Promise<ScanResult | null> {
   if (!reader.askPdf) return null;
   const ask = (order: "forward" | "reverse") => reader.askPdf!(
-    { task: `ap.scan:${order}:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ScanReadingSchema, instruction: instruction(expenseAccounts, order), pdf, effort: "medium" },
+    { task: `ap.scan:${order}:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ScanReadingSchema, instruction: instruction(expenseAccounts, order), pdf, pages, effort: "medium" },
     empty,
   );
   const first = await ask("forward");

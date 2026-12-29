@@ -6,8 +6,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { named, readerRow, useOtherReader } from "../cloud/src/aiReader.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { forgetDeployment, keeperRow, named, readerRow, useDeployment } from "../cloud/src/aiReader.js";
+import { approveViewPage } from "../cloud/src/approveView.js";
+import type { OtherReader } from "../cloud/src/engine/claudeAccess.js";
+import { engineStands } from "../cloud/src/engine/placed.js";
+import { openHost, type HostEnv } from "../cloud/src/engine/hostWorker.js";
+import { SettingsRefused } from "../cloud/src/wrappedEnv.js";
+import { consoleResponse } from "../cloud/src/console.js";
+import worker, { opened, type Bindings } from "../cloud/src/worker.js";
 import { consolePage } from "../cloud/src/console.js";
 import { copyList } from "../cloud/src/copiesElsewhere.js";
 import { feedLine } from "../cloud/src/dashboard.js";
@@ -15,14 +22,15 @@ import { OWN_READ_TEXT, ownReadState } from "../cloud/src/ownReadConsent.js";
 import { ownInvoicesState, requireOwnInvoicesOpen } from "../cloud/src/pilotAgreement.js";
 import { COMPANY_OFF } from "../cloud/src/pilotReads.js";
 import { whoGets } from "../cloud/src/whoGets.js";
-import { receivers } from "../cloud/src/yourData.js";
+import { receivers, retentionHere, sealedData, yourData } from "../cloud/src/yourData.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { timeline } from "../src/ap/detail.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
+import { azureElsewhere } from "../src/azure/elsewhere.js";
 import { azureAsker } from "../src/azure/readers.js";
 import { fallbackRecorded } from "../src/compliance/recordedServices.js";
-import type { TransferRow } from "../src/compliance/transferRecord.js";
+import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
 import { parseReview } from "../src/dashboard/snapshot.js";
 import { openDb } from "../src/db/open.js";
 import { actionBudget } from "../src/engine/budget.js";
@@ -40,14 +48,15 @@ import { pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
-const AZURE = "microsoft-azure-ai", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
-afterEach(() => useOtherReader(false));
+/** The sandbox on Azure, as its host says it: another reader, and with it who keeps the data. */
+const READER: OtherReader = () => ({ ask: async () => { throw new Error("not asked here"); } });
+const THERE = azureElsewhere(READER), azure = (): void => { forgetDeployment(); useDeployment({ ELSEWHERE: THERE }); };
+const AZURE = "microsoft-azure", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
+afterEach(() => forgetDeployment());
 
 describe("the pages' own sentences", () => {
-  const LIVE = consolePage("n", CFG);
-
   it("name Azure OpenAI wherever they named Claude as the reader, in both languages; Claude as an app a person connects stays Claude", () => {
-    useOtherReader(true);
+    azure();
     const page = consolePage("n", CFG);
     // What is on the reviewer's list, word for word.
     for (const s of ["AI-generated: Azure OpenAI read these details from the invoice.", "Door AI gemaakt: Azure OpenAI las deze gegevens van de factuur.", "Azure OpenAI read it: supplier, amount, due date", "Azure OpenAI las hem: leverancier, bedrag",
@@ -61,13 +70,83 @@ describe("the pages' own sentences", () => {
     expect(() => new Function(`return async()=>{${/<script type="module"[^>]*>([\s\S]*?)<\/script>/.exec(page)![1]!.replace(/^\s*import .*$/gm, "")}}`)).not.toThrow();
   });
 
-  it("on the live product: every text is what it was, letter for letter", () => {
-    expect(consolePage("n", CFG)).toBe(LIVE);
-    expect(LIVE).toContain("AI-generated: Claude read these details from the invoice.");
-    expect(LIVE).not.toMatch(/Azure OpenAI/);
+  it("the CFO's own approval page too, in both languages", () => {
+    const page = () => approveViewPage("n", { origin: "https://x.example", rpId: "x.example" });
+    expect(page()).toMatch(/AI-generated: Claude read[\s\S]*Door AI gemaakt: Claude las/);
+    azure();
+    expect(page()).toContain("AI-generated: Azure OpenAI read these details from the invoice. Compare them with it before you sign.");
+    expect(page()).toContain("Door AI gemaakt: Azure OpenAI las deze gegevens van de factuur. Vergelijk ze met de factuur voordat je tekent.");
+    expect(page()).not.toMatch(/Claude|Anthropic|Cloudflare/);
+  });
+
+  it("who keeps the data: Microsoft, in both languages, also where only that is said and Claude reads", () => {
+    azure();
+    for (const s of ["The storage they are in is encrypted by Microsoft Azure", "De opslag waar ze in staan is versleuteld door Microsoft Azure", '"cs.rec.acc.r.microsoft-azure":"Keeps everything Purser holds for your company: invoices, books and people, and its AI reads the invoices until your company turns that off."',
+      '"cs.rec.acc.r.microsoft-azure":"Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen, en de AI ervan leest de facturen tot je bedrijf dat uitzet."', "Runs Purser and keeps your data, and its AI reads the invoices", "Hier draait Purser en staan je gegevens, en de AI ervan leest de facturen", "sv_microsoft-azure"]) expect(consolePage("n", CFG)).toContain(s);
+    forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null) });
+    const page = consolePage("n", CFG);
+    expect(page).toContain("AI-generated: Claude read these details from the invoice.");
+    expect(page).toContain("The storage they are in is encrypted by Microsoft Azure");
+    expect(page).not.toContain("its AI reads the invoices");
+    expect([keeperRow(), readerRow()]).toEqual([AZURE, "anthropic"]);
+  });
+
+  it("on the live product: every text is letter for letter what the same code makes without this switch in it", async () => {
+    type Mods = { consolePage: typeof consolePage; approveViewPage: typeof approveViewPage; sealedData: typeof sealedData; retentionHere: typeof retentionHere; engineStands: typeof engineStands };
+    const own = testCloud(), T = await own.tenant("letter-for-letter");
+    const texts = async (m: Mods) => {
+      const sql = own.env.sql, out: unknown[] = [m.consolePage("n", CFG), m.approveViewPage("n", CFG)];
+      for (const nl of [false, true]) out.push(m.sealedData(nl), await m.retentionHere(sql, T.id, nl), await m.engineStands(sql, T.id, nl));
+      return out;
+    };
+    const live = await texts({ consolePage, approveViewPage, sealedData, retentionHere, engineStands });
+    vi.resetModules();
+    const id = <T>(x: T): T => x;
+    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE, useDeployment: () => undefined }));
+    const [a, b, c, d] = await Promise.all([import("../cloud/src/console.js"), import("../cloud/src/approveView.js"), import("../cloud/src/yourData.js"), import("../cloud/src/engine/placed.js")]);
+    const without = await texts({ consolePage: a.consolePage, approveViewPage: b.approveViewPage, sealedData: c.sealedData, retentionHere: c.retentionHere, engineStands: d.engineStands });
+    vi.doUnmock("../cloud/src/aiReader.js"); vi.resetModules();
+    own.close();
+    expect(a.consolePage).not.toBe(consolePage);
+    live.forEach((x, k) => expect(x === without[k] || JSON.stringify(x) === JSON.stringify(without[k]), `text ${k}`).toBe(true));
+    // Settled by the first request, as the Worker does, it is no different.
+    useDeployment({});
+    expect(consolePage("n", CFG) === live[0]).toBe(true);
+    expect(live[0]).not.toMatch(/Azure OpenAI|Microsoft Azure/);
     expect(named(COMPANY_OFF)).toBe(COMPANY_OFF);
-    useOtherReader(true);
+    azure();
     expect(named(COMPANY_OFF)).toBe("your company turned Azure OpenAI's reading off: read by Purser's parser and checks only, nothing sent to Microsoft");
+  }, 60_000);
+});
+
+describe("one source for who reads and who keeps", () => {
+  it("the Worker and the engine given different readers, or one of them none: refused, whichever came first; the same one: fine", () => {
+    for (const [a, b] of [[THERE, undefined], [undefined, THERE], [THERE, azureElsewhere(READER)], [azureElsewhere(null), THERE]]) {
+      forgetDeployment(); useDeployment({ ELSEWHERE: a });
+      expect(() => useDeployment({ ELSEWHERE: b })).toThrow(SettingsRefused);
+      expect(() => useDeployment({ ELSEWHERE: a })).not.toThrow();
+    }
+    // A setting or a binding of a Worker is none, whatever its name.
+    for (const x of ["microsoft-azure", { reader: READER }, true]) { forgetDeployment(); useDeployment({ ELSEWHERE: x as never }); expect([keeperRow(), readerRow()]).toEqual(["cloudflare", "anthropic"]); }
+  });
+
+  it("an engine with another reader than the Worker's does not open, and a Worker with another than the engine's answers nothing", async () => {
+    azure();
+    await expect(openHost({ storage: {} } as never, { DB: {} } as unknown as HostEnv, "t_x")).rejects.toThrow(/not given the same answer/);
+    const r = await worker.fetch(new Request("https://x.example/v1/health"), { SESSION_SECRET: "s".repeat(40) } as unknown as Bindings);
+    expect([r.status, ((await r.json()) as { code: string }).code]).toEqual([503, "settings_closed"]);
+  });
+
+  it("where another AI reads, no key and no road to Claude is left for Ask Purser or the guard; elsewhere the settings are what they were", async () => {
+    const b = { ENGINE_CLAUDE: "on", KIT11_ANTHROPIC_API_KEY: "stand-in-not-a-key", AI_BEDROCK_REGION: "eu-central-1", AI: { run: () => undefined }, RP_ID: "x.example" } as unknown as Bindings;
+    expect(await opened(b)).toBe(b);
+    forgetDeployment();
+    const o = await opened({ ...b, ELSEWHERE: THERE });
+    expect([o.ENGINE_CLAUDE, o.KIT11_ANTHROPIC_API_KEY, o.AI_BEDROCK_REGION, (o as { AI?: unknown }).AI, o.RP_ID]).toEqual([undefined, undefined, undefined, undefined, "x.example"]);
+    // Every handler takes its settings from there, and nothing beside it opens them.
+    const src = readFileSync("cloud/src/worker.ts", "utf8");
+    expect(src.match(/await openedEnv\(b\)/g)).toHaveLength(1);
+    expect(src.match(/await opened\(b\)/g)).toHaveLength(4);
   });
 });
 
@@ -81,19 +160,42 @@ describe("who gets the data", () => {
     expect(await on()).toContain("anthropic");
     expect(await all()).not.toContain(AZURE);
     expect(receivers(null).map((r) => r.id)).not.toContain(AZURE);
-    useOtherReader(true);
+    azure();
     expect(readerRow()).toBe(AZURE);
     expect(await on()).toContain(AZURE);
-    for (const id of ["anthropic", "aws-bedrock"]) expect(await all()).not.toContain(id);
+    for (const id of ["anthropic", "aws-bedrock", "cloudflare"]) expect(await all()).not.toContain(id);
     const list = receivers("can_turn_off");
-    expect(list.find((r) => r.id === AZURE)).toMatchObject({ always: true, company: "can_turn_off" });
-    expect(list.map((r) => r.id)).not.toContain("anthropic");
+    expect(list.find((r) => r.id === AZURE)).toMatchObject({ always: true });
+    for (const id of ["anthropic", "cloudflare"]) expect(list.map((r) => r.id)).not.toContain(id);
+  });
+
+  it("Your data says who keeps it, that no backup is made, and names no Cloudflare and no D1, in both languages", async () => {
+    azure();
+    for (const nl of [false, true]) {
+      const d = await yourData(c.env.sql, T.id, false, nl), says = JSON.stringify([d.retention, d.sealed, d.engine, d.processors]);
+      expect(says.match(/.{0,60}(?:Cloudflare(?! R2)|\bD1\b|Durable|Anthropic).{0,30}/g)).toBeNull();
+      expect(says).toContain(nl ? "Microsoft Azure versleutelt het in opslag" : "Microsoft Azure encrypts it at rest");
+      const backups = (d.retention as { kind: string; how_long: string }[]).filter((k) => /^Back-?ups/.test(k.kind));
+      expect(backups).toMatchObject([{ how_long: nl ? "Geen" : "None" }]);
+      expect(says).not.toMatch(/backups keep a deleted|back-ups bewaren een verwijderd/);
+    }
+    // The rows that speak of an e-mail deleted on demand are among them, so the sentence about its copies was there to go.
+    forgetDeployment();
+    expect(JSON.stringify(await retentionHere(c.env.sql, T.id))).toMatch(/Cloudflare|D1 Time Travel/);
+  });
+
+  it("the public site's pages are not served there: privacy, terms and the list of services send a reader to the site", async () => {
+    azure();
+    for (const p of ["/privacy", "/privacy-statement", "/nl/privacy", "/terms", "/subprocessors", "/dpa"]) {
+      const url = new URL(p, "https://sandbox.example"), r = await consoleResponse(new Request(url), url, c.env);
+      expect([r.status, r.status === 404 || new URL(r.headers.get("location") ?? "about:blank").origin !== url.origin], p).toEqual([expect.toSatisfy((n: number) => n === 404 || (n >= 301 && n <= 308)), true]);
+    }
   });
 
   it("a company that is erased has the copies at Microsoft asked back, not Anthropic's", async () => {
     const places = async () => JSON.stringify((await copyList(c.env.sql, T.id, "company", c.clock.now)).stmts.map((s) => s.params));
     expect(await places()).toContain('"anthropic"');
-    useOtherReader(true);
+    azure();
     expect(await places()).toContain(`"${AZURE}"`);
     expect(await places()).not.toContain('"anthropic"');
   });
@@ -104,7 +206,7 @@ describe("who gets the data", () => {
     const owner = { kind: "session", user: T.owner, role: "owner" } as never;
     expect(await ownInvoicesState(c.env.sql, T.id, now, rows)).toBe("open");
     expect(await ownReadState(c.env.sql, T.id, owner, now, rows)).not.toBeNull();
-    useOtherReader(true);
+    azure();
     await expect(requireOwnInvoicesOpen(c.env.sql, T.id, now, rows)).rejects.toMatchObject({ status: 403, code: "transfer_record_missing" });
     // The tick, whose words name Anthropic, is not offered.
     expect(await ownReadState(c.env.sql, T.id, owner, now, rows)).toBeNull();
@@ -119,7 +221,17 @@ describe("who gets the data", () => {
 
   it("the register's row may not say that it is not in use once it is recorded as whole", () => {
     const row = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string }[] }).providers.find((p) => p.id === AZURE);
-    if (fallbackRecorded(AZURE)) expect(JSON.stringify(row)).not.toMatch(/not in use|nothing today|none in use/i); else expect(JSON.stringify(row)).toMatch(/Not in use/);
+    if (fallbackRecorded(AZURE)) expect(JSON.stringify(row)).not.toMatch(/No company uses it|once switched on|is planned/); else expect(JSON.stringify(row)).toMatch(/No company uses it/);
+  });
+
+  it("the row prepared for a person to confirm counts for nothing yet: two things are left to a person, and the register does not hold it", () => {
+    const { row, note } = JSON.parse(readFileSync("docs/compliance/prepared/microsoft-azure.json", "utf8")) as { note: string; row: { id: string; transfer: TransferRow; code: string[] } };
+    expect(row.id).toBe(AZURE);
+    expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
+    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05" })).toEqual([]);
+    expect(JSON.stringify(row)).not.toMatch(/No company uses it|is planned|not recorded/);
+    expect(note).toMatch(/for a person to check/);
+    expect(fallbackRecorded(AZURE)).toBe(false);
   });
 });
 
