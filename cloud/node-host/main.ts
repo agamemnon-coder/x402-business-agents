@@ -20,12 +20,14 @@ import { logEvent } from "../src/log.js";
 import type { D1Like, R2Like } from "../src/store.js";
 import type { Bindings } from "../src/worker.js";
 import { staticFiles } from "./assets.js";
+import { blobLease } from "./blobLease.js";
 import { DAILY_CRON, startCrons } from "./crons.js";
 import { edgeLimit } from "./edge.js";
 import { diskFiles } from "./files.js";
 import { NodeHost } from "./host.js";
 import type { LeaseStore } from "./lease.js";
 import { localLease } from "./localLease.js";
+import { managedIdentity } from "./managedIdentity.js";
 import { migrate } from "./migrations.js";
 import { onlyPublicAddresses } from "./outbound.js";
 import { HttpHost } from "./server.js";
@@ -61,6 +63,8 @@ async function main(what: string[]): Promise<void> {
   const create = what[0] === "init";
   if (what.length > 1 || (what.length && !create)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once\n"); process.exit(2); }
   const s = settingsOrExit(), here = dirname(realpathSync(process.argv[1]!));
+  // Before the environment is cleared: what the managed identity is asked with is in it.
+  const blob = s.lease && blobLease({ url: s.lease.blob, token: managedIdentity({ resource: "https://storage.azure.com/", clientId: s.lease.identity }) });
   keepOnly(process.env, s);
   await onlyPublicAddresses();
   // One promise nobody waited for ends a Node process; in the Worker it ends nothing. Logged, and the host goes on.
@@ -74,7 +78,7 @@ async function main(what: string[]): Promise<void> {
   const assets = staticFiles(join(here, "public"));
   if (create) mkdirSync(s.dataDir, { recursive: true, mode: 0o700 });
   else if (!existsSync(s.dataDir)) throw new Error("the data folder is not there; node main.mjs init makes a new one, once");
-  const kept = localLease(join(s.dataDir, "host.lease"));
+  const kept = blob ?? localLease(join(s.dataDir, "host.lease"));
   // A host that finds the lease taken waits; any other reason not to start is one to stop for.
   let taken = false;
   const lease: LeaseStore = { ...kept, acquire: async (ttl) => { const token = await kept.acquire(ttl); taken = token === null; return token; } };

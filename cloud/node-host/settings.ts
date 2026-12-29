@@ -31,7 +31,7 @@ const HANDED_ON = ["ORIGIN", "RP_ID", "ADMIN_KEYS", "ADMIN_MAIL", "SECURITY_ALAR
   "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS", "PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS", "PURSER_SEALING_KEYS_LOST"] as const satisfies readonly (keyof Bindings)[];
 
 /** This host's own. */
-const OWN = ["PORT", "PURSER_HOST_ADDRESS", "PURSER_DATA_DIR", "PURSER_TRUSTED_PROXIES", "PURSER_HOST_IN_EU"] as const;
+const OWN = ["PORT", "PURSER_HOST_ADDRESS", "PURSER_DATA_DIR", "PURSER_TRUSTED_PROXIES", "PURSER_HOST_IN_EU", "PURSER_LEASE_BLOB", "PURSER_LEASE_IDENTITY"] as const;
 
 /**
  * Fixed, whatever the environment says: test money, no demo company, and no file or data key read that is less protected
@@ -67,6 +67,8 @@ export interface Settings {
   /** The proxies in front of this server, from which alone a client's address is taken (./edge.ts); null: none, the caller is the client. */
   trusted: BlockList | null;
   inEu: boolean;
+  /** The lease on a blob of Azure's (./blobLease.ts), and the managed identity that may hold it; null: in a file on this machine. */
+  lease: { blob: string; identity: string } | null;
   /** The Worker's settings: strings only, no binding. */
   worker: Record<keyof typeof SECRETS | "ORIGIN" | "RP_ID", string> & typeof FIXED;
 }
@@ -125,9 +127,13 @@ export function readSettings(env: Env): Settings {
   // A company is placed in the EU unless the deployment says otherwise (cloud/src/engine/placement.ts), and this host then refuses its engine.
   if (!inEu && at("ENGINE_JURISDICTION") !== "global") problems.push("PURSER_HOST_IN_EU is not yes, and ENGINE_JURISDICTION is not global: every new company would be placed in the EU and refused here");
 
+  const blob = at("PURSER_LEASE_BLOB"), identity = at("PURSER_LEASE_IDENTITY");
+  // Half of it would leave the lease in a file on the share, where no other machine is kept out by it.
+  if (Boolean(blob) !== Boolean(identity)) problems.push("PURSER_LEASE_BLOB and PURSER_LEASE_IDENTITY go together: one of them is not set");
+
   if (problems.length) throw new SettingsRefusedHere(problems);
   const worker = Object.fromEntries([...Object.keys(SECRETS), ...HANDED_ON].filter((n) => at(n)).map((n) => [n, at(n)]));
-  return { port, address, dataDir: resolve(at("PURSER_DATA_DIR") || "/data"), origin: at("ORIGIN"), trusted, inEu, worker: { ...worker, ...FIXED } as Settings["worker"] };
+  return { port, address, dataDir: resolve(at("PURSER_DATA_DIR") || "/data"), origin: at("ORIGIN"), trusted, inEu, lease: blob ? { blob, identity } : null, worker: { ...worker, ...FIXED } as Settings["worker"] };
 }
 
 /**
