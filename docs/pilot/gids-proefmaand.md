@@ -15,8 +15,9 @@ je bevalt.
    valstrik en kijk of Purser hem vindt. Of kijk eerst rond. Wat je deed, krijgt een vinkje.
 5. Wil je een betaling tekenen? Maak facturen in de **Sandbox** en open er een. Zet eerst bij **Meer**, **Koppelingen** een
    adres voor meldingen. Zonder dat vraagt elke handtekening een tik extra.
-6. **Je eerste eigen factuur:** onder **Geld**, **Facturen**, **Factuur uploaden**. Dit kan zodra wij je getekende
-   overeenkomst hebben vastgelegd. Een pdf leest het best; een scherpe foto (JPEG of PNG) mag ook.
+6. **Je eerste eigen factuur:** onder **Geld**, **Facturen**, **Lever een factuur in**. Zet de vink dat Purser en Claude hem
+   mogen lezen. Alleen een eigenaar kan dat, en trekt het ook weer in. Per mail kan het zodra wij je getekende overeenkomst hebben
+   vastgelegd. Een pdf leest het best.
 
 ## Wat je dan ziet
 

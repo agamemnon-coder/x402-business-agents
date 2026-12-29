@@ -14,8 +14,9 @@ and never paid here.
    that makes your passkey. You can also do it later; the first payment asks for it. Nothing comes in before you press.
 3. **Three things to do, in any order.** Test an invoice: choose a PDF of your own, and see what Purser finds on it. Fool
    Purser: pick a trap, and see whether it is found. Or look around. What you did gets a tick.
-4. **Your first own invoice:** under **Money**, **Invoices**, **Upload invoice**. This opens once Purser has recorded the
-   agreement you signed ([agreement-gate.md](agreement-gate.md)). A PDF reads best; a sharp photo (JPEG or PNG) works too.
+4. **Your first own invoice:** under **Money**, **Invoices**, **Hand in an invoice**. Tick that Purser and Claude may read it.
+   Only an owner can tick it, and take it back. Mail and your own systems open once Purser has recorded the agreement you
+   signed ([agreement-gate.md](agreement-gate.md)). A PDF reads best.
 
 ## What you see then
 

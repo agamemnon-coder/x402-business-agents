@@ -175,7 +175,7 @@ const LEFT_OUT: Record<string, string> = {
   sync_channel_keys: "the public keys of the company's own runner: it pushes with an API key, which is listed",
   // 25 Dec 2026, with the governance and the engine's feed.
   ...Object.fromEntries(["a2a_corrections", "announced_told", "approvals_ended", "runner_ended", "books_repairs", "books_set_aside", "breach_events", "breach_notices", "copies_elsewhere", "engine_events", "engine_feed_alarms", "engine_feed_heads", "engine_feeds", "engine_key_prints", "engine_refused_open",
-    "finder_answers", "incident_entries", "mail_ends", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_answers", "note_answers", "pilot_next"].map((t) => [t, OWN])),
+    "finder_answers", "incident_entries", "mail_ends", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_answers", "note_answers", "own_read_consents", "pilot_next"].map((t) => [t, OWN])),
   cfo_old_passkeys: "a CFO's passkey an owner removed: it signs nobody in and approves nothing, it only stops what takes the CFO's place (cloud/src/cfoStop.ts)",
   book_codes: SETTING,
   headless_delegation_proofs: "the signature under a delegation, which is listed: public data that opens nothing",

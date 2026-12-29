@@ -95,7 +95,7 @@ company desk names each until its day is written in *Done on*.
 
 | Task | What waits for it | Start here | Done on |
 |---|---|---|---|
-| Texts to the lawyer | No real invoice may go into a pilot before the agreement and the data agreement are read | [pilot-agreement.md](templates/pilot-agreement.md), [pilotovereenkomst.md](templates/pilotovereenkomst.md), [dpa.md](templates/dpa.md); ask for one sentence more: that the EU rules on switching cloud services do not apply to this test version | *none yet* |
+| Texts to the lawyer | The agreement and the data agreement are read before a pilot works with its real invoices; since 29 December 2026 an owner may already hand one in with a tick ([the second door](../pilot/agreement-gate.md#the-second-door-a-tick-at-the-upload)), and a lawyer reads those words too | [pilot-agreement.md](templates/pilot-agreement.md), [pilotovereenkomst.md](templates/pilotovereenkomst.md), [dpa.md](templates/dpa.md); ask for one sentence more: that the EU rules on switching cloud services do not apply to this test version | *none yet* |
 | Free question to DNB and AFM | Which way of paying can start first with real money | [innovationhub.md](innovationhub.md), a page to read and send | *none yet* |
 
 ## Counsel points

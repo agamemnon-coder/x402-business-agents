@@ -1284,7 +1284,7 @@ async function invoicesView(q,embed){
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
       if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||(k==='own'||k==='paid_elsewhere'?ouw('f_'+k):td('f_'+k)),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)&&!(files&&agTick(mine))?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
@@ -1349,7 +1349,7 @@ async function invoicesView(q,embed){
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
   ${/* The mails that brought no invoice (./consoleMailLeft.ts), above the list: they are not in it. */""}
   const mails=files&&mlMay(mine)?mailCard(mine,{filed:reload}):null;
-  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files&&agClosed(mine)&&agTick(mine)?agHand():null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
     ${/* The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for. */""}
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -2391,7 +2391,7 @@ async function settingsView(q){
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const held=m.sandbox&&m.sandbox.pilot?ppWaiting(await ppUsage()):null;
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),held,fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),ownReadRow(m),held,fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await asked.ids.catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await asked.sessions.catch(()=>null):null;
   ${/* 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,

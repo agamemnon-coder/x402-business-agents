@@ -3776,7 +3776,7 @@ paths:
       operationId: getMe
       tags:
         - Access
-      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md)."
+      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md); own_read, for a signed-in person of a sandbox company (else null), whether an owner ticked that Purser and Claude may read an invoice uploaded in the portal: { state (ask, given, or closed: a tick cannot open it now), may (this person may tick it), version (of the text), given_at, mine }."
       security:
         - bearer:
             - read
@@ -3808,6 +3808,54 @@ paths:
         - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/company/own-read":
+    post:
+      operationId: giveOwnReadConsent
+      tags:
+        - Company
+      summary: "An owner of a sandbox company ticks that Purser and Claude may read its invoices, uploaded in the portal: { version, language (en or nl) } of the text the page showed (docs/pilot/agreement-gate.md, the second door). Keeps who, when, the language and the committed SHA-256 of that text, and a security event. Opens POST /v1/engine/documents for signed-in people of the company and nothing else. Only in person, signed in with a passkey, never a key (403 own_read_person); 409 own_read_text when the text has changed; 403 agreement_withdrawn or transfer_record_missing where a tick cannot open it. Answers { own_read } as GET /v1/me."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/company/own-read/withdraw":
+    post:
+      operationId: withdrawOwnReadConsent
+      tags:
+        - Company
+      summary: "An owner takes that permission back, for the whole company, whoever gave it. From then on no invoice comes in this way until an owner ticks it again; what is already here stays. Only in person, never a key. Twice is once. Answers { own_read } as GET /v1/me."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
       x-purser-session-only: true
       responses:
         "200":
@@ -6978,7 +7026,7 @@ paths:
       operationId: uploadDocument
       tags:
         - Engine (payments)
-      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read."
+      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read. One exception, this route only: a signed-in person of a sandbox company, while an owner of it has ticked that Purser and Claude may read its invoices (POST /v1/company/own-read)."
       requestBody:
         required: true
         content:

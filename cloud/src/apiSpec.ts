@@ -402,6 +402,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/company/pages": "setCompanyPages",
   "GET /v1/users/{id}/role-rights": "getRoleRights",
   "POST /v1/me/ai-told": "recordAiTold",
+  "POST /v1/company/own-read": "giveOwnReadConsent",
+  "POST /v1/company/own-read/withdraw": "withdrawOwnReadConsent",
   "POST /v1/records/proof": "startProofOfPeriod",
   "POST /v1/records/proof/{id}/next": "nextProofPart",
   "GET /v1/access-review.csv": "getAccessReviewCsv",
