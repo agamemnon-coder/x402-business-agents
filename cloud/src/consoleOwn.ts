@@ -169,7 +169,7 @@ function ownDoc(pick,said){
   return {el:box,near(){if(f.style.transformOrigin&&${NARROW})box.classList.add('near')},async take(file,only){name.textContent=String(file.name||'').slice(0,120);box.classList.add('taken');if(only){wait.lastChild.textContent=owi('s_later');return}t0=setTimeout(()=>answer(ownTake({failed:'read'})),17000);buf=await file.arrayBuffer().catch(()=>null);if(!buf)return answer(ownTake({failed:'read'}));send()},
     mark(k){if(sent)post({type:'mark',k,label:k==='hidden'?owi('hid_l'):''})}}}
 ${/* The running part, in one place: Purser seen at work (./consoleLive.ts). The paper is what was sent; the events are followed from just before it. */""}
-const ownRun=(o)=>liveRun({plan:async()=>({items:o.items.map((x)=>x.sheet),next:(await api('/v1/engine/events?after=now').catch((e)=>{if(e instanceof Expired)throw e;return {next:null}})).next}),file:o.file,done:o.done});
+const ownRun=(o)=>liveRun({plan:async()=>({items:o.items.map((x)=>x.sheet),next:(await api('/v1/engine/events?after=now').catch((e)=>{if(e instanceof Expired)throw e;return {next:null}})).next}),file:o.file,done:o.done,paper:o.paper});
 ${/* The paper as this device read it: who it is from, its number and the end of its account, where they were found (own: { vendor, no, end }, in this page's memory and nowhere else). */""}
 const ownSeen=(i,own)=>({...i,vendor:own.vendor||i.vendor,invoice_no:own.no||i.invoice_no,...(own.end?{account_ending:own.end}:{})});
 ${/* How it ended, from the engine's answer. i: the invoice; to: who it is for; own: see ownSeen, with one line that says what Purser calls it. */""}
@@ -251,7 +251,7 @@ function ownFlow(st,o){
   const keep=(as,word)=>{sheet.classList.remove('run');box.replaceChildren();for(const x of sheet.querySelectorAll('.oi-st'))x.remove();const w=word||sgw(as);sheet.setAttribute('role','group');sheet.setAttribute('aria-label',[R.vendor,R.no,R.iban?owi('ends',{x:R.iban}):null].filter(Boolean).join(', ')||owi('t'));if(w)sheet.append(el('span','oi-st s-'+as,[as==='stop'?null:ic({sign:'lock',fresh:'users',signed:'check',ok:'check'}[as]||'clock'),w]));return {sheet,id:'own-'+turn}};
   const running=async(b,paper,ask)=>{const mine=turn,sent=shut&&!use,mine_=sent?{vendor:R.vendor,no:R.no,end:R.iban}:{},was=b.firstChild.textContent;let got=null,err=null;b.disabled=true;b.firstChild.textContent=owi('r_b');
     try{if(paper){const wait=sgGo(owi('r_b'),null,'own-busy');wait.disabled=true;screen({h:owi('run_h'),kids:[p(owi('run_p'))],go:wait})}sheet.classList.toggle('run',!!paper);st.busy(true);
-      const one=async()=>{try{return got=await ask()}catch(e){err=e;throw e}};if(paper)await ownRun({box,items:[{key:'own',sheet:paper}],file:one,done:async()=>{}});else await one()}
+      const one=async()=>{try{return got=await ask()}catch(e){err=e;throw e}};if(paper)await ownRun({box,items:[{key:'own',sheet:paper}],file:one,done:async()=>{},paper:()=>file.arrayBuffer()});else await one()}
     catch(e){err=err||e}finally{st.busy(false)}
     if(!o.live()||mine!==turn||err instanceof Expired)return;if(!err&&got&&got.invoice&&got.kind!=='duplicate_document'){engineStale();st.el.classList.remove('oi-on');await o.done(got.invoice,{...mine_,keep});return}
     ${/* The permission went while this page stood open: what counts now is asked, and the tick is there again. */""}
@@ -282,7 +282,7 @@ async function ownView(o){
   ${/* #/own?take=plain, or trap: opened with an invoice of ours. Once: the address loses it, so Back does not take it again. */""}
   let first=o&&o.get?o.get('take'):null;if(first)history.replaceState(null,'','#/own');
   const st=sgStage(),put=(x)=>{st.show(x).focus({preventScroll:true});if(scrollY)scrollTo(0,0)},begin=()=>{const x=ownFlow(st,{live,put,take:first,async done(got,own){ownMine(got);const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const e=ownEnd(((ev&&ev.items)||[]).find((x)=>x.id===got.id)||got,null,own);e.go.addEventListener('click',()=>wlMark('own'));put({...e,...(own&&own.keep?own.keep(e.as,e.word):{}),quiet:sgAside(owi('e_again'),()=>put(begin()),'own-more')})}});first=null;return {...x,quiet:sgAside(owi('back'),'#/welcome','own-back')}};
-  view().replaceChildren(el('div','sg-page',st.el));st.show(begin())}
+  const page=el('div','sg-page',st.el);page.dataset.bare='1';view().replaceChildren(page);st.show(begin())}
 ${/* The way to it on the Sandbox page: the file is picked or dropped here, and the page it opens takes it. */""}
 function ownInvoiceCard(){const card=el('section','card oi-c');const pick=ownPick(card,(fs)=>{ownHeld=fs;go('#/own')}),b=btn(oc('pick'),'primary','file-text');b.id='own-pick';b.onclick=pick;card.id='own-card';
   card.append(el('div','',[el('h2','',oc('c_h')),el('p','m',oc(agClosed(ME)?'c_p':'c_po'))]),b);return card}

@@ -204,7 +204,8 @@ export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 /** The cost centre supplier invoices are booked to: finance (the Treasury agent's). */
 export const AP_COST_CENTRE = "CC300";
 
-const isEml = (d: IncomingDocument) => /\.eml$/i.test(d.filename) || d.mime === "message/rfc822";
+/** Taken in as an e-mail, each invoice in it filed: asked here, by the engine and by the gate of an upload (cloud/src/engine/routes.ts). */
+export const isEml = (d: { filename: string; mime?: string | null }): boolean => /\.eml$/i.test(d.filename) || d.mime === "message/rfc822";
 
 /** The expense account: the supplier's in the chart, its earlier invoices', Claude's suggestion from the chart, or the default. */
 function glFor(db: DB, r: ApReading, readBy: string): { account: string; rule: string } {

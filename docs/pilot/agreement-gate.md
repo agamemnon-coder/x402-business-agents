@@ -223,6 +223,7 @@ practice invoices only.
 On the platform page: **Purser's agreements with its services** (`GET /v1/admin/subprocessor-agreements`, `POST
 /v1/admin/subprocessor-agreements/{id}`), by a person with a fresh passkey check, as for the pilot agreement. One that ends
 is withdrawn there; if an invoice can reach that service, the way in closes for every company until a new one is recorded.
+An upload in the portal of a sandbox company whose owner ticked the second door stays open: that text names the service itself.
 
 The annex names 22 services; the way in asks for 18. Four are on the list and are not asked for, because no invoice
 reaches them: Apple (it signs a person in, and carries an encrypted push), and Telegram, CallMeBot and Discord (notices to

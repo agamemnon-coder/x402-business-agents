@@ -12,9 +12,10 @@
 //   3. its signed agreement was not withdrawn: what the platform closed on purpose a tick does not open
 //   4. a consent on record that is not withdrawn, of today's text (its version and its committed SHA-256), given by somebody who
 //      is an owner of the company now
-//   5. the third-party register records the transfer to each service that would touch the invoice, as the gate asks it
+//   5. every service that would touch the invoice is named in those words, and the third-party register records the transfer to
+//      each, as the gate asks it
 // Not asked: whom to call after a leak, and whether Purser's own agreement with each service is on record. The words the owner
-// ticks name those services instead. Then come the pilot's end, its quota, the storage and the scan, as for every file.
+// ticks name those services instead (NAMED). Then come the pilot's end, its quota, the storage and the scan, as for every file.
 //
 // It is a permission and an instruction, never a signed agreement, and it does not say that a lawyer read it.
 import { transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
@@ -102,6 +103,9 @@ export async function standingConsent(sql: Sql, tenantId: string): Promise<OwnRe
   return rows.find((r) => OWN_READ_HASHES[r.text_version]?.[r.language] === r.text_sha256) ?? null;
 }
 
+/** The services the words above name. An invoice that could reach another one keeps the signed agreement: nobody ticked that name. */
+const NAMED: ReadonlySet<string> = new Set(["cloudflare", "anthropic", "resend", "twilio"]);
+
 const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; transfer?: TransferRow }[]).map((p) => [p.id, p.transfer]));
 
 /** Why this company cannot have the second door at all, whoever asks and whatever was ticked; null: a tick can open it. */
@@ -111,6 +115,7 @@ async function shutFor(sql: Sql, tenantId: string, now: Date, rows: TransferRows
   if (!t || t.closed_at) return "not_offered";
   if ((await agreementOf(sql, tenantId))?.withdrawn_at) return new PilotRefused(403, "agreement_withdrawn", AGREEMENT_WITHDRAWN);
   for (const id of await servicesTouching(sql, tenantId)) {
+    if (!NAMED.has(id)) return "not_offered";
     const gaps = transferGaps(rows.get(id));
     if (!gaps.length) continue;
     logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: id, missing: gaps.join(", ") }, now);

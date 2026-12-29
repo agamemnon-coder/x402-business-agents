@@ -30,7 +30,8 @@ import { inboxRefusal } from "./inboxRefusal.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type PlatformStorage, type StorageQuota } from "../storageQuota.js";
-import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
+import { companyMode, money, PilotRefused, pilotPrecheck, reserveIntake } from "../pilot.js";
+import { isEml } from "../../../src/ap/inbox.js";
 import { pilotWindow } from "../pilotWindow.js";
 import { requireOwnUploadOpen } from "../ownReadConsent.js";
 import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
@@ -629,7 +630,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const bytes = documentBytes(b.base64);
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
       // Its gate is the agreement, or the tick of an owner of a sandbox company (../ownReadConsent.ts), this way in only.
-      const open = async () => { if (c.env.sql) await requireOwnUploadOpen(c.env.sql, c.caller!.tenantId, c.caller!, c.now); };
+      // An e-mail holds what others wrote, and up to 20 invoices: the tick says "this invoice", so for one the agreement is asked as at the mail's own door.
+      const mail = isEml(b), open = async () => { if (c.env.sql) await (mail ? requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now) : requireOwnUploadOpen(c.env.sql, c.caller!.tenantId, c.caller!, c.now)); };
       const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now, open) : null;
       // The file counts toward the company's storage quota (../storageQuota.ts; ASVS V12.1.3); a duplicate or a refusal gives it back.
       const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota, c.env.platformStorage).catch(async (x: unknown) => {
@@ -641,6 +643,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         await open();
         const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}) });
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
+        // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
+        else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }
         // Filed. Who may not ask for a sync (the clerk) gets it here, as after a correction; its failure never unsays the filing.
         const s = r.kind === "duplicate_document" || c.caller!.scopes.has("admin") ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
         // What the file says besides what it shows (src/lib/hiddenData.ts): the kinds, to who sent it in, never the data.

@@ -9,7 +9,7 @@ import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { ownReadText, OWN_READ_HASHES, OWN_READ_SCHEMA, OWN_READ_TEXT, ownReadState, requireOwnUploadOpen, standingConsent, type OwnReadLanguage } from "../cloud/src/ownReadConsent.js";
-import { PILOT_TERMS, requireOwnInvoicesOpen, withdrawAgreement } from "../cloud/src/pilotAgreement.js";
+import { PILOT_TERMS, requireOwnInvoicesOpen, useBedrockSetting, withdrawAgreement } from "../cloud/src/pilotAgreement.js";
 import { PRIVACY_NOTICE, purgeExpired } from "../cloud/src/privacy.js";
 import { sessionToken } from "../cloud/src/auth.js";
 import { recordSession } from "../cloud/src/sessions.js";
@@ -164,8 +164,8 @@ describe("with the tick", () => {
     const uses = files("cloud/src").filter((f) => /requireOwnUploadOpen\(/.test(readFileSync(f, "utf8"))); expect(uses.sort()).toEqual(["cloud/src/engine/routes.ts", "cloud/src/ownReadConsent.ts"]);
     const r = readFileSync("cloud/src/engine/routes.ts", "utf8"); expect(r.match(/requireOwnUploadOpen\(/g)).toHaveLength(1);
     const route = r.slice(r.indexOf('path: "/v1/engine/documents"'), r.indexOf('path: "/v1/engine/slo"')); expect(route).toContain("requireOwnUploadOpen("); expect(route.indexOf("await open();")).toBeLessThan(route.indexOf("e.upload("));
-    // A gate of its own is handed to the count in that one place.
-    expect(files("cloud/src").flatMap((f) => [...readFileSync(f, "utf8").matchAll(/await reserveIntake\([^;]*, open\)/g)])).toHaveLength(1);
+    // A gate of its own is handed to the count in that route alone: for the file, and for each further invoice of an e-mail.
+    expect(files("cloud/src").flatMap((f) => [...readFileSync(f, "utf8").matchAll(/await reserveIntake\([^;]*, open\)/g)].map(() => f))).toEqual(["cloud/src/engine/routes.ts", "cloud/src/engine/routes.ts"]);
   });
 });
 
@@ -241,6 +241,37 @@ describe("the door is shut again", () => {
     // The transfer row counts for an ordinary call as well: a key or a look around never reaches this far.
     for (const w of [{ ...who, kind: "key" as const }, { ...who, via: "starter" as const }, { ...who, via: "oidc" as const }, { ...who, scopes: new Set(["read"] as const) }]) await expect(requireOwnUploadOpen(c.env.sql, B.id, w, c.clock.now)).rejects.toMatchObject({ code: "agreement_missing" });
   }, 120_000);
+});
+
+describe("an e-mail as the file", () => {
+  /** One e-mail with an invoice in each of its attachments. */
+  const mailOf = (pdfs: Buffer[]) => Buffer.from(["From: Accounts <accounts@supplier.example>", "To: payables@firm.example", "Subject: Invoices", "Date: Mon, 02 Nov 2026 09:00:00 +0100", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b1"', "", "--b1", "Content-Type: text/plain", "", "Attached.", "",
+    ...pdfs.flatMap((b, i) => ["--b1", `Content-Type: application/pdf; name="i${i}.pdf"`, `Content-Disposition: attachment; filename="i${i}.pdf"`, "Content-Transfer-Encoding: base64", "", b.toString("base64").replace(/.{76}/g, "$&\r\n"), ""]), "--b1--", ""].join("\r\n"));
+  const three = async () => mailOf(await Promise.all([1, 2, 3].map((k) => pdfOf(EN.replaceAll("BTX-2026-21", `BTX-2026-3${k}`)))));
+
+  it("the tick says \"this invoice\": a mail with others' words and more invoices keeps the agreement", async () => {
+    const T = await pilot("tick-eml"); expect((await tick(T.session)).status).toBe(200);
+    await nothing(T, await upload(T.session, await three(), "bills.eml"));
+    const typed = await c.req("POST", "/v1/engine/documents", { key: T.session, body: { filename: "bills", mime: "message/rfc822", base64: (await three()).toString("base64") } });
+    await nothing(T, typed as Awaited<ReturnType<typeof upload>>);
+    // The invoice itself goes in as before.
+    expect((await upload(T.session)).status).toBe(200);
+  }, 60_000);
+
+  it("with the agreement each invoice in it is counted, not the mail once", async () => {
+    const T = await pilot("tick-eml-count"); await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    const r = await upload(T.session, await three(), "bills.eml"); expect(r.status, JSON.stringify(r.json).slice(0, 300)).toBe(200);
+    const filed = await invoices(T); expect(filed).toBeGreaterThan(1); expect(await counted(T)).toBe(filed);
+  }, 60_000);
+});
+
+describe("a service the words do not name", () => {
+  it("closes the second door: nobody ticked that name", async () => {
+    const T = await pilot("tick-named"); expect((await tick(T.session)).status).toBe(200);
+    useBedrockSetting(true);
+    try { await nothing(T, await upload(T.session)); expect(await state(T.session)).toBeNull(); refused(await tick(T.session), "not_sandbox"); } finally { useBedrockSetting(false); }
+    expect((await upload(T.session)).status).toBe(200);
+  }, 60_000);
 });
 
 describe("what becomes of the record", () => {
