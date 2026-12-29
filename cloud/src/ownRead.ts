@@ -112,9 +112,10 @@ Promise.all([import(${JSON.stringify(`${origin}/assets/pdfjs.mjs`)}),import(${JS
     for(const it of (await page.getTextContent()).items){if(typeof it.str!=='string'||!it.str||left--<=0)continue;const m=it.transform,up=Math.hypot(m[2],m[3])||1,on=Math.hypot(m[0],m[1])||1,ux=m[0]/on*it.width,uy=m[1]/on*it.width,h=[m[2]*.76,m[3]*.76],l=[-m[2]*.22,-m[3]*.22],x=m[4],y=m[5];
       const b=boxed(v,[[x+h[0],y+h[1]],[x+ux+h[0],y+uy+h[1]],[x+l[0],y+l[1]],[x+ux+l[0],y+uy+l[1]]]);items.push({s:it.str.slice(0,2000),x0:b[0],y0:b[1],x1:b[2],y1:b[3],h:up/v.height})}
     pages.push(items)}
-  ${/* The engine's own walk; a word cut off at the end of a line a person does see is no secret (src/ap/cutOff.ts), so it is left out here. */""}
+  ${/* The engine's own walk; a word cut off at the end of a line a person does see is no secret (src/ap/cutOff.ts), so it is left out here. When the walk
+     itself breaks, the fields are read all the same, and the page says that hidden text was not looked for (29 Dec 2026). */""}
   const joined=async(d)=>{let t='';for(let k=1;k<=d.numPages;k++)t+=(await (await d.getPage(k)).getTextContent()).items.map((i)=>(i.str||'')+(i.hasEOL?'\n':'')).join('')+'\n';return {text:t,totalPages:d.numPages}};
-  const H1=await H.scanPdfText({getResolvedPDFJS:async()=>P,extractText:joined},part,true),hidden=H1.hidden.filter((h)=>!h.part).map((h)=>({why:h.why,text:h.text,p:h.page-1,b:h.at?boxed(views[h.page-1],[[h.at[0],h.at[1]],[h.at[2],h.at[3]]]):null}));
+  const H1=await H.scanPdfText({getResolvedPDFJS:async()=>P,extractText:joined},part,true).catch(()=>({hidden:[],scanned:false})),hidden=H1.hidden.filter((h)=>!h.part).map((h)=>({why:h.why,text:h.text,p:h.page-1,b:h.at?boxed(views[h.page-1],[[h.at[0],h.at[1]],[h.at[2],h.at[3]]]):null}));
   ${/* A note with words in it that the file itself keeps out of sight: marked hidden, not to be shown, or on no place at all. */""}
   for(let k=1;k<=n;k++)for(const a of await (await doc.getPage(k)).getAnnotations({intent:'any'})){const w=[a.contentsObj&&a.contentsObj.str,typeof a.fieldValue==='string'?a.fieldValue:''].filter((x)=>x&&x.trim()).join(' '),q=a.rect||[0,0,0,0];
     if(w&&a.subtype!=='Popup'&&((Number(a.annotationFlags)&34)||Math.abs((q[2]-q[0])*(q[3]-q[1]))<1))hidden.push({why:'note',text:w.replace(/\s+/g,' ').trim(),p:k-1,b:boxed(views[k-1],[[q[0],q[1]],[q[2],q[3]]])})}

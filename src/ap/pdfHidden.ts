@@ -903,6 +903,14 @@ export async function besidePdfText(lib: PdfLib, pdf: { numPages: number; getPag
   return { text: lines.join("\n"), unread: [...unread] };
 }
 
-/** scanPdfText's and besidePdfText's own source, for the plain JavaScript of the worker thread and the reading process (a
- *  transpiler's name helper, which its output may call, is given as a no-op beside it). */
-export const HIDDEN_SCAN_SOURCE = `const __name = (f) => f; const scanPdfText = ${scanPdfText.toString()}; const besidePdfText = ${besidePdfText.toString()};`;
+/** One named arrow function, only to read what the bundler calls its name helper here. */
+const named = (): unknown => { const purserNamed = (): number => 0; return purserNamed; };
+/**
+ * The bundler's name helper as this very file calls it, given as a no-op: "__name" where nothing is minified, and any short name in
+ * the deployed Worker (29 Dec 2026: there it was "i", the text below called it, and no PDF of a pilot's own was read on the live site
+ * while every test passed). None in the text: none is needed. test/pdf-hidden-minified.test.ts runs the minified bundle.
+ */
+const nameHelper = (): string => { const h = /([A-Za-z_$][\w$]*)\(\s*(?:\(\)\s*=>|function)[^"']*["']purserNamed["']\s*\)/.exec(named.toString())?.[1]; return h ? `const ${h} = (f) => f; ` : ""; };
+/** scanPdfText's and besidePdfText's own source, for the plain JavaScript of the worker thread, the reading process and a pilot's
+ *  own device. Each in a block of its own, so no short name of the bundler meets one of the text around it. */
+export const HIDDEN_SCAN_SOURCE = `const [scanPdfText, besidePdfText] = (() => { ${nameHelper()}return [${scanPdfText.toString()}, ${besidePdfText.toString()}]; })();`;
