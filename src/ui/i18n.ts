@@ -113,7 +113,7 @@ const EN = {
   "finding.recorded": "As recorded",
   "finding.text_not_read": "Purser's checks cannot read part of this invoice; have it read before you sign",
   "finding.text_not_checked": "Purser could not check this PDF for hidden words; compare the supplier, the account and the amount with the page",
-  "finding.instructions_in_document": "text in this document tries to steer the AI that reads it; read it yourself",
+  "finding.instructions_in_document": "words in this document read like an order to the AI, or say it is approved already; an ordinary line can look like that too, so read it yourself",
   "finding.released_file": "Purser could not check this whole file and a person let it in; compare the supplier, the account and the amount before you pay",
   "finding.sender_unverified": "the e-mail it came in could not be shown to come from its sender (SPF, DKIM, DMARC); a person checks with the supplier",
   "finding.account_denied": "another supplier said on the phone that this account is not theirs",
@@ -3095,7 +3095,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.recorded": "Zoals vastgelegd (in het Engels)",
   "finding.text_not_read": "de controles van Purser kunnen een deel van deze factuur niet lezen; laat het lezen voordat je tekent",
   "finding.text_not_checked": "Purser kon deze PDF niet op verborgen woorden controleren; vergelijk de leverancier, het rekeningnummer en het bedrag met de pagina",
-  "finding.instructions_in_document": "tekst in dit document probeert de AI te sturen die het leest; lees het zelf",
+  "finding.instructions_in_document": "woorden in dit document lezen als een opdracht aan de AI, of zeggen dat het al is goedgekeurd; een gewone regel kan daar ook op lijken, dus lees het zelf",
   "finding.released_file": "Purser kon dit bestand niet helemaal controleren en iemand liet het binnen; vergelijk de leverancier, de rekening en het bedrag voor je betaalt",
   "finding.sender_unverified": "de e-mail waarmee hij kwam is niet aantoonbaar van de afzender (SPF, DKIM, DMARC); een mens checkt het bij de leverancier",
   "finding.account_denied": "een andere leverancier zei aan de telefoon dat deze rekening niet van hen is",
@@ -6218,10 +6218,23 @@ export function findingNl(f: { code: string; detail: string }): string | null {
 }
 /** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
 const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
+/**
+ * Two findings about an invoice's own words that an honest invoice meets too, in plain English: why it waits, and what to do
+ * (29 Dec 2026). Only while it waits for a reader; what is recorded stays the engine's sentence, which a page that asks for a
+ * signature shows under these words (cloud/src/consoleWays.ts). The Dutch is in ./findingsNl.ts.
+ */
+const EN_PLAIN: Readonly<Record<string, readonly [pattern: string, to: string]>> = {
+  instructions_in_document: ["^code's screen found text in the document( \\(in [^()]+\\))? that tries to steer its reader \\(([^()]+)\\); it is data, never an instruction; a person reads it before anything is paid$",
+    "Purser stopped at words on this invoice$1: $2. It never follows them. An ordinary line can look like that too, such as a product name or a condition of sale. Read the invoice yourself: if every line is in order, carry on; if one is not, call the supplier on a number you already had"],
+  paid_claim: ["^the invoice says it is already paid: (\"[\\s\\S]*\"); a person reads it before anything is paid$",
+    "the invoice says that it, or a part of it, is already paid: $1. Look in your books and at your bank first: if the whole amount is still open, carry on; if not, ask the supplier what is left to pay"],
+};
+const plainEn = (f: { code: string; detail: string }): string => { const p = Object.hasOwn(EN_PLAIN, f.code) ? EN_PLAIN[f.code] : undefined; return p ? f.detail.replace(new RegExp(p[0]), p[1]) : f.detail; };
+
 /** A finding in one line, for where a payment is signed: in Dutch its words, with the recorded text after them where that says more. */
 export function findingLine(f: { code: string; detail: string; not_read?: unknown }, lang: Lang): string {
   const key = `finding.${f.code}`;
-  if (lang !== "nl" || f.not_read || !Object.hasOwn(MESSAGES.nl, key)) return f.detail || f.code;
+  if (lang !== "nl" || f.not_read || !Object.hasOwn(MESSAGES.nl, key)) return plainEn(f) || f.code;
   const words = MESSAGES.nl[key as Key];
   return findingNl(f) ?? (FACTS_IN_DETAIL.includes(f.code) && f.detail && f.detail !== words ? `${words}. ${MESSAGES.nl["finding.recorded"]}: ${f.detail}` : words);
 }
@@ -6273,7 +6286,8 @@ const cameInWords=(f)=>{const m=f&&f.code==='receipt_words'?/^the document says 
 const spacedNl=(s)=>{const m=/ can be read as (\\d+\\.\\d\\d(?: or as \\d+\\.\\d\\d)+): the digits before the space/.exec(String(s||'').split('"').pop());
   return m?t('finding.ambiguous_spaced',{figures:m[1].split(' or as ').map(amount).join(' '+t('finding.ambiguous_or')+' ')}):null};
 const offerSays=(s)=>{const m=/: (".*")\\. Check whether/.exec(String(s||''));return m?'. '+t('finding.offer_line')+': '+m[1]:''};
-const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&saidNl(f.code,f.detail)?saidNl(f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const EN_PLAIN=${JSON.stringify(EN_PLAIN)},plainEn=(f)=>{const p=EN_PLAIN[f.code];return p&&f.detail?f.detail.replace(new RegExp(p[0]),p[1]):f.detail};
+const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&saidNl(f.code,f.detail)?saidNl(f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(plainEn(f)||f.code))||'').replace(/^needs a person: /i,'');
 // The recorded text of a finding where the words above are not it: to show beside them, so a Dutch page hides nothing. '' when they say it all.
 const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d&&!saidNl(f.code,d)?String(d):''};
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
