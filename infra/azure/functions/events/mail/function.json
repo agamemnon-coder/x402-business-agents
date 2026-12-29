@@ -1,0 +1,8 @@
+{
+  "scriptFile": "../events.cjs",
+  "entryPoint": "mail",
+  "bindings": [
+    { "type": "httpTrigger", "direction": "in", "name": "req", "authLevel": "anonymous", "methods": ["post"], "route": "m365/mail" },
+    { "type": "http", "direction": "out", "name": "$return" }
+  ]
+}
