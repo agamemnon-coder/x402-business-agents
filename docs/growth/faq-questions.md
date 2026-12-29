@@ -33,7 +33,7 @@ in our code, a record or a published text ([`test/fixtures/faq-proof.ts`](../../
 | --- | --- |
 | "Above 10,000 euros in total": total of what? | The amount one signature covers; and who the second signer is |
 | "Small bills go out alone": small, and which limit? | The limit is an amount per invoice, for suppliers you approved |
-| "100 of your own invoices" beside "send us no personal data" | The processing agreement is signed together with the pilot agreement, before the first real invoice |
+| "100 of your own invoices" beside "send us no personal data" | The processing agreement is signed together with the pilot agreement. Since 29 December 2026 an owner can hand in an invoice before that, with a tick |
 | Nobody found that one CFO alone cannot add a supplier | It says so |
 | "By itself", "as long as our page is honest", "always" | Plain words |
 

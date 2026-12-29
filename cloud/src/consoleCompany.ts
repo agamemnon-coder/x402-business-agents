@@ -389,7 +389,7 @@ ${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm 
 .co-it .co-tx span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; line-height: 1.3; }
 .co-fine { margin: 2px 8px 4px; font-size: 11.5px; color: var(--faint); line-height: 1.35; }
 @media (max-width: 1023px) { .signed-in .who-am-i .cosw { margin-right: auto; } .signed-in .who-am-i .cosw .co { margin-right: 0; } .co-menu { position: fixed; top: 58px; left: 12px; } }
-#who .sav, .set-who .sav { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--sunken); color: var(--text); font: 700 11.5px/1 Inter, system-ui, sans-serif; letter-spacing: .02em; }
+#who .sav { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--sunken); color: var(--text); font: 700 11.5px/1 Inter, system-ui, sans-serif; letter-spacing: .02em; }
 #who .wtx { min-width: 0; display: grid; gap: 1px; }
 #who .wn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--text); }
 #who .ws { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -431,6 +431,6 @@ ul.cl-list.ok li .ic { color: var(--ok); } ul.cl-list.no li .ic { color: var(--b
 .cl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; } .cl-row code.cmd { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; margin: 0; }
 #view > .dgrid + .cl-addr, #view > .cl-addr + .dcard { margin-top: 16px; }
 .cl-k .kpi b { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
-.set-who { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; } .set-who > div { display: grid; min-width: 0; } .set-who b { overflow-wrap: anywhere; }
+
 .card.panel .btn.sm { margin-top: 10px; }
 `;

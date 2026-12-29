@@ -94,7 +94,7 @@ try {
   const invited = performance.now();
   ok(!page.url().includes("pck_"), "the invite's key leaves the address bar");
   // English comes first (the owner, 27 Nov); a Dutch owner takes the link under the card.
-  if (nl) { ok(/Welkom/.test(await page.locator("main").innerText()), "a Dutch invite opens in Dutch"); }
+  if (nl) { ok(/Zet eerst Face ID aan/.test(await page.locator("main").innerText()), "a Dutch invite opens in Dutch"); }
   await seen("01-invite");
   await makePasskey(page);
   await seen("02-welcome");
@@ -131,10 +131,10 @@ try {
   const made = answer(/\/v1\/sandbox\/generate$/); await page.click(`button:has-text('${W.generate}')`);
   ok((await made).ok(), "practice invoices are made");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
-  // The page, and Home, send her to the one invoice her first signature pays at once.
+  // The page sends her to the one invoice her first signature pays at once. She tried one of her own, so Home sends her back to no start.
   const start = await page.locator("#sbx-first").getAttribute("href");
-  await go("overview", "#td-welcome"); await seen("04a-home-start");
-  ok(!!start && await page.locator("#td-welcome").getAttribute("href") === "#/welcome", `after generating there is one to sign (${start}), and Home leads back to the first steps`);
+  await go("overview", ".td-h"); await seen("04a-home-start");
+  ok(!!start && await page.locator("#td-welcome").count() === 0 && await page.locator("#view a[href^='#/invoices/AP-']").count() > 0, `after generating there is one to sign (${start}), and Home shows her invoices and no longer the start`);
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");

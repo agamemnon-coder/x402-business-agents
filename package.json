@@ -163,6 +163,7 @@
     "copy:check": "tsx src/cli/platformCopy.ts check",
     "copy:nightly": "tsx src/cli/platformCopy.ts nightly",
     "copy:forget": "tsx src/cli/platformCopy.ts forget",
+    "live:own-pdf": "tsx scripts/live-own-pdf.ts",
     "uptime:probe": "tsx scripts/uptime-probe.ts",
     "airwallex:replay": "tsx src/cli/airwallexReplay.ts",
     "airwallex:lost-answer": "tsx src/cli/airwallexLostAnswer.ts",

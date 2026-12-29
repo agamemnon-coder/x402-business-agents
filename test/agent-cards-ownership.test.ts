@@ -3,6 +3,7 @@
 // company could adopt, freeze, change or test another company's. These tests hold: a card belongs to the company whose own
 // signed action made it, it is checked again right before the gateway is asked, and only the demo shows recorded cards.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { holdsNumber } from "./helpers/holdsNumber.js";
 import { sha256Hex } from "../cloud/src/crypto.js";
 import { canonicalAction, CARD_ACTION_KINDS } from "../cloud/src/agentCards.js";
 import { DEMO_TENANT } from "../cloud/src/guest/guest.js";
@@ -260,7 +261,7 @@ describe("cards nobody's signed action made", () => {
     expect(cardOf(v).card).toMatchObject({ last4: "6051" });
     expect(v.agents.filter((x) => x.agent !== "sourcing").every((x) => !x.card && !x.older.length)).toBe(true);
     expect(cardOf(v).older).toEqual([]);
-    expect(JSON.stringify(v)).not.toContain("7788");
+    expect(holdsNumber(JSON.stringify(v), "7788")).toBe(false);
     // An old adoption of a company's card in the demo's own records shows nothing either: still the recorded card.
     await staleAdoption(ownedByA, DEMO_TENANT);
     await c.env.sql.run("DELETE FROM card_reads");

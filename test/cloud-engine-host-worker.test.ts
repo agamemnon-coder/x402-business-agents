@@ -68,7 +68,7 @@ describe("a company's engine in its Durable Object", () => {
     const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const env = { ...ENV, DB: d1(w.cloud) };
     const { api } = await openHost(w.ctx, env, "t_acme01");
-    expect(fonts.registered).toBe(5); // Helvetica, its bold and oblique, Courier and its bold: once per isolate
+    expect(fonts.registered).toBe(8); // Helvetica, its bold and oblique, Courier and its bold, Times, its bold and italic: once per isolate
     expect(await api.status()).toMatchObject({ mode: "test_money", passkey: null, balances: { USD: "25000.00", EUR: "35000.00" }, chains: { audit: true, ledger: true }, reader: "parser" });
     const seeded = w.state("seeded");
     expect(seeded).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -88,7 +88,7 @@ describe("a company's engine in its Durable Object", () => {
     expect(w.state("bank")).toBe(bankAfter);
     expect((JSON.parse(w.state("bank")!) as { deposits: unknown[] }).deposits).toHaveLength(1);
     expect((await again.invoices()).map((i) => [i.id, i.status])).toEqual([["AP-0001", "waiting_cfo"]]);
-    expect(fonts.registered).toBe(5);
+    expect(fonts.registered).toBe(8);
   });
 
   it("files a payment's documents in the cloud's own archive under the company, with no R2 bucket: in D1", async () => {

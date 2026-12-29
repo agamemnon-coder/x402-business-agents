@@ -69,7 +69,7 @@ export function submitFor(c: SubmitCtx): (args: unknown) => Promise<SubmitOutcom
       const v = out.invoice;
       return { ok: true, kind: out.kind, invoice: v ? { id: v.id, status: v.status, status_words: v.status_words, payable: v.payable, vendor: v.vendor, invoice_no: v.invoice_no, currency: v.currency, total: v.total, findings: v.findings.map((f) => ({ code: f.code, message: f.message })) } : null };
     } catch (e) {
-      if (e instanceof PilotRefused) return no(e.code === "invoice_quota" || isGateCode(e.code) ? e.code : e.code === "sandbox_real_iban" ? "invalid_arguments" : "sandbox_only", e.message);
+      if (e instanceof PilotRefused) return no(e.code === "invoice_quota" || isGateCode(e.code) ? e.code : e.code === "sandbox_real_iban" || e.code === "sandbox_second_account" ? "invalid_arguments" : "sandbox_only", e.message);
       if (e instanceof BadRequest) return no("invalid_arguments", e.message);
       const refused = inboxRefusal(e);
       if (refused) return no("invalid_arguments", refused.message.slice(0, 300));

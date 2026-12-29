@@ -16,10 +16,13 @@ export const PORTAL_BUDGET = {
     // 28 December 2026: "I have seen enough" stands on three pilot screens, so the words of the pilot's own place are a small file they
     // share (2,000 bytes); an invoice of one's own is a file of its own (ownView, ../consoleOwn.ts), which the first steps fetch for
     // their last one; and Purser at work (liveView, ../consoleLive.ts) is one, fetched before somebody presses.
-    sandboxView: 15_100, liveView: 13_000, airwallexView: 13_500,
+    // 29 December 2026: it shows the invoice's own PDF now, drawn in the PDF frame, with each value marked where it stands (practiceDoc; was 13,000).
+    sandboxView: 15_100, liveView: 14_600, airwallexView: 13_500,
     // 29 December 2026: an invoice for who has none at hand, made in the page as a small PDF with today's date (../consoleOwn.ts
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).
-    ownView: 14_800,
+    // The same day (was 14,800): the tick with which an owner hands in the invoice itself, what it says happens to it, and the way
+    // to take it back (../ownReadConsent.ts), all on the screen where it is decided.
+    ownView: 18_700,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.

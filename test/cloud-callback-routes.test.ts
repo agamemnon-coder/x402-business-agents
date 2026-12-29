@@ -10,6 +10,7 @@
 // replayed one is refused; a DENIED outcome keeps the account held. Then a CONFIRMED call-back recorded with a person's
 // own passkey lets the very payment run, once. Test money, the stand-in bank; nothing reaches the network.
 import { createHash } from "node:crypto";
+import { holdsNumber } from "./helpers/holdsNumber.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CALLBACK_CONTACT_SOURCES, CALLBACK_OUTCOME_CODES } from "../cloud/src/engine/routes.js";
 import { ASSERTION_ROUTES, SESSION_ONLY_ROUTES } from "../cloud/src/stepUp.js";
@@ -222,7 +223,7 @@ describe("a real company's payment to a new supplier's account, through Purser C
     const told = audits("callback.contact_added");
     expect(told).toHaveLength(1);
     expect(JSON.parse(told[0]!.payload_json)).toMatchObject({ vendor: ZEELAND, source: "contract", by: A.owner });
-    expect(told[0]!.payload_json).not.toContain("555");
+    expect(holdsNumber(told[0]!.payload_json, KNOWN_PHONE)).toBe(false);
   });
 
   it("is refused by the execution guard until a call-back: nothing is paid, and the account waits in the queue with the contact from before the change", async () => {
@@ -347,7 +348,7 @@ describe("a real company's payment to a new supplier's account, through Purser C
     expect(st.json.challenge).toBe(callbackChallenge(sha));
     expect(st.json).toMatchObject({ rp_id: RP, allow: [olgaKey.credentialId] });
     // No number in the statement: the contact by its hash.
-    expect(JSON.stringify(s)).not.toContain("555");
+    expect(holdsNumber(JSON.stringify(s), KNOWN_PHONE)).toBe(false);
   });
 
   it("a forged, foreign or mismatched assertion is refused and audited; the payment stays held", async () => {

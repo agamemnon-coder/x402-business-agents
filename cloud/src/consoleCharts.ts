@@ -221,7 +221,6 @@ details.ctable > summary:hover { color: var(--accent); }
 details.ctable table.ctab { margin-top: 8px; font-size: 13px; }
 details.ctable table.ctab td, details.ctable table.ctab th { padding: 6px 10px; }
 .chempty { display: flex; align-items: center; gap: 8px; padding: 18px 14px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); font-size: 13.5px; }
-.chempty-card .dh p { margin-bottom: 0; }
 .bcharts-slot { margin: 10px 0 16px; } .bcharts-slot .bcharts { margin: 0; }
 .split2.books2 { align-items: start; }
 .chskel i { display: block; height: 300px; border-radius: 14px; background: var(--sunken); }

@@ -19,6 +19,7 @@ import { NOTE_JS } from "./consoleNote.js";
 import { PAYMENT_JS } from "./consolePayment.js";
 import { PREVIEW_TAGS } from "./brand.js";
 import { EVENT_LINE_JS } from "../../src/ui/engineEvents.js";
+import { FINDING_SENTENCES } from "../../src/ui/findingsNl.js";
 import { consoleKeys, DATA_NL, I18N_JS, keysUsedIn, MESSAGES, t as tr } from "../../src/ui/i18n.js";
 import { escAttr, ICON_SET, PAYABLES_CSS, svg } from "../../src/ui/payablesKit.js";
 
@@ -1283,7 +1284,7 @@ async function invoicesView(q,embed){
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
       if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||(k==='own'||k==='paid_elsewhere'?ouw('f_'+k):td('f_'+k)),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)&&!(files&&agTick(mine))?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
@@ -1348,7 +1349,7 @@ async function invoicesView(q,embed){
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
   ${/* The mails that brought no invoice (./consoleMailLeft.ts), above the list: they are not in it. */""}
   const mails=files&&mlMay(mine)?mailCard(mine,{filed:reload}):null;
-  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files&&agClosed(mine)&&agTick(mine)?agHand():null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
     ${/* The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for. */""}
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -2390,7 +2391,7 @@ async function settingsView(q){
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const held=m.sandbox&&m.sandbox.pilot?ppWaiting(await ppUsage()):null;
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),held,fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),ownReadRow(m),held,fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await asked.ids.catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await asked.sessions.catch(()=>null):null;
   ${/* 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
@@ -3217,7 +3218,7 @@ export interface ConsoleConfig { /** The version this page came with: a tab left
 export function consolePage(n: string, cfg: ConsoleConfig): string {
   // Both languages' words (the console's only) as JSON: the script picks English unless the person chose Dutch.
   const keep = (k: string) => consoleKeys(k as keyof typeof MESSAGES.en) || USED.has(k);
-  const cat = (lang: "nl" | "en") => ({ lang, m: Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k))), ...(lang === "nl" ? { data: DATA_NL, x: NL_EXACT, p: NL_PATTERNS } : { data: {} }) });
+  const cat = (lang: "nl" | "en") => ({ lang, m: Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k))), ...(lang === "nl" ? { data: DATA_NL, f: FINDING_SENTENCES, x: NL_EXACT, p: NL_PATTERNS } : { data: {} }) });
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
@@ -3266,10 +3267,23 @@ ${/* The other worker reads the words, for a person's own invoice (./ownRead.ts)
 const READER=${scriptJson(ownReaderJs(origin))};
 const reads=()=>{if(!reader){reader=start(READER);reader.addEventListener('message',(ev)=>{if(ev.data&&ev.data.own)readDone(ev.data.own)});reader.addEventListener('error',()=>readDone({failed:'read'}))}return reader};
 ${OWN_MARKS_JS}
+${/* A picture of a document's first page and where on it the asked values stand (./consoleLive.ts practiceDoc): one after another, in one frame. What
+   goes back is the picture and numbers between 0 and 1, never a word of the document. */""}
+let shots=Promise.resolve();
+async function shot(d){let one=null;const say=(m,x)=>parent.postMessage({type:'shot',id:d.id,...m},'*',x||[]);
+  try{await draws();GlobalWorkerOptions.workerPort=worker;one=getDocument({data:new Uint8Array(d.data),isEvalSupported:false,enableXfa:false,useSystemFonts:false,stopAtErrors:false,verbosity:0});
+    const work=(async()=>{const page=await (await one.promise).getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(4,Math.max(.1,Number(d.w)/v.width||1),Math.sqrt(MAX_DOTS/Math.max(1,v.width*v.height)))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+      const words=page.getTextContent();await page.render({canvasContext:c.getContext('2d'),viewport:vp,canvas:c}).promise;const at={},I=(await words).items.filter((x)=>x.str&&x.str.trim());
+      for(const [k,f] of Object.entries(d.find||{}).slice(0,12)){if(!Array.isArray(f)||!f[1])continue;const [how,...want]=f.map(String),hit=(x,whole)=>{const s=x.str.trim();return how==='d'?want.includes(s.replace(/\\D/g,'')):how==='e'?/^(IBAN:?)?[A-Z]{2}\\d{2}/.test(s.replace(/\\s/g,''))&&s.replace(/\\s/g,'').endsWith(want[0]):whole?s===want[0]:s.includes(want[0])};
+        ${/* The total is the last of its amount: above it the same figures can be the net amount. */""}
+        const x=k==='total'?I.findLast((i)=>hit(i,true)):I.find((i)=>hit(i,true))||I.find((i)=>hit(i,false));if(!x)continue;const [a,b]=v.convertToViewportPoint(x.transform[4],x.transform[5]),h=x.height*1.3;at[k]=[a/v.width,(b-x.height)/v.height,x.width/v.width,h/v.height].map((n)=>Math.min(1,Math.max(0,n)))}
+      return {bit:await createImageBitmap(c),at}})(),late=new Promise((_,no)=>setTimeout(()=>no(new Error('late')),LIMIT_MS)),r=await Promise.race([work,late]);say(r,[r.bit])}
+  catch(e){say({failed:true})}finally{try{one&&await one.destroy()}catch(e){}}}
 addEventListener('message',async(ev)=>{
   if(ev.source!==parent)return;const d=ev.data||{};
   ${/* Before a file is chosen: both workers load what they need, so the file is on the page in a moment. */""}
-  if(d.type==='warm'){draws().catch(()=>{});reads();return}
+  if(d.type==='warm'){draws().catch(()=>{});if(!d.draw)reads();return}
+  if(d.type==='shot'&&Number.isInteger(d.id)&&d.data instanceof ArrayBuffer){shots=shots.then(()=>shot(d));return}
   if(d.type==='mark'){if(typeof d.k==='string')mark(d.k,typeof d.label==='string'?d.label.slice(0,40):'');return}
   if(done||taken||d.type!=='pdf'||!(d.data instanceof ArrayBuffer))return;taken=true;
   timer=setTimeout(fail,LIMIT_MS);

@@ -4,6 +4,7 @@
 // words. The code is read too: a file that sends and is not in OUTBOUND_SITES, or says "message" and does not use the
 // rule, fails the build. And an export says which columns still hold a card or a credential as recorded.
 import { readdirSync, readFileSync } from "node:fs";
+import { holdsNumber } from "./helpers/holdsNumber.js";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chatNotifier, ntfyNotifier, resendEmail, sendPlain, twilioWhatsApp, type ApprovalAlert } from "../cloud/src/alerts.js";
@@ -92,11 +93,11 @@ describe("an export's own check", () => {
     expect(JSON.parse(manifest).data_loss_check).toEqual([{ table: "security_events", column: "actor", kind: "card", rows: 1 }]);
     const said = (await db.select<{ detail_json: string }>("security_events", { kind: "export.staged" }))[0]!;
     expect(JSON.parse(said.detail_json).still_holds).toBe("security_events.actor: card (1)");
-    expect(manifest + said.detail_json).not.toContain("4111");
+    expect(holdsNumber(manifest + said.detail_json, CARD)).toBe(false);
     // The whole export in one answer names the same column, and a record a hash covers leaves byte for byte.
     const one = await exportTenant(c.env.sql, t.id), check = one.data_loss_check as DlpFinding[];
     expect(check).toEqual(expect.arrayContaining([{ table: "security_events", column: "actor", kind: "card", rows: 1 }]));
-    expect(JSON.stringify(check)).not.toContain("4111");
+    expect(holdsNumber(JSON.stringify(check), CARD)).toBe(false);
     expect((one.security_events as { actor: string }[]).some((e) => e.actor === `card ${CARD}`)).toBe(true);
   });
 });

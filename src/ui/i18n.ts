@@ -6,6 +6,8 @@
 // The pages get the catalogue of their language as JSON and render it with I18N_JS (t, amounts, dates), so every
 // value still goes on the page as text, never as HTML.
 
+import { FINDING_SENTENCES, FINDINGS_NL_JS, findingSentence } from "./findingsNl.js";
+
 export type Lang = "nl" | "en";
 export const DEFAULT_LANG: Lang = "nl";
 export const isLang = (v: unknown): v is Lang => v === "nl" || v === "en";
@@ -212,6 +214,7 @@ const EN = {
   "finding.peppol_direct_debit": "the e-invoice says the supplier collects this itself; a person checks before anything is paid",
   "finding.peppol_not_a_bill": "this e-invoice is an offer, a pro forma or a data sheet, not a bill; ask the supplier for the invoice",
   "finding.peppol_not_a_transfer": "the e-invoice says it is not paid by bank transfer; it may be paid already, so a person checks",
+  "finding.sandbox_second_account": "another account stands beside the test IBAN; a test supplier has one IBAN and nothing else, so this is never paid",
   "finding.sandbox_real_iban": "this is a real bank account: read and checked, never paid in the pilot",
 
   // --- why an action is closed (src/ap/detail.ts actionsFor codes) --------------------------------------------------
@@ -613,7 +616,7 @@ const EN = {
   "cs.w5.1": "Make practice invoices, some with a trap in them. One button.",
   "cs.w5.2": "Open the first one to sign. See what Purser read and checked.",
   "cs.w5.3": "Sign it and see it paid. Your device first makes a second passkey, only for signing.",
-  "cs.w5.4": "Then add your own, once your signed agreement is recorded. Purser never pays a real account.",
+  "cs.w5.4": "Then hand in one of your own, with a tick. Purser never pays a real account.",
   "cs.runner_optional": "No runner on a computer yet? You can skip this step: open the console, where Connections lists everything else this company can connect, each with its honest label.",
   "cs.runner_key_name": "runner (sync)",
   "cs.shown_once": "Shown once. ",
@@ -819,7 +822,7 @@ const EN = {
   "cs.ob.s.invoices": "Your first invoices in the inbox",
   "cs.ob.s.payment": "Your first approved payment (test money)",
   "cs.ob.s.walkthrough": "Try the safety nets: cancel a payment, the emergency stop, a call-back",
-  "cs.ob.do.agreement": "Send Purser the signed agreement. Until Purser records it, your own invoices, e-mails and files are refused; practice invoices work.",
+  "cs.ob.do.agreement": "Send Purser the signed agreement. Until Purser records it, e-mails and files from your own systems are refused. Practice invoices work, and so does an invoice you hand in with a tick.",
   "cs.ob.do.sandbox": "Purser sets this up for you when your pilot starts. If it is not done, tell us in the Feedback box below.",
   "cs.ob.do.passkey": "In Settings, under your approval keys, add your passkey and its post-quantum part. It is what signs a payment's exact terms.",
   "cs.ob.do.alerts": "On Connections, add an e-mail address or a chat channel. Without one, every payment you sign waits until you confirm it once more.",
@@ -3089,7 +3092,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.cut_off": "veel meer tekst dan een factuur heeft, en een deel is niet gelezen; controleer het zelf",
   "finding.checker_word_ended": "de Checker, een AI-agent, hield deze factuur eerder tegen en is daarna opnieuw gevraagd; kijk er zelf naar voordat je tekent",
   "finding.possible_split": "dit kan één rekening zijn die in delen is gestuurd; vergelijk hem met de andere recente facturen van deze leverancier voordat je tekent",
-  "finding.recorded": "Zoals vastgelegd",
+  "finding.recorded": "Zoals vastgelegd (in het Engels)",
   "finding.text_not_read": "de controles van Purser kunnen een deel van deze factuur niet lezen; laat het lezen voordat je tekent",
   "finding.text_not_checked": "Purser kon deze PDF niet op verborgen woorden controleren; vergelijk de leverancier, het rekeningnummer en het bedrag met de pagina",
   "finding.instructions_in_document": "tekst in dit document probeert de AI te sturen die het leest; lees het zelf",
@@ -3193,6 +3196,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.peppol_direct_debit": "volgens de e-factuur schrijft de leverancier dit zelf af; een mens kijkt dat na voordat er iets betaald wordt",
   "finding.peppol_not_a_bill": "deze e-factuur is een offerte, een pro forma of een gegevensblad, geen rekening; vraag de leverancier om de factuur",
   "finding.peppol_not_a_transfer": "volgens de e-factuur betaal je niet met een overschrijving; hij kan al betaald zijn, dus een mens kijkt dat na",
+  "finding.sandbox_second_account": "naast het test-IBAN staat nog een andere rekening; een testleverancier heeft één IBAN en verder niets, dus dit wordt nooit betaald",
   "finding.sandbox_real_iban": "dit is een echte bankrekening: gelezen en gecontroleerd, in de pilot nooit betaald",
 
   "action.currency_not_paid": "Purser betaalt geen {currency}; een mens betaalt het met de hand",
@@ -3583,7 +3587,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.w5.1": "Maak oefenfacturen, sommige met een valstrik. Eén knop.",
   "cs.w5.2": "Open de eerste om te tekenen. Zie wat Purser las en controleerde.",
   "cs.w5.3": "Teken hem en zie de betaling. Je apparaat maakt eerst een tweede passkey, alleen om te tekenen.",
-  "cs.w5.4": "Voeg dan je eigen factuur toe, zodra je getekende overeenkomst is vastgelegd. Purser betaalt nooit een echte rekening.",
+  "cs.w5.4": "Lever dan een eigen factuur in, met een vink. Purser betaalt nooit een echte rekening.",
   "cs.runner_optional": "Nog geen runner op een computer? Sla deze stap gerust over: open de console, waar Koppelingen alles laat zien wat dit bedrijf verder kan koppelen. Bij elk staat wat al werkt.",
   "cs.runner_key_name": "runner (synchronisatie)",
   "cs.shown_once": "Wordt één keer getoond. ",
@@ -3784,7 +3788,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.ob.s.invoices": "Je eerste facturen in de inbox",
   "cs.ob.s.payment": "Je eerste goedgekeurde betaling (testgeld)",
   "cs.ob.s.walkthrough": "Probeer de vangnetten: een betaling annuleren, de noodstop, terugbellen",
-  "cs.ob.do.agreement": "Stuur Purser de getekende overeenkomst. Tot Purser die vastlegt, worden je eigen facturen, e-mails en bestanden geweigerd; oefenfacturen werken wel.",
+  "cs.ob.do.agreement": "Stuur Purser de getekende overeenkomst. Tot Purser die vastlegt, worden e-mails en bestanden uit je eigen systemen geweigerd. Oefenfacturen werken wel, en ook een factuur die je met een vink inlevert.",
   "cs.ob.do.sandbox": "Purser zet dit voor je klaar als je pilot begint. Is het niet gedaan, laat het ons weten in het feedbackvak hieronder.",
   "cs.ob.do.passkey": "Voeg in Instellingen, bij je goedkeuringssleutels, je passkey en de post-kwantumsleutel erbij toe. Daarmee teken je de exacte voorwaarden van een betaling.",
   "cs.ob.do.alerts": "Voeg bij Koppelingen een e-mailadres of chatkanaal toe. Zonder meldkanaal wacht elke betaling die je tekent tot je hem nog een keer bevestigt.",
@@ -6210,7 +6214,7 @@ export function dataText(lang: Lang, field: keyof typeof DATA_NL, text: string):
 /** A finding in Dutch with everything its recorded sentence says, or null: then the catalogue's words leave its facts out. */
 export function findingNl(f: { code: string; detail: string }): string | null {
   const said = dataText("nl", `finding.${f.code}`, f.detail);
-  return said === f.detail ? null : said;
+  return said === f.detail ? findingSentence(f.code, f.detail) : said;
 }
 /** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
 const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
@@ -6269,18 +6273,18 @@ const cameInWords=(f)=>{const m=f&&f.code==='receipt_words'?/^the document says 
 const spacedNl=(s)=>{const m=/ can be read as (\\d+\\.\\d\\d(?: or as \\d+\\.\\d\\d)+): the digits before the space/.exec(String(s||'').split('"').pop());
   return m?t('finding.ambiguous_spaced',{figures:m[1].split(' or as ').map(amount).join(' '+t('finding.ambiguous_or')+' ')}):null};
 const offerSays=(s)=>{const m=/: (".*")\\. Check whether/.exec(String(s||''));return m?'. '+t('finding.offer_line')+': '+m[1]:''};
-const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&saidNl(f.code,f.detail)?saidNl(f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
 // The recorded text of a finding where the words above are not it: to show beside them, so a Dutch page hides nothing. '' when they say it all.
-const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d?String(d):''};
+const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d&&!saidNl(f.code,d)?String(d):''};
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
-const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
+${FINDINGS_NL_JS}const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};
 `;
 
 /** What a page's script starts with: its language, its catalogue and the data patterns, as JSON (no HTML in it). */
 export function clientI18n(lang: Lang, keep: (key: Key) => boolean = () => true): string {
   const m = Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k as Key)));
-  const json = JSON.stringify({ lang, m, data: lang === "nl" ? DATA_NL : {} }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ lang, m, data: lang === "nl" ? DATA_NL : {}, ...(lang === "nl" ? { f: FINDING_SENTENCES } : {}) }).replace(/</g, "\\u003c");
   return `const L=${json};\n${I18N_JS}`;
 }
 

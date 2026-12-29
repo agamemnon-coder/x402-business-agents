@@ -200,6 +200,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   "POST /v1/waiting/{id}/confirm", "POST /v1/waiting/{id}/stop",
   // 24 Dec 2026: that this person read what the AI gets wrong (./aiTold.ts).
   "POST /v1/me/ai-told",
+  // 29 Dec 2026: an owner ticks that Purser may read the company's uploaded invoices, or takes it back (./ownReadConsent.ts): in person only.
+  "POST /v1/company/own-read", "POST /v1/company/own-read/withdraw",
   // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
   "POST /v1/engine/person-search"]);
 /**

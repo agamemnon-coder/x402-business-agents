@@ -65,6 +65,7 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "time_told", person: "told_by", at: "told_at", show: ["hours", "hours_per"], what: "The hours you filled in" },
   { table: "digest_settings", person: "changed_by", at: "changed_at", show: ["mail_on"], what: "The monthly e-mail, set by you" },
   { table: "company_claude", person: "set_by", at: "set_at", show: ["claude"], what: "Reading by Claude, set by you" },
+  { table: "own_read_consents", person: "user_id", at: "given_at", show: ["text_version", "language", "withdrawn_at"], what: "That Purser and Claude may read your company's invoices, ticked by you" },
   { table: "security_settings", person: "updated_by", at: "updated_at", show: [], what: "The security setting you changed" },
   { table: "security_choices", person: "updated_by", at: "updated_at", show: [], what: "Session time or e-mail days, set by you" },
   { table: "ask_settings", person: "updated_by", at: "updated_at", show: [], what: "Ask Purser, set by you" },

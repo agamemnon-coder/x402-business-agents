@@ -189,8 +189,6 @@ details.awmore > summary .ic { grid-column: 2; grid-row: 1 / span 2; transition:
 details.awmore > .awgrid { padding: 0 16px 16px; margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { details.awmore > summary .ic { transition: none; } }
 .awbadges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
-.awb { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--sunken); color: var(--text); font-size: 13px; font-weight: 600; }
-.awb .ic svg { width: 14px; height: 14px; }
 .awgrid { display: grid; gap: 16px; margin-top: 16px; }
 .awgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #view > .awcard { margin-top: 16px; }
@@ -256,7 +254,6 @@ img.awlogo.sm { height: 16px; }
 .awtile.big b { font-size: clamp(19px, 2vw, 26px); letter-spacing: -.01em; white-space: nowrap; overflow-wrap: normal; }
 .aw-balances .awtiles, .aw-rates .awtiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 #view > .awcard.aw-balances { margin-top: 16px; }
-.awline { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
 .awcalm { margin: 4px 0; color: var(--muted); }
 .card.awov { padding: 18px 20px; margin: 0 0 16px; display: grid; gap: 10px; border-color: color-mix(in srgb, var(--ok) 30%, var(--border)); }
 .awov-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

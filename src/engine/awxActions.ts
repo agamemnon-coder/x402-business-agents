@@ -16,7 +16,7 @@
 import type { DB } from "../db/open.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
-import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
+import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail, supplierBank } from "../airwallex/routedRail.js";
 import type { EngineHost, ProposalView, Settled } from "./host.js";
 import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
@@ -229,7 +229,7 @@ export function airwallexActions(d: ActDeps) {
     async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }) {
       const adds = isPayeeAdd(a.proposal_id);
       // A new supplier is added at Airwallex when it may be (its terms name no bank's id); a payment where it was planned.
-      const chosen = adds ? ((await guard.blocked()) ? "simulated" : "airwallex") : execBank(a.proposal_id);
+      const chosen = adds ? await supplierBank(guard) : execBank(a.proposal_id);
       if (!chosen) return { status: "refused", message: noBank(a.proposal_id), settled: null };
       let bank: Bank = chosen;
       // Noted while it waits for the signature: a second tap, later or at the same time, never moves its retry from Airwallex
@@ -291,7 +291,7 @@ export function airwallexActions(d: ActDeps) {
     },
 
     async addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }) {
-      return rail.within((await guard.blocked()) ? "simulated" : "airwallex", () => host.addSupplier(invoiceId, v));
+      return rail.within(await supplierBank(guard), () => host.addSupplier(invoiceId, v));
     },
 
     async depositIn(a: { amountCents: number; reference: string; payer: string }) {

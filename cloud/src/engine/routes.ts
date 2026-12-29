@@ -30,8 +30,10 @@ import { inboxRefusal } from "./inboxRefusal.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type PlatformStorage, type StorageQuota } from "../storageQuota.js";
-import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
+import { companyMode, money, PilotRefused, pilotPrecheck, reserveIntake } from "../pilot.js";
+import { isEml } from "../../../src/ap/inbox.js";
 import { pilotWindow } from "../pilotWindow.js";
+import { requireOwnUploadOpen } from "../ownReadConsent.js";
 import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
@@ -623,19 +625,26 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const frozen = (await kit.frozen?.(c)) ?? false, pilot = c.env.sql ? await pilotWindow(c.env.sql, c.caller!.tenantId, c.now, { open: false }) : null;
       return json(200, { ...st, alert_channels, ...(frozen ? { frozen } : {}), ...(pilot ? { pilot_ends_at: pilot.ends_at } : {}), my_passkey: mine, my_passkeys: mineAll, my_security_keys: (st.security_keys ?? []).filter((k) => k.person === c.caller!.user), continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
-    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read. One exception, this route only: a signed-in person of a sandbox company, while an owner of it has ticked that Purser and Claude may read its invoices (POST /v1/company/own-read).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
-      const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now) : null;
+      // Its gate is the agreement, or the tick of an owner of a sandbox company (../ownReadConsent.ts), this way in only.
+      // An e-mail holds what others wrote, and up to 20 invoices: the tick says "this invoice", so for one the agreement is asked as at the mail's own door.
+      const mail = isEml(b), open = async () => { if (c.env.sql) await (mail ? requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now) : requireOwnUploadOpen(c.env.sql, c.caller!.tenantId, c.caller!, c.now)); };
+      const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now, open) : null;
       // The file counts toward the company's storage quota (../storageQuota.ts; ASVS V12.1.3); a duplicate or a refusal gives it back.
       const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota, c.env.platformStorage).catch(async (x: unknown) => {
         if (intake) await intake().catch(() => undefined);
         throw x;
       }) : null;
       try {
+        // Asked once more at the moment the file is taken: a tick withdrawn meanwhile counts.
+        await open();
         const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}) });
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
+        // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
+        else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }
         // Filed. Who may not ask for a sync (the clerk) gets it here, as after a correction; its failure never unsays the filing.
         const s = r.kind === "duplicate_document" || c.caller!.scopes.has("admin") ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
         // What the file says besides what it shows (src/lib/hiddenData.ts): the kinds, to who sent it in, never the data.

@@ -12,7 +12,7 @@ quota once it bites, and the Feedback box.
 | # | Step | Who | Done when |
 |---|---|---|---|
 | 1 | Pilot request on [purseragent.com/join](https://purseragent.com/join), confirmed with the button in the e-mail; intro call | Company, Purser | Scope agreed: flows, limits, people |
-| 2 | Pilot agreement signed ([template](../compliance/templates/pilot-agreement.md)) | Company, Purser | Signed copy on file, and recorded on the platform page: before that the company's own invoices are refused ([agreement-gate.md](agreement-gate.md)); practice invoices work |
+| 2 | Pilot agreement signed ([template](../compliance/templates/pilot-agreement.md)) | Company, Purser | Signed copy on file, and recorded on the platform page: before that the company's own invoices are refused ([agreement-gate.md](agreement-gate.md)), except one an owner hands in with [a tick](agreement-gate.md#the-second-door-a-tick-at-the-upload); practice invoices work |
 | 3 | Sandbox company created (`POST /v1/admin/tenants` with `sandbox`) | Purser | Company in Purser Cloud; every page says "Test money only" |
 | 4 | Owner signs in, enrols a passkey; the PQ leg bound | Company owner | Key log shows both |
 | 5 | An alert channel added under Connections | Owner | A channel listed; without one every signed payment waits until it is confirmed once more |

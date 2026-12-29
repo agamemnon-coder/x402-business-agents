@@ -1,11 +1,11 @@
 ---
 description: Run Purser's money-path checks (types, the approval, executor, passkey, resume and resilience tests, the offline approval check) and summarise them
-allowed-tools: Bash(npx tsc:*), Bash(npx vitest:*), Bash(npm run -s verify-approval), Bash(NODE_OPTIONS=--max-old-space-size=6144 npx tsc:*)
+allowed-tools: Bash(npx tsc:*), Bash(npx vitest:*), Bash(npm run -s verify-approval), Bash(NODE_OPTIONS=--max-old-space-size=8192 npx tsc:*)
 ---
 
 Run these in order from the repository root. Do not change any file. Test money only; no step uses the network.
 
-1. Types: `npx tsc --noEmit -p .` (if it is killed for memory: `NODE_OPTIONS=--max-old-space-size=6144 npx tsc --noEmit -p .`).
+1. Types: `npx tsc --noEmit -p .` (if it is killed for memory: `NODE_OPTIONS=--max-old-space-size=8192 npx tsc --noEmit -p .`).
 2. The money-path tests, every test file whose path holds one of these words:
    `npx vitest run approval executor passkey resume resilience`
    The ones that must never fail: `test/approvals.test.ts`, `test/approval-resilience.test.ts`,

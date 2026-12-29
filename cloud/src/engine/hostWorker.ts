@@ -73,7 +73,7 @@ import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, type ActNote, type ActStore } from "../../../src/engine/awxActions.js";
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
-import type { Bank } from "../../../src/airwallex/routedRail.js";
+import { supplierBank, type Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
@@ -301,7 +301,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
   const host = new EngineHost({
     ...(sandbox ? { sandbox } : {}), keep: onDisk,
-    bankNow: () => awx.routed.current,
+    bankNow: () => awx.routed.current, supplierBank: () => supplierBank(guard),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
@@ -359,9 +359,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
-    invoices: async () => host.invoices(),
+    invoices: async () => { await host.askSupplierBank(); return host.invoices(); },
     finder: async (paid, refused) => host.finder(paid, refused),
-    invoice: async (id) => host.invoice(id),
+    invoice: async (id) => { await host.askSupplierBank(); return host.invoice(id); },
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
@@ -457,6 +457,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
+    sandboxPaper: async (doc) => host.sandboxPaper(doc),
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
     knownMailSender: async (address) => host.knownMailSender(address),

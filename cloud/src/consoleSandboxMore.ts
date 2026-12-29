@@ -98,7 +98,7 @@ async function tryBoard(){
   const to=(id,open)=>()=>{const n=document.getElementById(id);if(!n)return;const d=n.closest('details');if(d&&open)d.open=true;const at=d||n.closest('.card')||n;at.scrollIntoView({block:'start',behavior:WL_CALM()?'auto':'smooth'});const f=open?d.querySelector('summary'):n;f.focus({preventScroll:true})};
   const G=[['g_in',[['ten','file-text',to('sb-gen'),items.length>0],['pdf','receipt','#/own'],['type','file-text',to('sm-name',true)],['ai','sparkles',to('sm-ai',true)]]],
     ['g_catch',[['trap','triangle-alert',to('sm-changed_iban')],['why','octagon-x',inv(held)],['no','ban',inv(items.filter(wlHeld)[1]||held),items.some((i)=>i.status==='rejected')],['fix','receipt',inv(items.find((i)=>i.status==='needs_review')||held)]]],
-    ['g_pay',[['sign','scan-face',inv(big),T.signed>0],['alone','circle-check',T.alone>0?'#/transactions':'#/welcome',T.alone>0],['stop','octagon-x',()=>openStop()],['rule','sliders-horizontal','#/security-settings']]],
+    ['g_pay',[['sign','scan-face',inv(big),T.signed>0],['alone','circle-check',T.alone>0?'#/transactions':to('practice-limit'),T.alone>0],['stop','octagon-x',()=>openStop()],['rule','sliders-horizontal','#/security-settings']]],
     ['g_rest',[['ask','sparkles',()=>{const b=$('#pask-fab');if(b)b.click();else openFb('ask')}],['books','book-open','#/books'],['team','users','#/settings?at=people',!!(us&&(us.items||[]).length>1)],['agents','bot','https://purseragent.com/negotiate']]]];
   const all=G.flatMap((g)=>g[1]),did=(x)=>x[3]===undefined?!!M['x_'+x[0]]:x[3],n=el('span','num sm-n','');
   const count=()=>{n.textContent=smw('b_n',{a:all.filter(did).length,b:all.length})};count();

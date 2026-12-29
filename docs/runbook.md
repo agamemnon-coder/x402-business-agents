@@ -892,6 +892,16 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      person stopped. Go forward: repair it on `main` and deploy again (`test/deploy-safe.test.ts`).
    - A D1 migration is never rolled back by any of this (`docs/ops/migrations.md`).
 
+   **After purser-try or purser-cloud: is a person's own PDF really read?** `npm run live:own-pdf`, or
+   `npm run live:own-pdf -- <origin>` for another address than the portal's. On 29 December 2026 it was not, for anybody, while
+   every test of the source passed: what reads the PDF is sent to the browser as text, and in the deployed bundle that text
+   was another one. The command opens the frame that reads (`/pdfview`) as the portal does, in headless Chromium, hands it a
+   made-up invoice with one sentence in white on white, and exits non-zero unless every field and that sentence come back. It
+   needs no sign-in and sends nothing: it asks for four addresses with GET and stops everything else
+   (`scripts/live-own-pdf.ts`, `test/live-own-pdf.test.ts`, which holds it to the pages bundled as they are deployed). It needs
+   a Chromium: `npx playwright install chromium`, or `CHROMIUM_PATH`. When it fails nothing of an invoice is at risk, and a
+   pilot cannot hand in one of their own: repair it on `main` and deploy again.
+
    **Checked before anybody gets it** (`--check-first`, or the box "check_first" of the deploy workflow; P10-021). For every
    target. The migrations go in, the bundle goes up as a new version, and that version is put beside the live one at 0%:
    everybody keeps getting the live one while the script asks the new one for its health (the

@@ -79,6 +79,9 @@ export class ActOff extends Error {
 /** The currencies a Cloud action may move at Airwallex (two decimals, counted together under the caps). */
 export const ACT_CURRENCIES: ReadonlySet<string> = new Set(["EUR", "USD", "GBP"]);
 
+/** The bank a new supplier is added at when it is asked for now: Airwallex when its actions may be used, else the simulated one. */
+export const supplierBank = async (guard: Pick<ActGuard, "blocked">): Promise<Bank> => ((await guard.blocked()) ? "simulated" : "airwallex");
+
 /** The simulated bank's own ids (ben_1, tr_2, q_3 …); anything else was made at Airwallex. */
 const SIM_ID = /^[a-z]+_\d+$/;
 

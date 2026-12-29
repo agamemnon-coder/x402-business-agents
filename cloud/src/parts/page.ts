@@ -188,7 +188,9 @@ export async function cutPage(html: string): Promise<Portal> {
   const drawn = (text: string) => (text.includes("data:image/") ? text.replace(PICTURE, (m) => pictures.get(m)!) : text);
 
   // Which files name what: the catalogue's own words and the document count with the shell.
-  const LS = split.by.get("LS")!, catalogue = wordsOf(LS)!.both as Record<PortalLang, { m: Record<string, string>; p?: unknown[] }>;
+  const LS = split.by.get("LS")!, catalogue = wordsOf(LS)!.both as Record<PortalLang, { m: Record<string, string>; p?: unknown[]; f?: unknown; data?: Record<string, unknown> }>;
+  // What a check wrote down, in Dutch (src/ui/findingsNl.ts), goes with the server's sentences: only an answer has one.
+  const ofFindings = (d: Record<string, unknown> | undefined, are: boolean) => Object.fromEntries(Object.entries(d ?? {}).filter(([k]) => k.startsWith("finding.") === are));
   const codeOf = (list: readonly Block[]) => list.filter((b) => b !== LS).map((b) => b.text).join("\n");
   const shellSays = saidBy(codeOf(split.shell)), frame = saidBy(head + body), lateSays = split.late.map((f) => ({ id: f.id, ...saidBy(codeOf(f.blocks)) }));
   const says = (s: Said, n: string) => s.tokens.has(n) || begins(s.starts, n, /[-_]/);
@@ -221,7 +223,7 @@ export async function cutPage(html: string): Promise<Portal> {
 
   const cut = new Set(split.views.keys());
   const textOf = (b: Block, lang: PortalLang): string => {
-    if (b === LS) { const c = { ...catalogue[lang], p: undefined }; return `const LS=((x)=>({en:x,nl:x}))(${JSON.stringify({ ...c, m: Object.fromEntries(Object.entries(c.m).filter(([k]) => !gone.has(k))) }).replace(/</g, "\\u003c")});`; }
+    if (b === LS) { const c = { ...catalogue[lang], p: undefined, f: undefined, data: ofFindings(catalogue[lang].data, false) }; return `const LS=((x)=>({en:x,nl:x}))(${JSON.stringify({ ...c, m: Object.fromEntries(Object.entries(c.m).filter(([k]) => !gone.has(k))) }).replace(/</g, "\\u003c")});`; }
     return drawn(inOneLanguage(b, lang, split.blocks));
   };
   const lateViews = split.late.flatMap((f) => f.blocks).filter((b) => b.names.length === 1 && cut.has(b.names[0]!)).map((b) => b.names[0]!);
@@ -239,7 +241,7 @@ export async function cutPage(html: string): Promise<Portal> {
     }));
     late.set(f.id, { en: add(made[0]!), nl: add(made[1]!) });
   }));
-  const dutch = add(await fileOf("dutch", "js", "text/javascript; charset=utf-8", `'use strict';\nnlSentences(${js(catalogue.nl.p ?? [])});\npartIn('dutch',[],{});`));
+  const dutch = add(await fileOf("dutch", "js", "text/javascript; charset=utf-8", `'use strict';\nnlSentences(${js(catalogue.nl.p ?? [])});\nL.f=${js(catalogue.nl.f ?? {})};\nObject.assign(L.data,${js(ofFindings(catalogue.nl.data, true))});\npartIn('dutch',[],{});`));
   const [en, nl, lookFile] = await Promise.all([
     ...LANGS.map((lang) => fileOf(`shell-${lang}`, "js", "text/javascript; charset=utf-8", `'use strict';\n${LOADER_JS}${stubs}\n${split.shell.map((b) => textOf(b, lang)).join("\n")}\n${LOADER_START_JS}`)),
     fileOf("look", "css", "text/css; charset=utf-8", look.shell),

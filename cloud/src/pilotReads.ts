@@ -138,8 +138,8 @@ export interface ReadAllowance { limit: number; usedWords: string; reserved?: nu
 export const PILOT_ALLOWANCE: ReadAllowance = { limit: PILOT_CLAUDE_READS, usedWords: ALLOWANCE_USED };
 
 /**
- * 23 Dec 2026: a company opened with a pilot key, before its pilot agreement (sandbox, not a pilot; its own invoices are
- * still closed: ./pilotAgreement.ts), has Claude read its practice invoices, so a pilot sees Claude at work from its
+ * 23 Dec 2026: a company opened with a pilot key, before its pilot agreement (sandbox, not a pilot; its own invoices come
+ * in only by an owner's tick: ./ownReadConsent.ts), has Claude read its practice invoices, so a pilot sees Claude at work from its
  * first minute. Few reads and a small sum, in the pilots' pool (and so under its caps for the day and for all time).
  */
 export const KEY_CLAUDE_READS = 40;
