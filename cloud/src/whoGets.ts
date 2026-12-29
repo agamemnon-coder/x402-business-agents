@@ -95,6 +95,7 @@ const PUBLIC_LIST = "a public list or service Purser reads from: nothing of a co
 /** The services of the register that get nothing of a company in Purser Cloud, and why. */
 export const NEVER: Readonly<Record<string, string>> = {
   "cloudflare-workers-ai": "a company's question to Ask Purser goes to Claude only (cloud/src/ask/routes.ts); this second model answers on Purser's public pages and in the demo",
+  "microsoft-azure-ai": "not in use: two readers for a separate sandbox on Azure with made-up invoices; this deployment does not carry their code",
   "visa-airi": "one recorded test purchase of Purser itself, never a company's payment",
   alta: "the testnet carries Purser's own agents and the hash of a log, never a company's invoice or person",
   github: "Purser's source code and its checks; signing in with GitHub gives Purser an address and sends GitHub no data of the company",
