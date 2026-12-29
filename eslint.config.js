@@ -24,7 +24,7 @@ export default tseslint.config(
   // executors and the Cloud's engine only (0 hits when switched on), and on its Node host (cloud/node-host/).
   {
     files: ["src/airwallex/**/*.ts", "src/executors/**/*.ts", "cloud/src/engine/**/*.ts", "cloud/node-host/**/*.ts"],
-    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    languageOptions: { parserOptions: { project: "tsconfig.lint.json", tsconfigRootDir: import.meta.dirname } },
     rules: { "@typescript-eslint/no-floating-promises": "error" },
   },
 );
