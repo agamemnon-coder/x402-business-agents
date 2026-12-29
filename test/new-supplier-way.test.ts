@@ -6,6 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { TEST_IBANS } from "../cloud/src/pilot.js";
 import { CLOUD_COMPANY_DEFAULTS } from "../src/policy/companyDefaults.js";
+import { nodeEngines } from "../cloud/src/engine/node.js";
+import { FakePayeeNames } from "../src/airwallex/payeeName.js";
+import type { Rails3 } from "../src/airwallex/routedRail.js";
+import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 interface Inv { id: string; status: string; new_supplier?: { test_account: boolean; two_people: boolean; proposal: { id: string; kind: string; status: string } | null } }
@@ -42,6 +46,18 @@ describe("what the engine says of it", () => {
       expect(CLOUD_COMPANY_DEFAULTS.values["approval.four_eyes_eur"]).toBeTruthy(); expect((r.json.invoice as Inv).new_supplier).toMatchObject({ test_account: true, two_people: false });
       const s = await d.req("POST", `/v1/engine/invoices/${(r.json.invoice as Inv).id}/supplier`, { key: t.session, body: { how: "Practice supplier, nobody to call", street: "Practice street 1", city: "Practice town", postcode: "0000" } });
       expect(s.status, JSON.stringify(s.json)).toBe(201); expect(s.json.proposal).toMatchObject({ kind: "payee_add", status: "PENDING_APPROVAL" }); expect((s.json.proposal as { needs_two?: boolean }).needs_two).toBeUndefined();
+      // 29 Dec 2026: the same company with Airwallex switched on is told two, on the page as in the engine.
+      const awx = new FakeAirwallex(); d.env.engine = nodeEngines({ sql: d.env.sql, blobs: d.env.blobs, rpId: "cloud.test", origin: "https://cloud.test", now: () => d.clock.now, companyDefaults: CLOUD_COMPANY_DEFAULTS, awxStandIn: { rail: awx as unknown as Rails3, payees: Object.assign(new FakePayeeNames(), { confirmAll: true }) } });
+      await d.env.sql.exec("CREATE TABLE IF NOT EXISTS try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
+      const turn = async (to: string) => { for (const [k, v] of [["awx_act", to], ["awx_act_company_cents_day", "2000000"], ["awx_act_global_cents_day", "20000000"]] as const) await d.env.sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, v]); };
+      for (const [to, two] of [["on", true], ["off", false]] as const) {
+        await turn(to);
+        const u = await d.tenant(`awx-${to}`, { sandbox: true, agreement: false }), b = (await d.req("POST", "/v1/sandbox/invoices", { key: u.key, body: { made_up: true, supplier: { name: "Practice firm 2", iban: TEST_IBANS[7]!.iban }, invoice_no: "TEST-2026-2", issue_date: "2026-10-20", due_date: "2026-11-19", lines: [{ description: "x", quantity: 1, unit_price: "100.00" }], vat_rate: 21 } })).json.invoice as Inv;
+        expect([to, b.new_supplier]).toMatchObject([to, { test_account: true, two_people: two }]);
+        expect(((await d.req("GET", "/v1/engine/invoices", { key: u.key })).json.items as Inv[]).find((i) => i.id === b.id)!.new_supplier!.two_people).toBe(two);
+        const asked = await d.req("POST", `/v1/engine/invoices/${b.id}/supplier`, { key: u.session, body: { how: "Practice supplier, nobody to call", street: "Practice street 1", city: "Practice town", postcode: "0000" } });
+        expect(asked.status, JSON.stringify(asked.json)).toBe(201); expect((asked.json.proposal as { needs_two?: boolean }).needs_two === true).toBe(two);
+      }
     } finally { d.close(); }
   }, 60_000);
 });

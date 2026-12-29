@@ -31,7 +31,7 @@ describe("a finding on a Dutch page", () => {
 
   it("finds the codes where they are made, a new one too", () => {
     expect(unknown).toEqual([]);
-    for (const c of ["new_supplier", "direct_debit", "sandbox_real_iban", "peppol_rule", "ksef_third_party", "text_not_read", "country_not_paid"]) expect(want).toContain(c);
+    for (const c of ["new_supplier", "direct_debit", "sandbox_real_iban", "sandbox_second_account", "peppol_rule", "ksef_third_party", "text_not_read", "country_not_paid"]) expect(want).toContain(c);
     expect([...codesIn('f.push({ code: "brand_new", level: "warn", detail: "x" }); g({ code: NEWER, detail: "y" })', 'const NEWER = "newer_still";').codes]).toEqual(["brand_new", "newer_still"]);
   });
 
