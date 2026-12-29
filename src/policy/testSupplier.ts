@@ -12,6 +12,10 @@
 //   - nobody else holds an approval key here: with two people who can sign, two people sign, as everywhere.
 // Asked again when the signature comes, by the bank it would go to then and the keys there are then (stillOne): when one of
 // them is no longer so, that is written down too (ONE_ENDED), and from there on two people sign.
+// Since 29 Dec 2026 (the owner: "one Face ID and done") such a supplier needs no signature of its own at all: a person's press
+// puts it on file (src/ap/vendors.ts filePracticePayee, PRACTICE_ON_FILE in the same log), under the same four conditions,
+// asked again at that moment. What is signed is the payment: its exact terms name the supplier, the account and the amount,
+// and nothing is paid without that passkey. A proposal for one that was filed before still follows what is above.
 // Never a name, a text, a field of a request, an agent or a model. The passkey over the exact terms, the check of how the
 // account was confirmed, the bank's answer on the name and every check of the execution guard stay as they are. One other
 // byte in the terms, no such record, or two of them, and two people sign. A payment is not a supplier: its own rules hold.
@@ -22,6 +26,8 @@ import type { ProposalRow } from "./approvals.js";
 import { only } from "./practiceNow.js";
 
 export const ONE_SIGNS = "payee.test_account_one_signs", ONE_ENDED = "payee.test_account_one_ended";
+/** A practice supplier put on file by a person's press, without a signature of its own. */
+export const PRACTICE_ON_FILE = "payee.practice_on_file";
 
 /** How many different people hold an approval key that still works: by account, and by name where the ledger knows no account. */
 export function peopleWithKeys(db: DB): number {
@@ -42,6 +48,19 @@ const bare = (s: string) => s.replace(/\s+/g, "").toUpperCase();
 const published = (a: TestSupplier, x: NamedAccount): boolean => !!x.iban && !x.accountNumber && !x.routingValue && !!a.ibanAllowed?.(x.iban);
 /** Whether one passkey would do for a supplier with this account now; what a person is told before they start. */
 export const oneCouldSign = (db: DB, a: TestSupplier, x: NamedAccount): boolean => published(a, x) && a.bank === "simulated" && peopleWithKeys(db) <= 1;
+
+/**
+ * Whether this payee is a practice supplier as the engine put it on file: the one record there is about it, and the account
+ * it was put on file with, unchanged since. There is nobody behind a published test account to call (./callbackVerify.ts).
+ */
+export function practicePayee(db: DB, beneficiaryId: string): boolean {
+  try {
+    const rows = db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.beneficiary_id') = ? LIMIT 2").all(PRACTICE_ON_FILE, beneficiaryId) as { subject: string; payload_json: string }[];
+    if (rows.length !== 1) return false;
+    const c = db.prepare("SELECT vendor, reason, source_proposal_id FROM payee_cooling WHERE beneficiary_id = ?").get(beneficiaryId) as { vendor: string; reason: string; source_proposal_id: string } | undefined;
+    return c?.reason === "new_payee" && c.source_proposal_id === rows[0]!.subject && c.vendor === (JSON.parse(rows[0]!.payload_json) as { vendor?: unknown }).vendor;
+  } catch { return false; }
+}
 
 /** The account in a supplier's terms: the IBAN they state and the one in the bank's details are the same, or there is none. */
 function accountIn(termsJson: string): NamedAccount {

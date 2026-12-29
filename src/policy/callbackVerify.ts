@@ -26,6 +26,7 @@
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
+import { practicePayee } from "./testSupplier.js";
 import { INVOICES_STAY } from "../lib/personSearch.js";
 import { accountMark, plainAccountSha, storeAccount } from "../db/accountMark.js";
 import { isAccountFingerprint } from "../lib/accountForm.js";
@@ -749,6 +750,8 @@ function lineRefusal(db: DB, kind: string, terms: Record<string, unknown>, on: b
   const denied = recordedDenial(db, acct.vendor, acct.account_sha256);
   if (denied) return `${CALLBACK_REFUSED}: ${acct.vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${acct.account_last4}; nothing is paid to it`;
   if (!on) return null;
+  // A practice supplier of a sandbox company (./testSupplier.ts): a published test account, so there is nobody to call.
+  if (typeof t.beneficiary_id === "string" && practicePayee(db, t.beneficiary_id)) return null;
   const standing = standingConfirmation(db, acct.vendor, acct.account_sha256);
   if ("task" in standing) return null;
   const problem = standing.problem;

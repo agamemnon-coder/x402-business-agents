@@ -136,3 +136,20 @@ export async function attestationAaguid(attestationObjectB64url: string): Promis
     return a.aaguid ? h.convertAAGUIDToString(a.aaguid) : null;
   } catch { return null; }
 }
+
+/**
+ * A registration (navigator.credentials.create()) of one P-256 key with attestation "none", checked against what this server
+ * asked for: the challenge, the origin, the relying party, and that the person was verified on the device. Answers the key and
+ * its id, read from the bytes the authenticator made, never from what the page says beside them; or why not.
+ */
+export async function verifyFirstKey(credential: unknown, exp: { challenge: string; origin: string; rpId: string }): Promise<{ ok: true; id: string; x: string; y: string; counter: number } | { ok: false; why: string }> {
+  try {
+    const [s, h] = await library();
+    const r = await s.verifyRegistrationResponse({ response: credential as Parameters<typeof s.verifyRegistrationResponse>[0]["response"], expectedChallenge: exp.challenge, expectedOrigin: exp.origin, expectedRPID: exp.rpId, requireUserVerification: true, supportedAlgorithmIDs: [-7] });
+    if (!r.verified) return { ok: false, why: "the registration does not check" };
+    const k = r.registrationInfo.credential, cose = h.decodeCredentialPublicKey(k.publicKey) as unknown as Map<number, unknown>, x = cose.get(-2), y = cose.get(-3);
+    if (cose.get(1) !== 2 || cose.get(3) !== -7 || cose.get(-1) !== 1 || !(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) return { ok: false, why: "not a P-256 key" };
+    if (k.id !== (credential as { id?: unknown }).id) return { ok: false, why: "another key than the one named" };
+    return { ok: true, id: k.id, x: h.isoBase64URL.fromBuffer(new Uint8Array(x)), y: h.isoBase64URL.fromBuffer(new Uint8Array(y)), counter: k.counter };
+  } catch (e) { return { ok: false, why: e instanceof Error ? e.message.slice(0, 160) : "unreadable" }; }
+}

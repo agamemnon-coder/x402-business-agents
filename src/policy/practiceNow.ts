@@ -7,6 +7,12 @@
 // fileSandbox), with the document's full SHA-256, and PRACTICE_PLANNED when it plans that invoice's payment at the
 // simulated bank, with the terms' SHA-256. A document somebody uploaded first is not one Purser made.
 //
+// Since 29 Dec 2026 (the owner: "sign once and done, Purser does the rest") the same holds for every single payment of an
+// invoice in a sandbox company at the made-up bank, also of an invoice a pilot handed in: TEST_PLANNED, written by the engine
+// alone when it plans one there (src/engine/host.ts), with the terms' SHA-256 and the bank. Such a company has test accounts
+// only and stays a sandbox (cloud/src/pilot.ts), so nothing real could be called back in the wait. Three things stay as they
+// were: a window the CFO chose is kept, a payment in a batch waits, and Purser's own practice payments keep their limits.
+//
 // Asked in one place, cancelWindowOf (./cooldown.ts), which the execution guard reads too, and again each time from the
 // rows as they are then. Any doubt is the ordinary wait: nothing here refuses, approves or pays. The CFO's passkey over
 // the exact terms and every check of the execution guard stay as they are, and the rail refuses to send such a payment
@@ -26,6 +32,8 @@ import { haltWords } from "./emergencyStop.js";
 
 export const PRACTICE_MADE = "practice.made";
 export const PRACTICE_PLANNED = "practice.planned";
+/** A sandbox company's payment planned at the made-up bank: written by the engine, never by a page, an agent or a model. */
+export const TEST_PLANNED = "practice.test_planned";
 /** At most EUR 2,500.00 each (src/config/practice.ts), and three for the life of a company: enough to see it work, and no more. */
 export { PRACTICE_NOW_MAX_CENTS };
 export const PRACTICE_NOW_MAX_PAYMENTS = 3;
@@ -163,6 +171,41 @@ function planned(db: DB, proposalId: string): PracticeNow | null {
   return plan && plan.bank === "simulated" && plan.terms_sha256 === x.terms_sha256 && plan.doc_sha256 === x.doc_sha256 && plan.invoice_id === x.invoice_id ? x : null;
 }
 
+/** How an invoice's payment is filed: by its route, SWIFT or a local transfer (src/ap/pay.ts). */
+const INVOICE_PAYMENTS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
+/** The payment of one invoice in EUR, on its own, whose terms are the ones on record; null for anything else. */
+function singlePayment(db: DB, proposalId: string, invoiceId?: string): PracticeNow | null {
+  const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
+  if (!p || !INVOICE_PAYMENTS.has(p.kind)) return null;
+  const t = JSON.parse(p.terms_json) as Terms & Record<string, unknown>, amount = cents(t.amount);
+  if (t.kind !== p.kind || termsHash(t) !== p.terms_sha256 || t.currency !== "EUR" || amount === null || amount <= 0) return null;
+  if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
+  const bills = db.prepare("SELECT id, doc_sha256 FROM ap_invoices WHERE proposal_id = ? OR id = ? LIMIT 2").all(proposalId, invoiceId ?? "") as { id: string; doc_sha256: string }[];
+  if (bills.length !== 1 || (invoiceId !== undefined && bills[0]!.id !== invoiceId) || !SHA.test(bills[0]!.doc_sha256)) return null;
+  return { terms_sha256: p.terms_sha256, doc_sha256: bills[0]!.doc_sha256, invoice_id: bills[0]!.id };
+}
+
+/**
+ * Written by the engine of a sandbox company right after it planned a payment at the made-up bank (`bank`: what its rail says
+ * of the plan and of the payee). `account`: whether the payee's account is a published test account. True when it stands.
+ */
+export function recordTestPlanned(db: DB, proposalId: string, w: { sandbox: boolean; bank: string | null; account: boolean }, now: Date, invoiceId?: string): boolean {
+  if (!w.sandbox || w.bank !== "simulated" || !w.account) return false;
+  try {
+    const x = singlePayment(db, proposalId, invoiceId);
+    if (!x) return false;
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(TEST_PLANNED, proposalId)) return testPlanned(db, proposalId) !== null;
+    audit(db, "system", TEST_PLANNED, proposalId, { ...x, bank: w.bank }, now);
+    return true;
+  } catch { return false; }
+}
+
+/** The one record there is, about exactly these terms at the made-up bank, in a company whose window is Purser's own default. */
+function testPlanned(db: DB, proposalId: string): PracticeNow | null {
+  const x = singlePayment(db, proposalId), plan = x ? only(db, TEST_PLANNED, proposalId) : null;
+  return x && plan && plan.bank === "simulated" && plan.terms_sha256 === x.terms_sha256 && plan.doc_sha256 === x.doc_sha256 && plan.invoice_id === x.invoice_id && ownDefaultWindow(db) ? x : null;
+}
+
 /** How many approvals before audit row `before` went out at once (all of them when absent). */
 const spent = (db: DB, before = Number.MAX_SAFE_INTEGER): number =>
   (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'proposal.approved' AND seq < ? AND json_extract(payload_json, '$.practice_now') IS NOT NULL").get(before) as { n: number }).n;
@@ -173,18 +216,21 @@ const spent = (db: DB, before = Number.MAX_SAFE_INTEGER): number =>
  */
 export function practiceNowIfSigned(db: DB, proposalId: string, now: Date): PracticeNow | null {
   try {
+    if (haltWords(db, now)) return null;
+    const test = testPlanned(db, proposalId);
+    if (test) return test;
     const x = planned(db, proposalId);
-    return x && !haltWords(db, now) && spent(db) < PRACTICE_NOW_MAX_PAYMENTS ? x : null;
+    return x && spent(db) < PRACTICE_NOW_MAX_PAYMENTS ? x : null;
   } catch { return null; }
 }
 
 /** Whether an approval that recorded `said` in its audit row `seq` still goes out at once, from the rows as they are now. */
 export function practiceNowStands(db: DB, proposalId: string, said: unknown, seq: number): boolean {
   try {
-    const s = said as Partial<PracticeNow> | null | undefined, x = s ? planned(db, proposalId) : null;
+    const s = said as Partial<PracticeNow> | null | undefined, test = s ? testPlanned(db, proposalId) : null, x = test ?? (s ? planned(db, proposalId) : null);
     if (!s || !x || s.terms_sha256 !== x.terms_sha256 || s.doc_sha256 !== x.doc_sha256 || s.invoice_id !== x.invoice_id) return false;
     const a = db.prepare("SELECT method, approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string; approved_sha256: string } | undefined;
-    return a?.method === "passkey" && a.approved_sha256 === x.terms_sha256 && spent(db, seq) < PRACTICE_NOW_MAX_PAYMENTS;
+    return a?.method === "passkey" && a.approved_sha256 === x.terms_sha256 && (test !== null || spent(db, seq) < PRACTICE_NOW_MAX_PAYMENTS);
   } catch { return false; }
 }
 

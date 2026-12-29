@@ -281,7 +281,7 @@ const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/lines/{line}/remove": RemoveLine, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
-  "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
+  "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/invoices/{id}/practice-supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/proposals/{id}/file-thrown-away": FileThrown, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
@@ -1582,6 +1582,13 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       const b = await kit.body(c, Supplier, 4_000);
       const out = await e.addSupplier(c.params[0]!, { by: await displayName(c, user), how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
+      return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/practice-supplier", summary: "The new supplier of a sandbox company's own test invoice, put on file by the press of a signed-in person: { how, street, city, postcode }. Only for a published test account at Purser's own test bank, in a company where nobody else can sign; it pays nothing and no signature is asked, because the payment that follows is signed over terms that name this supplier and this account. Anything else: 409 with the reason, and POST /v1/engine/invoices/{id}/supplier is the way.", need: "admin", run: on(async (c, e) => {
+      const user = signedIn(c);
+      if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const b = await kit.body(c, Supplier, 4_000);
+      const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
       return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {

@@ -126,7 +126,7 @@ import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.j
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
 import { oneCouldSign, oneSigns, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
-import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
+import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned, recordTestPlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_ORIGINAL, PAID_SAMPLE, rowOf, sampleLater, samplePdf, sampleShift, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
@@ -171,7 +171,7 @@ import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { addedAccount, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
+import { addedAccount, checkPayeeAddName, checkThenProposePayeeAdd, filePracticePayee, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
 import { BatchRefused, payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
@@ -1664,7 +1664,12 @@ export class EngineHost {
         const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
-        if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());
+        if (!from && !out.alone && this.deps.sandbox) {
+          const bank = this.planBankOf(out.proposal.terms_json);
+          recordPracticePlanned(db, out.proposal.proposal_id, bank, this.now());
+          // Any other single payment of a sandbox company there goes out at once too, once it is signed: one Face ID and done.
+          recordTestPlanned(db, out.proposal.proposal_id, { sandbox: true, bank, account: this.deps.sandbox.ibanAllowed(apInvoice(db, invoiceId)?.reading.iban ?? "") }, this.now());
+        }
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
         const proposal = this.proposal(out.proposal.proposal_id);
@@ -4657,6 +4662,42 @@ export class EngineHost {
         const proposal = this.proposal(p.proposal_id);
         if (!proposal) return { ok: false, reason: `${p.proposal_id} was filed but is not in the ledger`, name_check: null };
         return { ok: true, proposal, name_check: this.lastNameCheck() };
+      } catch (e) {
+        return { ok: false, reason: message(e), name_check: this.lastNameCheck() };
+      } finally {
+        this.deps.afterMoney?.();
+      }
+    });
+  }
+
+  /**
+   * The new supplier of a sandbox company's own test invoice, put on file by a person's press (src/policy/testSupplier.ts: a
+   * published test account, Purser's made-up bank, nobody else who can sign). No signature, for nothing is paid: the invoice
+   * is checked again and its payment then waits for the passkey, over terms that name this supplier and this account. Where
+   * one of those does not hold, or a request for it waits already, nothing is written and the way is addSupplier's.
+   */
+  practiceSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; filed: true; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now(), no = (reason: string) => ({ ok: false as const, reason, name_check: null });
+      const inv = apInvoice(db, invoiceId), r = inv?.reading;
+      if (!inv || !r) return no("no such invoice");
+      if (inv.status !== "needs_vendor") return no(`${invoiceId} does not wait for a new supplier`);
+      const mine = (): boolean => !!this.deps.sandbox && !besideInReading(r) && oneCouldSign(db, this.testSupplier(), { iban: r.iban, accountNumber: r.account_number, routingValue: r.routing_value });
+      if (!mine()) return no("a new supplier is signed for here: only a practice supplier with a published test account, in a company where one person signs, is not");
+      if (db.prepare("SELECT 1 FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED')").get(invoiceId)) return no("this supplier waits for its signature already");
+      try {
+        const open = db.prepare("SELECT add_id FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string } | undefined;
+        const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now), asked = addedAccount(db, req.add_id);
+        // The request itself too: one made earlier holds the account as it was read then.
+        if (besideIban(asked) || !oneCouldSign(db, this.testSupplier(), { iban: asked.iban, accountNumber: asked.accountNumber, routingValue: asked.routingValue })) return no("the account asked for is not one published test account; nothing was added");
+        recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
+        const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });
+        await checkPayeeAddName(db, verifier, req.add_id, "human", now);
+        // Asked again after the wait for the bank: a second person may have made a key by now.
+        if (!mine()) return no("a second person can sign by now, so this supplier is signed for; nothing was added");
+        const { payablesSink } = await import("../ap/books.js");
+        await filePracticePayee(db, this.deps.rails.rail, req.add_id, { sink: payablesSink() }, now);
+        return { ok: true, filed: true, name_check: this.lastNameCheck() };
       } catch (e) {
         return { ok: false, reason: message(e), name_check: this.lastNameCheck() };
       } finally {

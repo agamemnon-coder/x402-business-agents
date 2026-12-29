@@ -87,7 +87,10 @@ again; with less motion the last picture stands still.
 Under it is the first page (`#/welcome`, `cloud/src/consoleWelcome.ts`). There is no list of steps, and nothing comes in before
 a press:
 
-- **Face ID first.** One button makes the passkey. "Later, let me look first" is as good an answer: the page then keeps one
+- **Face ID first.** One button makes one passkey, with one Face ID. It signs the person in and it is the company's approval
+  key ([cloud/src/firstKey.ts](../../cloud/src/firstKey.ts)): the page makes it for a challenge the company's own engine drew,
+  and the registration is checked twice, by Purser Cloud and by the engine. Only for the first owner of a sandbox company;
+  any other passkey is made and proven as before. "Later, let me look first" is as good an answer: the page then keeps one
   line that Face ID is off, and the first thing that needs it asks for it, such as a payment.
 - **Then three things to do, in any order.** Test an invoice (`#/own`), fool Purser (`#/fool`, `cloud/src/consoleFool.ts`), or
   look around. What was done gets a tick, from the company's own records: an invoice of one's own, a trap that Purser found.
@@ -187,7 +190,20 @@ next and a text to send by hand. The notes are there under **Notes**.
 The 25/50/75/100 pop-ups. The usage milestones are in `GET /v1/usage`. Alta testnet and the Visa sandbox as pilot rails
 are follow-ups.
 
+## Signed once, and done
+
+An own test invoice of a new supplier takes one Face ID, over the payment's exact terms: the supplier's name, the account and
+the amount. The same press puts the supplier on file; it needs no signature of its own, because nothing is paid by that. Once
+signed, the payment goes out at once, to Purser's own made-up bank. All of it has to hold: a sandbox company, a published test
+account and nothing beside it, new suppliers added at the made-up bank, and nobody else in the company with an approval key.
+There is nobody to call behind a test account, so the call-back is not asked for that supplier. A window the CFO chose
+themselves is kept, and a payment in a batch waits as before. With real money each of these steps is its own: two people for a
+new supplier, a call-back, and ten minutes in which a payment can be cancelled (`src/policy/testSupplier.ts`,
+`src/policy/practiceNow.ts`, `test/one-signature.test.ts`, `test/first-key.test.ts`).
+
 ## Who signs a new supplier in a test
+
+Where one of those does not hold, the supplier is a proposal of its own.
 
 A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a
 sandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey

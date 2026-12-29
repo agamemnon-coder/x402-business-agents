@@ -27,6 +27,7 @@ import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
 import { apInvoice, closeUnproposedAdds } from "./store.js";
 import { startCooling } from "../policy/payeeCooling.js";
+import { PRACTICE_ON_FILE } from "../policy/testSupplier.js";
 import { deniedChangeRefusal, verificationRefusal } from "../policy/changeVerification.js";
 import { suppliersOnFile } from "./bank.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
@@ -349,6 +350,48 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
     const filed = db.prepare("UPDATE payee_adds SET status = 'PROPOSED', proposal_id = ? WHERE add_id = ? AND status = 'VERIFIED' AND proposal_id IS NULL AND verification_json = ?").run(terms.proposal_id, id, r.verification_json);
     return filed.changes ? null : `${id} was checked again, filed or closed meanwhile; nothing was proposed`;
   } }, now);
+}
+
+/**
+ * A practice supplier put on file by a person's press, with no signature of its own (29 Dec 2026, the owner: "one Face ID and
+ * done"). Only src/engine/host.ts practiceSupplier calls it, and only where src/policy/testSupplier.ts allows it: a published
+ * test account of a sandbox company, at Purser's made-up bank. It pays nothing and approves nothing: no proposal is made, so
+ * there is none that counts as approved, and the payment that follows still needs the passkey over its exact terms, which name
+ * this supplier and this account. Everything a new supplier is held to stays: a person's record of the check, the bank's
+ * answer on the name, no name or account that is on file already, no account its supplier denied.
+ */
+export async function filePracticePayee(db: DB, rail: PayoutRail, id: string, inbox: Pick<InboxDeps, "now" | "sink" | "claude"> & { reader?: InboxDeps["reader"] } = {}, now = new Date()): Promise<{ beneficiary_id: string }> {
+  const r = row(db, id);
+  if (r.status !== "VERIFIED" || !r.verification_json || r.proposal_id) throw new Error(`${id} is not verified by a person yet, or waits for a signature; nothing was added`);
+  const bank: PayeeBank = r.details_json ? JSON.parse(r.details_json) as PayeeBank : legacyPayeeBank(r.vendor, r.iban, r.bic), key = accountKey(bank), sha = ibanSha(key), last4 = key.replace(/[^A-Z0-9]/gi, "").slice(-4);
+  const v = JSON.parse(r.verification_json) as { by: string; how: string; at: string; address: Address };
+  const refusal = (): string | null => {
+    const denied = deniedChangeRefusal(db, r.vendor, sha, last4), taken = accountOnFile(db, sha);
+    return denied ?? (onFile(db).some((b) => b.name.trim() === r.vendor) ? `${r.vendor} is on file already` : taken ? `this account is already on file for ${taken}; one account is never added under a second name` : null);
+  };
+  const no = refusal();
+  if (no) throw new Error(`${no}; nothing was added`);
+  nameCheckGate(db, payeeNameOf(r.vendor, bank), key, now);
+  const route = chooseRoute(bank), wrong = route.ok ? validateDetails(bank, route.route) : [route.reason];
+  if (wrong.length || !route.ok || route.route.method !== bank.method) throw new Error(`${wrong.join("; ") || "the route for these details changed"}; nothing was added`);
+  if (!bank.iban) throw new Error("a practice supplier has a published test IBAN; nothing was added");
+  const wanted = { name: r.vendor, method: bank.method, ...(bank.clearing ? { clearing: bank.clearing } : {}), address: { ...v.address, countryCode: bank.country },
+    bank: { country: bank.country, currency: bank.currency, accountName: bank.accountName, iban: bank.iban, ...(bank.swiftCode ? { swiftCode: bank.swiftCode } : {}) } };
+  const ben = await rail.findPayoutBeneficiary(wanted) ?? await rail.createPayoutBeneficiary(wanted);
+  const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: accountMark(db, sha) };
+  db.transaction(() => {
+    // Asked again in the write itself: another press, or another way in, may have come first.
+    const late = refusal();
+    if (late) throw new Error(`${late}; nothing was added`);
+    if (db.prepare("UPDATE payee_adds SET status = 'APPLIED' WHERE add_id = ? AND status = 'VERIFIED' AND proposal_id IS NULL AND verification_json = ?").run(id, r.verification_json).changes !== 1) throw new Error(`${id} was checked again, filed or closed meanwhile; nothing was added`);
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)")
+      .run(ben.id, r.vendor, last4, storeAccount(db, sha), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
+    audit(db, "human", PRACTICE_ON_FILE, id, { vendor: r.vendor, by: v.by, account: details.account, beneficiary_id: ben.id }, now);
+    audit(db, "awx-executor", "payee.added", id, { vendor: r.vendor, account: details.account, currency: bank.currency, method: bank.method, beneficiary_id: ben.id, practice: true }, now);
+    startCooling(db, { vendor: r.vendor, beneficiaryId: ben.id, accountSha256: sha, accountLast4: last4, bic: bank.swiftCode ?? null, oldBeneficiaryId: null, reason: "new_payee", sourceProposalId: id }, now);
+  }).immediate();
+  await recheck(db, inbox, undefined, { supplierAdded: r.vendor });
+  return { beneficiary_id: ben.id };
 }
 
 /** The rail change payee_add terms were signed with, or null. */

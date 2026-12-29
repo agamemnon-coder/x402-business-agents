@@ -109,7 +109,8 @@ import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
 import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
 import { ChannelRefusal } from "../../src/crypto/pqChannelAuth.js";
-import { COOLING_OFF_HOURS, ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
+import { COOLING_OFF_HOURS, coolingOffMs, ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
+import { alsoApproves, firstKeyOf, offerFirstKey } from "./firstKey.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
 import { discoveryRoutes, isDiscoveryPath } from "./discovery.js";
@@ -1904,7 +1905,9 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/enrol", summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, enrolment_id: z.string().max(80), token: z.string().min(40).max(80), credential_id: z.string().min(8).max(400),
       x: z.string().min(40).max(50), y: z.string().min(40).max(50),
-      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict(),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict().optional(),
+      /** Instead of the assertion, a sandbox company's first owner only (./firstKey.ts): the registration, made for the challenge the invite gave. */
+      first: z.object({ challenge: z.string().min(20).max(200), code: z.string().min(4).max(80), proof: z.string().length(64), registration: z.record(z.string(), z.unknown()) }).strict().optional(),
       // ASVS V8.3.3: the person's own opt-in to the privacy notice, by its version (./privacy.ts PRIVACY_NOTICE).
       privacy_notice: z.string().max(40).optional(),
       /** Sign the person in with this same proof (./auth.ts enrolledSession); never for an owner's recovery. */ session: z.literal(true).optional() }).strict());
@@ -1917,8 +1920,18 @@ export const ROUTES: Route[] = [
       return await decoyEnrol(c.env.sql, b.enrolment_id);
     }
     c.audit.tenant = t.id;
-    const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+    if (!b.first === !b.assertion) return err(400, "send the new passkey's assertion, or its first registration: one of the two");
+    const first = b.first ? await firstKeyOf(c.env, { tenantId: t.id, enrolmentId: b.enrolment_id, challenge: b.first.challenge, proof: b.first.proof, registration: b.first.registration }) : null;
+    // The key is the one in the bytes the device made: what the body says beside them has to be the same.
+    if (first && (!first.ok || first.id !== b.credential_id || first.x !== b.x || first.y !== b.y)) return err(401, `the new passkey does not check (${first.ok ? "another key than its registration" : first.why})`);
+    const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, ...(first?.ok ? { registered: { counter: first.counter } } : { assertion: b.assertion! }), rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
+    // The same key approves payments too: the engine checks the registration itself, against its own window. Without it the person is in all the same.
+    if (b.first) {
+      const name = (await new TenantDb(c.env.sql, t.id).one<{ display_name: string }>("users", { id: r.user_id }))?.display_name ?? "Owner";
+      const key = await alsoApproves(c.env, { tenantId: t.id, userId: r.user_id, name, code: b.first.code, registration: b.first.registration, coolingOffMs: coolingOffMs(c.env, t.id) });
+      if (key) await tellEveryOwner(c.env, t.id, { kind: "approval_key.added", actor: r.user_id, hook: "security.approval_key_added", detail: { person: r.user_id, how: key.how, cooling_until: key.cooling_until, credential: key.credential_id.slice(0, 12), also: "signs in" } }, c.now);
+    }
     // The person's acceptance of the privacy notice, kept with the company's security events (ASVS V8.3.3).
     const td = new TenantDb(c.env.sql, t.id);
     await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
@@ -2816,7 +2829,9 @@ export const ROUTES: Route[] = [
     // language it opens in: the person's own, else the company's (the page can still switch).
     const lang = (await db(c).one<{ language: string | null }>("users", { id: c.params[0]! }))?.language ?? (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language;
     const link = `${c.env.origin}/#/enrol?${new URLSearchParams({ e: e.enrolment_id, k: e.token, l: lang === "en" ? "en" : "nl" }).toString()}`;
-    return json(201, { ...e, link, qr_svg: qrSvg(link) });
+    // A sandbox company's first owner makes one passkey that signs in and signs payments (./firstKey.ts): the engine's challenge for it.
+    const first = c.caller!.kind === "key" && c.caller!.purpose === "first-owner" && c.caller!.user === c.params[0] ? await offerFirstKey(c.env, { tenantId: c.caller!.tenantId, userId: c.params[0]!, enrolmentId: e.enrolment_id }) : null;
+    return json(201, { ...e, link, qr_svg: qrSvg(link), ...(first ? { first } : {}) });
   } },
   { method: "GET", path: "/v1/users/{id}/passkeys", summary: "A person's passkeys (their ids and when each was enrolled).", need: "admin", run: async (c) => {
     if (!(await db(c).one("users", { id: c.params[0]! }))) return notFound("person");

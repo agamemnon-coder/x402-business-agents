@@ -11,7 +11,7 @@ and never paid here.
    Use only that address: your passkeys are bound to it (`RP_ID`), and the public demo (`/try`) is not your company's
    portal.
 2. **Two short screens:** a thank-you, and what you can do here. Then turn on Face ID (or Windows Hello, or a security key):
-   that makes your passkey. You can also do it later; the first payment asks for it. Nothing comes in before you press.
+   one Face ID makes your passkey, for signing in and for signing payments. You can also do it later; the first payment asks for it. Nothing comes in before you press.
 3. **Three things to do, in any order.** Test an invoice: choose a PDF of your own, and see what Purser finds on it. Fool
    Purser: pick a trap, and see whether it is found. Or look around. What you did gets a tick.
 4. **Your first own invoice:** under **Money**, **Invoices**, **Hand in an invoice**. Tick that Purser and Claude may read it.
@@ -26,8 +26,8 @@ and never paid here.
 - **Agents propose:** Purser's agents read each invoice and propose a payment, or hold it with the reason.
 - **You approve:** above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is
   refused. To try it with an invoice of your own, open it and make a practice copy: it goes to a made-up supplier.
-- **Paid with test money:** your first practice payments go out at once after you sign. Any other payment waits 10
-  minutes first, and you can cancel it in that time. Each has a proof bundle you can verify yourself.
+- **Paid with test money:** you sign once with Face ID, and the payment goes out at once, also to a supplier that is new.
+  With real money a new supplier is checked first, and a payment waits 10 minutes in which you can cancel it. Each has a proof bundle you can verify yourself.
 
 ## Week 1
 

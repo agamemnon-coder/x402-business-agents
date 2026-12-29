@@ -828,8 +828,12 @@ function savedLogIn(e,slug,status,put,then){siKeep=null;history.replaceState(nul
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
   ${/* Made, and only the try after it was cancelled: the next press tries that one again, and makes no second passkey on the device. */""}
-  const made=o.kept&&o.kept.made||await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:crypto.getRandomValues(new Uint8Array(32)),
-    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000,...pkPhone(o.phone)}});
+  const ask={rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:o.first?fromB64u(o.first.challenge):crypto.getRandomValues(new Uint8Array(32)),
+    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000,...pkPhone(o.phone)};
+  ${/* A pilot's one passkey (./firstKey.ts): it signs in and signs payments, so it is made as an approval key is, for the challenge the engine drew, and its registration is its proof: one Face ID, not two. */""}
+  if(o.first){const one=await (o.phone?navigator.credentials.create({publicKey:{...ask,extensions:pqExt()}}):spcCreate({...ask,extensions:pqExt()})),k=new Uint8Array(one.response.getPublicKey()).slice(-65);if(k[0]!==4)throw new Error(t('cs.not_p256'));
+    return api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(one.rawId),x:b64u(k.slice(1,33)),y:b64u(k.slice(33,65)),first:{challenge:o.first.challenge,code:o.first.code,proof:o.first.proof,registration:registrationOf(one)},privacy_notice:CFG.privacyNotice,...(o.session?{session:true}:{})}})}
+  const made=o.kept&&o.kept.made||await navigator.credentials.create({publicKey:ask});
   if(o.kept)o.kept.made=made;
   const spki=new Uint8Array(made.response.getPublicKey());
   ${/* A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes). */""}
@@ -918,7 +922,7 @@ function startView(q){
       await nameIt();
       status.replaceChildren(note(t('cs.follow_device')));
       const e=await inviteOf();
-      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,kept:how});saved=true;
+      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,first:e.first,phone:how.phone,kept:how});saved=true;
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
       stage3()}catch(e){b.disabled=false;if(e instanceof Expired)return;
@@ -1653,9 +1657,9 @@ function payCard(o){
     if(!b||b.disabled||said.querySelector('.note-bad,.note-warn'))return;const had=!!myKey();await b.onclick();if(had||!myKey())return}}
   ${/* The supplier is on file: the same card goes on with the invoice it was for. With a test account its payment is put on the card at
      once, to be read and signed: nothing of it is paid by that. Any other, and one that Purser may pay alone, is the page's own next step. */""}
-  async function paysNext(){const x=await api('/v1/engine/invoices').then((r)=>(r.items||[]).find((y)=>y.id===i.id));if(!x||!x.payable||x.status!=='ready'||!box.isConnected)return;engineStale();eng=await engineStatus();
+  async function paysNext(on){const x=await api('/v1/engine/invoices').then((r)=>(r.items||[]).find((y)=>y.id===i.id));if(!x||!x.payable||x.status!=='ready'||!box.isConnected)return;engineStale();eng=await engineStatus();
     if(!(i.new_supplier&&i.new_supplier.test_account)||askWhy(x,eng&&eng.practice_limit).alone)return route();
-    const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});said.replaceChildren();proposal(r.proposal);box.insertBefore(note(aw('sup_done'),'ok'),box.children[1]);await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await o.moved();${/* From its first line: what is signed is read before the button. */""}box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})}
+    const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});said.replaceChildren();proposal(r.proposal);box.insertBefore(note(aw('sup_done'),'ok'),box.children[1]);await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await o.moved();${/* From its first line: what is signed is read before the button. */""}box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'});if(on&&o.approve)await signOn(r.proposal)}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable&&earlier(null)==='out')draw([earlierNote(null,'out'),said]);
   else if(i.payable&&inSandbox(ME)&&ME.sandbox.max_cents&&i.currency==='EUR'&&toCents(i.total)>ME.sandbox.max_cents)draw([note(pmw('over_cap',{max:mc('EUR',ME.sandbox.max_cents)}),'info'),said]);
@@ -1677,7 +1681,7 @@ function payCard(o){
        A request that waits already is the card, for whoever signs next. on: go on to the passkey on this same press: the card's own
        button is pressed, once it is awake, so what it reads and shows before a signature is the same. */""}
     const N=i.new_supplier,lone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false);
-    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone}):null;
+    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone,signs:!!o.approve,pay:()=>paysNext(true)}):null;
     if(N&&N.proposal){supplies=true;proposal(N.proposal);return box}
     if(sup&&newSup(i)){supplies=true;head=aw('sup_h');box.classList.add('next');box.told=()=>{box.dataset.idle='false'};box.told();draw([sup]);return box}supplies=!!sup;
     ${/* Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read. */""}
