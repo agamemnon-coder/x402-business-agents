@@ -165,7 +165,7 @@ describe("what a test sends", () => {
     expect([...new Set(calls)].sort()).toEqual(["/v1/engine/documents", "/v1/engine/events?after=now", "/v1/sandbox", "/v1/sandbox/invoices"]);
     expect(OWN_INVOICE_JS).toContain("body=ownBody(v,seen,"); expect(OWN_INVOICE_JS).toContain("api('/v1/sandbox/invoices',{method:'POST',body})");
     // Who it is from, as the device read it, goes to the paper on this screen only.
-    expect(OWN_INVOICE_JS.match(/R\.vendor/g)).toHaveLength(3); expect(OWN_INVOICE_JS).not.toMatch(/(?:localStorage|sessionStorage|console)\.[^\n]{0,80}(?:R\.|own\.vendor)/);
+    expect(OWN_INVOICE_JS.match(/R\.vendor/g)).toHaveLength(4); /* the fourth: the name of the sheet it stands on, for who cannot see it */ expect(OWN_INVOICE_JS).not.toMatch(/(?:localStorage|sessionStorage|console)\.[^\n]{0,80}(?:R\.|own\.vendor)/);
     // The file is handed in on one way only, and that one is not there while the company's agreement is not on record.
     expect(OWN_INVOICE_JS.match(/readBase64/g)).toHaveLength(1); expect(OWN_INVOICE_JS).toContain("b.onclick=()=>test?send(b):hand(b)"); expect(OWN_INVOICE_JS).toContain("const test=agClosed(ME)");
   });

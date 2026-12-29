@@ -19,7 +19,7 @@ export const PORTAL_BUDGET = {
     sandboxView: 15_100, liveView: 13_000, airwallexView: 13_500,
     // 29 December 2026: an invoice for who has none at hand, made in the page as a small PDF with today's date (../consoleOwn.ts
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).
-    ownView: 14_500,
+    ownView: 14_800,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.

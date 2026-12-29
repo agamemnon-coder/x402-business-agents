@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
 import { generateBatch, type SandboxInvoice } from "../src/sandbox/generator.js";
 
-const WANTED = { nl: "Kanaalweg Transport B.V.", en: "Schelde Frigo Logistics NV" } as const, WIDE = 1000;
+const WANTED = { nl: "Kanaalweg Transport B.V.", en: "Schelde Frigo Logistics NV" } as const, WIDE = 900;
 /** The first clean invoice of this supplier with more than one line, from the generator itself. */
 function invoiceOf(name: string): SandboxInvoice {
   for (let k = 0; k < 200; k++) for (const i of generateBatch({ seed: `opening-${k}`, pack: "mixed", n: 20, today: "2026-12-29", billTo: "Jouw bedrijf" })) if (i.supplier.name === name && i.scenario === "clean" && i.lines.length > 1) return i;
@@ -30,7 +30,7 @@ try {
     const at = words.findIndex((w) => w.text === inv.supplier.iban.slice(0, 4)), last = at + Math.ceil(inv.supplier.iban.length / 4) - 1, a = words[at], b = words[last];
     if (!a || !b || words.slice(at, last + 1).map((w) => w.text).join("") !== inv.supplier.iban) throw new Error(`the account of ${name} was not found on its page`);
     const tab = await browser.newPage(), src = `data:image/png;base64,${readFileSync(join(dir, `${lang}.png`)).toString("base64")}`;
-    const webp = await tab.evaluate(async ({ src, WIDE }) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = WIDE; c.height = Math.round(WIDE * i.height / i.width); const x = c.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL("image/webp", 0.82); }, { src, WIDE });
+    const webp = await tab.evaluate(async ({ src, WIDE }) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = WIDE; c.height = Math.round(WIDE * i.height / i.width); const x = c.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL("image/webp", 0.6); }, { src, WIDE });
     out[lang] = { src: webp, ratio: Number((H / W).toFixed(4)), account: [a.box[0]! / W, a.box[1]! / H, b.box[2]! / W, b.box[3]! / H].map((v) => Number(v.toFixed(4))) };
     console.log(`${lang}: ${name}, ${Math.round(webp.length / 1024)} kB, account at ${out[lang].account.join(" ")}`);
   }

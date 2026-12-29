@@ -138,6 +138,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // 13.5 MB. The compressed size is what Cloudflare limits: wrangler's own dry run (npx wrangler deploy --dry-run in
   // cloud/) put this upload at 3,069.19 KiB gzipped, under 3 MiB, while this esbuild build, with gzip at its default level,
   // measures about 3 KB more than wrangler's upload. The check below keeps that difference, 4 KiB, and no more.
+  // Then 29 Dec: practice invoices in eight house styles, and two small pictures of one in the welcome (about 100 KB): 13.75 MB.
   // Then 26 Nov (governance round): wrangler's dry run put the upload at 3,078.20 KiB gzipped, over 3 MiB; the console's font
   // moved out of the bundle into the Worker's static assets (cloud/scripts/pdfjs.ts copies it), 3,030.74 KiB after.
   // Then the same day, after the Obsidian agent cards (wrangler's dry run 3,048.95 KiB): the console's emergency-stop card
@@ -159,9 +160,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
   // 28 December 2026: 4.4 MiB. Purser at work, one's own invoice, the end report and the answers under notes, in two languages: 4,565,465
   // bytes gzipped, about 4 KB over; the pages are in late files, and the report's PDF is loaded only when it is asked for.
-  it("stays under 13.5 MB, and under 4.4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  it("stays under 13.75 MB, and under 4.4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
+    expect(bytes).toBeLessThan(13.75 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.4 * 1024 * 1024);
   });
 });
