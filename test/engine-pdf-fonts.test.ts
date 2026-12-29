@@ -18,7 +18,12 @@ describe("the fonts of the engine's PDFs, in the Worker", () => {
       const used = named(readFileSync(`src/engine/${f}`, "utf8"));
       expect(used.size).toBeGreaterThan(0);
       for (const font of used) expect(registered.has(font), font).toBe(true);
-      expect(worker).toContain("registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold)");
+      expect(worker).toContain("registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold, TimesRoman, TimesBold, TimesItalic)");
     });
   }
+  it("sandboxLayouts.ts, the practice invoices: every font it uses is registered in the Worker", () => {
+    const list = /const FONTS = (\{[^}]+\})/.exec(readFileSync("src/engine/sandboxLayouts.ts", "utf8"))![1]!, used = [...list.matchAll(/"([A-Za-z-]+)"/g)].map((m) => m[1]!.replace(/-/g, ""));
+    expect(used.length).toBeGreaterThan(6);
+    for (const font of used) expect(registered.has(font), font).toBe(true);
+  });
 });

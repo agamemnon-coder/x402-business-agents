@@ -697,7 +697,7 @@ const SUBMIT_TOOLS: Tool[] = [
   {
     name: "submit_invoice",
     title: "Submit a test invoice (sandbox)",
-    description: "A sandbox or pilot company only: submit a test supplier invoice into the company's Purser inbox. Purser writes it into a PDF watermarked SANDBOX and files it like any e-mailed invoice: its own checks read and check it, and may hold it (a changed account, a lookalike supplier, a duplicate). Test IBANs only. Nothing is paid and nothing is approved: an invoice waits for people, and only the CFO's passkey pays. You cannot approve or pay. Counts against the company's monthly invoice quota.",
+    description: "A sandbox or pilot company only: submit a test supplier invoice into the company's Purser inbox. Purser writes it into a PDF stamped SANDBOX and files it like any e-mailed invoice: its own checks read and check it, and may hold it (a changed account, a lookalike supplier, a duplicate). Test IBANs only. Nothing is paid and nothing is approved: an invoice waits for people, and only the CFO's passkey pays. You cannot approve or pay. Counts against the company's monthly invoice quota.",
     inputSchema: submitInputSchema(),
     outputSchema: shape({ invoice: { anyOf: [shape({ id: S, status: S, payable: { type: "boolean" }, vendor: S, invoice_no: S, currency: S, total: S }, ["id", "status", "payable"]), { type: "null" }] }, filed: S, approved: { const: false }, paid: { const: false } }),
     args: SubmitInvoice as unknown as z.ZodType<Json>,

@@ -3,7 +3,7 @@
 //   the drip      when a person of the company starts it, 100 generated invoices (src/sandbox/generator.ts: a mixed week,
 //                 a month end, and a fraud week's cases mixed in) are scheduled across 30 days, deterministic from the
 //                 company's id. Each is released into the normal intake path when its time comes (counted against the
-//                 monthly quota, rendered to its watermarked PDF and e-mail, filed through the engine's inbox and
+//                 monthly quota, rendered to its stamped PDF and e-mail, filed through the engine's inbox and
 //                 checked like any invoice) by the Worker's scheduled job (runPilotDrip), at most RELEASE_PER_TICK a
 //                 company a run. Each one is claimed first (compare-and-set on `released`), so two runs never release
 //                 the same one; a release that fails before it is filed is given back and tried on the next run.

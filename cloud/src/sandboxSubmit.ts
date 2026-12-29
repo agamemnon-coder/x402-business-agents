@@ -1,7 +1,7 @@
 // A typed invoice for a sandbox company (10 Dec 2026; docs/pilot/sandbox.md): the console's manual form and, with a
 // submit-only token, the company's own AI (submit_invoice over MCP, or the same as an OpenAPI action). What is typed is
 // untrusted data: parsed with zod here (strict, every field bounded, no control characters), its IBAN held to the test
-// IBANs, then written into a watermarked PDF by the engine and filed through the same inbox as any upload or e-mail, so
+// IBANs, then written into a stamped PDF by the engine and filed through the same inbox as any upload or e-mail, so
 // the same checks decide what it is (src/engine/host.ts fileSandbox). Nothing here approves or pays, or can.
 import { z } from "zod";
 import { VAT_CASES, type SandboxInvoice, type VatCase } from "../../src/sandbox/generator.js";

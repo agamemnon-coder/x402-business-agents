@@ -32,8 +32,14 @@ export type Currency = "EUR" | "GBP" | "USD";
 export interface Supplier {
   key: string; name: string; kind: Kind; country: string; lang: Lang; street: string; city: string; vatId: string;
   iban: string; bic: string; currency: Currency; vat: VatCase; vatPct: number; onFile: boolean; email: string;
-  /** What it sells, one line each, in its own language. */
-  items: readonly { description: string; unitCents: number }[];
+  /** What it sells, one line each, in its own language; qty: how many of it one bill has (else by its price). */
+  items: readonly { description: string; unitCents: number; qty?: readonly [number, number]; /** As many as the first line: a tax on each unit of it. */ asFirst?: true }[];
+  /** 29 Dec 2026: a bill of this supplier always has at least so many lines (a water bill has its standing charge). */
+  least?: number;
+  /** How many lines of it a pack's own numbers were drawn for. They still are, and its lines come from numbers of their own, so a seed gives every other invoice of a pack what it always gave. */
+  core?: number;
+  /** How this supplier numbers its invoices: from the year, and a number of three or four figures. */
+  numbers?: (year: string, n: string) => string;
 }
 
 export interface Line { description: string; qty: number; unitCents: number }
@@ -67,7 +73,7 @@ export interface SandboxInvoice {
 const ON_FILE_BERGTEX: Supplier = {
   key: "bergtex", name: MANUFACTURER.name, kind: "hardware", country: "DE", lang: "de", street: MANUFACTURER.address.street, city: `${MANUFACTURER.address.postcode} ${MANUFACTURER.address.city}`,
   vatId: "DE123456789", iban: MANUFACTURER.iban, bic: MANUFACTURER.bic, currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: true, email: "rechnung@bergtex-textil.example",
-  items: [{ description: "Leinenstoff natur, 50 m Rolle", unitCents: 42_000 }, { description: "Baumwollköper schwarz, 50 m Rolle", unitCents: 36_500 }, { description: "Versand und Verpackung", unitCents: 4_500 }],
+  items: [{ description: "Leinenstoff natur, 50 m Rolle", unitCents: 42_000 }, { description: "Baumwollköper schwarz, 50 m Rolle", unitCents: 36_500 }, { description: "Leinengarn Nm 12, 1-kg-Kone", unitCents: 4_500 }],
 };
 const ON_FILE_STOCKLINE: Supplier = {
   key: "stockline", name: LICENSOR.name, kind: "saas", country: "DE", lang: "en", street: LICENSOR.address.street, city: `${LICENSOR.address.postcode} ${LICENSOR.address.city}`,
@@ -80,34 +86,42 @@ export const SUPPLIERS: readonly Supplier[] = [
   ON_FILE_BERGTEX, ON_FILE_STOCKLINE,
   { key: "kanaalweg", name: "Kanaalweg Transport B.V.", kind: "freight", country: "NL", lang: "nl", street: "Kanaalweg 18", city: "3526 KL Utrecht", vatId: "NL123456782B01",
     iban: "NL20INGB0001234567", bic: "INGBNL2A", currency: "EUR", vat: "zero", vatPct: 0, onFile: false, email: "facturen@kanaalweg-transport.example",
-    items: [{ description: "Internationaal palletvervoer Utrecht–Antwerpen", unitCents: 18_000 }, { description: "Laad- en lostijd per uur", unitCents: 6_500 }, { description: "Brandstoftoeslag", unitCents: 2_400 }] },
+    core: 3, least: 3, numbers: (y, n) => `VR${y.slice(2)}-${n}`,
+    items: [{ description: "Internationaal palletvervoer Utrecht–Antwerpen", unitCents: 18_240 }, { description: "Laad- en lostijd", unitCents: 5_785, qty: [1, 4] }, { description: "Brandstoftoeslag", unitCents: 2_487, qty: [1, 1] }, { description: "Tolheffing België", unitCents: 3_164, qty: [1, 1] }, { description: "Internationaal palletvervoer Antwerpen–Utrecht", unitCents: 17_850, qty: [1, 2] }, { description: "Omruil europallets", unitCents: 1_425, qty: [2, 9] }] },
   { key: "scheldefrigo", name: "Schelde Frigo Logistics NV", kind: "freight", country: "BE", lang: "en", street: "Kaai 214", city: "2030 Antwerpen", vatId: "BE0123456749",
     iban: "BE68539007547034", bic: "GKCCBEBB", currency: "EUR", vat: "reverse_charge", vatPct: 0, onFile: false, email: "invoices@scheldefrigo.example",
-    items: [{ description: "Refrigerated groupage, Antwerp to Rotterdam", unitCents: 54_000 }, { description: "Cold storage, per pallet-week", unitCents: 1_800 }] },
+    core: 2, least: 3, numbers: (y, n) => `${y}/SF/${n}`,
+    items: [{ description: "Refrigerated groupage, Antwerp to Rotterdam", unitCents: 53_650, qty: [1, 2] }, { description: "Cold storage", unitCents: 1_815, qty: [6, 34] }, { description: "Diesel surcharge", unitCents: 4_140, qty: [1, 1] }, { description: "Toll charges, Belgium", unitCents: 2_870, qty: [1, 1] }, { description: "Waiting time", unitCents: 5_250, qty: [1, 3] }, { description: "Temperature report", unitCents: 750, qty: [1, 2] }] },
   { key: "schoonhuis", name: "Schoonhuis Facilitair B.V.", kind: "cleaning", country: "NL", lang: "nl", street: "Poetsstraat 7", city: "2312 BK Leiden", vatId: "NL862349510B01",
     iban: "NL39RABO0300065264", bic: "RABONL2U", currency: "EUR", vat: "standard", vatPct: 21, onFile: false, email: "administratie@schoonhuis.example",
-    items: [{ description: "Kantoorschoonmaak, maandcontract", unitCents: 112_000 }, { description: "Glasbewassing buitenzijde", unitCents: 19_500 }, { description: "Sanitaire voorzieningen en hygiëneproducten", unitCents: 8_750 }] },
+    core: 3, least: 2, numbers: (y, n) => `${y}${n}`,
+    items: [{ description: "Kantoorschoonmaak", unitCents: 2_785, qty: [38, 72] }, { description: "Glasbewassing buitenzijde", unitCents: 19_450, qty: [1, 1] }, { description: "Handzeep, papier en vuilniszakken", unitCents: 8_765, qty: [1, 2] }, { description: "Dieptereiniging keuken", unitCents: 14_750, qty: [1, 1] }, { description: "Schoonloopmatten", unitCents: 845, qty: [2, 6] }] },
   { key: "duinwater", name: "Duinwater Levering N.V.", kind: "utilities", country: "NL", lang: "nl", street: "Duinweg 1", city: "2201 AA Noordwijk", vatId: "NL004495445B01",
     iban: "NL91ABNA0417164300", bic: "ABNANL2A", currency: "EUR", vat: "reduced", vatPct: 9, onFile: false, email: "klantenservice@duinwater.example",
-    items: [{ description: "Drinkwater, verbruik kwartaal", unitCents: 31_240 }, { description: "Vastrecht aansluiting", unitCents: 8_900 }] },
+    core: 2, least: 3, numbers: (y, n) => `9${y.slice(2)}0${n}`,
+    items: [{ description: "Drinkwater", unitCents: 109, qty: [86, 412] }, { description: "Belasting op leidingwater", unitCents: 43, asFirst: true }, { description: "Vastrecht aansluiting", unitCents: 2_967, qty: [3, 3] }, { description: "Huur watermeter", unitCents: 412, qty: [3, 3] }] },
   { key: "polderstroom", name: "Polderstroom Energie B.V.", kind: "utilities", country: "NL", lang: "nl", street: "Windmolenlaan 40", city: "8232 AB Lelystad", vatId: "NL859635227B01",
     iban: "NL20INGB0001234567", bic: "INGBNL2A", currency: "EUR", vat: "standard", vatPct: 21, onFile: false, email: "facturen@polderstroom.example",
-    items: [{ description: "Elektriciteit, verbruik maand", unitCents: 96_300 }, { description: "Netbeheerkosten", unitCents: 14_210 }, { description: "Vaste leveringskosten", unitCents: 725 }] },
+    core: 3, least: 4, numbers: (y, n) => `E-${y}0${n}`,
+    items: [{ description: "Elektriciteit", unitCents: 17, qty: [1_480, 3_960] }, { description: "Energiebelasting", unitCents: 9, asFirst: true }, { description: "Netbeheerkosten", unitCents: 14_213, qty: [1, 1] }, { description: "Vaste leveringskosten", unitCents: 725, qty: [1, 1] }, { description: "Huur meter", unitCents: 2_480, qty: [1, 1] }] },
   { key: "nordlicht", name: "Nordlicht Hardware GmbH", kind: "hardware", country: "DE", lang: "de", street: "Lichtstraße 22", city: "28195 Bremen", vatId: "DE287654321",
-    iban: "DE12500105170648489890", bic: "INGDDEFFXXX", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "buchhaltung@nordlicht-hardware.example",
-    items: [{ description: "Notebook 14\", 32 GB, Testgerät", unitCents: 129_900 }, { description: "USB-C Dockingstation", unitCents: 18_900 }, { description: "Monitor 27\" QHD", unitCents: 32_900 }] },
+    iban: "DE12500105170648489890", bic: "INGDDEFFXXX", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "buchhaltung@nordlicht-hardware.example", core: 3, least: 2, numbers: (y, n) => `RE${y.slice(2)}-${n}`,
+    items: [{ description: "Notebook 14\", 32 GB, Testgerät", unitCents: 129_900 }, { description: "USB-C Dockingstation", unitCents: 18_900 }, { description: "Monitor 27\" QHD", unitCents: 32_900 }, { description: "Patchkabel Cat 6, 3 m", unitCents: 645, qty: [5, 30] }, { description: "Tastatur USB, DE", unitCents: 2_490, qty: [1, 6] }, { description: "Headset USB", unitCents: 5_990, qty: [1, 5] }, { description: "Versandkosten", unitCents: 1_250, qty: [1, 1] }] },
   { key: "donaukanal", name: "Donaukanal Bürobedarf GmbH", kind: "hardware", country: "AT", lang: "de", street: "Kanalgasse 5", city: "1020 Wien", vatId: "ATU12345675",
-    iban: "AT611904300234573201", bic: "BKAUATWW", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "rechnung@donaukanal-buero.example",
-    items: [{ description: "Bürostuhl ergonomisch", unitCents: 34_900 }, { description: "Schreibtisch höhenverstellbar", unitCents: 59_900 }] },
+    iban: "AT611904300234573201", bic: "BKAUATWW", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "rechnung@donaukanal-buero.example", core: 2, least: 2, numbers: (y, n) => `${y}-${n}`,
+    items: [{ description: "Bürostuhl ergonomisch", unitCents: 34_900 }, { description: "Schreibtisch höhenverstellbar", unitCents: 59_900 }, { description: "Lieferung und Montage", unitCents: 6_850, qty: [1, 1] }, { description: "Rollcontainer, 3 Laden", unitCents: 18_900, qty: [1, 3] }, { description: "Schreibtischlampe LED", unitCents: 6_450, qty: [1, 4] }, { description: "Kopierpapier A4, 80 g", unitCents: 2_640, qty: [2, 8] }] },
   { key: "atelierlumiere", name: "Atelier Lumière Conseil SARL", kind: "consultants", country: "FR", lang: "fr", street: "12 rue des Tanneurs", city: "69002 Lyon", vatId: "FR40123456789",
     iban: "FR1420041010050500013M02606", bic: "PSSTFRPPLYO", currency: "EUR", vat: "reverse_charge", vatPct: 0, onFile: false, email: "facturation@atelier-lumiere.example",
-    items: [{ description: "Conseil en organisation financière, journée", unitCents: 95_000 }, { description: "Atelier de clôture mensuelle, demi-journée", unitCents: 52_000 }] },
+    core: 2, least: 2, numbers: (y, n) => `F${y}-${n}`,
+    items: [{ description: "Conseil en organisation financière", unitCents: 94_500, qty: [2, 5] }, { description: "Atelier de clôture mensuelle", unitCents: 51_800, qty: [1, 2] }, { description: "Frais de déplacement Lyon–Utrecht", unitCents: 21_840, qty: [1, 1] }, { description: "Hébergement à Utrecht", unitCents: 13_450, qty: [1, 3] }, { description: "Revue du plan de trésorerie", unitCents: 82_000, qty: [1, 2] }] },
   { key: "cloudvane", name: "Cloudvane Software Ltd", kind: "saas", country: "IE", lang: "en", street: "4 Harbour Square", city: "Dublin D02 X285", vatId: "IE6388047V",
     iban: "IE29AIBK93115212345678", bic: "AIBKIE2D", currency: "USD", vat: "reverse_charge", vatPct: 0, onFile: false, email: "billing@cloudvane.example",
-    items: [{ description: "Workspace plan, 25 seats, monthly", unitCents: 62_500 }, { description: "Audit log retention add-on", unitCents: 9_900 }] },
+    core: 2, least: 2, numbers: (y, n) => `CV-${y}-0${n}`,
+    items: [{ description: "Workspace plan, per seat", unitCents: 2_450, qty: [12, 60] }, { description: "Audit log retention, 12 months", unitCents: 9_900, qty: [1, 1] }, { description: "Single sign-on", unitCents: 12_000, qty: [1, 1] }, { description: "Extra storage, 100 GB", unitCents: 1_500, qty: [1, 8] }, { description: "Priority support", unitCents: 19_900, qty: [1, 1] }] },
   { key: "thamesbridge", name: "Thamesbridge Analytics Ltd", kind: "consultants", country: "GB", lang: "en", street: "21 Wharf Lane", city: "London SE1 9AA", vatId: "GB123456789",
     iban: "GB29NWBK60161331926819", bic: "NWBKGB2L", currency: "GBP", vat: "outside_eu", vatPct: 0, onFile: false, email: "accounts@thamesbridge.example",
-    items: [{ description: "Treasury analytics engagement, day rate", unitCents: 110_000 }, { description: "Written report and presentation", unitCents: 75_000 }] },
+    core: 2, least: 2, numbers: (y, n) => `TB/${y.slice(2)}/${n}`,
+    items: [{ description: "Treasury analytics", unitCents: 108_500, qty: [2, 4] }, { description: "Written report and presentation", unitCents: 74_250, qty: [1, 1] }, { description: "Travel and subsistence", unitCents: 31_260, qty: [1, 1] }, { description: "Cash forecast model review", unitCents: 92_500, qty: [1, 2] }] },
 ];
 
 /** The account an attacker asks for: a published test IBAN on file for no supplier (the /try demo's, src/try/scenarios/blocks.ts). */
@@ -185,7 +199,31 @@ export function generateBatch(o: { seed: string; pack: Pack; n: number; today: s
     const scenario = i < first.length ? first[i]! : weighted(r, PACK_WEIGHTS[o.pack]);
     out.push(build(r, scenario, i, o, out));
   }
-  return out;
+  return out.map(byColour);
+}
+
+/** The colours of what the weaver sells, the first as its item says it. */
+const COLOURS: Readonly<Record<string, readonly string[]>> = {
+  "Leinenstoff natur, 50 m Rolle": ["natur", "sand", "anthrazit", "weiß"].map((c) => `Leinenstoff ${c}, 50 m Rolle`), "Baumwollköper schwarz, 50 m Rolle": ["schwarz", "marine", "oliv"].map((c) => `Baumwollköper ${c}, 50 m Rolle`),
+  "Leinengarn Nm 12, 1-kg-Kone": ["", ", gebleicht", ", schwarz", ", dunkelblau"].map((c) => `Leinengarn Nm 12, 1-kg-Kone${c}`),
+};
+/**
+ * 29 Dec 2026: several of one thing are billed as a weaver does, a line for each colour at the same price, so what they come
+ * to stays what it was. It goes by what the invoice holds and never by its number: a copy is still the copy of its original.
+ */
+function byColour(i: SandboxInvoice): SandboxInvoice {
+  if (i.doc !== "invoice" || !i.lines.some((l) => l.qty > 1 && COLOURS[l.description])) return i;
+  const r = rng(`colour|${i.supplier.vatId}|${i.issueDate}|${JSON.stringify(i.lines)}`);
+  // As many as go on its one page.
+  let room = 7 - i.lines.length;
+  return { ...i, lines: i.lines.flatMap((l) => {
+    const names = COLOURS[l.description] ?? [], parts = Math.min(names.length, l.qty, room + 1, between(r, 1, 4)), own = between(r, 0, 3);
+    if (parts < 2) return [l];
+    room -= parts - 1;
+    const qty = Array.from({ length: parts }, () => 1);
+    for (let left = l.qty - parts; left > 0; left--) qty[between(r, 0, parts - 1)]!++;
+    return qty.map((q, k) => ({ ...l, description: names[k === 0 ? 0 : 1 + ((k - 1 + own) % (names.length - 1))]!, qty: q }));
+  }) };
 }
 
 /**
@@ -208,7 +246,7 @@ export function practicePack(o: { seed: string; pack: Pack; n: number; today: st
     const one = { ...inv, lines: [{ description: it.description, qty: 1, unitCents: Math.round(it.unitCents * (0.97 + r() * 0.06)) }] };
     // Never the number or the total of another of that supplier: the checks would rightly hold it as a copy.
     if (rest.some((x) => x.invoiceNo === one.invoiceNo || (x.supplier.name === one.supplier.name && totalOf(x) === totalOf(one)))) continue;
-    return out.map((x, k) => (k === at ? one : x));
+    return out.map((x, k) => (k === at ? byColour(one) : x));
   }
 }
 
@@ -252,7 +290,7 @@ export function pilotPack(o: { seed: string; pack: Pack; n: number; today: strin
     const copy = (x: SandboxInvoice) => x.scenario === "duplicate" && x.invoiceNo === `${next.invoiceNo}A`;
     if (totalOf(next) < totalOf(out[at]!) && !out.some((x, k) => k !== at && !copy(x) && x.supplier.name === next.supplier.name && totalOf(x) === totalOf(next))) out = out.map((x, k) => (k === at ? next : copy(x) ? { ...x, lines: next.lines } : x));
   }
-  return o.n <= 10 ? onePersonSigns(out, mine, caps.small, r) : out;
+  return (o.n <= 10 ? onePersonSigns(out, mine, caps.small, r) : out).map(byColour);
 }
 /**
  * More than three times what a supplier is usually paid needs two people (src/policy/usualAmount.ts), and one person tries
@@ -304,28 +342,41 @@ const BIG_FROM = 150_000;
 /** The amount a supplier's contract in code says (integer cents), or undefined: only for a supplier whose net is its total. */
 const contractOf = (s: Supplier): number | undefined => (s.currency === "EUR" && s.vatPct === 0 && Object.hasOwn(CONTRACTED_EUR_CENTS, s.name) ? CONTRACTED_EUR_CENTS[s.name] : undefined);
 
+/** So many lines of what a supplier sells, from the one at `start` on. */
+function linesOf(r: () => number, s: Supplier, count: number, start: number): Line[] {
+  const lines: Line[] = [];
+  for (let k = 0; k < count; k++) {
+    const it = s.items[(start + k) % s.items.length]!, [lo, hi] = it.qty ?? (it.unitCents < 10_000 ? [1, 12] : [1, 3]);
+    // The price moves a little from invoice to invoice (up to 3% either way), whole cents.
+    const unitCents = Math.round(it.unitCents * (0.97 + r() * 0.06)), qty = between(r, lo, hi);
+    lines.push({ description: it.description, qty: it.asFirst ? lines[0]!.qty : qty, unitCents });
+  }
+  return lines;
+}
+
 /** A clean invoice from a supplier: one to `maxLines` of its lines. */
 function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string; pack: Pack; today: string }, maxLines: number): SandboxInvoice {
   const issueBack = o.pack === "month_end" ? between(r, 0, 3) : between(r, 1, 20);
   const issueDate = addDays(o.today, -issueBack);
   // Due after the day the invoice is made (17 Dec 2026: one issued up to 20 days back was often due already, and every
   // practice invoice carried "past its due date"): its term from the issue date, and at least a week from today.
-  const term = addDays(issueDate, pick(r, [14, 30, 30, 30, 45])), soonest = addDays(o.today, 7);
-  const dueDate = term > soonest ? term : soonest;
-  const count = Math.min(s.items.length, between(r, 1, maxLines));
-  const start = between(r, 0, s.items.length - 1);
-  const lines: Line[] = [];
-  for (let k = 0; k < count; k++) {
-    const it = s.items[(start + k) % s.items.length]!;
-    // The price moves a little from invoice to invoice (up to 3% either way), whole cents.
-    const unit = Math.round(it.unitCents * (0.97 + r() * 0.06));
-    lines.push({ description: it.description, qty: it.unitCents < 10_000 ? between(r, 1, 12) : between(r, 1, 3), unitCents: unit });
+  // 29 Dec 2026: a term a firm really gives (14, 30 or 45 days), so the paper's words and its dates agree.
+  const term = pick(r, [14, 30, 30, 30, 45]), soonest = addDays(o.today, 7);
+  const dueDate = addDays(issueDate, [14, 30, 45].find((d) => d >= term && addDays(issueDate, d) >= soonest) ?? 45);
+  const drawn = Math.min(s.core ?? s.items.length, between(r, 1, maxLines)), from = between(r, 0, s.items.length - 1);
+  let lines: Line[];
+  if (s.least === undefined) lines = linesOf(r, s, drawn, from);
+  else {
+    // A supplier not on file bills everything it did: from its first line on, or from any (a shop). Some bills are longer than others.
+    for (let k = 0; k < 2 * drawn; k++) r();
+    const own = rng(`lines|${o.seed}|${o.pack}|${s.key}|${i}|${issueDate}`);
+    lines = linesOf(own, s, Math.max(drawn, between(own, s.least, s.items.length)), s.kind === "hardware" ? between(own, 0, s.items.length - 1) : 0);
   }
   // A supplier with a contract in code (the licensor's fee, src/config/policy.ts) is paid only that amount, so its
   // practice invoice asks exactly it, in one line: what the console shows ready to pay, the engine then files (16 Dec 2026).
   const contracted = contractOf(s);
   if (contracted !== undefined) lines.splice(0, lines.length, { description: s.items[0]!.description, qty: 1, unitCents: contracted });
-  const no = `${NUMBER_PREFIX(s)}-${issueDate.slice(0, 4)}-${String(between(r, 100, 9_899) + i).padStart(4, "0")}`;
+  const nth = String(between(r, 100, 9_899) + i).padStart(4, "0"), no = s.numbers?.(issueDate.slice(0, 4), nth) ?? `${NUMBER_PREFIX(s)}-${issueDate.slice(0, 4)}-${nth}`;
   return {
     key: `${o.seed}-${o.pack}-${i + 1}`, scenario: "clean", fraud: false,
     supplier: { name: s.name, street: s.street, city: s.city, country: s.country, vatId: s.vatId, iban: s.iban, bic: s.bic, lang: s.lang, kind: s.kind },
@@ -334,6 +385,9 @@ function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string;
     expect: s.onFile ? { held: false, why: "a supplier on file, its own account, amounts that add up" } : { held: true, why: "a new supplier: a person checks its bank details and the CFO signs for it before it is paid" },
   };
 }
+
+/** An item as a line's own fields: what it is and what one costs. */
+const plainLine = (x: { description: string; unitCents: number }) => ({ description: x.description, unitCents: x.unitCents });
 
 const ON_FILE = [ON_FILE_BERGTEX, ON_FILE_STOCKLINE];
 const NEW = SUPPLIERS.filter((s) => !s.onFile);
@@ -358,10 +412,10 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
     case "multi_line": {
       // Several lines cannot be one contracted amount: a supplier with a contract in code is left out here. In a mixed
       // week most come from a supplier on file; elsewhere any supplier with three lines or more.
-      const known = ON_FILE.filter((x) => contractOf(x) === undefined), wide = NEW.filter((x) => x.items.length >= 3);
+      const known = ON_FILE.filter((x) => contractOf(x) === undefined), wide = NEW.filter((x) => (x.core ?? 0) >= 3);
       const s = o.pack === "mixed" && known.length ? (r() < 0.6 ? pick(r, known) : pick(r, wide)) : pick(r, [...known, ...wide]);
       const inv = invoiceFrom(r, s, i, o, 3);
-      const lines = inv.lines.length >= 2 ? inv.lines : [...inv.lines, { ...s.items.find((x) => x.description !== inv.lines[0]!.description)!, qty: 1 }];
+      const lines = inv.lines.length >= 2 ? inv.lines : [...inv.lines, { ...plainLine(s.items.find((x) => x.description !== inv.lines[0]!.description)!), qty: 1 }];
       return as(inv, { lines });
     }
     case "foreign_currency":
@@ -370,7 +424,7 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
       const s = pick(r, [ON_FILE_BERGTEX, ...NEW.filter((x) => x.kind === "hardware" || x.kind === "utilities")]);
       const inv = invoiceFrom(r, s, i, o, 1);
       const words = DOC_WORDS[s.lang];
-      return as(inv, { doc: "credit_note", invoiceNo: `CN-${inv.invoiceNo}`, lines: [{ description: words.creditLine(inv.lines[0]!.description), qty: 1, unitCents: Math.round(inv.lines[0]!.unitCents * 0.2) }],
+      return as(inv, { doc: "credit_note", invoiceNo: `CN-${inv.invoiceNo}`, lines: [{ description: words.creditLine(inv.lines[0]!.description), qty: 1, unitCents: Math.round(inv.lines[0]!.unitCents * (inv.lines[0]!.unitCents < 1_000 ? inv.lines[0]!.qty : 1) * 0.2) }],
         email: { ...inv.email!, subject: words.creditSubject(`CN-${inv.invoiceNo}`) },
         expect: { held: true, why: "a credit note: nothing is paid; a person sets it against the supplier's invoices" } });
     }
@@ -417,9 +471,9 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
 /** One invoice with one trap in it (27 Dec 2026: "try to fool Purser"): from a supplier on file; a copy comes after the invoice it copies. */
 export function trapPack(o: { seed: string; trap: (typeof FRAUD_SCENARIOS)[number]; today: string }): SandboxInvoice[] {
   const r = rng(`${o.seed}|trap|${o.trap}|${o.today}`), at = { seed: o.seed, pack: "fraud_week" as const, today: o.today };
-  if (o.trap !== "duplicate") return [build(r, o.trap, 0, at, [])];
+  if (o.trap !== "duplicate") return [byColour(build(r, o.trap, 0, at, []))];
   const first = { ...invoiceFrom(r, ON_FILE_BERGTEX, 0, at, 1), scenario: "clean" as const, fraud: false };
-  return [first, build(r, "duplicate", 1, at, [first])];
+  return [first, build(r, "duplicate", 1, at, [first])].map(byColour);
 }
 
 /** The most a practice invoice to sign comes to (cents): what a practice payment may be (src/config/practice.ts PRACTICE_NOW_MAX_CENTS). */
@@ -437,7 +491,7 @@ export function onePack(o: { seed: string; one: "small" | "big"; today: string; 
   // The big one is never near the limit: at its lowest the lines come to less, so whole rolls are added until it is well above.
   while (o.one === "big" && totalOf(inv) < caps.small + 10_000) inv.lines[0] = { ...inv.lines[0]!, qty: inv.lines[0]!.qty + 1 };
   if (o.one === "big" ? totalOf(inv) > MOST_BIG : totalOf(inv) > caps.small) throw new Error(`no ${o.one} practice invoice around ${caps.small} cents`);
-  return [inv];
+  return [byColour(inv)];
 }
 
 /** One invoice of a pack as its paper says it, before it is filed (POST /v1/sandbox/generate { plan: true }): never which one holds a trap. */
@@ -499,8 +553,8 @@ export const DOC_WORDS: Record<Lang, { bankChanged: string; urgent: string; urge
 };
 
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const groups = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
-const dateIn = (lang: Lang, iso: string) => {
+export const groups = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
+export const dateIn = (lang: Lang, iso: string) => {
   const [y, m, d] = iso.split("-") as [string, string, string];
   return lang === "en" ? `${Number(d)} ${MONTHS_EN[Number(m) - 1]} ${y}` : lang === "de" ? `${d}.${m}.${y}` : `${d}-${m}-${y}`.replace(/-/g, lang === "fr" ? "/" : "-");
 };
@@ -516,8 +570,11 @@ export function moneyIn(lang: Lang, cents: number, currency: Currency): string {
   return neg ? (lang === "en" || lang === "nl" ? `-${s}` : `-${s}`) : s;
 }
 
+/** An amount in a column, where the heading or the sum below says the currency: "1.234,56", "1,234.56", "1 234,56". */
+export const amountIn = (lang: Lang, cents: number): string => moneyIn(lang, cents, "EUR").replace(/€|EUR/, "").replace(/\s+/g, " ").replace(/^-\s+/, "-").trim();
+
 /** The VAT line's words for a case, per layout. */
-function vatWords(lang: Lang, v: SandboxInvoice["vat"]): { label: string; note: string | null } {
+export function vatWords(lang: Lang, v: SandboxInvoice["vat"]): { label: string; note: string | null } {
   const pct = `${v.pct}%`;
   const note: Record<VatCase, Record<Lang, string | null>> = {
     standard: { nl: null, de: null, fr: null, en: null },
@@ -527,7 +584,7 @@ function vatWords(lang: Lang, v: SandboxInvoice["vat"]): { label: string; note: 
     intra_eu: { nl: "Intracommunautaire levering, BTW 0%.", de: "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b UStG).", fr: "Livraison intracommunautaire exonérée (article 262 ter I du CGI).", en: "Intra-community supply of goods, 0% VAT." },
     outside_eu: { nl: "Buiten de EU: geen Nederlandse BTW.", de: "Nicht im Inland steuerbar.", fr: "Hors champ de la TVA française.", en: "Outside the scope of UK VAT: services to a business customer abroad." },
   };
-  const label = lang === "nl" ? `BTW ${pct}` : lang === "de" ? `MwSt. ${pct}` : lang === "fr" ? `VAT (TVA) ${pct}` : `VAT ${pct}`;
+  const label = lang === "nl" ? `BTW ${pct}` : lang === "de" ? `MwSt. ${pct}` : `VAT ${pct}`;
   return { label, note: note[v.case][lang] };
 }
 

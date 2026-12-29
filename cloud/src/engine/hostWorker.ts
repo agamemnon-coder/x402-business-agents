@@ -18,6 +18,9 @@ import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
 import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
+import TimesBold from "pdfkit/standard-fonts/TimesBold";
+import TimesItalic from "pdfkit/standard-fonts/TimesItalic";
+import TimesRoman from "pdfkit/standard-fonts/TimesRoman";
 import { EUR_FLOOR_CENTS, TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
 import { PRACTICE_FREE_CENTS } from "../../../src/config/practice.js";
 import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
@@ -158,12 +161,12 @@ let runtimeReady = false;
 /**
  * Once per isolate: the PDF reader without a worker thread, and the fonts the engine's PDFs use (pdfkit's browser build
  * carries none): Helvetica for the archive's and the records', Courier for the records' fingerprints (14 Nov: without
- * it the records PDF failed in the Worker; test/engine-pdf-fonts.test.ts holds the two lists equal).
+ * it the records PDF failed in the Worker), Times for the practice invoices of firms that use it (29 Dec; test/engine-pdf-fonts.test.ts holds the two lists equal).
  */
 function prepareRuntime(): void {
   if (runtimeReady) return;
   usePdfReader(readPdfInline);
-  (pdfkit as unknown as { registerStdFonts(...fonts: unknown[]): void }).registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold);
+  (pdfkit as unknown as { registerStdFonts(...fonts: unknown[]): void }).registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold, TimesRoman, TimesBold, TimesItalic);
   runtimeReady = true;
 }
 
