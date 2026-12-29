@@ -113,23 +113,20 @@ try {
   }
   /** What was in the page is gone, no grey form stands in its place, and sel is there. */
   const page_ = (hash: string, sel: string) => `location.hash.startsWith(${inScript(hash)})&&__w.old&&!__w.old.isConnected&&!document.querySelector('.skel')&&!!document.querySelector(${inScript(`#view ${sel}`)})`;
-  /** The stage has another heading. */
-  const next = "document.querySelector('#view h1').textContent!==__w.h1";
-  const step = (n: number) => `.hu-steps li:nth-child(${n}) button`, more = () => page.evaluate("document.querySelector('#wl-more').open=true");
   const go = async (hash: string, sel: string) => { await page.evaluate(`location.hash=${inScript(hash)}`); await page.waitForSelector(sel); await page.waitForTimeout(1200); };
 
-  // --- The first steps, with the pilot key alone ---------------------------------------------------------------------------
+  // --- The start, with the pilot key alone ---------------------------------------------------------------------------
   await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter");
   await onWelcome(page, { ten: false }); await page.evaluate("__w.heavy.clear()"); lag = LAG; await page.waitForTimeout(800);
-  await press("Tour: opened from the first step", "#wl-tour", page_("#/tour", "#tg-pays"), 1);
-  await press("Tour: a choice", "#tg-pays", "!!document.querySelector('#tg-next')", 0);
-  await press("Tour: next invoice", "#tg-next", "!!document.querySelector('#tg-stop')", 0);
-  await press("Tour: back to the first steps", "#tg-skip", page_("#/welcome", "#wl-get"), 1);
+  await press("Start: Turn on Face ID (its window)", "#wl-face", "!!document.querySelector('dialog.pkdlg[open]')", 1); await page.keyboard.press("Escape"); await page.waitForSelector("dialog.pkdlg", { state: "detached" });
+  await press("Start: later", "#wl-later", "!!document.querySelector('.wg[data-at=do]')", 0);
+  await press("Start: Test an invoice", "#wl-own", page_("#/own", "#own-pick"), 1); await go("#/welcome", "#wl-trick");
+  await press("Start: Fool Purser", "#wl-trick", page_("#/fool", "#fo-changed_iban"), 1);
+  await press("Fool Purser: back to the start", "#fo-back", page_("#/welcome", "#wl-own"), 1); await go("#/fool", "#fo-changed_iban");
   // The making of an invoice is the live stage's own (another walk): here only that the press is answered.
-  await press("First steps: Bring it in (its answer apart)", "#wl-get", next, 9, { settle: 1500 });
-  await press("First steps: on to the next step", "#wl-next", next, 0);
-  await press("First steps: skip this step", "#wl-skip1", next, 0);
-  await more(); await press("First steps: a step from the list", step(2), next, 0);
+  await press("Fool Purser: a trap (its answer apart)", "#fo-changed_iban", "!!document.querySelector('dialog.lvs')", 0, { settle: 0 });
+  await page.waitForSelector("#fo-again", { timeout: 60_000 * SLOW }); await page.waitForSelector("dialog.lvs", { state: "detached" });
+  await press("Fool Purser: another trap", "#fo-again", "!!document.querySelector('#fo-changed_iban')", 0);
   // Ten more, so that every page has something to show.
   await page.evaluate("api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10,seed:'press-speed'}})");
 
@@ -156,10 +153,10 @@ try {
   await press("Invoice: Approve (until Face ID asks)", "#pay .acts .btn.sign", device, 1, { settle: 3000 });
   ok(/signed|paid/i.test(await page.locator("#view").innerText()), "the signature was taken");
 
-  // --- The switch, and the small ones Purser pays by itself --------------------------------------------------------------------------
-  await go("#/welcome", "#wl-small");
-  await press("First steps: Switch on and pay (it starts)", "#wl-small", "!!document.querySelector('.sg.busy')", 0, { settle: 0 });
-  await page.waitForSelector("#wl-small", { state: "detached", timeout: 60_000 });
+  // --- The switch in the Sandbox, with which Purser pays small practice invoices by itself --------------------------------------------------------------------------
+  await go("#/sandbox", "#practice-limit .btn"); const row = await page.textContent("#practice-limit") ?? "";
+  await press("Sandbox: switch the practice limit on (it starts)", "#practice-limit .btn", "document.querySelector('#practice-limit .btn').disabled", 0, { settle: 0 });
+  await page.waitForFunction((was) => (document.querySelector("#practice-limit")?.textContent ?? was) !== was, row, { timeout: 60_000 * SLOW }); ok(true, "and the row says how it stands now");
   const heavy = await page.evaluate("[...__w.heavy]") as string[];
   ok(!heavy.length, `what moves is moved by transform and opacity alone${heavy.length ? `: ${heavy.slice(0, 12).join("; ")}` : ""}`);
   ok(!errors.length, `no error in the page${errors.length ? `: ${errors[0]!.slice(0, 300)}` : ""}`);

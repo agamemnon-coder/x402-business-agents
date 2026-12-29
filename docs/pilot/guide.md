@@ -10,11 +10,10 @@ and never paid here.
    the link: until you have a passkey it is the only way back in. It works for 7 days; ask us for a new one after that.
    Use only that address: your passkeys are bound to it (`RP_ID`), and the public demo (`/try`) is not your company's
    portal.
-2. **Three short screens** say what Purser does, with one button. The last one says **Start**. A tour of three pages is one press away on the first steps.
-   Nothing comes in before you press.
-3. **The five first steps.** Bring in one practice invoice. Try one with a trap, and see why Purser stops it. Sign one:
-   here you make your passkey (Face ID, Windows Hello or a security key). Let Purser pay a small one. Then try one of your
-   own. You can skip a step.
+2. **Two short screens:** a thank-you, and what you can do here. Then turn on Face ID (or Windows Hello, or a security key):
+   that makes your passkey. You can also do it later; the first payment asks for it. Nothing comes in before you press.
+3. **Three things to do, in any order.** Test an invoice: choose a PDF of your own, and see what Purser finds on it. Fool
+   Purser: pick a trap, and see whether it is found. Or look around. What you did gets a tick.
 4. **Your first own invoice:** under **Money**, **Invoices**, **Upload invoice**. This opens once Purser has recorded the
    agreement you signed ([agreement-gate.md](agreement-gate.md)). A PDF reads best; a sharp photo (JPEG or PNG) works too.
 

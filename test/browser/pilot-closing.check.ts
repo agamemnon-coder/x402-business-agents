@@ -93,12 +93,12 @@ try {
   await seedCommittedSanctionsList(env.sql);
   const a = await company("pilot-een", "Bakker Techniek", "en"); await recordTestAgreement(env.sql, a.id, new Date());
   const { page, errors } = await signIn(a.key);
-  // The ten practice invoices came in while the first minute played; the two questions come last on the Welcome page now
-  // (./pilot-welcome.check.ts walks them), so the answer is given here by the route the form sends it to.
-  // The step Purser pays by itself is the fourth; the first ones are skipped here.
-  for (const k of ["held", "sign"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
-  await page.waitForSelector("#wl-small", { timeout: 60_000 });
-  await page.click("#wl-small"); await page.check("#privacy-ok"); await page.click("#pk-first"); await page.waitForSelector("#wl-small-step.done", { state: "attached", timeout: 60_000 });
+  // Ten practice invoices came in at the start. The practice limit is a row in the Sandbox: with the passkey, and then the small
+  // ones that wait for nobody are paid by Purser itself. The two questions stand in the end report (./end-report.check.ts walks
+  // them), so the answer is given here by the route that form sends it to.
+  await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#practice-limit .btn", { timeout: 60_000 }); await page.click("#practice-limit .btn"); await page.check("#privacy-ok"); await page.click("#pk-first");
+  await page.waitForFunction(() => /Switch off/.test(document.querySelector("#practice-limit")?.textContent ?? ""), undefined, { timeout: 60_000 });
+  const alone = await page.evaluate("(async()=>{let n=0;for(const i of (await api('/v1/engine/invoices')).items.filter(wlSmall))if((await api('/v1/engine/invoices/'+i.id+'/pay',{method:'POST',body:{}})).alone)n++;return n})()") as number; ok(alone > 0, `with the practice limit on, Purser paid ${alone} small ones without a signature`);
   // Four invoices of its own, one of them twice, with the person's own session (the first passkey ends the key).
   const mine = await page.evaluate("Object.values(sessionStorage).map((v) => { try { return JSON.parse(v).token } catch { return null } }).find(Boolean)") as string;
   ok((await call("POST", "/v1/sandbox/time", mine, { invoices: 120, invoices_per: "month", hours: 26, hours_per: "month" })).status < 300, "the two questions are answered");

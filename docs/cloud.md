@@ -736,7 +736,7 @@ out of Purser from `GET /v1/connections`, each with its label and its guide, and
 [Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over, makes
 the owner's passkey, shows the inbox address and makes the runner's sync key with the one command to run; the starter
 key can then be revoked from the same screen. A sandbox company's key opens the company at once, without a passkey: the
-welcome, then the first steps ([pilot/sandbox.md](pilot/sandbox.md#the-first-steps)). Where the company's engine runs in
+welcome, then Face ID and three things to do ([pilot/sandbox.md](pilot/sandbox.md#the-start)). Where the company's engine runs in
 Purser Cloud (test money), an invoice is filed and signed on its own page with the passkey, and the engine pays it. A
 company with its own runner approves there, and the console only shows it. The hand-in film of 13 November shows it as it was then: "The console reads and manages; it never pays",
 and payments were approved on the CFO's phone with Face ID, through the runner.
@@ -1100,7 +1100,7 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   IBAN a test IBAN only, then rendered by the engine into the same stamped PDF as a generated one and filed through
   the same inbox, so the same checks decide. An invoice the person marks as made up (`made_up`) counts with the practice
   ones and needs no agreement. An uploaded PDF counts as `upload`.
-- **An invoice of one's own.** `#/own` (`cloud/src/consoleOwn.ts`): the PDF is drawn and
+- **An invoice of one's own.** `#/own`, from the first page of a pilot and the Sandbox (`cloud/src/consoleOwn.ts`): the PDF is drawn and
   read in the sandboxed frame below, and a test sends four values of it (total, VAT rate, two dates) with stand-ins for
   the rest, as a made-up invoice. Of text a person does not see (the engine's own walk, `src/ap/pdfHidden.ts`, runs in
   the frame) only how it was hidden goes along, as `seen_on_device`: `src/ap/inbox.ts` `deviceFinding` holds the invoice

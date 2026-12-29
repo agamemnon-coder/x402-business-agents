@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from "playwright";
-import { makePasskey, onWelcome } from "./pilotEnter.js";
+import { FIRST_PAGE, makePasskey, onWelcome } from "./pilotEnter.js";
 import { handle } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
@@ -114,13 +114,16 @@ const walks: Record<string, () => Promise<void>> = {
     const w = await company("bakkerij-opnieuw"), p = await w.phone();
     await w.start(p);
     // Back from the first page: she is in, so no log-in card and no field for a key.
-    await p.page.goBack().catch(() => undefined); await p.page.waitForSelector("#wl-now h1", { timeout: 20_000 });
+    await p.page.goBack().catch(() => undefined); await p.page.waitForSelector(FIRST_PAGE, { timeout: 20_000 });
     ok(await p.page.locator("#start-key, #pilot-key").count() === 0, "back from the first page: still in, and not asked for the key again");
-    // The list of invoices does not come: said so, with one button, and never "let ten come in".
+    // The engine's list of invoices does not come. The first page never waits for it and stands as it is, with no tick; the page about
+    // invoices still has them. Once it comes, the tick is there.
     await p.page.route("**/v1/engine/invoices", (r) => r.fulfill({ status: 503, json: { error: "away" } }));
-    await p.page.reload(); await p.page.waitForSelector("#wl-again", { timeout: 20_000 });
-    ok(await p.page.locator("#wl-get").count() === 0, "invoices that could not be read are not called none");
-    await p.page.unroute("**/v1/engine/invoices"); await p.page.click("#wl-again"); await p.page.waitForSelector("#wl-more:not([hidden])", { timeout: 20_000 }); ok(await p.page.locator("#wl-again").count() === 0, "Try again reads them");
+    await p.page.reload(); await p.page.waitForSelector("#wl-later", { timeout: 20_000 }); await p.page.click("#wl-later"); await p.page.waitForSelector('.wg[data-at="do"]'); await p.page.waitForTimeout(700);
+    ok(await p.page.locator(".wg-c").count() === 3 && await p.page.locator(".wg-c.done, .wg .note-bad").count() === 0, "invoices that could not be read hold the first page up in nothing, and tick nothing off");
+    await p.page.goto(`${w.ORIGIN}/#/invoices`); await p.page.waitForSelector("a[href*='#/invoices/AP-']", { timeout: 20_000 });
+    ok(await p.page.locator("#view a[href*='#/invoices/AP-']").count() >= 10, "and the page about invoices lists them from the company's own records, and does not call them none");
+    await p.page.unroute("**/v1/engine/invoices"); await p.page.goto(`${w.ORIGIN}/#/welcome`); await p.page.waitForSelector("#wl-trick.done", { timeout: 20_000 }); ok(true, "once they come, the trap Purser found has its tick");
     // An amount as people here write it.
     await w.go(p.page, "sandbox", "#sm-price, details:has(#sm-price)");
     await p.page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (d.querySelector("#sm-price")) d.open = true; });

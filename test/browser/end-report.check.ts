@@ -75,7 +75,7 @@ try {
   await page.click("#rp-talk"); await page.fill("#rp-text", "Kan ik mijn eigen bank koppelen?"); await page.click("#rp-send"); await page.waitForSelector(".rp-talk .note-ok");
   ok((await notes()).some((x) => x.text === "[question · #/report] Ik wil met Max praten. Kan ik mijn eigen bank koppelen?"), "talking to Max is a note in the pilot desk, in the person's words"); await look(page, "5-asked");
   await page.goto(`${ORIGIN}/#/pilot`); await page.click("#hu-enough"); await page.waitForSelector("#rp-list"); ok((await notes()).filter((x) => x.id === "fb_enough").length === 1, "pressed again, nothing more is sent");
-  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-enough"); ok(true, "the end of the first steps offers it as the quiet choice"); await look(page, "6-welcome");
+  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-enough"); ok(true, "the first page offers it as the quiet choice, once something was tried"); await look(page, "6-welcome");
   await page.click("#wl-enough"); await page.waitForSelector("#rp-list");
   const B = await c.tenant("end-many", { sandbox: true }); await endFirm(c, B, many(30), new Date(Date.now() - 6 * 3_600_000).toISOString());
   const two = await open(B, "end-many", "en"); await two.goto(`${ORIGIN}/#/report`); await two.waitForSelector("#rp-show"); await look(two, "7-report-thirty");

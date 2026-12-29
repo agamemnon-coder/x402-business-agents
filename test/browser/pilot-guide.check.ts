@@ -1,10 +1,9 @@
-// The guide of a pilot in Chromium (27 Dec 2026): the first minute while Purser reads slowly (each line once, a count that
-// only rises), the tour after it, the first steps by name, the pilot's own page with its ways to say something, and the pages
-// a new company meets: every one opens, fits, and says nothing that is not so for a company of one person.
+// The pages around a pilot's start in Chromium (27 Dec 2026; since 29 Dec without a tour): Fool Purser with each of its traps, what Home
+// says to a company that tried nothing yet, the pilot's own page with its ways to say something, and the pages a new company meets:
+// every one opens, fits, and says nothing that is not so for a company of one person. The start itself is pilot-welcome.check.ts.
 // A virtual authenticator stands in for Face ID; nothing leaves this machine. Test money only.
-// PART=film takes the first half (the minute, the tour), PART=pages the second (the pages, the Sandbox, paper); none: both.
 // Run: npx tsx test/browser/pilot-guide.check.ts [screenshot dir] [only pictures with this in their name]
-import { acceptTerms, makePasskey, onWelcome } from "./pilotEnter.js";
+import { FIRST_PAGE, makePasskey, onWelcome } from "./pilotEnter.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,13 +14,14 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { TRAPS } from "../../cloud/src/consoleSandboxMore.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
 // CHECK_SLOW=4 waits longer on a busy machine; a second argument takes only the pictures with that in their name.
 const shots = process.argv[2] ?? "", only = process.argv[3] ?? "", SLOW = Number(process.env.CHECK_SLOW ?? 1);
 if (shots) mkdirSync(shots, { recursive: true });
-const PORT = 8600 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
+const PORT = 10690 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "pilot-guide-"));
 let failed = 0;
 const seen: string[] = [];
@@ -32,7 +32,7 @@ const env: CloudEnv = {
   sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "k".repeat(48), adminTokenSha256: "", adminKeys: admin.entry,
   rpId: "localhost", origin: ORIGIN, mailDomain: "in.localhost.test", rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 },
   noSamples: true, adminPasskeys: "required",
-  asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2"), { headers: { "content-type": "font/woff2" } }) : null),
+  asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : path === "/assets/inter.woff2" || path === "/assets/mona-sans.woff2" ? new Response(readFileSync(`src/ui/${path.slice(8)}`), { headers: { "content-type": "font/woff2" } }) : null),
 };
 env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
 const server = createServer(async (req, res) => {
@@ -43,9 +43,7 @@ const server = createServer(async (req, res) => {
   res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
-// Software drawing is allowed here (the page itself refuses it and shows the still picture), so the moving one is walked too.
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-const SOFT_GL = "{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){return g.call(this,t,t==='webgl'?{...o,failIfMajorPerformanceCaveat:false}:o)}}";
+const browser = await chromium.launch();
 const LOOKS = [["desktop-light", 1440, 900, "light"], ["desktop-dark", 1440, 900, "dark"], ["phone-light", 390, 844, "light"], ["phone-dark", 390, 844, "dark"]] as const;
 /** The page as it is, in light and dark, on a desktop and a phone. */
 async function look(p: Page, name: string, fullPage = false) {
@@ -56,9 +54,8 @@ async function look(p: Page, name: string, fullPage = false) {
   }
   await p.setViewportSize({ width: 1440, height: 900 });
 }
-async function person(calm = false) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.SCALE ?? 1), colorScheme: "light", reducedMotion: calm ? "reduce" : "no-preference", permissions: ["clipboard-read", "clipboard-write"] });
-  if (!calm) await ctx.addInitScript(SOFT_GL);
+async function person() {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.SCALE ?? 1), colorScheme: "light", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage(), errors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) { errors.push(m.text()); seen.push(m.text()); } });
   page.on("pageerror", (e) => { errors.push(String(e)); seen.push(String(e)); });
@@ -74,51 +71,38 @@ try {
   const auth = { authorization: `Bearer ${admin.key}`, "content-type": "application/json" };
   const made = (await (await handle(new Request(`${ORIGIN}/v1/admin/tenants`, { method: "POST", headers: auth, body: JSON.stringify({ slug: "pilot-gids", name: "Pilot 01", owner: { display_name: "Sam" }, sandbox: true }) }), { ...env, adminPasskeys: "registered" } as CloudEnv)).json()) as { api_key: string };
   const { page, errors } = await person();
-  const PART = process.env.PART ?? "";
-  if (PART !== "pages") {
-    // The film, by its own clock: each line once, and nothing asked of the server for it.
-    const made1: string[] = []; page.on("request", (r) => { if (r.method() === "POST" && !/auth|usage|company$/.test(r.url())) made1.push(r.url()); });
-    await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
-    await page.waitForSelector("#opening[open]", { timeout: 15_000 });
-    await page.waitForSelector("#opening .po-win.in"); const heads: string[] = [];
-    for (let k = 0; k < 3; k++) { await page.waitForTimeout(k === 1 ? 6000 : 900); heads.push(await page.innerText("#opening h1")); await page.click("#po-next"); }
-    ok(new Set(heads).size === 3 && made1.length === 0, `three screens, each says its own, and nothing was sent for them (${heads.join(" | ")}) ${made1.join(" ")}`);
-    await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); ok(await page.locator("#wl-now :is(a, button)").count() === 2, "the first step has one button, and one quiet link to the tour"); await page.click("#wl-tour"); await page.waitForSelector(".tr h1");
-    // The tour (28 Dec 2026): three example invoices. The person says what they would do, then sees what Purser does and why.
-    const told: string[] = [];
-    for (const [k, choice] of ["pays", "sign", "sign"].entries()) {
-      await page.waitForSelector("#tg-stop"); await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
-      if (k === 1) ok(await page.locator(".iv-w, .iv-s").count() === 0 && /4931.*2051/s.test(await page.innerText(".iv")), "before the choice the paper shows both accounts, and not what Purser does");
-      await page.click(`#tg-${choice}`); await page.waitForSelector("#tg-next"); told.push((await page.innerText(".sg-in")).replace(/\s+/g, " ") + " / " + (await page.innerText(".iv-s"))); await look(page, `c-tour-${k}b`);
-      ok(await page.locator(".sg .btn").count() === 1, "one button, for the next one"); await page.click("#tg-next");
-    }
-    await page.waitForSelector("#tr-next"); await page.waitForTimeout(400); await look(page, "c-tour-3");
-    ok(/^Purser pays this one\. You said the same\..*Paid by Purser$/.test(told[0]!) && /^Purser stops this one\. You said something else\. The bank account.*Stopped$/.test(told[1]!) && /^This one waits for you\. You said the same\..*Waiting for your Face ID$/.test(told[2]!), `choose, then see what Purser does (${told.join(" | ")})`);
-    ok(/agree on 2 of 3/.test(await page.innerText(".sg-in")) && await page.locator(".iv-ls > .iv-r").count() === 3, "at the end the three together, and how often you agreed");
-    await page.click("#tr-next"); await page.waitForSelector("#wl-get"); await look(page, "d-start", true); ok(made1.length === 0, "and still nothing was made");
-    await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); await page.click("#wl-next"); await page.click("#wl-more > summary"); await look(page, "d-steps", true);
-    ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
-    // Pressed again after an answer that was lost, or while it is still on its way elsewhere: the same invoice, never a second.
-    const count = async () => (await page.evaluate("api('/v1/engine/invoices').then((r)=>r.items.length)")) as number;
-    let lost = false; await page.route("**/v1/sandbox/generate", async (r) => { if (lost || !/"at":/.test(r.request().postData() ?? "")) return r.fallback(); lost = true; await r.fetch(); await r.abort(); });
-    await page.click("#wl-held-in"); await page.waitForSelector("dialog.lvs.end .lv-go"); ok(/did not come in|did not work/.test(await page.innerText("dialog.lvs")), "a lost answer is said on the stage"); await page.click("dialog.lvs .lv-go"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
-    ok(await count() === 2, "an answer that was lost costs no second invoice");
-    // Skipped is not done: no tick, still in the list, and the end does not say it was seen.
-    for (const k of ["held", "sign", "small", "own"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
-    await page.waitForSelector("#wl-all"); const end = await page.innerText("#wl-now"); await look(page, "d-skipped", true);
-    ok(/You skipped a step/.test(end) && !/You saw it read/.test(end) && await page.locator(".hu-steps li.done").count() === 1 && await page.locator(".hu-steps li button").count() === 4 && /1 of 5/.test(await page.innerText(".hu-sh")), `skipped steps stay open: ${end.replace(/\s+/g, " ").slice(0, 160)}`);
-    await page.click("#wl-held-step button"); await page.waitForSelector("a#wl-held"); ok(true, "and one is picked again from the list");
-    // A note that was typed is never lost: not by Escape, not by another button.
-    await page.goto(`${ORIGIN}/#/pilot`); await page.click("#hu-note"); await page.fill("#fbx-text", "A long story"); await page.keyboard.press("Escape"); await page.click("#hu-note");
-    ok(await page.inputValue("#fbx-text") === "A long story" && await page.locator('.fb-kinds [aria-pressed="true"]').innerText() === "Idea", "what was typed is still there"); await page.fill("#fbx-text", ""); await page.keyboard.press("Escape");
-  } else { await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page); await page.waitForSelector("#wl-held-step.now", { state: "attached", timeout: 60_000 }); }
-  if (PART !== "film") {
+  await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page, { ten: false });
+  const words = async (sel: string) => (await page.innerText(sel)).replace(/\s+/g, " ").trim(), count = async () => (await page.evaluate("api('/v1/engine/invoices').then((r)=>r.items.length)")) as number;
+  // Home leads a company that tried nothing yet to the first page, and says what for; once something was tried it no longer does.
+  await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector("#td-welcome"); await look(page, "a-home-new", true); ok(!/step/i.test(await words("#view")), `Home: ${(await words("#view")).slice(0, 160)}`); await page.click("#td-welcome"); await page.waitForSelector(FIRST_PAGE); ok(page.url().endsWith("#/welcome"), "Home leads whoever tried nothing yet to the first page");
+  // Fool Purser: every trap, one press each. One press is one invoice, and the page says what the engine answered.
+  const WHY: Record<(typeof TRAPS)[number], RegExp> = { changed_iban: /account/i, lookalike: /name looks like/i, duplicate: /twice|before|already|same|duplicate/i, inflated: /total|amount|add/i, urgent_email: /without your checks|sender|steer an AI/i }; // The engine names one of three true reasons, by the words that supplier happens to use.
+  await page.goto(`${ORIGIN}/#/fool`); await page.waitForSelector("#fo-changed_iban"); ok(await page.locator(".fo-r").count() === TRAPS.length + 1 && await count() === 0, "Fool Purser: five traps and hidden text, and nothing made by opening it");
+  // The answer to the first press is lost: said on the stage. Pressed again it is the same invoice, never a second.
+  let lost = false; await page.route("**/v1/sandbox/generate", async (r) => { if (lost || !/"at":/.test(r.request().postData() ?? "")) return r.fallback(); lost = true; await r.fetch(); await r.abort(); });
+  await page.click(`#fo-${TRAPS[0]}`); await page.waitForSelector("dialog.lvs.end .lv-go", { timeout: 60_000 * SLOW }); ok(/did not come in|did not work/.test(await page.innerText("dialog.lvs")), "a lost answer is said on the stage"); await page.click("dialog.lvs .lv-go"); await page.waitForSelector(".fo-said .note-bad"); await look(page, "b-fool-lost"); const had = await count();
+  for (const [n, k] of TRAPS.entries()) {
+    if (await page.locator("#fo-again").count()) { await page.click("#fo-again"); await page.waitForSelector(`#fo-${k}`); }
+    const before = await count(); await page.click(`#fo-${k}`); await page.waitForSelector("#fo-see", { timeout: 60_000 * SLOW }); await page.waitForSelector("dialog.lvs", { state: "detached" }); await page.waitForTimeout(300);
+    const said = await words("#view .sg-in"), more = await count() - before; ok(/^Caught\./.test(said) && WHY[k].test(said), `${k} is caught, with why (${said})`);
+    if (n === 0) ok(had === 1 && more === 0, "an answer that was lost costs no second invoice"); else ok(k === "duplicate" ? more >= 1 && more <= 2 : more === 1, `${k}: one press, ${more} invoice${more === 1 ? "" : "s, the first and the same once more"}`);
+    await look(page, `b-fool-${k}`); if (n === 0) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); ok(await page.evaluate("document.querySelector('#fo-see').getBoundingClientRect().bottom<=innerHeight-62"), "on a phone the way to the invoice stands above the bar at the bottom"); await page.setViewportSize({ width: 1440, height: 900 }); }
+  }
+  const at = await page.getAttribute("#fo-see", "href"); await page.click("#fo-see"); await page.waitForSelector(".dhead", { timeout: 20_000 * SLOW }); ok(!!at && page.url().endsWith(at), "See the invoice opens that invoice");
+  await page.goto(`${ORIGIN}/#/fool`); await page.waitForSelector("#fo-hidden"); await page.click("#fo-hidden"); await page.waitForSelector("#own-go", { timeout: 40_000 * SLOW }); ok(/#\/own/.test(page.url()) && /hidden text/i.test(await words("#view h1")), `hidden text goes by way of a PDF, which the page brings along and reads (${await words("#view h1")})`);
+  await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector(".td-h"); await page.waitForTimeout(600); ok(await page.locator("#td-welcome").count() === 0, "once something was tried, Home sends nobody back to the start");
   await page.goto(`${ORIGIN}/#/pilot`); await page.waitForSelector("#hu-note"); await look(page, "e-pilot", true);
   ok(await page.locator(".sg .btn").count() === 1 && await page.locator(".hu-a").count() === 3 && await page.locator(".hu-r").count() >= 5, "Your pilot: one button to write, one question on the paper, and what to try in lines");
   await page.click("#hu-q-yes"); await page.waitForSelector("#hu-q-yes[aria-pressed=true]"); const yes = await env.sql.first<{ text: string }>("SELECT text FROM pilot_feedback LIMIT 1", []); ok(yes?.text === "[answer] yes", `the answer is kept: ${yes?.text}`); await env.sql.run("DELETE FROM pilot_feedback", []);
+  // A note that was typed is never lost: not by Escape, not by another button.
+  await page.click("#hu-note"); await page.fill("#fbx-text", "A long story"); await page.keyboard.press("Escape"); await page.click("#hu-note");
+  ok(await page.inputValue("#fbx-text") === "A long story" && await page.locator('.fb-kinds [aria-pressed="true"]').innerText() === "Idea", "what was typed is still there"); await page.fill("#fbx-text", ""); await page.keyboard.press("Escape");
   await page.click("#hu-note"); await page.fill("#fbx-text", "A made-up note"); await page.click("#fbx-send"); await page.waitForSelector("#fbpanel .note-ok, #fbpanel .note-bad"); ok(await page.locator("#fbpanel .note-ok").count() === 1, `sent: ${await page.locator("#fbpanel [role=status]").last().innerText()}`);
   const note = await env.sql.first<{ text: string }>("SELECT text FROM pilot_feedback LIMIT 1", []);
   ok(/^\[idea · #\/pilot\] A made-up note$/.test(note?.text ?? ""), `an idea reaches the desk as an idea: ${note?.text}`); await look(page, "e2-note"); await page.keyboard.press("Escape");
+  // What there is to try, in lines: each opens its page, and the welcome plays once more and makes nothing.
+  const lines = await page.$$eval(".hu-r", (l) => l.map((e) => e.getAttribute("href"))); ok(["#/own", "#/fool", "#/sandbox"].every((x) => lines.includes(x)) && !lines.includes("#/tour"), `lines to try (${lines.join(" ")})`); const stood = await count();
+  await page.click("button.hu-r"); await page.waitForSelector("#opening .po-win.in", { state: "attached" }); await page.waitForTimeout(500); await page.click("#po-next"); await page.waitForSelector('#opening[data-s="2"]'); await page.keyboard.press("Escape"); await page.waitForSelector("#opening", { state: "detached" }); ok(await count() === stood && page.url().endsWith("#/pilot"), "The welcome plays from here once more, makes nothing, and leaves one on this page");
   for (const [k, h, sel] of [["f-home", "#/overview", ".td-page, .td-h, #view h1"], ["g-sandbox", "#/sandbox", "#view h1"], ["h-suppliers", "#/suppliers", "#view table"], ["i-security", "#/security", "#view .st-row"], ["j-company", "#/company", ".cmark"], ["k-reading", "#/settings?at=reading", ".rd-few"], ["l-books", "#/books", "#view h1"], ["m-agents", "#/agents", "#view h1"], ["n-connections", "#/connections", "#view h1"]] as const) {
     await page.goto(`${ORIGIN}/${h}`); await page.waitForSelector(sel); await page.waitForTimeout(500); await look(page, k, true);
   }
@@ -136,7 +120,6 @@ try {
   await page.fill("#sm-ai", 'Sure! ```json\n[{"supplier":"Made Up Paper","invoice_no":"MP-1","issue_date":"2026-12-01","due_date":"2026-12-31","vat_rate":21,"lines":[{"description":"Paper","quantity":2,"unit_price":"40.00"}]}]\n```');
   const g = page.locator("details.fold", { has: page.locator("#sm-ai") }); await g.locator(".sm-ok input").check(); await g.locator(".btn.primary").click(); await g.locator(".note-ok, .note-bad").first().waitFor({ timeout: 25_000 }); ok(/^1 came in/.test(await g.locator("[role=status]").innerText()), "and what their own AI made");
   if (shots) { await page.goto(`${ORIGIN}/#/books`); await page.waitForSelector("#view .bsc"); await page.waitForTimeout(900); await page.pdf({ path: join(shots, "books.pdf"), format: "A4" }); }
-  }
   ok(errors.length === 0, `no console error: ${errors.join(" | ").slice(0, 300)}`);
 } catch (e) { failed++; for (const p of browser.contexts().flatMap((x) => x.pages())) console.log("at", p.url(), (await p.innerText("#view").catch(() => "")).slice(0, 300).replace(/\s+/g, " "), "|", seen.join(" | ").slice(0, 400)); console.log("FAIL ", e instanceof Error ? e.stack?.slice(0, 900) : e); }
 finally { await browser.close(); server.close(); rmSync(dir, { recursive: true, force: true }); }
