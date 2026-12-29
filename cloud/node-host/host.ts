@@ -16,6 +16,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { EngineNamespace } from "../src/engine/client.js";
 import { companyState } from "../src/engine/closedCompany.js";
+import { EngineClosed, openableCompany } from "../src/engine/openable.js";
 import type { HostEnv } from "../src/engine/hostWorker.js";
 import type { CompanyEngine, EngineAnswer } from "../src/engine/object.js";
 import { logEvent } from "../src/log.js";
@@ -57,6 +58,8 @@ interface Live {
   engine: CompanyEngine;
   timer: ReturnType<typeof setTimeout> | null;
   ringing: boolean;
+  /** Calls that have not answered yet. */
+  calls: number;
   /** Its engine was opened here, or it is new: what a crash left without an alarm has one again (../src/engine/object.ts started()). */
   lookedAt: boolean;
   /** To be rung whatever its file says: it was not looked at yet, or its last ring failed. */
@@ -66,6 +69,7 @@ interface Live {
   notBefore: number;
 }
 
+const DISK_FULL = "the disk was full: what this company was to keep may be missing";
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** A binding whose every call first has the lease confirmed where it is kept: a host that was taken over asks no bank. */
@@ -180,15 +184,23 @@ export class NodeHost {
     if (this.over) return { ok: false, error: `${this.over}; nothing was done` };
     // The object refuses another company too, from its first call on (its pin); here also before that first call.
     if (id !== tenantId) return { ok: false, error: "this engine is another company's" };
-    let run: Promise<EngineAnswer> | null = null;
+    let run: Promise<EngineAnswer> | null = null, live: Live | null = null;
     try {
+      live = this.live(tenantId);
+      live.calls++;
       // Copied both ways, as across a Durable Object's stub: neither side can change what the other holds.
-      run = this.live(tenantId).engine.call(tenantId, method, structuredClone(args));
+      run = live.engine.call(tenantId, method, structuredClone(args));
       this.running.add(run);
       return structuredClone(await run);
     } catch (e) {
       return { ok: false, error: words(e) };
-    } finally { if (run) this.running.delete(run); }
+    } finally {
+      if (run) this.running.delete(run);
+      if (live) {
+        live.calls--;
+        if (live.storage.full && !live.owed) { this.failed(live, "node_host_disk_full", new Error(DISK_FULL)); this.arm(live); }
+      }
+    }
   }
 
   /** The company's one object, its file opened on first use. A file that is refused is looked at again on the next call. */
@@ -208,7 +220,7 @@ export class NodeHost {
       this.enlist(id);
       storage = new CompanyStorage(db, () => { this.lease.check(); }, name);
     } catch (e) { db.close(); throw e; }
-    const live: Live = { id, storage, engine: new this.Engine({ storage }, this.env), timer: null, ringing: false, lookedAt: isNew, owed: !isNew, failed: 0, notBefore: 0 };
+    const live: Live = { id, storage, engine: new this.Engine({ storage }, this.env), timer: null, ringing: false, calls: 0, lookedAt: isNew, owed: !isNew, failed: 0, notBefore: 0 };
     storage.onAlarm = () => { this.arm(live); };
     this.companies.set(id, live);
     this.arm(live);
@@ -239,12 +251,16 @@ export class NodeHost {
 
   /** Rings it, one at a time per company. Its row goes only when the object answered: a host that dies during it rings again. */
   private async ring(live: Live): Promise<void> {
+    if (live.storage.full) { this.anew(live); return; }
     live.ringing = true;
     const run = (async () => {
       try {
         const at = live.storage.alarmAt(), sets = live.storage.alarmSets, now = Date.now();
-        await this.lookAt(live);
-        await live.engine.alarm();
+        // The alarm is rung whatever the look found: a payout that may be at the bank is looked up also when something else fails.
+        const found = await this.lookAt(live).then(() => null, (e: unknown) => ({ e }));
+        try { await live.engine.alarm(); } catch (e) { throw found ? new Error(`${words(found.e)}; and its alarm: ${words(e)}`) : e; }
+        if (found) throw found.e;
+        if (live.storage.full) throw new Error(DISK_FULL);
         // One the object set meanwhile stands, and so does one that was not due yet.
         if (live.storage.alarmSets === sets && at !== null && at <= now) await live.storage.deleteAlarm();
         live.owed = false; live.failed = 0; live.notBefore = 0;
@@ -255,6 +271,19 @@ export class NodeHost {
     this.running.delete(run);
     live.ringing = false;
     this.arm(live);
+  }
+
+  /**
+   * After a write was lost to a full disk: the company as a restart would find it, once none of its calls is under way. Its
+   * file is closed first, so the engine it had does nothing more, then opened and looked at. Full still: the same again, later.
+   */
+  private anew(live: Live): void {
+    if (live.calls > 0) { live.notBefore = Date.now() + again(0); this.arm(live); return; }
+    this.companies.delete(live.id);
+    live.storage.close("the disk was full, and it is opened anew");
+    this.openAtStart(live.id, 0);
+    const next = this.companies.get(live.id);
+    if (next) next.failed = live.failed;
   }
 
   /** It is rung again, later each time, for as long as the host runs and its file answers; nothing has to be written for that. */
@@ -276,7 +305,11 @@ export class NodeHost {
     if (state === "unreadable") throw new Error("whether this company is open could not be read");
     if (state === "open") {
       const answer = await live.engine.call(live.id, "status", []);
-      if (!answer.ok) throw new Error(answer.error);
+      if (!answer.ok) {
+        // A visitor's test company past its time: its engine never opens again, so nothing in it waits, and that is no fault.
+        const gone = await openableCompany(d1Sql(this.db), live.id, new Date()).then(() => false, (e: unknown) => e instanceof EngineClosed);
+        if (!gone) throw new Error(answer.error);
+      }
     }
     live.lookedAt = true;
   }

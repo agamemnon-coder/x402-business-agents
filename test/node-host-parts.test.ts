@@ -22,13 +22,13 @@ import { doDb, SqliteError } from "../src/db/doSql.js";
 import { failingStatement } from "./support/failingStatement.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
-const engine = vi.hoisted(() => ({ opened: [] as string[], retried: [] as string[], until: "", gate: null as Promise<void> | null, seen: [] as unknown[], storage: null as unknown }));
+const engine = vi.hoisted(() => ({ broken: "", opened: [] as string[], retried: [] as string[], until: "", gate: null as Promise<void> | null, seen: [] as unknown[], storage: null as unknown }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => ({
   openHost: async (ctx: { storage: unknown }, _env: unknown, tenantId: string) => {
     engine.opened.push(tenantId);
     engine.storage = ctx.storage;
     return { api: {
-      status: async () => { await engine.gate; return { for: tenantId }; },
+      status: async () => { if (engine.broken) throw new Error(engine.broken); await engine.gate; return { for: tenantId }; },
       upload: async (doc: { bytes: Uint8Array }) => { engine.seen.push(doc); doc.bytes[0] = 0; return doc; },
       approve: async () => ({ status: "approved", message: "ok", settled: null, cooldown_until: engine.until }),
       retry: async (id: string) => { engine.retried.push(id); return { status: "retried", message: id, settled: null }; },
@@ -323,6 +323,28 @@ describe("the cloud's database over a file", () => {
     await expect(d1.exec("SELECT 1")).rejects.toThrow(closed);
   });
 
+  it("a transaction left open in it closes it: nothing is said to be written that is gone at the close", async () => {
+    const closed = "a transaction was left open in it, and a restart has to look at it first";
+    // A script that stops halfway, or never ends what it began.
+    for (const script of ["BEGIN; INSERT INTO t VALUES (1); INSERT INTO nowhere VALUES (1); COMMIT", "BEGIN; INSERT INTO t VALUES (1)"]) {
+      const { d1 } = cloud();
+      await d1.exec("CREATE TABLE t (a)");
+      await d1.exec("BEGIN; INSERT INTO t VALUES (0); COMMIT");
+      await expect(d1.exec(script), script).rejects.toThrow(/no such table: nowhere|left a transaction open/);
+      await expect(d1.prepare("INSERT INTO t VALUES (2)").run(), script).rejects.toThrow(closed);
+    }
+    // A batch whose rollback fails, with a code that says nothing of the file.
+    const { db, d1 } = cloud();
+    await d1.exec("CREATE TABLE t (a UNIQUE)");
+    const statement = Object.getPrototypeOf(db.prepare("SELECT 1")) as Database.Statement, run = statement.run;
+    vi.spyOn(statement, "run").mockImplementation(function (this: Database.Statement, ...a: unknown[]) {
+      if (this.source === "ROLLBACK") throw Object.assign(new Error("cannot rollback"), { code: "SQLITE_ERROR" });
+      return run.apply(this, a);
+    });
+    await expect(d1.batch([d1.prepare("INSERT INTO t VALUES (1)"), d1.prepare("INSERT INTO t VALUES (1)")])).rejects.toThrow("cannot rollback");
+    await expect(d1.prepare("INSERT INTO t VALUES (2)").run()).rejects.toThrow(closed);
+  });
+
   it("the texts cloud/src/tenant.ts reads mean the same: a lost race, a spend over the day's or the month's cap, one replayed, one revoked", async () => {
     const { sql } = cloud();
     const at = "2026-12-22T09:00:00.000Z", hex = (c: string) => c.repeat(64);
@@ -349,11 +371,11 @@ describe("the cloud's database over a file", () => {
 
 describe("the host", () => {
   const hosts: NodeHost[] = [];
-  beforeEach(() => { engine.opened = []; engine.retried = []; engine.until = ""; engine.gate = null; });
+  beforeEach(() => { engine.opened = []; engine.retried = []; engine.until = ""; engine.gate = null; engine.broken = ""; });
   afterEach(async () => { for (const h of hosts.splice(0)) await h.stop(50); });
   /** The cloud's database is left without its tables but these: each company is open, no freeze stands. */
   const prepare: NodeHostOptions["prepare"] = async (db) => {
-    await db.exec("CREATE TABLE IF NOT EXISTS tenants (id TEXT PRIMARY KEY, name TEXT, closed_at TEXT)");
+    await db.exec("CREATE TABLE IF NOT EXISTS tenants (id TEXT PRIMARY KEY, name TEXT, language TEXT, closed_at TEXT); CREATE TABLE IF NOT EXISTS try_companies (tenant_id TEXT, expires_at TEXT, wiped_at TEXT)");
     for (const id of [A, B]) await db.prepare("INSERT OR IGNORE INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run();
   };
   /** The first start on a folder makes it; every later one says nothing of it, as a deployment does. */
@@ -444,12 +466,15 @@ describe("the host", () => {
     // Its second ring still finds the disk full: neither the failure nor the answer could be written down.
     const { s, rung } = await ringing(await start(folder()), async (_s, n) => { if (n === 1) throw new Error("not now"); });
     await s.setAlarm(Date.now() - 1);
+    // After the lost write the company is opened anew, on a storage of its own.
+    const now = () => (engine.storage as CompanyStorage).alarmAt();
     const full = failingStatement(`${A}.sqlite`, /(?:INSERT INTO|DELETE FROM) _cf_node_alarm/, "SQLITE_FULL", Infinity);
     await vi.waitFor(() => { expect(rung()).toBe(2); }, soon);
     await vi.waitFor(() => { expect(full.failed()).toBeGreaterThan(0); }, soon);
     full.heal();
     await vi.waitFor(() => { expect(rung()).toBe(3); }, { interval: 5, timeout: 6_000 });
-    await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); }, soon);
+    expect(s.open).toBe(false);
+    await vi.waitFor(() => { expect(now()).toBeNull(); }, soon);
   });
 
   it("an alarm the object sets while it is rung stands, and rings at its own time", async () => {
@@ -546,6 +571,23 @@ describe("the host", () => {
     await stopped;
     expect(await direct(h, A, A)).toEqual({ ok: false, error: "this host has stopped; nothing was done" });
     await start(dir);
+  });
+
+  it("a look at a company that fails every time does not hold up its alarm; one of a test company past its time is no fault", { timeout: 15_000 }, async () => {
+    const dir = folder(), h = await start(dir), GONE = "t_try_00000000000000aa";
+    await h.db.batch([h.db.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Co')").bind(GONE), h.db.prepare("INSERT INTO try_companies VALUES (?, '2026-01-01T00:00:00.000Z', NULL)").bind(GONE)]);
+    await direct(h, GONE, GONE);
+    engine.until = new Date(Date.now() + 200).toISOString();
+    await engineStubs(h.namespace)(A).approve({ proposal_id: "P-1" } as never);
+    await h.stop();
+    engine.broken = "the status cannot be read";
+    const said = vi.spyOn(console, "error");
+    const faults = (id: string) => said.mock.calls.map((c) => JSON.parse(String(c[0])) as { event: string; company?: string; error: string }).filter((l) => l.event === "node_host_alarm_failed" && l.company === id).map((l) => l.error);
+    await start(dir);
+    await vi.waitFor(() => { expect(engine.retried).toEqual(["P-1"]); }, soon);
+    await vi.waitFor(() => { expect(faults(A).length).toBeGreaterThan(1); }, soon);
+    expect(new Set(faults(A))).toEqual(new Set(["the status cannot be read"]));
+    expect(faults(GONE)).toEqual([]);
   });
 
   it("a folder that is empty, not there, or has lost its list is never taken for a first start; a first start says so, once", async () => {
