@@ -1,0 +1,7 @@
+// Something could not be written because the disk was full.
+ContainerAppConsoleLogs
+| where ContainerAppName == 'purser' and (Log contains 'node_host_disk_full' or Log contains 'disk is full' or Log contains 'no space left on device')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event), error = tostring(line.error)
+| where event == 'node_host_disk_full' or error contains 'disk is full' or error contains 'no space left on device'
+| project TimeGenerated, event, company = tostring(line.company), error
