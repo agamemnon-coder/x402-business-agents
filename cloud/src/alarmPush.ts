@@ -60,10 +60,10 @@ const isLoud = (name: string): name is LoudRule => Object.hasOwn(WORDS, name);
 const NEW_COMPANY_MS = 24 * 3_600_000;
 
 /**
- * What every new company does once and no protection failed at: its audit checkpoints start (first_use, in its first day),
- * and a payment is signed before it chose who hears about it (./alerts.ts noChannelYet). Both stay in the security log and
+ * What a new or a sandbox company does and no protection failed at: its audit checkpoints start (first_use, in its first day),
+ * and payments are signed while it has never chosen who hears about them (./alerts.ts noChannelYet). Both stay in the security log and
  * every owner is told of them; they are no integrity alarm of the company. The same events later, or after a channel was
- * removed, count.
+ * removed or lost, count.
  */
 export const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: string | null): boolean =>
   (d.what === "confirmation_undelivered" && d.no_channel_yet === "yes")

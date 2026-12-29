@@ -221,7 +221,7 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
     }
     // A honeytoken's alarm names it; a planted one is counted on its own, so no other can have raised its alarm already.
     const honey: Record<string, string> = typeof detail.honeytoken_id === "string" ? { honeytoken_id: detail.honeytoken_id } : {};
-    // What every new company does once is in the log above, and is no alarm of /v1/health either (./alarmPush.ts startsAfresh; 29 Dec 2026: each pilot's first payment turned it red for a day).
+    // What a new or a sandbox company does and no protection failed at is in the log above, and is no alarm of /v1/health either (./alarmPush.ts startsAfresh; 29 Dec 2026: each pilot's first payment turned it red for a day).
     if (!(await firstDay(sql, e, now))) await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey, times);
   } catch (x) {
     logEvent("error", "security_log_failed", { kind: e.kind, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);

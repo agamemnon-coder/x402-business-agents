@@ -748,7 +748,7 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
     }
     if (verdict.delivered && !verdict.failed && !verdict.capped) return;
     const alarm = confirmationRaisesAlarm(tenantId, verdict, error);
-    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(!error && !deliveries.length && await noChannelYet(c.env.sql, tenantId) ? { no_channel_yet: "yes" } : {}), ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(!error && !deliveries.length && await noChannelYet(c.env.sql, tenantId, c.now) ? { no_channel_yet: "yes" } : {}), ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
     await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarm ? alarmRules(c.env.securityAlarms) : []);
     await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
   })();

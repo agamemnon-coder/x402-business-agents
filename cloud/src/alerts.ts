@@ -28,6 +28,7 @@ import { reviewIsAi } from "../../src/lib/aiMark.js";
 import { hookUrl, MonitorRefused, notify, type Outbound } from "./monitor.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
+import { companyMode } from "./pilot.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
 /** Why a confirmation reached nobody when the company had set no channel at the time (./app.ts confirmationVerdict); the held payment keeps it as its reason. */
@@ -207,11 +208,23 @@ export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof Ne
 }
 
 /**
- * Whether a company never chose who hears about its payments: no target of its own was ever removed. A new company starts
- * this way, which is not a protection that failed (its Security centre asks for a channel); after a removal it is one.
+ * Whether a company never chose who hears about its payments, and need not have yet: a sandbox company, or any other in its
+ * first day. Nothing of its own was ever removed, and every channel it ever added is still there (a new one waits a day before
+ * it is used): one that went with an erased person, or whose row is gone, was a protection, and its loss counts. What cannot
+ * be read is no "never chose" either.
  */
-export async function noChannelYet(sql: Sql, tenantId: string): Promise<boolean> {
-  return !(await new TenantDb(sql, tenantId).select("security_events", { kind: "alert.target_removed" }, { limit: 1 })).length;
+export const noChannelYet = (sql: Sql, tenantId: string, now: Date): Promise<boolean> => neverChose(sql, tenantId, now).catch(() => false);
+async function neverChose(sql: Sql, tenantId: string, now: Date): Promise<boolean> {
+  const db = new TenantDb(sql, tenantId);
+  if ((await db.select("security_events", { kind: "alert.target_removed" }, { limit: 1 })).length) return false;
+  const added = await db.select<{ detail_json: string }>("security_events", { kind: "alert.target_added" }, { limit: 500 });
+  if (added.length) {
+    const here = new Set((await db.select<{ id: string }>("alert_targets", {}, { limit: 500 })).map((t) => t.id));
+    if (!added.every((e) => here.has(String((JSON.parse(e.detail_json) as { target?: unknown }).target)))) return false;
+  }
+  if ((await companyMode(sql, tenantId))?.sandbox) return true;
+  const born = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]))?.created_at;
+  return !!born && now.getTime() - Date.parse(born) < 86_400_000;
 }
 
 /** Removes a target; answers it opened (null when it does not open) for the caller to tell it it was removed. */

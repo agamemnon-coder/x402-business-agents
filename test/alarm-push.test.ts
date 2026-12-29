@@ -13,6 +13,7 @@ import { newHoneytoken } from "../cloud/src/auth.js";
 import { alarmRules, SECURITY_KINDS } from "../src/lib/securityEvents.js";
 import { auditRequest } from "../cloud/src/securityAudit.js";
 import { topicsOf, type Bindings } from "../cloud/src/worker.js";
+import { addTarget, noChannelYet, removeTarget } from "../cloud/src/alerts.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const MIN = 60_000, HOUR = 3_600_000, T0 = new Date("2026-12-24T01:00:00Z").getTime();
@@ -132,6 +133,21 @@ describe("what gives no push", () => {
     const api = revocationMirroring({ act: () => Promise.resolve(1) }, { db: () => new Proxy({}, { get: () => { throw new Error("away"); } }) as never, sql: c.env.sql, tenantId: A.id, known: () => new Set(), held: () => null });
     for (let i = 0; i < 2; i++) await expect(api.act()).rejects.toThrow(/reported as failed/);
     expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind = 'integrity.alarm'")).toHaveLength(2);
+  });
+
+  it("'never chose a channel' is a sandbox company's, or a first day's; a channel that was removed, went with its person or lost its row was a protection", async () => {
+    const S = await c.tenant("sandbox-dairy", { sandbox: true }), sql = c.env.sql, later = at(400 * 24 * HOUR), never = (t: TestTenant, now = later) => noChannelYet(sql, t.id, now);
+    await sql.run("UPDATE tenants SET created_at = ?", [at(0).toISOString()]);
+    expect([await never(S), await never(A, at(23 * HOUR)), await never(A, at(25 * HOUR))]).toEqual([true, true, false]);
+    // Added, and still there: waiting its day before it is used. Then lost without a removal on record, as an erased person's was.
+    const add = (t: TestTenant, target: string) => addTarget(sql, t.id, { channel: "email", target }, t.owner, at(HOUR), 24);
+    const one = await add(S, "cfo@example.com"); expect(await never(S)).toBe(true);
+    await sql.run("DELETE FROM alert_targets WHERE tenant_id = ? AND id = ?", [S.id, one.id]); expect(await never(S)).toBe(false);
+    // Another one beside it does not make up for the one that is gone.
+    await add(S, "ap@example.com"); expect(await never(S)).toBe(false);
+    const T = await c.tenant("sandbox-bakery", { sandbox: true }), two = await add(T, "cfo@example.com"); await removeTarget(sql, T.id, two.id, T.owner, at(2 * HOUR)); expect(await never(T)).toBe(false);
+    // What cannot be read is not taken for "never chose".
+    expect(await noChannelYet({ ...sql, first: () => Promise.reject(new Error("down")), all: () => Promise.reject(new Error("down")) } as never, S.id, later)).toBe(false);
   });
 
   it("what every new company does once: its first checkpoints, and a payment before it chose who hears of it; the same later is loud", async () => {
