@@ -45,23 +45,23 @@ version, or nothing starts. **There is no way back to a plain key at a start**, 
 | The key is another kind: made in software, below 3072 bits, for signing too, or one that can be taken out | Refused |
 | A wrapped value was changed, or put under another setting's name | Refused |
 | The key is rotated | Nothing, until the six are wrapped again and deployed. Each secret names the version that wrapped it, and the old one still opens its own |
-| Somebody makes a new version of the key in the portal | Nothing either. From the next `check the share` the jobs wrap with the new version, and find the old one by what the secrets name. Go on with step 2 below, or leave it. Do not disable the old version before step 4 |
+| Somebody makes a new version of the key in the portal | Nothing either. After the next `new version` and `check the share` the jobs wrap with the new one, and find the old one by what the secrets name. Go on with step 2 below, or leave it. Do not disable the old version before step 4 |
 | The key is gone for good | So is everything the six keys sealed. A deleted key can be brought back for 90 days, and nobody can shorten that. Purser keeps no copy of the six, but for plain versions from before the wrapping |
 
 ## Rotation
 
 Once a year, or at once when the key may have been misused. It changes the wrapping, not the six keys: those stay what the data was written with.
 
-1. Add a name to the end of `wrappingKeys` in `foundation.bicep` (`settings-2`), merge, and run `check the share`: it makes the key and gives the
-   jobs both.
+1. Add a name to the end of `wrappingKeys` in `foundation.bicep` (`settings-2`), merge, and run `new version`, which makes the key; the server goes
+   on with the one before. Then run `check the share`, which gives the jobs both.
 2. In the portal, start the job `purser-wrap-keys`. It opens all six, wraps them, opens them again, and only then writes.
 3. Run `new version`. The approval page says which keys were wrapped again.
 4. Once that server is healthy: start `purser-close-old-keys`, take the first name out of the list, and remove its two roles in the portal, since a
-   deployment takes no role away. The job refuses when an earlier version may hold another key. **The job does not know which versions the running server was
-   given**, so look at that yourself: started before step 3, it disables the ones in use. That server goes on from memory and may not start again.
-   Step 3, or enabling those versions in the portal, repairs it. A server from before step 3 cannot start after this step in any case.
+   deployment takes no role away. The job refuses when an earlier version may hold another key. **The job does not know which versions the running
+   server was given**, so look at that yourself: started before step 3, it disables the ones in use. That server goes on from memory and may not start
+   again. Step 3, or enabling those versions in the portal, repairs it. A server from before step 3 cannot start after this step in any case.
 
-If the six were already in the vault in plain when this was switched on, steps 2 to 4 are the way in. What was readable before was readable before:
+If the six were already in the vault in plain when this was switched on, steps 1 to 4 are the way in, with `settings-1` as the first name. What was readable before was readable before:
 closing the plain versions does not undo that, and does not take them away.
 
 ## What it costs
