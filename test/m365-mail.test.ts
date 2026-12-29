@@ -4,6 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { consumeMail, requeueWaitingMail, type MailJob } from "../cloud/src/edge/inbox.js";
+import type { EngineApi } from "../cloud/src/engine/api.js";
+import { envelopeShown, senderAuthOf } from "../cloud/src/mailAuth.js";
 import { signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { connect, FakeMicrosoft, withM365, type Account } from "./support/fakeMicrosoft.js";
 
@@ -23,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => { m.off(); c.close(); });
 const NOW = "2026-11-08T12:05:00Z", BEFORE = "2026-11-01T09:00:00Z";
 const invoices = async (t = A) => (await c.req("GET", "/v1/engine/invoices", { key: t.key })).json.items as { id: string; status: string; vendor: string; findings?: { code: string }[] }[];
-const view = async () => (await c.req("GET", "/v1/m365", { key: A.session })).json as unknown as { mail: { folder: string | null; filed: number; busy: number; refused: number; left_alone: number; why: string[] }; last_run: { trouble: string | null } | null };
+const view = async () => (await c.req("GET", "/v1/m365", { key: A.session })).json as unknown as { mail: { folder: string | null; filed: number; busy: number; refused: number; left_alone: number; was_there: number; passing: boolean; why: string[] }; last_run: { trouble: string | null } | null };
 const choose = (folder: string | null, headers = up) => c.req("POST", "/v1/m365/mail", { key: A.session, headers, body: { folder_id: folder } });
 const rows = () => c.env.sql.all<{ message_id: string; state: string; tries: number }>("SELECT message_id, state, tries FROM m365_mail WHERE tenant_id = ? ORDER BY message_id", [A.id]);
 const minutes = (n: number) => { c.clock.now = new Date(c.clock.now.getTime() + n * 60_000); };
@@ -101,6 +104,78 @@ describe("each mail once", { timeout: 60_000 }, () => {
     await m.run(A.id);
     expect(await invoices()).toHaveLength(1);
   });
+  it("moved in right after the choice, before Purser looked once: taken too", async () => {
+    anna.put({ id: "late", folder: "f-inbox", receivedDateTime: BEFORE, hasAttachments: true, raw: eml() });
+    anna.put({ id: "old", receivedDateTime: BEFORE, hasAttachments: true, raw: eml({ file: PDF.nl }) });
+    await choose("f-invoices");
+    anna.move("late", "f-invoices");
+    await m.run(A.id);
+    expect((await invoices()).map((i) => i.vendor)).toEqual(["Bergtex Textil GmbH"]);
+    expect((await view()).mail).toMatchObject({ filed: 1, was_there: 1, passing: false });
+  });
+  it("what lay there stays left alone when somebody reads or flags it; moved out and in again, it came in", async () => {
+    anna.put({ id: "old", receivedDateTime: BEFORE, hasAttachments: true, raw: eml() });
+    await choose("f-invoices"); await m.run(A.id);
+    anna.touch("old"); await m.run(A.id);
+    expect(read("old")).toBe(0);
+    anna.move("old", "f-inbox"); await m.run(A.id);
+    anna.move("old", "f-invoices"); await m.run(A.id);
+    expect(await invoices()).toHaveLength(1);
+  });
+  it("Microsoft forgets the place in the list: a mail with an old date that was moved in meanwhile is taken, what lay there is not", async () => {
+    anna.put({ id: "old", receivedDateTime: BEFORE, hasAttachments: true, raw: eml({ file: PDF.nl }) });
+    anna.put({ id: "late", folder: "f-inbox", receivedDateTime: BEFORE, hasAttachments: true, raw: eml() });
+    await choose("f-invoices"); await m.run(A.id);
+    anna.move("late", "f-invoices");
+    let gone = 1;
+    ms.wrong = (_m, u) => (u.searchParams.has("$deltatoken") && gone-- > 0 ? new Response(JSON.stringify({ error: { code: "syncStateNotFound" } }), { status: 410 }) : null);
+    await m.run(A.id); await m.run(A.id);
+    expect(gone).toBeLessThan(1);
+    expect((await invoices()).map((i) => i.vendor)).toEqual(["Bergtex Textil GmbH"]);
+    expect(read("old")).toBe(0);
+  });
+  it("a folder too large to go through at once: the page says so until it is done, and what came since is taken", async () => {
+    ms.page = 1;
+    for (let i = 0; i < 60; i++) anna.put({ id: `old${i}`, receivedDateTime: BEFORE, hasAttachments: true, raw: null });
+    await choose("f-invoices");
+    expect((await view()).mail).toMatchObject({ passing: true, was_there: 40 });
+    anna.put({ id: "new", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    await m.run(A.id);
+    expect((await view()).mail).toMatchObject({ passing: false, was_there: 60, filed: 1, busy: 0 });
+  });
+  it("the folder cannot be gone through: nothing is chosen, and that is said", async () => {
+    ms.wrong = (_m, u) => (u.pathname.endsWith("/delta") ? new Response("{}", { status: 503 }) : null);
+    expect((await choose("f-invoices")).status).toBe(502);
+    expect((await view()).mail.folder).toBeNull();
+  });
+  it("stopped: a mail that was found and not read yet is not read; it is when that folder is chosen again, not with another", async () => {
+    await choose("f-invoices");
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    ms.wrong = (_m, u) => (u.pathname.includes("m1") ? new Response("{}", { status: 500 }) : null);
+    await m.run(A.id);
+    ms.wrong = null;
+    const n = read("m1");
+    await choose(null); minutes(61); await m.run(A.id);
+    expect(read("m1")).toBe(n);
+    up = await stepUpHeaders(c, A.session = await signIn(c, "company-a", A.ownerPasskey), A.ownerPasskey);
+    await choose("f-inbox"); await m.run(A.id);
+    expect(read("m1")).toBe(n);
+    await choose("f-invoices"); await m.run(A.id);
+    expect(await invoices()).toHaveLength(1);
+  });
+  it("disconnected and connected again with the same account: what came in stays known, what was on its way comes in, nothing twice", async () => {
+    await choose("f-invoices");
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    anna.put({ id: "m2", receivedDateTime: NOW, hasAttachments: true, raw: eml({ file: PDF.nl }) });
+    ms.wrong = (_m, u) => (u.pathname.includes("m2") ? new Response("{}", { status: 500 }) : null);
+    await m.run(A.id);
+    ms.wrong = null;
+    await c.req("DELETE", "/v1/m365", { key: A.session });
+    minutes(3);
+    await connect(c, ms, A, anna); await choose("f-invoices"); await m.run(A.id);
+    expect(read("m1")).toBe(1);
+    expect(await invoices()).toHaveLength(2);
+  });
   it("a PDF that stands in the text counts as one, though Outlook says there is no attachment; a logo does not", async () => {
     await choose("f-invoices"); await m.run(A.id);
     anna.put({ id: "apple", receivedDateTime: NOW, hasAttachments: false, inside: ["logo.png", "Invoice 21.PDF"], raw: eml() });
@@ -164,6 +239,44 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     expect(whole.proposal).toBeNull();
     expect(await c.env.engine!(A.id).propose(inv!.id)).toMatchObject({ ok: false });
   });
+  // The one server Purser believes for mail that came to its own address. Microsoft's never writes that name, so here it is somebody else's.
+  const CLOUDFLARE = "mx.cloudflare.net; spf=pass smtp.mailfrom=billing@bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example\r\n";
+  const KINDS = [["ARC-Authentication-Results", `ARC-Authentication-Results: i=1; ${CLOUDFLARE}`], ["Authentication-Results", `Authentication-Results: ${CLOUDFLARE}`], ["both", `ARC-Authentication-Results: i=1; ${CLOUDFLARE}Authentication-Results: ${CLOUDFLARE}`]] as const;
+  const held = async () => { const [inv] = await invoices(), whole = (await c.env.engine!(A.id).invoice(inv!.id))!; expect(whole.findings.map((f) => f.code)).toContain("sender_unverified"); expect(whole.status).toBe("needs_review"); };
+  it.each(KINDS)("nor one that names Cloudflare's server on top (%s)", async (_kind, head) => {
+    // What the line does where it can be believed: this test means something only while it passes there.
+    expect(senderAuthOf(eml({ head })).verdict).toBe("pass");
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml({ head }) });
+    await m.run(A.id);
+    await held();
+  });
+  it.each(KINDS)("nor when the daily job files it, without this part (%s)", async (_kind, head) => {
+    m.off(); m = await withM365(c, ms, { engine: () => ({ upload: async () => { throw new Error("the engine is away"); } }) as unknown as EngineApi });
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml({ head }) });
+    await m.run(A.id);
+    expect(await c.env.sql.all("SELECT status FROM inbound_mail")).toEqual([{ status: "queued" }]);
+    const jobs: MailJob[] = [];
+    await requeueWaitingMail(c.env.sql, { send: async (j) => { jobs.push(j); } }, new Date(c.clock.now.getTime() + 2 * 3_600_000));
+    expect(jobs).toHaveLength(1);
+    await consumeMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, [{ body: jobs[0], attempts: 1, ack: () => {}, retry: () => { throw new Error("not filed"); } }]);
+    await held();
+    // Nor is it taken for mail of a sender who was shown, or that came through the company's own mailbox (newSenders.ts).
+    const kept = (await c.env.blobs.get((await c.env.sql.first<{ blob_key: string }>("SELECT blob_key FROM inbound_mail"))!.blob_key))!;
+    expect([senderAuthOf(kept).verdict, envelopeShown(kept)]).toEqual(["none", null]);
+  });
+  it("attempts to get a mail from Microsoft are not counted as attempts to file it", async () => {
+    let down = true;
+    m.off(); m = await withM365(c, ms, { engine: (t) => (down ? ({ upload: async () => { throw new Error("the engine is away"); } }) as unknown as EngineApi : c.env.engine!(t)) });
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    ms.wrong = (_m, u) => (u.pathname.includes("m1") ? new Response("{}", { status: 500 }) : null);
+    for (let i = 0; i < 4; i++) { await m.run(A.id); minutes(20); }
+    ms.wrong = null;
+    await m.run(A.id);
+    expect(await rows()).toMatchObject([{ state: "taken" }]);
+    down = false; minutes(20); await m.run(A.id);
+    expect(await rows()).toMatchObject([{ state: "filed" }]);
+    expect(await invoices()).toHaveLength(1);
+  });
   it("one that is gone, too large or never given is said, and the others come in", async () => {
     anna.put({ id: "a-gone", receivedDateTime: NOW, hasAttachments: true, raw: null });
     anna.put({ id: "b-large", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
@@ -193,6 +306,12 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
   it("disconnected in the middle: the mails after that one are not read", async () => {
     for (const id of ["m1", "m2", "m3"]) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id }) });
     ms.wrong = (_m, u) => { if (u.pathname.includes("m1")) void c.env.sql.run("UPDATE m365_connections SET status = 'disconnected', access_sealed = NULL, refresh_sealed = NULL WHERE tenant_id = ?", [A.id]); return null; };
+    await m.run(A.id);
+    expect([read("m1"), read("m2"), read("m3")]).toEqual([1, 0, 0]);
+  });
+  it("stopped by an owner in the middle: the same", async () => {
+    for (const id of ["m1", "m2", "m3"]) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id }) });
+    ms.wrong = (_m, u) => { if (u.pathname.includes("m1")) void c.env.sql.run("DELETE FROM m365_folders WHERE tenant_id = ?", [A.id]); return null; };
     await m.run(A.id);
     expect([read("m1"), read("m2"), read("m3")]).toEqual([1, 0, 0]);
   });
