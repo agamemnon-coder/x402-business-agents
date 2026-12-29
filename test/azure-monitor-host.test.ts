@@ -22,7 +22,7 @@ let host: NodeHost;
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-12-22T09:00:00Z")); });
 afterAll(async () => { await host.stop(100); vi.useRealTimers(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
 
-/** What ../cloud/node-host/host.ts is to answer with once this part is joined to it (monitor.md, "Joining it"). */
+/** What the host is to answer with once this part is joined to it (../cloud/node-host/azure/monitor.ts CompanyLedger). */
 const ledgers = (): CompanyLedger[] => [...(host as unknown as { companies: Map<string, { storage: CompanyStorage }> }).companies].map(([company, { storage }]) => ({ company, read: storage.open ? (q) => storage.sql.exec(q).toArray() : null }));
 
 it("nothing while it waits or is just under way; a quarter of an hour later it is said, and asking changed nothing", async () => {

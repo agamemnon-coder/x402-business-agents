@@ -206,7 +206,7 @@ describe("the security log to Azure", () => {
     await keep(1);
     expect(await ship(azure(() => { throw new TypeError("connect to 10.1.2.3 failed"); }))).toMatchObject({ ok: false, cursor: 0, problem: "network error (TypeError)" });
     const a = azure();
-    expect(await ship(a, { ...identity(), get: async () => { throw new Error("no identity here"); } })).toMatchObject({ ok: false, cursor: 0 });
+    expect(await ship(a, { ...identity(), get: async () => { throw new Error("no identity here"); } })).toMatchObject({ ok: false, cursor: 0, problem: "network error (the managed identity gave no token)" });
     expect(a.got).toEqual([]);
   });
 

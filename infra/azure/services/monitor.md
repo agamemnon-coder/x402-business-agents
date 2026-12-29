@@ -41,8 +41,8 @@ again after a change, because the template lets Azure take a query unread (the t
 ## What is sent
 
 One record for each row: when, which kind, the company's id, who (an id), the route, the status, the address cut to its network, and the row's few details.
-Every text goes once more through the rules that clean the server's own log: account numbers, e-mail addresses, phone numbers, keys and tokens are cut, and
-fields named like a secret are left out. That is tested with planted values. It is still not anonymous: who has the ids can look up who they are.
+Every text goes once more through the rules that clean the server's own log: phone numbers, keys and tokens are cut out, an account
+number keeps its last four characters and an e-mail address its domain, and fields named like a secret are left out. That is tested with planted values. It is still not anonymous: who has the ids can look up who they are.
 
 A row counts as sent when Azure answered yes to its whole batch. Otherwise the batch goes again five minutes later, so a row may be there twice and is
 never skipped. At most 500 rows go in a round. Every record has the line as it was hashed, so the copy can be checked. Not tried against Azure yet:

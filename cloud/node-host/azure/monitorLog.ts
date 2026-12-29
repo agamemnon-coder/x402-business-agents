@@ -70,12 +70,15 @@ export function calls(records: readonly string[], max = MAX_CALL_BYTES): string[
   return out;
 }
 
+/** shipOnce says only what kind of error it was, so this one has a name of its own: the identity, and not the way to Azure. */
+const got = (token: TokenSource): Promise<string> => token.get().catch((e: unknown) => { throw Object.assign(new Error("no token", { cause: e }), { name: "the managed identity gave no token" }); });
+
 /** The sink shipOnce sends to: answers 204 when Azure took every part, else the first answer that was no yes. */
 function toAzure(token: TokenSource, fetchFn: Fetch): Fetch {
   return async (url, init) => {
     const lines = gunzipSync(Buffer.from(await (init.body as Blob).arrayBuffer())).toString("utf8").split("\n").filter(Boolean);
     for (const body of calls(lines.map(record))) {
-      const r = await fetchFn(url, { method: "POST", redirect: "manual", signal: init.signal ?? null, headers: { authorization: `Bearer ${await token.get()}`, "content-type": "application/json" }, body });
+      const r = await fetchFn(url, { method: "POST", redirect: "manual", signal: init.signal ?? null, headers: { authorization: `Bearer ${await got(token)}`, "content-type": "application/json" }, body });
       await r.body?.cancel().catch(() => undefined);
       if (r.status === 401) token.forget();
       if (r.status < 200 || r.status >= 300) return new Response(null, { status: r.status >= 300 && r.status <= 599 ? r.status : 502 });
