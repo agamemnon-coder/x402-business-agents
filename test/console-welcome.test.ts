@@ -40,10 +40,12 @@ describe("the first steps of a sandbox company", () => {
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
     expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["face", "own", "trick"]);
-    // A trap is one Purser stopped for: a supplier that is only new, or a small remark, is none; a company's own bill neither.
-    const trap = runInNewContext(`${/const wlTrap=.*?(?=,wlDone=)/.exec(page)![0]};wlTrap`) as (i: object) => boolean;
-    expect(trap({ practice: true, findings: [{ code: "possible_fraud", level: "block" }] })).toBe(true);
-    for (const i of [{ practice: true, findings: [] }, { practice: true, findings: [{ code: "new_supplier", level: "wait" }] }, { practice: true, findings: [{ code: "overdue", level: "warn" }] }, { findings: [{ code: "possible_fraud", level: "block" }] }]) expect(trap(i), JSON.stringify(i)).toBe(false);
+    // A trap is one Purser stopped for, as the engine answers it: with no "practice" on it, since that is said only of one it read back without a finding.
+    const trap = runInNewContext(`const wlOwn=(i)=>i.mine===true;${/const wlTrap=.*?(?=,wlDone=)/.exec(page)![0]};wlTrap`) as (i: object) => boolean;
+    for (const f of [{ code: "possible_fraud", level: "block" }, { code: "possible_duplicate", level: "review" }, { code: "pressure_language", level: "review" }]) expect(trap({ findings: [f] }), f.code).toBe(true);
+    // A supplier that is only new, or a small remark, is none; a company's own bill neither, but for text that was hidden in its PDF.
+    for (const i of [{ practice: true, findings: [] }, { findings: [{ code: "new_supplier", level: "wait" }] }, { practice: true, findings: [{ code: "overdue", level: "warn" }] }, { mine: true, findings: [{ code: "possible_fraud", level: "block" }] }, { findings: [{ code: "sandbox_real_iban", level: "block" }, { code: "possible_fraud", level: "block" }] }]) expect(trap(i), JSON.stringify(i)).toBe(false);
+    expect(trap({ mine: true, findings: [{ code: "new_supplier", level: "wait" }, { code: "hidden_text", level: "review" }] })).toBe(true);
   });
 
   it("starts with nothing: no invoice is made, read or paid by this page, and Face ID waits for a press", () => {
@@ -60,7 +62,9 @@ describe("the first steps of a sandbox company", () => {
   it("asks one question on Fool Purser, makes one invoice for one press, and says what the engine answered", () => {
     expect(Object.keys(FOOL_WORDS.nl)).toEqual(Object.keys(FOOL_WORDS.en));
     for (const k of TRAPS) for (const l of ["en", "nl"] as const) expect(FOOL_WORDS[l][k].length, k).toBeGreaterThan(5);
-    const calls = [...FOOL_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]); expect(calls).toEqual(["liveMake({pack:'fraud_week',n:1,trap:k}"]);
+    const calls = [...FOOL_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]); expect(calls).toEqual(["liveMake({pack:'fraud_week',n:1,trap:k,seed}"]);
+    // An answer that was lost keeps its seed, so the same press again is the same invoice; an answer that came ends it.
+    expect(FOOL_JS).toContain("seed=seeds[k]||(seeds[k]='fool-'+crypto.randomUUID())"); expect(FOOL_JS).toMatch(/throw last\.error[^;]*;delete seeds\[k\];/);
     // "Caught" is said of an invoice the record holds back, and of no other; what got through is said as plainly.
     expect(FOOL_JS).toContain("got=wlHeld(i)"); expect(FOOL_JS).toMatch(/h:got\?FO_W\.got:FO_W\.not/);
     expect(FOOL_JS).not.toMatch(/innerHTML|\/approve|\/pay\b/);

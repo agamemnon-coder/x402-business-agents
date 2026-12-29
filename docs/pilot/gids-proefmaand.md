@@ -8,13 +8,13 @@ je bevalt.
 
 1. **Open de link** die je van ons kreeg, op de telefoon of laptop die je wilt gebruiken. Je bent meteen binnen. Bewaar
    de link: tot je een passkey hebt, kom je er alleen daarmee weer in. Hij werkt 7 dagen.
-2. In drie korte schermen zie je wat Purser doet. Er is één knop; op het laatste scherm heet die **Start**. Er gebeurt niets voordat jij klikt.
-   Een rondleiding van drie pagina's staat bij je eerste stappen.
-3. Druk op **Haal één factuur op**: een verzonnen oefenfactuur. Haal daarna **de valstrik** op, en kijk waarom Purser die
-   **tegenhoudt**.
-4. Haal de factuur op die je zelf **tekent**. Nu maak je je passkey (Face ID).
-   Zet eerst bij **Meer**, **Koppelingen** een adres voor meldingen. Zonder dat vraagt elke handtekening een tik extra.
-5. Druk op **Aanzetten en betalen**: Purser betaalt de kleine oefenfactuur zelf, tot € 500. Een stap overslaan mag altijd.
+2. Je ziet twee korte schermen: een dank je wel, en wat je hier kunt doen. Druk op **Aan de slag**. Er gebeurt niets voordat
+   jij klikt.
+3. Druk op **Zet Face ID aan**. Nu maak je je passkey. Liever later? Dat kan. De eerste betaling vraagt er dan om.
+4. Kies wat je wilt proberen. **Test een factuur**: kies een eigen pdf en zie wat Purser erop vindt. **Fop Purser**: kies een
+   valstrik en kijk of Purser hem vindt. Of kijk eerst rond. Wat je deed, krijgt een vinkje.
+5. Wil je een betaling tekenen? Maak facturen in de **Sandbox** en open er een. Zet eerst bij **Meer**, **Koppelingen** een
+   adres voor meldingen. Zonder dat vraagt elke handtekening een tik extra.
 6. **Je eerste eigen factuur:** onder **Geld**, **Facturen**, **Factuur uploaden**. Dit kan zodra wij je getekende
    overeenkomst hebben vastgelegd. Een pdf leest het best; een scherpe foto (JPEG of PNG) mag ook.
 

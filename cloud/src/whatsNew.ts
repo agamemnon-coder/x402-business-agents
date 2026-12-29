@@ -23,6 +23,14 @@ export const NEWS_MAX = 5;
 
 export const NEWS: readonly Release[] = [
   {
+    date: "2026-12-29",
+    items: [
+      { en: "A pilot now starts with a thank-you, Face ID and three things to try, in any order.", nl: "Een pilot begint nu met een dank je wel, Face ID en drie dingen om te proberen, in elke volgorde.", href: "#/welcome" },
+      { en: "Try to fool Purser: pick a trap, and see whether it is found.", nl: "Probeer Purser te foppen: kies een valstrik en kijk of hij wordt gevonden.", href: "#/fool" },
+      { en: "Let Purser pay its own small practice invoices without a signature.", nl: "Laat Purser zijn eigen kleine oefenfacturen betalen zonder handtekening.", href: "#/sandbox" },
+    ],
+  },
+  {
     date: "2026-12-24",
     items: [
       { en: "Start a pilot with only your key: a welcome page takes you from the first invoice to what it saved you.", nl: "Begin een pilot met alleen je sleutel: een welkomstpagina brengt je van de eerste factuur tot wat het je bespaarde.", href: "#/welcome" },
