@@ -1,0 +1,93 @@
+// Invoices by mail on Azure: the drop (./mailDrop.ts) and the queue (./mailBus.ts, ./mailConsumer.ts) as the bindings and the
+// callers the Worker has at Cloudflare. infra/azure/services/mail.bicep makes what is asked here; mail.md beside it says what
+// it does and does not do.
+//
+//   a file in the drop ─► Defender scans it ─► mail-scans ─► worker.email() ─► mail-inbox ─► worker.queue() ─► the engine
+//
+// Off without its settings. With some of them, or one it does not know, the server does not start.
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { MailQueue, QueuedMessage } from "../../src/edge/inbox.js";
+import type { InboundEmail } from "../../src/mail.js";
+import type { Bindings } from "../../src/worker.js";
+import { logEvent } from "../../src/log.js";
+import { managedIdentity, type TokenSource } from "../managedIdentity.js";
+import { isLiveHost, SettingsRefusedHere } from "../settings.js";
+import { BUS_RESOURCE, serviceBusQueue, type Call } from "./mailBus.js";
+import { consumer } from "./mailConsumer.js";
+import { CONTAINER, mailDrop, readScanResult, STORAGE_RESOURCE } from "./mailDrop.js";
+
+/** As infra/azure/services/mail.bicep names them. */
+export const QUEUES = { inbox: "mail-inbox", scans: "mail-scans", dead: "mail-dead" } as const;
+const SWEEP_MS = 3_600_000;
+
+export interface MailSettings { container: string; bus: string; domain: string; identity: string }
+
+const SETTINGS = {
+  AZURE_MAIL_CONTAINER: ["container", "the drop: https://<account>.blob.core.windows.net/<container>", (v: string) => CONTAINER.test(v)],
+  AZURE_MAIL_BUS: ["bus", "the queues' host: <name>.servicebus.windows.net", (v: string) => /^[a-z][a-z0-9-]{4,48}[a-z0-9]\.servicebus\.windows\.net$/.test(v)],
+  AZURE_MAIL_DOMAIN: ["domain", "the domain of the companies' addresses, none of Purser's live ones", (v: string) => /^(?=.{4,190}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(v) && !isLiveHost(v)],
+  AZURE_MAIL_IDENTITY: ["identity", "the client id of the server's managed identity", (v: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)],
+} as const satisfies Record<string, readonly [keyof MailSettings, string, (v: string) => boolean]>;
+
+/** Null: this part is off. Half set, or wrong: a SettingsRefusedHere with every problem at once, by name and never by value. */
+export function readMailSettings(env: Record<string, string | undefined>): MailSettings | null {
+  const at = (name: string): string => env[name]?.trim() ?? "", problems: string[] = [], out: Partial<MailSettings> = {};
+  const set = Object.keys(env).filter((n) => n.startsWith("AZURE_MAIL_") && at(n)).sort();
+  if (!set.length) return null;
+  for (const name of set) if (!(name in SETTINGS)) problems.push(`${name} is no setting of this server`);
+  for (const [name, [key, what, right]] of Object.entries(SETTINGS)) {
+    if (!at(name)) problems.push(`${name} is not set, and another of the mail's settings is (${what})`);
+    else if (!right(at(name))) problems.push(`${name} is not ${what}`);
+    else out[key] = at(name);
+  }
+  if (problems.length) throw new SettingsRefusedHere(problems);
+  return out as MailSettings;
+}
+
+export interface MailTokens { storage: TokenSource; bus: TokenSource }
+/** Made before the environment is emptied (../managedIdentity.ts). */
+export const mailTokens = (s: MailSettings, env?: Record<string, string | undefined>): MailTokens => {
+  const of = (resource: string): TokenSource => managedIdentity({ resource, clientId: s.identity, ...(env ? { env } : {}) });
+  return { storage: of(STORAGE_RESOURCE), bus: of(BUS_RESOURCE) };
+};
+
+/** A message of mail-inbox (cloud/src/edge/inbox.ts MailJob): two ids and nothing else. Whose mail it is, and whether it still waits, is looked up there. */
+const Job = z.strictObject({ tenant_id: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/), mail_id: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/) });
+
+/** The Worker's two handlers that Cloudflare calls. */
+export interface MailHandlers { email(m: InboundEmail, b: Bindings): Promise<void>; queue(batch: { messages: readonly QueuedMessage[] }, b: Bindings): Promise<void> }
+export interface AzureMailOptions { settings: MailSettings; tokens: MailTokens; fetch?: Call; now?: () => number }
+export interface AzureMail {
+  /** What the Worker is given: where it puts a message for each mail it kept, and the domain it takes mail for. */
+  bindings: { INBOX_QUEUE: MailQueue; MAIL_DOMAIN: string };
+  /** Starts taking mail. stop(): takes nothing new, and is over when what is under way is done. */
+  start(worker: MailHandlers, b: Bindings): { stop(): Promise<void> };
+}
+
+export function azureMail(o: AzureMailOptions): AzureMail {
+  const more = { ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.now ? { now: o.now } : {}) };
+  const queue = (name: string) => serviceBusQueue({ host: o.settings.bus, queue: name, dead: QUEUES.dead, token: o.tokens.bus, ...more });
+  const inbox = queue(QUEUES.inbox), scans = queue(QUEUES.scans);
+  return {
+    bindings: {
+      MAIL_DOMAIN: o.settings.domain,
+      INBOX_QUEUE: {
+        // The id is the job's own: the same mail asked for twice within ten minutes is one message. The daily job asks again after an hour at the earliest.
+        send: async (job) => { const body = JSON.stringify(Job.parse(job)); await inbox.send(body, { id: `mail-${createHash("sha256").update(body).digest("hex")}` }); },
+      },
+    },
+    start: (worker, b) => {
+      const stop = new AbortController();
+      const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), ...more });
+      const sweep = (): void => { drop.sweep().catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }); };
+      sweep();
+      const hourly = setInterval(sweep, SWEEP_MS);
+      const both = Promise.all([
+        consumer({ bus: scans, read: readScanResult, handle: (m) => drop.take(m) }).run(stop.signal),
+        consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: (m) => worker.queue({ messages: [m] }, b) }).run(stop.signal),
+      ]);
+      return { stop: async () => { stop.abort(); clearInterval(hourly); await both; } };
+    },
+  };
+}
