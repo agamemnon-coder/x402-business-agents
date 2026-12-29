@@ -1099,7 +1099,7 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   IBAN a test IBAN only, then rendered by the engine into the same stamped PDF as a generated one and filed through
   the same inbox, so the same checks decide. An invoice the person marks as made up (`made_up`) counts with the practice
   ones and needs no agreement. An uploaded PDF counts as `upload`.
-- **An invoice of one's own.** `#/own` and the last of the first steps (`cloud/src/consoleOwn.ts`): the PDF is drawn and
+- **An invoice of one's own.** `#/own` (`cloud/src/consoleOwn.ts`): the PDF is drawn and
   read in the sandboxed frame below, and a test sends four values of it (total, VAT rate, two dates) with stand-ins for
   the rest, as a made-up invoice. Of text a person does not see (the engine's own walk, `src/ap/pdfHidden.ts`, runs in
   the frame) only how it was hidden goes along, as `seen_on_device`: `src/ap/inbox.ts` `deviceFinding` holds the invoice

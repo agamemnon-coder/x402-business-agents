@@ -3,6 +3,7 @@
 // draws PDFs (/pdfview, ./console.ts pdfViewPage): an opaque origin, no network, its own policy. The file never leaves it.
 //
 //   OWN_FIND_JS    the fields of an invoice and where each stands: pure, no page, no PDF library (test/own-read.test.ts)
+//   OWN_JOIN_JS    hidden text as one reads it: whole sentences, also where the file draws it letter by letter
 //   OWN_READER_JS  the worker that opens the PDF, asks the engine's own walk for text a person does not see
 //                  (src/ap/pdfHidden.ts, the same function, served at PDF_HIDDEN_PATH: no second copy of its rules) and
 //                  finds the fields in what is left. The frame ends it after READ_LIMIT_MS, whatever the PDF does to it.
@@ -28,8 +29,10 @@ const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
  * A piece: { s, x0, y0, x1, y1, h } (the top is 0), h the height of its letters.
  */
 export const OWN_FIND_JS = String.raw`
+${/* A sign of a font's own between two letters or digits: Chrome writes the hyphen of an invoice number that way (U+E088). Read as a hyphen here, to find a field; nowhere else. */""}
+const dashed=(s)=>s.replace(/(?<=[A-Za-z0-9])[\ue000-\uf8ff](?=[A-Za-z0-9])/g,'-');
 function pdfSpots(text){
-  const s=String(text||'').replace(/[\u00a0\u202f\u2009\u2007]/g,' '),out={};
+  const s=dashed(String(text||'')).replace(/[\u00a0\u202f\u2009\u2007]/g,' '),out={};
   const num=(x)=>{let v=String(x).replace(/,[-\u2013\u2014]+$/,'.00').replace(/[^0-9.,]/g,'');const d=Math.max(v.lastIndexOf('.'),v.lastIndexOf(','));if(d>=0&&v.length-d===3)v=v.slice(0,d).replace(/[.,]/g,'')+'.'+v.slice(d+1);else v=v.replace(/[.,]/g,'')+'.00';return /^\d{1,9}\.\d{2}$/.test(v)?v:null};
   const AMT='(?:EUR|USD|GBP|CHF|€|\\$|£)?\\s*([0-9]{1,3}(?:[., \'\u2019][0-9]{3})*(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2})|[0-9]{4,9}(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2}))(?![0-9])';
   const last=(re)=>{let m,at=null;const r=new RegExp(re,'gid');while((m=r.exec(s)))at=m;return at},put=(k,v,m,g)=>{if(v!=null&&v!==''){const i=m.indices[g];out[k]={v,a:i[0],b:i[1]};return true}return false};
@@ -68,7 +71,7 @@ function ownFind(pages){
     for(const r of rows){r.items.sort((a,b)=>a.x0-b.x0);const from=S.length,segs=[];let was=null;
       for(const i of r.items){if(was){if(!/\s$/.test(S)&&!/^\s/.test(i.s)&&i.x0-was.x1>.12*i.h){S+=' ';M.push(null)}}if(!was||i.x0-was.x1>1.6*i.h)segs.push({a:S.length,b:0,x0:i.x0,h:0});i.at=S.length;for(let c=0;c<i.s.length;c++)M.push([i,c]);S+=i.s;const g=segs[segs.length-1];g.b=S.length;g.h=Math.max(g.h,i.h);was=i}
       lines.push({p,y:r.y,h:Math.max(...r.items.map((i)=>i.h)),items:r.items,a:from,b:S.length,segs});S+='\n';M.push(null)}}
-  S=S.slice(0,${String(READ_MAX_CHARS)});
+  S=dashed(S.slice(0,${String(READ_MAX_CHARS)}));
   ${/* How wide a letter is beside the others: enough to put a mark round a word in a longer piece. */""}
   const wide=(c)=>/[ilj.,:;'|!]/.test(c)?.26:/[ ftrI()\/-]/.test(c)?.32:/[mwMW@]/.test(c)?.86:/[A-Z€&]/.test(c)?.68:.55;
   const where=(a,b)=>{let box=null,p=0,row=null;while(a<b&&/\s/.test(S[a]))a++;while(b>a&&/\s/.test(S[b-1]))b--;const got=new Map();for(let k=a;k<b;k++){const x=M[k];if(!x)continue;const g=got.get(x[0]);if(g)g[1]=x[1]+1;else got.set(x[0],[x[1],x[1]+1])}
@@ -97,32 +100,56 @@ function ownFind(pages){
 `;
 
 /**
+ * ownLines(hidden): the hidden pieces that stand beside each other on one line, for the same reason, as one piece. ownJoin(lines,
+ * texts): those lines with the ones right under them, each with its words apart as they are in the page's own text (`texts`, one
+ * for each page). For what is shown only: which text is hidden, and why, is the walk's own answer (src/ap/pdfHidden.ts), and no
+ * reason in it is ever left out here. A piece: { why, text, p, b }, b its box in parts of the page or null.
+ */
+export const OWN_JOIN_JS = String.raw`
+const flat=(t)=>String(t).replace(/\s+/g,'');
+function ownLines(hidden){const out=[];let g=null;
+  for(const h of hidden){const b=h.b,a=g&&g.b,tall=a&&b?Math.max(a[3]-a[1],b[3]-b[1]):0;
+    if(tall&&g.p===h.p&&g.why===h.why&&h.why!=='note'&&Math.abs(a[1]+a[3]-b[1]-b[3])<tall&&b[0]>=a[0]&&b[0]-a[2]<3*tall){g.text+=(g.one&&h.text.length<2?'':' ')+h.text;g.one=h.text.length<2;g.b=[a[0],Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])]}
+    else out.push(g={why:h.why,text:h.text,p:h.p,b,one:h.text.length<2})}
+  return out.map(({why,text,p,b})=>({why,text,p,b}))}
+function ownJoin(lines,texts){
+  ${/* The words apart: the same letters, looked for in the page's text with its spaces left out. */""}
+  const bare=texts.map((t)=>{let s='';const at=[];for(let k=0;k<t.length;k++)if(!/\s/.test(t[k])){s+=t[k];at.push(k)}return {t,s,at}}),
+    apart=(x,p)=>{const w=flat(x),q=bare[p],k=q&&w?q.s.indexOf(w):-1;return k<0?null:q.t.slice(q.at[k],q.at[k+w.length-1]+1).replace(/\s+/g,' ')};
+  const out=[];let g=null;
+  for(const h of lines){const b=h.b,a=g&&g.last,tall=a&&b?Math.max(a[3]-a[1],b[3]-b[1]):0,down=tall?b[1]-a[1]:0;
+    if(tall&&g.p===h.p&&g.why===h.why&&h.why!=='note'&&down>.5*tall&&down<4*tall&&b[0]<a[2]&&b[2]>a[0]){g.all.push(h.text);g.last=b;g.b=[Math.min(g.b[0],b[0]),Math.min(g.b[1],b[1]),Math.max(g.b[2],b[2]),Math.max(g.b[3],b[3])]}
+    else out.push(g={why:h.why,p:h.p,b,last:b,all:[h.text]})}
+  return out.map((g)=>({why:g.why,text:g.why==='note'?g.all[0]:apart(g.all.join(''),g.p)||g.all.map((x)=>apart(x,g.p)||x).join(' '),p:g.p,b:g.b}))}
+`;
+
+/**
  * The worker's script: pdf.js and the walk for hidden text, each from this origin, then one file. It opens the PDF by itself,
  * apart from the one that draws, so the words are there while the page is still being drawn, and it can be ended at any moment.
  */
-export const ownReaderJs = (origin: string): string => String.raw`${OWN_FIND_JS}
+export const ownReaderJs = (origin: string): string => String.raw`${OWN_FIND_JS}${OWN_JOIN_JS}
 const said=(v)=>postMessage({own:v});let bytes,go;const has=new Promise((ok)=>{go=ok});
 addEventListener('message',(ev)=>{const d=ev.data;if(d&&d.own==='read'&&d.data instanceof ArrayBuffer&&!bytes){bytes=d.data;go()}});
 Promise.all([import(${JSON.stringify(`${origin}/assets/pdfjs.mjs`)}),import(${JSON.stringify(`${origin}${PDF_HIDDEN_PATH}`)})]).then(async([P,H])=>{await has;
   const doc=await P.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,enableXfa:false,useSystemFonts:false,disableFontFace:true,stopAtErrors:false,verbosity:0,maxImageSize:16777216}).promise;
-  const n=Math.min(doc.numPages,${String(READ_MAX_PAGES)}),part={numPages:n,getPage:(k)=>doc.getPage(k),getOptionalContentConfig:()=>doc.getOptionalContentConfig()},pages=[],views=[];let left=${String(READ_MAX_ITEMS)};
+  const n=Math.min(doc.numPages,${String(READ_MAX_PAGES)}),part={numPages:n,getPage:(k)=>doc.getPage(k),getOptionalContentConfig:()=>doc.getOptionalContentConfig()},pages=[],views=[],texts=[];let left=${String(READ_MAX_ITEMS)};
   ${/* A box of the page's own coordinates as parts of the page as it is drawn, whatever way it is turned. */""}
   const boxed=(v,xs)=>{const [a,b,c,d,e,f]=v.transform,q=xs.map(([x,y])=>[(a*x+c*y+e)/v.width,(b*x+d*y+f)/v.height]);return [Math.min(...q.map((z)=>z[0])),Math.min(...q.map((z)=>z[1])),Math.max(...q.map((z)=>z[0])),Math.max(...q.map((z)=>z[1]))]};
-  for(let k=1;k<=n;k++){const page=await doc.getPage(k),v=page.getViewport({scale:1}),items=[];views.push(v);
-    for(const it of (await page.getTextContent()).items){if(typeof it.str!=='string'||!it.str||left--<=0)continue;const m=it.transform,up=Math.hypot(m[2],m[3])||1,on=Math.hypot(m[0],m[1])||1,ux=m[0]/on*it.width,uy=m[1]/on*it.width,h=[m[2]*.76,m[3]*.76],l=[-m[2]*.22,-m[3]*.22],x=m[4],y=m[5];
+  for(let k=1;k<=n;k++){const page=await doc.getPage(k),v=page.getViewport({scale:1}),items=[];let text='';views.push(v);
+    for(const it of (await page.getTextContent()).items){if(typeof it.str==='string'&&text.length<${String(READ_MAX_CHARS)})text+=it.str.slice(0,2000)+(it.hasEOL?'\n':'');if(typeof it.str!=='string'||!it.str||left--<=0)continue;const m=it.transform,up=Math.hypot(m[2],m[3])||1,on=Math.hypot(m[0],m[1])||1,ux=m[0]/on*it.width,uy=m[1]/on*it.width,h=[m[2]*.76,m[3]*.76],l=[-m[2]*.22,-m[3]*.22],x=m[4],y=m[5];
       const b=boxed(v,[[x+h[0],y+h[1]],[x+ux+h[0],y+uy+h[1]],[x+l[0],y+l[1]],[x+ux+l[0],y+uy+l[1]]]);items.push({s:it.str.slice(0,2000),x0:b[0],y0:b[1],x1:b[2],y1:b[3],h:up/v.height})}
-    pages.push(items)}
+    pages.push(items);texts.push(text)}
   ${/* The engine's own walk; a word cut off at the end of a line a person does see is no secret (src/ap/cutOff.ts), so it is left out here. When the walk
      itself breaks, the fields are read all the same, and the page says that hidden text was not looked for (29 Dec 2026). */""}
   const joined=async(d)=>{let t='';for(let k=1;k<=d.numPages;k++)t+=(await (await d.getPage(k)).getTextContent()).items.map((i)=>(i.str||'')+(i.hasEOL?'\n':'')).join('')+'\n';return {text:t,totalPages:d.numPages}};
-  const H1=await H.scanPdfText({getResolvedPDFJS:async()=>P,extractText:joined},part,true).catch(()=>({hidden:[],scanned:false})),hidden=H1.hidden.filter((h)=>!h.part).map((h)=>({why:h.why,text:h.text,p:h.page-1,b:h.at?boxed(views[h.page-1],[[h.at[0],h.at[1]],[h.at[2],h.at[3]]]):null}));
+  const H1=await H.scanPdfText({getResolvedPDFJS:async()=>P,extractText:joined},part,true).catch(()=>({hidden:[],scanned:false})),hidden=ownLines(H1.hidden.filter((h)=>!h.part).map((h)=>({why:h.why,text:h.text,p:h.page-1,b:h.at?boxed(views[h.page-1],[[h.at[0],h.at[1]],[h.at[2],h.at[3]]]):null})));
   ${/* A note with words in it that the file itself keeps out of sight: marked hidden, not to be shown, or on no place at all. */""}
   for(let k=1;k<=n;k++)for(const a of await (await doc.getPage(k)).getAnnotations({intent:'any'})){const w=[a.contentsObj&&a.contentsObj.str,typeof a.fieldValue==='string'?a.fieldValue:''].filter((x)=>x&&x.trim()).join(' '),q=a.rect||[0,0,0,0];
     if(w&&a.subtype!=='Popup'&&((Number(a.annotationFlags)&34)||Math.abs((q[2]-q[0])*(q[3]-q[1]))<1))hidden.push({why:'note',text:w.replace(/\s+/g,' ').trim(),p:k-1,b:boxed(views[k-1],[[q[0],q[1]],[q[2],q[3]]])})}
   ${/* What a person does not see is no field of the invoice either. */""}
-  const flat=(t)=>t.replace(/\s+/g,''),gone=(p,i)=>hidden.some((h)=>{if(h.p!==p||!h.b||h.why==='note')return false;const x=(i.x0+i.x1)/2,y=(i.y0+i.y1)/2,a=flat(i.s),b=flat(h.text);return a&&(b.includes(a)||a.includes(b))&&x>=h.b[0]-.03&&x<=h.b[2]+.03&&y>=h.b[1]-.02&&y<=h.b[3]+.02});
+  const away=hidden.filter((h)=>h.b&&h.why!=='note').map((h)=>({...h,w:flat(h.text)})),gone=(p,i)=>{const x=(i.x0+i.x1)/2,y=(i.y0+i.y1)/2,a=flat(i.s);return !!a&&away.some((h)=>h.p===p&&x>=h.b[0]-.03&&x<=h.b[2]+.03&&y>=h.b[1]-.02&&y<=h.b[3]+.02&&(h.w.includes(a)||a.includes(h.w)))};
   const seen=pages.map((items,p)=>hidden.length?items.filter((i)=>!gone(p,i)):items);
-  said({fields:ownFind(seen),hidden,checked:H1.scanned===true,pages:doc.numPages,words:seen.reduce((q,i)=>q+i.length,0)});
+  said({fields:ownFind(seen),hidden:ownJoin(hidden,texts),checked:H1.scanned===true,pages:doc.numPages,words:seen.reduce((q,i)=>q+i.length,0)});
 }).catch((e)=>said({failed:e&&e.name==='PasswordException'?'password':'read'}));
 `;
 
@@ -135,12 +162,12 @@ const KEYS=['vendor','no','issue','due','net','vat','total','iban','cur','credit
 function readDone(d){if(!d||typeof d!=='object'||readSaid)return;readSaid=true;clearTimeout(readTimer);try{reader.terminate()}catch(e){}document.body.classList.remove('reading');
   if(d.failed||!d.fields){parent.postMessage({type:'read',failed:d.failed==='password'?'password':'read'},'*');return}
   const fields={};for(const k of KEYS)if(d.fields[k]){fields[k]=d.fields[k].v;places[k]=[d.fields[k].at]}places.hidden=(d.hidden||[]).map((h)=>h.b?{p:h.p,b:h.b}:null);
-  parent.postMessage({type:'read',fields,hidden:(d.hidden||[]).slice(0,40).map((h)=>({why:String(h.why),text:String(h.text).slice(0,200),page:h.p+1})),checked:d.checked===true,pages:Number(d.pages)||0,words:Number(d.words)||0},'*')}
-function mark(k,label){const list=Object.hasOwn(places,k)?places[k]:[];let top=null;
+  parent.postMessage({type:'read',fields,hidden:(d.hidden||[]).slice(0,40).map((h)=>({why:String(h.why),text:String(h.text).slice(0,400),page:h.p+1})),checked:d.checked===true,pages:Number(d.pages)||0,words:Number(d.words)||0},'*')}
+function mark(k,label){const list=Object.hasOwn(places,k)?places[k]:[];let top=null,mid=0;
   for(const at of list){const pg=at&&document.querySelectorAll('.pg')[at.p];if(!pg||pg.querySelectorAll('.mk').length>60)continue;const c=(v)=>Math.min(1,Math.max(0,Number(v)||0)),[x0,y0,x1,y1]=at.b.map(c),m=document.createElement('i'),w=Math.max(.012,x1-x0),h=Math.max(.012,y1-y0);
     m.className='mk '+(k==='hidden'?'bad':GOES.includes(k)?'goes':'stays');m.style.left='calc('+Math.min(x0,1-w)*100+'% - 4px)';m.style.top='calc('+Math.min(y0,1-h)*100+'% - 3px)';m.style.width='calc('+w*100+'% + 8px)';m.style.height='calc('+h*100+'% + 6px)';
-    if(k==='hidden'&&top===null&&label){const b=document.createElement('b');b.textContent=label;if(x0>.6)b.className='r';m.append(b)}pg.append(m);void m.offsetWidth;m.classList.add('on');if(top===null)top=pg.offsetTop+Math.min(y0,1-h)*pg.offsetHeight}
-  parent.postMessage({type:'marked',k,y:top},'*')}
+    if(k==='hidden'&&top===null&&label){const b=document.createElement('b');b.textContent=label;if(x0>.6)b.className='r';m.append(b)}pg.append(m);void m.offsetWidth;m.classList.add('on');if(top===null){top=pg.offsetTop+Math.min(y0,1-h)*pg.offsetHeight;mid=(x0+x1)/2}}
+  parent.postMessage({type:'marked',k,y:top,x:mid},'*')}
 `;
 
 export const OWN_MARKS_CSS = `.pg{position:relative;margin:0 0 8px}.mk{position:absolute;box-sizing:border-box;border-radius:4px;transform:scaleX(0);transform-origin:0 50%;transition:transform .22s cubic-bezier(.2,.7,.2,1);will-change:transform}.mk.on{transform:none}.mk.goes{background:rgba(0,127,120,.16);box-shadow:inset 0 -2px 0 #007f78}.mk.stays{background:rgba(11,28,44,.09);box-shadow:inset 0 -2px 0 #46596a}.mk.bad{background:rgba(207,50,9,.12);border:2.5px solid #cf3209}.mk b{position:absolute;left:-2.5px;bottom:100%;padding:3px 9px;border-radius:5px 5px 5px 0;background:#cf3209;color:#fff;font:700 15px/1.3 system-ui,sans-serif;white-space:nowrap}.mk b.r{left:auto;right:-2.5px;border-radius:5px 5px 0 5px}@media (prefers-reduced-motion:reduce){.mk{transition:none}}`;
