@@ -247,7 +247,7 @@ try {
     if (lang === "nl") {
       await recordTestAgreement(env.sql, made.tenant.id, new Date()); await page.goto(`${ORIGIN}/#/overview`); await page.reload(); await page.goto(`${ORIGIN}/#/own`); await page.waitForSelector("#own-pick"); await page.setInputFiles("#own-file", pdf("echt.pdf", PDFS.plumber)); await page.waitForSelector(".oi-k [data-k=iban].on"); await page.waitForTimeout(350);
       ok(await page.locator("#own-form").count() === 0 && /krijgt Purser dit bestand/.test(await words(".sg-in")), "with the agreement on record it says that the file goes"); await look("6-open");
-      await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW }); ok(out.filter((x) => /POST .*\/v1\/engine\/documents /.test(x)).length === 1 && /is gecontroleerd/.test(await words(".sg-in")), `and then it does, once (${await words(".sg-in")})`);
+      await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW }); ok(out.filter((x) => /POST .*\/v1\/engine\/documents /.test(x)).length === 1 && /hield hem tegen/.test(await words(".sg-in h1")) && await page.locator(".oi-st.s-stop").isVisible(), `and then it does, once, and what this reader could not read is stopped on the document itself (${await words(".sg-in")})`);
     }
     await ctx.close(); await onPhone(lang); await toPaid(lang); await withTick(lang, false); await withTick(lang, true);
   }
