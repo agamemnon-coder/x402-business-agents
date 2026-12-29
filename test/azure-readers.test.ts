@@ -413,6 +413,7 @@ describe("the live product", () => {
     const other: OtherReader = () => ({ ask: async (_a, fallback) => ({ value: fallback(), source: "azure", model: "m" }) });
     const a = claudeAccess({ ...deployed, key: undefined, engineClaude: undefined, other })!;
     expect(a.agents).toBeUndefined();
+    expect([a.by, claudeAccess({ ...deployed, engineClaude: "on" })!.by]).toEqual(["azure", undefined]);
     expect(await a.reader(db, actionBudget(1)).ask({} as never, () => ({}) as never)).toMatchObject({ source: "azure" });
     // No switch is set: the owner has not allowed any spending, so nothing is asked.
     expect(await a.reserve()).toEqual({ ok: false, reason: "switch_off" });

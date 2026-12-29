@@ -111,6 +111,7 @@ describe("who gets the data", () => {
     expect(OWN_READ_TEXT.en.lines.join(" ")).toContain("Anthropic");
     // Also when the company turned the AI off: who keeps the file is another company there too.
     await c.env.sql.run("INSERT OR REPLACE INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u', '2026-12-01T00:00:00.000Z')", [T.id]);
+    expect(await ownReadState(c.env.sql, T.id, owner, now, rows)).toBeNull();
     await expect(requireOwnInvoicesOpen(c.env.sql, T.id, now, rows)).rejects.toMatchObject({ code: "transfer_record_missing" });
     const up = await c.req("POST", "/v1/engine/documents", { key: T.session, body: { filename: "own.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
     expect([up.status, up.json.code]).toEqual([403, "transfer_record_missing"]);

@@ -162,6 +162,8 @@ describe("one true sentence per status, on a payment the engine made (review a62
     expect(m((x) => { x.checks.invoices[0]!.read_by = "peppol-ubl"; })[0]).toEqual(["What was read", expect.stringMatching(/Read from its structured e-invoice \(peppol-ubl\), without a model\.$/)]);
     expect(m((x) => { x.checks.invoices[0]!.read_by = "none"; })[0]![1]).toMatch(/No reading is on record\.$/);
     expect(m((x) => { x.checks.invoices[0]!.read_by = "claude-sonnet-4-5"; })[0]).toEqual(["What the AI read", expect.stringMatching(/Read by claude-sonnet-4-5\.$/)]);
+    // The one list decides (src/lib/readBy.ts): a model nobody has heard of is said to be one, never a structured e-invoice.
+    expect(m((x) => { x.checks.invoices[0]!.read_by = "openai:a-model-nobody-knows"; })[0]![0]).toBe("What the AI read");
     // Below the limit and signed by a person all the same.
     expect(m((x) => { (x.policy.at_approval ?? x.policy.at_proposal)!.values["ap.alone_eur"] = "5000.00"; })[2]![1]).toMatch(/^Below the limit to pay alone \(EUR 5000\.00\), and signed by a person all the same\./);
   }, 120_000);
