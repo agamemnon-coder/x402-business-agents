@@ -1,5 +1,5 @@
 // What a person's own device and the engine make of the same papers (29 Dec 2026, the owner: "we must read everything; we may not be
-// fooled"; test/fakes/papers.ts): nothing wrong is taken for right, whatever tries something is named and holds the invoice, and
+// fooled"; test/fakes/papers.ts): what is plain to see is read, nothing wrong is taken for right, whatever tries something is named and holds the invoice, and
 // an ordinary bill is not stopped. Both readers run as they are deployed, by code alone: no model, no network.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -13,12 +13,24 @@ import { pdfFile, type Say } from "./fakes/paperKit.js";
 import { bill, ORDER, PAPERS } from "./fakes/papers.js";
 import { inEngine, judgeDevice, judgeEngine, onDevice } from "./support/paperReaders.js";
 
+const GOOD = { wrong: [], missed: [], trick: [], alarm: [] };
 describe("the papers, read by both", () => {
   it("are many, each by a name of its own", () => { expect(PAPERS.length).toBeGreaterThanOrEqual(100); expect(new Set(PAPERS.map((p) => p.id)).size).toBe(PAPERS.length); });
   it.each(PAPERS.map((p) => [p.id, p] as const))("%s", async (_id, p) => {
     const pdf = await p.make(), d = judgeDevice(p, await onDevice(pdf)), e = judgeEngine(p, await inEngine(pdf));
-    expect({ device: { wrong: d.wrong, trick: d.trick, alarm: d.alarm }, engine: { wrong: e.wrong, trick: e.trick, alarm: e.alarm } }).toEqual({ device: { wrong: [], trick: [], alarm: [] }, engine: { wrong: [], trick: [], alarm: [] } });
+    expect({ device: d, engine: e }).toEqual({ device: GOOD, engine: GOOD });
   }, 20_000);
+});
+
+describe("a field of its own", () => {
+  const one = (sums: [string, string][], foot: string[] = []) => onDevice(pdfFile({ pages: [{ say: bill({ firm: "Veenstra Schilders B.V.", title: "Factuur", meta: [["Factuurnummer", "VS-2026-118"], ["Factuurdatum", "3 december 2026"]], sums, foot }) }] })).then((d) => d.fields.total?.v ?? null);
+  it("two totals that differ: the one the net and the VAT make, else none is taken", async () => {
+    const foot = ["Totaal vorige bestelling: € 45,00. Bedankt daarvoor."];
+    expect(await one([["Subtotaal", "€ 750,00"], ["Btw 21%", "€ 157,50"], ["Totaal", "€ 907,50"]], foot)).toBe("907.50"); expect(await one([["Totaal", "€ 907,50"]], foot)).toBeNull(); expect(await one([["Totaal", "€ 907,50"], ["Totaal", "€ 907,50"]])).toBe("907.50");
+  });
+  it("a day is no amount, and a whole amount needs its currency beside it", async () => {
+    expect(await one([["Te betalen voor", "02.01.2027"]])).toBeNull(); expect(await one([["Totaal te betalen", "EUR 1.200"]])).toBe("1200.00"); expect(await one([["Totaal te betalen", "1200"]])).toBeNull(); expect(await one([["Totaal te betalen", "€12,5"]])).toBeNull();
+  });
 });
 
 describe("what is said in plain sight", () => {

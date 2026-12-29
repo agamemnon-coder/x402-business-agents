@@ -9,7 +9,7 @@ import { build } from "esbuild";
 const ROOT = resolve(fileURLToPath(import.meta.url), "../..");
 export async function ownScreenGen(): Promise<string> {
   const r = await build({
-    absWorkingDir: ROOT, stdin: { contents: 'export { besideOrders, saidOnPaper } from "./src/ap/paperWords.ts";', resolveDir: ROOT, loader: "ts" },
+    absWorkingDir: ROOT, stdin: { contents: 'export { besideOrders, saidOnPaper } from "./src/ap/paperWords.ts"; export { namesACompany } from "./src/policy/fraudCore.ts";', resolveDir: ROOT, loader: "ts" },
     bundle: true, format: "iife", globalName: "PurserPaper", platform: "browser", target: "es2024", minify: true, write: false, logLevel: "silent", legalComments: "none", charset: "utf8",
   });
   return `// Written by npm run cloud:own-screen (scripts/own-screen.ts) from src/ap/paperWords.ts and the rules it asks. Do not edit.\n`
