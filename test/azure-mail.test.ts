@@ -2,6 +2,7 @@
 // Defender found no threat in that very version, once, and as mail nobody vouches for; and a Service Bus queue gives the
 // Worker's queue() its messages as Cloudflare does. Azure is a stand-in (./support/fakeAzureMail.ts); no network. What the
 // real services answer is not shown here.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serviceBusQueue, type Bus } from "../cloud/node-host/azure/mailBus.js";
@@ -33,9 +34,9 @@ const events = () => said.map((s) => `${s.level} ${s.event}`);
 const bus = (queue: string): Bus => serviceBusQueue({ host: az.host, queue, dead: "mail-dead", token: token("bus"), fetch: az.fetch, now: () => az.now });
 
 /** The drop with a Worker's email() that keeps what it is given. */
-function dropRig(email?: (m: InboundEmail) => Promise<void>) {
+function dropRig(email?: (m: InboundEmail) => Promise<void>, known: (company: string, sha256: string) => Promise<string | null> = async () => null) {
   const got: { from: string; to: string; text: string; size: number }[] = [];
-  const drop = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), fetch: az.fetch, now: () => az.now,
+  const drop = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), fetch: az.fetch, now: () => az.now, known,
     email: email ?? (async (m) => { got.push({ from: m.from, to: m.to, text: Buffer.from(m.raw as Uint8Array).toString("latin1"), size: m.rawSize }); }) });
   const scans = consumer({ bus: bus("mail-scans"), read: readScanResult, handle: (m) => drop.take(m), steady: () => az.now });
   return { got, drop, scans };
@@ -83,7 +84,7 @@ describe("a mail in the drop", () => {
     await scans.one();
     expect([got, az.reads(), events()]).toEqual([[], 0, ["error mail_drop_verdicts_differ", "warn mail_drop_no_tag_yet"]]);
     const broken = "<Tags><TagSet><Tag><Key>Malware Scanning scan result</Key><Value>No threats found</Value></Tag><Tag><Key>Malware Scanning scan result</Key><Value>Mali<b>cious</b></Value></Tag></TagSet></Tags>", acts: string[] = [];
-    const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => (u.includes("comp=tags") ? new Response(broken) : az.fetch(u, i)) });
+    const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), known: async () => null, email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => (u.includes("comp=tags") ? new Response(broken) : az.fetch(u, i)) });
     await odd.take({ body: az.result("northwind/b.eml", c, "No threats found"), attempts: 1, ack: () => { acts.push("ack"); }, retry: () => { acts.push("retry"); } });
     expect([acts, az.reads(), events().at(-1)]).toEqual([["ack"], 0, "error mail_drop_verdicts_differ"]);
   });
@@ -120,7 +121,7 @@ describe("a mail in the drop", () => {
     // An answer that names another version than the one asked for is not believed either.
     az.drop("northwind/c.eml", EML);
     const real = az.fetch;
-    const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => { const r = await real(u, i); return u.endsWith("c.eml") ? new Response(r.body, { headers: { etag: '"0x9"' } }) : r; } });
+    const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), known: async () => null, email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => { const r = await real(u, i); return u.endsWith("c.eml") ? new Response(r.body, { headers: { etag: '"0x9"' } }) : r; } });
     const acts: string[] = [], c = az.blobs.get("northwind/c.eml")!;
     await odd.take({ body: az.result("northwind/c.eml", c, "No threats found"), attempts: 1, ack: () => { acts.push("ack"); }, retry: () => { acts.push("retry"); } });
     expect([acts, events().at(-1)]).toEqual([["ack"], "error mail_drop_changed"]);
@@ -160,10 +161,29 @@ describe("a mail in the drop", () => {
       c.tags = { "Malware Scanning scan result": "No threats found" };
       let parts = 0;
       const endless = () => new ReadableStream<Uint8Array>({ pull: (s) => { if (++parts > 100) s.error(new Error("read on")); else s.enqueue(part); } }, { highWaterMark: 0 });
-      const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => (u.endsWith("c.eml") ? new Response(endless(), { headers: { etag: `"${c.etag}"`, ...(length ? { "content-length": length } : {}) } }) : az.fetch(u, i)) });
+      const odd = mailDrop({ container: az.container, domain: DOMAIN, token: token("storage"), known: async () => null, email: async () => { throw new Error("handed on"); }, fetch: async (u, i) => (u.endsWith("c.eml") ? new Response(endless(), { headers: { etag: `"${c.etag}"`, ...(length ? { "content-length": length } : {}) } }) : az.fetch(u, i)) });
       await odd.take({ body: az.result("northwind/c.eml", c, "No threats found"), attempts: 1, ack: () => undefined, retry: () => { throw new Error("again"); } });
       expect([parts, events().at(-1)]).toEqual([length ? 0 : 25, "error mail_drop_too_large"]);
     }
+  });
+
+  it("a mail the company has already is not said to be new; one that was refused stays, and is said as an error", async () => {
+    const asked: string[][] = [];
+    let was: string | null = "queued";
+    const { got, scans } = dropRig(undefined, async (...a) => { asked.push(a); if (was === "away") throw new Error("the database is away"); return was; });
+    for (const s of ["queued", "done"]) { was = s; az.drop(`northwind/${s}.eml`, EML); await scans.one(); }
+    expect([got.length, az.blobs.size, events()]).toEqual([2, 0, ["info mail_drop_had_already", "info mail_drop_had_already"]]);
+    // Asked by what email() is given, which is what the Worker keeps it under.
+    expect(asked[0]).toEqual(["northwind", createHash("sha256").update(NOBODY_CHECKED + EML).digest("hex")]);
+    was = "refused";
+    az.drop("northwind/again.eml", EML);
+    await scans.one();
+    expect([got.length, [...az.blobs.keys()], az.waiting("mail-scans"), events().at(-1)]).toEqual([2, ["northwind/again.eml"], 0, "error mail_drop_refused_before"]);
+    // Not known: nothing is taken or deleted, and it comes again.
+    was = "away";
+    az.drop("northwind/b.eml", EML);
+    await scans.one();
+    expect([got.length, az.blobs.size, az.waiting("mail-scans")]).toEqual([2, 2, 1]);
   });
 
   it("refused by the Worker: it stays in the drop, and the reason is said", async () => {
@@ -219,10 +239,10 @@ describe("a mail in the drop", () => {
   });
 
   it("asks only over https, with a token and no key, and drops a token that was refused", async () => {
-    const t = token("storage"), drop = mailDrop({ container: az.container, domain: DOMAIN, token: { ...t, get: async () => "old", forget: () => { t.forgot++; } }, email: async () => undefined, fetch: az.fetch });
+    const t = token("storage"), drop = mailDrop({ container: az.container, domain: DOMAIN, token: { ...t, get: async () => "old", forget: () => { t.forgot++; } }, known: async () => null, email: async () => undefined, fetch: az.fetch });
     await expect(drop.sweep()).rejects.toThrow("401");
     expect(t.forgot).toBe(1);
-    for (const container of ["http://a1b.blob.core.windows.net/mail-drop", "https://evil.example/mail-drop", "https://a1b.blob.core.windows.net.evil.example/x", `${az.container}?sig=x`, `${az.container}/a`]) expect(() => mailDrop({ container, domain: DOMAIN, token: t, email: async () => undefined }), container).toThrow("not one container");
+    for (const container of ["http://a1b.blob.core.windows.net/mail-drop", "https://evil.example/mail-drop", "https://a1b.blob.core.windows.net.evil.example/x", `${az.container}?sig=x`, `${az.container}/a`]) expect(() => mailDrop({ container, domain: DOMAIN, token: t, known: async () => null, email: async () => undefined }), container).toThrow("not one container");
   });
 });
 
@@ -410,6 +430,37 @@ describe("the part as the server starts it", () => {
     await vi.waitFor(() => { expect(events()).toContain("error azure_queue_failed"); });
     await again.stop();
     expect(az.asked.slice(at).filter((a) => a.url.includes("mail-inbox/messages/head"))).toHaveLength(1);
+  });
+
+  it("counts what lies in the drop at the start and every hour until the stop; a count that fails is said and stops nothing", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const HOUR = 3_600_000, lists = () => az.asked.filter((a) => a.url.includes("comp=list")).length, waits = () => said.filter((s) => s.event === "mail_drop_waits");
+      const hour = () => { az.now += HOUR; vi.advanceTimersByTime(HOUR); };
+      // Clean, and Defender's message for it was lost.
+      az.drop("northwind/a.eml", EML);
+      az.queues["mail-scans"]!.length = 0;
+      az.now += HOUR;
+      const worker: MailHandlers = { email: async () => undefined, queue: async (b) => { for (const m of b.messages) m.ack(); } };
+      const m = mail(), running = m.start(worker, {} as Bindings);
+      await vi.waitFor(() => { expect(waits()).toEqual([expect.objectContaining({ level: "error", not_taken: 1 })]); });
+      hour();
+      await vi.waitFor(() => { expect(waits()).toHaveLength(2); });
+
+      az.next.push({ method: "GET", at: /comp=list/, then: { status: 500 } });
+      hour();
+      await vi.waitFor(() => { expect(events()).toContain("error mail_drop_not_listed"); });
+      await m.bindings.INBOX_QUEUE.send({ tenant_id: "t_a", mail_id: "m_1" });
+      await vi.waitFor(() => { expect(az.waiting("mail-inbox")).toBe(0); });
+      hour();
+      await vi.waitFor(() => { expect(waits()).toHaveLength(3); });
+      expect(lists()).toBe(4);
+
+      await running.stop();
+      hour();
+      await new Promise((ok) => { setTimeout(ok, 20); });
+      expect(lists()).toBe(4);
+    } finally { vi.useRealTimers(); }
   });
 
   it("the template makes the queues with the names, the lock and the counts this code goes by, and gives no more than that", () => {

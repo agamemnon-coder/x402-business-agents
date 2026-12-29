@@ -46,14 +46,20 @@ address. A real address needs what is not built here:
 
 A mail that is infected, not scanned, changed or refused stays in the drop, unread, for a person. The server's log says it as an error, with the
 company and the start of the file name's SHA-256 (`printf northwind/test-1.eml | sha256sum`), and counts once an hour what has lain there
-longer than an hour (`mail_drop_waits`). After 14 days Azure deletes it. To try one again, put it there again under a new name.
+longer than an hour (`mail_drop_waits`). After 14 days Azure deletes it. To try one of these again, put it there again under a new name.
+
+That does not help for a mail Purser took and gave up later, when the engine stayed away or refused it: Purser knows a mail by its bytes, so the
+same file is the same mail and is not filed. The log says `mail_drop_refused_before`, the file stays, and the company's list of mail to look at has it as refused.
+Upload the invoice in Purser, or send it as a new message.
 
 | In the log | |
 |---|---|
 | `mail_drop_infected`, `mail_drop_not_scanned` | Defender's verdict, with its code. Not read |
 | `mail_drop_changed`, `mail_drop_verdicts_differ` | Another version than the one scanned; or the message and the tag disagree. Not read |
 | `mail_drop_no_company`, `mail_drop_too_large`, `mail_drop_refused` | The name is no company's; over 25 MB; or the Worker refused it, with its reason |
-| `mail_drop_waits` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused by the Worker or never handed on |
+| `mail_drop_taken`, `mail_drop_had_already` | Purser has it now; or had this very mail, waiting or done. The file is gone from the drop |
+| `mail_drop_refused_before` | Purser had this very mail and marked it refused. Not filed again |
+| `mail_drop_waits`, `mail_drop_not_listed` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused or never handed on. Or the drop could not be counted this hour |
 | `azure_message_dead`, `azure_queue_failed` | A message was given up (look in `mail-dead`); a queue does not answer |
 
 ## What it costs

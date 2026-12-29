@@ -11,6 +11,8 @@ import type { MailQueue, QueuedMessage } from "../../src/edge/inbox.js";
 import type { InboundEmail } from "../../src/mail.js";
 import type { Bindings } from "../../src/worker.js";
 import { logEvent } from "../../src/log.js";
+import { d1Sql } from "../../src/store.js";
+import { TenantDb } from "../../src/tenant.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { isLiveHost, SettingsRefusedHere } from "../settings.js";
 import { BUS_RESOURCE, serviceBusQueue, type Call } from "./mailBus.js";
@@ -65,6 +67,12 @@ export interface AzureMail {
   start(worker: MailHandlers, b: Bindings): { stop(): Promise<void> };
 }
 
+/** What became of a mail the company has, by its bytes ('queued', 'done', 'refused'), or null. The Worker's email() does not say it. */
+async function mailKnown(b: Bindings, company: string, sha256: string): Promise<string | null> {
+  const sql = d1Sql(b.DB), tenant = await sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [company]);
+  return tenant ? (await new TenantDb(sql, tenant.id).one<{ status: string }>("inbound_mail", { sha256 }))?.status ?? null : null;
+}
+
 export function azureMail(o: AzureMailOptions): AzureMail {
   const more = { ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.now ? { now: o.now } : {}) };
   const queue = (name: string) => serviceBusQueue({ host: o.settings.bus, queue: name, dead: QUEUES.dead, token: o.tokens.bus, ...more });
@@ -79,7 +87,7 @@ export function azureMail(o: AzureMailOptions): AzureMail {
     },
     start: (worker, b) => {
       const stop = new AbortController();
-      const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), ...more });
+      const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), known: (company, sha256) => mailKnown(b, company, sha256), ...more });
       const sweep = (): void => { drop.sweep().catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }); };
       sweep();
       const hourly = setInterval(sweep, SWEEP_MS);

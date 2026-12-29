@@ -57,6 +57,7 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
     az.scan(`${SLUG}/again.eml`, "No threats found");
     await idle();
     const kept = await rows();
+    expect(said.join("\n").match(/mail_drop_(?:taken|had_already)/g)).toEqual(["mail_drop_taken", "mail_drop_had_already"]);
     expect(kept, said.join("\n")).toEqual([{ status: "done", note: expect.stringMatching(/^filed by the cloud's engine/) as string, blob_key: expect.stringMatching(new RegExp(`^t/${CO}/mail/`)) as string }]);
     expect(await r2Blobs(docs).has!(kept[0]!.blob_key)).toBe(true);
     expect([az.blobs.size, az.waiting("mail-dead")]).toEqual([0, 0]);
@@ -74,6 +75,31 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
     expect(await rows()).toEqual(before);
     expect([...az.blobs.keys()]).toEqual([`${SLUG}/bad.eml`, "somebody-else/a.eml"]);
     expect(said.join("\n")).toMatch(/mail_drop_infected[\s\S]*mail_drop_refused[^\n]*unknown address/);
+  });
+
+  it("given up while the engine was away: the same file again is not filed, stays in the drop, and the log does not call it taken", async () => {
+    const eml = emlWith(await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-55")), "y.pdf"), engine = b.ENGINE;
+    const refused = async () => (await rows()).filter((r) => r.status === "refused");
+    b.ENGINE = { ...engine, idFromName: () => { throw new Error("engine away"); } } as unknown as Bindings["ENGINE"];
+    try {
+      az.drop(`${SLUG}/4.eml`, eml);
+      await vi.waitFor(async () => { az.now += 61_000; expect(await refused()).toEqual([expect.objectContaining({ note: expect.stringContaining("not filed after 5 attempts") as string })]); }, { timeout: 60_000, interval: 50 });
+      await idle();
+    } finally { b.ENGINE = engine; }
+    expect(az.blobs.has(`${SLUG}/4.eml`)).toBe(false);
+    const from = said.length, before = await rows();
+    az.drop(`${SLUG}/4-again.eml`, eml);
+    await idle();
+    expect(said.slice(from).join("\n")).toMatch(/"event":"mail_drop_refused_before"/);
+    expect(said.slice(from).join("\n")).not.toContain("mail_drop_taken");
+    expect([await rows(), az.blobs.has(`${SLUG}/4-again.eml`)]).toEqual([before, true]);
+    // Only of the company it is for: another one, sent the same bytes, hears nothing of the first one's mail. (It takes no mail yet.)
+    await d1Sql(host.db).run("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_another0001', 'another-co', 'Another', ?)", [new Date().toISOString()]);
+    const then = said.length;
+    az.drop("another-co/4.eml", eml);
+    await idle();
+    expect(said.slice(then).join("\n")).toMatch(/"event":"mail_drop_refused"/);
+    expect(said.slice(then).join("\n")).not.toContain("mail_drop_refused_before");
   });
 
   it("a queue message that names another company's mail, or none, files nothing", async () => {

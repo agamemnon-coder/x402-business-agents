@@ -40,6 +40,8 @@ export interface DropOptions {
   token: TokenSource;
   /** The Worker's email(), with its bindings. */
   email: (m: InboundEmail) => Promise<void>;
+  /** What became of this very mail, by the SHA-256 of what email() is given, when the company has it already; null: it is new. */
+  known: (company: string, sha256: string) => Promise<string | null>;
   fetch?: Call;
   now?: () => number;
   timeoutMs?: number;
@@ -157,12 +159,16 @@ export function mailDrop(o: DropOptions): MailDrop {
     // Twice the same mail is one: the Worker keeps it under the SHA-256 of these bytes, so nothing of this file's name or of
     // the time goes into them.
     const raw = Buffer.concat([Buffer.from(NOBODY_CHECKED, "latin1"), bytes]);
+    // The Worker takes one it has without a word, whatever became of it. A mail that was given up is not filed by the same file
+    // again, so that is said, and the file stays: it may be the only copy left.
+    const before = await o.known(company, sha256(raw));
+    if (before === "refused") { say("error", "mail_drop_refused_before", name, { company }); m.ack(); return; }
     let refused: string | null = null;
     await o.email({ from: "", to: `${company}@${o.domain}`, raw, rawSize: raw.byteLength, setReject: (why) => { refused = why; } });
     if (refused !== null) { say("error", "mail_drop_refused", name, { company, why: refused }); m.ack(); return; }
     // The Worker has it, encrypted. Only this version goes; without an answer the message comes again, and the Worker knows the mail.
     await (await ask("emptied", "DELETE", `/${name}`, exactly))?.body?.cancel().catch(() => undefined);
-    say("info", "mail_drop_taken", name, { company });
+    say("info", before === null ? "mail_drop_taken" : "mail_drop_had_already", name, { company });
     m.ack();
   };
 
