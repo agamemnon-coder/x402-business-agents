@@ -58,7 +58,6 @@ export type HiddenWhy = (typeof HIDDEN_WHYS)[number];
  */
 export const SEEN_WHYS = ["to_ai", "letters"] as const;
 export const DEVICE_WHYS = [...HIDDEN_WHYS, ...SEEN_WHYS] as const;
-export type DeviceWhy = (typeof DEVICE_WHYS)[number];
 /**
  * One run of hidden text: its page (from 1), why, and its own words, capped. Data from the document, never an instruction.
  * `part` (clipped only): the words cut off at the end of a line most of which a person does see (what that says: ./cutOff.ts).

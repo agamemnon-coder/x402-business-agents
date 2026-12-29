@@ -1,7 +1,7 @@
 // PDFs written by hand, object by object, for what no drawing library makes: a font whose table of letters is missing or says
 // something else than the font draws, a page turned or cropped, a layer that is off, a note, a field, an attached file. Each is
 // small, made up and the same every time. The digits are drawn (from Liberation Sans, SIL OFL), so a font can be written into the file.
-import { deflateSync, inflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 
 /** A font: Helvetica in its own code page (H, bold B), any script's letters by a table and no outlines (U), or the digits' own outlines in a TrueType file (E) or drawn as pictures (P). */
 export type Face = "H" | "B" | "U" | "E" | "P";
@@ -110,15 +110,4 @@ export function pdfFile(o: FileOf): Buffer {
   const last = Math.max(...objects.keys());
   parts.push(bin(`xref\n0 ${last + 1}\n${Array.from({ length: last + 1 }, (_, n) => (at.has(n) ? `${String(at.get(n)).padStart(10, "0")} 00000 n \n` : `0000000000 ${n ? "00000" : "65535"} f \n`)).join("")}trailer\n<</Size ${last + 1}/Root 1 0 R${o.info ? "/Info 3 0 R" : ""}>>\nstartxref\n${size}\n%%EOF\n`));
   return Buffer.concat(parts);
-}
-
-/** A PDF whose packed parts say something else: each is opened, handed over as text, and packed again. The reader finds the parts by looking for them. */
-export function repacked(pdf: Buffer, change: (text: string) => string): Buffer {
-  const s = pdf.toString("latin1");
-  return Buffer.from(s.replace(/<<([^<>]*?(?:<<[^<>]*>>[^<>]*)*)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g, (all, dict: string, data: string) => {
-    if (!/FlateDecode/.test(dict)) return all;
-    let text: string; try { text = inflateSync(Buffer.from(data, "latin1")).toString("latin1"); } catch { return all; }
-    const to = change(text); if (to === text) return all;
-    const d = deflateSync(Buffer.from(to, "latin1")).toString("latin1"); return `<<${dict.replace(/\/Length \d+/, `/Length ${d.length}`)}>>stream\n${d}\nendstream`;
-  }), "latin1");
 }
