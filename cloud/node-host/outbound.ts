@@ -20,13 +20,19 @@ export function connector(blockList: BlockList, connectMs = 10_000) {
     const secure = to.protocol === "https:", host = to.hostname.replace(/^\[(.+)\]$/, "$1");
     const socket = tcp({ host, port: Number(to.port) || (secure ? 443 : 80), blockList, noDelay: true, keepAlive: true } as NetConnectOpts);
     const name = to.servername || host;
-    const s = secure ? tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, rejectUnauthorized: true, minVersion: "TLSv1.2", ALPNProtocols: ["http/1.1"] }) : socket;
     let told = false;
-    const tell = (e: Error | null): void => { if (told) return; told = true; clearTimeout(timer); if (e) { socket.destroy(); done(e, null); } else done(null, s); };
+    const tell = (e: Error | null, made: Socket = socket): void => { if (told) return; told = true; clearTimeout(timer); if (e) { socket.destroy(); done(e, null); } else done(null, made); };
     const timer = setTimeout(() => { tell(new Error("no connection in time")); }, connectMs);
-    s.once(secure ? "secureConnect" : "connect", () => { tell(null); });
     socket.once("error", tell);
-    if (secure) s.once("error", tell);
+    // TLS begins on a connection that is there. A name with two addresses gets a new connection under the same socket when the
+    // first does not answer, or is refused here; with TLS already on it, that ends the whole process (Node 22, a segmentation
+    // fault), and anybody can give his name two addresses.
+    socket.once("connect", () => {
+      if (!secure) { tell(null); return; }
+      const s = tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, rejectUnauthorized: true, minVersion: "TLSv1.2", ALPNProtocols: ["http/1.1"] });
+      s.once("secureConnect", () => { tell(null, s); });
+      s.once("error", tell);
+    });
   };
 }
 

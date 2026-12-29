@@ -789,7 +789,7 @@
         "nl": "Schrijf op wanneer elke sleutel is gezet"
       },
       "due": null,
-      "when": "104 keys have a longest life and no date they were set on",
+      "when": "105 keys have a longest life and no date they were set on",
       "source": "docs/security/key-management.md#when-each-was-last-set"
     },
     {

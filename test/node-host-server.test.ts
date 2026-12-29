@@ -1,6 +1,7 @@
 // The parts of Purser Cloud's Node server (cloud/node-host/), each on its own: what a client can and cannot make it
 // believe, the settings it will not start without, the static files, the documents' files, the migrations, the clock of
 // the crons and where it may call out to. The whole of it, in a process of its own: test/node-host-http.test.ts.
+import dns from "node:dns";
 import Database from "better-sqlite3";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -617,10 +618,30 @@ describe("where it may call out to", () => {
         console.log(JSON.stringify([...said, await ask("https://localhost:PORT/"), await ask("http://127.0.0.1:PORT/")]));
         process.exit(0);
       });`);
-    const ask = (env: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", join(at, "ask.mts")], { env: { PATH: process.env.PATH!, ...env }, encoding: "utf8" })) as string[];
+    // localhost with the addresses the test names, in that order: a machine may know one or two, and a stranger chooses his own.
+    writeFileSync(join(at, "names.cjs"), `const dns = require("node:dns"), real = dns.lookup, all = process.env.ORDER.split(",").map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+      dns.lookup = (h, o, cb) => h !== "localhost" ? real.call(dns, h, o, cb) : void process.nextTick(() => o.all ? cb(null, all) : cb(null, all[0].address, all[0].family));`);
+    const ask = (env: Record<string, string>, order = "127.0.0.1") => JSON.parse(execFileSync(process.execPath, ["--require", join(at, "names.cjs"), "--import", "tsx", join(at, "ask.mts")], { env: { PATH: process.env.PATH!, ORDER: order, ...env }, encoding: "utf8" })) as string[];
     expect(ask({ NODE_EXTRA_CA_CERTS: join(at, "cert") })).toEqual(["inside", "ERR_IP_BLOCKED", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_IP_BLOCKED", "ERR_IP_BLOCKED"]);
     expect(ask({})[0]).toBe("DEPTH_ZERO_SELF_SIGNED_CERT");
-  }, 30_000);
+    // The first address is refused by the rule, or nobody answers there: the second is asked, and the process lives.
+    for (const order of ["::1,127.0.0.1", "127.0.0.2,127.0.0.1", "127.0.0.1,::1"]) expect([order, ask({ NODE_EXTRA_CA_CERTS: join(at, "cert") }, order)]).toEqual([order, ["inside", "ERR_IP_BLOCKED", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_IP_BLOCKED", "ERR_IP_BLOCKED"]]);
+  }, 60_000);
+
+  it("a name whose first address is dead and whose second is on the list reaches nobody", async () => {
+    let reached = 0;
+    const server = createServer((_q, r) => { r.end("inside"); }).on("connection", () => { reached++; });
+    await new Promise<void>((ok) => { server.listen(0, "127.0.0.1", ok); });
+    const { port } = server.address() as AddressInfo, list = new BlockList();
+    list.addAddress("127.0.0.1");
+    const all = [{ address: "127.0.0.2", family: 4 }, { address: "127.0.0.1", family: 4 }];
+    const names = vi.spyOn(dns, "lookup").mockImplementation(((_h: string, _o: object, cb: (e: null, a: typeof all) => void) => { process.nextTick(cb, null, all); }) as never);
+    for (const protocol of ["http:", "https:"]) expect(await new Promise((ok) => { connector(list, 2_000)({ hostname: "two.example", port: String(port), protocol }, (e, s) => { s?.destroy(); ok(e ? "refused" : "open"); }); })).toBe("refused");
+    expect(names).toHaveBeenCalledTimes(2);
+    expect(reached).toBe(0);
+    names.mockRestore();
+    server.close();
+  });
 
   it("a Node whose fetch does not take that rule starts nothing: it is tried on this machine's own address first", () => {
     const program = `
