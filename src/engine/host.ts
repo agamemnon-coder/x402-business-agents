@@ -4319,6 +4319,14 @@ export class EngineHost {
   }
 
   /**
+   * One sandbox invoice's PDF, the bytes fileSandbox files for this company (29 Dec 2026: a page shows the paper before it is
+   * filed). Drawn and handed back: nothing is filed, read, checked or written.
+   */
+  sandboxPaper(inv: SandboxInvoice): Promise<Uint8Array> {
+    return sandboxPdf(inv, this.deps.company.name).then((b) => new Uint8Array(b));
+  }
+
+  /**
    * What the engine holds of one sandbox invoice's document (21 Dec 2026, A2A; money-path review A1, A4): the SHA-256 of
    * the PDF it would file (deterministic: the same invoice, key and company make the same bytes), whether that document is
    * filed, and its invoice when it was read. `earlierSha`: the document as an earlier try had it (the company's name on

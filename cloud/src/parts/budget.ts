@@ -16,7 +16,8 @@ export const PORTAL_BUDGET = {
     // 28 December 2026: "I have seen enough" stands on three pilot screens, so the words of the pilot's own place are a small file they
     // share (2,000 bytes); an invoice of one's own is a file of its own (ownView, ../consoleOwn.ts), which the first steps fetch for
     // their last one; and Purser at work (liveView, ../consoleLive.ts) is one, fetched before somebody presses.
-    sandboxView: 15_100, liveView: 13_000, airwallexView: 13_500,
+    // 29 December 2026: it shows the invoice's own PDF now, drawn in the PDF frame, with each value marked where it stands (practiceDoc; was 13,000).
+    sandboxView: 15_100, liveView: 14_600, airwallexView: 13_500,
     // 29 December 2026: an invoice for who has none at hand, made in the page as a small PDF with today's date (../consoleOwn.ts
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).
     ownView: 14_800,

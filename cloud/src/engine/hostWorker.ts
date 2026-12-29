@@ -457,6 +457,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
+    sandboxPaper: async (doc) => host.sandboxPaper(doc),
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
     knownMailSender: async (address) => host.knownMailSender(address),

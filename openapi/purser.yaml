@@ -11954,6 +11954,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/document":
+    get:
+      operationId: getPracticeDocument
+      tags:
+        - Company
+      summary: "A sandbox company only: one practice invoice as its PDF, the same bytes POST /v1/sandbox/generate files for this company with the same pack, n, trap, one and seed and at: ?pack=&n=&seed=&at= (from 1), and trap or one where the pack had it. For a page that shows the paper while it is read. Drawn again from the seed and never stored: it files nothing, reads nothing, asks Claude nothing and counts no invoice. The company on it is always the caller's own. 400 for a pack that does not exist or without a seed, 400 not_in_pack for a number outside the pack, 409 plan_over two days after the plan, 429 past its hourly count (as wide as at's)."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/sandbox/practice-limit":
     post:
       operationId: setPracticeLimit
