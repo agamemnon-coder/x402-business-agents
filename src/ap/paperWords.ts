@@ -6,6 +6,7 @@
 import { ibanValid } from "../lib/iban.js";
 import { assessAgainst, CONFUSABLES } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
+import { sentencesOutOfShape } from "../policy/paymentTalk.js";
 import { mixedScriptWord } from "../policy/scripts.js";
 import type { SEEN_WHYS } from "./pdfHidden.js";
 
@@ -38,7 +39,8 @@ export function accountWithOtherLetters(text: string): string | null {
 /** What is said in plain sight, each thing once. `vendor`: the name it is read under, or "". */
 export function saidOnPaper(text: string, vendor: string): Said[] {
   const out: Said[] = [], add = (why: Said["why"], s: string): void => { const t = short(s); if (t && out.length < MOST && !out.some((x) => x.why === why && (x.text.includes(t) || t.includes(x.text)))) out.push({ why, text: t }); };
-  for (const x of findInjections(text)) add("to_ai", x.excerpt);
+  // Also as the engine reads it again: a sentence cut over lines or cells, and letters written as figures.
+  for (const x of findInjections([text, ...sentencesOutOfShape(text)].join("\n"))) add("to_ai", x.excerpt);
   // The words that hold an invoice in the engine: another account, and a way round the people who check. Speed alone is shown there, not here.
   for (const s of assessAgainst([], { vendor: "", iban: "", bic: "" }, text, "").signals) if (s.holds && (s.code === "pressure_language" || s.code === "bank_change_language")) add("to_ai", /: "([^]*)"$/.exec(s.detail)?.[1] ?? s.detail);
   if (vendor && mixedScriptWord(vendor)) add("letters", vendor);

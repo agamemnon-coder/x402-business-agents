@@ -51,13 +51,20 @@ function pdfSpots(text,days){
   const last=(re)=>{let m,at=null;const r=new RegExp(re,'gidu');while((m=r.exec(s)))at=m;return at},every=(re)=>{const all=[],r=new RegExp(re,'gidu');for(let m;(m=r.exec(s))&&all.length<200;)all.push(m);return all},put=(k,v,m,g)=>{if(v!=null&&v!==''){const i=m.indices[g];out[k]={v,a:i[0],b:i[1]};return true}return false};
   ${/* An amount in brackets or with a minus is money back: no total. */""}
   const back=(m)=>/[-(\u2212]\s*(?:EUR|€|\$|£)?\s*$/.test(s.slice(m.index,m.indices[1][0])),sum=(k,re)=>{const m=last(re+'[^0-9\\n]{0,24}'+AMT);return !!m&&!back(m)&&put(k,num(m[1]),m,1)};
+  ${/* A sum said in the middle of a sentence ("our liability is limited to a total amount of 25,000"): the total only where no label of its own stands on the paper. */""}
+  const said=(m)=>/^\p{Ll}/u.test(m[0])&&s.slice(Math.max(s.lastIndexOf('\n',m.index-1),s.lastIndexOf('\t',m.index-1))+1,m.index).trim().split(/\s+/).length>3;
   ${/* The total under this kind of label. Two of them that differ: the one that is the net and one more amount on the paper; else it is not known which is meant. A whole amount counts where its currency stands right beside it. */""}
-  const total=(re)=>{const all=every(re+'[^0-9\\n]{0,24}'+AMT),ms=all.length?all:every(re+'[^0-9\\n]{0,20}(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|€|\\$|£)\\s*([0-9]{1,3}(?:[., ][0-9]{3})+|[0-9]{1,7})(?![0-9]|[.,][0-9])'),ok=ms.filter((m)=>!back(m)),vs=[...new Set(ok.map((m)=>num(m[1])))];if(!ok.length||ok.length<ms.length)return ms.length>0;
+  ${/* Between a label and its sum: a few words, a count in a column of its own, dots that lead the eye. */""}
+  const GAP='(?:[^0-9\\n]{0,24}\\t[0-9]{1,4}(?=\\t))?[^0-9\\n]{0,24}(?:[ .\u2026_\u00b7]{4,160}[^0-9\\n]{0,8})?',cents3=/[0-9],[0-9]{2}(?![0-9])/.test(s);
+  const total=(re,all0)=>{const all=every(re+GAP+AMT),ms=all.length?all:every(re+'[^0-9\\n]{0,20}(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|€|\\$|£)\\s*([0-9]{1,3}(?:[., ][0-9]{3})+|[0-9]{1,7})(?![0-9]|[.,][0-9]|,\\s)').filter((m)=>!(cents3&&/,[0-9]{3}$/.test(m[1]))),own=ms.filter((m)=>!back(m)),plain=own.filter((m)=>!said(m)),ok=plain.length?plain:own,vs=[...new Set(ok.map((m)=>num(m[1])))];if(!own.length||own.length<ms.length)return ms.length>0;if(!plain.length&&!all0)return false;
     let v=vs[0];if(vs.length>1){const net=out.net&&Math.round(Number(out.net.v)*100),sums=net?new Set([0,...every(AMT).map((m)=>num(m[1])).filter(Boolean).map((x)=>Math.round(Number(x)*100))].map((x)=>net+x)):new Set(),fit=vs.filter((x)=>x&&sums.has(Math.round(Number(x)*100))&&x!==(out.net&&out.net.v));if(fit.length!==1)return true;v=fit[0]}
-    const m=ok.filter((m)=>num(m[1])===v).at(-1);put('total',v,m,1);return true};
-  const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\.|netto|net\\b|korting|discount|hours|uren|ht\\b|hors|bez\\b|eks\\b|sans|sin\\b|senza|sem\\b|neto\\b|page|pagina|seite))';
-  sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?|'+L.net+')');
-  total('(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer|nog openstaand(?: bedrag)?|restbetrag|noch zu zahlen|'+L.due+')')||total('(?:(?<![\\p{L}-])(?:totaal|total)|'+L.total+')'+NOT);
+    const m=ok.filter((m)=>num(m[1])===v).at(-1);
+    ${/* A row of totals in columns, the net, the VAT and both together: the last of the three. */""}
+    {const from=m.indices[1][0],end=s.indexOf('\n',from),row=[...s.slice(from,end<0?undefined:end).matchAll(new RegExp(AMT,'gid'))],c=row.slice(0,3).map((q)=>Math.round(Number(num(q[1]))*100));if(row.length>=3&&c[1]>0&&Math.abs(c[0]+c[1]-c[2])<=1){const [a,b]=row[2].indices[1];return put('total',num(row[2][1]),{indices:[0,[from+a,from+b]]},1)}}
+    put('total',v,m,1);return true};
+  const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\b|before|zonder|netto|net\\b|korting|discount|hours|uren|ht\\b|hors|bez\\b|eks\\b|sans|sin\\b|senza|sem\\b|neto\\b|page|pagina|seite))';
+  sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|ex\\b|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?|'+L.net+')');
+  const DUE='(?:total (?:due|amount|to pay|inc(?:l|\\b)[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer|nog openstaand(?: bedrag)?|restbetrag|noch zu zahlen|'+L.due+')',SUM='(?:(?<![\\p{L}-])(?:totaal|total)|'+L.total+')'+NOT;total(DUE)||total(SUM)||total(DUE,1)||total(SUM,1);
 
   ${/* The VAT: every rate the document names. One rate, or the one its amounts add up to; more than that is asked of the person. */""}
   const PCT='(2[0-9]|1[0-9]|[0-9])',RATE='(?<![0-9.,])'+PCT+'(?:[.,]0+)?\\s?%',W=L.vat,rates=[];let m;
@@ -65,7 +72,9 @@ function pdfSpots(text,days){
   const cents=(v)=>Math.round(Number(v)*100),fits=(r)=>out.net&&out.total&&Math.abs(cents(out.net.v)+Math.round(cents(out.net.v)*r/100)-cents(out.total.v))<=1,one=[...new Set(rates.map((r)=>r.v))],pick=one.length===1?rates[0]:rates.find((r)=>fits(r.v));
   if(pick)put('vat',pick.v,pick.m,pick.at);
   else if(!one.length&&(m=/btw verlegd|verlegde btw|reverse[ -]charge|vat reverse|steuerschuldnerschaft|autoliquidation|inversi[oó]n del sujeto pasivo|reverse charge|odwrotne obciążenie|omvänd skattskyldighet|omvendt betalingspligt/di.exec(s)))put('vat',0,m,0);
-  m=/(?:invoice|factuur|rechnung(?:s)?|facture)[ \t]*[-]?[ \t]*(?:number|nummer|nr|no|n°|#)?\.?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/-]{2,31})/dgi;for(let x,n=0;(x=m.exec(s))&&n<200;m.lastIndex=x.index+4,n++)if(/\d/.test(x[1].slice(1))&&!/^n[or]/i.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
+  ${/* The number of another invoice, that this one replaces or comes after, is not its own. */""}
+  const OLD=/(?:vervangt|vervanging van|replaces|supersedes|ersetzt|remplace|vorige|eerdere|previous|earlier|vorherige|pr[eé]c[eé]dente)[ \t]+(?:(?:de|het|onze|uw|the|our|your|die|unsere|la|notre|votre)[ \t]+)?$/i;
+  m=/(?:invoice|factuur|rechnung(?:s)?|facture)[ \t]*[-]?[ \t]*(?:number|nummer|nr|no|n°|#)?\.?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/-]{2,31})/dgi;for(let x,n=0;(x=m.exec(s))&&n<200;m.lastIndex=x.index+4,n++)if(/\d/.test(x[1].slice(1))&&!OLD.test(s.slice(Math.max(0,x.index-40),x.index))&&!/^n[or]/i.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
   if(!out.no)for(const x of every(L.no+'\\.?[ \\t]*[:#]?[ \\t]*([A-Z0-9][A-Z0-9/-]{2,31})(?![\\p{L}\\p{N}])'))if(/\d/.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
   const mon=(w)=>{const k=w.toLowerCase();return Object.hasOwn(MONTHS,k)?MONTHS[k]-1:-1},pad=(v)=>String(v).padStart(2,'0');
   const real=(y,mo,d)=>{const v=(String(y).length===2?'20'+y:y)+'-'+pad(mo)+'-'+pad(d);return !Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v?v:null};
@@ -79,17 +88,18 @@ function pdfSpots(text,days){
   ${/* "Within 14 days": worked out from the invoice's own day. */""}
   if(!out.due&&out.issue&&(m=/(?:binnen|within|innerhalb von|innert|sous|net|betalingstermijn:?|payment terms?:?)\s*(\d{1,3})\s*(?:dagen|days|tagen?|jours|d\b)/di.exec(s)))put('due',new Date(Date.parse(out.issue.v+'T00:00:00Z')+Number(m[1])*864e5).toISOString().slice(0,10),m,0);
   ${/* The currency: beside the total, else the one the document writes most. */""}
-  const CUR=[['EUR','EUR|€'],['USD','USD|US\\$|\\$'],['GBP','GBP|£'],['CHF','CHF'],['SEK','SEK'],['NOK','NOK'],['DKK','DKK'],['PLN','PLN|zł'],['CZK','CZK|Kč'],['HUF','HUF|Ft\\b'],['RON','RON'],['TRY','TRY|₺']],by=(x)=>CUR.map(([c,re])=>[c,(x.match(new RegExp(re,'g'))||[]).length]).filter((c)=>c[1]).sort((a,b)=>b[1]-a[1])[0],cur=(out.total&&by(s.slice(Math.max(0,s.lastIndexOf('\n',out.total.a)),out.total.b+5)))||by(s);
+  const CUR=[['EUR','EUR|€'],['USD','USD|US\\$|\\$'],['GBP','GBP|£'],['CHF','CHF'],['SEK','SEK'],['NOK','NOK'],['DKK','DKK'],['PLN','PLN|zł'],['CZK','CZK|Kč'],['HUF','HUF|Ft\\b'],['RON','RON'],['TRY','TRY|₺']],by=(x)=>CUR.map(([c,re])=>[c,(x.match(new RegExp(re,'g'))||[]).length]).filter((c)=>c[1]).sort((a,b)=>b[1]-a[1])[0],cur=(out.total&&(by((/[^\n]{0,5}$/.exec(s.slice(0,out.total.a))||[''])[0])||by(s.slice(Math.max(0,s.lastIndexOf('\n',out.total.a)),out.total.b+5))))||by(s);
   if(cur)out.cur={v:cur[0]};
   if(/(?:^|\n)\s*(?:credit ?note|credit ?nota|gutschrift|note de cr[eé]dit|avoir|nota de cr[eé]dito|nota di credito|factura rectificativa|kreditnota|kreditfaktura|faktura koryguj[aą]ca|dobropis|πιστωτικό τιμολόγιο|кредитно известие)(?!\p{L})/iu.test(s))out.credit={v:true};
   return out}
 function paperLines(pages){
-  ${/* Lines as a person sees them: the pieces at one height, from left to right. M says of each character which piece it is of. */""}
+  ${/* Lines as a person sees them: the pieces at one height, from left to right, two columns apart by a tab: a count in one and a sum in the next are two numbers. M says of each character which piece it is of. */""}
   let S='';const M=[],lines=[];
   for(const [p,items] of pages.entries()){const left=items.filter((i)=>i.s.trim()).sort((a,b)=>a.y1-b.y1||a.x0-b.x0),rows=[];
-    for(const i of left){const r=rows.length&&rows[rows.length-1];if(r&&Math.abs(r.y-i.y1)<=Math.max(.0025,.4*Math.min(r.h,i.h)))r.items.push(i);else rows.push({y:i.y1,h:i.h,items:[i]})}
+    ${/* The same words drawn twice, a hair apart (a shadow, or bold as some programs make it), are read once. */""}
+    for(const i of left){const twice=rows.slice(-3).some((r)=>r.items.some((j)=>j.s===i.s&&Math.abs(j.x0-i.x0)<(i.s.trim().length>2?.35:.12)*i.h&&Math.abs(j.y1-i.y1)<.35*i.h));if(twice)continue;const r=rows.length&&rows[rows.length-1];if(r&&Math.abs(r.y-i.y1)<=Math.max(.0025,.4*Math.min(r.h,i.h)))r.items.push(i);else rows.push({y:i.y1,h:i.h,items:[i]})}
     for(const r of rows){r.items.sort((a,b)=>a.x0-b.x0);const from=S.length,segs=[];let was=null;
-      for(const i of r.items){if(was){if(!/\s$/.test(S)&&!/^\s/.test(i.s)&&i.x0-was.x1>.12*i.h){S+=' ';M.push(null)}}if(!was||i.x0-was.x1>1.6*i.h)segs.push({a:S.length,b:0,x0:i.x0,h:0});i.at=S.length;for(let c=0;c<i.s.length;c++)M.push([i,c]);S+=i.s;const g=segs[segs.length-1];g.b=S.length;g.h=Math.max(g.h,i.h);was=i}
+      for(const i of r.items){if(was){if(!/\s$/.test(S)&&!/^\s/.test(i.s)&&i.x0-was.x1>.12*i.h){S+=i.x0-was.x1>1.6*i.h?'\t':' ';M.push(null)}}if(!was||i.x0-was.x1>1.6*i.h)segs.push({a:S.length,b:0,x0:i.x0,h:0});i.at=S.length;for(let c=0;c<i.s.length;c++)M.push([i,c]);S+=i.s;const g=segs[segs.length-1];g.b=S.length;g.h=Math.max(g.h,i.h);was=i}
       lines.push({p,y:r.y,h:Math.max(...r.items.map((i)=>i.h)),items:r.items,a:from,b:S.length,segs});S+='\n';M.push(null)}}
   S=dashed(S.slice(0,${String(READ_MAX_CHARS)}));
   ${/* How wide a letter is beside the others: enough to put a mark round a word in a longer piece. */""}
@@ -99,7 +109,7 @@ function paperLines(pages){
     return box&&{p,b:box}};
   return {S,lines,where}}
 ${/* The words of the pages, a line each as a person sees them, and where a piece of them stands. */""}
-const ownWords=(pages)=>{const {S,where}=paperLines(pages);return {text:S,at:(t)=>{const k=S.indexOf(t);return k<0?null:where(k,k+t.length)}}};
+const ownWords=(pages)=>{const {S,where}=paperLines(pages),T=S.replace(/\t/g,' ');return {text:T,at:(t)=>{const k=T.indexOf(t);return k<0?null:where(k,k+t.length)}}};
 ${/* company(name): whether a name has a company's form in any language, asked of the engine's rules where they are at hand. */""}
 function ownFind(pages,company){
   const {S,lines,where}=paperLines(pages);
@@ -175,7 +185,7 @@ Promise.all([import(${JSON.stringify(`${origin}/assets/pdfjs.mjs`)}),import(${JS
   for(let k=1;k<=n;k++)for(const a of await (await doc.getPage(k)).getAnnotations({intent:'any'})){const w=[a.contentsObj&&a.contentsObj.str,typeof a.fieldValue==='string'?a.fieldValue:''].filter((x)=>x&&x.trim()).join(' '),q=a.rect||[0,0,0,0];
     if(w&&a.subtype!=='Popup'&&((Number(a.annotationFlags)&34)||Math.abs((q[2]-q[0])*(q[3]-q[1]))<1))hidden.push({why:'note',text:w.replace(/\s+/g,' ').trim(),p:k-1,b:boxed(views[k-1],[[q[0],q[1]],[q[2],q[3]]])})}
   ${/* What a person does not see is no field of the invoice either. */""}
-  const away=hidden.filter((h)=>h.b&&h.why!=='note').map((h)=>({...h,w:flat(h.text)})),gone=(p,i)=>{const x=(i.x0+i.x1)/2,y=(i.y0+i.y1)/2,a=flat(i.s);return !!a&&away.some((h)=>h.p===p&&x>=h.b[0]-.03&&x<=h.b[2]+.03&&y>=h.b[1]-.02&&y<=h.b[3]+.02&&(h.w.includes(a)||a.includes(h.w)))};
+  const away=hidden.filter((h)=>h.b&&h.why!=='note').map((h)=>({...h,w:flat(h.text)})),gone=(p,i)=>{const x=(i.x0+i.x1)/2,y=(i.y0+i.y1)/2,a=flat(i.s);return !!a&&away.some((h)=>h.p===p&&x>=h.b[0]-.03&&x<=h.b[2]+.03&&y>=h.b[1]-.006&&y<=h.b[3]+.006&&(h.w.includes(a)||a.includes(h.w)))};
   const seen=pages.map((items,p)=>{if(!hidden.length)return items;const out=new Set(items.filter((i)=>gone(p,i)));
     ${/* What is left of a number is another number: a hidden digit takes along what is written against it. */""}
     const num=(s)=>/[0-9]/.test(s)&&!/[A-Za-z]{2}/.test(s),near=(a,b)=>Math.abs(a.y1-b.y1)<.5*Math.max(a.h,b.h)&&Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1)<.15*a.h;

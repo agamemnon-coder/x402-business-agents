@@ -1033,6 +1033,8 @@ function vendorLine(ls: readonly string[]): string {
     .find((l) => /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && namesACompany(cleanText(l)));
   return (named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "").replace(SENDER, "");
 }
+/** A firm's name that is drawn twice, a hair apart (a shadow, or bold as some programs make it), comes as "X B.V.X B.V.": read once. */
+const once = (name: string): string => { const m = /^(.{6,}?) ?\1$/u.exec(name); return m && namesACompany(m[1]!) ? m[1]! : name; };
 /** "Van: Bakkerij De Graaf": the word before the sender's name is not part of it. */
 const SENDER = /^\s*(?:van|afzender|leverancier|from|supplier|von)\s*:\s*(?=\p{L})/iu;
 /** "Rotterdam, 1 december 2026": a place and a date alone on a line, as a letter begins. */
@@ -1107,7 +1109,7 @@ export function parseApFallback(text: string): ApReading {
   const iban = accountToPay(bankText) || accountToPay(rows);
   const bic = bicIn(bankText) || bicIn(rows);
   return {
-    vendor: cleanText(vendorLine(ls)),
+    vendor: once(cleanText(vendorLine(ls))),
     // "Btw-id: NL001234567B01" in small letters too; the number itself carries six digits in a row at least, so no word is one.
     vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:[-\s]*(?:nummer|nr\.?|id))?|USt-?IdNr\.?|UID)\s*:?\s*((?=[A-Z0-9]*\d{6})[A-Z]{2}[A-Z0-9]{8,12})\b/i).toUpperCase(),
     invoice_no: invoiceNo,

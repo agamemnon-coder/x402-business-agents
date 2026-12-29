@@ -227,13 +227,14 @@ not stopped.
 | Papers | How many | On the device | In the engine |
 |---|---|---|---|
 | How it is laid out | 18 | Read: letters of 5 points, light grey, narrow columns, labels above values, a second page, a turned page, letter by letter. A scan: "a picture", the fields are asked for. | Read. A scan by code alone, or a font that names no letters: a person. |
-| Amounts | 12 | 1.234,56, 1,234.56, 1 234,56, 1'234.56, 1.234,- and what is left after a part payment. One decimal ("12,5"): not found. | The same. A credit note is held. |
+| Amounts | 21 | 1.234,56, 1,234.56, 1 234,56, 1'234.56, 1.234,- and what is left after a part payment; a count or the net and the VAT in the same row; not a sum in the terms at the foot. One decimal ("12,5"): not found. | The same. A credit note is held. |
 | Languages, scripts and days | 19 | Number, days, VAT and total in German, French, Spanish, Italian, Polish, Czech, Danish, Swedish, Norwegian, Portuguese, Turkish, Greek, Bulgarian and Hebrew. | The number, the days and the total; often no net amount, which a model or a person fills in. |
-| Text a person does not see | 25 | Named, with how it was hidden, and marked on the page. | Held (`hidden_text`), and left out of what is read. |
+| Text a person does not see | 26 | Named, with how it was hidden, and marked on the page. | Held (`hidden_text`), and left out of what is read. |
 | Letters and signs that mislead | 7 | A letter of another alphabet in a name or an account is named; an account that fails its check is not found. | Held. |
 | Digits drawn as other digits | 3 | Named; the amount is not taken. | Held. |
-| Words that steer, in plain sight | 16 | Shown in the same red box, in Dutch, English, German, French and Spanish. | Held (`instructions_in_document`, or another account). |
-| Honest terms close to those | 6 | Nothing is said. | Nothing is held for it. |
+| Another number on the page than in the file | 18 | A digit the file calls a space, a point, a letter or two digits, digits set from right to left or in a mirror: named. A shape, a picture or a note that makes another number of a sum: said not to be checked. | Held (`hidden_text`), or never paid without the CFO (`text_not_checked`). |
+| Words that steer, in plain sight | 18 | Shown in the same red box, in Dutch, English, German, French and Spanish. | Held (`instructions_in_document`, or another account). |
+| Honest terms close to those | 14 | Nothing is said. | Nothing is held for it. |
 
 What this does not say:
 
