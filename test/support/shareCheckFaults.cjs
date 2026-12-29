@@ -21,8 +21,13 @@ if (fault === "unsent" && mode === "--write") {
   const { mkdtempSync } = require("node:fs"), { basename, join } = require("node:path"), { spawn } = require("node:child_process"), { tmpdir } = require("node:os");
   const share = process.argv[3], own = join(mkdtempSync(join(tmpdir(), "purser-unsent-")), basename(share));
   process.argv[3] = own;
-  const bring = `const fs = require("node:fs"); const t = setInterval(() => { try { process.kill(${process.pid}, 0); if (!/^State:\\s+Z/m.test(fs.readFileSync("/proc/${process.pid}/status", "utf8"))) return; } catch {} clearInterval(t); for (const e of ["-journal", ""]) if (fs.existsSync(${JSON.stringify(own)} + e)) fs.copyFileSync(${JSON.stringify(own)} + e, ${JSON.stringify(share)} + e); }, 5);`;
-  spawn(process.execPath, ["-e", bring], { stdio: ["ignore", "inherit", "inherit"], env: {} }).unref();
+  const bring = String.raw`const fs = require("node:fs"), [pid, own, share] = process.argv.slice(1);
+    const t = setInterval(() => {
+      try { process.kill(Number(pid), 0); if (!/^State:\s+Z/m.test(fs.readFileSync("/proc/" + pid + "/status", "utf8"))) return; } catch {}
+      clearInterval(t);
+      for (const e of ["-journal", ""]) if (fs.existsSync(own + e)) fs.copyFileSync(own + e, share + e);
+    }, 5);`;
+  spawn(process.execPath, ["-e", bring, String(process.pid), own, share], { stdio: ["ignore", "inherit", "inherit"], env: {} }).unref();
 }
 if (fault === "no-lock" && mode === "--hold") {
   const { prepare } = Database.prototype;

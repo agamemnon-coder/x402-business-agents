@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 /** The folders npm run lint covers (package.json), as path prefixes. */
-const LINTED = ["src/", "test/", "examples/", "cloud/src/", "cloud/scripts/", "cloud/types/", "scripts/", "worker/src/"];
+const LINTED = ["src/", "test/", "examples/", "cloud/src/", "cloud/node-host/", "cloud/scripts/", "cloud/types/", "infra/", "scripts/", "worker/src/"];
 
 /** The changed files eslint should read: TypeScript inside the lint script's folders. */
 export const lintable = (files: string[]): string[] => files.filter((f) => /\.ts$/.test(f) && LINTED.some((p) => f.startsWith(p)));
