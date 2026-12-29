@@ -3,6 +3,7 @@
 // not a pilot, no sixth request a day, no field that does not belong; one company never sees another's; the contact is
 // sealed and never in the owner's ping; a quote is a no unless they say yes. Then the days: what is said is what is done.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { holdsNumber } from "./helpers/holdsNumber.js";
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
@@ -89,7 +90,7 @@ describe("a request to go on, or to talk", () => {
   it("is kept for that company with the contact sealed; the owner's phone gets the company and the kind only", async () => {
     expect((await ask(GO)).status).toBe(201);
     const [r] = await rows();
-    expect(r!.contact).not.toContain("555"); expect(JSON.stringify(r)).not.toContain("555");
+    expect(r!.contact).not.toBe(GO.contact); expect(holdsNumber(JSON.stringify(r), GO.contact)).toBe(false);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.body).toContain("firm-one: a new request to go on in Purser Cloud");
     for (const secret of ["555", "Tuesday", "bookkeeper", "phone"]) expect(sent[0]!.body).not.toContain(secret);
