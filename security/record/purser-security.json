@@ -744,6 +744,7 @@
         ".github/workflows/agents-nightly.yml",
         ".github/workflows/aidefense-weekly.yml",
         ".github/workflows/azure-check.yml",
+        ".github/workflows/azure-deploy.yml",
         ".github/workflows/badges.yml",
         ".github/workflows/binary-artifacts.yml",
         ".github/workflows/change-ticket.yml",
@@ -791,13 +792,13 @@
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 49,
-        "actions": 334,
-        "pinned_by_sha": 333,
-        "with_version_comment": 333,
-        "harden_runner_steps": 97,
-        "jobs": 99,
-        "jobs_blocking_egress": 67,
+        "workflows": 50,
+        "actions": 351,
+        "pinned_by_sha": 350,
+        "with_version_comment": 350,
+        "harden_runner_steps": 102,
+        "jobs": 104,
+        "jobs_blocking_egress": 72,
         "jobs_auditing_egress": 30
       },
       "note": null,
@@ -894,8 +895,8 @@
         "docs/security/binary-blobs.json"
       ],
       "facts": {
-        "configs_pinned": 64,
-        "configs_matching": 64,
+        "configs_pinned": 65,
+        "configs_matching": 65,
         "binaries": 16,
         "binaries_matching": 16
       },
@@ -1714,7 +1715,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "30 of 97 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "30 of 102 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
