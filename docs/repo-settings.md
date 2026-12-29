@@ -56,7 +56,7 @@ them (Deployment branches and tags → Selected branches and tags). The list is 
 
 | Environment | Rule | Required reviewer |
 |---|---|---|
-| `purser-try`, `kit11`, `purser-cloud` | `main` | yes |
+| `purser-try`, `kit11`, `purser-cloud`, `azure` | `main` | yes |
 | `code-transparency`, `backup`, `live-watch`, `workstation-signing` | `main` | no |
 | `release` | tags `v*` | no |
 

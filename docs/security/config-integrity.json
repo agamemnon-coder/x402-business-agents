@@ -9,6 +9,7 @@
   ".github/workflows/accessibility.yml": "b904a77e9a561798e26b5c9ea63e10d8b85a6515771b1aeaefef5b1fc3509c06",
   ".github/workflows/agents-nightly.yml": "e194ec7d281ca253fe223709e9b6e19a2adc166c893cde5d231ead888b79388e",
   ".github/workflows/aidefense-weekly.yml": "4a6d5dc5fd62dc5ee0df4e4f46bb5e147e216f8a3a5bff511e464e0dc371a761",
+  ".github/workflows/azure-check.yml": "729d00f728e54e5d90c5de423cc25f7e6d5c2df1300adc1513c4f0d744bd3eda",
   ".github/workflows/badges.yml": "bd016ee34d64332446e831732ec3a12b6cfc46b92fcac47ad64cd614766d1120",
   ".github/workflows/binary-artifacts.yml": "1a2a2bd4643de91dc5361bb0b0ed907a3e7d93056a19d5e125c5fc89178987c1",
   ".github/workflows/change-ticket.yml": "7ead7b785e3e1231d3591e818dd763dff960e525ab3a3a6a439828f2b197d5f1",
