@@ -130,16 +130,16 @@ await page.fill(".awx-form input[name=postcode]", "4381 AA");
 await page.click("text=Check, then ask for the signature");
 await page.waitForSelector("text=Make my passkey for signing", { timeout: 20_000 });
 await page.click("text=Make my passkey for signing");
-await page.waitForSelector("text=Sign with Face ID", { timeout: 20_000 });
-await page.click("#pay >> text=Sign with Face ID");
+await page.waitForSelector(".btn.sign:has-text(\"Sign with Face ID\")", { timeout: 20_000 });
+await page.click("#pay .btn.sign:has-text(\"Sign with Face ID\")");
 await page.waitForTimeout(1500);
 // Pay: planned at "Airwallex" (the stand-in), signed, sent, followed to PAID.
 await page.reload();
 await page.waitForSelector("#pay >> text=/^(Read and sign|Pay it)$/", { timeout: 20_000 });
 await page.click("#pay >> text=/^(Read and sign|Pay it)$/");
-await page.waitForSelector("#pay >> text=Sign with Face ID", { timeout: 20_000 });
+await page.waitForSelector("#pay .btn.sign:has-text(\"Sign with Face ID\")", { timeout: 20_000 });
 ok(/Airwallex sandbox, with test money/.test((await page.textContent("#pay")) ?? ""), "the payment card says it runs at the Airwallex sandbox, with test money");
-await page.click("#pay >> text=Sign with Face ID");
+await page.click("#pay .btn.sign:has-text(\"Sign with Face ID\")");
 await page.waitForTimeout(2000);
 await page.reload();
 // The bank's card is under "Every step, entry and id" (21 Dec 2026).

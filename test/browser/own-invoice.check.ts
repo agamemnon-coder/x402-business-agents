@@ -250,7 +250,7 @@ try {
       // What the frame may do, asked of the frame itself with the document in it.
       await page.setInputFiles("#own-file", pdf("w.pdf", PDFS.plumber)); await until("document.querySelector('#own-total')?.value==='548,74'"); await page.waitForSelector(".oi-k [data-k=iban].on"); const had = seen.length, tries = await (await ownFrame(page)).evaluate(`(async()=>{const no=async(f)=>{try{await f();return 'yes'}catch(e){return 'no'}};return {net:await no(()=>fetch('/v1/me')),out:await no(()=>fetch('https://purseragent.example/')),store:await no(()=>localStorage.length),up:await no(()=>parent.document.body),cookie:await no(()=>document.cookie),origin:self.origin,worker:await no(()=>new Worker('/sw.js'))}})()`) as Record<string, string>;
       ok(Object.entries(tries).every(([k, v]) => (k === "origin" ? v === "null" : v === "no")), `the frame reaches nothing: ${JSON.stringify(tries)}`);
-      await page.waitForTimeout(500 * SLOW); seen.length = had; // what the policy says of those tries, also when it says it late
+      seen.length = had; // what the policy says of those tries
       // A message that does not come from the frame is no answer, and a place or a name of a mark that is none does nothing.
       await page.evaluate("window.postMessage({type:'read',fields:{total:'1.00'},hidden:[],words:9,checked:true},'*')"); await page.evaluate("document.querySelector('.od-p').contentWindow.postMessage({type:'mark',k:'__proto__',label:'<b>x</b>'},'*')"); await page.waitForTimeout(200); ok(await val("total") === "548,74" && await drawn.locator(".mk").count() === 7, "a message from elsewhere changes nothing");
       // A page as large as a street, and very many words: drawn within bounds or refused, and the page beside it goes on.
@@ -268,7 +268,9 @@ try {
     }
     await ctx.close(); for (const size of PHONES) await onPhone(lang, size); await toPaid(lang); await withTick(lang, false); await withTick(lang, true);
   }
-  ok(seen.length === 0, `no console error: ${seen.join(" | ").slice(0, 500)}`);
+  // What the policy says of the frame's own two tries above can come late: those two addresses, refused by the frame's policy, and nothing else.
+  const left = seen.filter((x) => !(/Content Security Policy/.test(x) && /\/v1\/me|purseragent\.example/.test(x)));
+  ok(left.length === 0, `no console error: ${left.join(" | ").slice(0, 500)}`);
 } catch (e) { failed++; for (const p of [...browser.contexts(), ...phones.contexts()].flatMap((x) => x.pages())) { console.log("at", p.url(), (await p.innerText("#view").catch(() => "")).slice(0, 500).replace(/\s+/g, " "), "|", seen.join(" | ").slice(0, 600)); if (shots) await p.screenshot({ path: join(shots, "failed.png") }).catch(() => undefined); } console.log("FAIL ", e instanceof Error ? e.stack?.slice(0, 900) : e); }
 finally { await browser.close(); await phones.close(); server.close(); server1.close(); rmSync(dir, { recursive: true, force: true }); }
 console.log(failed ? `own invoice: ${failed} failed` : "own invoice: all passed");
