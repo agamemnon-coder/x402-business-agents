@@ -197,7 +197,7 @@ the amount. The same press puts the supplier on file; it needs no signature of i
 signed, the payment goes out at once, to Purser's own made-up bank. All of it has to hold: a sandbox company, a published test
 account and nothing beside it, new suppliers added at the made-up bank, and nobody else in the company with an approval key.
 There is nobody to call behind a test account, so the call-back is not asked for that supplier. A window the CFO chose
-themselves is kept, and a payment in a batch waits as before. With real money each of these steps is its own: two people for a
+themselves is kept, and a payment in a batch waits as before, like one in dollars and an invoice that was held or corrected. With real money each of these steps is its own: two people for a
 new supplier, a call-back, and ten minutes in which a payment can be cancelled (`src/policy/testSupplier.ts`,
 `src/policy/practiceNow.ts`, `test/one-signature.test.ts`, `test/first-key.test.ts`).
 

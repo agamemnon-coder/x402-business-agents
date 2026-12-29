@@ -80,7 +80,7 @@ export function feedLine(r: Audit): FeedItem | null {
     case "ap.duplicate_document": return { ...base, text: `A second copy of an invoice (${s("filename")}) was stopped as a duplicate`, tone: "bad" };
     case "payee.add_requested": return { ...base, text: `Asked to add a new supplier, ${s("vendor")} (${s("account")})`, tone: "wait" };
     case "payee.add_verified": return { ...base, text: `Verified ${s("vendor")}'s account out of band: ${s("how")}`, tone: "ok" };
-    case "payee.added": return { ...base, text: `Added ${s("vendor")} as a payee after the CFO's approval`, tone: "ok" };
+    case "payee.added": return p.practice === true ? { ...base, text: `Put the test supplier ${s("vendor")} on file; its first payment is signed`, tone: "ok" } : { ...base, text: `Added ${s("vendor")} as a payee after the CFO's approval`, tone: "ok" };
     default: return null;
   }
 }

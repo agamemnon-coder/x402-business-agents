@@ -19,8 +19,10 @@ import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS } from "../src/policy/companyDefaults.js";
 import { cancelWindowOf } from "../src/policy/cooldown.js";
 import { coolingRefusal } from "../src/policy/payeeCooling.js";
+import { feedLine } from "../cloud/src/dashboard.js";
+import { callbackQueue } from "../src/engine/callbacks.js";
 import { recordTestPlanned, TEST_PLANNED } from "../src/policy/practiceNow.js";
-import { PRACTICE_ON_FILE } from "../src/policy/testSupplier.js";
+import { PRACTICE_ON_FILE, practicePayee } from "../src/policy/testSupplier.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
@@ -140,5 +142,28 @@ describe("one signature for a new practice supplier's invoice", () => {
   it("a wait for new accounts switched on later still knows where this one came from", async () => {
     const w = await company(); await w.acts.practiceSupplier(w.id, HOW); w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('payee.cooling_hours', '24', ?) ON CONFLICT(key) DO UPDATE SET value = '24'").run(new Date().toISOString());
     const b = w.db.prepare("SELECT beneficiary_id FROM payee_cooling").get() as { beneficiary_id: string }, said = coolingRefusal(w.db, { kind: "supplier_payment", beneficiary_id: b.beneficiary_id, amount: "484.00", currency: "EUR" }, new Date()); expect(said ?? "").not.toMatch(/has no approval/);
+  }, 60_000);
+
+  it("once a second person holds a key, a signed payment keeps its ten minutes, also when it was planned before: they can cancel", async () => {
+    const w = await company(); await w.acts.practiceSupplier(w.id, HOW); const p = await w.acts.propose(w.id); if (!p.ok) throw new Error(p.reason); expect(p.proposal.practice_now).toBe(true);
+    const cols = (w.db.prepare("PRAGMA table_info(passkeys)").all() as { name: string }[]).map((c) => c.name).filter((c) => c !== "credential_id" && c !== "label").join(", ");
+    w.db.prepare(`INSERT INTO passkeys (credential_id, label, ${cols}) SELECT 'cred-2', 'Robin', ${cols} FROM passkeys LIMIT 1`).run();
+    expect(w.host.proposal(p.proposal.id)!.practice_now).toBeUndefined(); expect((await w.acts.approve(w.me.sign(p.proposal))).status).toBe("approved");
+    expect([w.host.proposal(p.proposal.id)!.status, cancelWindowOf(w.db, p.proposal.id)?.minutes, w.db.prepare("SELECT COUNT(*) AS n FROM transfers").get()]).toEqual(["APPROVED", 10, { n: 0 }]);
+  }, 60_000);
+
+  it("the feed says it was put on file, never that the CFO approved it, and nobody is asked to ring; another account than the one filed counts as any other", async () => {
+    const w = await company(); await w.acts.practiceSupplier(w.id, HOW);
+    const row = w.db.prepare("SELECT * FROM audit_log WHERE event = 'payee.added' AND json_extract(payload_json, '$.practice') = 1").get() as Parameters<typeof feedLine>[0], said = feedLine(row)!.text;
+    expect(said).toMatch(/^Put the test supplier .+ on file; its first payment is signed$/); expect(said).not.toMatch(/approval/);
+    expect(feedLine({ ...row, payload_json: JSON.stringify({ vendor: "X" }) })!.text).toBe("Added X as a payee after the CFO's approval");
+    // No fingerprint of the account goes into the log, which is copied to the cloud's database.
+    expect(w.db.prepare("SELECT payload_json FROM audit_log WHERE event = ?").get(PRACTICE_ON_FILE)).not.toMatchObject({ payload_json: expect.stringMatching(/[0-9a-f]{64}/) as string });
+    const b = (w.db.prepare("SELECT beneficiary_id FROM payee_cooling").get() as { beneficiary_id: string }).beneficiary_id, asked = () => callbackQueue(w.db).waiting.length;
+    expect([practicePayee(w.db, b), asked()]).toEqual([true, 0]);
+    for (const [table, column] of [["payee_cooling", "account_sha256"], ["beneficiaries", "iban_sha256"]] as const) {
+      const was = (w.db.prepare(`SELECT ${column} AS v FROM ${table} WHERE beneficiary_id = ?`).get(b) as { v: string }).v, put = (v: string) => w.db.prepare(`UPDATE ${table} SET ${column} = ? WHERE beneficiary_id = ?`).run(v, b);
+      put("0".repeat(64)); expect([practicePayee(w.db, b), asked()], table).toEqual([false, 1]); put(was); expect(practicePayee(w.db, b), table).toBe(true);
+    }
   }, 60_000);
 });

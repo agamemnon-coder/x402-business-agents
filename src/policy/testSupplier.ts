@@ -20,8 +20,12 @@
 // account was confirmed, the bank's answer on the name and every check of the execution guard stay as they are. One other
 // byte in the terms, no such record, or two of them, and two people sign. A payment is not a supplier: its own rules hold.
 import { audit } from "../audit/log.js";
+import { sameAccount } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
+import { openColumn } from "../db/sealedColumns.js";
+import { ibanSha } from "../lib/ibanSha.js";
 import { termsHash, type Terms } from "../lib/terms.js";
+import { accountKey, type BankDetails } from "../payouts/routes.js";
 import type { ProposalRow } from "./approvals.js";
 import { only } from "./practiceNow.js";
 
@@ -57,8 +61,13 @@ export function practicePayee(db: DB, beneficiaryId: string): boolean {
   try {
     const rows = db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.beneficiary_id') = ? LIMIT 2").all(PRACTICE_ON_FILE, beneficiaryId) as { subject: string; payload_json: string }[];
     if (rows.length !== 1) return false;
-    const c = db.prepare("SELECT vendor, reason, source_proposal_id FROM payee_cooling WHERE beneficiary_id = ?").get(beneficiaryId) as { vendor: string; reason: string; source_proposal_id: string } | undefined;
-    return c?.reason === "new_payee" && c.source_proposal_id === rows[0]!.subject && c.vendor === (JSON.parse(rows[0]!.payload_json) as { vendor?: unknown }).vendor;
+    const add = db.prepare("SELECT vendor, iban FROM payee_adds WHERE add_id = ? AND status = 'APPLIED'").get(rows[0]!.subject) as { vendor: string; iban: string } | undefined;
+    const c = db.prepare("SELECT c.vendor, c.reason, c.source_proposal_id, c.account_sha256, b.iban_sha256 FROM payee_cooling c JOIN beneficiaries b ON b.beneficiary_id = c.beneficiary_id WHERE c.beneficiary_id = ?")
+      .get(beneficiaryId) as { vendor: string; reason: string; source_proposal_id: string; account_sha256: string; iban_sha256: string } | undefined;
+    if (!add || c?.reason !== "new_payee" || c.source_proposal_id !== rows[0]!.subject || c.vendor !== add.vendor || c.vendor !== (JSON.parse(rows[0]!.payload_json) as { vendor?: unknown }).vendor) return false;
+    // The account as it was asked for, from its own encrypted column: the log carries no fingerprint of it.
+    const sha = ibanSha(accountKey({ iban: openColumn(db, "payee_adds.iban", rows[0]!.subject, add.iban) } as BankDetails));
+    return sameAccount(db, c.account_sha256, sha) && sameAccount(db, c.iban_sha256, sha);
   } catch { return false; }
 }
 

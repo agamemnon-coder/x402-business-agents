@@ -226,14 +226,46 @@ describe("a pilot's own invoices: signed once, and paid; and what keeps its wait
     const id = (typed.json.invoice as { id: string }).id;
     expect(made(id)).toBe(0);
     const p = await pay(id);
-    // Said in the signature's own request it is refused: the engine's own record is what counts. Without that record it waits.
+    // The engine's own record is what counts. Without it, said in the signature's own request: refused, or not listened to. Nothing goes out either way.
+    expect(p.practice_now).toBe(true); onlyPractice(p.id); expect((await seenAgain(p)).practice_now).toBeUndefined();
     const a = await approve(p, { practice_now: true, practice: true });
-    if (a.status < 400) expect(a.json).toMatchObject({ status: "approved" }); else { expect(sent(p.id)).toBe(0); onlyPractice(p.id); await waits(await seenAgain(p)); }
+    if (a.status < 400) expect(a.json).toMatchObject({ settled: null, cooldown_until: expect.any(String) });
+    expect(sent(p.id)).toBe(0);
     // As an A2A task files it (cloud/src/a2aCounterparty.ts): the same door of the engine, and never as practice.
     const agent = await c.env.engine!(A.id).fileSandbox({ ...inv, key: `a2a-tsk_${"b".repeat(32)}` });
     expect(agent.invoice!.status).toBe("ready");
     expect(made(agent.invoice!.id)).toBe(0);
     await atOnce(await pay(agent.invoice!.id));
+  });
+
+  it("in euros and in pounds, a new supplier each: put on file by a press, signed once, and paid; in dollars two people sign, as before", async () => {
+    const day = (d: number) => new Date(c.clock.now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
+    for (const currency of ["EUR", "GBP", "USD"]) {
+      await company(`munt-${currency.toLowerCase()}`);
+      const r = await c.req("POST", "/v1/sandbox/invoices", { key: A.session, body: { supplier: { name: "Practice firm Romeo 4008", iban: "GB33BUKB20201555555555", bic: "BUKBGB22", language: "en" }, invoice_no: "X-1", issue_date: day(0), due_date: day(20), currency, lines: [{ description: "Work", quantity: 1, unit_price: "700.00" }] } });
+      expect(r.status, JSON.stringify(r.json)).toBe(201); const id = (r.json.invoice as { id: string; status: string }).id; expect((r.json.invoice as { status: string }).status).toBe("needs_vendor");
+      const s = await c.req("POST", `/v1/engine/invoices/${id}/practice-supplier`, { key: A.session, body: { how: "Practice supplier, nobody to call", street: "Practice street 1", city: "Practice town", postcode: "0000" } }); expect(s.status, JSON.stringify(s.json)).toBe(201);
+      const p = await pay(id); expect((JSON.parse((db().prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(p.id) as { terms_json: string }).terms_json) as { currency: string }).currency).toBe(currency);
+      if (currency !== "USD") { await atOnce(p); continue; }
+      expect(p.practice_now).toBeUndefined(); expect((await approve(p)).json).toMatchObject({ status: "cosigned", settled: null }); expect(sent(p.id)).toBe(0);
+    }
+  });
+
+  it("pounds go at once only when the terms say they were bought with euros: pounds on the balance have no euro value to go by", async () => {
+    await company("ponden"); const day = (d: number) => new Date(c.clock.now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
+    const r = await c.req("POST", "/v1/sandbox/invoices", { key: A.session, body: { supplier: { name: "Practice firm Romeo 4008", iban: "GB33BUKB20201555555555", bic: "BUKBGB22", language: "en" }, invoice_no: "X-1", issue_date: day(0), due_date: day(20), currency: "GBP", lines: [{ description: "Work", quantity: 1, unit_price: "700.00" }] } });
+    const id = (r.json.invoice as { id: string }).id; await c.req("POST", `/v1/engine/invoices/${id}/practice-supplier`, { key: A.session, body: { how: "Practice supplier, nobody to call", street: "Practice street 1", city: "Practice town", postcode: "0000" } });
+    const p = await pay(id), row = db().prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(p.id) as Record<string, string>, terms = JSON.parse(row.terms_json!) as Terms & { conversion: object }; expect(terms.conversion).toMatchObject({ sell_currency: "EUR", buy_currency: "GBP" });
+    const cols = Object.keys(row), as = (n: string, conversion: unknown) => { const t = { ...terms, proposal_id: n, conversion } as unknown as Terms, x: Record<string, unknown> = { ...row, proposal_id: n, terms_json: JSON.stringify(t), terms_sha256: termsHash(t) };
+      db().prepare(`INSERT INTO proposals (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...cols.map((k) => x[k] as string)); return recordTestPlanned(db(), n, { sandbox: true, bank: "simulated", account: true }, c.clock.now, id); };
+    expect([as("P-9001", terms.conversion), as("P-9002", null), as("P-9003", { ...terms.conversion, sell_currency: "USD" })]).toEqual([true, false, false]);
+  });
+
+  it("once a second person holds a key, Purser's own practice invoice waits its ten minutes too, and nothing says otherwise", async () => {
+    await company("tweede"); await generate(seedWith("two")); const bill = (await small()).find((i) => made(i.id))!, p = await pay(bill.id); expect(p.practice_now).toBe(true); onlyPractice(p.id); expect((await seenAgain(p)).practice_now).toBe(true);
+    const cols = (db().prepare("PRAGMA table_info(passkeys)").all() as { name: string }[]).map((x) => x.name).filter((x) => x !== "credential_id" && x !== "label").join(", ");
+    db().prepare(`INSERT INTO passkeys (credential_id, label, ${cols}) SELECT 'cred-2', 'Robin', ${cols} FROM passkeys LIMIT 1`).run();
+    expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).toBeUndefined(); await waits(await seenAgain(p));
   });
 
   it("a batch with one in it, and its lines", async () => {

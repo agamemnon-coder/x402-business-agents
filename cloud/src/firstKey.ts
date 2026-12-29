@@ -16,6 +16,7 @@
 // What stays. A sign-in is no approval: the engine takes a signature over SHA-256("purser/approve/v1" || terms_sha256) and
 // nothing else, and a sign-in signs another challenge (./auth.ts signInChallengeOf). Each payment is its own Face ID.
 import { verifyFirstKey } from "../../worker/src/webauthn.js";
+import { cfosBeside } from "./cfoStop.js";
 import { sameString } from "./crypto.js";
 import type { EngineApi } from "./engine/api.js";
 import { hmacHex } from "./hmacHex.js";
@@ -29,19 +30,21 @@ interface Where { sql: Sql; sessionSecret: string; engine?: ((tenantId: string) 
 const proofOf = (secret: string, tenantId: string, enrolmentId: string, challenge: string): Promise<string> => hmacHex(secret, ["purser/first-key/v1", tenantId, enrolmentId, challenge].join("\n"));
 
 /**
- * Whether this company's first owner may make one passkey for both: a sandbox company, whose engine holds no approval key.
+ * Whether this company's first owner may make one passkey for both: a sandbox company, whose engine holds no approval key,
+ * and where no CFO has a passkey already: then a new approval key goes the engine's own way, with that CFO told first.
  * Answers yes or no, never the engine itself: a remote one answers any name that is asked of it, `then` too, so a promise of
  * one never settles.
  */
-async function mayOffer(w: Where, e: EngineApi, tenantId: string): Promise<boolean> {
-  return !!(await companyMode(w.sql, tenantId))?.sandbox && !((await e.status()).passkeys ?? []).length;
+async function mayOffer(w: Where, e: EngineApi, a: { tenantId: string; userId: string; now: Date }): Promise<boolean> {
+  if ((await cfosBeside(w.sql, a.tenantId, a.userId, a.now)).some((p) => p.passkey)) return false;
+  return !!(await companyMode(w.sql, a.tenantId))?.sandbox && !((await e.status()).passkeys ?? []).length;
 }
 
 /** Beside the starter key's invite: the engine's challenge for a key that does both. Null where it may not be, or the engine did not answer: the passkey is then made as before. */
-export async function offerFirstKey(w: Where, a: { tenantId: string; userId: string; enrolmentId: string }): Promise<FirstKeyOffer | null> {
+export async function offerFirstKey(w: Where, a: { tenantId: string; userId: string; enrolmentId: string; now: Date }): Promise<FirstKeyOffer | null> {
   try {
     const e = w.engine?.(a.tenantId);
-    if (!e || !(await mayOffer(w, e, a.tenantId))) return null;
+    if (!e || !(await mayOffer(w, e, a))) return null;
     const s = await e.passkeyStart({ rpId: w.rpId, origin: w.origin }, undefined, { person: a.userId });
     return { challenge: s.challenge, code: s.code, proof: await proofOf(w.sessionSecret, a.tenantId, a.enrolmentId, s.challenge) };
   } catch { return null; }
@@ -58,12 +61,12 @@ export async function firstKeyOf(w: Where, a: { tenantId: string; enrolmentId: s
  * The same registration as the company's approval key, checked by the engine against its own window. Answers the key as the
  * engine wrote it, or null: the person is in all the same, and is asked for an approval key at their first payment, as before.
  */
-export async function alsoApproves(w: Where, a: { tenantId: string; userId: string; name: string; code: string; registration: unknown; coolingOffMs: number; /** Another CFO has a passkey here: the key cools off first, as in the engine's own route. */ notAlone: boolean }): Promise<{ credential_id: string; how: string; cooling_until: string | null } | null> {
+export async function alsoApproves(w: Where, a: { tenantId: string; userId: string; name: string; code: string; registration: unknown; coolingOffMs: number; now: Date }): Promise<{ credential_id: string; how: string; cooling_until: string | null } | null> {
   try {
     const e = w.engine?.(a.tenantId);
-    if (!e || !(await mayOffer(w, e, a.tenantId))) return null;
+    if (!e || !(await mayOffer(w, e, a))) return null;
     await requirePasskeyAaguid(w.sql, a.tenantId, a.registration);
-    const out = await e.passkeyFinish({ code: a.code, credential: a.registration, label: a.name, person: a.userId, coolingOffMs: a.coolingOffMs, ...(a.notAlone ? { notAlone: true as const } : {}) });
+    const out = await e.passkeyFinish({ code: a.code, credential: a.registration, label: a.name, person: a.userId, coolingOffMs: a.coolingOffMs });
     return out.ok ? { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until } : null;
   } catch { return null; }
 }

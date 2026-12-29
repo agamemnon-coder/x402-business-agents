@@ -10,9 +10,10 @@
 // Since 29 Dec 2026 (the owner: "sign once and done, Purser does the rest") the same holds for every single payment of an
 // invoice in a sandbox company at the made-up bank, also of an invoice a pilot handed in: TEST_PLANNED, written by the engine
 // alone when it plans one there (src/engine/host.ts), with the terms' SHA-256 and the bank. Such a company has test accounts
-// only and stays a sandbox (cloud/src/pilot.ts), so nothing real could be called back in the wait. Three things keep their
-// wait: a window the CFO chose, a payment in a batch, and an invoice that was ever held, cleared or corrected. The count of
-// three and the amount below are for a company that is no sandbox, or a payment without that record.
+// only and stays a sandbox (cloud/src/pilot.ts), so nothing real could be called back in the wait. These keep their
+// wait: a window the CFO chose, a payment in a batch, an invoice that was ever held, cleared or corrected, a payment whose
+// terms have no euro value, and every payment once a second person holds an approval key. The count of three and the amount
+// below are for a company that is no sandbox, or a payment without that record.
 //
 // Asked in one place, cancelWindowOf (./cooldown.ts), which the execution guard reads too, and again each time from the
 // rows as they are then. Any doubt is the ordinary wait: nothing here refuses, approves or pays. The CFO's passkey over
@@ -28,6 +29,7 @@ import { PRACTICE_NOW_MAX_CENTS } from "../config/practice.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { CLOUD_COMPANY_DEFAULTS, SYSTEM_DEFAULT_EVENT } from "./companyDefaults.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
+import { peopleWithKeys } from "./testSupplier.js";
 import { CLEARED_FINDING } from "../lib/holdClear.js";
 import { haltWords } from "./emergencyStop.js";
 
@@ -166,22 +168,30 @@ function ownDefaultWindow(db: DB): boolean {
   return d?.value === value;
 }
 
-/** Everything that holds for the plan itself and the company's window; null: it waits. */
+/** Whether anything goes out at once in this company: its window is Purser's own default, and nobody else holds an approval key. A second person keeps the time to cancel. */
+const atOnceHere = (db: DB): boolean => ownDefaultWindow(db) && peopleWithKeys(db) <= 1;
+
+/** Everything that holds for the plan itself and the company; null: it waits. */
 function planned(db: DB, proposalId: string): PracticeNow | null {
   const x = practiceOf(db, proposalId);
-  if (!x || !ownDefaultWindow(db)) return null;
+  if (!x || !atOnceHere(db)) return null;
   const plan = only(db, PRACTICE_PLANNED, proposalId);
   return plan && plan.bank === "simulated" && plan.terms_sha256 === x.terms_sha256 && plan.doc_sha256 === x.doc_sha256 && plan.invoice_id === x.invoice_id ? x : null;
 }
 
 /** How an invoice's payment is filed: by its route, SWIFT or a local transfer (src/ap/pay.ts). */
 const INVOICE_PAYMENTS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
-/** The payment of one invoice in EUR, on its own, whose terms are the ones on record; null for anything else. */
+/**
+ * Euros, or pounds bought with euros: the terms then name both amounts, and the signature is over them. Without a conversion
+ * (pounds on the balance, a dollar payment) the terms have no euro value, so two people sign (./fourEyes.ts) and it waits.
+ */
+const fromEuros = (c: unknown): boolean => typeof c === "object" && c !== null && (c as { sell_currency?: unknown }).sell_currency === "EUR";
+/** The payment of one invoice, on its own, whose terms are the ones on record; null for anything else. */
 function singlePayment(db: DB, proposalId: string, invoiceId?: string): PracticeNow | null {
   const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p || !INVOICE_PAYMENTS.has(p.kind)) return null;
   const t = JSON.parse(p.terms_json) as Terms & Record<string, unknown>, amount = cents(t.amount);
-  if (t.kind !== p.kind || termsHash(t) !== p.terms_sha256 || t.currency !== "EUR" || amount === null || amount <= 0) return null;
+  if (t.kind !== p.kind || termsHash(t) !== p.terms_sha256 || !(t.currency === "EUR" || (t.currency === "GBP" && fromEuros(t.conversion))) || amount === null || amount <= 0) return null;
   if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
   const bills = db.prepare("SELECT id, doc_sha256, findings_json FROM ap_invoices WHERE proposal_id = ? OR id = ? LIMIT 2").all(proposalId, invoiceId ?? "") as { id: string; doc_sha256: string; findings_json: string }[];
   if (bills.length !== 1 || (invoiceId !== undefined && bills[0]!.id !== invoiceId) || !SHA.test(bills[0]!.doc_sha256)) return null;
@@ -205,10 +215,10 @@ export function recordTestPlanned(db: DB, proposalId: string, w: { sandbox: bool
   } catch { return false; }
 }
 
-/** The one record there is, about exactly these terms at the made-up bank, in a company whose window is Purser's own default. */
+/** The one record there is, about exactly these terms at the made-up bank, where payments may go out at once (atOnceHere). */
 function testPlanned(db: DB, proposalId: string): PracticeNow | null {
   const x = singlePayment(db, proposalId), plan = x ? only(db, TEST_PLANNED, proposalId) : null;
-  return x && plan && plan.bank === "simulated" && plan.terms_sha256 === x.terms_sha256 && plan.doc_sha256 === x.doc_sha256 && plan.invoice_id === x.invoice_id && ownDefaultWindow(db) ? x : null;
+  return x && plan && plan.bank === "simulated" && plan.terms_sha256 === x.terms_sha256 && plan.doc_sha256 === x.doc_sha256 && plan.invoice_id === x.invoice_id && atOnceHere(db) ? x : null;
 }
 
 /** How many approvals before audit row `before` went out at once (all of them when absent). */
@@ -247,7 +257,7 @@ export function practiceNowStands(db: DB, proposalId: string, said: unknown, seq
  */
 export function practiceFirst(db: DB, now: Date, bankOf: (beneficiaryId: string) => string | null): string[] {
   try {
-    if (haltWords(db, now) || !ownDefaultWindow(db) || spent(db) > 0) return [];
+    if (haltWords(db, now) || !atOnceHere(db) || spent(db) > 0) return [];
     const rows = db.prepare(`SELECT i.id, i.status, i.proposal_id, i.doc_sha256, i.total, i.currency, i.findings_json FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = ?
       WHERE i.status IN ('waiting_cfo', 'ready') ORDER BY i.status = 'ready', a.seq LIMIT 100`).all(PRACTICE_MADE) as { id: string; status: string; proposal_id: string | null; doc_sha256: string; total: string; currency: string; findings_json: string }[];
     return rows.filter((i) => {

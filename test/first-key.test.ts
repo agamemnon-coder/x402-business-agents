@@ -73,4 +73,22 @@ describe("one passkey for a pilot", () => {
     await c.env.sql.run("UPDATE enrolments SET recovery = 1 WHERE tenant_id = ? AND id = ?", [t.id, e.enrolment_id]);
     const r = await enrol(slug, e); expect(r.status).toBe(401); expect(r.json.session).toBeUndefined(); expect(await keysOf(t)).toHaveLength(0); expect(offer.proof).not.toBe(e.first!.proof);
   }, 60_000);
+
+  it("a stranger gets one answer, whether the company exists or not and whatever its kind", async () => {
+    const { slug } = await sandbox(); await c.tenant("first-known", { bare: true });
+    const asked = async (tenant: string, body: Record<string, unknown>) => { const r = await enrol(tenant, { enrolment_id: "nMadeUp", token: "t".repeat(43), first: { challenge: "c".repeat(43), code: "0000-0000", proof: "0".repeat(64) } }, { body }); return JSON.stringify([r.status, r.json.error]); };
+    for (const body of [{}, { first: undefined }, { first: undefined, assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } }]) {
+      const all = [await asked("first-nobody", body), await asked("first-known", body), await asked(slug, body)]; expect(new Set(all).size, all.join(" | ")).toBe(1);
+    }
+  }, 60_000);
+
+  it("no such offer where a CFO has a passkey already, and one handed out before that counts for signing in alone", async () => {
+    const { t, slug } = await sandbox(), before = await invite(t), later = await sandbox(); expect(before.first).toBeTruthy();
+    const cfo = async (id: string) => { const at = c.clock.now.toISOString();
+      await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, created_at) VALUES (?, 'u_cfo_x1', 'Robin', 'cfo', ?)", [id, at]);
+      await c.env.sql.run("INSERT INTO cfo_old_passkeys (tenant_id, credential_id, user_id, x, y, created_at, removed_at) VALUES (?, 'cred-cfo', 'u_cfo_x1', 'x', 'y', ?, ?)", [id, at, at]); };
+    await cfo(later.t.id); const e = await invite(later.t); expect(e.enrolment_id).toBeTruthy(); expect(e.first).toBeUndefined();
+    await cfo(t.id);
+    expect((await enrol(slug, before)).status).toBe(201); expect(await keysOf(t)).toHaveLength(0);
+  }, 60_000);
 });

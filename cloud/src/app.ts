@@ -1912,6 +1912,8 @@ export const ROUTES: Route[] = [
       privacy_notice: z.string().max(40).optional(),
       /** Sign the person in with this same proof (./auth.ts enrolledSession); never for an owner's recovery. */ session: z.literal(true).optional() }).strict());
     if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the enrolment`);
+    // Before the company is looked up, so the answer says nothing of whether there is one.
+    if (!b.first === !b.assertion) return err(400, "send the new passkey's assertion, or its first registration: one of the two");
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
     // No such company, or a closed one: the answer of an unknown enrolment (./auth.ts decoyEnrol), never "no company".
@@ -1920,16 +1922,19 @@ export const ROUTES: Route[] = [
       return await decoyEnrol(c.env.sql, b.enrolment_id);
     }
     c.audit.tenant = t.id;
-    if (!b.first === !b.assertion) return err(400, "send the new passkey's assertion, or its first registration: one of the two");
     const first = b.first ? await firstKeyOf(c.env, { tenantId: t.id, enrolmentId: b.enrolment_id, challenge: b.first.challenge, proof: b.first.proof, registration: b.first.registration }) : null;
     // The key is the one in the bytes the device made: what the body says beside them has to be the same.
-    if (first && (!first.ok || first.id !== b.credential_id || first.x !== b.x || first.y !== b.y)) return err(401, `the new passkey does not check (${first.ok ? "another key than its registration" : first.why})`);
+    if (first && (!first.ok || first.id !== b.credential_id || first.x !== b.x || first.y !== b.y)) {
+      // Why is for the company's log; the answer is the one an unknown company gets, so it tells no stranger which companies there are, or of what kind.
+      c.audit.detail = { ...c.audit.detail, cause: `first passkey: ${first.ok ? "another key than its registration" : first.why}`.slice(0, 160) };
+      return await decoyEnrol(c.env.sql, b.enrolment_id);
+    }
     const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, ...(first?.ok ? { registered: { counter: first.counter } } : { assertion: b.assertion! }), rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
     // The same key approves payments too: the engine checks the registration itself, against its own window. Without it the person is in all the same.
     if (b.first) {
       const name = (await new TenantDb(c.env.sql, t.id).one<{ display_name: string }>("users", { id: r.user_id }))?.display_name ?? "Owner";
-      const key = await alsoApproves(c.env, { tenantId: t.id, userId: r.user_id, name, code: b.first.code, registration: b.first.registration, coolingOffMs: coolingOffMs(c.env, t.id), notAlone: (await cfosBeside(c.env.sql, t.id, r.user_id, c.now)).some((p) => p.passkey) });
+      const key = await alsoApproves(c.env, { tenantId: t.id, userId: r.user_id, name, code: b.first.code, registration: b.first.registration, coolingOffMs: coolingOffMs(c.env, t.id), now: c.now });
       if (key) await tellEveryOwner(c.env, t.id, { kind: "approval_key.added", actor: r.user_id, hook: "security.approval_key_added", detail: { person: r.user_id, how: key.how, cooling_until: key.cooling_until, credential: key.credential_id.slice(0, 12), also: "signs in" } }, c.now);
     }
     // The person's acceptance of the privacy notice, kept with the company's security events (ASVS V8.3.3).
@@ -2830,7 +2835,7 @@ export const ROUTES: Route[] = [
     const lang = (await db(c).one<{ language: string | null }>("users", { id: c.params[0]! }))?.language ?? (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language;
     const link = `${c.env.origin}/#/enrol?${new URLSearchParams({ e: e.enrolment_id, k: e.token, l: lang === "en" ? "en" : "nl" }).toString()}`;
     // A sandbox company's first owner makes one passkey that signs in and signs payments (./firstKey.ts): the engine's challenge for it.
-    const first = c.caller!.kind === "key" && c.caller!.purpose === "first-owner" && c.caller!.user === c.params[0] ? await offerFirstKey(c.env, { tenantId: c.caller!.tenantId, userId: c.params[0]!, enrolmentId: e.enrolment_id }) : null;
+    const first = c.caller!.kind === "key" && c.caller!.purpose === "first-owner" && c.caller!.user === c.params[0] ? await offerFirstKey(c.env, { tenantId: c.caller!.tenantId, userId: c.params[0]!, enrolmentId: e.enrolment_id, now: c.now }) : null;
     return json(201, { ...e, link, qr_svg: qrSvg(link), ...(first ? { first } : {}) });
   } },
   { method: "GET", path: "/v1/users/{id}/passkeys", summary: "A person's passkeys (their ids and when each was enrolled).", need: "admin", run: async (c) => {

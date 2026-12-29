@@ -477,6 +477,7 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^A second copy of an invoice \\((.+)\\) was stopped as a duplicate$", "Een tweede exemplaar van een factuur ($1) is als dubbel tegengehouden"],
   ["^Asked to add a new supplier, (.+) \\((.+)\\)$", "Vroeg om een nieuwe leverancier toe te voegen: $1 ($2)"],
   ["^Verified (.+)'s account out of band: (.+)$", "Rekening van $1 buiten Purser om gecontroleerd: $2"],
+  ["^Put the test supplier (.+) on file; its first payment is signed$", "Testleverancier $1 vastgelegd; de eerste betaling wordt getekend"],
   ["^Added (.+) as a payee after the CFO's approval$", "$1 toegevoegd als begunstigde na goedkeuring van de CFO"],
   ["^([A-Z]+-\\d+) paid$", "$1 betaald"],
   // A payment in, matched (src/agents/receivables.ts).
