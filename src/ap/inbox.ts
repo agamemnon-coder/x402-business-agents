@@ -85,6 +85,7 @@ import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from ".
 import { fewMarks } from "../lib/marks.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
+import { askTextOpinion, opinionFindings, wantsOpinion } from "./textOpinion.js";
 
 /** The months an invoice prints that it bills for, as stored with it (ap_invoices.period); null when none. */
 const periodOf = (text: string | null | undefined): string | null => {
@@ -643,6 +644,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
       findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
     }
+    findings.push(...opinionFindings(db, sha, checkText, findings));
     return { c, findings };
   };
   // What code's own checks said, as soon as they ran (28 Dec 2026): the page need not wait for an agent to see it. They run
@@ -655,6 +657,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     lastSaid = all;
     return run;
   };
+  // One more opinion on its words, where the host names one (./textOpinion.ts; the live product names none): it can only hold.
+  if (wantsOpinion(db, sha, checkText, () => codeChecks().findings)) await askTextOpinion(db, sha, checkText, now);
   // KIT11_AP_AGENTS=on: the Checker agent decides on the case first. Code's checks then run as always, right before the
   // invoice is filed, and the agent's decision is enforced against them: it can make the outcome stricter, never looser.
   const gl = glFor(db, reading, readBy);
@@ -1090,19 +1094,31 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // So does one with another account beside its test IBAN, for as long as the reading says so.
       const second = before.find((x) => x.code === SECOND_ACCOUNT_FINDING);
       if (second && besideInReading(inv.reading)) findings.push(second);
-      return { c, findings: withClearance(findings, clearance, content) };
+      const own = withClearance(findings, clearance, content), more = opinionFindings(db, inv.doc_sha256, on, own);
+      return { c, findings: more.length ? withClearance([...findings, ...more], clearance, content) : own };
     };
+    /** After a wait: whether the invoice went on meanwhile. If not, this check goes on from what is on it now. */
+    const movedOn = (): boolean => {
+      const fresh = apInvoice(db, inv.id);
+      if (!fresh || !RECHECKED.has(fresh.status) || fresh.proposal_id !== inv.proposal_id || contentSha256(fresh) !== content) { out.push(fresh ?? inv); return true; }
+      inv = fresh;
+      before = asHeld(inv.findings);
+      clearance = standingClearance(db, inv);
+      return false;
+    };
+    // The second opinion on its words (./textOpinion.ts), where one is named, none is on record and nothing holds it, the Checker's own word included.
+    const opinionOn = scanned ? scanned.transcription ?? "" : text;
+    if (wantsOpinion(db, inv.doc_sha256, opinionOn, () => [...codeChecks().findings, ...before.filter((x) => x.code === CHECKER_HOLD || x.code === CHECKER_REJECT).map((x) => clearedBy(x, clearance, content))])) {
+      await askTextOpinion(db, inv.doc_sha256, opinionOn, now);
+      if (movedOn()) continue;
+    }
     // KIT11_AP_AGENTS=on: the Checker agent decides again on the case as it stands now; code enforces it as on arrival.
     const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks(), inv.id, opts.supplierAdded && sameName(opts.supplierAdded, inv.vendor) ? "supplier_added" : undefined) : null;
     if (ran) {
       // While the agent worked the invoice may have been filed for payment, paid or rejected: then it is left as it is. A
       // correction by a person in that time was checked by itself, on what the agent did not see. Another check of the same
       // invoice may have finished: this one goes on from what that one left, so no word of either is lost.
-      const fresh = apInvoice(db, inv.id);
-      if (!fresh || !RECHECKED.has(fresh.status) || fresh.proposal_id !== inv.proposal_id || contentSha256(fresh) !== content) { out.push(fresh ?? inv); continue; }
-      inv = fresh;
-      before = asHeld(inv.findings);
-      clearance = standingClearance(db, inv);
+      if (movedOn()) continue;
     }
     const wasBookable = bookable(inv);
     const checked = codeChecks();

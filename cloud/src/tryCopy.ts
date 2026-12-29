@@ -408,6 +408,7 @@ export const WHY = {
     account_currency: { head: "Held: the currency is not the account's.", rule: "A supplier's account on file receives one currency; a person checks which to pay." },
     currency_not_paid: { head: "Held: Purser does not pay this currency.", rule: "Purser pays two-decimal currencies that SWIFT carries; a person pays this one by hand." },
     unusual_amount: { head: "Flagged: an unusual amount.", rule: `More than ${UNUSUAL_FACTOR} times the median of this supplier's earlier invoices is flagged.` },
+    second_look_missing: { head: "Held: a second check of its text gave no result.", rule: "Not knowing is no yes: a person reads the invoice first, and then the CFO signs it." },
     released_file: { head: "Held: a person let this file in.", rule: "A file the check could not open in full is kept apart; an owner may let it in, and its invoice then waits for a person." },
     // 30 Nov (security review): an e-mailed invoice whose sender SPF, DKIM or DMARC could not confirm is held for a person.
     sender_unverified: { head: "Held: the e-mail could not be shown to come from the supplier.", rule: "An invoice e-mailed in must pass the sender checks (SPF, DKIM, DMARC); otherwise a person checks with the supplier, on a number already on file." },

@@ -136,6 +136,23 @@
       "code": ["cloud/src/ask/fallback.ts"]
     },
     {
+      "id": "azure-content-safety",
+      "name": "Microsoft (Azure AI Content Safety)",
+      "service": "Not in use: written for the separate sandbox on Azure, and refused there until this row is complete and somebody switches it on. Then its Prompt Shields says of an invoice's text whether it tries to steer the software that reads it (cloud/node-host/azure/shield.ts). The live product has no way to it",
+      "functions": ["Would give one more opinion on an invoice's text, which can only hold the invoice for a person; never clears, approves or pays"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "<resource>.cognitiveservices.azure.com, the owner's own resource, only when AZURE_SHIELD_ENDPOINT and AZURE_SHIELD_IDENTITY are both set on the Node host",
+      "data_shared": [
+        { "level": "Restricted", "what": "Nothing today. Switched on: the text of an invoice that nothing else holds, with the names and account numbers printed in it; not the file, not the e-mail it came in, not the company's name beside it" }
+      ],
+      "location": "The region of the resource (Sweden Central is planned); in use on no deployment as of 29 Dec 2026",
+      "contract": "none: off unless the owner configures it, on Azure's standard terms",
+      "substitutes": "Leave it off: Purser's own screen of the text (src/policy/injection.ts) runs either way",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/node-host/azure/shield.ts", "src/ap/textOpinion.ts"]
+    },
+    {
       "id": "cloudflare",
       "name": "Cloudflare",
       "service": "Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud",

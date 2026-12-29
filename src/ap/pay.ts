@@ -49,6 +49,7 @@ import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
 import { documentText } from "./docText.js";
 import { NOT_READ_IN_FULL, notReadInFull, TextNotInFull } from "./textBounds.js";
+import { opinionOwed } from "./textOpinion.js";
 import type { Asker } from "./read.js";
 import { reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
@@ -415,7 +416,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
-  if (older) await recheck(db, { now: () => now }, [id]);
+  // Nor was one that was ready before a second opinion on its words was switched on (./textOpinion.ts; the live product has none).
+  if (older || opinionOwed(db, id)) await recheck(db, { now: () => now }, [id]);
   const { inv, text, plan } = await preparePayment(db, id, now, agents.from);
   // KIT11_AP_AGENTS=on: the engine plans as always, then the Payer agent proposes the rail, the day and the currency on
   // that plan, and code enforces it (src/ap/payerAgent.ts). The plan is filed only when the enforced proposal pays today
