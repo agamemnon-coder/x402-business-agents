@@ -94,10 +94,10 @@ ${/* Everything there is to try, as things to do (27 Dec 2026, the owner: "peopl
    place where it is done; its tick is the company's own record where there is one, else that this person went there in this browser. */""}
 async function tryBoard(){
   const [ev,H,us]=await Promise.all([wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),S.via==='starter'?null:wlSoft('/v1/users?limit=5')]),items=(ev&&ev.items)||[],T=(H&&H.totals)||{alone:0,signed:0},M=wlMarks();
-  const inv=(i)=>i?'#/invoices/'+encodeURIComponent(i.id):'#/invoices',held=items.find((i)=>wlHeld(i)&&wlFraud(i))||items.find(wlHeld),big=items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0))[0];
+  const inv=(i)=>i?'#/invoices/'+encodeURIComponent(i.id):'#/invoices',D=wlDone(items),held=items.find((i)=>wlHeld(i)&&wlFraud(i))||items.find(wlHeld),big=items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0))[0];
   const to=(id,open)=>()=>{const n=document.getElementById(id);if(!n)return;const d=n.closest('details');if(d&&open)d.open=true;const at=d||n.closest('.card')||n;at.scrollIntoView({block:'start',behavior:WL_CALM()?'auto':'smooth'});const f=open?d.querySelector('summary'):n;f.focus({preventScroll:true})};
-  const G=[['g_in',[['ten','file-text',to('sb-gen'),items.length>0],['pdf','receipt','#/own'],['type','file-text',to('sm-name',true)],['ai','sparkles',to('sm-ai',true)]]],
-    ['g_catch',[['trap','triangle-alert',to('sm-changed_iban')],['why','octagon-x',inv(held)],['no','ban',inv(items.filter(wlHeld)[1]||held),items.some((i)=>i.status==='rejected')],['fix','receipt',inv(items.find((i)=>i.status==='needs_review')||held)]]],
+  const G=[['g_in',[['ten','file-text',to('sb-gen'),!!M.pack||items.filter((i)=>i.practice).length>4],['pdf','receipt','#/own',D.own],['type','file-text',to('sm-name',true)],['ai','sparkles',to('sm-ai',true)]]],
+    ['g_catch',[['trap','triangle-alert',to('sm-changed_iban'),D.trick],['why','octagon-x',inv(held)],['no','ban',inv(items.filter(wlHeld)[1]||held),items.some((i)=>i.status==='rejected')],['fix','receipt',inv(items.find((i)=>i.status==='needs_review')||held)]]],
     ['g_pay',[['sign','scan-face',inv(big),T.signed>0],['alone','circle-check',T.alone>0?'#/transactions':to('practice-limit'),T.alone>0],['stop','octagon-x',()=>openStop()],['rule','sliders-horizontal','#/security-settings']]],
     ['g_rest',[['ask','sparkles',()=>{const b=$('#pask-fab');if(b)b.click();else openFb('ask')}],['books','book-open','#/books'],['team','users','#/settings?at=people',!!(us&&(us.items||[]).length>1)],['agents','bot','https://purseragent.com/negotiate']]]];
   const all=G.flatMap((g)=>g[1]),did=(x)=>x[3]===undefined?!!M['x_'+x[0]]:x[3],n=el('span','num sm-n','');

@@ -651,7 +651,7 @@ describe("no way around the check", () => {
       // The first run, the invoices page, the start card and Settings ask the same function; no page writes the line by itself.
       const html = consolePage("n", { origin: ORIGIN, rpId: "app.example", mailDomain: DOMAIN, engine: true });
       expect(html.split("t('cs.mail_to')")).toHaveLength(2);
-      for (const used of ["const inbox=m.inbox?agMail(m)", "agClosed(mine)?note(agGate(mine,'g_page'),'warn')", "agClosed(mine)&&!(files&&agTick(mine))?agw('g_after')", "agClosed(m)?agGate(m,'g_page'):m.inbox?t('cs.start.invoices_sub')", "agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward')"]) expect(html, used).toContain(used);
+      for (const used of ["const inbox=m.inbox?agMail(m)", "agClosed(mine)?note(agGate(mine,'g_page'),agTick(mine)?'info':'warn')", "agClosed(mine)&&!(files&&agTick(mine))?agw('g_after')", "agClosed(m)?agGate(m,'g_page'):m.inbox?t('cs.start.invoices_sub')", "agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward')"]) expect(html, used).toContain(used);
       expect(Object.keys(AGREEMENT_WORDS.nl)).toEqual(Object.keys(AGREEMENT_WORDS.en));
       // The platform's form asks for the language of the text and sends no hash.
       const form = new Function("NL", `${AGREEMENT_JS}\nreturn agreementBody;`)(false) as (f: Record<string, unknown>) => { error?: string; field?: string; body?: unknown };

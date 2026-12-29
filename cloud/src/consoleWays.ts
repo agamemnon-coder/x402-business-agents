@@ -38,7 +38,7 @@ export const WAYS_WORDS = {
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
     stopped: "All payments are stopped. Start them again first, then you can carry on with this one.", stopped_go: "Start payments again",
     carry_s: "This ends the hold, not more. Say how you checked it; that is kept with the invoice.", carry_f: "How you checked it (10 characters or more)",
-    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm", noted: "What the check wrote down",
+    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm", noted: "What the check wrote down", p_hid: "This PDF has text you cannot see. Look at the PDF yourself before you pay.", p_ink: "This PDF has text you cannot see: it has the colour of the paper. Look at the PDF yourself before you pay.", p_line: "There is a sentence on this invoice that does not belong on one. Read it before you sign.",
     carry_done: "Recorded. {id} is no longer stopped; its payment still needs a signature.", own_carry_done: "Recorded: you checked {id} for these reasons.", carry_now: "{id} now reads: {status}.",
     stop_s: "This is final: the invoice is never paid here. Say why; that is kept with it. Every owner is told.", stop_f: "Why it is not paid", stop_go: "Yes, do not pay this", stop_done: "{id} is not paid. That is final.",
     e_short: "Say in a few words why.",
@@ -71,7 +71,7 @@ export const WAYS_WORDS = {
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
     stopped: "Alle betalingen zijn gestopt. Start ze eerst weer, dan kun je met deze doorgaan.", stopped_go: "Start betalingen weer",
     carry_s: "Hiermee is hij niet meer tegengehouden, meer niet. Zeg hoe je het nakeek; dat blijft bij de factuur bewaard.", carry_f: "Hoe je het nakeek (10 tekens of meer)",
-    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt (in het Engels)", noted: "Wat de controle opschreef (in het Engels)",
+    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt (in het Engels)", noted: "Wat de controle opschreef (in het Engels)", p_hid: "In deze pdf staat tekst die je niet ziet. Bekijk de pdf zelf voordat je betaalt.", p_ink: "In deze pdf staat tekst die je niet ziet: in de kleur van het papier. Bekijk de pdf zelf voordat je betaalt.", p_line: "Op deze factuur staat een zin die er niet bij hoort. Lees hem voordat je tekent.",
     carry_done: "Vastgelegd. {id} is niet meer tegengehouden; de betaling vraagt nog een handtekening.", own_carry_done: "Vastgelegd: je keek {id} na op deze redenen.", carry_now: "{id} staat nu op: {status}.",
     stop_s: "Dit is definitief: de factuur wordt hier nooit betaald. Zeg waarom; dat blijft erbij bewaard. Elke eigenaar krijgt bericht.", stop_f: "Waarom hij niet betaald wordt", stop_go: "Ja, niet betalen", stop_done: "{id} wordt niet betaald. Dat is definitief.",
     e_short: "Zeg in een paar woorden waarom.",
@@ -116,7 +116,8 @@ function waysCard(v,o){
   const form=holdForm(),no=el('div','ho-form');no.hidden=true;
   const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
   if(w.carry){const b=btn(wyw('carry'),'primary','check');b.dataset.act='clear_hold';acts.push(b);
-    b.onclick=()=>{no.hidden=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
+    ${/* The exact words one confirms are in sight from here on, also where plainer ones stand above them. */""}
+    b.onclick=()=>{no.hidden=true;for(const d of box.querySelectorAll('.ways-rec'))d.open=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
       read:async()=>{const i=((await api('/v1/engine/invoices',{bg:true})).items||[]).find((x)=>x.id===v.id);if(!i)throw new Error(v.id);return statusWords(i.status,i.status_words)},
       now:(x)=>wyw('carry_now',{id:v.id,status:x}),done:()=>({text:wyw(own?'own_carry_done':'carry_done',{id:v.id}),tone:'ok'}),moved:o.moved})}}
   if(w.debit&&d){const b=btn(wyw('debit_go'));b.dataset.act='release_debit';acts.push(b);
@@ -166,8 +167,10 @@ ${/**
  * text is folded, one tap away. Where the lines are not the whole of it, it is open. Where nobody can carry on (signs is
  * false) nothing of it is signed: then it is only what the check wrote down, folded.
  */""}
-const wyReason=(r,signs)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
+const wyReason=(r,signs)=>{const p=wyPlain(r);if(p)return [p,wyExact(r.detail,false,signs)];const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
   return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!!signs&&!x,signs)].filter(Boolean)};
+${/** Two findings nobody could follow (29 Dec 2026), in plain words, with what is on record one tap under them; '' for any other. Pure. */""}
+const wyPlain=(r)=>{const d=String(r&&r.detail||'');return r&&r.code==='hidden_text'&&/^the person's own device/.test(d)?wyw(/: in the colour of the page behind it\. /.test(d)?'p_ink':'p_hid'):r&&r.code==='text_not_read'&&/none of the lines an invoice writes about itself/.test(d)?wyw('p_line'):''};
 const wyExact=(text,open,signs)=>{const d=el('details','ways-rec',[el('summary','',wyw(signs?'recorded':'noted')),el('p','',text)]);d.open=open;return d};
 `;
 

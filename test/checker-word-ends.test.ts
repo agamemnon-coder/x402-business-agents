@@ -329,7 +329,7 @@ describe("what a Dutch page says of it", () => {
     const from = UI_JS.indexOf("const findLine=");
     expect(from).toBeGreaterThan(0);
     const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids });
-    const { findLine } = runInNewContext(`${clientI18n("nl")};${UI_JS.slice(from, UI_JS.indexOf("\n", from))};({findLine})`, { el }) as { findLine(f: object, word: string): unknown };
+    const { findLine } = runInNewContext(`${clientI18n("nl")};${UI_JS.slice(from, UI_JS.indexOf("\n", from))};({findLine})`, { el, wyPlain: () => "" }) as { findLine(f: object, word: string): unknown };
     const f = { code: "text_not_read", level: "warn", detail: "the document has <img src=x onerror=alert(1)> in it" };
     const drawn = JSON.parse(JSON.stringify(findLine(f, "Let op"))) as { kids: { cls: string; kids: string }[] };
     expect(drawn.kids.at(-1)).toMatchObject({ tag: "span", cls: "sub", kids: `${MESSAGES.nl["finding.recorded"]}: ${f.detail}` });
