@@ -1,0 +1,79 @@
+# Can this repository sign in to Azure, and only where it may? By hand only (Actions, azure-check, Run workflow), from main,
+# after the owner's approval in the environment "azure". It reads and creates nothing, so it costs nothing: the first step
+# towards a second, separate sandbox of Purser Cloud on Azure (test money, made-up invoices).
+#
+# No password or key: GitHub's own OIDC token for this repository and this environment is traded for a short-lived Azure
+# token (a federated credential on the app "purser-github"). The three environment secrets are identifiers, kept out of the
+# public log. No action of another party beside Harden-Runner: the Azure CLI is on GitHub's runner image.
+#
+# It fails when the sign-in fails, when the identity reaches a resource group other than purser-azure, or when it may not
+# write there (the deploy, which comes later, would fail halfway).
+name: azure-check
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: azure
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: azure
+    permissions:
+      id-token: write # the OIDC token Azure trades for its own
+    env:
+      GROUP: purser-azure
+      AZURE_CORE_COLLECT_TELEMETRY: "false"
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # The OIDC token, and Azure's sign-in and management.
+          allowed-endpoints: >
+            pipelines.actions.githubusercontent.com:443
+            *.actions.githubusercontent.com:443
+            login.microsoftonline.com:443
+            management.azure.com:443
+      - name: Sign in with GitHub's token, no password
+        env:
+          CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          for name in CLIENT TENANT SUBSCRIPTION; do
+            [[ "${!name}" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::AZURE_${name}_ID is missing in the environment azure, or is not an identifier"; exit 1; }
+          done
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api%3A%2F%2FAzureADTokenExchange" | jq -er .value)
+          echo "::add-mask::$token"
+          az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token"
+          az account set --subscription "$SUBSCRIPTION"
+      - name: Where it reaches, and what it may do there
+        run: |
+          set -euo pipefail
+          groups=$(az group list --query "[].name" -o tsv)
+          if [ "$groups" != "$GROUP" ]; then
+            echo "::error::it must reach the resource group $GROUP and no other; it reaches $(wc -w <<< "$groups")"
+            exit 1
+          fi
+          id=$(az group show --name "$GROUP" --query id -o tsv)
+          may=$(az rest --method get --url "https://management.azure.com$id/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" -o json)
+          if ! jq -e 'any(.value[]; (.actions // []) | index("*"))' <<< "$may" > /dev/null; then
+            echo "::error::it may read $GROUP, not build in it: the role Contributor is missing"
+            exit 1
+          fi
+          {
+            echo "## Azure answers"
+            echo
+            echo "- Signed in without a password, as this repository's environment \`azure\`"
+            echo "- Reaches one resource group, \`$GROUP\` ($(az group show --name "$GROUP" --query location -o tsv)), and may build in it"
+            echo "- Resources in it now: $(az resource list --resource-group "$GROUP" --query "length(@)" -o tsv)"
+            echo "- Created by this run: nothing"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sign out
+        if: always()
+        run: az account clear
