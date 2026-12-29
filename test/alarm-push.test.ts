@@ -3,7 +3,7 @@
 // and a push never says which company or what was found. No network: the topic is a fake.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendAlarmPushes, type AlarmPushEnv } from "../cloud/src/alarmPush.js";
-import { recordFinding, recordSecurityEvent, STANDING_REPEAT_MS, type Finding, type SecurityEvent } from "../cloud/src/securityLog.js";
+import { recordFinding, readSecurityLog, recordSecurityEvent, securityAlarms, STANDING_REPEAT_MS, type Finding, type SecurityEvent } from "../cloud/src/securityLog.js";
 import { makeSecurityCheckpoint, runSecurityCheckpoints } from "../cloud/src/securityCheckpoints.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { guardCron } from "../cloud/src/guard.js";
@@ -141,10 +141,14 @@ describe("what gives no push", () => {
     await record(event("integrity.alarm", { detail: { what: "confirmation_undelivered", no_channel_yet: "yes" } }), MIN);
     await push(2 * MIN);
     expect(sent).toEqual([]);
+    // Nor does /v1/health say for a day that security is not ok; both rows are in the log all the same, and the next alarm counts.
+    expect(await securityAlarms(c.env.sql, at(2 * MIN))).toEqual({ last_24h: 0, rules: {} });
+    expect((await readSecurityLog(c.env.sql, { kind: "integrity.alarm" }, at(2 * MIN))).items).toHaveLength(2);
     for (const [i, e] of [{ ...first, detail: { ...first.detail, reason: "owner_reset" } }, { ...first, detail: { ...first.detail, stored: 3 } }, { ...first, tenant: "t_unknown01" }, event("integrity.alarm", { detail: { what: "confirmation_undelivered" } })].entries()) {
       await record(e, (2 * i + 1) * HOUR);
       await push((2 * i + 1) * HOUR + 1_000);
       expect(sent, JSON.stringify(e.detail)).toHaveLength(i + 1);
+      expect((await securityAlarms(c.env.sql, at((2 * i + 1) * HOUR + 1_000))).rules.integrity, JSON.stringify(e.detail)).toBe(i + 1);
     }
     await record(first, 25 * HOUR);
     await push(25 * HOUR + 1_000);

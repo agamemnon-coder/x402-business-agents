@@ -70,7 +70,7 @@ export const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: 
   || (d.what === "audit_checkpoint_reset" && d.reason === "first_use" && Number(d.stored) === 0 && createdAt !== null && Date.parse(at) - Date.parse(createdAt) < NEW_COMPANY_MS);
 
 /** The same for an event as it is raised. A company that cannot be read counts as an old one: the push goes out. */
-async function firstDay(sql: Sql, e: SecurityEvent, now: Date): Promise<boolean> {
+export async function firstDay(sql: Sql, e: SecurityEvent, now: Date): Promise<boolean> {
   if (e.kind !== "integrity.alarm" || !e.detail) return false;
   const created = e.detail.reason === "first_use" && e.tenant ? await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [e.tenant]).catch(() => null) : null;
   return startsAfresh(e.detail, now.toISOString(), created?.created_at ?? null);
