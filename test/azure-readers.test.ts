@@ -362,7 +362,7 @@ describe("off, unless everything that has to be there is", () => {
   });
 
   it("settings under which a question could cost more than an action may spend stop the start: that reader would never be asked, and no screen would say so", () => {
-    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: ALL, recorded: true, actionMicros }); };
+    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros: number = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: ALL, recorded: true, actionMicros }); };
     // 25,000 tokens of room at 8 USD a million is 0.20 USD, asked once: fits. At 24 USD it is 0.60: does not.
     expect(at(() => undefined)().on).toBe(true);
     expect(at((s) => { s.openai.review.output_usd_per_million = 24; })).toThrow(new RegExp(`${LARGE}: reading an invoice once more can cost up to 0\\.\\d\\d USD, more than the 0\\.50 USD`));
