@@ -208,6 +208,68 @@ describe("a paid invoice and its proof", () => {
   });
 });
 
+describe("while a run is under way", () => {
+  beforeEach(async () => { await connect(c, ms, A, anna, ["onedrive"]); await to({ to: "onedrive" }); });
+  const STOP = "DELETE FROM m365_places WHERE tenant_id = ?", DISCONNECT = "UPDATE m365_connections SET status = 'disconnected', access_sealed = NULL, refresh_sealed = NULL WHERE tenant_id = ?";
+  /** What an owner did in the moment Microsoft was asked for the first of these. */
+  const at = (method: string, what: RegExp, sql: string) => { let done = false; ms.wrong = (m_, u) => { if (!done && m_ === method && what.test(decodeURIComponent(u.pathname))) { done = true; void c.env.sql.run(sql, [A.id]); } return null; }; };
+  const writes = () => ms.calls.filter((x) => x.method !== "GET" && x.url.includes("graph.microsoft.com")).length;
+
+  it.each([["stopped", STOP], ["disconnected", DISCONNECT]])("%s by an owner: the file on its way arrives, and not one more, not even its proof", async (_what, sql) => {
+    for (const n of [1, 2, 3]) await paid(A, `AP-100${n}`);
+    at("PUT", /AP-1001\.pdf/, sql);
+    await m.run(A.id);
+    expect(anna.names()).toEqual(["2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001.pdf"]);
+    // Nothing is held against the files that were left: chosen again, each of them is written, and the first is not written twice.
+    expect(await c.env.sql.all("SELECT what FROM m365_files WHERE tries > 0 OR why IS NOT NULL")).toEqual([]);
+    if (sql === DISCONNECT) await connect(c, ms, A, anna, ["onedrive"]);
+    await to({ to: "onedrive" }); await m.run(A.id);
+    expect(pdfs()).toHaveLength(6);
+    expect(books()).toHaveLength(1);
+  });
+  it("another folder chosen: nothing more in the one before, all the rest in the new one", async () => {
+    for (const n of [1, 2, 3]) await paid(A, `AP-100${n}`);
+    anna.files.push({ ...anna.files[0]!, id: "right-one", name: "The right one" });
+    at("PUT", /AP-1001\.pdf/, "UPDATE m365_places SET item_id = 'right-one' WHERE tenant_id = ?");
+    await m.run(A.id);
+    const under = (id: string): string[] => anna.files.filter((f) => f.parent === id).flatMap((f) => (f.folder ? under(f.id) : [f.name]));
+    expect(under("root-item").filter((n) => n.endsWith(".pdf"))).toHaveLength(1);
+    expect(under("root-item").filter((n) => n.endsWith(".xlsx"))).toHaveLength(0);
+    await m.run(A.id);
+    expect(under("root-item")).toHaveLength(1);
+    expect(under("right-one").filter((n) => n.endsWith(".pdf"))).toHaveLength(6);
+  });
+  it("stopped while Purser looks for the folder of the month: none is made", async () => {
+    await paid(A, "AP-1001");
+    // The year stands there since the folder was chosen; the month does not.
+    at("GET", /:\/11$/, STOP);
+    const was = writes();
+    await m.run(A.id);
+    expect(writes()).toBe(was);
+  });
+  it("stopped after the last invoice, or while Purser looks at the workbook: it is not written", async () => {
+    await paid(A, "AP-1001"); await paid(A, "AP-1000", { at: "2026-11-09T11:00:00.000Z" });
+    at("PUT", /AP-1001 proof\.pdf/, STOP);
+    await m.run(A.id);
+    expect([pdfs().length, books().length]).toEqual([2, 0]);
+    // Nor is anything looked for there after it.
+    expect(ms.calls.at(-1)!.method).toBe("PUT");
+    await to({ to: "onedrive" }); await m.run(A.id);
+    const book = books()[0]!, was = book.cTag;
+    await paid(A, "AP-1002"); await m.run(A.id);
+    hour(); at("GET", new RegExp(`/items/${book.id}$`), STOP);
+    await m.run(A.id);
+    expect([books().length, book.cTag]).toEqual([1, was]);
+  });
+  it("stopped after the workbook of the month before: this month's is not looked at", async () => {
+    await c.env.sql.run("UPDATE m365_places SET since = '2026-10-01'");
+    at("PUT", /Purser 2026-10\.xlsx/, STOP);
+    await m.run(A.id);
+    expect(books().map((f) => f.name)).toEqual(["Purser 2026-10.xlsx"]);
+    expect(ms.calls.at(-1)!.method).toBe("PUT");
+  });
+});
+
 describe("the month's workbook", () => {
   beforeEach(async () => { await connect(c, ms, A, anna, ["onedrive"]); await to({ to: "onedrive" }); });
   it("is renewed while Purser was the last to write it, once an hour, and only when something changed", async () => {
