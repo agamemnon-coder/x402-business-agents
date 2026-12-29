@@ -12,8 +12,9 @@
     // Purser Cloud's Worker (cloud/wrangler.jsonc and wrangler.try.jsonc "main") and the relay Worker (worker/wrangler.jsonc).
     "cloud/src/entry.ts",
     "cloud/scripts/**/*.ts",
-    // The Node host's preload, named on node's command line (docs/node-host.md).
+    // The Node host's preload, named on node's command line, and its program, built by cloud/scripts/nodeHost.ts (docs/node-host.md).
     "cloud/node-host/register.ts",
+    "cloud/node-host/main.ts",
     "worker/src/index.ts",
     // The bank gateway in a Worker of its own (worker/wrangler.gateway.jsonc "main").
     "worker/src/gatewayWorker.ts",

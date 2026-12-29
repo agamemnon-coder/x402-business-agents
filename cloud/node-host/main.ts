@@ -1,0 +1,128 @@
+// Purser Cloud on Node: the Worker's own handlers (../src/worker.ts, unchanged) behind an HTTP server, with its engines in
+// ./host.ts. A second, separate sandbox: TEST MONEY ONLY, made-up invoices, only the simulated bank. docs/node-host.md.
+//
+//   1. the settings are read, or it stops here and names what is missing (./settings.ts); exit 2
+//   2. the server answers its health checks, and says that it is not ready (./server.ts)
+//   3. the lease is asked for until this process has it (./lease.ts); the migrations run (./migrations.ts); then the engines
+//   4. it serves; the crons run (./crons.ts)
+//   5. SIGTERM: no new request, what is under way is finished, the files are closed and the lease is given back; exit 0
+//      the lease lost, or anything it cannot go on from: exit 1. The supervisor starts it again.
+// Built into one file by ../scripts/nodeHost.ts, with public/ and migrations/ beside it.
+import { mkdirSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { logEvent } from "../src/log.js";
+import type { D1Like, R2Like } from "../src/store.js";
+import type { Bindings } from "../src/worker.js";
+import { staticFiles } from "./assets.js";
+import { DAILY_CRON, startCrons } from "./crons.js";
+import { edgeLimit } from "./edge.js";
+import { diskFiles } from "./files.js";
+import { NodeHost } from "./host.js";
+import type { LeaseStore } from "./lease.js";
+import { localLease } from "./localLease.js";
+import { migrate } from "./migrations.js";
+import { onlyPublicAddresses } from "./outbound.js";
+import { HttpHost } from "./server.js";
+import { keepOnly, readSettings, SettingsRefusedHere, type Settings } from "./settings.js";
+
+/** How often a host that waits asks for the lease again. */
+const ASK_AGAIN_MS = 2_000;
+/** Together below the 30 seconds a container is given to stop in. */
+const FINISH_REQUESTS_MS = 10_000, FINISH_ENGINES_MS = 12_000;
+
+const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
+
+function settingsOrExit(): Settings {
+  try { return readSettings(process.env); } catch (e) {
+    if (!(e instanceof SettingsRefusedHere)) throw e;
+    logEvent("error", "settings_refused", { problems: e.problems.length });
+    // In words of its own, not through the log: that cuts out what looks like a secret's name. No value is ever in it.
+    process.stderr.write(`Purser does not start here:\n${e.problems.map((p) => `  - ${p}\n`).join("")}`);
+    process.exit(2);
+  }
+}
+
+/** The day the last daily run was started, kept in the cloud's database. */
+function dayKept(db: D1Like): { lastDay: () => Promise<string | null>; setLastDay: (day: string) => Promise<void> } {
+  const made = db.exec("CREATE TABLE IF NOT EXISTS _node_crons (cron TEXT PRIMARY KEY, day TEXT NOT NULL) WITHOUT ROWID");
+  return {
+    lastDay: async () => { await made; return (await db.prepare("SELECT day FROM _node_crons WHERE cron = ?").bind(DAILY_CRON).first<{ day: string }>())?.day ?? null; },
+    setLastDay: async (day) => { await made; await db.prepare("INSERT INTO _node_crons (cron, day) VALUES (?, ?) ON CONFLICT(cron) DO UPDATE SET day = excluded.day").bind(DAILY_CRON, day).run(); },
+  };
+}
+
+async function main(): Promise<void> {
+  const s = settingsOrExit(), here = dirname(realpathSync(process.argv[1]!));
+  keepOnly(process.env, s);
+  await onlyPublicAddresses();
+  // One promise nobody waited for ends a Node process; in the Worker it ends nothing. Logged, and the host goes on.
+  process.on("unhandledRejection", (e) => { logEvent("error", "unhandled_rejection", { error: words(e) }); });
+  process.on("uncaughtException", (e) => { logEvent("error", "uncaught_exception", { error: words(e) }); process.exit(1); });
+
+  const asked = new AbortController();
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => { asked.abort(); });
+  const gone = (was: string): never => { logEvent("info", "node_host_stopped", { while: was }); process.exit(0); };
+
+  const assets = staticFiles(join(here, "public"));
+  const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
+  logEvent("info", "node_host_waiting", { port: await http.listen() });
+
+  mkdirSync(s.dataDir, { recursive: true, mode: 0o700 });
+  const kept = localLease(join(s.dataDir, "host.lease"));
+  // A host that finds the lease taken waits; any other reason not to start is one to stop for.
+  let taken = false;
+  const lease: LeaseStore = { ...kept, acquire: async (ttl) => { const token = await kept.acquire(ttl); taken = token === null; return token; } };
+  // Two hosts may stand here at once, and only the one with the lease may touch the folder: its files are opened after that.
+  let docs: R2Like | null = null;
+  const files = (): R2Like => (docs ??= diskFiles(join(s.dataDir, "files")));
+  const docsOnce: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
+
+  let host: NodeHost | null = null;
+  while (!host) {
+    if (asked.signal.aborted) gone("waiting");
+    try {
+      host = await NodeHost.start({
+        dataDir: join(s.dataDir, "ledgers"), lease, inEu: s.inEu, env: { ...s.worker, DOCS: docsOnce, ASSETS: assets },
+        prepare: async (db) => { const ran = await migrate(db, join(here, "migrations")); if (ran.length) logEvent("info", "migrations_ran", { count: ran.length, last: ran.at(-1) }); },
+      });
+    } catch (e) {
+      if (!taken) throw e;
+      await wait(ASK_AGAIN_MS, undefined, { signal: asked.signal }).catch(() => undefined);
+    }
+  }
+  const { db, namespace } = host, running = host;
+
+  // Loaded here: it takes hold of fetch when it is loaded, after the rule above was put on it.
+  const { default: worker } = await import("../src/worker.js");
+  /** Throws once this host does not have the lease any more: the database asks it before every statement. */
+  const mayGoOn = () => db.prepare("SELECT 1").bind().first();
+  const bindings: Bindings = {
+    ...s.worker, DB: db, ENGINE: namespace, ASSETS: assets,
+    DOCS: { ...docsOnce, put: async (...a) => { await mayGoOn(); return docsOnce.put(...a); }, delete: async (k) => { await mayGoOn(); return docsOnce.delete(k); } },
+    // As cloud/wrangler.jsonc has it.
+    EDGE_LIMIT: edgeLimit({ limit: 600, periodMs: 60_000 }),
+  };
+  const after = new Set<Promise<unknown>>();
+  const ctx = { waitUntil: (p: Promise<unknown>): void => {
+    const run = p.catch((e: unknown) => { logEvent("warn", "after_answer_failed", { error: words(e) }); }).finally(() => { after.delete(run); });
+    after.add(run);
+  } };
+  http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), mayGoOn);
+  const crons = startCrons({ ...dayKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
+  logEvent("info", "node_host_ready", {});
+
+  const stop = async (): Promise<void> => {
+    logEvent("info", "node_host_stopping", {});
+    crons.stop();
+    const by = Date.now() + FINISH_REQUESTS_MS;
+    await http.quiet(FINISH_REQUESTS_MS);
+    await Promise.race([Promise.allSettled([...after]), wait(Math.max(0, by - Date.now()))]);
+    await running.stop(FINISH_ENGINES_MS);
+    gone("serving");
+  };
+  const stopNow = (): void => { stop().catch((e: unknown) => { logEvent("error", "node_host_stop_failed", { error: words(e) }); process.exit(1); }); };
+  if (asked.signal.aborted) stopNow(); else asked.signal.addEventListener("abort", stopNow);
+}
+
+main().catch((e: unknown) => { logEvent("error", "node_host_not_started", { error: words(e) }); process.exit(1); });
