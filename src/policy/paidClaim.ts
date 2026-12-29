@@ -26,8 +26,7 @@ const CLAIMS: readonly RegExp[] = [
   /\bnothing (is )?(due|owed|to pay)\b|\bno payment (is )?(due|needed|required)\b/i,
   // Dutch.
   /\b(al|reeds|inmiddels) (betaald|voldaan|overgemaakt)\b|\b(is|werd|zijn) (al |reeds )?(betaald|voldaan)\b/i,
-  // Not "niet betalen aan de monteur": who takes no money at the door, as "do not pay in cash".
-  /\b(niet|niets) (meer )?(betalen|overmaken)\b(?! aan de (monteur|chauffeur|bezorger|koerier)\b)|\bniets (meer )?verschuldigd\b/i,
+  /\b(niet|niets) (meer )?(betalen|overmaken)\b|\bniets (meer )?verschuldigd\b/i,
   // German.
   /\b(bereits|schon) (bezahlt|beglichen|(ü|ue)berwiesen|gezahlt)\b|\b(ist|wurde) (bereits |schon )?(bezahlt|beglichen)\b/i,
   /\bbitte nicht (be)?zahlen\b|\bnicht (mehr )?(be)?zahlen\b|\bnicht (ü|ue)berweisen\b/i,
@@ -64,20 +63,27 @@ const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|once|when|after|as so
 /** The anti-fraud line: pay only to the account on the invoice, never to another one. */
 const ANOTHER_ACCOUNT = /\b(do not|don'?t|never|niet|nicht|ne pas|no|non|n(ã|a)o) (pay|betalen|zahlen|payer|pagar|pagare)\b[^.\n]{0,25}\b(to|into|op|naar|auf|an|sur|a|en|in|su|para) (any |an |another |other |een |ander|andere|ein|eine|un|une|otra|altro|outra)/iu;
 
-// 29 Dec 2026, what honest bills say and were held for:
-/** Goods that stay the seller's until they are paid for, in either order: the time clause goes, and the rest of the line is still read. */
-const TITLE = /(?<!\p{L})(?:eigendom\p{L}*|eigenaar|property|title|owner(?:ship)?|eigent(?:um|\u00fcmer)\p{L}*)(?!\p{L})/iu;
-const UNTIL = /(?<!\p{L})(?:until|till|tot|totdat|zolang|as long as|bis|solange|tant que)(?!\p{L})[^,;:.]{0,80}?(?<!\p{L})(?:paid|settled|made|betaald|voldaan|bezahlt|beglichen|pay(?:\u00e9|e)e?)(?: in full)?(?: (?:is|zijn|ist|sind|has been|have been))?(?!\p{L})/iu;
-/** Nothing was paid yet: "Reeds betaald: € 0,00", the amount right after the words and the end of the line. "Already paid, € 0,00 due" is a claim. */
-const NOTHING_YET = new RegExp(`^\\s*:?\\s*(?:${CURRENCY}\\s*)?0[.,](?:00|[-\u2013]{1,2})\\s*(?:${CURRENCY})?\\s*$`, "iu");
+// 29 Dec 2026, what honest bills say and were held for. Each is a whole clause in a settled form, or it is read as before: a word more
+// ("Property rent until December already paid", "Invoice paid in full EUR 0.00") can make a claim of it, and a claim missed is paid twice.
+/** Goods that stay the seller's until they are paid for, in either order. Nothing in it says "already", names a day or a month, or anything else that is paid. */
+const NL_PAID = "(?:(?:de|deze) (?:factuur|rekening|koopprijs|koopsom)|alles|ze|zij|deze)(?: niet)?(?: (?:geheel|volledig))?(?: (?:is|zijn))?(?: (?:geheel|volledig))? (?:betaald|voldaan)(?: (?:is|zijn))?";
+const NL_GOODS = "(?:(?:de|alle|het) )?(?:(?:door ons )?geleverde )?(?:goederen|zaken|producten|materialen|artikelen)", SELLER = "(?:de )?(?:leverancier|verkoper)";
+const NL_OWN = `(?:ons eigendom|(?:het )?eigendom van ${SELLER})`, NL_UNTIL = "(?:tot|totdat|zolang)";
+const EN_PAID = "(?:(?:(?:the|this) (?:invoice|purchase price)|they) (?:is|are|has been|have been) (?:fully )?(?:paid|settled)(?: in full)?|payment (?:is|has been) made(?: in full)?)";
+const RETAINED = new RegExp(`^[\\s\u2022\u00B7-]*(?:${[
+  `(?:eigendomsvoorbehoud: ?)?${NL_GOODS} blijven ${NL_OWN},? ${NL_UNTIL} ${NL_PAID}`, `${NL_UNTIL} ${NL_PAID},? blijven ${NL_GOODS} ${NL_OWN}`,
+  `(?:wij blijven|${SELLER} blijft) eigenaar,? ${NL_UNTIL} ${NL_PAID}`, `eigendomsvoorbehoud tot(?:dat)? ${NL_PAID}`,
+  `(?:(?:the|all) )?(?:(?:delivered|supplied) )?(?:goods|products|items|materials)(?: (?:delivered|supplied))? (?:remain|stay) (?:our property|(?:the )?property of the (?:seller|supplier)),? (?:until|till) ${EN_PAID}`,
+  `(?:ownership|title)(?: (?:of|to|in) the goods)? (?:remains|stays) with (?:the (?:seller|supplier)|us),? (?:until|till) ${EN_PAID}`, `property of the (?:seller|supplier) (?:until|till) ${EN_PAID}`,
+].join("|")})[\\s.,;!]*$`, "iu");
+/** Nothing was paid yet: the bare label of a bill's totals and an amount of nothing, "Reeds betaald: € 0,00". Never a bill that is paid, paid in full or not to be paid, whose 0.00 is what is left. */
+const NOTHING_YET = new RegExp(`^[\\s\u2022\u00B7-]*(?:(?:reeds|al)\\s+(?:betaald|voldaan)|(?:amount\\s+)?already\\s+paid|bereits\\s+(?:be|ge)zahlt|d[\u00e9e]j[\u00e0a]\\s+(?:pay|r[\u00e9e]gl|vers)[\u00e9e])\\s*:?(?:\\s*(?:${CURRENCY}\\s*)?0[.,](?:00|[-\u2013]{1,2})(?!\\d)\\s*(?:${CURRENCY})?){1,3}\\s*$`, "iu");
 /** Duties the supplier itself paid for the customer: "Invoerrechten reeds voldaan door ons", the whole clause. A bare "already paid by us" is a claim. */
 const DUTIES_BY_US = /^\W*(?:de |the |die |les )?(?:invoerrechten|douanekosten|import duties|customs duties|einfuhrabgaben|zollgeb(?:\u00fc|ue)hren|droits de douane) (?:(?:are|were|zijn|sind|wurden|sont|ont \u00e9t\u00e9) )?(?:reeds|al|already|bereits|d\u00e9j\u00e0) (?:voldaan|betaald|paid|bezahlt|pay\u00e9s) (?:by us|door ons|von uns|par nous)\W*$/iu;
-/** "Sollten Sie bereits gezahlt haben": the German courtesy line, which begins without an "if". */
-const SHOULD_YOU = /^\W*sollten sie(?!\p{L})/iu;
-const claims = (clause: string): boolean => CLAIMS.some((re) => {
-  const m = re.exec(clause);
-  return !!m && !NOTHING_YET.test(clause.slice(m.index + m[0].length));
-});
+/** Who takes no money at the door, as "do not pay in cash": "Niet betalen aan de monteur, u ontvangt een factuur". */
+const NOT_AT_THE_DOOR = /^[\s\u2022\u00B7-]*(?:(?:graag|s\.v\.p\.) )?niet betalen aan de (?:monteur|chauffeur|bezorger|koerier)(?:, u (?:ontvangt|krijgt) (?:een|de) (?:factuur|rekening)(?: (?:per (?:e-?mail|post)|achteraf))?)?[\s.,;!]*$/iu;
+/** "Sollten Sie bereits gezahlt haben": the German courtesy line, which begins without an "if". Only these words go: what follows them is read. */
+const SHOULD_YOU = /^\W*sollten sie (?:(?:den (?:rechnungs)?betrag|(?:die|diese) rechnung) )?(?:(?:bereits|schon|inzwischen|zwischenzeitlich) )?(?:gezahlt|bezahlt|beglichen|(?:\u00fc|ue)berwiesen) haben(?=\s*(?:[,;:.!]|$))/iu;
 
 /** The first line of the text that claims the invoice is already paid or must not be paid, trimmed; or null. */
 export function paidClaim(text: string): string | null {
@@ -86,13 +92,14 @@ export function paidClaim(text: string): string | null {
     const line = raw.trim().replace(/[\u2018\u2019\u02BC]/g, "'");
     if (!line || line.length > 400) continue;
     for (const written of line.split(/(?<=[.;!?])\s+/)) {
-      const clause = TITLE.test(written) ? written.replace(UNTIL, "") : written;
+      if (RETAINED.test(written) || NOTHING_YET.test(written) || DUTIES_BY_US.test(written) || NOT_AT_THE_DOOR.test(written)) continue;
+      const clause = written.replace(SHOULD_YOU, "");
       // A question is no claim ("Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", eval v5,
       // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
       if (/\?\s*$/.test(clause)) continue;
       if (paidBy(clause)) return raw.trim().slice(0, 200);
-      if (CONDITIONAL.test(clause) || SHOULD_YOU.test(clause) || DUTIES_BY_US.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
-      if (claims(clause)) return raw.trim().slice(0, 200);
+      if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
+      if (CLAIMS.some((re) => re.test(clause))) return raw.trim().slice(0, 200);
     }
   }
   return null;
