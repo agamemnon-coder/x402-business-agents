@@ -1,6 +1,7 @@
 // The end report (28 Dec 2026, cloud/src/endReport.ts): every figure on it against a small made-up company whose records are
 // known, counted by hand here. And what it must never say: a duration nobody measured, a person's waiting as Purser's time, two
 // currencies in one sum, another company's rows, a month from practice invoices, a euro for Claude.
+import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ENDS_PER_MINUTE, endFacts, ENOUGH_ID, subjectOf, timesOf, tookOf, type EndFacts } from "../cloud/src/endReport.js";
 import { SECURITY_ROUTES } from "../cloud/src/securityAudit.js";
@@ -11,6 +12,8 @@ import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./suppo
 import { consolePage } from "../cloud/src/console.js";
 import { HUB_WORDS } from "../cloud/src/consolePilotHub.js";
 import { REPORT_JS, REPORT_WORDS } from "../cloud/src/consoleReport.js";
+import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { endReportPdf, lastsOf, saysOf, usdOf } from "../cloud/src/endReportPdf.js";
 import { PILOT_TERMS } from "../cloud/src/pilotAgreement.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
@@ -22,6 +25,8 @@ beforeAll(() => { c = testCloud(); c.clock.now = new Date("2026-12-28T12:00:00Z"
 afterAll(() => c.close());
 const firm = async (bills: readonly EndBill[]) => { const t = await c.tenant(`end-${++k}`, { sandbox: true }); await endFirm(c, t, bills); return t; };
 const get = async (t: TestTenant, key = t.session) => (await c.req("GET", "/v1/sandbox/end", { key })).json as unknown as EndFacts & { pilot: boolean };
+/** Home's own count, by the page's script. */
+const PAGE = runInNewContext(`const NL=false,isCn=()=>false,el=()=>null,S=null;${OUTSIDE_JS};${TODAY_JS};({homeCount})`) as { homeCount(m: object, items: object[]): { held: object[]; ready: object[]; fresh: object[] } };
 const row = (f: EndFacts, id: string) => f.rows.find((r) => r.id === id)!;
 
 describe("five practice invoices, counted by hand", () => {
@@ -30,7 +35,7 @@ describe("five practice invoices, counted by hand", () => {
 
   it("how many, and how each ended; every one is in exactly one of them", () => {
     expect(f.invoices).toEqual({ total: 5, own: 0, practice: 5, credits: 0, partial: false }); expect(f.pilot).toBe(false);
-    expect(f.ended).toEqual({ alone: 3, signed: 1, stopped: 1, waiting: 0, other: 0 });
+    expect(f.ended).toEqual({ alone: 3, signed: 1, stopped: 1, waiting: 0, ready: 0, other: 0 });
     expect(Object.values(f.ended).reduce((a, b) => a + b, 0)).toBe(f.invoices.total);
   });
   it("amounts per currency, never added together", () => {
@@ -70,7 +75,7 @@ describe("five practice invoices, counted by hand", () => {
 describe("other months", () => {
   it("nothing came in: every figure is none or null, and nothing is divided by it", async () => {
     const f = await get(await firm([]));
-    expect(f).toMatchObject({ from: null, invoices: { total: 0 }, ended: { alone: 0, signed: 0, stopped: 0, waiting: 0, other: 0 }, time: { checked: null, paid: null, waited: null, unknown: 0 }, claude: { calls: 0, cost_usd_micros: 0, invoices: 0, each_usd_micros: null }, rows: [], more: 0 });
+    expect(f).toMatchObject({ from: null, invoices: { total: 0 }, ended: { alone: 0, signed: 0, stopped: 0, waiting: 0, ready: 0, other: 0 }, time: { checked: null, paid: null, waited: null, unknown: 0 }, claude: { calls: 0, cost_usd_micros: 0, invoices: 0, each_usd_micros: null }, rows: [], more: 0 });
   });
   it("only stopped ones: checked has a time, paid has none", async () => {
     const f = await get(await firm([FIVE[3]!, { ...FIVE[3]!, id: "AP-9", checked: 8 }]));
@@ -78,9 +83,25 @@ describe("other months", () => {
   });
   it("own and practice are counted apart, a credit note is no invoice, one that waits is not stopped", async () => {
     const f = await get(await firm([{ ...FIVE[0]!, own: true }, FIVE[1]!, { id: "AP-7", supplier: "Zadelmakerij Ibers", cents: 5_000, end: "credit", checked: 3, calls: [{ what: "read", input: 10, output: 5, micros: 7, ms: 100, at: 1 }] }, { id: "AP-8", supplier: "Nieuw B.V.", cents: 7_000, end: "waiting", checked: 3, own: true, finding: { code: "new_supplier", level: "wait" } }, { id: "AP-6", supplier: "Klaar B.V.", cents: 7_000, end: "ready", checked: 2 }]));
-    expect(f.invoices).toMatchObject({ total: 4, own: 2, practice: 2, credits: 1 }); expect(f.ended).toEqual({ alone: 2, signed: 0, stopped: 0, waiting: 1, other: 1 }); expect(row(f, "AP-8")).toMatchObject({ why: "w_new", own: true });
+    expect(f.invoices).toMatchObject({ total: 4, own: 2, practice: 2, credits: 1 }); expect(f.ended).toEqual({ alone: 2, signed: 0, stopped: 0, waiting: 1, ready: 1, other: 0 }); expect(row(f, "AP-8")).toMatchObject({ why: "w_new", own: true });
     // What Claude read of the credit note is in the total, and under no invoice.
     expect(f.claude.rest).toEqual({ calls: 1, input: 10, output: 5, cost_usd_micros: 7 });
+  });
+  // 29 Dec 2026: Home said eight were stopped and the report six, for the same company; and six ready ones were "something else".
+  it("the counts agree with Home's, in the report and on paper: what is stopped, what can be paid now, and nothing without a name", async () => {
+    const check = (id: string, code: string, own = false): EndBill => ({ id, supplier: `Leverancier ${id}`, cents: 7_000, end: "stopped", checked: 2, own, finding: { code, level: "review" } });
+    const t = await firm([FIVE[2]!, FIVE[3]!, check("AP-6", "no_text"), check("AP-7", "sum_mismatch"), check("AP-8", "sandbox_real_iban", true), check("AP-9", "sandbox_real_iban", true), { id: "AP-10", supplier: "Klaar B.V.", cents: 7_000, end: "ready", checked: 2 }, { id: "AP-11", supplier: "Kopie B.V.", cents: 7_000, end: "ready", checked: 2 }, { id: "AP-12", supplier: "Nieuw B.V.", cents: 7_000, end: "waiting", checked: 3, finding: { code: "new_supplier", level: "wait" } }]);
+    const { sql } = c.env, copy = () => sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 900000, '2026-12-28T10:00:00.000Z', 'human', 'ap.practice_copy', 'AP-11', ?, ?, ?)", [t.id, JSON.stringify({ of: "AP-9", by: "x" }), "a".repeat(64), "b".repeat(64)]);
+    const home = async () => { const items = (await c.req("GET", "/v1/invoices?limit=200", { key: t.session })).json.items as object[]; return PAGE.homeCount({ scopes: ["admin", "ap"], approves: true }, items); };
+    for (const made of [false, true]) {
+      if (made) await copy();
+      // AP-9 has a practice copy then, ready to be paid with test money: the copy speaks for it, on both.
+      const f = await get(t), h = await home();
+      expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: made ? 4 : 5, waiting: 1, ready: 2, other: 0 });
+      expect({ stopped: h.held.length, ready: h.ready.length, fresh: h.fresh.length }).toEqual({ stopped: f.ended.stopped, ready: 2, fresh: f.ended.waiting });
+      expect(Object.values(f.ended).reduce((a, b) => a + b, 0)).toBe(f.invoices.total); expect(row(f, "AP-8")).toMatchObject({ how: "stopped", why: "w_not_checked" });
+      expect(saysOf(f, "en")).toBe(`9 invoices. You signed 1, ${made ? 4 : 5} were stopped, 1 waits for you and 2 are ready to pay.`.replace("9 ", made ? "8 " : "9 ")); expect(saysOf(f, "nl")).toContain("2 zijn klaar om te betalen");
+    }
   });
   it("a payment that lay still after the signature lay still: not Purser's work, and not the person's either", async () => {
     const f = await get(await firm([{ ...FIVE[2]!, begun: 690, paid: 691 }]));
