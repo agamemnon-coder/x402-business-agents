@@ -158,6 +158,8 @@ export function azureEvents(o: EventsOptions): Events {
 
   const keepAll = async (): Promise<void> => {
     const want = new Map((await mailboxes.list()).map((m) => [m.tenantId, m.folderId]));
+    // One that stopped and connects again begins anew, also when Microsoft said no before.
+    for (const t of held.keys()) if (!want.has(t)) held.delete(t);
     for (const r of await sql.all<Row>("SELECT * FROM azure_mailbox_subscriptions")) if (!want.has(r.tenant_id)) await inTurn(() => end(r));
     for (const [tenantId, folderId] of want) if (await inTurn(() => keep(tenantId, folderId, false))) await mailboxes.look(tenantId);
   };

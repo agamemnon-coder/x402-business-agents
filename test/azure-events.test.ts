@@ -340,6 +340,11 @@ describe("the subscriptions", () => {
     expect(w.ms.calls).toHaveLength(3);
     az.now += 2 * MINUTE; await w.it.tick();
     expect(w.ms.of("t_a")).toHaveLength(1);
+    // Stopped and connected again: asked at once.
+    w.connect("t_c"); w.ms.next.push({ method: "POST", status: 403 }); await w.it.tick();
+    w.boxes.delete("t_c"); await w.it.tick();
+    w.connect("t_c"); await w.it.tick();
+    expect(w.ms.of("t_c")).toHaveLength(1);
   });
   it("one that could not be written down is taken away again, not left to pile up", async () => {
     const w = world(); await w.ready(); w.connect("t_a");
