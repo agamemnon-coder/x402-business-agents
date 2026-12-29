@@ -55,7 +55,9 @@ jobs:
       - name: Where it reaches, and what it may do there
         run: |
           set -euo pipefail
-          groups=$(az group list --query "[].name" -o tsv)
+          # Container Apps keeps the address and the balancer of its environment in a group of its own, whose name begins so (as
+          # infra/azure/deploy.sh has it). It comes with the sandbox and is no place of ours.
+          groups=$(az group list --query "[].name" -o tsv | { grep -v '^ME_' || true; })
           if [ "$groups" != "$GROUP" ]; then
             echo "::error::it must reach the resource group $GROUP and no other; it reaches $(wc -w <<< "$groups")"
             exit 1

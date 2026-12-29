@@ -30,7 +30,7 @@ top-level folder is added or removed without this page, so the structure stays a
 | `examples` | 12 | Example apps built on Purser |
 | `LICENSES` | 12 | REUSE licence texts |
 | `integrations` | 11 | The n8n node |
-| `infra` | 11 | The Azure sandbox: templates, deployment and setup ([azure.md](azure.md)) |
+| `infra` | 12 | The Azure sandbox: templates, deployment and setup ([azure.md](azure.md)) |
 | `witness-server` | 10 | The key-log cosigning witness |
 | `ops` | 8 | Go-live scripts for the owner's machines |
 | `contracts` | 7 | Solidity contracts and their ABIs (testnet) |

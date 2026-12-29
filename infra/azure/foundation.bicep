@@ -25,24 +25,23 @@ resource network 'Microsoft.Network/virtualNetworks@2025-01-01' = {
   name: names.network
   location: location
   tags: tags
-  properties: {
-    addressSpace: { addressPrefixes: ['10.80.0.0/20'] }
-    subnets: [
-      {
-        name: 'apps'
-        properties: {
-          // Container Apps takes 14 addresses and cannot be given another size later. 10.80.1.0/24 and up are free for later.
-          addressPrefix: '10.80.0.0/26'
-          delegations: [{ name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }]
-          serviceEndpoints: [
-            { service: 'Microsoft.Storage', locations: [location] }
-            { service: 'Microsoft.KeyVault', locations: [location] }
-          ]
-        }
-      }
-    ]
+  // No list of subnets here: with one, every deployment would remove the subnets that are not on it. Without one, Azure leaves
+  // what is there (learn.microsoft.com/azure/azure-resource-manager/bicep/scenarios-virtual-networks, 29 Dec 2026). A later
+  // service makes its own as a child of this network, in its own file, from 10.80.1.0/24 up.
+  properties: { addressSpace: { addressPrefixes: ['10.80.0.0/20'] } }
+
+  resource apps 'subnets' = {
+    name: 'apps'
+    properties: {
+      // Container Apps takes 14 addresses of it, and it cannot be given another size later.
+      addressPrefix: '10.80.0.0/26'
+      delegations: [{ name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }]
+      serviceEndpoints: [
+        { service: 'Microsoft.Storage', locations: [location] }
+        { service: 'Microsoft.KeyVault', locations: [location] }
+      ]
+    }
   }
-  resource apps 'subnets' existing = { name: 'apps' }
 }
 
 var onlyApps = {

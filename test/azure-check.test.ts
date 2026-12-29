@@ -63,7 +63,9 @@ describe("the first sign-in to Azure", () => {
     const ok = run(step("Where it reaches"), good);
     expect(ok.status).toBe(0);
     expect(ok.page).toContain("Created by this run: nothing");
-    for (const [env, why] of [[{ REACHES: "other\\npurser-azure\\n" }, "it reaches 2"], [{ REACHES: "" }, "it reaches 0"], [{ REACHES: "other\\n" }, "it reaches 1"], [{ MAY: "*/read" }, "Contributor is missing"]] as const) {
+    // The group Container Apps makes beside its environment is no place of ours, as in infra/azure/deploy.sh.
+    expect(run(step("Where it reaches"), { ...good, REACHES: "ME_purser_purser-azure_swedencentral\\npurser-azure\\n" }).status).toBe(0);
+    for (const [env, why] of [[{ REACHES: "other\\npurser-azure\\n" }, "it reaches 2"], [{ REACHES: "" }, "it reaches 0"], [{ REACHES: "other\\n" }, "it reaches 1"], [{ REACHES: "ME_purser_purser-azure_swedencentral\\n" }, "it reaches 0"], [{ REACHES: "other\\nME_x\\npurser-azure\\n" }, "it reaches 2"], [{ MAY: "*/read" }, "Contributor is missing"]] as const) {
       const r = run(step("Where it reaches"), { ...good, ...env });
       expect([r.status, r.page]).toEqual([1, ""]);
       expect(r.said).toContain(why);

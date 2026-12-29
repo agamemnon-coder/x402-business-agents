@@ -39,7 +39,7 @@ List prices in euro for Sweden Central, before VAT, read on 29 December 2026 fro
 | Container App, always on | 20 to 67 | Idle price when it does nothing (below 0.01 vCPU and 1,000 bytes a second), full price for every second it does not; after the [free part](https://learn.microsoft.com/azure/container-apps/billing). A server that keeps a lease and a clock may not count as idle: expect the upper end |
 | Load balancer and two public addresses | 23.40 | [Comes with an environment in a network of its own](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#managed-resources): 16.60 and 2 × 3.40 |
 | File share | 4.20 | 32 GiB, the smallest; [3,000 operations and 100 MiB a second are included](https://azure.microsoft.com/pricing/details/storage/files/) |
-| Container Registry, Basic | 4.60 | 10 GB included. Each deployment adds two images; old ones are deleted by hand |
+| Container Registry, Basic | 4.60 | 10 GB included. The last five images of each kind stay; a deployment removes older ones that nothing names any more |
 | Blob Storage, Key Vault | below 0.50 | A few thousand small calls a day |
 | Log Analytics | 0 | Cut off at 0.16 GB a day, within the 5 GB a month that are free |
 | Network, identities, jobs | below 0.20 | The jobs run for minutes |
@@ -50,7 +50,17 @@ and a planned maintenance window.
 
 ## To deploy
 
-Once, before the first run, in GitHub (Settings, Environments, `azure`):
+Once, before the first run, in Azure. Only the owner of the subscription can do these two; the deployment has rights on one group and no more:
+
+1. **The kinds of service it uses are switched on** (Subscriptions, the subscription, Resource providers, Register). Needed: `Microsoft.App`,
+   `Microsoft.ContainerRegistry`, `Microsoft.ContainerService`, `Microsoft.Insights`, `Microsoft.KeyVault`, `Microsoft.ManagedIdentity`,
+   `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage`. The portal's list shows which are.
+   `Microsoft.ContainerService` is easily missed: no template names it, but Microsoft's own steps for an environment in a network of one's own
+   [register it](https://learn.microsoft.com/azure/container-apps/vnet-custom). It costs nothing.
+2. **The app `purser-github` has two roles on `purser-azure`**: Contributor, to build, and Role Based Access Control Administrator, to give the
+   two identities theirs. Without the second the first start stops at the foundation.
+
+Then in GitHub (Settings, Environments, `azure`):
 
 1. `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are there already (`azure-check` uses them).
 2. Run `npm run cloud:admin-key` on your own machine. Keep the key it shows. Put the *entry* it prints, with `serial:1` in front, in the
@@ -61,16 +71,26 @@ Then Actions, **azure-deploy**, Run workflow, on `main`:
 
 | What to do | What happens |
 |---|---|
-| `first start` | Once. Builds; shows what would change; then foundation, images, keys, the check of the share, the data folder, the server |
-| `new version` | Builds; shows what would change; stops the server that runs, sees that it is gone, starts the new one, asks for its health |
-| `check the share` | The check alone. The server may run beside it: it has a folder and a lease of its own |
-| `stop the server` | Stops it and keeps everything |
+| `first start` | Once. Builds; shows what would change; then foundation, keys, the check of the share, the data folder, the server |
+| `new version` | Builds; shows what would change; foundation; stops the server that runs, sees that it is gone, starts the new one, asks for its health. Refused before a first start got as far as the data folder |
+| `check the share` | Renews the setup jobs and runs the check, nothing else. The server may run beside it: it has a folder and a lease of its own |
+| `stop the server` | Stops it, and a deployment of one that Azure is still at, and keeps everything. It waits behind no other run, only for your approval |
+
+**To stop in a hurry: first cancel the run that is under way or waiting, then choose `stop the server`.** Cancelling a run in GitHub does not
+cancel what it already asked of Azure; the stop does that. But a run that was not cancelled can still start a server after the stop.
 
 You approve twice: before the what-if, which changes nothing, and after you have read it. The server is away for a minute or more during a
 new version. That is on purpose: two servers on one set of ledgers is the worst that can happen to them.
 
-If the first start breaks off, start it again; what was made is kept. If it broke off after "The data folder, once", choose `new version`:
-the data folder is made once and is refused a second time.
+Before the very first start there is nothing to compare with, so the what-if lists what the templates make instead.
+
+If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is. If Azure refused the
+first server itself, for example because it could not read a key, choose `new version`. If that stops because the versions
+of the server do not add up, delete the Container App in the portal and choose `new version` again: nothing ever ran in it.
+
+One case has no button: the first start was cut off in the moment its files were made, and the server refuses the folder as not whole. **Only
+if no company was ever made here**: delete the Container App if there is one, delete the file share `ledgers` in the portal, and choose
+`first start` again. The share can be brought back for 14 days.
 
 The address is in the portal: `purser-azure`, Container App `purser`, Application Url. It belongs to the environment. If the environment
 is made anew, the address is another one, and every passkey made at the old one is of no use.
@@ -84,8 +104,9 @@ The workflow is red and says so. The server before it stays stopped, and nothing
 ContainerAppConsoleLogs | where TimeGenerated > ago(1h) | order by TimeGenerated desc | project TimeGenerated, Log
 ```
 
-To go back to the version before: in the portal, deactivate the new revision, wait until it has no container, then activate the old one. Not
-if the new version ran a migration: the old program refuses a newer database.
+Going back to the version before is by hand, and was never tried: in the portal, deactivate the new revision, wait until it has no container,
+then activate the old one. Its image is there for the last five versions. If the new version ran a migration it does not work: the old
+program refuses a newer database, and then only a newer version helps.
 
 ## Keys
 
@@ -106,25 +127,31 @@ GitHub, in a log or on anybody's machine, and none is a copy of a live one.
 SQLite is only as safe as the locks and the syncs of the disk under it, so no server starts on the share before `infra/azure/setup/shareCheck.ts`
 has passed on it. From two containers at once, with the server's own code, it:
 
-- kills a process that writes 35 times at a random moment, and looks for every commit it had been told of; the last five files are read by the
-  other container, which has nothing of them in memory;
+- kills a process that writes, 30 times at a random moment, and looks for every commit it had been told of;
+- freezes a process that writes, 10 times, and has the other container copy its ledger and journal while it stands still. Every commit it had
+  been told of has to be in the copy. A killed process would not do for this: when it ends its files are closed, and that sends whatever had not
+  been sent. This check passed at first with a disk whose sync did nothing, for that reason;
 - has one container hold a ledger open while the other asks for it, then kills the holder;
 - freezes a server past its lease, has the other take the lease over, and wakes it up again;
-- signs a payment with the real engine, kills the process at the bank, before and after the bank took it in, and has the other container
-  finish it: the row is there as `SUBMITTING`, and the bank is asked once.
+- signs a payment with the real engine and stops the process at the bank, before and after the bank took it in. While it stands there the other
+  container has to find the row as `SUBMITTING`. Then it is killed, and the other container finishes the payment: the bank is asked once.
 
 If anything fails, it says at what, and the share gets no folder for the server. **Then the answer is a small virtual machine with a managed
 disk**, about 35 euro a month (B2als v2 25.90, a P4 disk 5.30, an address 3.40), which has a local file system and one more machine to look
-after. If both containers turned out to be on one machine, the check ends with 3 and proves half of it: run it again.
+after. If both containers turned out to be on one machine, they
+share its memory, and neither a missing sync nor a lock kept on that machine only would be seen: the check ends with 3, and does not count.
+Run it again.
 
-What it proves: a commit has left the machine and is at the share's servers, and a lock keeps another machine out, for as long as both
-machines and the network work. What it cannot prove:
+What it proves, on two machines: when the server is told that a commit is done, another machine can read it from the share, and a lock keeps
+another machine out, for as long as both machines and the network work. What it cannot prove:
 
 - **Power loss at Microsoft's side.** The other container reads what the share's servers have, not what is on their disks. That they keep what
   they have confirmed is Microsoft's promise for the service, three copies in one data centre, and not something seen here.
+- **That it would catch a real client whose sync does nothing.** That was tried on a stand-in for one only (`test/azure-share-check.test.ts`):
+  the kills pass there, and the frozen writer is caught.
 - **A machine that vanishes.** A killed process gives its lock back at once. A machine that is gone does not: the share holds the lock until the
   machine's own lease on it is over. The next server is refused until then and is started again and again by Azure. Late, never double.
-- **A rare fault.** Thirty-five kills are not a thousand. `check the share` can be run as often as you like.
+- **A rare fault.** Forty times is not a thousand. `check the share` can be run as often as you like.
 
 ## What is not protected
 
@@ -138,6 +165,8 @@ machines and the network work. What it cannot prove:
 - **One data centre, one container.** No copy elsewhere, no standby. Azure moves the container when it likes; payments wait meanwhile.
 - **No flood protection** and no second door in front of the admin's pages: [what the Node host does not guarantee](node-host.md#what-it-does-not-guarantee) holds here too.
 - **Nobody is called when it is down.** There are no alerts yet. Above 0.16 GB of logs a day the rest of that day is not kept.
+- **GitHub's public log.** It has the names of the steps, codes of errors and the images' digests. The addresses of the sandbox are masked, and
+  Harden-Runner, which would show publicly which hosts a job reached, is told to report nothing for the jobs that sign in.
 - **What it may call.** The container can reach the whole internet; the program itself refuses private addresses.
 - **The container's own file system can be written to.** Container Apps has no switch for a read-only one. The program belongs to root, and the
   server does not run as root.
@@ -160,6 +189,7 @@ environment, then the rest. Keep the group itself: the deployment's rights are g
   people have [reported](https://learn.microsoft.com/en-us/answers/questions/5509977/) it failing with a vault that is closed altogether. If it fails, the deployment
   says so before any payment exists.
 - That the share passes its check, and how it is mounted.
+- That going back to an older version by hand works.
 - That a version can be stopped while it has all the traffic, and how soon its container is gone.
 - From which addresses Container Apps' proxy calls the server. Microsoft documents the ranges it keeps for itself, and that the last address in
   `x-forwarded-for` is its own word; [a user's report](https://github.com/microsoft/azure-container-apps/issues/1666) shows `100.100.0.153`. If it is another range, everybody counts as one visitor for the rate
