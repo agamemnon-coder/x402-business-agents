@@ -16,9 +16,12 @@ import { logEvent } from "../src/log.js";
 const APPLICATION_ID = 0x50555253;
 
 export class LedgerRefused extends Error {
+  /** Only that another process holds the file now: that passes. Every other reason is for a person to judge. */
+  readonly held: boolean;
   constructor(file: string, why: string, cause?: unknown) {
     super(`${file} is not opened: ${why}; nothing is paid from it`, cause === undefined ? undefined : { cause });
     this.name = "LedgerRefused";
+    this.held = (cause as { code?: unknown } | null | undefined)?.code === "SQLITE_BUSY";
   }
 }
 

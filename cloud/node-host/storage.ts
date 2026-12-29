@@ -58,6 +58,8 @@ export class CompanyStorage implements DoStorage {
   onAlarm: () => void = () => undefined;
   /** Goes up with every setAlarm and deleteAlarm: the host sees by it that the alarm was set again while it ran. */
   alarmSets = 0;
+  /** A write was lost to a full disk: what the engine meant to keep may be missing, so its company is opened anew (./host.ts). */
+  full = false;
 
   readonly sql = { exec: (query: string, ...bindings: unknown[]): DoCursor => this.guarded(() => this.exec(query, bindings)) };
 
@@ -162,6 +164,9 @@ export class CompanyStorage implements DoStorage {
     try { return act(); } catch (e) {
       if (this.depth > 0 && !this.db.inTransaction) this.cut = true;
       this.latch.see(e);
+      if ((e as { code?: unknown } | null)?.code === "SQLITE_FULL") this.full = true;
+      // A wipe's own rollback that failed: nothing may be written into what it left open.
+      if (this.depth === 0 && this.db.inTransaction) this.latch.shutFor("a transaction was left open in it, and a restart has to look at it first", e);
       throw cloudflareWords(e);
     }
   }

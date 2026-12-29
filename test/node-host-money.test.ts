@@ -131,6 +131,28 @@ describe("a signed payment on the Node host", { timeout: 120_000 }, () => {
     expect(next.bank.fake.creates).toBe(1);
   });
 
+  it("the disk is full just as a signed payment's time is written, and for a while after: made once when there is room, without a restart", async () => {
+    const dir = join(root, `case-${++n}`);
+    mkdirSync(dir);
+    vi.setSystemTime(T0);
+    const { host, bank } = await start(dir, { create: true, prepare: seedCloud });
+    const api = engineStubs(host.namespace)(CO);
+    const full = failingStatement(`${CO}.sqlite`, /^INSERT OR (?:REPLACE|IGNORE) INTO do_state \(key, value\) VALUES \(\?, \?\)/, "SQLITE_FULL", Infinity);
+    // The approval is stored; its time is not.
+    await expect(signedAndWaiting(api, later)).rejects.toThrow("database or disk is full");
+    expect(full.failed()).toBe(1);
+    expect(await api.proposal("P-0002")).toMatchObject({ status: "APPROVED" });
+    await api.confirmation({ proposal_id: "P-0002", delivered: true });
+    // Still inside the cancel window: each look finds the disk full again.
+    await vi.waitFor(() => { later(1_000); expect(full.failed()).toBeGreaterThan(2); }, { interval: 20, timeout: 20_000 });
+    full.heal();
+    expect(bank.fake.creates).toBe(0);
+    await hours(0.4);
+    await host.stop();
+    expect(bank.fake.creates).toBe(1);
+    expect(rows<Payout>(dir, PAYOUTS)).toEqual([expect.objectContaining({ transfer_id: bank.fake.transfers[0]!.id })]);
+  });
+
   it.each([
     ["the company's ledger", `${CO}.sqlite`, /^UPDATE do_state SET value/, "SQLITE_IOERR_WRITE"],
     ["the cloud's database", "cloud.sqlite", /FROM tenants/, "SQLITE_IOERR_READ"],

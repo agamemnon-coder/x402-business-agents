@@ -2,7 +2,7 @@
 // ../src/store.ts, as far as the cloud's code uses it. A batch is one transaction, all or nothing. An error is worded as
 // D1 words it, since the code reads the text (../src/tenant.ts: a failed constraint, by its table and column or its name;
 // "no such table"; "duplicate column"). As every storage here, it asks the lease before each statement (./lease.ts), and
-// after an error of the disk or the file it answers nothing more: no company is known to be open then, so nothing is paid.
+// after an error of the disk or the file, or a transaction that was left open, it answers nothing more: no company is known to be open then, so nothing is paid.
 import type Database from "better-sqlite3";
 import type { D1Like, SqlValue } from "../src/store.js";
 import { cloudflareWords, FileLatch } from "./ledgerFile.js";
@@ -20,8 +20,14 @@ export function fileD1(db: Database.Database, mayAct: () => void): D1Like {
   const guarded = <T>(act: () => T): T => {
     latch.check();
     mayAct();
-    try { return act(); } catch (e) {
+    try {
+      const done = act();
+      if (db.inTransaction) throw new Error("this left a transaction open; D1 has none that outlives its call");
+      return done;
+    } catch (e) {
       latch.see(e);
+      // Whatever was written after it would look done, and be gone when the file is closed.
+      if (db.inTransaction) latch.shutFor("a transaction was left open in it, and a restart has to look at it first", e);
       const said = cloudflareWords(e);
       throw said === e ? e : new Error(`D1_ERROR: ${(said as Error).message}`, { cause: e });
     }
