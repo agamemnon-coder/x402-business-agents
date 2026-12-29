@@ -167,7 +167,7 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     const pilot = PILOT_JS.slice(PILOT_JS.indexOf("async function pilotView"), PILOT_JS.indexOf("// --- Onboarding progress"));
     expect(pilot).toMatch(/ppQuota\(U\),ppWaiting\(U\)/);
     // And beside the inbox address in Settings, where an owner looks for an invoice that did not come.
-    expect(consolePage("n0nce", { origin: "https://app.example", rpId: "app.example", mailDomain: "" })).toMatch(/\{id:'invoice-address'\}\),held,/);
+    expect(consolePage("n0nce", { origin: "https://app.example", rpId: "app.example", mailDomain: "" })).toMatch(/\{id:'invoice-address'\}\),ownReadRow\(m\),held,/);
     // 18 Dec 2026: the pilot page's feedback is the pilot desk (the corner button on every pilot page, consoleCompany.ts
     // feedbackFab); the page itself ends with Discover more.
     expect(pilot).toMatch(/ppMore\(\)/);

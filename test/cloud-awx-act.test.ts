@@ -8,7 +8,7 @@ import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { AWX_GATEWAY_ALLOW, gatewayApi, gatewayCheck, GatewayRefused, type GatewayAnswer, type GatewayRequest } from "../src/airwallex/gateway.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
-import { ActCapReached, RoutedRail, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
+import { ActCapReached, RoutedRail, supplierBank, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
 import { openDb } from "../src/db/open.js";
 import { airwallexActions, ActVerifier, memoryActStore } from "../src/engine/awxActions.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
@@ -213,7 +213,7 @@ async function company(bill?: Buffer, sandbox?: { ibanAllowed(iban: string): boo
   const host = new EngineHost({
     db, reader: parserOnly, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never,
     payeeVerifier: () => new ActVerifier(named, guard, () => undefined),
-    rp: { rpId: RP, origin: ORIGIN }, company: { name: "Act Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES, ...(sandbox ? { sandbox, bankNow: () => rail.current } : {}),
+    rp: { rpId: RP, origin: ORIGIN }, company: { name: "Act Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES, ...(sandbox ? { sandbox, bankNow: () => rail.current, supplierBank: () => supplierBank(guard) } : {}),
   });
   const acts = airwallexActions({ host, db, rail, guard, store });
   await host.seed();
@@ -399,6 +399,21 @@ describe("the engine's chain on the routed rail", () => {
       if (was) Object.defineProperty(sim, "createPayoutBeneficiary", was); else delete sim.createPayoutBeneficiary;
       w.guard.off = null; await w.acts.retry(p.id); await w.acts.resume();
       expect(awxFake(w).payoutBeneficiaries ?? []).toHaveLength(0); }
+  });
+
+  it("says beforehand how many sign for a test supplier, as the engine then decides: one at the made-up bank, two with Airwallex on (29 Dec 2026)", async () => {
+    const says = async (w: Awaited<ReturnType<typeof company>>) => { await w.host.askSupplierBank(); return w.host.invoice(w.invoiceId)!.new_supplier!.two_people; };
+    const ask = async (w: Awaited<ReturnType<typeof company>>) => { const r = await w.acts.addSupplier(w.invoiceId, { by: "Test Owner", how: "Called Zeeland's finance desk on the number in our contract file", address: { street: "Havenweg 1", city: "Vlissingen", postcode: "4381 AA" } }); if (!r.ok) throw new Error(r.reason); return r.proposal.needs_two === true; };
+    for (const [off, two] of [["the switch is off", false], [null, true]] as const) {
+      const w = await company(undefined, { ibanAllowed: () => true }); applyCompanyDefaults(w.db, CLOUD_COMPANY_DEFAULTS, new Date());
+      w.guard.off = off;
+      const promised = await says(w); expect([off, promised]).toEqual([off, two]); expect(await ask(w)).toBe(promised);
+      // And while it waits: a switch turned since counts for one filed as one's; one filed as two people's stays two.
+      expect(await says(w)).toBe(two); w.guard.off = off ? null : "the switch is off"; expect(await says(w)).toBe(true);
+    }
+    // Nobody can say which bank it is: nothing is promised.
+    const w = await company(undefined, { ibanAllowed: () => true }); applyCompanyDefaults(w.db, CLOUD_COMPANY_DEFAULTS, new Date());
+    w.guard.blocked = async () => { throw new Error("D1 timed out"); }; expect(await says(w)).toBe(true);
   });
 
   it("plans again on the simulated bank, labelled, when Airwallex fails during the plan", async () => {

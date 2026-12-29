@@ -1,11 +1,11 @@
 // A typed invoice for a sandbox company (10 Dec 2026; docs/pilot/sandbox.md): the console's manual form and, with a
 // submit-only token, the company's own AI (submit_invoice over MCP, or the same as an OpenAPI action). What is typed is
 // untrusted data: parsed with zod here (strict, every field bounded, no control characters), its IBAN held to the test
-// IBANs, then written into a watermarked PDF by the engine and filed through the same inbox as any upload or e-mail, so
+// IBANs, then written into a stamped PDF by the engine and filed through the same inbox as any upload or e-mail, so
 // the same checks decide what it is (src/engine/host.ts fileSandbox). Nothing here approves or pays, or can.
 import { z } from "zod";
 import { VAT_CASES, type SandboxInvoice, type VatCase } from "../../src/sandbox/generator.js";
-import { requireTestIban } from "./pilot.js";
+import { requireOwnBic, requireTestIban } from "./pilot.js";
 import { randomToken } from "./crypto.js";
 import { BadRequest } from "./read.js";
 
@@ -53,12 +53,14 @@ export type SubmitInvoiceIn = z.infer<typeof SubmitInvoice>;
 export const SUBMIT_MAX_CENTS = 100_000_000;
 
 /**
- * The typed invoice as the engine renders it. Refused (thrown) when its IBAN is not a test IBAN (400 sandbox_real_iban)
+ * The typed invoice as the engine renders it. Refused (thrown) when its IBAN is not a test IBAN (400 sandbox_real_iban),
+ * when the BIC typed beside it is another bank's (400 sandbox_second_account),
  * or its total passes SUBMIT_MAX_CENTS. `via`: manual, ai or a2a (a supplier's agent), in its key, so the document says where it came from.
  * `key`: a key the caller derived (an A2A task's: a2a-<task id>, printed into its PDF, so the same task files one document).
  */
 export function submittedInvoice(b: SubmitInvoiceIn, via: "manual" | "ai" | "a2a", key?: string): SandboxInvoice {
   const iban = requireTestIban(b.supplier.iban);
+  requireOwnBic(iban, b.supplier.bic);
   const pct = b.vat_rate ?? (b.vat_case && b.vat_case !== "standard" && b.vat_case !== "reduced" ? 0 : 21);
   const vatCase: VatCase = b.vat_case ?? (pct === 0 ? "zero" : pct < 15 ? "reduced" : "standard");
   const lines = b.lines.map((l) => ({ description: l.description, qty: l.quantity, unitCents: Math.round(Number(l.unit_price) * 100) }));

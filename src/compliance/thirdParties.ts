@@ -144,7 +144,7 @@ export function registerMarkdown(r: Register = loadRegister()): string {
   const read = r.providers.filter((p) => p.transfer?.checked);
   if (read.length) {
     L.push("### Where each recorded row was read", "");
-    L.push("Recorded means that a person read it on the provider's own page on that day. It does not say that a transfer is lawful, that Purser's own account is under those terms, or that a lawyer agreed. Purser Cloud takes in no invoice of a company's own while the row of a service that would touch it is incomplete ([agreement-gate.md](../pilot/agreement-gate.md)).", "");
+    L.push("Recorded means that a person read it on the provider's own page on that day. It does not say that a transfer is lawful, that Purser's own account is under those terms, or that a lawyer agreed. Purser Cloud takes in no invoice of a company's own while the row of a service that would touch it is incomplete, also not with an owner's tick ([agreement-gate.md](../pilot/agreement-gate.md)).", "");
     L.push("| Provider | Checked | Read from | Not verified |", "|---|---|---|---|");
     for (const p of read) {
       const t = p.transfer!;

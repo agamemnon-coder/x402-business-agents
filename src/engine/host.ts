@@ -22,7 +22,10 @@ import { isOwnBill, ownCheckStands, ownDebit, recheckOwnBills, type OwnDebit } f
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
+import { isEml } from "../lib/mailFile.js";
 import { toCents } from "../lib/money.js";
+import { besideInReading } from "../ap/oneAccount.js";
+import { besideIban, SECOND_ACCOUNT_FINDING, secondAccountWords } from "../lib/oneIban.js";
 import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
 import type { NoteBehind } from "../ap/review.js";
 import { supplierChecks } from "../ap/passedChecks.js";
@@ -122,7 +125,7 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
-import { oneCouldSign, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
+import { oneCouldSign, oneSigns, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
@@ -168,7 +171,7 @@ import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
+import { addedAccount, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice, unreadAccountTold } from "../ap/vendors.js";
 import { BatchRefused, payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
@@ -224,6 +227,11 @@ export interface EngineDeps {
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The bank the company is on now. */
   bankNow?: () => "simulated" | "airwallex";
+  /**
+   * The bank a new supplier would be added at if it were asked for now (src/airwallex/routedRail.ts supplierBank), which only
+   * the switches know: bankNow is the bank of the action under way, and outside one it is always the simulated one. Absent: bankNow.
+   */
+  supplierBank?: () => Promise<"simulated" | "airwallex">;
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
   samples?: readonly Sample[];
   /** At most this many documents in the company's ledger, whatever route brings them (8 for a try company); absent: no limit. */
@@ -1295,7 +1303,7 @@ export class EngineHost {
     const ids: string[] = [];
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
     const key = readKey ?? sha256(bytes).slice(0, 16);
-    const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
+    const eml = isEml(doc);
     const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
       ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
@@ -1306,11 +1314,13 @@ export class EngineHost {
       return { kind: out.kind, sha256: out.sha256, invoice: was, ...(cash ? { cash } : {}) };
     }
     // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
+    // The same for one that names another account beside its test IBAN.
     const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
     const inv = firstInvoice(out);
     if (inv && !realIban) { if (group) group.ready.push(inv.id); else this.startEarlyPayer(inv.id); }
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     if (realIban) await this.ownAgain();
+    await this.askSupplierBank();
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
@@ -1321,16 +1331,20 @@ export class EngineHost {
   /**
    * A sandbox company's invoice whose IBAN is read and is not a test IBAN: blocked, with finding sandbox_real_iban added
    * to what the checks found (never payable; a person may only reject it). True when it blocked it.
+   * One account, one IBAN: a test IBAN with another account beside it is blocked the same way, as sandbox_second_account.
    */
   private blockRealIban(inv: ApInvoiceRow): boolean {
     const sandbox = this.deps.sandbox;
     // Not opened now, it is not paid either; the next check that reads it looks again.
     if (inv.unopened) return false;
     const iban = inv.reading.iban;
-    if (!sandbox || !iban || sandbox.ibanAllowed(iban) || inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return false;
+    if (!sandbox || !iban || inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return false;
+    const real = !sandbox.ibanAllowed(iban), beside = real ? null : besideInReading(inv.reading);
+    if (!real && !beside) return false;
     const now = this.now();
-    const findings = [...inv.findings.filter((f) => f.code !== "sandbox_real_iban"), { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN }];
-    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: "sandbox: not a test IBAN" }, now);
+    const why = beside ? { code: SECOND_ACCOUNT_FINDING, level: "block" as const, detail: secondAccountWords(beside, "this invoice is blocked and is never paid") } : { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN };
+    const findings = [...inv.findings.filter((f) => f.code !== why.code), why];
+    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: real ? "sandbox: not a test IBAN" : "sandbox: another account beside the test IBAN" }, now);
     return true;
   }
 
@@ -1477,10 +1491,26 @@ export class EngineHost {
     return { ibanAllowed: this.deps.sandbox ? (iban) => this.deps.sandbox!.ibanAllowed(iban) : null, bank: this.deps.bankNow?.() ?? null };
   }
 
-  /** InvoiceView.new_supplier. Read only. */
+  /** Where a new supplier would be added, as last asked; null while nobody could say, and then no page promises that one passkey is enough. */
+  private addsAt: "simulated" | "airwallex" | null = null;
+
+  /** Asked before an invoice that waits for its supplier is shown, so the page promises what the engine will decide (newSupplierOf). */
+  async askSupplierBank(): Promise<void> {
+    if (!this.deps.sandbox || !this.deps.supplierBank || !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE status = 'needs_vendor' LIMIT 1").get()) return;
+    try { this.addsAt = await this.deps.supplierBank(); } catch { this.addsAt = null; }
+  }
+
+  /**
+   * InvoiceView.new_supplier. Read only. Whether one passkey is enough is oneCouldSign's to say, as when the proposal is
+   * filed and again when the signature comes (recordOneSigns, stillOne), about the bank the supplier would go to now.
+   */
   private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
     const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
-    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value }), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
+    const row = waits ? db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string } : { kind: "payee_add", terms_json: "{}" };
+    const one = oneCouldSign(db, this.deps.supplierBank ? { ...this.testSupplier(), bank: this.addsAt } : this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value });
+    const two = fourEyes(db, row, undefined, this.now());
+    // One that waits was filed as one passkey's or two people's: it stays two, and one that no longer could becomes two when it is signed.
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? two || (!one && oneSigns(db, row)) : two && !one, proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
@@ -3760,6 +3790,7 @@ export class EngineHost {
         this.blockRealIban(next);
         await this.ownAgain();
         this.early.delete(a.invoice_id);
+        await this.askSupplierBank();
         return { ok: true as const, invoice: this.invoice(next.id)! };
       } catch (e) {
         return { ok: false as const, reason: message(e) };
@@ -4263,7 +4294,7 @@ export class EngineHost {
   }
 
   /**
-   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its watermarked
+   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its stamped
    * PDF (src/engine/sandboxDocs.ts) and, when it came by e-mail, wrapped in that e-mail with its sender's verdict; then
    * filed through the inbox exactly as any upload or mail is (read, checked, held or ready). Nothing here trusts what the
    * invoice says: the inbox reads the document it was given, as it reads every other one.
@@ -4316,6 +4347,14 @@ export class EngineHost {
     const iban = (JSON.parse(openColumn(db, "ap_invoices.reading_json", row.id, row.reading_json)) as { iban?: unknown }).iban, iban_sha256 = ibanSha(inv.supplier.iban), amount = fromCents(totalOf(inv));
     if (typeof iban !== "string" || ibanSha(iban) !== iban_sha256 || row.vendor !== inv.supplier.name || row.invoice_no !== inv.invoiceNo || row.total !== amount || row.currency !== inv.currency) return;
     recordPracticeMade(db, row.id, { doc_sha256: docSha, vendor: row.vendor, invoice_no: row.invoice_no, amount, currency: row.currency, iban_sha256 }, this.now());
+  }
+
+  /**
+   * One sandbox invoice's PDF, the bytes fileSandbox files for this company (29 Dec 2026: a page shows the paper before it is
+   * filed). Drawn and handed back: nothing is filed, read, checked or written.
+   */
+  sandboxPaper(inv: SandboxInvoice): Promise<Uint8Array> {
+    return sandboxPdf(inv, this.deps.company.name).then((b) => new Uint8Array(b));
   }
 
   /**
@@ -4598,11 +4637,18 @@ export class EngineHost {
       const { db } = this.deps;
       const now = this.now();
       // A sandbox company never puts a real account number on file (cloud/src/pilot.ts).
-      const iban = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading.iban ?? "" : "";
+      const reading = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading : undefined, iban = reading?.iban ?? "";
       if (this.deps.sandbox && !this.deps.sandbox.ibanAllowed(iban)) return { ok: false, reason: SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"), name_check: null };
+      const beside = reading ? besideInReading(reading) : null;
+      if (beside) return { ok: false, reason: secondAccountWords(beside, "this supplier is not added"), name_check: null };
       try {
         const open = db.prepare("SELECT add_id, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string; status: string } | undefined;
         const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now);
+        // The request itself too: one made earlier holds the account as it was read then.
+        if (this.deps.sandbox) {
+          const asked = addedAccount(db, req.add_id), second = besideIban(asked);
+          if (second || !this.deps.sandbox.ibanAllowed(asked.iban)) throw new Error(second ? secondAccountWords(second, "this supplier is not added") : SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"));
+        }
         // Also when an earlier try stopped after it was verified: what the person says now is what the CFO signs.
         recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });

@@ -23,6 +23,7 @@ import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js"
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
+import { accountWithOtherLetters } from "./paperWords.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
@@ -551,6 +552,9 @@ function examine(c: InvoiceCase): Examined {
   if (r.total && !MONEY.test(r.total)) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the total ${JSON.stringify(r.total)} is not a plain amount` });
 
   f.push(...bank.findings);
+  // 29 Dec 2026: an account with a letter of another alphabet in it is none, and why is worth more than "no account".
+  const lettered = f.some((x) => x.code === "no_bank_details") ? accountWithOtherLetters(text) : null;
+  if (lettered) f.push({ code: "mixed_scripts", level: "review", detail: `the account "${lettered}" is printed with a letter of another alphabet that looks like its own: no bank knows it, and a person asks the supplier, on contacts already on file, which account is meant` });
 
   if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total) && !printedParts(c)) {
     f.push({ code: "sum_mismatch", level: "block", detail: `the subtotal ${r.subtotal} plus tax ${r.tax} is ${fromCents(toCents(r.subtotal) + toCents(r.tax))}, not the total ${r.total}` });

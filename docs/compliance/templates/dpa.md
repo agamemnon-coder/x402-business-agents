@@ -6,7 +6,7 @@
 
 **A template agreement between a company that uses Purser Cloud (the controller) and Purser Cloud's operator (the processor), with each item GDPR Art. 28(3) lists and the subprocessors from the register.**
 
-[![Version 1.3](../../assets/badges/version-1.3-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 28](../../assets/badges/GDPR-Art._28-007f78.svg)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](../../assets/badges/signed-with_nobody-46596a.svg)](#document-control)&nbsp;[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)
+[![Version 1.4](../../assets/badges/version-1.4-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 28](../../assets/badges/GDPR-Art._28-007f78.svg)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](../../assets/badges/signed-with_nobody-46596a.svg)](#document-control)&nbsp;[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)
 
 [Checklist](#the-art-283-checklist) · [Parties](#1-parties) · [Instructions](#3-instructions) · [Security](#5-security) · [Subprocessors](#6-subprocessors) · [Return and deletion](#9-deletion-or-return-at-the-end) · [Annexes](#annex-i-the-processing)
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.3 | 25 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
+| The maintainer | 1.4 | 29 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
 
 > [!IMPORTANT]
 > **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** Purser
@@ -31,7 +31,8 @@
 > ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), with the processor's details
 > filled in; until then that address answers 404. The Dutch text is [verwerkersovereenkomst.md](verwerkersovereenkomst.md)
 > (`/nl/verwerkersovereenkomst`); `{{placeholders}}` are the shared settings in [README.md](README.md#settings), and
-> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.3 (25 December 2026) says
+> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.4 (29 December 2026) names the one
+> exception to clause 6.4, an invoice that a test company uploads with its owner's tick. Version 1.3 (25 December 2026) says
 > that Claude also sorts the security findings of Purser Cloud, and what of them it is given. Version 1.2 (25 December 2026) says
 > that the platform admin key is on name and stops after at most 90 days, and adds the record of data breaches. Version 1.1 (21 December 2026) fills
 > the notice periods, the audit terms and the parties' contacts that 1.0 left blank.
@@ -104,6 +105,8 @@ advance.
    performance.
 4. **Today:** every provider in Annex III is used on its standard terms (test, sandbox or developer accounts); no
    agreement between Purser's operator and any of them is recorded. Each must be in place before real data comes in.
+   One exception: an invoice that a person of a test company uploads in the portal, after an owner of that company ticked
+   that Purser and these services may read it.
 
 ## 7. Data subjects' rights
 

@@ -925,11 +925,11 @@
         "nl": "Stuur de pilotteksten naar een advocaat"
       },
       "miss": {
-        "en": "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.",
-        "nl": "Tot een advocaat ze heeft gelezen, mag geen bedrijf er een echte factuur in doen. Dit kan weken duren, dus begin nu."
+        "en": "No lawyer has read them. An owner can already hand in an invoice with a tick, so let that text be read too. This can take weeks, so start now.",
+        "nl": "Nog geen advocaat heeft ze gelezen. Een eigenaar kan al een factuur inleveren met een vink, dus laat ook die tekst lezen. Dit kan weken duren, dus begin nu."
       },
       "due": null,
-      "when": "No real invoice may go into a pilot before the agreement and the data agreement are read",
+      "when": "The agreement and the data agreement are read before a pilot works with its real invoices; since 29 December 2026 an owner may already hand one in with a tick (the second door), and a lawyer reads those words too",
       "source": "docs/compliance/regulatory-perimeter.md#tasks-without-a-date"
     }
   ]

@@ -463,7 +463,8 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
     for (const [k, findings] of [[{ code: "corrected", level: "warn", detail: "x", cleared: "HC-1" }], [] as object[]].entries()) {
       await company(`gecorrigeerd-${k}`); await generate(seedWith(`fix-${k}`));
       const first = async () => (await get<{ practice_first?: string }>("/v1/engine")).practice_first, id = (await first())!;
-      const due = new Date(c.clock.now.getTime() + 25 * 86_400_000).toISOString().slice(0, 10);
+      // Past the longest term a practice invoice gives, so it is never the day that is on it already.
+      const due = new Date(c.clock.now.getTime() + 50 * 86_400_000).toISOString().slice(0, 10);
       const r = await c.req("POST", `/v1/engine/invoices/${id}/correction`, { key: A.session, body: { due_date: due } });
       expect(r.status, JSON.stringify(r.json)).toBe(200);
       expect(r.json.invoice).toMatchObject({ status: "needs_review", payable: false }); expect(made(id)).toBe(1); expect(await first()).not.toBe(id);

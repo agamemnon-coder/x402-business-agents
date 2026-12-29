@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.3 | 25 December 2026 | 26 May 2027, with the English text | No | With nobody |
+| The maintainer | 1.4 | 29 December 2026 | 26 May 2027, with the English text | No | With nobody |
 
 > [!IMPORTANT]
 > **Testgeld / sandbox. Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).**
@@ -81,7 +81,8 @@ van tevoren in te lichten.
    nakoming door iedere subverwerker.
 4. **Vandaag:** iedere aanbieder in bijlage III wordt gebruikt op zijn standaardvoorwaarden (test-, sandbox- of
    ontwikkelaarsaccounts); geen overeenkomst tussen Purser en een van hen is vastgelegd. Die moet er zijn voordat echte
-   gegevens binnenkomen.
+   gegevens binnenkomen. Eén uitzondering: een factuur die iemand van een testbedrijf in het portaal uploadt, nadat een
+   eigenaar van dat bedrijf heeft aangevinkt dat Purser en deze diensten hem mogen lezen.
 
 ## 7. Rechten van betrokkenen
 

@@ -4,6 +4,7 @@
 // outreach hard gates (suppression list, opt-out, basis, LinkedIn by hand, caps); the hub's tasks as rows of the run
 // ledger; and schedules that only propose. Success and refusal, for each.
 import { readFileSync } from "node:fs";
+import { holdsNumber } from "./helpers/holdsNumber.js";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { newHybridKeys } from "../appliance/shell/src/admin.js";
@@ -266,7 +267,7 @@ describe("the hub's tasks are rows of the run ledger", () => {
     const rows = hubRows(h.ledger.rows());
     expect(rows.map((r) => [r.event, r.outcome, r.reason])).toEqual([["end", "refused", "schema_refused"], ["end", "refused", "role_refused"], ["end", "refused", "gate_refused"]]);
     expect(rows[0]!.trigger.ref).toBe("hub:approvals.send_to_vault");
-    expect(JSON.stringify(rows)).not.toContain("1234");
+    expect(holdsNumber(JSON.stringify(rows), "1234")).toBe(false);
     expect(JSON.stringify(rows)).not.toContain("amount");
   });
   it("a start row that cannot be written runs nothing", async () => {

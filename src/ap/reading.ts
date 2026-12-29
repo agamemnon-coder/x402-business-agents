@@ -6,6 +6,7 @@
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
 import { accountToPay, bare } from "./accountPrinted.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NO_DAYS, strokeOrder, TOTAL_AMOUNT } from "./labels.js";
 import { bicIn } from "./bic.js";
 import { headingRows } from "./headingRows.js";
 import { referenceIn } from "./paymentRef.js";
@@ -83,13 +84,6 @@ export function apInstruction(expenseAccounts: Record<string, string>): string {
 
 const EMPTY: ApReading = { vendor: "", vat_id: "", invoice_no: "", issue_date: "", due_date: "", currency: "", subtotal: "", tax: "", total: "", iban: "", bic: "", account_number: "", routing_type: "", routing_value: "", bank_country: "", reference: "", gl_account: "" };
 
-const MONTHS: Record<string, number> = {
-  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
-  januari: 1, februari: 2, maart: 3, mei: 5, juni: 6, juli: 7, augustus: 8, oktober: 10,
-  januar: 1, februar: 2, märz: 3, maerz: 3, dezember: 12,
-  jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, okt: 10, nov: 11, dec: 12, dez: 12,
-};
-
 const pad = (n: number) => String(n).padStart(2, "0");
 function ymd(y: number, m: number, d: number): string {
   if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2999)) return "";
@@ -107,12 +101,14 @@ export function realDate(s: string | null | undefined): s is string {
 const SHORT_YEAR_DAYS = { past: 730, ahead: 365 };
 
 /** A written date as YYYY-MM-DD, or "": ISO, day-month-year with - . or /, or with the month in words. */
-export function readDate(text: string, now = new Date()): string {
+export function readDate(text: string, now = new Date(), order: ReturnType<typeof strokeOrder> = "day"): string {
   const s = text.trim().toLowerCase();
   let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(s);
-  if (m) return ymd(Number(m[3]), Number(m[2]), Number(m[1]));
+  m = /(\d{1,2})([./-])\s?(\d{1,2})[./-]\s?(\d{4})/.exec(s);
+  // "12/03/2026": which of the two is the month is the paper's own habit (./labels.ts strokeOrder); not known, it is not read.
+  if (m && m[2] === "/" && order !== "day" && m[1] !== m[3]) return order === "month" ? ymd(Number(m[4]), Number(m[1]), Number(m[3])) : "";
+  if (m) return ymd(Number(m[4]), Number(m[3]), Number(m[1]));
   // "03-12-26" (24 Dec 2026): the day first and a year close to today. "26-12-03" and "26-11-27" may start with the year:
   // left for a person, because the duplicate checks measure from this date.
   m = /(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{2})(?![\d]|[./-]\d)/.exec(s);
@@ -122,10 +118,10 @@ export function readDate(text: string, now = new Date()): string {
     const read = ymd(2000 + last, month, day), other = m[2] === "-" ? ymd(2000 + day, month, last) : "";
     return read && near(read) && !(other && other !== read && near(other)) ? read : "";
   }
-  m = /(\d{1,2})\.?\s+([a-zäéû]+)\.?\s+(\d{4})/.exec(s);
-  if (m && MONTHS[m[2]!]) return ymd(Number(m[3]), MONTHS[m[2]!]!, Number(m[1]));
-  m = /([a-zäéû]+)\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(s);
-  if (m && MONTHS[m[1]!]) return ymd(Number(m[3]), MONTHS[m[1]!]!, Number(m[2]));
+  m = /(\d{1,2})(?:\.|er|\u00ba)?\s+(?:de\s+)?(\p{L}+)\.?\s+(?:de\s+)?(\d{4})/u.exec(s);
+  if (m && Object.hasOwn(MONTHS, m[2]!)) return ymd(Number(m[3]), MONTHS[m[2]!]!, Number(m[1]));
+  m = /(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})/u.exec(s);
+  if (m && Object.hasOwn(MONTHS, m[1]!)) return ymd(Number(m[3]), MONTHS[m[1]!]!, Number(m[2]));
   return "";
 }
 
@@ -364,29 +360,11 @@ const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|ta
  * labels before the shorter ones they start with.
  */
 const label = (xs: readonly string[]) => xs.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|");
-const DUE_LABELS = label([
-  "total a pagar", "importe a pagar", "a pagar", "totale da pagare", "importo da pagare", "da pagare", "valor a pagar", "razem do zapłaty", "do zapłaty", "celkem k úhradě", "k úhradě",
-  "ödenecek tutar", "tổng tiền thanh toán", "số tiền phải trả", "số tiền thanh toán", "total yang harus dibayar", "jumlah yang harus dibayar", "total tagihan", "jumlah perlu dibayar",
-  "итого к оплате", "всего к оплате", "к оплате", "сума до сплати", "до сплати", "сума за плащане", "за плащане", "πληρωτέο ποσό", "πληρωτέο",
-  "应付金额", "應付金額", "应付总额", "應付總額", "价税合计", "價稅合計", "ご請求金額", "請求金額", "お支払い金額", "お支払金額", "税込合計",
-  "청구 금액", "결제 금액", "지급 금액", "ยอดที่ต้องชำระ", "จำนวนเงินที่ต้องชำระ", "ยอดชำระ", "סה״כ לתשלום", "סה\"כ לתשלום", "לתשלום",
-  "المبلغ المستحق", "المبلغ الواجب الدفع", "مبلغ قابل پرداخت", "قابل پرداخت", "कुल देय राशि", "देय राशि", "कुल देय",
-  // 19 Nov (after eval v7: totals under labels in Ukrainian, Bengali, Khmer and Tamil were read as none by the parser), and
-  // the languages of the suppliers on file since: Georgian, Armenian, Amharic, Urdu, Baltic, Nordic.
-  "разом до сплати", "усього до сплати", "всього до сплати", "მოსაკრებელი თანხა", "გადასახდელი თანხა", "სულ გადასახდელი", "გადასახდელი", "վճարման ենթակա գումար", "վճարման ենթակա",
-  "মোট প্রদেয়", "প্রদেয় অর্থ", "প্রদেয়", "செலுத்த வேண்டிய மொத்தம்", "செலுத்த வேண்டிய தொகை", "செலுத்த வேண்டியது", "የሚከፈል ጠቅላላ", "የሚከፈል መጠን", "የሚከፈል",
-  "کل واجب الادا", "واجب الادا رقم", "واجب الادا", "قابل ادائیگی", "ចំនួនទឹកប្រាក់ត្រូវបង់", "ត្រូវបង់", "mokėtina suma", "iš viso mokėti", "apmaksai", "kopā apmaksai", "samtals til greiðslu", "til greiðslu", "att betala", "å betale", "at betale", "maksettava",
-]);
-const TOTAL_LABELS = label([
-  "total general", "importe total", "totale fattura", "totale", "valor total", "suma", "razem", "celkem", "genel toplam", "toplam tutar", "tổng cộng", "tổng tiền", "jumlah total",
-  "итого", "всего", "разом", "общо", "σύνολο", "合计金额", "合計金額", "总计", "總計", "合计", "合計", "総額", "합계 금액", "합계", "총 금액", "총액",
-  "รวมทั้งสิ้น", "ยอดรวม", "סה״כ", "סה\"כ", "الإجمالي", "الاجمالي", "المجموع", "جمع کل", "مجموع", "कुल राशि", "कुल योग",
-  "усього", "ჯამი", "სულ", "ընդամենը", "ընդհանուր", "মোট", "সর্বমোট", "மொத்தம்", "மொத்த தொகை", "ጠቅላላ ድምር", "ጠቅላላ", "ድምር", "کل رقم", "میزان", "សរុប", "សរុបទាំងអស់",
-  "iš viso", "viso", "kopā", "summa", "samtals", "alls", "yhteensä", "summa yhteensä", "i alt", "totalt", "tổng",
-]);
+const DUE_LABELS = label(DUE_AMOUNT);
+const TOTAL_LABELS = label(TOTAL_AMOUNT);
 /** Total labels by rank: the amount to pay first, a document total next, a bare "Total" last. */
 const TOTAL_TIERS = [
-  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|(?:totaal\\s+)?(?:door\\s+u\\s+)?te\\s+(?:betalen|voldoen)(?:\\s+bedrag)?|bedrag\\s+te\\s+(?:betalen|voldoen)|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|(?:totaal\\s+)?(?:door\\s+u\\s+|nog\\s+)?te\\s+(?:betalen|voldoen)(?:\\s+bedrag)?|nog\\s+openstaand(?:\\s+bedrag)?|noch\\s+zu\\s+zahlen|restbetrag|bedrag\\s+te\\s+(?:betalen|voldoen)|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
   // 18 Dec 2026 (the accountant's credit notes): the amount a credit note credits, its own label in three languages.
   new RegExp(`^(?:gutschrifts?betrag|gutschrift(?:s)?summe|creditbedrag|total\\s+credit(?:ed)?|credit\\s+(?:note\\s+)?total|amount\\s+credited)${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|totaal\\s+(?:factuur)?bedrag|(?:totaal\\s+)?factuurbedrag|(?:totaal\\s+)?notabedrag|factuurtotaal|eindtotaal|eindbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
@@ -1013,10 +991,10 @@ function firstMatch(text: string, re: RegExp): string {
  * the street "Datenallee 12" read as "Date" with the value "nallee 12", and the real date below it was never reached),
  * and a labelled line that holds no date is passed over ("Date Street 4" is an address, not an empty date).
  */
-function labelledDate(text: string, labels: string): string {
+function labelledDate(text: string, labels: string, order: ReturnType<typeof strokeOrder>): string {
   const re = new RegExp(`^[ \\t]*(?:${labels})(?:[ \\t]*:[ \\t]*|[ \\t]+)(.+)$`, "gimu");
   for (const m of text.matchAll(re)) {
-    const d = readDate(m[1]!);
+    const d = readDate(m[1]!, undefined, order);
     if (d) return d;
   }
   return "";
@@ -1055,6 +1033,8 @@ function vendorLine(ls: readonly string[]): string {
     .find((l) => /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && namesACompany(cleanText(l)));
   return (named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "").replace(SENDER, "");
 }
+/** A firm's name that is drawn twice, a hair apart (a shadow, or bold as some programs make it), comes as "X B.V.X B.V.": read once. */
+const once = (name: string): string => { const m = /^(.{6,}?) ?\1$/u.exec(name); return m && namesACompany(m[1]!) ? m[1]! : name; };
 /** "Van: Bakkerij De Graaf": the word before the sender's name is not part of it. */
 const SENDER = /^\s*(?:van|afzender|leverancier|from|supplier|von)\s*:\s*(?=\p{L})/iu;
 /** "Rotterdam, 1 december 2026": a place and a date alone on a line, as a letter begins. */
@@ -1081,10 +1061,13 @@ function rateLineTax(ls: string[]): string {
   return one && !one.split && !one.others.length && !negative(at[0]!, one) ? one.amount : "";
 }
 
+const OTHER_NUMBER = new RegExp(`(?<!\\p{L})(?:${label(BILL_NUMBER)})\\.?\\s*[:#]?\\s*([A-Z0-9\\u00C0-\\u024F][A-Z0-9\\u00C0-\\u024F\\-/.]*\\d[A-Z0-9\\u00C0-\\u024F\\-/.]*)(?=[\\s,;)]|$)`, "imu");
 /** The bill's own number, after its label, or "". */
 function numberIn(text: string): string {
   return spacedNumber(text, 0) ||
     firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|(?:factuur|\bnota|\bfact\.?)[\s-]*(?:nummer|nr\.?|no\.?)(?![a-z])|rechnungs?[\s-]*(?:nummer|nr\.?)(?![a-z])|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
+    // 29 Dec 2026: the same in the other languages suppliers write in (./labels.ts).
+    firstMatch(text, OTHER_NUMBER) ||
     spacedNumber(text, 1) ||
     firstMatch(text, /(?<!\btota(?:al|l)[ \t]{1,9})\b(?:invoice|factuur|rechnung)(?:\s+#?|[ \t]*:|[ \t]*#)\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
@@ -1113,9 +1096,10 @@ export function parseApFallback(text: string): ApReading {
   // 27 Dec 2026: what a row of headings says with its values below it, read only where no line says it by itself.
   const rows = headingRows(text);
   const invoiceNo = credit ? credit.own : numberIn(text) || numberIn(rows);
-  const dated = (labels: string): string => labelledDate(text, labels) || labelledDate(rows, labels);
-  const due = dated("due\\s+date|payment\\s+due|due|vervaldatum|vervaldag|vervalt\\s+op|uiter(?:st|lijk)e\\s+betaaldatum|(?:uiterlijk\\s+)?te\\s+(?:betalen|voldoen)\\s+(?:v[óo][óo]r|op|uiterlijk(?:\\s+op)?)|(?:graag\\s+)?betalen\\s+(?:v[óo][óo]r|uiterlijk(?:\\s+op)?)|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
-  const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
+  // And in the other languages suppliers write in (29 Dec 2026, ./labels.ts); a word for "date" alone only right before a day.
+  const order = strokeOrder(text), dated = (labels: string): string => labelledDate(text, labels, order) || labelledDate(rows, labels, order);
+  const due = dated("due\\s+date|payment\\s+due|due|vervaldatum|vervaldag|vervalt\\s+op|uiter(?:st|lijk)e\\s+betaaldatum|(?:uiterlijk\\s+)?te\\s+(?:betalen|voldoen)\\s+(?:v[óo][óo]r|op|uiterlijk(?:\\s+op)?)|(?:graag\\s+)?betalen\\s+(?:v[óo][óo]r|uiterlijk(?:\\s+op)?)|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel") || dated(label(DUE_DAY));
+  const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || dated(label(ISSUE_DAY)) || dated(`(?:${label(BARE_DAY)})(?=[ \\t]*:?[ \\t]*\\d)${NO_DAYS}`) || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
   // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).
@@ -1125,7 +1109,7 @@ export function parseApFallback(text: string): ApReading {
   const iban = accountToPay(bankText) || accountToPay(rows);
   const bic = bicIn(bankText) || bicIn(rows);
   return {
-    vendor: cleanText(vendorLine(ls)),
+    vendor: once(cleanText(vendorLine(ls))),
     // "Btw-id: NL001234567B01" in small letters too; the number itself carries six digits in a row at least, so no word is one.
     vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:[-\s]*(?:nummer|nr\.?|id))?|USt-?IdNr\.?|UID)\s*:?\s*((?=[A-Z0-9]*\d{6})[A-Z]{2}[A-Z0-9]{8,12})\b/i).toUpperCase(),
     invoice_no: invoiceNo,

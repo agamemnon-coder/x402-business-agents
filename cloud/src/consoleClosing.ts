@@ -105,7 +105,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   const lead=C.little?pcw('p_little'):[hours?pcw('p_hours',{h:hours,n:C.counted}):'',O.total?pcw(O.total===1?'p_own1':'p_own',{n:O.total}):'',O.stopped?pcw(O.stopped===1?'p_bad1':'p_bad',{n:O.stopped}):''].filter(Boolean).join(' ')||pcw('p_none');
   const h1=el('h1','',pcw('h_'+C.phase,{n:C.days_left})),kids=[h1,el('p','wl-lead',lead)],report=pcw('all');h1.tabIndex=-1;
   ${/* What is still worth trying: the company's own invoice first; nothing once it is over, when nothing new comes in. */""}
-  const tries=over?[]:[C.own_open&&!C.tried.own?['t_own','#/invoices']:null,!C.tried.questions?['t_questions','#/welcome']:null,!C.tried.practice?['t_practice','#/welcome']:null,C.tried.practice&&!C.tried.signed?['t_signed','#/welcome']:null].filter(Boolean).slice(0,3);
+  const tries=over?[]:[C.own_open&&!C.tried.own?['t_own','#/invoices']:null,!C.tried.questions?['t_questions','#/report']:null,!C.tried.practice?['t_practice','#/sandbox']:null,C.tried.practice&&!C.tried.signed?['t_signed','#/invoices']:null].filter(Boolean).slice(0,3);
   const pdf=(cls)=>{const b=wlPdf(cls);b.id='pc-pdf';b.lastChild.textContent=pcw('pdf');return b};
   ${/* Little was tried: the main button is what is worth trying, and a report is offered only when it holds an invoice. */""}
   if(C.little){const t=tries[0];kids.push(el('div','row2',[t?link(pcw(t[0]),t[1],' primary'):null,link(report,'#/exit'),told&&O.total+P.total?pdf(''):null].filter(Boolean)))}

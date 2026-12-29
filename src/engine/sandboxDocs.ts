@@ -1,61 +1,35 @@
 // The pilot sandbox's documents (10 Dec 2026; src/sandbox/generator.ts, docs/pilot/sandbox.md): a generated or submitted
-// invoice as the PDF a supplier sends, with a SANDBOX · TEST MONEY watermark, and the e-mail that carries it. The engine
+// invoice as the PDF a supplier sends, stamped SANDBOX · TEST MONEY, and the e-mail that carries it. The engine
 // files them through its own inbox, as it files any invoice that arrives (src/engine/host.ts fileSandbox).
 //
-// The PDF prints the invoice's text (generator.ts invoiceText) one run of text per line, in reading order, so Purser's
-// reader reads it as it reads a supplier's PDF; the layout (letterhead, title, bill-to, lines, sums, payment details) is
-// set around those runs. The watermark and the footer are drawn last, after everything the reader needs.
+// 29 Dec 2026: each supplier has its own layout (./sandboxLayouts.ts, src/sandbox/houses.ts), as real ones do. The reading
+// needs text and gets it: each label with its value on one line, in reading order (generator.ts invoiceText has the same
+// words, as plain text). The stamp and the line at the foot are drawn last, after everything the reader needs.
 //
 // Host-agnostic: pdfkit only, no node: import (the cloud's engine renders in its Worker). Deterministic: the document's
 // dates come from the invoice, so the same invoice gives the same bytes.
 import PDFDocument from "pdfkit";
-import { invoiceText, type SandboxInvoice } from "../sandbox/generator.js";
+import type { SandboxInvoice } from "../sandbox/generator.js";
+import { drawInvoice, stampPages } from "./sandboxLayouts.js";
 
-const INK = "#0b1220", MUTED = "#586174", LINE = "#e3e6ec", ACCENT = "#4382e8", MARK = "#b45309";
-
-/** What every generated document says it is, in its properties and its watermark. */
+/** What every generated document says it is, in its properties and in its stamp, on every page. */
 export const SANDBOX_MARK = "SANDBOX · TEST MONEY";
 // 17 Dec 2026: no word about accounts or payment here: the checks read such a line as talk about a bank, and every
-// practice invoice carried "a line Purser's checks cannot read". The watermark says test money.
+// practice invoice carried "a line Purser's checks cannot read". The stamp says test money.
 export const SANDBOX_FOOTER = "Purser pilot sandbox. Not a real invoice.";
 
-/** The invoice as a PDF, laid out as a supplier's, watermarked SANDBOX · TEST MONEY. */
+/** The invoice as a PDF, in its supplier's own layout (./sandboxLayouts.ts), stamped SANDBOX · TEST MONEY. */
 export function sandboxPdf(inv: SandboxInvoice, billTo: string): Promise<Buffer> {
-  const lines = invoiceText(inv, billTo).split("\n");
   const at = new Date(`${inv.issueDate}T00:00:00Z`);
-  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `Sandbox test invoice ${inv.invoiceNo} (fake)`, Author: inv.supplier.name, Subject: SANDBOX_MARK, Creator: "Purser pilot sandbox", Producer: "Purser pilot sandbox", CreationDate: at, ModDate: at,
+  const doc = new PDFDocument({ size: "A4", margin: 0, bufferPages: true, info: { Title: `Sandbox test invoice ${inv.invoiceNo} (fake)`, Author: inv.supplier.name, Subject: SANDBOX_MARK, Creator: "Purser pilot sandbox", Producer: "Purser pilot sandbox", CreationDate: at, ModDate: at,
     // An A2A task's document carries its key (a2a-<task id>, cloud/src/a2aCounterparty.ts): one task, one document, so
     // a retry after a lost answer is the same file (a duplicate the engine answers with its invoice), never a second one.
     ...(/^a2a-tsk_[0-9a-f]{32}$/.test(inv.key) ? { Keywords: inv.key } : {}) } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
-  const L = 50, W = 495;
-  // The letterhead: the supplier's name, then its address and VAT number.
-  doc.font("Helvetica-Bold").fontSize(15).fillColor(INK).text(lines[0]!, L, 50, { width: W });
-  doc.font("Helvetica").fontSize(9.5).fillColor(MUTED).text(lines[1]!, { width: W }).text(lines[2]!, { width: W });
-  doc.moveDown(0.8);
-  // The title (Invoice, Factuur, Rechnung, Facture), then each line in order: numbers and dates, lines, sums, payment.
-  doc.font("Helvetica-Bold").fontSize(18).fillColor(ACCENT).text(lines[3]!, { width: W });
-  doc.moveDown(0.3);
-  const ibanAt = lines.findIndex((l) => l.startsWith("IBAN:"));
-  for (let k = 4; k < lines.length; k++) {
-    const l = lines[k]!;
-    // A sum line carries its amount; a VAT note that starts with the same word ("VAT reverse charged: ...") is prose,
-    // laid out at full width so it stays on one line (17 Dec 2026: it broke in two and read as two odd lines).
-    const sum = k < ibanAt && /^(Subtotal|Subtotaal|Nettobetrag|Net amount|VAT|BTW|MwSt|Total due|Totaal te betalen|Gesamtbetrag|Net à payer)/.test(l) && /\d[.,]\d{2}/.test(l);
-    const total = /^(Total due|Totaal te betalen|Gesamtbetrag|Net à payer)/.test(l);
-    const item = /^\d+ × /.test(l);
-    if (k === ibanAt) { doc.moveDown(0.6); doc.moveTo(L, doc.y).lineTo(L + W, doc.y).strokeColor(LINE).lineWidth(1).stroke(); doc.moveDown(0.4); }
-    doc.font(total ? "Helvetica-Bold" : "Helvetica").fontSize(total ? 12 : item ? 9.5 : 10).fillColor(INK)
-      .text(l, sum ? L + 200 : L, undefined, { width: sum ? W - 200 : W, align: sum ? "right" : "left" });
-  }
-  // Last: the watermark across the page and the footer (after everything the reader needs).
-  doc.save();
-  doc.rotate(-35, { origin: [297, 420] });
-  doc.font("Helvetica-Bold").fontSize(54).fillColor(MARK).fillOpacity(0.14).text(SANDBOX_MARK, 0, 400, { width: 595, align: "center", lineBreak: false });
-  doc.restore();
-  doc.fillOpacity(1).font("Helvetica").fontSize(8).fillColor(MARK).text(SANDBOX_FOOTER, L, 780, { width: W, align: "center", lineBreak: false });
+  // The stamp last: after everything the reader needs.
+  stampPages(doc, SANDBOX_MARK, SANDBOX_FOOTER, drawInvoice(doc, inv, billTo));
   doc.end();
   return done;
 }

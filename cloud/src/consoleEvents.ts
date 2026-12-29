@@ -159,6 +159,8 @@ export const EVENT_WORDS: Readonly<Record<string, readonly [string, string]>> = 
   "ask.answer": ["Ask Purser answered a question", "Ask Purser beantwoordde een vraag"],
   "ask.tool": ["Ask Purser looked something up in the company's data", "Ask Purser zocht iets op in de gegevens van het bedrijf"],
   "terms.accepted": ["The terms were accepted, before the company was opened", "De voorwaarden zijn geaccepteerd, voordat het bedrijf openging"],
+  "own_read.consent_given": ["An owner ticked that Purser and Claude may read the company's uploaded invoices", "Een eigenaar zette de vink dat Purser en Claude de geüploade facturen van het bedrijf mogen lezen"],
+  "own_read.consent_withdrawn": ["An owner withdrew that permission: no new invoice comes in with it", "Een eigenaar trok die toestemming in: er komt geen nieuwe factuur meer mee binnen"],
   "privacy.accepted": ["A person accepted the privacy statement", "Een persoon accepteerde de privacyverklaring"],
   "mail.forwarding_confirmation": ["Gmail asked to confirm forwarding invoices to Purser", "Gmail vroeg om het doorsturen van facturen naar Purser te bevestigen"],
   "company.offboarded": ["The company was closed", "Het bedrijf is afgesloten"],

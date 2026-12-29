@@ -12,18 +12,19 @@ import { HUB_JS, HUB_WORDS } from "../cloud/src/consolePilotHub.js";
 import { STAGE_JS, STAGE_WORDS } from "../cloud/src/consoleStage.js";
 import { no, openConsole } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
+import { FOOL_JS, FOOL_WORDS } from "../cloud/src/consoleFool.js";
+import { TRAPS } from "../cloud/src/consoleSandboxMore.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
-import { EXAMPLES } from "../cloud/src/consoleExamples.js";
+import { OPENING_INVOICES } from "../cloud/src/openingInvoices.gen.js";
 
-type Steps = Record<"time" | "get" | "small" | "held" | "sign" | "saved", boolean>;
-const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { items: object[]; alone: number; signed: number; marks: object }) => Steps;
+const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { face: boolean; items: object[] }) => Record<"face" | "own" | "trick", boolean>;
 /** The findings with which code sends a payable invoice to the CFO whatever the limit, read from the rule itself. */
 const asks = [...readFileSync("src/ap/checkerCore.ts", "utf8").split("const cfo = findings.find(")[1]!.split(" ?? ")[0]!.matchAll(/f\.code === (?:"([a-z_]+)"|CLEARED_FINDING)/g)].map((m) => m[1] ?? CLEARED_FINDING);
 const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
 
 describe("the first steps of a sandbox company", () => {
   it("has the same words in both languages, and none is empty", () => {
-    for (const w of [WELCOME_WORDS, TRACE_WORDS, HUB_WORDS, STAGE_WORDS]) {
+    for (const w of [WELCOME_WORDS, FOOL_WORDS, TRACE_WORDS, HUB_WORDS, STAGE_WORDS]) {
       expect(Object.keys(w.nl)).toEqual(Object.keys(w.en));
       for (const v of [...Object.values(w.en), ...Object.values(w.nl)]) expect(String(v).length).toBeGreaterThan(0);
       // The Dutch menu calls the first page Start (cs.nav.overview): no Dutch word names another.
@@ -31,56 +32,48 @@ describe("the first steps of a sandbox company", () => {
     }
   });
 
-  it("counts a step from what happened, never from having opened the page or skipped the step", () => {
-    const none = { items: [], alone: 0, signed: 0, marks: { held: true, own: true } };
-    expect(Object.values(stepsDone(none))).toEqual([false, false, false, false, false]);
-    const got = { items: [{}, {}], alone: 0, signed: 0, marks: {} };
-    expect(stepsDone(got)).toEqual({ get: true, held: false, sign: false, small: false, own: false });
-    expect(stepsDone({ ...got, alone: 2 })).toMatchObject({ small: true, sign: false });
-    expect(stepsDone({ ...got, signed: 1, marks: { held: true } })).toMatchObject({ small: false, held: true, sign: true });
-    // One of their own: only once there is one, and a person looked at what Purser says of it.
-    expect(stepsDone({ ...got, marks: { own: true } })).toMatchObject({ own: false });
-    expect(stepsDone({ ...got, items: [{}, { own: true }] })).toMatchObject({ own: false });
-    expect(stepsDone({ ...got, items: [{}, { own: true }], marks: { own: true } })).toMatchObject({ own: true });
-    // Skipped is not done: no tick, no count; it is only not asked again by itself (wlNext), and stays in the list.
-    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false });
+  it("ticks what happened, from the company's records: the passkey, an invoice of their own, a trap Purser found", () => {
+    expect(stepsDone({ face: false, items: [] })).toEqual({ face: false, own: false, trick: false });
+    expect(stepsDone({ face: true, items: [{}, {}] })).toEqual({ face: true, own: false, trick: false });
+    expect(stepsDone({ face: true, items: [{}, { own: true }] })).toEqual({ face: true, own: true, trick: false });
+    expect(stepsDone({ face: false, items: [{ trap: true }] })).toEqual({ face: false, own: false, trick: true });
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
+    expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["face", "own", "trick"]);
+    // A trap is one Purser stopped for, as the engine answers it: with no "practice" on it, since that is said only of one it read back without a finding.
+    const trap = runInNewContext(`const wlOwn=(i)=>i.mine===true;${/const wlTrap=.*?(?=,wlDone=)/.exec(page)![0]};wlTrap`) as (i: object) => boolean;
+    for (const f of [{ code: "possible_fraud", level: "block" }, { code: "possible_duplicate", level: "review" }, { code: "pressure_language", level: "review" }]) expect(trap({ findings: [f] }), f.code).toBe(true);
+    // A supplier that is only new, or a small remark, is none; a company's own bill neither, but for text that was hidden in its PDF.
+    for (const i of [{ practice: true, findings: [] }, { findings: [{ code: "new_supplier", level: "wait" }] }, { practice: true, findings: [{ code: "overdue", level: "warn" }] }, { mine: true, findings: [{ code: "possible_fraud", level: "block" }] }, { findings: [{ code: "sandbox_real_iban", level: "block" }, { code: "possible_fraud", level: "block" }] }]) expect(trap(i), JSON.stringify(i)).toBe(false);
+    expect(trap({ mine: true, findings: [{ code: "new_supplier", level: "wait" }, { code: "hidden_text", level: "review" }] })).toBe(true);
   });
 
-  it("goes one at a time: one small invoice, one trap, one to sign, one Purser pays, one of your own; each is asked for by a press", () => {
-    expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["get", "held", "sign", "small", "own"]);
-    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one (./consoleLive.ts files it).
-    const calls = [...WELCOME_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]);
-    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1"); expect(WELCOME_JS).not.toContain("'/v1/sandbox/generate'");
-    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}liveMake\(/);
+  it("starts with nothing: no invoice is made, read or paid by this page, and Face ID waits for a press", () => {
+    const at = page.indexOf("async function welcomeView("), view = page.slice(at, page.indexOf("\n\n", at));
+    // What it asks the server for is the list of invoices, for its ticks. (29 Dec 2026, the owner: no invoices that use up Claude before somebody asks for one.)
+    expect([...view.matchAll(/(?:wlSoft|api|engineCall)\(('[^']*')/g)].map((m) => m[1])).toEqual(["'/v1/engine/invoices'"]);
+    expect(view).not.toMatch(/liveMake|liveRun|sandbox\/generate|\/pay\b|practice-limit/);
+    expect(view).toMatch(/face=async\(b\)=>\{[^\n]*await wlKeyed\(\)/);
+    // Later is an answer too, and the three things to do are links: an invoice of one's own, a trap, a look around.
+    expect(view).toContain("wlMark('later')");
+    expect([...view.matchAll(/card\('(\w+)','[\w-]+','(#[^']*)'\)/g)].map((m) => m.slice(1))).toEqual([["own", "#/own"], ["trick", "#/fool"], ["look", "#/overview"]]);
   });
 
-  it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the paper says that it is not paid", () => {
-    for (const lang of ["en", "nl"] as const) {
-      const W = WELCOME_WORDS[lang], { f } = openConsole<{ f: (rs: object[]) => FakeElement[] }>("{f:wlLeft}", () => no(404, "none"), { lang });
-      const said = (rs: object[]) => f(rs).map((n) => n.textContent);
-      expect(said([])).toEqual([]);
-      expect(said([{ alone_declined: { by: "cash" } }, { alone_declined: { by: "cash" } }, { alone_declined: { by: "payer" } }])).toEqual([W.s_left_fx.replace("{n}", "2"), W.s_left.replace("{n}", "1")]);
-      expect(said([{ proposal: {} }])).toEqual([W.s_left.replace("{n}", "1")]);
-      expect(STAGE_WORDS[lang].off).toMatch(lang === "en" ? /^Not paid yet/ : /^Nog niet betaald/);
-      expect(WELCOME_JS).toMatch(/go:b,\.\.\.on\(xs\[0\],'off'\)/);
-      // The practice bank holds enough for every one of them (test/practice-first-morning.test.ts), so the button says what follows: they are paid.
-      expect([W.s_small_b, W.s_small_b1]).toEqual(lang === "en" ? ["Switch on and pay {n}", "Switch on and pay it"] : ["Aanzetten en {n} betalen", "Aanzetten en betalen"]);
-    }
+  it("asks one question on Fool Purser, makes one invoice for one press, and says what the engine answered", () => {
+    expect(Object.keys(FOOL_WORDS.nl)).toEqual(Object.keys(FOOL_WORDS.en));
+    for (const k of TRAPS) for (const l of ["en", "nl"] as const) expect(FOOL_WORDS[l][k].length, k).toBeGreaterThan(5);
+    const calls = [...FOOL_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]); expect(calls).toEqual(["liveMake({pack:'fraud_week',n:1,trap:k,seed}"]);
+    // An answer that was lost keeps its seed, so the same press again is the same invoice; an answer that came ends it.
+    expect(FOOL_JS).toContain("seed=seeds[k]||(seeds[k]='fool-'+crypto.randomUUID())"); expect(FOOL_JS).toMatch(/throw last\.error[^;]*;delete seeds\[k\];/);
+    // "Caught" is said of an invoice the record holds back, and of no other; what got through is said as plainly.
+    expect(FOOL_JS).toContain("got=wlHeld(i)"); expect(FOOL_JS).toMatch(/h:got\?FO_W\.got:FO_W\.not/);
+    expect(FOOL_JS).not.toMatch(/innerHTML|\/approve|\/pay\b/);
   });
 
-  it("says who pays as it is now: nobody but you before the switch, Purser up to the limit after it", () => {
-    for (const w of [WELCOME_WORDS.en, WELCOME_WORDS.nl]) {
-      const rule = runInNewContext(`const wlw=(k,v)=>W[k].split('{max}').join(v.max),wlMax=()=>'500';${/const rule=\(w,on\)=>.*/.exec(page)![0]};rule`, { W: w }) as (l: string, on: boolean) => string;
-      expect(rule("l_pays", false)).toMatch(/^(Nothing yet|Nog niets)\..*500/);
-      expect(rule("l_pays", true)).toMatch(/^(Practice invoices up to|Oefenfacturen tot) 500\./);
-      expect(rule("l_sign", false)).toMatch(/Every payment|elke betaling/);
-      expect(rule("l_sign", true)).toMatch(/^(Everything else|Al het andere)/);
-      expect(rule("l_stop", false)).toBe(rule("l_stop", true));
-      // A button says what happens, never only "go on".
-      for (const v of Object.values(w)) expect(v).not.toMatch(/^(Go on|Verder|Next|Volgende|Continue)$/);
-    }
+  it("lets a person switch on that Purser pays its own small practice invoices, in the Sandbox, and off again", () => {
+    for (const w of [WELCOME_WORDS.en, WELCOME_WORDS.nl]) { expect(w.pl_q).toContain("{max}"); expect(w.pl_p).toContain("{max}"); }
+    const at = page.indexOf("async function practiceRow("), row = page.slice(at, page.indexOf("\n\n", at));
+    expect(row).toContain("body:l?{on:false}:{}"); expect(row).toMatch(/if\(!l&&!may\)return null/);
   });
 
   it("puts an invoice on paper as text: a ring only round an account that is not the supplier's, and ticks only where every check passed", () => {
@@ -108,23 +101,19 @@ describe("the first steps of a sandbox company", () => {
   // The page's own functions, by their text in it.
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
-  it("puts an invoice in the lane of whoever acts on it, and never one Purser may not pay in its own", () => {
-    const lane = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlDone")};${cut(/function wlLane\(/, "const wlFraud")};wlLane`) as (i: object, by: object) => string | null;
+  it("knows what Purser stopped, what waits for a person and what is only new", () => {
+    const [held, big, small] = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlTrap")};[wlHeld,wlBig,wlSmall]`) as ((i: object) => boolean)[];
     const inv = (x: object) => ({ id: "AP-1", status: "ready", currency: "EUR", total: "500.00", practice: true, ...x });
-    expect(lane(inv({}), {})).toBe("pays");
+    expect(small!(inv({}))).toBe(true);
     // One cent above the limit, another currency, the company's own bill, or one a check asks a person about: the person signs.
-    for (const x of [{ total: "500.01" }, { currency: "GBP", total: "10.00" }, { practice: false, total: "10.00" }, { status: "waiting_cfo", total: "900.00" }, { total: "10.00", findings: [{ code: "unusual_amount", level: "warn" }] }]) expect(lane(inv(x), {}), JSON.stringify(x)).toBe("sign");
-    for (const status of ["blocked", "needs_review"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
+    for (const x of [{ total: "500.01" }, { currency: "GBP", total: "10.00" }, { practice: false, total: "10.00" }, { status: "waiting_cfo", total: "900.00" }, { total: "10.00", findings: [{ code: "unusual_amount", level: "warn" }] }]) { expect(big!(inv(x)), JSON.stringify(x)).toBe(true); expect(small!(inv(x)), JSON.stringify(x)).toBe(false); }
+    for (const status of ["blocked", "needs_review"]) expect(held!(inv({ status })), status).toBe(true);
     // A supplier that is only new is checked once and signed; with any other finding that holds it, it is stopped.
-    expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "overdue", level: "warn" }] }), {})).toBe("sign");
-    for (const f of [{ code: "hidden_text", level: "review" }, { code: "earlier_account_unread", level: "wait" }, { code: "possible_fraud", level: "block" }]) expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, f] }), {}), f.code).toBe("stop");
-    expect([lane(inv({ status: "rejected" }), {}), lane(inv({ doc_kind: "credit_note" }), {})]).toEqual([null, null]);
+    expect(held!(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "overdue", level: "warn" }] }))).toBe(false);
+    for (const f of [{ code: "hidden_text", level: "review" }, { code: "earlier_account_unread", level: "wait" }, { code: "possible_fraud", level: "block" }]) expect(held!(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, f] })), f.code).toBe(true);
     // The company's own (./cloud/src/ownInvoice.ts): what passed is not among what is stopped; anything less still is.
-    expect(lane(inv({ status: "blocked", practice: false, own: { say: "pay" } }), {})).toBeNull();
-    for (const own of [{ say: "check" }, { say: "hold" }, { say: "yes" }, null]) expect(lane(inv({ status: "blocked", practice: false, own }), {}), JSON.stringify(own)).toBe("stop");
-    expect(lane(inv({ status: "needs_review", own: { say: "pay" } }), {})).toBe("stop");
-    // Paid: by what the record says, not by its size.
-    expect([lane(inv({ status: "paid" }), { "AP-1": "signed" }), lane(inv({ status: "paid", total: "900.00" }), { "AP-1": "alone" })]).toEqual(["sign", "pays"]);
+    expect(held!(inv({ status: "blocked", practice: false, own: { say: "pay" } }))).toBe(false);
+    for (const own of [{ say: "check" }, { say: "hold" }, { say: "yes" }, null]) expect(held!(inv({ status: "blocked", practice: false, own })), JSON.stringify(own)).toBe(true);
   });
 
   it("says why a ready invoice is not paid yet, and claims a limit only where there is one", () => {
@@ -162,9 +151,9 @@ describe("the first steps of a sandbox company", () => {
 describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
-  it("has the same words in both languages, and none is empty; three screens, one button that says where it leads", () => {
+  it("has the same words in both languages, and none is empty; two screens, one button that says where it leads", () => {
     expect(Object.keys(OPENING_WORDS.nl)).toEqual(Object.keys(OPENING_WORDS.en));
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length, w.c.length]).toEqual([3, 3, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length]).toEqual([2, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
     expect(OPENING_WORDS.en.h1.join(" ")).toBe("Thank you for testing Purser."); expect(OPENING_WORDS.nl.h1.join(" ")).toBe("Dank je wel voor het testen van Purser.");
     expect(OPENING_CSS).toMatch(/--po-bg: var\(--bg\); --po-ink: var\(--text\)/); expect(OPENING_CSS).not.toMatch(/gradient/);
     // Every word another file takes from here is there, in both languages.
@@ -177,7 +166,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   it("is an example: it asks the server for nothing, and changes nothing", () => {
     expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
     expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.turn).toMatch(/all test money|Alles is testgeld/); expect(w.test).toMatch(/Example|Voorbeeld/); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.test).toMatch(/An example|Een voorbeeld/); }
   });
 
   it("shows a supplier's words as text and never as page, and asks for no picture from anywhere", () => {
@@ -186,11 +175,13 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     expect(page).toContain(OPENING_JS);
   });
 
-  it("shows the invoice whose account is not the supplier's, and one that is right and above the limit", () => {
-    const bank = EXAMPLES.filter((i) => i.findings.some((f) => f.signals?.some((x) => x.code === "bank_details_changed")));
-    expect(bank).toHaveLength(1);
-    const s = bank[0]!.findings[0]!.signals![0]!; expect(s.asked.slice(-4)).toBe(bank[0]!.account_ending); expect(s.on_file.slice(-4)).not.toBe(s.asked.slice(-4));
-    expect(EXAMPLES.some((i) => i.status === "ready" && i.currency === "EUR" && Number(i.total) > 500)).toBe(true);
+  it("shows a practice invoice as the Sandbox makes it, with the ring where its account stands", () => {
+    for (const x of Object.values(OPENING_INVOICES)) {
+      expect(x.src).toMatch(/^data:image\/webp;base64,/); expect(x.src.length).toBeLessThan(130_000); expect(x.ratio).toBeCloseTo(1.4142, 2);
+      const [x0, y0, x1, y1] = x.account; expect(x0).toBeGreaterThan(0); expect(x1).toBeGreaterThan(x0 + 0.1); expect(y1).toBeGreaterThan(y0); expect(y1).toBeLessThan(1);
+    }
+    // It is said to who cannot see it, and the page itself carries the Sandbox's own mark (src/engine/sandboxDocs.ts).
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) expect(w.test).toMatch(/test money|testgeld/);
   });
 
   it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
@@ -204,15 +195,14 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
     expect(cut(/async function route\(anew\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
-    expect(first).not.toMatch(/\b(?:PO_W|pxItems|poMax)\b/);
+    expect(first).not.toMatch(/\b(?:PO_W|PO_I)\b/);
     expect(first).not.toMatch(/openingView\(/);
   });
 
-  it("a company of a batch is called what it is, Pilot 07, and can still put its own name on the card", () => {
-    const [named, firm] = runInNewContext(`const wlp=()=>'Your company';${/const wlNamed=.*/.exec(page)![0]};[wlNamed,wlFirm]`) as [(n: unknown) => boolean, (n: unknown) => string];
-    for (const n of ["Pilot 07", "Pilot 123"]) { expect(named(n)).toBe(false); expect(firm(n)).toBe(n); }
-    for (const n of ["", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
-    for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
+  it("a company without a name yet is called your company, and any other by its own", () => {
+    const firm = runInNewContext(`const wlp=()=>'Your company';${/const wlFirm=.*/.exec(page)![0]};wlFirm`) as (n: unknown) => string;
+    for (const n of ["", null, undefined]) expect(firm(n)).toBe("Your company");
+    for (const n of ["Pilot 07", "Bakker Techniek", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
   });
 
   it("a tab that stood open opens itself again when a newer page is served, and never while somebody types (28 Dec 2026)", async () => {

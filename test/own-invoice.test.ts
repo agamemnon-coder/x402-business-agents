@@ -19,6 +19,11 @@ const LISTED: OwnListed = { iban_sha256: ibanSha(REAL), iban_last4: REAL.slice(-
 
 describe("never 'pay'", () => {
   it("unless the whole account is the one on the company's own list", () => {
+    // A note on a bill of somebody who is not on the list: who they are comes first. On the list, or what stops a bill: held as ever.
+    const note = { ...BILL, findings: [...BILL.findings, { code: "text_not_read", level: "warn", detail: "x" }] };
+    expect(ownAnswer(note, null)).toEqual({ say: "check", because: "not_listed" }); expect(ownAnswer(note, LISTED)).toMatchObject({ say: "hold", code: "text_not_read" });
+    for (const level of ["review", "block", "wait"]) expect(ownAnswer({ ...note, findings: [...note.findings, { code: "hidden_text", level, detail: "y" }] }, null), level).toMatchObject({ say: "hold", code: "hidden_text" });
+    for (const odd of [{ checked: false }, { credit: true }, { debit: { says: "collected" } }]) expect(ownAnswer({ ...note, ...odd } as typeof BILL, null), JSON.stringify(odd)).toMatchObject({ say: "hold" });
     expect(ownAnswer(BILL, null)).toEqual({ say: "check", because: "not_listed" });
     expect(ownAnswer(BILL, { iban_sha256: ibanSha(OTHER), iban_last4: OTHER.slice(-4) })).toEqual({ say: "check", because: "other_account" });
     expect(ownAnswer(BILL, { iban_sha256: null, iban_last4: REAL.slice(-4) }), "the last four digits are not the account").toEqual({ say: "check", because: "last4_only" });

@@ -19,14 +19,14 @@
 
 export const FAST_JS = String.raw`
 ${/* What is on the page and changes something outside it: its mark on <body>, set in the same moment as the change and only when it is another one. */""}
-const PAGE_MARKS=[['.sg-page','w-sg'],['.rg-page','w-rg'],['.xr','w-xr'],['.ml-tags','w-ml'],['.set-wrap[data-mode="one"]','w-one'],['.signbar:not([hidden])','w-sign']];
+const PAGE_MARKS=[['.sg-page','w-sg'],['[data-bare]','w-bare'],['.rg-page','w-rg'],['.xr','w-xr'],['.ml-tags','w-ml'],['.set-wrap[data-mode="one"]','w-one'],['.signbar:not([hidden])','w-sign']];
 const pageMarks=()=>{const v=view(),c=document.body.classList;for(const [q,k] of PAGE_MARKS){const on=!!v.querySelector(q);if(c.contains(k)!==on)c.toggle(k,on)}};
 new MutationObserver(pageMarks).observe(view(),{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-mode']});
 ${/* mem: path to its last answer, as text. no: the paths this session may not read. near: path to a request under way or just answered, for the page that opens next and whatever it asks twice. used: what the page being opened was drawn from; null when it reads the server. n: goes up when something is sent. */""}
 const FAST={of:null,n:0,mem:new Map(),no:new Set(),near:new Map(),used:null};
 const FAST_NEAR=5000,FAST_KEEPS=/^\/v1\/(?:engine|engine\/(?:invoices|payees|stopped-files|airwallex)|invoices\?limit=200|transactions\?limit=200|home|dashboard|books\/bookings|agents|agents\/(?:passports|asks)|pq|suppliers\/summary|sandbox|sandbox\/(?:time|claude)|pilot\/(?:program|summary)|usage|feedback|finder)$/;
 ${/* The GETs a page opens with, without /v1/. An address with a record in it (an invoice) is read ahead and never drawn from memory. */""}
-const FAST_PAGES={welcome:'engine/invoices home sandbox/time sandbox/claude',overview:'invoices?limit=200 dashboard books/bookings agents agents/passports agents/asks pq home pilot/summary sandbox/time sandbox/claude engine/invoices',
+const FAST_PAGES={welcome:'engine/invoices',overview:'invoices?limit=200 dashboard books/bookings agents agents/passports agents/asks pq home pilot/summary sandbox/time sandbox/claude engine/invoices',
   invoices:'books/bookings invoices?limit=200 engine/stopped-files engine/airwallex',suppliers:'suppliers/summary engine/payees transactions?limit=200 invoices?limit=200 engine/invoices',pilot:'pilot/program usage engine/invoices home',sandbox:'sandbox sandbox/claude engine/invoices home'};
 function fastForget(){FAST.n++;FAST.mem.clear();FAST.no.clear();FAST.near.clear();FAST.used=null}
 const fastOf=()=>{const k=S?S.token:null;if(FAST.of!==k){fastForget();FAST.of=k}};

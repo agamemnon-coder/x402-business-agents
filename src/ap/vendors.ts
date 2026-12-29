@@ -176,6 +176,12 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
   return row(db, id);
 }
 
+/** The account a request asks for, as it is stored. */
+export function addedAccount(db: DB, id: string): { iban: string; accountNumber: string; routingType: string; routingValue: string; bic: string } {
+  const r = row(db, id), d = r.details_json ? (JSON.parse(r.details_json) as Partial<BankDetails>) : {};
+  return { iban: r.iban, accountNumber: d.accountNumber ?? "", routingType: d.routingType ?? "", routingValue: d.routingValue ?? "", bic: r.bic };
+}
+
 /** The request for the supplier of an invoice waiting for it, from what the invoice says (verified next by a person). */
 export function requestPayeeAddForInvoice(db: DB, apId: string, by: Actor, now = new Date()): PayeeAddRow {
   const inv = apInvoice(db, apId);

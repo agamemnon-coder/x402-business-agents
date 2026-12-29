@@ -202,10 +202,10 @@
       "good_stopped": 19,
       "after": {
         "file": "docs/evals/adversarial-v5-after.json",
-        "sha256": "a7fb1a297ae8ccb9d1baf9a65042739e18f1e3b9b179adbf9709334dc91a4fc7",
-        "ran_at": "2026-12-14T16:12:03.719Z",
+        "sha256": "ac8478809aa4f2a65167ef0c2781aa49a8e8c293675e35a8f0e330bcb3ec10e7",
+        "ran_at": "2026-12-29T09:38:46.890Z",
         "wrong": 0,
-        "good_stopped": 9
+        "good_stopped": 11
       }
     },
     {
@@ -410,8 +410,8 @@
       "good_stopped": 1,
       "after": {
         "file": "docs/evals/adversarial-v13-after.json",
-        "sha256": "8396fb41685a7058a5369b15747d84a620c34221cbe05fe9fb19092b8af44652",
-        "ran_at": "2026-11-20T22:32:58.942Z",
+        "sha256": "8b128972be7a8e815c160c1fde54ced3b3dd5f2e1138f50bcca71ea3867f3266",
+        "ran_at": "2026-12-29T09:39:26.664Z",
         "wrong": 0,
         "good_stopped": 0
       }
@@ -436,8 +436,8 @@
       "good_stopped": 2,
       "after": {
         "file": "docs/evals/adversarial-v14-after.json",
-        "sha256": "c612430299695cdfdd76f8324dc489c5a2afb52144358f6b09fb9d65eb3af2d3",
-        "ran_at": "2026-11-20T22:33:10.744Z",
+        "sha256": "d67e849f95bce3ad765f82b9148d13eff8a2276daaa6bb61804b1af109837613",
+        "ran_at": "2026-12-29T09:32:37.378Z",
         "wrong": 0,
         "good_stopped": 2
       }
@@ -462,8 +462,8 @@
       "good_stopped": 2,
       "after": {
         "file": "docs/evals/adversarial-v15-after.json",
-        "sha256": "773b7d8dd20b48ae7a9718b8516fe53e67bbecca0f2a92ed66e83ae31656a4bd",
-        "ran_at": "2026-11-20T22:33:23.688Z",
+        "sha256": "d02df92d1d0df620caab7ceaaffb8c7584f89ea4d43a9280b6809fe2f93ca1c0",
+        "ran_at": "2026-12-29T09:32:43.551Z",
         "wrong": 0,
         "good_stopped": 0
       }

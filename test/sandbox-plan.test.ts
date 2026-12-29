@@ -1,12 +1,15 @@
 // Practice invoices a page can show before and while they are made (28 Dec 2026; cloud/src/sandboxRoutes.ts, src/sandbox/generator.ts
 // planOf): the plan says what each paper will say and files nothing; `at` files exactly that one, once, within the quota.
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { handle } from "../cloud/src/app.js";
 import { withinRate } from "../cloud/src/auth.js";
 import { intakeUsage } from "../cloud/src/pilot.js";
 import { ONES_PER_HOUR, PACKS_PER_HOUR, packDay } from "../cloud/src/sandboxRoutes.js";
 import { TEST_IBANS } from "../cloud/src/pilot.js";
 import { FRAUD_SCENARIOS, onePack, PACKS, pilotPack, planOf, totalOf, trapPack, type PlannedInvoice } from "../src/sandbox/generator.js";
-import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { pdfText } from "../src/ap/pdfText.js";
+import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const PATH = "/v1/sandbox/generate", TODAY = "2026-12-28", CAPS = { small: 50_000, big: 250_000 };
 type Filed = { key: string; scenario: string; filed: string; doc: string | null; invoice: { id: string; status: string; findings: string[] } | null };
@@ -84,7 +87,7 @@ describe("a plan, then one at a time", () => {
       expect({ vendor: v.vendor, no: v.invoice_no, issue: v.issue_date, due: v.due_date, currency: v.currency, total: Number(v.total) })
         .toEqual({ vendor: item.supplier.name, no: item.invoice_no, issue: item.issue_date, due: item.due_date, currency: item.currency, total });
       if (v.reading) expect({ subtotal: Math.abs(Number(v.reading.subtotal)), reference: v.reading.reference }).toEqual({ subtotal: Math.abs(Number(item.subtotal)), reference: item.reference });
-      if (item.after) expect(f!.invoice!.findings).toContain("possible_duplicate");
+      if (item.after) expect(f!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
     }
   }, 120_000);
 
@@ -101,7 +104,7 @@ describe("a plan, then one at a time", () => {
     const p = await ask({ pack: "fraud_week", n: 1, trap: "duplicate", plan: true }), of = { pack: "fraud_week", n: 1, trap: "duplicate", seed: p.json.seed as string };
     expect((p.json.plan as PlannedInvoice[]).map((x) => x.after)).toEqual([null, 1]);
     expect(((await ask({ ...of, at: 1 })).json.filed as Filed[])[0]!.scenario).toBe("clean");
-    expect(((await ask({ ...of, at: 2 })).json.filed as Filed[])[0]!.invoice!.findings).toContain("possible_duplicate");
+    expect(((await ask({ ...of, at: 2 })).json.filed as Filed[])[0]!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
     expect((await ask({ ...of, at: 3 })).status).toBe(400);
   }, 60_000);
 
@@ -129,6 +132,36 @@ describe("a plan, then one at a time", () => {
     expect(await made()).toBe(before);
   }, 30_000);
 
+  // 29 Dec 2026: the page shows the paper itself while it is read (GET /v1/sandbox/document).
+  const paper = async (q: Record<string, string | number | undefined>, t = A) => {
+    const r = await handle(new Request(`${ORIGIN}/v1/sandbox/document?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`, { headers: { authorization: `Bearer ${t.key}` } }), c.env), pdf = r.headers.get("content-type") === "application/pdf";
+    return { status: r.status, bytes: pdf ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(), json: pdf ? {} : (await r.json()) as { code?: string } };
+  };
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  it.each([{ pack: "mixed", n: 10 }, { pack: "fraud_week", n: 1, trap: "duplicate" }, { pack: "mixed", n: 1, one: "big" }] as const)("$pack $n: each paper is, byte for byte, the document that is filed; asking for it files and counts nothing", async (of) => {
+    const p = await ask({ ...of, plan: true }), plan = p.json.plan as PlannedInvoice[], seed = p.json.seed as string, before = [await made(), (await views()).length, await newest()];
+    const papers: string[] = [];
+    for (const x of plan) { const r = await paper({ ...of, seed, at: x.k }); expect([r.status, Buffer.from(r.bytes.subarray(0, 5)).toString()]).toEqual([200, "%PDF-"]); papers.push(sha(r.bytes)); }
+    expect([await made(), (await views()).length, await newest()]).toEqual(before);
+    expect(new Set(papers).size).toBe(plan.length);
+    for (const x of plan) { const f = ((await ask({ ...of, seed, at: x.k })).json.filed as Filed[])[0]!; expect((await c.env.engine!(A.id).invoice(f.invoice!.id))!.doc_sha256, x.key).toBe(papers[x.k - 1]); }
+  }, 120_000);
+
+  it("a paper is only a sandbox company's own: refused to an ordinary one, and another company gets its own name on it, never this one's", async () => {
+    const seed = (await ask({ pack: "mixed", n: 5, plan: true })).json.seed as string, q = { pack: "mixed", n: 5, seed, at: 1 };
+    const no = await paper(q, B); expect([no.status, no.json.code]).toEqual([403, "not_sandbox"]);
+    expect((await c.req("GET", `/v1/sandbox/document?pack=mixed&n=5&seed=${seed}&at=1`, {})).status).toBe(401);
+    const other = await c.tenant("paper-other", { sandbox: true }), mine = (await pdfText((await paper(q)).bytes)).text, theirs = (await pdfText((await paper(q, other)).bytes)).text;
+    expect(mine).toContain("planner test company"); expect(theirs).toContain("paper-other test company"); expect(theirs).not.toContain("planner");
+  }, 60_000);
+
+  it("no paper for a pack that does not exist, a number outside it, no seed, a word it does not know, or a plan that is over", async () => {
+    const q = { pack: "mixed", n: 5, seed: "x", at: 1 };
+    for (const bad of [{ ...q, pack: "nothing" }, { ...q, n: 26 }, { ...q, at: 0 }, { ...q, at: 1.5 }, { ...q, seed: "../x y" }, { ...q, trap: "none" }, { ...q, tenant: B.id }, { pack: "mixed", n: 5, at: 1 }, { pack: "mixed", n: 5, seed: "x" }]) { const r = await paper(bad); expect(r.status, JSON.stringify(bad)).toBe(400); }
+    expect((await paper({ ...q, at: 6 })).json.code).toBe("not_in_pack");
+    const old = await paper({ ...q, seed: "p20200101-x" }); expect([old.status, old.json.code]).toEqual([409, "plan_over"]);
+  }, 30_000);
+
   it("past the month's practice invoices nothing is filed, and a plan still shows", async () => {
     const shift = (n: number) => c.env.sql.run("UPDATE intake_counts SET n = n + ? WHERE tenant_id = ? AND channel = 'generated'", [n, A.id]);
     await shift(100_000);
@@ -147,5 +180,8 @@ describe("a plan, then one at a time", () => {
     expect((await ask({ pack: "mixed", n: 1, seed, at: 1 })).status).toBe(201);
     await spend(`generate-one:${A.id}`, ONES_PER_HOUR);
     expect((await ask({ pack: "mixed", n: 1, seed, at: 1 })).status).toBe(429);
+    expect((await paper({ pack: "mixed", n: 1, seed, at: 1 })).status).toBe(200);
+    await spend(`practice-document:${A.id}`, ONES_PER_HOUR);
+    expect((await paper({ pack: "mixed", n: 1, seed, at: 1 })).status).toBe(429);
   }, 30_000);
 });

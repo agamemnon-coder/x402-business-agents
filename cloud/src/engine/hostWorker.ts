@@ -18,6 +18,9 @@ import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
 import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
+import TimesBold from "pdfkit/standard-fonts/TimesBold";
+import TimesItalic from "pdfkit/standard-fonts/TimesItalic";
+import TimesRoman from "pdfkit/standard-fonts/TimesRoman";
 import { EUR_FLOOR_CENTS, TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
 import { PRACTICE_FREE_CENTS } from "../../../src/config/practice.js";
 import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
@@ -70,7 +73,7 @@ import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, type ActNote, type ActStore } from "../../../src/engine/awxActions.js";
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
-import type { Bank } from "../../../src/airwallex/routedRail.js";
+import { supplierBank, type Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
@@ -158,12 +161,12 @@ let runtimeReady = false;
 /**
  * Once per isolate: the PDF reader without a worker thread, and the fonts the engine's PDFs use (pdfkit's browser build
  * carries none): Helvetica for the archive's and the records', Courier for the records' fingerprints (14 Nov: without
- * it the records PDF failed in the Worker; test/engine-pdf-fonts.test.ts holds the two lists equal).
+ * it the records PDF failed in the Worker), Times for the practice invoices of firms that use it (29 Dec; test/engine-pdf-fonts.test.ts holds the two lists equal).
  */
 function prepareRuntime(): void {
   if (runtimeReady) return;
   usePdfReader(readPdfInline);
-  (pdfkit as unknown as { registerStdFonts(...fonts: unknown[]): void }).registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold);
+  (pdfkit as unknown as { registerStdFonts(...fonts: unknown[]): void }).registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, Courier, CourierBold, TimesRoman, TimesBold, TimesItalic);
   runtimeReady = true;
 }
 
@@ -298,7 +301,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
   const host = new EngineHost({
     ...(sandbox ? { sandbox } : {}), keep: onDisk,
-    bankNow: () => awx.routed.current,
+    bankNow: () => awx.routed.current, supplierBank: () => supplierBank(guard),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
@@ -356,9 +359,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
-    invoices: async () => host.invoices(),
+    invoices: async () => { await host.askSupplierBank(); return host.invoices(); },
     finder: async (paid, refused) => host.finder(paid, refused),
-    invoice: async (id) => host.invoice(id),
+    invoice: async (id) => { await host.askSupplierBank(); return host.invoice(id); },
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
@@ -454,6 +457,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
+    sandboxPaper: async (doc) => host.sandboxPaper(doc),
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
     knownMailSender: async (address) => host.knownMailSender(address),

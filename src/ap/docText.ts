@@ -8,7 +8,8 @@
 import type { HiddenText } from "./pdfHidden.js";
 import { looksLikeXml, type PeppolResult } from "./peppol.js";
 import { receiveStructured } from "./structured.js";
-import { pdfText } from "./pdfText.js";
+import { besideOrders } from "./paperWords.js";
+import { pdfText, type PdfRead } from "./pdfText.js";
 import { fewMarks } from "../lib/marks.js";
 import { LINE_MAX, pastBounds, TextNotInFull, withinBounds } from "./textBounds.js";
 
@@ -21,6 +22,16 @@ export function einvoiceText(e: Pick<PeppolResult, "text" | "brief" | "past">): 
   return { text: pastBounds(kept) ? "" : kept, long };
 }
 
+/**
+ * A PDF's words, with what is hidden in it named: on its pages (./pdfHidden.ts), and, 29 Dec 2026, words that speak to a machine
+ * in what it holds beside them (./paperWords.ts besideOrders). Of the rest that stands there nothing is handed on.
+ */
+export async function paperText(bytes: Uint8Array, ledger: object): Promise<PdfRead> {
+  const { beside, ...read } = await pdfText(bytes, { ledger, beside: true });
+  const orders = beside ? besideOrders(beside.text) : [];
+  return orders.length ? { ...read, hidden: [...(read.hidden ?? []), ...orders.map((text): HiddenText => ({ page: 1, why: "note", text }))] } : read;
+}
+
 export async function documentText(bytes: Uint8Array, ledger: object): Promise<{ text: string; peppol: PeppolResult | null; long?: string; hidden?: HiddenText[]; layered?: true; unchecked?: true; whole?: string }> {
   if (looksLikeXml(bytes)) {
     // v1.7.0: a UBL / Peppol invoice or a KSeF FA(2) one (src/ap/structured.ts), by its root.
@@ -29,7 +40,7 @@ export async function documentText(bytes: Uint8Array, ledger: object): Promise<{
     return { text: fewMarks(text), peppol, ...(long ? { long } : {}) };
   }
   // A PDF's text is what a person sees on its pages; text hidden on a page is named beside it (./pdfHidden.ts).
-  const read = await pdfText(bytes, { ledger });
+  const read = await paperText(bytes, ledger);
   if (read.past) throw new TextNotInFull(read.past);
   return { text: withinBounds(read.text), peppol: null, ...(read.hidden?.length ? { hidden: read.hidden } : {}), ...(read.layered ? { layered: true as const } : {}), ...(read.unchecked ? { unchecked: true as const } : {}), ...(read.whole ? { whole: read.whole } : {}) };
 }

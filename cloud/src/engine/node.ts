@@ -24,7 +24,7 @@ import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, memoryActStore } from "../../../src/engine/awxActions.js";
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
-import type { Rails3 } from "../../../src/airwallex/routedRail.js";
+import { supplierBank, type Rails3 } from "../../../src/airwallex/routedRail.js";
 import type { PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
@@ -159,7 +159,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const host = new EngineHost({
     ...(sandbox ? { sandbox } : {}),
-    bankNow: () => awx.routed.current,
+    bankNow: () => awx.routed.current, supplierBank: () => supplierBank(guard),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
@@ -232,9 +232,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
-      invoices: async () => (await host()).invoices(),
+      invoices: async () => { const h = await host(); await h.askSupplierBank(); return h.invoices(); },
       finder: async (paid, refused) => (await host()).finder(paid, refused),
-      invoice: async (id) => (await host()).invoice(id),
+      invoice: async (id) => { const h = await host(); await h.askSupplierBank(); return h.invoice(id); },
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
       propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
@@ -334,6 +334,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
       fileSandbox: async (doc, inbox, sha, practice) => (await host()).fileSandbox(doc, inbox, sha, practice),
+      sandboxPaper: async (doc) => (await host()).sandboxPaper(doc),
       sandboxDocument: async (doc, earlier) => (await host()).sandboxDocument(doc, earlier),
       readFiled: async (sha) => (await host()).readFiled(sha),
       knownMailSender: async (address) => (await host()).knownMailSender(address),

@@ -6,7 +6,7 @@
   "file-write": 534,
   "dynamic-code": 17,
   "time-literal": 58,
-  "opaque-blob": 0,
+  "opaque-blob": 1,
   "credential": 11
  },
  "files": {
@@ -66,6 +66,9 @@
   },
   "src/ap/payerAgent.ts": {
    "dynamic-code": 1
+  },
+  "src/ap/pdfHidden.ts": {
+   "opaque-blob": 1
   },
   "src/ap/pdfText.ts": {
    "process": 2

@@ -4,6 +4,7 @@
 // Nothing leaves this machine. Test money only.
 // Run: npx tsx test/browser/live-work.check.ts [screenshot dir]
 import { acceptTerms } from "./pilotEnter.js";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
+import { pilotPack, planOf } from "../../src/sandbox/generator.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
@@ -51,24 +54,26 @@ const planned = (n: number) => names.slice(0, n).map((name, i) => ({ k: i + 1, k
 const doc = (k: number) => String(k).repeat(16);
 
 /** A signed-in pilot on the first steps, with the engine's events and answers in the test's hand. */
-async function pilot(o: { n: number; calm?: boolean; width?: number; height?: number }) {
+async function pilot(o: { n: number; calm?: boolean; width?: number; height?: number; papers?: string }) {
   const made = (await (await handle(new Request(`${ORIGIN}/v1/admin/tenants`, { method: "POST", headers: { authorization: `Bearer ${admin.key}`, "content-type": "application/json" }, body: JSON.stringify({ slug: `live-${Math.random().toString(36).slice(2, 9)}`, name: "Example Trading", owner: { display_name: "Sam" }, sandbox: true }) }), { ...env, adminPasskeys: "registered" } as CloudEnv)).json()) as { api_key: string };
   const ctx = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, reducedMotion: o.calm ? "reduce" : "no-preference" }), page: Page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e))); page.setDefaultTimeout(12_000 * SLOW);
   await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
-  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-get");
+  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-face"); await page.evaluate("location.hash = '#/sandbox'"); for (let n = 0; n < 100 && !(await page.evaluate("typeof liveRun === 'function'")); n++) await page.waitForTimeout(100);
   const events: { seq: number; kind: string; subject: string | null; fields: unknown }[] = [], asks: number[] = [], filed: number[] = [], waiting = new Map<number, (v: unknown) => void>();
   await page.route("**/v1/engine/events?*", async (r) => { asks.push(Date.now()); const after = Number(new URL(r.request().url()).searchParams.get("after")), items = events.filter((e) => e.seq > after); await r.fulfill({ json: { items, next: items.at(-1)?.seq ?? after } }); });
   let seq = 1000;
   const say = (kind: string, subject: string, fields: unknown = {}) => { events.push({ seq: ++seq, kind, subject, fields }); };
   await page.exposeFunction("__file", (k: number) => { filed.push(k); return new Promise((res) => waiting.set(k, res)); });
   const answer = (k: number, payable: boolean, status = payable ? "ready" : "blocked") => { waiting.get(k)!({ doc: doc(k), invoice: { id: `AP-000${k}`, status, payable } }); waiting.delete(k); };
-  const start = (stay: boolean) => page.evaluate(`window.__out = null; void liveRun({ stay: ${stay}, plan: async () => ({ next: 1000, items: ${inScript(planned(o.n).map((p) => ({ ...p, you: p.total === "655.34" })))} }), file: (i) => window.__file(i.k), done: async (r) => { window.__done = r.length } }).then((r) => { window.__out = r.length }, (e) => { window.__out = String(e) })`);
+  // With papers: the ones the server itself plans for this seed, so what is drawn is what the plan says (GET /v1/sandbox/document).
+  const items = o.papers ? planOf(pilotPack({ seed: o.papers, pack: "mixed", n: o.n, today: new Date().toISOString().slice(0, 10), billTo: "Example Trading" }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS })) : planned(o.n);
+  const start = (stay: boolean) => page.evaluate(`window.__out = null; void liveRun({ stay: ${stay},${o.papers ? ` paper: (i) => "/v1/sandbox/document?pack=mixed&n=${o.n}&seed=${o.papers}&at=" + i.k,` : ""} plan: async () => ({ next: 1000, items: ${inScript(items.map((p) => ({ ...p, you: p.total === "655.34" })))} }), file: (i) => window.__file(i.k), done: async (r) => { window.__done = r.length } }).then((r) => { window.__out = r.length }, (e) => { window.__out = String(e) })`);
   const text = async () => (await page.locator("dialog.lvs .lv-t").innerText()).replace(/\s+/g, " "), got = () => page.locator(".lv-pp.at-on .got").count(), meter = async (n: number) => (await page.locator(".lv-m b").nth(n).textContent());
   const shot = async (name: string) => { if (shots) { await page.waitForTimeout(350); await page.screenshot({ path: join(shots, `${name}.png`) }); } };
   // The page's own policy allows no eval in it, so what is waited for is asked from outside.
   const until = async (f: string, ms = 6_000) => { for (const end = Date.now() + ms * SLOW; Date.now() < end; await page.waitForTimeout(25)) if (await page.evaluate(`!!(${f})`)) return true; return false; };
-  return { page, ctx, say, answer, start, text, got, meter, shot, until, asks, filed };
+  return { page, ctx, say, answer, start, text, got, meter, shot, until, asks, filed, items };
 }
 /** Everything the engine writes for one invoice, but its last line. */
 const READ = (k: number, name: string) => ({ in: 2214, out: 187, ms: 1852, fields: { vendor: name, invoice_no: `2026-51${k - 1}`, total: "304.92", iban: "3000" } });
@@ -111,6 +116,40 @@ try {
     p.answer(4, true); await p.page.waitForTimeout(300); p.answer(5, true); ok(await p.until("!!document.querySelector('dialog.lvs.end')", 9_000), "the last screen comes when all five are judged");
     const e = await p.text(), rows = await p.page.locator(".lv-p-r").allInnerTexts(); ok(/3 fine, 1 waits for you, 1 stopped/.test(e) && rows.length === 5 && /Waits for you/.test(rows[0]!) && /Stopped/.test(rows[1]!), `what came of all five (${e})`); await p.shot("five-end");
     ok(await p.page.evaluate("document.activeElement.className") === "lv-go", "the one button has the focus"); await p.page.keyboard.press("Enter"); ok(await p.until("!document.querySelector('dialog.lvs')"), "and closes it"); await p.ctx.close();
+  }
+  for (const [width, height, name] of [[1440, 900, "ten"], [390, 844, "phone"]] as const) { // 29 Dec 2026: the document itself, not a drawing of it.
+    const p = await pilot({ n: 10, papers: "paper-1", width, height }), at = ".lv-pp.at-on.real", first = p.items[0]!, frames: number[] = [];
+    const asked: string[] = []; p.page.on("request", (r) => { if (r.url().includes("/v1/sandbox/document")) asked.push(r.url()); });
+    await p.start(true); const t0 = Date.now(); ok(await p.until("document.querySelector('.lv-pp.at-on:is(.wait, .real)')", 3_000), `${name}: the sheet is empty until the paper is there, or it is there at once; no drawn one in its place`); await p.shot(`${name}-0-empty`);
+    ok(await p.until(`!!document.querySelector('${at} canvas')`, 12_000), `${name}: the invoice's own PDF lies there (${Date.now() - t0} ms)`);
+    const c = await p.page.evaluate(`(() => { const s = document.querySelector('${at}'), c = s.querySelector('canvas'), r = { width: s.offsetWidth, height: s.offsetHeight, left: s.getBoundingClientRect().left, right: s.getBoundingClientRect().right, bottom: s.getBoundingClientRect().bottom }, m = [...s.querySelectorAll('.pd-m')].map((x) => x.dataset.f); return { w: r.width, h: r.height, px: c.width, in: r.left >= -20 && r.right <= innerWidth + 20 && r.bottom <= innerHeight + 4, m, plain: getComputedStyle(s.querySelector('header')).visibility }; })()`) as { w: number; h: number; px: number; in: boolean; m: string[]; plain: string };
+    ok(Math.abs(c.h / c.w - 297 / 210) < 0.03 && c.w > (width > 1000 ? 480 : 300) && c.px >= c.w && c.in, `${name}: a whole A4 sheet, on the screen (${Math.round(c.w)} x ${Math.round(c.h)}, ${c.px} dots)`);
+    ok(["vendor", "invoice_no", "total", "iban", "issue_date", "due_date"].every((k) => c.m.includes(k)) && c.plain === "hidden", `${name}: it is known where each value stands on it (${c.m.join()})`);
+    ok(await p.page.locator(".pd-m.got, .pd-m.wrong").count() === 0, `${name}: and nothing is marked before somebody said so`);
+    p.say("ap.filed", `ap.${doc(1)}`, { doc: doc(1), key: first.key, pages: 1, words: 118, ms: 164 }); p.say("claude.asking", `ap.read:${doc(1)}`, { role: "reader" }); await p.until("!!document.querySelector('.lv-l .k-read')"); await p.shot(`${name}-1-reading`);
+    p.say("claude.read", `ap.read:${doc(1)}`, { in: 2214, out: 187, ms: 1852, fields: { vendor: first.supplier.name, invoice_no: first.invoice_no, issue_date: first.issue_date, due_date: first.due_date, total: first.total, iban: first.account_ending } });
+    ok(await p.until(`document.querySelectorAll('${at} .pd-m.got').length === 6`), `${name}: what Claude's answer held lights up on the paper`);
+    p.say("ap.checks", `ap.${doc(1)}`, { doc: doc(1), passed: ["amounts_add_up", "bank_on_file", "known_supplier"], failed: [], ms: 41 }); await p.until("document.querySelectorAll('.lv-k').length > 0"); await p.shot(`${name}-2-checked`);
+    if (width < 500) { const seen = await p.page.evaluate(`[...document.querySelectorAll('dialog.lvs .lv-t *')].filter((e) => !e.children.length && e.textContent.trim() && e.offsetParent && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.vh')).map((e) => e.textContent.trim())`) as string[]; ok(seen.length <= 8, `phone: one heading, one line, the tokens and the seconds, and no more (${seen.join(" / ")})`); ok(await p.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "phone: nothing is wider than the screen"); }
+    p.answer(1, true); ok(await p.until("!!document.querySelector('.lv-pp.is-ok.real .lv-p-st .lv-p-k')", 4_000), `${name}: the stamp is on it once the answer is in`); await p.shot(`${name}-3-fine`);
+    const trap = p.items.findIndex((x) => x.account_ending === "4931") + 1; ok(trap > 0, `${name}: number ${trap} asks for another account`);
+    for (let k = 2; k <= trap; k++) { await p.until(`[...document.querySelectorAll('.lv-d i')][${k - 1}].classList.contains('run')`, 8_000); if (k === trap) { p.say("ap.filed", `ap.${doc(k)}`, { doc: doc(k), key: p.items[k - 1]!.key, pages: 1, words: 90, ms: 160 }); p.say("ap.checks", `ap.${doc(k)}`, { doc: doc(k), passed: ["amounts_add_up"], failed: ["possible_fraud"], ms: 40 }); await p.page.waitForTimeout(700); } p.answer(k, k !== trap); frames.push(await p.page.locator("iframe").count()); }
+    ok(await p.until(`!!document.querySelector('.lv-pp.at-on.is-stop.real .pd-m.wrong')`, 12_000), `${name}: the stopped one is shown as it came, its account marked`); await p.shot(`${name}-4-stopped`);
+    for (let k = trap + 1; k <= 10; k++) { await p.until(`[...document.querySelectorAll('.lv-d i')][${k - 1}].classList.contains('run')`, 8_000); p.answer(k, true); frames.push(await p.page.locator("iframe").count()); }
+    ok(await p.until("!!document.querySelector('dialog.lvs.end')", 25_000), `${name}: the last screen`); await p.shot(`${name}-5-end`);
+    ok(Math.max(...frames) <= 1, `${name}: one frame draws them all (${Math.max(...frames)})`); ok(new Set(asked).size === asked.length && asked.length <= 10, `${name}: each paper is asked for once (${asked.length})`);
+    await p.ctx.close();
+  }
+  { // The trap card, with the engine's own answers: the paper that is shown is the one that was filed.
+    const p = await pilot({ n: 1 }), papers: string[] = [], filed: string[] = [];
+    p.page.on("response", (r) => { if (r.url().includes("/v1/sandbox/document")) void r.body().then((b) => papers.push(createHash("sha256").update(b).digest("hex").slice(0, 16)), () => {}); else if (r.url().endsWith("/v1/sandbox/generate") && r.status() === 201) void r.json().then((j: { filed: { doc: string }[] }) => filed.push(...j.filed.map((f) => f.doc)), () => {}); });
+    await p.page.evaluate("location.hash = '#/sandbox'"); await p.page.waitForSelector("#sm-changed_iban"); await p.page.click("#sm-changed_iban");
+    ok(await p.until("!!document.querySelector('.lv-pp.at-on.real canvas')", 15_000), "a trap: its own paper is drawn"); await p.shot("trap");
+    ok(await p.until("!document.querySelector('dialog.lvs') && /Caught/.test(document.querySelector('.sm-said')?.textContent ?? '')", 15_000), "and it is caught, as the engine answered"); ok(papers.length === 1 && papers.join() === filed.join(), `the paper shown is the document filed (${papers.join()} ${filed.join()})`); await p.ctx.close();
+  }
+  { // A paper that cannot be had: the plain sheet says what was sent, and the work goes on.
+    const p = await pilot({ n: 1, papers: "paper-2" }); await p.page.route("**/v1/sandbox/document?*", (r) => r.fulfill({ status: 429, json: { error: "slower" } })); await p.start(false);
+    ok(await p.until("!!document.querySelector('.lv-pp.at-on:not(.wait):not(.real) [data-f=total]')", 8_000) && (await p.page.locator(".lv-pp.at-on [data-f=total]").innerText()).length > 4, "no paper: the plain sheet stands there, never an empty one"); await p.shot("no-paper"); p.answer(1, true); ok(await p.until("window.__out === 1"), "and it is filed all the same"); await p.ctx.close();
   }
   { // Closed halfway: the work goes on, and the page is told of it.
     const p = await pilot({ n: 2, width: 390, height: 844 }); await p.start(true); await p.until("document.querySelectorAll('.lv-d i').length === 2"); await p.shot("phone-start"); ok(await p.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "it fits a phone");

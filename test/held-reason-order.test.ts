@@ -50,3 +50,14 @@ describe("why an invoice is held, in one line", () => {
     for (const c of HELD_FIRST) expect(WHY, c).toHaveProperty(c);
   });
 });
+
+describe("every hold says what it is", () => {
+  it("a check of the invoice that stops it has a line of its own; \"a person needs to look\" is for the few named here", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs"), { WHY } = await import("../cloud/src/consoleToday.js"), codes = new Set<string>();
+    for (const f of readdirSync("src/ap").filter((x) => x.endsWith(".ts"))) for (const m of readFileSync(`src/ap/${f}`, "utf8").matchAll(/code: "([a-z_]+)"(?: as const)?, level: "(?:review|block)"/g)) codes.add(m[1]!);
+    expect(codes.size).toBeGreaterThan(30);
+    // The rules of an e-invoice (Peppol, KSeF) are told in full on the invoice itself, and a blocked payee is a person's own decision.
+    expect([...codes].filter((c) => !/^(peppol|ksef)_/.test(c) && (!WHY[c] || WHY[c] === "w_person"))).toEqual(["payee_blocked"]);
+    expect(WHY.paid_claim).toBe("w_paid");
+  });
+});

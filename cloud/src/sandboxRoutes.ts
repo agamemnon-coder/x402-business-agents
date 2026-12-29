@@ -3,8 +3,10 @@
 // cloud's gates. The company is always the caller's own; every route answers 403 not_sandbox for any other company.
 //
 //   POST /v1/sandbox/generate  a scenario pack of generated invoices (src/sandbox/generator.ts), each rendered to its
-//                              watermarked PDF and e-mail and filed by the engine through its inbox, as mail is; each
+//                              stamped PDF and e-mail and filed by the engine through its inbox, as mail is; each
 //                              counts against the monthly quota
+//   GET  /v1/sandbox/document  one invoice of such a pack as its PDF, before or after it is filed: the page shows the
+//                              paper itself while it is read (./consoleLive.ts); drawn again from its seed, never stored
 //   POST /v1/sandbox/invoices  the console's manual form: a typed invoice (./sandboxSubmit.ts), test IBANs only, into the
 //                              same inbox; one's own PDF goes to POST /v1/engine/documents as any upload
 //   POST /v1/sandbox/copies    a practice copy of the company's own invoice, to try the signing with (src/lib/practiceCopy.ts)
@@ -23,7 +25,7 @@ import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/p
 import { allowanceFor, claudeReadsUsed, companyClaudeOff } from "./pilotReads.js";
 import { claudeUse, readTold, savings, savedHeadline, saveTold, TimeTold, toldOf } from "./savings.js";
 import { TenantDb } from "./tenant.js";
-import { FRAUD_SCENARIOS, onePack, PACKS, pilotPack, planOf, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
+import { fileNameOf, FRAUD_SCENARIOS, onePack, PACKS, pilotPack, planOf, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 import { DEVICE_WHYS } from "../../src/ap/pdfHidden.js";
@@ -87,8 +89,22 @@ const Generate = z.object({
 }).strict().refine((b) => !(b.plan && b.at !== undefined), { message: "send plan or at, not both", path: ["at"] })
   .refine((b) => b.at === undefined || b.seed !== undefined, { message: "at needs the seed its plan answered", path: ["seed"] });
 
+/** Which invoice of which pack, as an address names it: the seed its plan answered, the same pack, n, trap and one, and its place. */
+const Paper = z.object({ pack: z.enum(PACKS), n: z.coerce.number().int().min(1).max(GENERATE_MAX), trap: z.enum(FRAUD_SCENARIOS).optional(), one: z.enum(["small", "big"]).optional(),
+  seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/), at: z.coerce.number().int().min(1).max(GENERATE_MAX) }).strict();
+
+/** The pack a request names, for this company: the same for the plan, for what is filed and for the paper that is shown. */
+function packOf(b: Pick<z.infer<typeof Generate>, "pack" | "n" | "trap" | "one">, seed: string, today: string, billTo: string): SandboxInvoice[] {
+  if (b.trap) return trapPack({ seed, trap: b.trap, today });
+  if (b.one) return onePack({ seed, one: b.one, today, billTo }, { small: PRACTICE_ALONE_LIMIT.cents });
+  return pilotPack({ seed, pack: b.pack, n: b.n, today, billTo }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
+}
+const companyName = async (sql: Sql, t: string): Promise<string> => (await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [t]))?.name ?? "Your company";
+const notInPack = (pack: readonly unknown[], at: number) => ({ error: `this pack has ${pack.length} ${pack.length === 1 ? "invoice" : "invoices"}: there is no number ${at}`, code: "not_in_pack" });
+
 /** How many days after a plan was made its invoices can still be filed one by one. */
 const PLAN_DAYS = 2;
+const planOver = { error: `this plan is more than ${PLAN_DAYS} days old; make a new one`, code: "plan_over" };
 /**
  * The day a pack's dates are counted from. A plan's own seed carries it ("p20261228-..."), so a pack planned just before
  * midnight is filed as it was shown. Null: that day is over, or has not come.
@@ -164,11 +180,11 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
     return e;
   };
   return [
-    { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement), seen_on_device? (the ways text was hidden in the PDF the values are from, as the person's own device found them; the PDF and its words are never sent. It only holds the invoice for a person: finding hidden_text) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents, and doc: the first 16 of the document's SHA-256, as the events name it. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement), seen_on_device? (the ways text was hidden in the PDF the values are from, as the person's own device found them; the PDF and its words are never sent. It only holds the invoice for a person: finding hidden_text) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF stamped SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents, and doc: the first 16 of the document's SHA-256, as the events name it. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const { made_up, seen, invoice: typed } = await kit.body(c, ManualInvoice, 20_000);
-      // What the device saw goes with it as one more reason to hold it (src/ap/inbox.ts deviceFinding); there is no word for "nothing found".
+      // What the device saw goes with it as one more reason to hold it (src/ap/inbox.ts deviceFindings); there is no word for "nothing found".
       const inv: SandboxInvoice = { ...submittedInvoice(typed, "manual"), ...(seen ? { seenOnDevice: [...new Set(seen)] } : {}) };
       // Said to be made up (27 Dec 2026), by the person who sends it: it is none of the company's own, so it does not wait for its
       // agreement and counts with the practice ones. It is not Purser's own either: nothing pays it without a signature.
@@ -192,7 +208,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       }
       return json(out.again ? 200 : 201, { invoice: out.copy, of: out.of });
     } },
-    { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), trap? (one invoice with this trap instead), one? (small or big: one ordinary invoice instead), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the month's practice invoices, never against the company's own quota; past them the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, doc (first 16 of the document's SHA-256, as the events name it), invoice: { id, status, findings } }], not_filed }. plan: true files nothing, asks Claude nothing and counts no invoice: 200 { pack, seed, plan: [{ k, key, doc, supplier, invoice_no, issue_date, due_date, currency, lines, subtotal, tax, total, account_ending, reference, language, after (the k to file first, for a copy; else null) }], next (the seq of the company's newest event: follow GET /v1/engine/events from there) }; it never says which one holds a trap. at: k, with that seed and the same pack, n, trap and one, files only the k-th (from 1); asked again, the same invoice. The plan's own seed keeps its day for two days, then 409 plan_over; 400 not_in_pack for a k outside the pack; plan and at together 400.", need: "ap", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), trap? (one invoice with this trap instead), one? (small or big: one ordinary invoice instead), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF stamped SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the month's practice invoices, never against the company's own quota; past them the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, doc (first 16 of the document's SHA-256, as the events name it), invoice: { id, status, findings } }], not_filed }. plan: true files nothing, asks Claude nothing and counts no invoice: 200 { pack, seed, plan: [{ k, key, doc, supplier, invoice_no, issue_date, due_date, currency, lines, subtotal, tax, total, account_ending, reference, language, after (the k to file first, for a copy; else null) }], next (the seq of the company's newest event: follow GET /v1/engine/events from there) }; it never says which one holds a trap. at: k, with that seed and the same pack, n, trap and one, files only the k-th (from 1); asked again, the same invoice. The plan's own seed keeps its day for two days, then 409 plan_over; 400 not_in_pack for a k outside the pack; plan and at together 400.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const b = await kit.body(c, Generate, 2_000);
@@ -202,13 +218,13 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
         if (!(await withinRate(c.env.sql, `generate-one:${c.caller!.tenantId}`, c.now, { windowSec: 3600, max: ONES_PER_HOUR }))) throw new AuthError(429, `at most ${ONES_PER_HOUR} practice invoices an hour for one company; try again in an hour`);
       } else if (!(await withinRate(c.env.sql, `generate:${c.caller!.tenantId}`, c.now, { windowSec: 3600, max: PACKS_PER_HOUR }))) throw new AuthError(429, `at most ${PACKS_PER_HOUR} packs of practice invoices an hour for one company; try again in an hour`);
       const nowDay = c.now.toISOString().slice(0, 10), seed = b.seed ?? `${b.plan ? `p${nowDay.replace(/-/g, "")}` : "s"}-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-      const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
+      const company = await companyName(c.env.sql, c.caller!.tenantId);
       const today = b.plan || b.at !== undefined ? packDay(seed, c.now) : nowDay;
-      if (!today) return json(409, { error: `this plan is more than ${PLAN_DAYS} days old; make a new one`, code: "plan_over" });
-      const pack = b.trap ? trapPack({ seed, trap: b.trap, today }) : b.one ? onePack({ seed, one: b.one, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents }) : pilotPack({ seed, pack: b.pack, n: b.n, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
+      if (!today) return json(409, planOver);
+      const pack = packOf(b, seed, today, company);
       // Nothing is filed, nothing is asked of Claude and no practice invoice is counted: only what the papers will say.
       if (b.plan) return json(200, { pack: b.pack, seed, test_money: true, plan: planOf(pack), next: await engine.newestEvent() });
-      if (b.at !== undefined && b.at > pack.length) return json(400, { error: `this pack has ${pack.length} ${pack.length === 1 ? "invoice" : "invoices"}: there is no number ${b.at}`, code: "not_in_pack" });
+      if (b.at !== undefined && b.at > pack.length) return json(400, notInPack(pack, b.at));
       const batch = b.at === undefined ? pack : [pack[b.at - 1]!];
       type NotFiled = { key: string; reason: string; code: string };
       const outcome = new Map<SandboxInvoice, { filed: ReturnType<typeof filedView> } | { not: NotFiled }>();
@@ -247,6 +263,19 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       if (b.at !== undefined) await engine.syncBeside().catch(() => undefined);
       else if (filed.length) await engine.sync().catch(() => undefined);
       return json(201, { pack: b.pack, seed, test_money: true, filed, not_filed: notFiled });
+    } },
+    { method: "GET", path: "/v1/sandbox/document", summary: "A sandbox company only: one practice invoice as its PDF, the same bytes POST /v1/sandbox/generate files for this company with the same pack, n, trap, one and seed and at: ?pack=&n=&seed=&at= (from 1), and trap or one where the pack had it. For a page that shows the paper while it is read. Drawn again from the seed and never stored: it files nothing, reads nothing, asks Claude nothing and counts no invoice. The company on it is always the caller's own. 400 for a pack that does not exist or without a seed, 400 not_in_pack for a number outside the pack, 409 plan_over two days after the plan, 429 past its hourly count (as wide as at's).", need: "read", run: async (c) => {
+      const t = c.caller!.tenantId;
+      await requireSandbox(c.env.sql, t);
+      const engine = engineOf(c), asked = Paper.safeParse(Object.fromEntries(c.url.searchParams));
+      if (!asked.success) return json(400, { error: asked.error.issues.map((x) => `${x.path.join(".") || "query"}: ${x.message}`).join("; ").slice(0, 400), code: "invalid_query" });
+      const b = asked.data;
+      if (!(await withinRate(c.env.sql, `practice-document:${t}`, c.now, { windowSec: 3600, max: ONES_PER_HOUR }))) throw new AuthError(429, `at most ${ONES_PER_HOUR} practice documents an hour for one company; try again in an hour`);
+      const today = packDay(b.seed, c.now);
+      if (!today) return json(409, planOver);
+      const pack = packOf(b, b.seed, today, await companyName(c.env.sql, t)), inv = pack[b.at - 1];
+      if (!inv) return json(400, notInPack(pack, b.at));
+      return new Response(new Uint8Array(await engine.sandboxPaper(inv)), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${fileNameOf(inv)}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     } },
     { method: "POST", path: "/v1/sandbox/practice-limit", summary: "A sandbox company only, the person who approves its payments (an owner, in a company with no CFO), after a fresh passkey check: from now on Purser pays a practice invoice it made itself, up to 500.00 EUR, without a signature, at the made-up bank only (src/policy/practiceAlone.ts). Every other invoice still needs Face ID. { on: false } switches it off. { state: on | off | own_limit, limit }: own_limit when the CFO signed a limit of their own, which stands.", need: "approve", run: async (c) => {
       const who = c.caller!;

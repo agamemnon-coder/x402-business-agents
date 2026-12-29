@@ -97,6 +97,7 @@ import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, replaceSinkCredentials, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
 import { AI_TOLD, recordTold, toldOf } from "./aiTold.js";
+import { giveConsent, ownReadState, withdrawConsent } from "./ownReadConsent.js";
 import { otherDeciders } from "./deciders.js";
 import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js";
 import { rolesFor, whoMay } from "./whoMay.js";
@@ -2129,7 +2130,7 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota or because the pilot stood still; nothing of them was filed; once the pilot stands still, all since it began), mail_waiting_new_senders (e-mails that wait now because the day's places for senders the company does not know yet were used; filed on a later day by themselves, or once a pilot that stands still is extended), mail_waiting_from (their senders, at most 40: { sender, checked, emails }; checked false: the name is only what the From line says), intake_ended (days or invoices when the pilot takes in none of the company's own any more, else null) }. used counts the company's own invoices; practice ({ used, quota }) the ones Purser generated, apart. A refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
     json(200, await intakeUsage(c.env.sql, c.caller!.tenantId, c.now)) },
-  { method: "GET", path: "/v1/me", summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md).", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/me", summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md); own_read, for a signed-in person of a sandbox company (else null), whether an owner ticked that Purser and Claude may read an invoice uploaded in the portal: { state (ask, given, or closed: a tick cannot open it now), may (this person may tick it), version (of the text), given_at, mine }.", need: "read", run: async (c) => {
     const t = await c.env.sql.first<{ slug: string; name: string; language: string }>("SELECT slug, name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);
     // For the console: the person behind the call, whether an owner has a passkey yet (a new company's first run), and
     // the company's inbox address once mail is routed here.
@@ -2163,6 +2164,8 @@ export const ROUTES: Route[] = [
       owner_has_passkey: ownerPasskey, airwallex: awx ? { account_id: awx.account_id, status: awx.status } : null, inbox: c.env.mailDomain && t && !isDemoTenant(c.caller!.tenantId) ? `${t.slug}@${c.env.mailDomain}` : null,
       // Whether the company's own invoices are taken in yet, or why not (./pilotAgreement.ts): said beside its address.
       own_invoices: await ownInvoicesState(c.env.sql, c.caller!.tenantId, c.now),
+      // The second door for an upload in the portal (./ownReadConsent.ts): whether an owner ticked it, and whether this person may.
+      own_read: await ownReadState(c.env.sql, c.caller!.tenantId, c.caller!, c.now),
       // The guest's demo company (Try as guest): demo data, read only; the console labels every page with it.
       demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null,
       // The platform freeze (./platformFreeze.ts), for the console's line at the top: that it stands and since when, never who
@@ -2180,6 +2183,15 @@ export const ROUTES: Route[] = [
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) return err(403, "only a signed-in person records this, for themselves");
     const told = await recordTold(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, version: b.version, now: c.now });
     return told ? json(200, { told }) : json(409, { error: "this text has changed since: read it again", code: "old_version", version: AI_TOLD.version });
+  } },
+  { method: "POST", path: "/v1/company/own-read", summary: "An owner of a sandbox company ticks that Purser and Claude may read its invoices, uploaded in the portal: { version, language (en or nl) } of the text the page showed (docs/pilot/agreement-gate.md, the second door). Keeps who, when, the language and the committed SHA-256 of that text, and a security event. Opens POST /v1/engine/documents for signed-in people of the company and nothing else. Only in person, signed in with a passkey, never a key (403 own_read_person); 409 own_read_text when the text has changed; 403 agreement_withdrawn or transfer_record_missing where a tick cannot open it. Answers { own_read } as GET /v1/me.", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ version: z.string().max(20), language: z.enum(["en", "nl"]) }).strict(), 500);
+    await giveConsent(c.env.sql, c.caller!.tenantId, c.caller!, b, c.now);
+    return json(200, { own_read: await ownReadState(c.env.sql, c.caller!.tenantId, c.caller!, c.now) });
+  } },
+  { method: "POST", path: "/v1/company/own-read/withdraw", summary: "An owner takes that permission back, for the whole company, whoever gave it. From then on no invoice comes in this way until an owner ticks it again; what is already here stays. Only in person, never a key. Twice is once. Answers { own_read } as GET /v1/me.", need: "admin", run: async (c) => {
+    await withdrawConsent(c.env.sql, c.caller!.tenantId, c.caller!, c.now);
+    return json(200, { own_read: await ownReadState(c.env.sql, c.caller!.tenantId, c.caller!, c.now) });
   } },
   { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
     json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },

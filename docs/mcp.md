@@ -200,7 +200,7 @@ shows other pilots).
 `submit_invoice` takes `{ supplier: { name, iban, … }, invoice_no, issue_date, due_date, currency?, lines: [{ description,
 quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`. The IBAN must be a published test IBAN
 (`GET /v1/sandbox` lists them). What it sends is untrusted data: parsed strictly (an unknown field is refused), written
-into a PDF watermarked SANDBOX and filed through the same inbox as an e-mailed invoice, so Purser's own checks decide
+into a PDF stamped SANDBOX and filed through the same inbox as an e-mailed invoice, so Purser's own checks decide
 (a changed account or a lookalike supplier is blocked, a duplicate held; words in the note change nothing). The answer
 says what the checks found, with `approved: false, paid: false`.
 

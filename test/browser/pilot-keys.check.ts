@@ -134,14 +134,14 @@ try {
   await look(S.page, "5-sign-up");
   await S.page.goto(`${ORIGIN}/#/sign-in`); await S.page.waitForSelector("#pilot-key"); await S.page.fill("#pilot-key", `pck_${"x".repeat(40)}`); await S.page.click("#pilot-key-go");
   await S.page.waitForSelector("#start-key"); await acceptTerms(S.page); await S.page.waitForSelector(".note-bad", { timeout: 10_000 });
-  ok(await S.page.locator(".hu-steps, #start-name").count() === 0, "a made-up key opens nothing");
+  ok(await S.page.locator(".wg, #opening, #start-name").count() === 0, "a made-up key opens nothing");
 
   // A key typed, a link opened, a link opened and left after the invoices.
   await walk({ key: keys[0]! }, true, true);
   await Promise.all([walk({ link: link(1) }, true), walk({ link: link(2) }, false)]);
   const again = await person();
   await again.page.goto(link(0)); await again.page.waitForSelector("#terms-ok"); await look(again.page, "2b-terms"); await acceptTerms(again.page); await again.page.waitForSelector(".note-bad", { timeout: 15_000 });
-  ok(await again.page.locator(".hu-steps, #start-name").count() === 0, "a key that was used opens nothing for a second person");
+  ok(await again.page.locator(".wg, #opening, #start-name").count() === 0, "a key that was used opens nothing for a second person");
 
   // Signing out, and leaving the page, forget them too: the next admin at this tab sees none.
   const backIn = async () => { await A.page.click("#pf-face"); await A.page.waitForSelector("#pk-make", { timeout: 20_000 }); return A.page.content(); };

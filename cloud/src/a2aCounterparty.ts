@@ -422,7 +422,7 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, i
   let inv: SandboxInvoice;
   try { inv = submittedInvoice(invoice, "a2a", `a2a-${id}`); } catch (e) {
     const at = fix ? "invoice_correct" : "invoice_submit";
-    if (e instanceof PilotRefused) throw refusal(wrongFields(at, [{ path: "invoice.supplier.iban", problem: "a published test IBAN, for example DE02120300000000202051" }], e.code, `${e.message}; nothing was filed`));
+    if (e instanceof PilotRefused) throw refusal(wrongFields(at, [e.code === "sandbox_second_account" ? { path: "invoice.supplier.bic", problem: "the BIC of the IBAN's own bank, or none" } : { path: "invoice.supplier.iban", problem: "a published test IBAN, for example DE02120300000000202051" }], e.code, `${e.message}; nothing was filed`));
     if (e instanceof BadRequest) throw refusal(wrongFields(at, [{ path: "invoice.lines", problem: e.message.replace(/^lines: /, "") }], "invalid_invoice"));
     throw e;
   }

@@ -1,6 +1,5 @@
-// One name for one state (26 Dec 2026): the Invoices list, its filters, Home, Welcome and an invoice's own page call a
-// stopped invoice "Stopped", one that waits for a signature "Waits for Face ID" and one that may be paid "Ready to pay";
-// Home and Welcome count the same payments. By the page's own functions, in both languages.
+// One name for one state (26 Dec 2026): the Invoices list, its filters, Home and an invoice's own page call a
+// stopped invoice "Stopped", one that waits for a signature "Waits for Face ID" and one that may be paid "Ready to pay". By the page's own functions, in both languages.
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { OUTSIDE_WORDS } from "../cloud/src/consolePaidElsewhere.js";
@@ -20,30 +19,26 @@ const inv = (id: string, status: string, o: object = {}) => ({ id, status, vendo
 describe.each(["en", "nl"] as const)("one name for one state (%s)", (l) => {
   const n = NAMES[l], T = TODAY_WORDS[l], P = PAYMENT_WORDS[l], W = WELCOME_WORDS[l];
 
-  it("in the list, in the filters, on Home, on Welcome and on the invoice's page", () => {
+  it("in the list, in the filters, on Home and on the invoice's page", () => {
     const word = page<(s: string, w?: string) => string>("stWord", l);
     for (const s of ["blocked", "needs_review", "needs_vendor"]) expect(word(s, "words of the server"), s).toBe(n.stopped);
     expect(word("waiting_cfo", "Waits for the CFO's Face ID")).toBe(n.waits);
     expect(word("ready")).toBe(n.ready);
     expect([T.f_held, T.sh_held, STAGE_WORDS[l].stop, OUTSIDE_WORDS[l].st_check, OUTSIDE_WORDS[l].st_hold]).toEqual(Array(5).fill(n.stopped));
-    expect([MESSAGES[l]["filter.waiting_cfo"], T.sh_sign, T.need_h, W.r_sign]).toEqual(Array(4).fill(n.waits));
-    expect([MESSAGES[l]["status.ready"], T.f_ready, T.ready_h, W.r_ready]).toEqual(Array(4).fill(n.ready));
+    expect([MESSAGES[l]["filter.waiting_cfo"], T.sh_sign, T.need_h]).toEqual(Array(3).fill(n.waits));
+    expect([MESSAGES[l]["status.ready"], T.f_ready, T.ready_h]).toEqual(Array(3).fill(n.ready));
     expect([P.held, P.blocked, P.waiting_cfo]).toEqual([`${n.stopped}. {why}.`, `${n.stopped}. {why}.`, `${n.waits}.`]);
-    // The words these replaced are on none of the four.
+    // The words these replaced are on none of them, nor on the page a pilot starts on.
     const all = JSON.stringify([T, W, P]);
     expect(all).not.toMatch(l === "en" ? /\b(Held|held for|are held|is held|to send for signing|Ready to send|Waits for your signature|Waits for your Face ID)\b/ : /vastgehouden|Vastgehouden|aangehouden|Geblokkeerd|te laten tekenen|Wacht op je handtekening|Wacht op jouw Face ID/);
   });
 
-  it("Welcome's numbers are Home's: stopped, waiting for Face ID, paid; what is only ready is a row and in no number", () => {
+  it("Home counts what is stopped, what waits for Face ID and what is ready, each once: one that was signed or paid is in none", () => {
     const items = [inv("AP-1", "waiting_cfo"), inv("AP-2", "waiting_cfo"), inv("AP-3", "waiting_cfo"), inv("AP-4", "ready"), inv("AP-5", "ready", { total: "90.00" }), inv("AP-6", "blocked"), inv("AP-7", "needs_review"), inv("AP-8", "paid", { total: "80.00" }), inv("AP-9", "paid")];
     const H = { stands: { "AP-3": "signed" }, paid: [{ invoice_id: "AP-8", by: "alone" }, { invoice_id: "AP-9", by: "signed" }] };
-    const { home, lanes } = page<{ home: (m: object, i: object[], s: object) => { sign: object[]; held: object[]; ready: object[] }; lanes: () => { el: FakeElement; set: (i: object[], h: object, on: boolean) => void } }>("({home:homeCount,lanes:wlLanes})", l);
-    const Q = home({ scopes: ["approve", "admin"] }, items, H.stands), box = lanes(); box.set(items, H, true);
-    const lane = (k: string) => box.el.descendants().find((e) => e.id === `wl-lane-${k}`)!, number = (k: string) => textOf(lane(k).descendants().find((e) => e.tagName === "b" && e.className === "num"));
+    const home = page<(m: object, i: object[], s: object) => { sign: object[]; held: object[]; ready: object[] }>("homeCount", l);
+    const Q = home({ scopes: ["approve", "admin"] }, items, H.stands);
     expect([Q.held.length, Q.sign.length, Q.ready.length]).toEqual([2, 2, 2]);
-    expect([number("stop"), number("sign"), number("pays")]).toEqual(l === "en" ? ["2", "2 waiting", "1 paid"] : ["2", "2 wachten", "1 betaald"]);
-    expect(textOf(lane("sign"))).toContain(n.ready);
-    expect(textOf(lane("pays"))).toContain(n.ready);
   });
 });
 

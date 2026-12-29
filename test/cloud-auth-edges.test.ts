@@ -31,11 +31,12 @@ describe("a company's first key", () => {
 describe("sign-in challenges", () => {
   it("a company has a bounded number open: one more is refused until some expire", async () => {
     const t = await c.tenant("busy", { bare: true });
-    for (let i = 0; i < MAX_OPEN_CHALLENGES; i++) await newChallenge(c.env.sql, t.id, NOW);
+    // Fifty at a time: one by one, two thousand of them took a slow machine more than the minute a test has (29 Dec 2026).
+    for (let i = 0; i < MAX_OPEN_CHALLENGES; i += 50) await Promise.all(Array.from({ length: Math.min(50, MAX_OPEN_CHALLENGES - i) }, () => newChallenge(c.env.sql, t.id, NOW)));
     await expect(newChallenge(c.env.sql, t.id, NOW)).rejects.toMatchObject({ status: 429, message: "too many sign-ins are open for this company; try again in a few minutes" });
     // Past their life the challenges go at once, and a new one is given.
     await expect(newChallenge(c.env.sql, t.id, new Date(NOW.getTime() + 24 * 3_600_000))).resolves.toMatchObject({ challenge_id: expect.stringMatching(/^c/) });
-  });
+  }, 120_000);
 });
 
 describe("enrolment", () => {

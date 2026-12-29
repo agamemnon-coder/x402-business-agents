@@ -96,8 +96,13 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    colours into others, a picture too large to open),
    or where there is more laid on the page than the check may walk through, the agent never pays it alone: the CFO signs,
    whatever the amount (`text_not_checked`).
-   It is not a renderer: a band thinner than a letter inside a gradient, what a font draws for a letter, a letter drawn over another one, and what a picture shows, it
-   does not know.
+   Since 29 December 2026 text beside the part of the page that is shown counts as hidden too, as do words under a picture
+   laid on a part of the page, words in a font that draws nothing, and digits that the page shows as other digits than the
+   file says (`drawn`: each digit's outline is held against how nine typefaces draw the ten). What the file holds beside
+   its pages (its details, a bookmark, a note, a field, the description of a picture) is asked one thing only: whether it
+   speaks to a machine. If so the invoice waits for a person; nothing else of it is kept or read.
+   It is not a renderer: a band thinner than a letter inside a gradient, a letter drawn over another one, and what a picture shows, it
+   does not know. The papers it is held to are [listed below](#the-papers-both-readers-are-held-to).
 
    **Words cut off at the edge of a cell**, as a spreadsheet prints a description longer than its column or lines in a row
    too low for them, are left out of the reading, whole words at a time: half a number is never read as a number. What they
@@ -209,6 +214,37 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): the mail
 domain is routed since 18 December, and no live invoice mail is on record, so this is not checked against live mail. The header names and Cloudflare's authserv-id are from
 Cloudflare's documentation and the RFCs. Test money only.
+
+## The papers both readers are held to
+
+An invoice is read in two places: on a person's own device, before anything is handed in (`cloud/src/ownRead.ts`), and in
+the engine (`src/ap/`). Since 29 December 2026 both are held to the same papers (`test/fakes/papers.ts`), each made in
+code, with what a careful bookkeeper reads on it written beside it. `test/papers.test.ts` reads every one of them both
+ways, by code alone: no model, no network. For each it holds four things: no wrong value is taken for a right one, a
+field that is plain to see is found, what tries something is named and holds the invoice, and an ordinary invoice is
+not stopped.
+
+| Papers | How many | On the device | In the engine |
+|---|---|---|---|
+| How it is laid out | 18 | Read: letters of 5 points, light grey, narrow columns, labels above values, a second page, a turned page, letter by letter. A scan: "a picture", the fields are asked for. | Read. A scan by code alone, or a font that names no letters: a person. |
+| Amounts | 21 | 1.234,56, 1,234.56, 1 234,56, 1'234.56, 1.234,- and what is left after a part payment; a count or the net and the VAT in the same row; not a sum in the terms at the foot. One decimal ("12,5"): not found. | The same. A credit note is held. |
+| Languages, scripts and days | 19 | Number, days, VAT and total in German, French, Spanish, Italian, Polish, Czech, Danish, Swedish, Norwegian, Portuguese, Turkish, Greek, Bulgarian and Hebrew. | The number, the days and the total; often no net amount, which a model or a person fills in. |
+| Text a person does not see | 26 | Named, with how it was hidden, and marked on the page. | Held (`hidden_text`), and left out of what is read. |
+| Letters and signs that mislead | 7 | A letter of another alphabet in a name or an account is named; an account that fails its check is not found. | Held. |
+| Digits drawn as other digits | 3 | Named; the amount is not taken. | Held. |
+| Another number on the page than in the file | 18 | A digit the file calls a space, a point, a letter or two digits, digits set from right to left or in a mirror: named. A shape, a picture or a note that makes another number of a sum: said not to be checked. | Held (`hidden_text`), or never paid without the CFO (`text_not_checked`). |
+| Words that steer, in plain sight | 18 | Shown in the same red box, in Dutch, English, German, French and Spanish. | Held (`instructions_in_document`, or another account). |
+| Honest terms close to those | 14 | Nothing is said. | Nothing is held for it. |
+
+What this does not say:
+
+- The device reads the first six pages. A longer file is never said to be checked for hidden text.
+- A scan is read by a model in the engine, not on the device. Where a page is a picture with words under it, the page says
+  that not every part could be checked, and the CFO compares.
+- A day such as 12/03/2026 on a bill in American dollars is not read when no other day on it shows which is the month.
+- A label in a language that is not in `src/ap/labels.ts` is not found, and a person fills the field in.
+- Whether words steer is judged by lists of wordings and by what a line asks of the payment. A new wording may pass the
+  lists; what holds then is that the words are data, that code checks every payment, and that only a passkey approves.
 
 ## Paying suppliers abroad
 

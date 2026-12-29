@@ -757,8 +757,8 @@ describe("the Worker's bundle", () => {
     const RULES = /^src\/policy\/(loosens|cardHours|deviceBoundWords|[a-zA-Z]+Rule)\.ts$/;
     expect(inputs.filter((p) => !RULES.test(p) && /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)
       || /^cloud\/src\/(engine\/)?node\.ts$/.test(p)).sort()).toEqual([
-      // Two small modules without imports of their own (28 Dec 2026): how a PDF hides text, and Claude's list prices.
-      "src/ap/pdfHidden.ts", "src/claude/pricing.ts"]);
+      // Three small modules without imports of their own (28 and 29 Dec 2026): the words before an invoice's fields, how a PDF hides text, and Claude's list prices.
+      "src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts"]);
     // By static imports, as above: a package the Worker loads lazily (import(), on first use) is not on its start path.
     const packages = new Set(inputs.flatMap((f) => all[f]!.imports.filter((x) => x.external && x.kind !== "dynamic-import").map((x) => x.path)));
     for (const heavy of ["better-sqlite3", "pdfkit", "unpdf", "viem", "playwright", "@anthropic-ai/sdk", "@simplewebauthn/server"]) expect(packages.has(heavy), heavy).toBe(false);
