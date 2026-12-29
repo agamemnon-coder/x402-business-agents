@@ -6,6 +6,7 @@
 // manages; it never pays: a payment is approved on the CFO's phone with Face ID, through the runner's approval flow.
 
 import { OVERVIEW_PLUS_CSS, OVERVIEW_PLUS_JS } from "./consoleOverviewPlus.js";
+import { named } from "./aiReader.js";
 import { CONSOLE_LOOK, flatten } from "./consoleLook.js";
 import { ASK_BUTTON_JS } from "./ask/page.js";
 import { SIGNIN_JS } from "./consoleSignIn.js";
@@ -3236,7 +3237,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
 <style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
-<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}
+<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
 }

@@ -5,8 +5,10 @@
 // claude.asking row before each call. The switches and the company's pool come from lane C (cloud/src/try): until it
 // lands, the stand-ins below say nothing is set, so Claude is off (switch_off) and nothing is spent.
 import type Anthropic from "@anthropic-ai/sdk";
+import type { Asker } from "../../../src/ap/read.js";
 import { ClaudeReader, MODELS } from "../../../src/claude/reader.js";
-import { budgetedClient, tryClaudeClient, type ClaudeAccess } from "../../../src/engine/budget.js";
+import type { DB } from "../../../src/db/open.js";
+import { budgetedClient, tryClaudeClient, type Budget, type ClaudeAccess } from "../../../src/engine/budget.js";
 import type { Sql } from "../store.js";
 import type { AiChainEnv, AiFetchOptions, AiStop } from "../../../src/lib/aiChain.js";
 import { d1Spend } from "./spend.js";
@@ -56,7 +58,15 @@ export const smokePool = async (): Promise<{ pool: string; address: string | nul
  * Each try asks the platform's switches and the caller's `stop` (the company's own choice) again.
  */
 export const BUSY_WAIT = { tries: 25, ms: 800 } as const;
+/**
+ * 29 Dec 2026: a reader that is not Claude, handed in by a host outside Cloudflare (the sandbox on Azure:
+ * src/azure/readers.ts readersFor). A function, so no setting or binding of a Worker can be one. It reads in Claude's
+ * place under the same reservation, caps, switches and choice of the company; the agents are Claude's, so they do not
+ * run beside it, and code decides alone.
+ */
+export type OtherReader = (db: DB, budget: Budget, on: { stop?: AiStop }) => Asker;
 export function claudeAccess(o: {
+  other?: OtherReader | undefined;
   engineClaude: string | undefined;
   key: string | undefined;
   sql: Sql;
@@ -82,13 +92,14 @@ export function claudeAccess(o: {
   /** Tests: the wait between tries when every turn is taken (BUSY_WAIT). */
   sleep?: (ms: number) => Promise<void>;
 }): ClaudeAccess | undefined {
-  if (o.engineClaude !== "on") return undefined;
-  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain, o.stop, o.told)))(o.key) : null;
+  const other = typeof o.other === "function" ? o.other : null;
+  if (o.engineClaude !== "on" && !other) return undefined;
+  const client = o.key && !other ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain, o.stop, o.told)))(o.key) : null;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {
     reserve: async (opts) => {
-      if (!client) return { ok: false, reason: "no_key" };
+      if (!client && !other) return { ok: false, reason: "no_key" };
       for (let n = 0; ; n++) {
         // The switches are read again on each try, and so is the company's own choice (`stop`): a cap reached, Claude
         // switched off or "read without AI" chosen while waiting refuses at once.
@@ -99,9 +110,9 @@ export function claudeAccess(o: {
         await sleep(BUSY_WAIT.ms);
       }
     },
-    reader: (db, budget, about) => new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true, ...(about ? { about } : {}) }),
+    reader: (db, budget, about) => other ? other(db, budget, o.stop ? { stop: o.stop } : {}) : new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true, ...(about ? { about } : {}) }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
-    agents: (budget, about) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null),
-    status: async () => (client ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),
+    ...(other ? { by: "azure" as const } : { agents: (budget: Budget, about?: string) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null) }),
+    status: async () => (client || other ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),
   };
 }

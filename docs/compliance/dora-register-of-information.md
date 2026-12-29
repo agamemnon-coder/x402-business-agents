@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 41](../assets/badges/providers-41-007f78.svg)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](../assets/badges/fields_to_fill-TODO~28owner~29-46596a.svg)](#what-the-owner-fills-in)&nbsp;[![money: test only](../assets/badges/money-test_only-007f78.svg)](#what-it-is)
+[![providers: 42](../assets/badges/providers-42-007f78.svg)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](../assets/badges/fields_to_fill-TODO~28owner~29-46596a.svg)](#what-the-owner-fills-in)&nbsp;[![money: test only](../assets/badges/money-test_only-007f78.svg)](#what-it-is)
 
 </div>
 
@@ -64,7 +64,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-41 providers the product's code calls (the register's 42 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+42 providers the product's code calls (the register's 43 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -83,6 +83,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Exact Online | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Odoo | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Microsoft (Entra ID, Graph, Business Central, Teams) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| Microsoft (Azure) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Apple (Sign in with Apple) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Mozilla (push messages to Firefox) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
@@ -129,6 +130,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Exact Online | TODO(owner) | Bookkeeping sink (opt-in) | optional | none: a developer app | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Any other bookkeeping sink, or none) | none: no provider has been audited by Purser |
 | Odoo | TODO(owner) | Bookkeeping sink (opt-in) | optional | none:  | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Any other bookkeeping sink, or none) | none: no provider has been audited by Purser |
 | Microsoft (Entra ID, Graph, Business Central, Teams) | TODO(owner) | Sign-in to Purser Cloud (opt-in); Invoice source and bookkeeping sink (opt-in); Approval alerts to the company's own Teams channel (opt-in) | optional | none: developer apps | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account; other invoice sources) | none: no provider has been audited by Purser |
+| Microsoft (Azure) | TODO(owner) | Would run and keep that sandbox, and read its invoices; never approves or pays | optional | none: recorded | yes (Restricted) | The region of the owner's resources (Sweden Central is planned) | no | TODO(owner): the register names a kind of substitute, not a provider (Leave it off) | none: no provider has been audited by Purser |
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | Sign-in to Purser Cloud (opt-in); Invoice source (opt-in) | optional | none: developer apps | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account; other invoice sources) | none: no provider has been audited by Purser |
 | Apple (Sign in with Apple) | TODO(owner) | Sign-in to Purser Cloud (opt-in) | optional | none: a developer account | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account) | none: no provider has been audited by Purser |
 | Mozilla (push messages to Firefox) | TODO(owner) | Tells an approver's own Firefox that something waits for their Face ID (opt-in) | optional | none: the browser's own push service, used without an account | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Another browser, or e-mail, WhatsApp, Slack or Teams alerts) | none: no provider has been audited by Purser |

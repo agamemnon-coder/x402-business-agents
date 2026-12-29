@@ -38,7 +38,8 @@ const SYSTEM = READER_SYSTEM;
 
 export interface Read<T> {
   value: T;
-  source: "claude" | "fallback";
+  /** Whose model answered, or the caller's fallback. "azure": the readers of the sandbox on Azure (src/azure/), never of this reader. */
+  source: "claude" | "azure" | "fallback";
   model: string | null;
   note?: string;
   /**
@@ -50,6 +51,8 @@ export interface Read<T> {
    * (src/ap/read.ts), so nothing is proposed or paid on the parser's reading alone.
    */
   held?: "unavailable" | "refused" | "malformed";
+  /** What a second reader saw where it gives no value, for the person who checks it ("2 accounts printed"); never a value (src/ap/secondReader.ts). */
+  unclear?: Partial<Record<string, string>>;
 }
 
 export function claudeClient(env = process.env): Anthropic | null {
@@ -280,7 +283,7 @@ export class ClaudeReader {
    * answer, and code checks it again. Falls back to `fallback()` on any failure, refusal or empty parse, like ask().
    */
   async askPdf<S extends z.ZodType>(
-    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; pdf: Uint8Array; effort?: "low" | "medium" | "high" },
+    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; pdf: Uint8Array; /** How many pages it has, for a reader that has to have read them all (src/azure/). */ pages?: number; effort?: "low" | "medium" | "high" },
     fallback: () => z.infer<S>,
   ): Promise<Read<z.infer<S>>> {
     const model = this.models[a.role] ?? MODELS[a.role];

@@ -14,6 +14,8 @@
 // The main currency is the one most rows moved in; other currencies are listed with their totals only.
 
 import { agentName } from "../../src/config/brand.js";
+import { readIsAi } from "../../src/lib/aiMark.js";
+import { aiName } from "../../src/lib/readBy.js";
 import type { TenantDb } from "./tenant.js";
 
 const cents = (a: unknown): number => (typeof a === "string" && /^-?\d+(\.\d{1,2})?$/.test(a) ? Math.round(Number(a) * 100) : 0);
@@ -69,7 +71,7 @@ export function feedLine(r: Audit): FeedItem | null {
       return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
     case "proposal.expired": return { ...base, text: `${r.subject ?? "A proposal"} expired without a decision; nothing moved`, tone: "info" };
     case "ap.corrected": return { ...base, text: `A person ${p.typed === true ? "typed what could not be read from" : "corrected what was read from"} ${r.subject ?? "an invoice"}`, tone: "info" };
-    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
+    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${readIsAi(s("read_by")) ? aiName(s("read_by")) : "Purser's code"}`, tone: "info" };
     case "ap.status": {
       const to = s("to");
       if (to === "waiting_cfo") return { ...base, text: `${r.subject} filed for the CFO's Face ID`, tone: "wait" };

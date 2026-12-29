@@ -247,6 +247,8 @@ describe("the engine's actions with Claude under caps (src/engine/host.ts)", () 
     const { access: b } = access();
     const withSpend = host({ ...b, status: async () => ({ on: true, cap_micros: 400_000, spent_micros: 123_456 }) });
     expect(await withSpend.host.status()).toMatchObject({ reader: "claude", spent_micros: 123_456 });
+    // Another reader than Claude (cloud/src/engine/claudeAccess.ts OtherReader) is named as what it is.
+    expect(await host({ ...b, status: async () => ({ on: true, cap_micros: 1, spent_micros: 0 }), by: "azure" }).host.status()).toMatchObject({ reader: "azure" });
     expect(await host().host.status()).toMatchObject({ reader: "parser", agents: "code", spent_micros: 0, cap_micros: null });
   });
 

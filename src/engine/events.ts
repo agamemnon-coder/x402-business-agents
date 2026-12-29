@@ -11,6 +11,7 @@
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 import { SILENT_AGENT } from "../lib/noProposal.js";
+import { reviewIsAi } from "../lib/aiMark.js";
 
 
 export interface EngineEvent {
@@ -152,8 +153,8 @@ const EVENTS: Record<string, Pick> = {
   "ap.booking_change_refused": NONE,
   "ap.booking_refused": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
-  // `by`: claude or code. Code's note stands at once; the model's, when it comes, is a second row (28 Dec 2026).
-  "ap.review_note": (p) => ({ status: p.status, by: typeof p.by === "string" ? (p.by.startsWith("claude:") ? "claude" : "code") : undefined }),
+  // `by`: whose model (claude), or code. Code's note stands at once; the model's, when it comes, is a second row (28 Dec 2026).
+  "ap.review_note": (p) => ({ status: p.status, by: typeof p.by === "string" ? (reviewIsAi(p.by) ? p.by.split(":")[0] : "code") : undefined }),
   "ap.reading_not_used": copy("model"),
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
@@ -368,7 +369,8 @@ const isMore = (v: unknown): v is string[] | Record<string, string> => typeof v 
 
 /** An audit row as a page may show it: the event's own short list of fields, and only values that are plain. */
 export function publicEvent(row: EventRow): EngineEvent {
-  const pick = Object.hasOwn(EVENTS, row.event) ? EVENTS[row.event] : undefined;
+  // What the readers of the sandbox on Azure write is shown as Claude's rows are, under their own name (src/azure/askOnce.ts).
+  const name = row.event.replace(/^azure\.(?=(?:read|fallback|asking|capped)$)/, "claude."), pick = Object.hasOwn(EVENTS, name) ? EVENTS[name] : undefined;
   const fields: EngineEvent["fields"] = {};
   if (pick) {
     let payload: Payload = {};
@@ -376,7 +378,7 @@ export function publicEvent(row: EventRow): EngineEvent {
       const parsed: unknown = JSON.parse(row.payload_json);
       if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) payload = parsed as Payload;
     } catch { /* a payload that does not parse carries nothing */ }
-    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v) || isMore(v)) fields[k] = v;
+    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v) || isMore(v)) fields[k] = k === "source" && v === "claude" && name !== row.event ? "azure" : v;
   }
   return { seq: row.seq, ts: row.ts, actor: row.actor, event: row.event, subject: pick ? row.subject : null, fields };
 }

@@ -290,6 +290,21 @@
       "code": ["src/workplace/", "src/erp/businessCentral.ts", "cloud/src/oidc.ts"]
     },
     {
+      "id": "microsoft-azure",
+      "name": "Microsoft (Azure)",
+      "service": "A second, separate sandbox with made-up invoices: it runs there, and once switched on Azure's AI reads them. No company uses it",
+      "functions": ["Would run and keep that sandbox, and read its invoices; never approves or pays"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "The owner's own Azure resources",
+      "data_shared": [{ "level": "Restricted", "what": "No company's data: what that sandbox keeps is made up" }],
+      "location": "The region of the owner's resources (Sweden Central is planned)",
+      "contract": "none recorded",
+      "substitutes": "Leave it off",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/azure/"]
+    },
+    {
       "id": "google",
       "name": "Google (Sign-In, Gmail, Drive, Sheets)",
       "service": "Sign-in, Gmail and Drive as invoice sources, Sheets",

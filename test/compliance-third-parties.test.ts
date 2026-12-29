@@ -48,6 +48,10 @@ const NOT_CALLED: Record<string, string> = {
   "developer.moneybird.com": "a link to Moneybird's documentation",
   "developers.cloudflare.com": "links to Cloudflare's documentation and pricing",
   "learn.microsoft.com": "links to Microsoft's documentation",
+  // 29 Dec 2026: what a token for Azure's AI services is made out to (src/azure/): a name in the question to the managed
+  // identity. The services' own addresses are settings of the sandbox on Azure, in the register's row microsoft-azure-ai.
+  "ai.azure.com": "the audience of a token for Azure OpenAI, a name and not a host called",
+  "cognitiveservices.azure.com": "the audience of a token for Document Intelligence, a name and not a host called",
   // 18 Dec 2026: the connect page links each vendor's own steps for people to read; the code never calls them.
   "docs.github.com": "links to GitHub's documentation (the Copilot MCP steps on /connect-ai)",
   "docs.mistral.ai": "links to Mistral's documentation (the Le Chat connector steps on /connect-ai)",

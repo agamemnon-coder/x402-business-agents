@@ -12,6 +12,7 @@
 //   An invoice a document: supplier, number, dates, lines with VAT, totals; the trail from read to booked as a stepper;
 //              the PDF as received; the ledger entries it produced
 // Every figure on these pages is read from the API's answer; nothing is typed in here.
+import { NOT_A_MODEL } from "../../src/lib/readBy.js";
 
 export const UI_JS = String.raw`
 ${/* --- Overview ----------------------------------------------------------------------------------------------------- */""}
@@ -237,7 +238,7 @@ async function booksView(){const onPage=running();
 }
 
 ${/* --- An invoice, as a document ------------------------------------------------------------------------------------ */""}
-const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
+const readIsAi=(r)=>!!r&&!${JSON.stringify(NOT_A_MODEL)}.includes(String(r));
 ${/* EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines. */""}
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
 ${/* One thing a check found, and under it the recorded text where the words leave it out (findingRest): a Dutch page hides no figure, no other bill and no reason. */""}
