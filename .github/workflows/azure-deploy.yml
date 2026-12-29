@@ -2,19 +2,24 @@
 # simulated bank. By hand only (Actions, azure-deploy, Run workflow), from main, and each job that signs in waits for the
 # owner's approval in the environment "azure". It has nothing to do with the Workers and deploy.yml.
 #
-#   build     no secret, no sign-in and no environment. Builds the server's image and the setup image, compiles the templates
-#             with a pinned compiler, and attests every file (SLSA build provenance, Sigstore)
-#   what-if   signed in; changes nothing. Shows what the templates would change: read it before the next approval
-#   deploy    signed in. Exactly the files of the build job, checked against their attestations; the images go to the registry
-#             and are used by digest. The server that runs is stopped, and gone, before the new one starts. Then its health
-#   stop      only when chosen: stops the server, keeps everything
+#   templates no secret, no sign-in, no package of npm's: compiles the templates with a compiler pinned by its SHA-256, and
+#             hands their checksums on as this job's output, which no other job can write
+#   build     no secret, no sign-in and no environment. Builds the server's image and the setup image and attests them (SLSA
+#             build provenance, Sigstore). npm's packages run here, so nothing that runs with the sign-in comes from here
+#   what-if   signed in; changes nothing. Shows what would change: read it before the next approval
+#   deploy    signed in. The script is the commit's own, from a checkout; the templates are checked against the checksums, the
+#             images against their attestations. The server that runs is stopped, and gone, before the new one starts
+#   stop      only when chosen: stops the server and keeps everything. It waits behind no other run, since it starts nothing. A
+#             run that is under way can still start a server after it: cancel that one too
 #
 # "first start" is once: it makes the sandbox's own keys inside Azure (never here), checks that the file share holds a lock and a
 # commit when processes are killed on it, and only then makes the data folder. The server refuses it on a folder that holds
-# anything; this workflow refuses it when there is a server.
+# anything; this workflow refuses it when there is a server, and "new version" when no first start ever got to its end.
 # No password or key of Azure's, as in azure-check.yml: GitHub's own OIDC token is traded for a short-lived one. The secrets
 # of the environment are identifiers, AZURE_ADMIN_KEYS (hashes of the admin's keys, never a key) and, if wanted,
-# AZURE_ALLOWED_RANGES (who may reach the server). None is given to the build.
+# AZURE_ALLOWED_RANGES (who may reach the server). None is given to the first two jobs.
+# Harden-Runner would send the hosts a job contacted to its maker, where everybody can read them for a public repository: the
+# jobs that sign in reach the sandbox's own addresses, so there it is told not to (disable-telemetry; it blocks all the same).
 name: azure-deploy
 on:
   workflow_dispatch:
@@ -30,9 +35,59 @@ on:
           - stop the server
 permissions: {}
 concurrency:
-  group: azure
+  # The stop has a way of its own: a run that waits for an approval holds everything behind it.
+  group: ${{ inputs.what == 'stop the server' && 'azure-stop' || 'azure' }}
   cancel-in-progress: false
 jobs:
+  templates:
+    if: github.ref == 'refs/heads/main' && inputs.what != 'stop the server'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.compile.outputs.sums }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub, and the Bicep compiler (NuGet).
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            api.nuget.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Compile the templates (Bicep, pinned by its SHA-256)
+        id: compile
+        env:
+          BICEP: 0.50.24
+          BICEP_SHA256: 241465bd948977a5ce272127d330ced921c21a99018302440cf4d3118f8313da
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/bicep.zip" "https://api.nuget.org/v3-flatcontainer/azure.bicep.commandline.linux-x64/$BICEP/azure.bicep.commandline.linux-x64.$BICEP.nupkg"
+          echo "$BICEP_SHA256  $RUNNER_TEMP/bicep.zip" | sha256sum -c --strict
+          unzip -q "$RUNNER_TEMP/bicep.zip" tools/bicep -d "$RUNNER_TEMP/bicep"
+          chmod +x "$RUNNER_TEMP/bicep/tools/bicep"
+          mkdir -p "$RUNNER_TEMP/azure-templates"
+          for t in foundation jobs app; do
+            "$RUNNER_TEMP/bicep/tools/bicep" lint "infra/azure/$t.bicep"
+            "$RUNNER_TEMP/bicep/tools/bicep" build "infra/azure/$t.bicep" --outfile "$RUNNER_TEMP/azure-templates/$t.json"
+          done
+          cd "$RUNNER_TEMP/azure-templates"
+          { echo "sums<<END"; sha256sum foundation.json jobs.json app.json; echo "END"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-templates
+          path: ${{ runner.temp }}/azure-templates
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     if: github.ref == 'refs/heads/main' && inputs.what != 'stop the server'
     runs-on: ubuntu-24.04
@@ -46,8 +101,8 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub and Node, npm, the two base images (Docker Hub, Google's distroless), the Bicep compiler (NuGet), and
-          # Sigstore with the Actions OIDC token for the attestation.
+          # GitHub and Node, npm, the two base images (Docker Hub, Google's distroless), and Sigstore with the Actions OIDC
+          # token for the attestation.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -61,7 +116,6 @@ jobs:
             auth.docker.io:443
             production.cloudfront.docker.com:443
             gcr.io:443
-            api.nuget.org:443
             pipelines.actions.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
             token.actions.githubusercontent.com:443
@@ -76,54 +130,39 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Compile the templates (Bicep, pinned by its SHA-256)
-        env:
-          BICEP: 0.50.24
-          BICEP_SHA256: 241465bd948977a5ce272127d330ced921c21a99018302440cf4d3118f8313da
-        run: |
-          set -euo pipefail
-          curl -sSfL -o "$RUNNER_TEMP/bicep.zip" "https://api.nuget.org/v3-flatcontainer/azure.bicep.commandline.linux-x64/$BICEP/azure.bicep.commandline.linux-x64.$BICEP.nupkg"
-          echo "$BICEP_SHA256  $RUNNER_TEMP/bicep.zip" | sha256sum -c --strict
-          unzip -q "$RUNNER_TEMP/bicep.zip" tools/bicep -d "$RUNNER_TEMP/bicep"
-          chmod +x "$RUNNER_TEMP/bicep/tools/bicep"
-          mkdir -p "$RUNNER_TEMP/azure-bundle"
-          for t in foundation jobs app; do
-            "$RUNNER_TEMP/bicep/tools/bicep" lint "infra/azure/$t.bicep"
-            "$RUNNER_TEMP/bicep/tools/bicep" build "infra/azure/$t.bicep" --outfile "$RUNNER_TEMP/azure-bundle/$t.json"
-          done
-          cp infra/azure/deploy.sh "$RUNNER_TEMP/azure-bundle/deploy.sh"
       - name: Build the server's image, and the setup image on top of it
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/azure-images"
           docker build -f cloud/node-host/Dockerfile -t purser-server .
           npx tsx infra/azure/setup/build.ts "$RUNNER_TEMP/azure-setup"
           docker build -f infra/azure/setup/Dockerfile --build-arg SERVER=purser-server -t purser-setup "$RUNNER_TEMP/azure-setup"
-          docker save purser-server -o "$RUNNER_TEMP/azure-bundle/server.tar"
-          docker save purser-setup -o "$RUNNER_TEMP/azure-bundle/setup.tar"
-          (cd "$RUNNER_TEMP/azure-bundle" && sha256sum -- *) > "$RUNNER_TEMP/azure-bundle.sha256"
-          { echo '```'; cat "$RUNNER_TEMP/azure-bundle.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Attest every file (SLSA build provenance)
+          docker save purser-server -o "$RUNNER_TEMP/azure-images/server.tar"
+          docker save purser-setup -o "$RUNNER_TEMP/azure-images/setup.tar"
+          (cd "$RUNNER_TEMP/azure-images" && sha256sum -- *) > "$RUNNER_TEMP/azure-images.sha256"
+          { echo '```'; cat "$RUNNER_TEMP/azure-images.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Attest both images (SLSA build provenance)
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-checksums: ${{ runner.temp }}/azure-bundle.sha256
+          subject-checksums: ${{ runner.temp }}/azure-images.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: azure-bundle
-          path: ${{ runner.temp }}/azure-bundle
+          name: azure-images
+          path: ${{ runner.temp }}/azure-images
           if-no-files-found: error
           retention-days: 7
 
   what-if:
-    needs: build
+    needs: [templates, build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: azure
     permissions:
+      contents: read
       id-token: write # the OIDC token Azure trades for its own
-      attestations: read # gh attestation verify reads the files' attestations
     env:
-      BUNDLE: azure-bundle
+      BUNDLE: azure-templates
       COMMIT: ${{ github.sha }}
       RUN: ${{ github.run_number }}-${{ github.run_attempt }}
       AZURE_CORE_COLLECT_TELEMETRY: "false"
@@ -133,57 +172,59 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (the artifact, the attestations and the trust roots gh reads), the OIDC token, Azure's sign-in and management.
+          disable-telemetry: true
+          # GitHub (the commit and the templates), the OIDC token, Azure's sign-in and management.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
             pipelines.actions.githubusercontent.com:443
             *.actions.githubusercontent.com:443
-            tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
-            tmaproduction.blob.core.windows.net:443
             login.microsoftonline.com:443
             management.azure.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: azure-bundle
-          path: azure-bundle
-      - name: Verify every file (signed by this workflow, for this commit, on a GitHub-hosted runner)
+          name: azure-templates
+          path: azure-templates
+      - name: The templates are the ones that were compiled from this commit
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          SUMS: ${{ needs.templates.outputs.sums }}
         run: |
           set -euo pipefail
-          for f in deploy.sh foundation.json jobs.json app.json server.tar setup.tar; do
-            gh attestation verify "$BUNDLE/$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/azure-deploy.yml" --source-digest "$COMMIT" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
-          done
-          test "$(find "$BUNDLE" -type f | wc -l)" = 6
+          test "$(wc -l <<< "$SUMS")" = 3
+          cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
       - name: Sign in with GitHub's token, no password
         env:
           CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        run: bash "$BUNDLE/deploy.sh" sign_in
+        run: bash infra/azure/deploy.sh sign_in
       - name: What would change (nothing is changed here)
         env:
+          WHAT: ${{ inputs.what }}
           ADMIN_KEYS: ${{ secrets.AZURE_ADMIN_KEYS }}
           ALLOWED_RANGES: ${{ secrets.AZURE_ALLOWED_RANGES }}
-        run: bash "$BUNDLE/deploy.sh" what_if
+        run: bash infra/azure/deploy.sh what_if
       - name: Sign out, and leave no file of it
         if: always()
         run: az account clear; rm -rf "$RUNNER_TEMP/azure"
 
   deploy:
-    needs: what-if
+    needs: [templates, build, what-if]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     environment: azure
     permissions:
+      contents: read
       id-token: write # the OIDC token Azure trades for its own
-      attestations: read # gh attestation verify reads the files' attestations
+      attestations: read # gh attestation verify reads the images' attestations
     env:
-      BUNDLE: azure-bundle
+      BUNDLE: azure-templates
+      IMAGES: azure-images
       COMMIT: ${{ github.sha }}
       RUN: ${{ github.run_number }}-${{ github.run_attempt }}
       AZURE_CORE_COLLECT_TELEMETRY: "false"
@@ -193,7 +234,9 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # As what-if, with the sandbox's own registry and the server's own address, whose names are made by Azure.
+          disable-telemetry: true
+          # As what-if, with the attestations of the images and the trust roots gh reads, the sandbox's own registry, and the
+          # server's own address. The last two have names that Azure makes.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -206,69 +249,98 @@ jobs:
             management.azure.com:443
             *.azurecr.io:443
             *.swedencentral.azurecontainerapps.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: azure-bundle
-          path: azure-bundle
-      - name: Verify every file (signed by this workflow, for this commit, on a GitHub-hosted runner)
+          name: azure-templates
+          path: azure-templates
+      - name: The templates are the ones that were compiled from this commit
+        env:
+          SUMS: ${{ needs.templates.outputs.sums }}
+        run: |
+          set -euo pipefail
+          test "$(wc -l <<< "$SUMS")" = 3
+          cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: azure-images
+          path: azure-images
+      - name: Verify both images (signed by this workflow, for this commit, on a GitHub-hosted runner)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for f in deploy.sh foundation.json jobs.json app.json server.tar setup.tar; do
-            gh attestation verify "$BUNDLE/$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/azure-deploy.yml" --source-digest "$COMMIT" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
+          for f in server.tar setup.tar; do
+            gh attestation verify "$IMAGES/$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/azure-deploy.yml" --source-digest "$COMMIT" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
           done
-          test "$(find "$BUNDLE" -type f | wc -l)" = 6
       - name: Sign in with GitHub's token, no password
         env:
           CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        run: bash "$BUNDLE/deploy.sh" sign_in
+        run: bash infra/azure/deploy.sh sign_in
       - name: A first start is once
         if: inputs.what == 'first start'
-        run: bash "$BUNDLE/deploy.sh" no_server_yet
+        run: bash infra/azure/deploy.sh no_server_yet
       - name: The foundation
-        run: bash "$BUNDLE/deploy.sh" foundation
-      - name: The images, by digest
-        run: bash "$BUNDLE/deploy.sh" push_images
-      - name: The setup jobs
+        if: inputs.what != 'check the share'
+        run: bash infra/azure/deploy.sh foundation
+      - name: The setup jobs, with their image by its digest
         if: inputs.what != 'new version'
-        run: bash "$BUNDLE/deploy.sh" jobs_ready
+        run: |
+          bash infra/azure/deploy.sh push_setup
+          bash infra/azure/deploy.sh jobs_ready
       - name: The sandbox's own keys, made inside Azure, never replaced
         if: inputs.what == 'first start'
-        run: bash "$BUNDLE/deploy.sh" make_keys
+        run: bash infra/azure/deploy.sh make_keys
+      # A sign-in lasts an hour, and each of these can take most of one.
+      - name: Sign in again
+        if: inputs.what != 'new version'
+        env:
+          CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: bash infra/azure/deploy.sh sign_in
       - name: Does the share hold a lock and a commit? Without that no server starts on it
         if: inputs.what != 'new version'
-        run: bash "$BUNDLE/deploy.sh" check_share
-      - name: Sign in again (a sign-in lasts an hour, and the check takes a part of it)
+        run: bash infra/azure/deploy.sh check_share
+      - name: Sign in again, after the check
         if: inputs.what == 'first start'
         env:
           CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        run: bash "$BUNDLE/deploy.sh" sign_in
+        run: bash infra/azure/deploy.sh sign_in
       - name: The data folder, once
         if: inputs.what == 'first start'
-        run: bash "$BUNDLE/deploy.sh" first_start
+        run: bash infra/azure/deploy.sh first_start
+      - name: The server's image, by its digest
+        if: inputs.what != 'check the share'
+        run: bash infra/azure/deploy.sh push_server
       - name: Would Azure take the new server?
         if: inputs.what != 'check the share'
         env:
           ADMIN_KEYS: ${{ secrets.AZURE_ADMIN_KEYS }}
           ALLOWED_RANGES: ${{ secrets.AZURE_ALLOWED_RANGES }}
-        run: bash "$BUNDLE/deploy.sh" app_valid
+        run: bash infra/azure/deploy.sh app_valid
       - name: Stop the server that runs, and see that it is gone
         if: inputs.what != 'check the share'
-        run: bash "$BUNDLE/deploy.sh" stop_old
+        run: bash infra/azure/deploy.sh stop_old
       - name: Start the new one
         if: inputs.what != 'check the share'
-        run: bash "$BUNDLE/deploy.sh" app
+        run: bash infra/azure/deploy.sh app
       - name: Is it healthy?
         if: inputs.what != 'check the share'
         env:
           ALLOWED_RANGES: ${{ secrets.AZURE_ALLOWED_RANGES }}
-        run: bash "$BUNDLE/deploy.sh" healthy
+        run: bash infra/azure/deploy.sh healthy
+      - name: Keep the last five images of each kind
+        if: inputs.what != 'check the share'
+        run: bash infra/azure/deploy.sh tidy
       - name: Sign out, and leave no file of it
         if: always()
         run: az account clear; rm -rf "$RUNNER_TEMP/azure"
@@ -282,7 +354,6 @@ jobs:
       contents: read
       id-token: write # the OIDC token Azure trades for its own
     env:
-      BUNDLE: infra/azure
       AZURE_CORE_COLLECT_TELEMETRY: "false"
       AZURE_CORE_OUTPUT: none
     steps:
@@ -290,6 +361,7 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
+          disable-telemetry: true
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -299,15 +371,16 @@ jobs:
             management.azure.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Sign in with GitHub's token, no password
         env:
           CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        run: bash "$BUNDLE/deploy.sh" sign_in
+        run: bash infra/azure/deploy.sh sign_in
       - name: Stop it, and see that it is gone
-        run: bash "$BUNDLE/deploy.sh" stop_old
+        run: bash infra/azure/deploy.sh stop_old
       - name: Sign out, and leave no file of it
         if: always()
         run: az account clear; rm -rf "$RUNNER_TEMP/azure"

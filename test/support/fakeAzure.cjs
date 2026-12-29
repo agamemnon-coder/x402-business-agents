@@ -21,13 +21,19 @@ if (tool === "skopeo") {
   done();
 }
 const line = args.join(" ");
+const SUB = "/subscriptions/11111111-2222-4333-8444-555555555555/resourceGroups/purser-azure";
+// "fails": the next n questions of this kind (a word in the call) get no answer, as on a lost connection or a 5xx.
+for (const [word, n] of Object.entries(w.fails ?? {})) if (n > 0 && line.includes(word)) { w.fails[word]--; fail(`ERROR: (ServiceUnavailable) try again, about ${SUB} and the object 99999999-aaaa-4bbb-8ccc-dddddddddddd`); }
 if (line.startsWith("group list")) done(w.groups ?? "purser-azure");
-if (line.startsWith("group show")) done("/subscriptions/the-subscription/resourceGroups/purser-azure");
+if (line.startsWith("group show")) done(w.groupIs ?? SUB);
+if (line.startsWith("resource list") && line.includes("containerApps")) done(String(w.servers ?? (w.app ? 1 : 0)));
 if (line.startsWith("resource list")) done(after("--resource-type").endsWith("vaults") ? "purser-tail123" : "pursertail123");
+if (line.startsWith("acr repository list")) done((w.repositories ?? []).join("\n"));
+if (line.startsWith("acr repository delete")) { w.repositories = w.repositories.filter((r) => r !== after("--repository")); done(); }
 if (line.startsWith("acr login")) done("registry-token");
 if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? [] });
 if (line.startsWith("deployment group")) {
-  if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about /subscriptions/the-subscription/x"}`);
+  if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about ${SUB}/x"}`);
   const template = after("--template-file");
   if (args[2] === "create" && template.endsWith("app.json")) {
     const p = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
@@ -35,14 +41,17 @@ if (line.startsWith("deployment group")) {
     w.app.given = p;
     // What Azure would do if nobody had stopped the old one.
     w.twoAtOnce = Object.values(w.app.revisions).some((r) => r.active || r.replicas > 0);
-    w.app.revisions[`purser--${p.suffix.value}`] = { active: true, replicas: 1, health: w.newHealth ?? "Healthy" };
+    w.app.revisions[`purser--${p.suffix.value}`] = { active: true, replicas: 1, health: w.newHealth ?? "Healthy", image: p.image.value };
   }
   done();
 }
 if (args[0] === "rest") {
   const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];
-  const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"/subscriptions/the-subscription"}})`, 3);
-  if (w.down && path.includes(w.down)) fail("ERROR: Internal Server Error /subscriptions/the-subscription");
+  const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"${SUB}"}})`, 3);
+  // An address without a group in it is a 404 too, and says nothing about what is in the group.
+  if (!after("--url").includes(SUB)) fail(`ERROR: Not Found({"error":{"code":"InvalidResourceType","message":"no such type"}})`);
+  if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
+  if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
   let m;
   if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notFound(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` } }); }
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
@@ -52,16 +61,19 @@ if (args[0] === "rest") {
     if (last?.name.endsWith("-new")) last.properties.status = w.jobEnds ?? "Succeeded";
     done({ value });
   }
+  if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
   if (!w.app) notFound();
   if (/containerApps\/purser$/.test(path)) done({ properties: { configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
   if ((m = /revisions\/([^/]+)\/deactivate$/.exec(path))) { w.app.revisions[m[1]].active = false; done(); }
   if ((m = /revisions\/([^/]+)\/replicas$/.exec(path))) {
-    const r = w.app.revisions[m[1]], value = Array.from({ length: r.replicas }, () => ({ name: "r" }));
+    const r = w.app.revisions[m[1]];
+    if (r.noList) { if (!r.active) r.replicas = Math.max(0, r.replicas - 1); notFound(); }
+    const value = Array.from({ length: r.replicas }, () => ({ name: "r" }));
     // A container takes its time to end.
     if (!r.active && r.replicas && !w.stuck) r.replicas--;
     done({ value });
   }
-  const shown = ([name, r]) => ({ name, properties: { active: r.active, healthState: r.health, runningState: r.health === "Healthy" ? "RunningAtMaxScale" : "Failed" } });
+  const shown = ([name, r]) => ({ name, properties: { active: r.active, replicas: r.replicas, template: { containers: [{ image: r.image ?? "" }] }, healthState: r.health, runningState: r.health === "Healthy" ? "RunningAtMaxScale" : "Failed" } });
   if (/revisions$/.test(path) && method === "get") done({ value: Object.entries(w.app.revisions).map(shown) });
   if ((m = /revisions\/([^/]+)$/.exec(path))) { if (!w.app.revisions[m[1]]) notFound(); done(shown([m[1], w.app.revisions[m[1]]])); }
 }

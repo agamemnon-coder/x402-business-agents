@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # The steps of .github/workflows/azure-deploy.yml: the sandbox of Purser Cloud on Azure, test money only. Each is one word:
 #   bash infra/azure/deploy.sh <step>
-# It runs only in that workflow, after its sign-in, with the files the build job made and attested in $BUNDLE. The public log
-# gets words and names, never an identifier of the subscription, an address of the sandbox or a value.
+# It runs only in that workflow, from a checkout of the commit, after its sign-in, with the templates in $BUNDLE and the images
+# in $IMAGES. The public log gets words, codes and names of this repository, never an identifier of the subscription, an address
+# of the sandbox or a value: what Azure's tools say themselves goes to a file that is removed at the end.
+#
+# What Azure did not say is never taken for "there is none". Only the answer 404 with the code ResourceNotFound is; anything
+# else is asked a few times more, and then stops the run (or, where the question is asked in a loop, is no yes).
 set -euo pipefail
 umask 077
 
@@ -13,49 +17,79 @@ API_APP=2025-07-01
 API_VAULT=2024-11-01
 KEYS=(session-secret oauth-token-key purser-dek-pq-key purser-cloud-checkpoint-key purser-cloud-checkpoint-pq-key purser-enrolment-seal-key)
 POLL=${POLL_SECONDS:-10}
+TRIES=4
+KEEP_IMAGES=5
 WORK=${RUNNER_TEMP:?}/azure
 mkdir -p "$WORK"
 
 say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
 stop() { echo "::error::$*"; exit 1; }
 hide() { [ -z "$1" ] || echo "::add-mask::$1"; }
+# The codes in what Azure's tools said, and nothing else of it.
+codes() { { grep -oE '"code" *: *"[A-Za-z]+"|\([A-Z][A-Za-z]+\)|AADSTS[0-9]+' "$WORK/error" || true; } | tr -d '"()' | sed 's/^code *: *//' | sort -u | head -8 | paste -sd ' ' -; }
 
-group_id() { az group show --name "$GROUP" --query id -o tsv; }
-# Asks Azure's own management; the answer goes to a file, never to the log. 0: it is there, 4: it is not, else it stops.
-ask() { # <method> <path under the group> <api version> <file>
-  local id
-  id=$(group_id)
-  if az rest --method "$1" --url "$ARM$id/providers/$2?api-version=$3" -o json > "$4" 2> "$WORK/error"; then return 0; fi
-  if grep -qE "NotFound|Not Found" "$WORK/error"; then return 4; fi
-  stop "Azure did not answer as expected ($1 ${2%%/*})"
+# The group's own id, into $WORK/group. Without it every question below would be asked about something else.
+group() {
+  local n id
+  [ ! -s "$WORK/group" ] || return 0
+  for ((n = 1; n <= TRIES; n++)); do
+    if id=$(az group show --name "$GROUP" --query id -o tsv 2> "$WORK/error") && [[ "$id" =~ ^/subscriptions/[0-9a-fA-F-]{36}/resource[gG]roups/$GROUP$ ]]; then
+      echo "$id" > "$WORK/group"
+      return 0
+    fi
+    sleep "$POLL"
+  done
+  stop "Azure did not say where the resource group $GROUP is ($(codes)); nothing was asked or changed"
 }
-there() { local code=0; ask get "$1" "$2" "$WORK/there.json" || code=$?; [ "$code" = 0 ]; }
-only() { # the name of the one resource of this type
+
+# Asks Azure's own management; the answer goes to a file. 0: this is the answer. 4: Azure says that there is no such thing.
+# 5: not known, also after a few more tries. Starting a job is asked once: twice could be two.
+ask() { # <method> <path under the group> <api version> <file>
+  local n tries=$TRIES
+  group
+  case "$1 $2" in "post "*/start) tries=1 ;; esac
+  for ((n = 1; n <= tries; n++)); do
+    if az rest --method "$1" --url "$ARM$(cat "$WORK/group")/providers/$2?api-version=$3" -o json > "$4" 2> "$WORK/error"; then return 0; fi
+    if grep -qE '"code" *: *"ResourceNotFound"' "$WORK/error"; then return 4; fi
+    [ "$n" = "$tries" ] || sleep "$POLL"
+  done
+  return 5
+}
+unclear() { stop "Azure did not answer as expected about $1 ($(codes)). $2"; }
+# Yes or no; anything else stops here. The answer is in there.json.
+there() { # <path> <api version> <what it is> <what to say when it is not known>
+  local code=0
+  ask get "$1" "$2" "$WORK/there.json" || code=$?
+  case "$code" in 0) return 0 ;; 4) return 1 ;; *) unclear "$3" "$4" ;; esac
+}
+server_there() { there "Microsoft.App/containerApps/$APP" "$API_APP" "the server" "Whether one runs is not known, so nothing new was started"; }
+only() { # the name of the one resource of this type, into $WORK/only
   local names
-  names=$(az resource list --resource-group "$GROUP" --resource-type "$1" --query "[].name" -o tsv)
+  names=$(az resource list --resource-group "$GROUP" --resource-type "$1" --query "[].name" -o tsv 2> "$WORK/error") || unclear "${1#*/}" "Nothing was changed"
   [ "$(wc -w <<< "$names")" = 1 ] || stop "there must be one ${1#*/} in $GROUP, and there are $(wc -w <<< "$names")"
   hide "$names"
   echo "$names" > "$WORK/only"
 }
 
 sign_in() {
-  local name token
+  local name token groups
   for name in CLIENT TENANT SUBSCRIPTION; do
     [[ "${!name:-}" =~ ^[0-9a-fA-F-]{36}$ ]] || stop "AZURE_${name}_ID is missing in the environment azure, or is not an identifier"
   done
   token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api%3A%2F%2FAzureADTokenExchange" | jq -er .value)
   hide "$token"
-  az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token"
-  az account set --subscription "$SUBSCRIPTION"
+  az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token" > /dev/null 2> "$WORK/error" || stop "Azure did not let this repository in ($(codes))"
+  az account set --subscription "$SUBSCRIPTION" > /dev/null 2> "$WORK/error" || stop "the subscription is not one it may use ($(codes))"
+  groups=$(az group list --query "[].name" -o tsv 2> "$WORK/error") || stop "Azure did not say which groups it reaches ($(codes))"
   # Container Apps keeps the address and the balancer of the environment in a group of its own, whose name begins so.
-  [ "$(az group list --query "[?!starts_with(name, 'ME_')].name" -o tsv)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other"
+  [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other"
 }
 
 # What a deployment would change: the kind of change, the type, and which properties. No name's tail and no value.
 changes() { # <template> <parameters or nothing> <title>
   local more=()
   [ -z "$2" ] || more=(--parameters "@$2")
-  az deployment group what-if --resource-group "$GROUP" --template-file "$BUNDLE/$1.json" "${more[@]}" --no-pretty-print -o json > "$WORK/what-if.json" 2> "$WORK/error" || stop "the what-if of $1 failed: $(grep -oE '"?code"?: *"?[A-Za-z]+' "$WORK/error" | sort -u | head -5 | tr '\n' ' ')"
+  az deployment group what-if --resource-group "$GROUP" --template-file "$BUNDLE/$1.json" "${more[@]}" --no-pretty-print -o json > "$WORK/what-if.json" 2> "$WORK/error" || stop "the what-if of $1 failed ($(codes))"
   say "### $3"
   say ""
   jq -r '
@@ -67,16 +101,37 @@ changes() { # <template> <parameters or nothing> <title>
   say ""
   if jq -e 'any(.changes[]; .changeType == "Delete")' "$WORK/what-if.json" > /dev/null; then stop "it would delete something: nothing here is meant to"; fi
 }
+# Azure can only compare what stands on something that is there. Before that: what the template makes, from the template.
+planned() { # <template> <title>
+  say "### $2"
+  say ""
+  say "Cannot be compared yet: what it stands on is not there. It makes:"
+  say ""
+  jq -r '.resources | (if type == "object" then [.[]] else . end) | map(select(.existing != true) | .type) | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
+  say ""
+}
+
+# A name for an image that is not in the registry yet: it always shows as a change.
+not_pushed() { echo "not.pushed.yet/purser@sha256:$(printf '0%.0s' {1..64})"; }
 
 what_if() {
-  changes foundation "" "The foundation: network, storage, vault, registry, logs, identities, environment"
-  if there "Microsoft.App/containerApps/$APP" "$API_APP"; then
+  if [ "$WHAT" != "check the share" ]; then changes foundation "" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
+  if [ "$WHAT" != "new version" ]; then
+    if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
+      not_pushed > "$WORK/setup.image"
+      jobs_parameters
+      changes jobs "$WORK/jobs.parameters.json" "The setup jobs"
+    else
+      planned jobs "The setup jobs"
+    fi
+  fi
+  if [ "$WHAT" = "check the share" ]; then return 0; fi
+  if server_there; then
     key_versions
-    # The image is not in the registry yet, so its digest here is made up: it always shows as a change.
-    app_parameters "not.pushed.yet/purser@sha256:$(printf '0%.0s' {1..64})"
+    app_parameters "$(not_pushed)"
     changes app "$WORK/app.parameters.json" "The server"
   else
-    say "The server is not there yet, so only its foundation could be compared."
+    planned app "The server"
   fi
 }
 
@@ -88,46 +143,78 @@ foundation() {
 deploy() { # <template> <parameters or nothing>
   local more=()
   [ -z "$2" ] || more=(--parameters "@$2")
-  az deployment group create --resource-group "$GROUP" --name "purser-$1-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none 2> "$WORK/error" && return 0
-  echo "Azure refused it: $(grep -oE '"?code"?: *"?[A-Za-z]+' "$WORK/error" | sort -u | head -8 | tr '\n' ' ')(the whole answer: portal, $GROUP, Deployments, purser-$1-$RUN)"
+  az deployment group create --resource-group "$GROUP" --name "purser-$1-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none > /dev/null 2> "$WORK/error" && return 0
+  echo "Azure refused it: $(codes) (the whole answer: portal, $GROUP, Deployments, purser-$1-$RUN)"
   return 1
 }
 
-# The two images of the build job, as they were attested, into the registry; from here on they are known by their digests.
-push_images() {
-  local registry token image digest
+# An image of the build job, as it was attested, into the registry; from here on it is known by its digest. Each run has a
+# repository of its own: skopeo first asks a repository whether it has a layer, the registry may answer a yes with an address
+# of Azure's storage, and this job reaches no storage. A new repository has nothing, so it is never sent there.
+push() { # <image>
+  local registry token digest
   only Microsoft.ContainerRegistry/registries
   registry=$(cat "$WORK/only")
-  token=$(az acr login --name "$registry" --expose-token --query accessToken -o tsv 2> /dev/null) || stop "the registry did not let this identity in"
+  token=$(az acr login --name "$registry" --expose-token --query accessToken -o tsv 2> "$WORK/error") || stop "the registry did not let this identity in ($(codes))"
   hide "$token"
-  skopeo login "$registry.azurecr.io" --username 00000000-0000-0000-0000-000000000000 --password-stdin <<< "$token" > /dev/null
-  for image in server setup; do
-    skopeo copy --quiet --retry-times 3 --digestfile "$WORK/$image.digest" "docker-archive:$BUNDLE/$image.tar" "docker://$registry.azurecr.io/purser-$image:$COMMIT-$RUN"
-    digest=$(cat "$WORK/$image.digest")
-    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || stop "the registry gave no digest for the image $image"
-    echo "$registry.azurecr.io/purser-$image@$digest" > "$WORK/$image.image"
-    say "- Image \`$image\`: \`$digest\`"
-  done
+  skopeo login "$registry.azurecr.io" --username 00000000-0000-0000-0000-000000000000 --password-stdin <<< "$token" > /dev/null 2> "$WORK/error" || stop "the registry did not take the sign-in"
+  skopeo copy --quiet --retry-times 3 --digestfile "$WORK/$1.digest" "docker-archive:$IMAGES/$1.tar" "docker://$registry.azurecr.io/purser-$1-r$RUN:$COMMIT" > /dev/null 2> "$WORK/error" || stop "the image $1 did not get into the registry"
+  digest=$(cat "$WORK/$1.digest")
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || stop "the registry gave no digest for the image $1"
+  echo "$registry.azurecr.io/purser-$1-r$RUN@$digest" > "$WORK/$1.image"
+  say "- Image \`$1\`: \`$digest\`"
   skopeo logout "$registry.azurecr.io" > /dev/null
+}
+push_server() { push server; }
+push_setup() { push setup; }
+
+# The last few images of each kind stay, and any that a version or a job still names. Never a reason to call the run failed.
+tidy() {
+  local registry repos kind repo used
+  only Microsoft.ContainerRegistry/registries
+  registry=$(cat "$WORK/only")
+  : > "$WORK/used"
+  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start; do
+    used=0
+    ask get "Microsoft.App/$path" "$API_APP" "$WORK/uses.json" || used=$?
+    case "$used" in 0) jq -r '.. | objects | .image? // empty | strings' "$WORK/uses.json" >> "$WORK/used" ;; 4) ;; *) echo "::warning::which images are in use is not known, so none was removed"; return 0 ;; esac
+  done
+  repos=$(az acr repository list --name "$registry" -o tsv 2> "$WORK/error") || { echo "::warning::the registry's list could not be read, so no image was removed"; return 0; }
+  for kind in server setup; do
+    while IFS= read -r repo; do
+      [ -n "$repo" ] || continue
+      if grep -qF "/$repo@" "$WORK/used"; then continue; fi
+      if az acr repository delete --name "$registry" --repository "$repo" --yes > /dev/null 2> "$WORK/error"; then say "- Old image removed: \`$repo\`"; else echo "::warning::$repo could not be removed"; fi
+    done < <(grep -E "^purser-$kind-r[0-9]+-[0-9]+$" <<< "$repos" | sed 's/^\(.*-r\)\([0-9]*\)-\([0-9]*\)$/\2 \3 &/' | sort -k1,1nr -k2,2nr | tail -n "+$((KEEP_IMAGES + 1))" | cut -d' ' -f3)
+  done
 }
 
 # ---- The first start, and the check that comes before it.
 
-jobs_ready() {
+jobs_parameters() {
   jq -n --arg image "$(cat "$WORK/setup.image")" '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: { image: { value: $image } } }' > "$WORK/jobs.parameters.json"
+}
+jobs_ready() {
+  jobs_parameters
   deploy jobs "$WORK/jobs.parameters.json" || stop "the setup jobs were not made"
 }
 
-runs_of() { ask get "Microsoft.App/jobs/$1/executions" "$API_APP" "$WORK/executions.json" || stop "the job $1 is not there"; }
+runs_of() { # <job>; 4: there is no such job
+  local code=0
+  ask get "Microsoft.App/jobs/$1/executions" "$API_APP" "$WORK/executions.json" || code=$?
+  [ "$code" != 5 ] || unclear "the job $1" "Look in the portal whether it still runs"
+  [ "$code" != 0 ] || jq -e '.value | type == "array"' "$WORK/executions.json" > /dev/null || unclear "the job $1" "Look in the portal whether it still runs"
+  return "$code"
+}
 run_job() { # <job> <seconds>
   local before execution="" status="not started" by
-  runs_of "$1"
+  runs_of "$1" || stop "the job $1 is not there"
   before=$(jq -c '[.value[].name]' "$WORK/executions.json")
-  # The answer may come without the run's name, so the new one is found on the list.
-  ask post "Microsoft.App/jobs/$1/start" "$API_APP" "$WORK/started.json" || stop "the job $1 is not there"
+  # The answer may come without the run's name, or not at all, so the new one is found on the list.
+  ask post "Microsoft.App/jobs/$1/start" "$API_APP" "$WORK/started.json" || echo "Azure did not confirm the start of $1; its list of runs is looked at"
   by=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$by" ]; do
-    runs_of "$1"
+    runs_of "$1" || stop "the job $1 is not there"
     read -r execution status < <(jq -r --argjson before "$before" '[.value[] | select(.name as $n | $before | index($n) | not)] | first | if . == null then "none none" else "\(.name) \(.properties.status // .status // "Unknown")" end' "$WORK/executions.json")
     case "$status" in
       Succeeded) say "- \`$1\`: succeeded"; return 0 ;;
@@ -138,14 +225,19 @@ run_job() { # <job> <seconds>
   echo "What $execution said is in the workspace purser-logs some minutes later: ContainerAppConsoleLogs | where JobName == '$1' | order by TimeGenerated desc"
   stop "the job $1 did not succeed ($status)"
 }
+# Was the data folder made? Only the job that makes it can say so from here.
+data_made() { runs_of purser-first-start && jq -e 'any(.value[]; (.properties.status // .status) == "Succeeded")' "$WORK/executions.json" > /dev/null; }
 
 no_server_yet() {
-  if there "Microsoft.App/containerApps/$APP" "$API_APP"; then stop "the server is there already: a first start is once. Choose \"new version\""; fi
+  if server_there; then stop "the server is there already: a first start is once. Choose \"new version\""; fi
 }
 
 make_keys() { run_job purser-keys 900; }
 check_share() { run_job purser-share-check 3000; }
-first_start() { run_job purser-first-start 1200; }
+first_start() {
+  if data_made; then say "- The data folder was made by an earlier first start, and stays as it is"; return 0; fi
+  run_job purser-first-start 1200
+}
 
 # ---- The server.
 
@@ -157,10 +249,11 @@ key_versions() {
   for key in "${KEYS[@]}"; do
     code=0
     ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || code=$?
+    [ "$code" != 5 ] || unclear "the key $key" "The server that runs was not touched"
     [ "$code" = 0 ] || stop "the key $key is not in the vault. Never made: do the first start. Was there: bring it back, do not make a new one"
     found=$(jq -c --arg key "$key" --slurpfile a "$WORK/key.json" '.[$key] = ($a[0].properties.secretUriWithVersion // error("no version"))' <<< "$found")
   done
-  if there "Microsoft.App/containerApps/$APP" "$API_APP"; then
+  if server_there; then
     for key in "${KEYS[@]}"; do
       had=$(jq -r --arg key "$key" '[.properties.configuration.secrets[]? | select(.name == $key) | .keyVaultUrl] | first // ""' "$WORK/there.json")
       now=$(jq -r --arg key "$key" '.[$key]' <<< "$found")
@@ -189,33 +282,48 @@ app_parameters() { # <image by digest>
 
 # Everything that can be known beforehand is, while the old server still runs.
 app_valid() {
+  if ! server_there && ! data_made; then stop "there is no server and no data folder yet: choose \"first start\""; fi
   key_versions
   app_parameters "$(cat "$WORK/server.image")"
-  az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none 2> "$WORK/error" || stop "Azure would refuse the new server: $(grep -oE '"?code"?: *"?[A-Za-z]+' "$WORK/error" | sort -u | head -5 | tr '\n' ' '). The one that runs was not touched"
+  az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none > /dev/null 2> "$WORK/error" || stop "Azure would refuse the new server ($(codes)). The one that runs was not touched"
+}
+
+revisions() { # the versions of the server, into revisions.json; 5: not known
+  ask get "Microsoft.App/containerApps/$APP/revisions" "$API_APP" "$WORK/revisions.json" || return 5
+  jq -e '(.value | type == "array") and (.value | length > 0) and (.nextLink == null)' "$WORK/revisions.json" > /dev/null || return 5
 }
 
 # Two servers on one set of ledgers is the worst that can happen, so the old one is gone, with every container of it, before
-# there is a new one. The lease is behind this; it is not relied on.
+# there is a new one. The lease is behind this; it is not relied on. What is not clear counts as "still there".
 stop_old() {
-  local revision by left code
-  if ! there "Microsoft.App/containerApps/$APP" "$API_APP"; then say "- No server runs"; return 0; fi
-  ask get "Microsoft.App/containerApps/$APP/revisions" "$API_APP" "$WORK/revisions.json" || stop "the versions of the server could not be read; nothing new was started"
+  local revision by left code others
+  if ! server_there; then
+    # Said twice, by two different questions, before anything is started on it.
+    others=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.App/containerApps --query "length(@)" -o tsv 2> "$WORK/error") || unclear "the servers in $GROUP" "Nothing new was started"
+    [ "$others" = 0 ] || stop "Azure says that there is no server, and that there are $others; nothing new was started"
+    say "- No server runs"
+    return 0
+  fi
+  revisions || unclear "the versions of the server" "None was stopped, and nothing new was started"
   while IFS= read -r revision; do
-    ask post "Microsoft.App/containerApps/$APP/revisions/$revision/deactivate" "$API_APP" "$WORK/deactivated.json" || stop "$revision could not be stopped; nothing new was started"
-  done < <(jq -r '.value[] | select(.properties.active) | .name' "$WORK/revisions.json")
+    ask post "Microsoft.App/containerApps/$APP/revisions/$revision/deactivate" "$API_APP" "$WORK/deactivated.json" || unclear "stopping $revision" "Nothing new was started"
+  done < <(jq -r '.value[] | select(.properties.active != false) | .name' "$WORK/revisions.json")
   by=$((SECONDS + ${STOP_WITHIN:-300}))
   while true; do
-    left=0
-    ask get "Microsoft.App/containerApps/$APP/revisions" "$API_APP" "$WORK/revisions.json" || stop "the versions of the server could not be read; nothing new was started"
-    left=$(jq '[.value[] | select(.properties.active)] | length' "$WORK/revisions.json")
-    while IFS= read -r revision; do
-      code=0
-      ask get "Microsoft.App/containerApps/$APP/revisions/$revision/replicas" "$API_APP" "$WORK/replicas.json" || code=$?
-      # No list at all is what a version without a container can answer too.
-      [ "$code" = 4 ] || left=$((left + $(jq '.value | length' "$WORK/replicas.json")))
-    done < <(jq -r '.value[].name' "$WORK/revisions.json")
+    left=unknown
+    if revisions; then
+      left=$(jq '[.value[] | select(.properties.active != false)] | length' "$WORK/revisions.json")
+      while IFS= read -r revision; do
+        code=0
+        ask get "Microsoft.App/containerApps/$APP/revisions/$revision/replicas" "$API_APP" "$WORK/replicas.json" || code=$?
+        if [ "$code" = 0 ] && jq -e '.value | type == "array"' "$WORK/replicas.json" > /dev/null; then left=$((left + $(jq '.value | length' "$WORK/replicas.json")))
+        # No list at all is believed only when the version itself says that it has none.
+        elif [ "$code" = 4 ] && jq -e --arg r "$revision" '.value[] | select(.name == $r) | .properties.replicas == 0' "$WORK/revisions.json" > /dev/null; then :
+        else left=$((left + 1)); fi
+      done < <(jq -r '.value[].name' "$WORK/revisions.json")
+    fi
     if [ "$left" = 0 ]; then say "- The server that ran is stopped, and no container of it is left"; return 0; fi
-    [ "$SECONDS" -lt "$by" ] || stop "the server that ran was told to stop and is not gone; nothing new was started, and nothing serves now. Start this again, or look in the portal"
+    [ "$SECONDS" -lt "$by" ] || stop "the server that ran was told to stop, and it is not certain that it is gone; nothing new was started. It may serve nobody now. Start this again, or look in the portal"
     sleep "$POLL"
   done
 }
@@ -228,16 +336,18 @@ healthy() {
   local by state="" host body=""
   by=$((SECONDS + ${HEALTHY_WITHIN:-600}))
   while [ "$SECONDS" -lt "$by" ]; do
-    ask get "Microsoft.App/containerApps/$APP/revisions/$APP--r$RUN" "$API_APP" "$WORK/revision.json" || true
-    state=$(jq -r '"\(.properties.healthState // "unknown"), \(.properties.runningState // "unknown")"' "$WORK/revision.json" 2> /dev/null || echo unknown)
-    if [[ "$state" =~ ^Healthy,\ Running ]]; then break; fi
+    # Not there yet, or no answer: asked again until the time is over.
+    if ask get "Microsoft.App/containerApps/$APP/revisions/$APP--r$RUN" "$API_APP" "$WORK/revision.json"; then
+      state=$(jq -r '"\(.properties.healthState // "unknown"), \(.properties.runningState // "unknown")"' "$WORK/revision.json" 2> /dev/null || echo unknown)
+      if [[ "$state" =~ ^Healthy,\ Running ]]; then break; fi
+    fi
     sleep "$POLL"
   done
   [[ "$state" =~ ^Healthy,\ Running ]] || stop "the new server is not healthy ($state). The one before it is stopped and stays stopped. What it says: workspace purser-logs, ContainerAppConsoleLogs (docs/azure.md, When it is not healthy)"
-  ask get "Microsoft.App/containerApps/$APP/revisions" "$API_APP" "$WORK/revisions.json" || stop "the versions of the server could not be read"
-  [ "$(jq '[.value[] | select(.properties.active)] | length' "$WORK/revisions.json")" = 1 ] || stop "more than one version of the server is active: stop all but the newest in the portal"
+  revisions || unclear "the versions of the server" "The new one is healthy; look in the portal that no other is active"
+  [ "$(jq '[.value[] | select(.properties.active != false)] | length' "$WORK/revisions.json")" = 1 ] || stop "more than one version of the server is active: stop all but the newest in the portal"
   if [ -n "${ALLOWED_RANGES:-}" ]; then say "- Healthy by Azure's own checks. Not asked from here: only the allowed ranges reach it"; return 0; fi
-  there "Microsoft.App/containerApps/$APP" "$API_APP" || stop "the server is not there"
+  server_there || stop "the server is not there"
   host=$(jq -er '.properties.configuration.ingress.fqdn' "$WORK/there.json")
   hide "$host"
   for _ in 1 2 3 4 5 6; do
@@ -251,6 +361,6 @@ healthy() {
 }
 
 case "${1:-}" in
-  sign_in | what_if | foundation | push_images | jobs_ready | no_server_yet | make_keys | check_share | first_start | app_valid | stop_old | app | healthy) "$1" ;;
+  sign_in | what_if | foundation | push_server | push_setup | jobs_ready | no_server_yet | make_keys | check_share | first_start | app_valid | stop_old | app | healthy | tidy) "$1" ;;
   *) stop "no such step" ;;
 esac
