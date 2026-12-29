@@ -64,7 +64,7 @@ export interface PdfLib { getResolvedPDFJS(): Promise<{ OPS: Record<string, numb
  * reads exactly as lib.extractText reads it. `scanned`: the walk finished and could tell for every run of text whether a
  * person sees it. A walk that fails reports nothing and reads the text as before. `whole`: where words were cut off by a clip
  * path, the text with them in it: never read as the invoice, only asked what those words say (./cutOff.ts).
- * `where`: each hidden run also says where it stands, for the page that shows it to a person (cloud/src/ownRead.ts); nothing else changes.
+ * `where`: each hidden run also says where it stands, and more of them are listed, for the page that shows it to a person (cloud/src/ownRead.ts); nothing else changes.
  */
 export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }, where = false): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean; whole?: string }> {
   type M = [number, number, number, number, number, number];
@@ -99,7 +99,8 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
   interface Kept { get(id: unknown, then?: (o: unknown) => void): unknown; has?(id: unknown): boolean }
   interface Item { str: string; hasEOL: boolean; transform: number[] }
   type Box = [number, number, number, number];
-  const MAX_RUNS = 40, MAX_CHARS = 200, TINY = 2, CONTRAST = 1.12, CLEAR = 0.05, OPAQUE = 0.95;
+  // Shown to a person, a program that draws letter by letter makes a run of each: enough of them for a whole sentence.
+  const MAX_RUNS = where ? 4_000 : 40, MAX_CHARS = 200, TINY = 2, CONTRAST = 1.12, CLEAR = 0.05, OPAQUE = 0.95;
   // An outline is a line, not a letter: it has to stand out more, and be at least this wide on the page (in points).
   const OUTLINE = 1.5, HAIR = 0.2;
   // How far up a letter it is looked at, in parts of the em: from just above its foot to where a small letter ends.
