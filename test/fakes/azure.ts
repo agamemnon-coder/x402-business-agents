@@ -14,7 +14,7 @@ export const SETTINGS_TEXT = JSON.stringify({
 });
 export const SMALL = "stand-in-small-2026-01-02", LARGE = "stand-in-large-2026-01-03", DOCS = "prebuilt-invoice-2024-11-30";
 export const ALL = [SMALL, LARGE, DOCS];
-export const settingsOf = (): AzureSettings => ({ ...(JSON.parse(SETTINGS_TEXT) as AzureSettings), openai: { ...(JSON.parse(SETTINGS_TEXT) as AzureSettings).openai, read: { ...(JSON.parse(SETTINGS_TEXT) as AzureSettings).openai.read, max_output_tokens: 4000 }, review: { ...(JSON.parse(SETTINGS_TEXT) as AzureSettings).openai.review, max_output_tokens: 4000 } } });
+export const settingsOf = (): AzureSettings => JSON.parse(SETTINGS_TEXT) as AzureSettings;
 
 export interface Sent { method: string; url: string; auth: string | null; body: Record<string, unknown> | null; redirect: string | undefined }
 export type Answer = Response | Error | "never" | ((s: Sent) => Response);

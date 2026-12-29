@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import type { Actor } from "../audit/log.js";
-import type { SecondReading } from "../ap/secondReader.js";
+import type { Compared, SecondReading } from "../ap/secondReader.js";
 import { PDF_PAGES_BOUND, type Read } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -28,47 +28,67 @@ export const DOCUMENT_AUDIENCE = "https://cognitiveservices.azure.com";
 const API = "2024-11-30", MODEL = "prebuilt-invoice", PATH = `/documentintelligence/documentModels/${MODEL}`;
 /** The reader's one name, in the evaluated list (./evaluated.ts) and in the ledger. */
 export const DOCUMENT_READER = `${MODEL}-${API}`;
-const POLL_MS = 1_000;
+/** Not more often than every two seconds, and as long as it asks to wait (Microsoft's page on its service limits). */
+const POLL_MS = 2_000;
+const pace = (h: Headers): number => Math.max(POLL_MS, retryAfter(h, POLL_MS));
 
 const Field = z.object({ content: z.string().optional(), valueString: z.string().optional(), valueDate: z.string().optional(), valueCurrency: z.object({ amount: z.number().optional(), currencyCode: z.string().optional() }).optional() });
-const Payment = z.object({ valueObject: z.object({ IBAN: Field.optional(), BankAccountNumber: Field.optional() }).optional() });
+type Field = z.infer<typeof Field>;
+/** One way to pay: an IBAN, an account number, or a biller's code (which Purser never pays). */
+const Way = z.object({ IBAN: Field.optional(), BankAccountNumber: Field.optional(), BPayBillerCode: Field.optional() });
+const Fields = z.object({
+  VendorName: Field.optional(), AmountDue: Field.optional(), InvoiceTotal: Field.optional(), DueDate: Field.optional(),
+  PaymentDetails: z.object({ valueArray: z.array(z.object({ valueObject: Way.optional() })).optional() }).optional(),
+});
 const Result = z.object({
   apiVersion: z.string(), modelId: z.string(), pages: z.array(z.unknown()).min(1),
   warnings: z.array(z.unknown()).nullish(),
-  documents: z.array(z.object({
-    docType: z.string(),
-    fields: z.object({
-      VendorName: Field.optional(), AmountDue: Field.optional(), InvoiceTotal: Field.optional(), DueDate: Field.optional(),
-      PaymentDetails: z.object({ valueArray: z.array(Payment).optional() }).optional(),
-    }),
-  })),
+  documents: z.array(z.object({ docType: z.string(), fields: Fields })),
 });
 const Operation = z.object({ status: z.string(), analyzeResult: z.unknown().optional() });
 
-const said = (f: z.infer<typeof Field> | undefined): string => (f?.valueString ?? f?.content ?? "").replace(/\s+/g, " ").trim();
-/** The one value among those found; two that differ (a blocked and a free account on one bill) are no answer: code does not pick. */
-const only = (all: string[]): string => { const seen = new Set(all.filter(Boolean)); return seen.size === 1 ? [...seen][0]! : ""; };
+/** What stands in a field: its value, or, where that is empty, its print. */
+const said = (f: Field | undefined): string => (f?.valueString || f?.content || "").replace(/\s+/g, " ").trim();
+const plain = (s: string): string => s.replace(/[\s-]/g, "").toUpperCase();
 /** "1190.00", only for a number that is whole cents. */
-const amountOf = (f: z.infer<typeof Field> | undefined): string | null => {
-  if (!f) return null;
+const amountOf = (f: Field): string => {
   const n = f.valueCurrency?.amount;
   return n !== undefined && n >= 0 && n < 1e12 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-4 ? n.toFixed(2) : "";
 };
+/** The one value they all give; "" where one gives none, or they differ: code does not pick. */
+const same = (all: string[]): string => (all.length && all.every((x) => x && x === all[0]) ? all[0]! : "");
 
-/** The five things it is asked for, from its fields as they are: what it did not find, or found twice, stays empty, and an empty one never agrees. Pure. */
-export function secondOf(fields: z.infer<typeof Result>["documents"][number]["fields"]): SecondReading {
-  const pay = (fields.PaymentDetails?.valueArray ?? []).map((p) => p.valueObject ?? {});
+/** The one account a way to pay names, or "" where it names none that can be read, or two: an account number beside an IBAN has to be the end of it. */
+function accountOf(w: z.infer<typeof Way>): string {
+  const iban = plain(said(w.IBAN)), print = plain(w.IBAN?.content ?? ""), number = plain(said(w.BankAccountNumber));
+  if (w.BPayBillerCode || (w.IBAN && !iban) || (w.BankAccountNumber && !number) || (print && !print.includes(iban))) return "";
+  return iban ? (iban.endsWith(number) ? `IBAN ${iban}` : "") : number;
+}
+
+/**
+ * The five things it is asked for, from its fields as they are: what it did not find, or found in two ways, stays empty, and
+ * an empty one never agrees; `unclear` tells a person what was found instead. Pure.
+ */
+export function secondOf(fields: z.infer<typeof Fields>): { value: SecondReading; unclear?: Partial<Record<Compared, string>> } {
+  // An entry that names no account at all (a BIC alone) is no way to pay; one that names an account nobody can read is.
+  const ways = (fields.PaymentDetails?.valueArray ?? []).flatMap(({ valueObject: w }) => (w && (w.IBAN || w.BankAccountNumber || w.BPayBillerCode) ? [accountOf(w)] : []));
   const totals = [fields.AmountDue, fields.InvoiceTotal].filter((f) => f !== undefined);
   // What is due and what the bill comes to can differ (an old balance, a part already paid): then neither is confirmed.
-  const amount = totals.map(amountOf), one = amount.every((a) => a) && new Set(amount).size === 1 ? amount[0]! : "";
-  const iban = only(pay.map((p) => said(p.IBAN).replace(/[\s-]/g, "").toUpperCase()));
+  const account = same(ways), amount = same(totals.map(amountOf)), isIban = account.startsWith("IBAN "), kinds = new Set(ways).size;
+  const unclear = {
+    ...(!account && ways.length ? { account: kinds > 1 ? `${kinds} accounts printed, not one` : "an account it could not read as one" } : {}),
+    ...(!amount && totals.length ? { amount: totals.length > 1 ? "2 totals that are not one amount" : "an amount it could not read" } : {}),
+  };
   return {
-    supplier: said(fields.VendorName), iban,
-    // It gives no sort or bank code: an account without an IBAN is confirmed only where the first reader found no code either.
-    account_number: iban || pay.some((p) => said(p.IBAN)) ? "" : only(pay.map((p) => said(p.BankAccountNumber).replace(/[\s-]/g, "").toUpperCase())), routing_value: "",
-    amount: one, currency: only(totals.map((f) => f.valueCurrency?.currencyCode ?? "")),
-    // A due date it saw but could not read as a date is handed on as it stands: it then agrees with nothing.
-    due_date: fields.DueDate ? fields.DueDate.valueDate ?? (said(fields.DueDate) || "?") : "",
+    value: {
+      supplier: said(fields.VendorName), iban: isIban ? account.slice(5) : "",
+      // It gives no sort or bank code: an account without an IBAN is confirmed only where the first reader found no code either.
+      account_number: isIban ? "" : account, routing_value: "",
+      amount, currency: same(totals.map((f) => f.valueCurrency?.currencyCode ?? "")),
+      // A due date it saw but could not read as a date is handed on as it stands: it then agrees with nothing.
+      due_date: fields.DueDate ? fields.DueDate.valueDate || said(fields.DueDate) || "?" : "",
+    },
+    ...(Object.keys(unclear).length ? { unclear } : {}),
   };
 }
 
@@ -83,53 +103,56 @@ export class DocumentIntelligenceReader {
   private cost(pages: number): number { return Math.ceil(pages * this.settings.usd_per_1000_pages * 1_000); }
 
   /** Sends the pages, waits for the result, and has both taken away at the service. */
-  private async analyse(c: CallOptions, base64: string): Promise<Answered<SecondReading>> {
+  private async analyse(c: CallOptions, base64: string, pages: number): Promise<Answered<SecondReading>> {
     const { endpoint } = this.settings, query = `api-version=${API}`;
-    const sent = await callAzure(c, "POST", `${endpoint}${PATH}:analyze?_overload=analyzeDocument&${query}&pages=1-${PDF_PAGES_BOUND}`, { base64Source: base64 });
+    const sent = await callAzure(c, "POST", `${endpoint}${PATH}:analyze?_overload=analyzeDocument&${query}&pages=1-${pages}`, { base64Source: base64 });
     // Only the result's id is taken from where it says to look; the address is this resource's own, so the token goes nowhere else.
     const at = sent.headers.get("operation-location") ?? "", id = /\/analyzeResults\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\?|$)/i.exec(at)?.[1];
     if (sent.status !== 202 || !id || !at.startsWith(`${endpoint}/`)) throw new AzureFailed("malformed", "it did not say where its result will be", true);
     const url = `${endpoint}${PATH}/analyzeResults/${id}?${query}`;
-    let out: Answered<SecondReading> | null = null;
+    let out: Answered<SecondReading> | null = null, failed: unknown;
     // The company's choice to read without AI stops a question, not the collecting of one that was already sent.
     const { stop: _sent, ...collect } = c;
     try {
-      let next = retryAfter(sent.headers, POLL_MS);
+      let next = pace(sent.headers);
       while (!out) {
         await wait(c, next);
         const got = await callAzure(collect, "GET", url), op = Operation.safeParse(got.body);
         if (!op.success) throw new AzureFailed("malformed", "its status does not fit", true);
-        next = retryAfter(got.headers, POLL_MS);
+        next = pace(got.headers);
         if (op.data.status === "notStarted" || op.data.status === "running") continue;
-        out = { ...this.answer(op.data.status, op.data.analyzeResult), request_id: id };
+        out = { ...this.answer(op.data.status, op.data.analyzeResult, pages), request_id: id };
       }
-    } catch (e) {
-      // The document was taken in, so its pages are billed whatever went wrong after that.
-      throw e instanceof AzureFailed ? new AzureFailed(e.kind, e.message, true) : e;
-    } finally {
-      const gone = await callAzure({ ...collect, until: c.now() + 5_000 }, "DELETE", url).then(() => true, () => false);
-      if (out) out.deleted = gone;
-    }
-    return out;
+    } catch (e) { failed = e; }
+    // Taken away whatever came of it, and the ledger says whether that worked: what stays is there for 24 hours.
+    const deleted = await callAzure({ ...collect, until: c.now() + 5_000 }, "DELETE", url).then(() => true, () => false);
+    if (out) return { ...out, deleted };
+    // The document was taken in, so its pages are billed whatever went wrong after that.
+    const f = failed instanceof AzureFailed ? failed : new AzureFailed("malformed", "its answer could not be read", true);
+    throw new AzureFailed(f.kind, f.message, true, { request_id: id, deleted_at_service: deleted });
   }
 
-  private answer(status: string, result: unknown): Answered<SecondReading> {
-    const worst = { micros: this.cost(PDF_PAGES_BOUND), request_id: null };
+  private answer(status: string, result: unknown, pages: number): Answered<SecondReading> {
+    const worst = { micros: this.cost(pages), request_id: null };
     if (status !== "succeeded") return { unused: "its analysis did not succeed", held: "malformed", ...worst };
     const p = Result.safeParse(result);
     if (!p.success) return { unused: `its answer does not fit (${p.error.issues[0]?.path.join(".") || "root"})`, held: "malformed", ...worst };
-    const r = p.data, billed = { micros: this.cost(r.pages.length), request_id: null, usage: { pages: r.pages.length } };
+    const r = p.data, billed = { micros: this.cost(r.pages.length), request_id: null, usage: { pages: r.pages.length }, served: `${r.modelId} ${r.apiVersion}` };
     const no = (unused: string): Answered<SecondReading> => ({ unused, held: "malformed", ...billed });
     if (r.modelId !== MODEL || r.apiVersion !== API) return no(`model unexpected: ${`${r.modelId} ${r.apiVersion}`.slice(0, 80)} answered, ${DOCUMENT_READER} was asked`);
+    // The free tier reads two pages and says nothing of the rest: it confirms the whole document or nothing.
+    if (r.pages.length !== pages) return no(`it read ${r.pages.length} of ${pages} pages`);
     // A warning can say that it did not read all of it.
     if (r.warnings?.length) return no("it warned about the document");
     if (r.documents.length !== 1 || !/^invoice(?:$|[.:])/.test(r.documents[0]!.docType)) return no("not one invoice in the document");
-    return { value: secondOf(r.documents[0]!.fields), ...billed };
+    return { ...secondOf(r.documents[0]!.fields), ...billed };
   }
 
   /** The second reading of a scan. */
-  second(a: { task: string; actor: Actor; pdf: Uint8Array }, fallback: () => SecondReading): Promise<Read<SecondReading>> {
-    const base64 = Buffer.from(a.pdf).toString("base64");
-    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, inputSha: sha256Hex(base64), worst: this.cost(PDF_PAGES_BOUND) }, (c) => this.analyse(c, base64), fallback);
+  second(a: { task: string; actor: Actor; pdf: Uint8Array; pages?: number }, fallback: () => SecondReading): Promise<Read<SecondReading>> {
+    const base64 = Buffer.from(a.pdf).toString("base64"), pages = a.pages ?? 0;
+    // Without the number of pages nobody can tell whether it read them all.
+    if (pages < 1 || pages > PDF_PAGES_BOUND) return Promise.resolve({ value: fallback(), source: "fallback", model: null, note: `not asked: ${pages || "an unknown number of"} pages` });
+    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, inputSha: sha256Hex(base64), worst: this.cost(pages) }, (c) => this.analyse(c, base64, pages), fallback);
   }
 }

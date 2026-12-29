@@ -26,10 +26,15 @@ const ModelSetting = z.strictObject({
   model: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,60}$/), version: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** Whether it thinks before it answers: only then an effort is sent, which another model refuses. */
   reasoning: z.boolean(),
-  max_output_tokens: z.number().int().min(500).max(32_000).default(4_000),
+  max_output_tokens: z.number().int().min(500).max(64_000).optional(),
   input_usd_per_million: price, output_usd_per_million: price,
 });
 export type AzureModel = z.output<typeof ModelSetting>;
+/**
+ * The most an answer may hold, its thinking included. Microsoft advises at least 25,000 for a model that thinks, until it is
+ * known what a workload takes (how-to/reasoning, "Allocate space for reasoning"); another gets what Claude gets here.
+ */
+export const roomOf = (m: Pick<AzureModel, "reasoning" | "max_output_tokens">): number => m.max_output_tokens ?? (m.reasoning ? 25_000 : 4_000);
 /** The model's one name: its deployment, what the evaluation measured, and what the invoice says. */
 export const azureModelId = (m: Pick<AzureModel, "model" | "version">): string => `${m.model}-${m.version}`;
 

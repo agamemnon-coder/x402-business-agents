@@ -172,7 +172,7 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   // 4 Dec: an independent second reading by another model with another prompt (src/ap/secondReader.ts); plain code
   // compares the supplier, account, amount, currency and due date, and any difference or no answer holds the scan.
   // Asked only when the scan could otherwise be ready: one that already goes to a person costs no third call.
-  const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) : null;
+  const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, { pages, ...(opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) }) : null;
   return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(indep?.values?.length ? { values: indep.values } : {}), transcription };
 }
 

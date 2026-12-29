@@ -5,7 +5,8 @@
 //   how-to/structured-outputs   the answer's schema goes in text.format, strict
 //   how-to/responses            a PDF goes in as input_file, base64: its text and a picture of each page reach the model;
 //                               store: false, or the answer is kept for 30 days
-//   how-to/reasoning, concepts/content-filter   an answer that was cut off, and one that was filtered
+//   how-to/reasoning            an answer that was cut off; the room a model that thinks needs (./settings.ts roomOf)
+// and learn.microsoft.com/azure/foundry-classic/foundry-models/concepts/content-filter: a question or an answer that was filtered
 //
 // The document is data. An answer is used only when it came whole, from the model asked for, and fits the schema; the
 // caller's own checks run on it after that (src/ap/read.ts readingCheck, src/ap/scan.ts). Anything else is the caller's
@@ -24,7 +25,7 @@ import { sha256Hex } from "../lib/terms.js";
 import { untagged } from "../lib/untagged.js";
 import { askOnce, type Answered, type AzureDeps } from "./askOnce.js";
 import { callAzure, type AzureAnswer } from "./http.js";
-import { azureModelId, type AzureModel, type AzureSettings } from "./settings.js";
+import { azureModelId, roomOf, type AzureModel, type AzureSettings } from "./settings.js";
 
 /** What the token is for (its audience): the name of Azure's AI services, not an address that is called. */
 export const OPENAI_AUDIENCE = "https://ai.azure.com";
@@ -35,7 +36,7 @@ const PAGE_TOKENS = 5_000;
 const Answer = z.object({
   id: z.string().max(200).optional(), status: z.string(), model: z.string(),
   incomplete_details: z.object({ reason: z.string().nullish() }).nullish(),
-  output: z.array(z.object({ type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).nullish() })),
+  output: z.array(z.object({ type: z.string(), status: z.string().nullish(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).nullish() })),
   usage: z.object({ input_tokens: z.number().int().nonnegative(), output_tokens: z.number().int().nonnegative() }),
 });
 
@@ -47,7 +48,7 @@ export function readingOf<S extends z.ZodType>(m: AzureModel, schema: S, res: Pi
   const p = Answer.safeParse(res.body), request_id = res.headers.get("apim-request-id") ?? res.headers.get("x-request-id");
   // What it cost is not known: counted at the most it can be.
   if (!p.success) return { unused: `its answer does not fit (${p.error.issues[0]?.path.join(".") || "root"})`, held: "malformed", micros: worst, request_id };
-  const a = p.data, usage = { input: a.usage.input_tokens, output: a.usage.output_tokens }, billed = { micros: costOf(m, usage.input, usage.output), usage, request_id };
+  const a = p.data, usage = { input: a.usage.input_tokens, output: a.usage.output_tokens }, billed = { micros: costOf(m, usage.input, usage.output), usage, request_id, served: a.model };
   const no = (unused: string, held: "refused" | "malformed" = "malformed"): Answered<z.infer<S>> => ({ unused, held, ...billed });
   // The deployment is named after the model and its version; an answer names one or the other.
   if (a.model !== azureModelId(m) && a.model !== m.model) return no(`model unexpected: ${a.model.slice(0, 80)} answered, ${azureModelId(m)} was asked`);
@@ -57,6 +58,7 @@ export function readingOf<S extends z.ZodType>(m: AzureModel, schema: S, res: Pi
   // Its own thinking aside, there is one message with one text in it, or it is no reading.
   const said = a.output.filter((x) => x.type !== "reasoning"), parts = said.flatMap((x) => x.content ?? []);
   if (parts.some((c) => c.type === "refusal")) return no("refused (the model declined)", "refused");
+  if (said.some((x) => x.status && x.status !== "completed")) return no("no whole answer (its text was not completed)");
   if (said.length !== 1 || said[0]!.type !== "message" || parts.length !== 1 || parts[0]!.type !== "output_text" || !parts[0]!.text) return no("no single text in its answer");
   let json: unknown;
   try { json = JSON.parse(parts[0]!.text); } catch { return no("its reading is not JSON"); }
@@ -75,10 +77,10 @@ export class AzureOpenAiReader {
   private question<S extends z.ZodType>(a: Q<S>, inputSha: string, content: Content, chars: number, fallback: () => z.infer<S>): Promise<Read<z.infer<S>>> {
     const m = a.role === "review" ? this.settings.review : this.settings.read, id = azureModelId(m);
     const { $schema: _name, ...schema } = apiInputSchema(a.schema);
-    const worst = costOf(m, Math.ceil((promptSize(READER_SYSTEM + JSON.stringify(schema)) + chars) / 3), m.max_output_tokens);
+    const worst = costOf(m, Math.ceil((promptSize(READER_SYSTEM + JSON.stringify(schema)) + chars) / 3), roomOf(m));
     return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: ROLE_WORD[a.role], model: id, inputSha, worst }, async (c) => {
       const res = await callAzure(c, "POST", `${this.settings.endpoint}/openai/v1/responses`, {
-        model: id, instructions: READER_SYSTEM, input: [{ role: "user", content }], max_output_tokens: m.max_output_tokens, store: false,
+        model: id, instructions: READER_SYSTEM, input: [{ role: "user", content }], max_output_tokens: roomOf(m), store: false,
         ...(m.reasoning ? { reasoning: { effort: a.effort ?? "low" } } : {}),
         text: { format: { type: "json_schema", name: "reading", strict: true, schema } },
       });

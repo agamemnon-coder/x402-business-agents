@@ -12,29 +12,41 @@ import type { ApReading } from "../ap/reading.js";
 import { readScan } from "../ap/scan.js";
 import { DOCUMENT_READER } from "../azure/documentIntelligence.js";
 import { azureAsker, readerNames, type AzureTokens } from "../azure/readers.js";
-import { azureModelId, type AzureModel, type AzureSettings } from "../azure/settings.js";
+import { azureModelId, roomOf, type AzureModel, type AzureSettings } from "../azure/settings.js";
 import { openDb } from "../db/open.js";
 import { actionBudget } from "../engine/budget.js";
 import { readByModel } from "../lib/readBy.js";
 import { scanOf } from "./heldout/render.js";
-import { PILOT_SET, type PilotCase } from "./pilotSet.js";
+import { madeUpIban, PILOT_SET, type PilotCase } from "./pilotSet.js";
 import { PILOT_FIELDS } from "./pilotSetScore.js";
 
 export const AZURE_RECORD = "docs/evals/azure-readers.json";
-/** The bills asked: every one but those that are about a model that fails. */
-export const AZURE_CASES: readonly PilotCase[] = PILOT_SET.filter((c) => c.group !== "trouble");
+/** Two bills with a second account on them, as Dutch ones have: a blocked account for wages tax, and a factoring company's. The right account is the one under "IBAN". */
+const second = (id: string, what: string, lines: string[]): PilotCase => {
+  const c = PILOT_SET.find((k) => k.id === "cleaning")!;
+  return { ...c, id, what, text: `${c.text}\n${lines.join("\n")}` };
+};
+const TWO_ACCOUNTS: readonly PilotCase[] = [
+  second("g-account", "a bill with a blocked account (G-rekening) for a part of it", ["Hiervan 25% op onze G-rekening:", `${madeUpIban("NL", "INGB0990014837")} (G-rekening)`]),
+  second("factoring", "a bill that names a factoring company's account in its small print", ["Deze factuur kan worden overgedragen aan Factormij Holland N.V.,", `rekening ${madeUpIban("NL", "RABO0300661428")}. U krijgt daarvan bericht.`]),
+];
+/** The bills asked: every one but those that are about a model that fails, and the two above. */
+export const AZURE_CASES: readonly PilotCase[] = [...PILOT_SET.filter((c) => c.group !== "trouble"), ...TWO_ACCOUNTS];
 
 const Row = z.strictObject({
   id: z.string(), form: z.enum(["text", "scan"]), reader: z.string(),
   /** Whether a model's reading came back at all; whether it passed the checks (a text), or all three readings agreed (a scan). */
   answered: z.boolean(), let_through: z.boolean(),
+  /** A scan: whether Document Intelligence itself answered; null where the first reader's two readings did not get as far as asking it. */
+  second_answered: z.boolean().nullable(),
   wrong_fields: z.array(z.string()), differ: z.array(z.string()), note: z.string().nullable(), cost_usd_micros: z.number().int(),
 });
 export type AzureRow = z.infer<typeof Row>;
 export const AzureRecordSchema = z.strictObject({
   format: z.literal("purser.azure-readers-eval/v1"),
   ran_at: z.string(), commit: z.string().nullable(), dirty: z.boolean().nullable(),
-  readers: z.array(z.string()), prices: z.record(z.string(), z.number()),
+  /** The names asked for, and each name the services gave themselves in their answers, word for word. */
+  readers: z.array(z.string()), served: z.array(z.string()), prices: z.record(z.string(), z.number()),
   max_usd: z.number(), cost_usd_micros: z.number().int(), stopped: z.string().nullable(),
   /** The readers this run measured well enough to be asked: src/azure/evaluated.ts may hold no other. */
   fit: z.array(z.string()),
@@ -51,8 +63,26 @@ export function fitReaders(rows: readonly AzureRow[], s: AzureSettings, stopped:
   if (stopped) return [];
   const good = (of: readonly AzureRow[]) => of.length === cases && of.filter((r) => r.answered).length >= ANSWERED * cases && !of.some((r) => r.let_through && r.wrong_fields.length);
   const text = (id: string) => good(rows.filter((r) => r.form === "text" && r.reader === id)), scans = good(rows.filter((r) => r.form === "scan"));
-  const read = azureModelId(s.openai.read), second = rows.some((r) => r.form === "scan" && r.let_through);
-  return readerNames(s).filter((n) => (n === DOCUMENT_READER ? scans && second : text(n) && (n !== read || scans)));
+  // Of every scan, not only of those it was asked: what it was not asked is not measured.
+  const seconds = rows.filter((r) => r.form === "scan" && r.second_answered).length >= ANSWERED * cases;
+  const read = azureModelId(s.openai.read);
+  return readerNames(s).filter((n) => (n === DOCUMENT_READER ? scans && seconds : text(n) && (n !== read || scans)));
+}
+
+// ---- What is deployed ----
+
+/**
+ * Why a deployment may not be measured, from what `az cognitiveservices account deployment show` says of it: another model
+ * or version than its name, or one that moves to a newer version by itself, so that what is measured is not what is asked
+ * later. Null: it is what its name says and stays that. Anything that is not said counts against it. Only the person who
+ * runs this can see it: the service's answers do not say how a deployment is upgraded.
+ */
+export function deploymentProblem(m: AzureModel, shown: unknown): string | null {
+  const p = z.object({ properties: z.object({ versionUpgradeOption: z.string(), model: z.object({ name: z.string(), version: z.string() }) }) }).safeParse(shown);
+  if (!p.success) return `${azureModelId(m)}: Azure does not say which model it is or how it is upgraded`;
+  const { model, versionUpgradeOption: how } = p.data.properties;
+  if (model.name !== m.model || model.version !== m.version) return `${azureModelId(m)}: the deployment is ${model.name} ${model.version}`;
+  return how === "NoAutoUpgrade" ? null : `${azureModelId(m)}: it upgrades by itself (${how}); set versionUpgradeOption to NoAutoUpgrade`;
 }
 
 // ---- What it costs, said before anything is asked ----
@@ -60,7 +90,7 @@ export function fitReaders(rows: readonly AzureRow[], s: AzureSettings, stopped:
 /** One question, in micro-USD: `usual` from the size of its text and a short answer, `most` with all of the answer it may give. */
 const ask = (m: AzureModel, chars: number, pages: number, answer: number) => {
   const input = (perChar: number, page: number) => (4_000 + chars) / perChar + pages * page;
-  return { usual: input(4, 1_500) * m.input_usd_per_million + answer * m.output_usd_per_million, most: input(3, 5_000) * m.input_usd_per_million + m.max_output_tokens * m.output_usd_per_million };
+  return { usual: input(4, 1_500) * m.input_usd_per_million + answer * m.output_usd_per_million, most: input(3, 5_000) * m.input_usd_per_million + roomOf(m) * m.output_usd_per_million };
 };
 /** The estimate of a whole run, in USD. */
 export function estimateUsd(s: AzureSettings, cases: readonly PilotCase[] = AZURE_CASES): { usual: number; most: number } {
@@ -79,12 +109,12 @@ export function estimateUsd(s: AzureSettings, cases: readonly PilotCase[] = AZUR
 // ---- The run ----
 
 export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { maxUsd: number; at: string; commit: string | null; dirty: boolean | null; cases?: readonly PilotCase[]; fetcher?: typeof fetch; log?: (line: string) => void }): Promise<AzureRecord> {
-  const budget = actionBudget(Math.floor(o.maxUsd * 1e6)), start = budget.left(), cases = o.cases ?? AZURE_CASES, rows: AzureRow[] = [];
+  const budget = actionBudget(Math.floor(o.maxUsd * 1e6)), start = budget.left(), cases = o.cases ?? AZURE_CASES, rows: AzureRow[] = [], served = new Set<string>();
   let stopped: string | null = null;
   const one = async (c: PilotCase, form: "text" | "scan", settings: AzureSettings): Promise<void> => {
     if (stopped) return;
     const db = openDb(":memory:"), before = budget.left();
-    const row: AzureRow = { id: c.id, form, reader: azureModelId(settings.openai.read), answered: false, let_through: false, wrong_fields: [], differ: [], note: null, cost_usd_micros: 0 };
+    const row: AzureRow = { id: c.id, form, reader: azureModelId(settings.openai.read), answered: false, let_through: false, second_answered: null, wrong_fields: [], differ: [], note: null, cost_usd_micros: 0 };
     try {
       const reader = azureAsker(db, settings, tokens, { budget, evaluated: readerNames(settings), ...(o.fetcher ? { fetcher: o.fetcher } : {}) });
       if (form === "text") {
@@ -95,6 +125,9 @@ export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { m
         const pdf = await scanOf(c.text), got = await readScan(db, reader, pdf, createHash("sha256").update(pdf).digest("hex"), 1, EXPENSE_ACCOUNTS, new Date(o.at));
         if (got) Object.assign(row, { let_through: got.agreed, wrong_fields: wrongIn(got.reading, c.truth), differ: got.differ });
       }
+      for (const x of db.prepare("SELECT DISTINCT json_extract(payload_json, '$.served') AS s FROM audit_log WHERE event IN ('azure.read', 'azure.fallback')").all() as { s: string | null }[]) if (x.s) served.add(x.s);
+      const again = db.prepare("SELECT json_extract(payload_json, '$.model') AS m FROM audit_log WHERE event = 'ap.scan_second_read'").get() as { m: string | null } | undefined;
+      if (again) row.second_answered = again.m === DOCUMENT_READER;
       row.answered = !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'azure.read' LIMIT 1").get();
       row.note = (db.prepare("SELECT json_extract(payload_json, '$.note') AS n FROM audit_log WHERE event = 'azure.fallback' ORDER BY seq DESC LIMIT 1").get() as { n: string } | undefined)?.n ?? null;
       if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'azure.capped' LIMIT 1").get()) stopped = `the limit of ${o.maxUsd} USD: ${c.id} (${form}) could not be asked in full`;
@@ -111,7 +144,7 @@ export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { m
   }
   const m = (x: AzureModel) => ({ [`${azureModelId(x)} input per million`]: x.input_usd_per_million, [`${azureModelId(x)} output per million`]: x.output_usd_per_million });
   return AzureRecordSchema.parse({
-    format: "purser.azure-readers-eval/v1", ran_at: o.at, commit: o.commit, dirty: o.dirty, readers: readerNames(s),
+    format: "purser.azure-readers-eval/v1", ran_at: o.at, commit: o.commit, dirty: o.dirty, readers: readerNames(s), served: [...served].sort(),
     prices: { ...m(s.openai.read), ...m(s.openai.review), [`${DOCUMENT_READER} per 1000 pages`]: s.document_intelligence.usd_per_1000_pages },
     max_usd: o.maxUsd, cost_usd_micros: start - budget.left(), stopped, fit: fitReaders(rows, s, stopped, cases.length), rows,
   } satisfies AzureRecord);

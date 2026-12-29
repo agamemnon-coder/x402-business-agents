@@ -18,7 +18,7 @@ export interface TokenSource {
 export type AzureFailure = "unavailable" | "refused" | "malformed" | "stopped";
 export class AzureFailed extends Error {
   /** `billable`: it was sent and may have been billed, so the action counts its worst case. */
-  constructor(readonly kind: AzureFailure, why: string, readonly billable: boolean) { super(why); this.name = "AzureFailed"; }
+  constructor(readonly kind: AzureFailure, why: string, readonly billable: boolean, /** What the ledger says beside it. */ readonly facts: Record<string, string | boolean> = {}) { super(why); this.name = "AzureFailed"; }
 }
 
 export interface CallOptions {
@@ -33,8 +33,8 @@ export interface CallOptions {
 export interface AzureAnswer { status: number; headers: Headers; body: unknown }
 
 const MAX_ANSWER = 8 * 1024 * 1024;
-const MAX_WAIT_MS = 5_000;
-/** How long the service asks to wait, held between a quarter of a second and five. */
+const MAX_WAIT_MS = 30_000;
+/** How long the service asks to wait, held between a quarter of a second and half a minute; the deadline is looked at by who waits. */
 export const retryAfter = (h: Headers, otherwise: number): number => {
   const s = Number(h.get("retry-after") ?? NaN);
   return Math.min(MAX_WAIT_MS, Math.max(250, Number.isFinite(s) ? s * 1000 : otherwise));
@@ -51,6 +51,13 @@ async function textOf(res: Response): Promise<string> {
   return Buffer.concat(parts).toString("utf8");
 }
 
+/** A token, or a failure once the deadline is there: a source that hangs holds no invoice up. */
+async function tokenBy(o: CallOptions): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_ok, no) => { timer = setTimeout(() => no(new Error("late")), Math.max(0, o.until - o.now())); });
+  try { return await Promise.race([o.tokens.get(), late]); } catch { throw new AzureFailed("unavailable", "no token for the service", false); } finally { clearTimeout(timer); }
+}
+
 /** The code of an error answer, only when it is a plain word ("content_filter"); never its message. */
 function codeOf(body: unknown): string {
   const e = (body as { error?: { code?: unknown; innererror?: { code?: unknown } } } | null)?.error;
@@ -61,8 +68,7 @@ function codeOf(body: unknown): string {
 export async function callAzure(o: CallOptions, method: "GET" | "POST" | "DELETE", url: string, json?: unknown): Promise<AzureAnswer> {
   for (let tries = 0, renewed = false; ; ) {
     if (await o.stop?.()) throw new AzureFailed("stopped", "company_off: the company reads without AI, so nothing was sent", false);
-    let token: string;
-    try { token = await o.tokens.get(); } catch { throw new AzureFailed("unavailable", "no token for the service", false); }
+    const token = await tokenBy(o);
     const left = o.until - o.now();
     if (left <= 0) throw new AzureFailed("unavailable", "timed out", tries > 0);
     let res: Response, text: string;
