@@ -2,6 +2,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS preload, loaded by node --require without a transform */
 // Makes a disk of this machine behave as a bad file share, in the processes the share check starts (test/azure-share-check.test.ts):
 //   SHARE_FAULT=lost      a commit is said to be done and is not kept
+//   SHARE_FAULT=unsent    a commit is said to be done and stays in the memory of the machine; when the process ends, its files are
+//                         closed and all of it is sent. An fsync that does nothing looks like this from another machine, and like
+//                         nothing at all from the same one, or once the process has ended
 //   SHARE_FAULT=no-lock   a ledger that is open does not stay locked
 "use strict";
 const Database = require("better-sqlite3");
@@ -11,6 +14,15 @@ if (fault === "lost" && mode === "--write") {
   probe.close();
   const { run } = Statement;
   Statement.run = function (n, ...more) { return n > 3 ? undefined : run.call(this, n, ...more); };
+}
+if (fault === "unsent" && mode === "--write") {
+  // The process writes in a folder of its own, and another one brings the files to the share when it is gone. That one keeps the
+  // output open, so whoever waits for the end waits for the files too, as with a kill on a real client.
+  const { mkdtempSync } = require("node:fs"), { basename, join } = require("node:path"), { spawn } = require("node:child_process"), { tmpdir } = require("node:os");
+  const share = process.argv[3], own = join(mkdtempSync(join(tmpdir(), "purser-unsent-")), basename(share));
+  process.argv[3] = own;
+  const bring = `const fs = require("node:fs"); const t = setInterval(() => { try { process.kill(${process.pid}, 0); if (!/^State:\\s+Z/m.test(fs.readFileSync("/proc/${process.pid}/status", "utf8"))) return; } catch {} clearInterval(t); for (const e of ["-journal", ""]) if (fs.existsSync(${JSON.stringify(own)} + e)) fs.copyFileSync(${JSON.stringify(own)} + e, ${JSON.stringify(share)} + e); }, 5);`;
+  spawn(process.execPath, ["-e", bring], { stdio: ["ignore", "inherit", "inherit"], env: {} }).unref();
 }
 if (fault === "no-lock" && mode === "--hold") {
   const { prepare } = Database.prototype;

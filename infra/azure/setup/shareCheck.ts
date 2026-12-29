@@ -5,12 +5,15 @@
 //
 //   mount     what is mounted there, and how
 //   commits   a process that writes is killed at a random moment, many times: each commit it had been told of is there
-//             afterwards, and nothing is damaged. The last files are read by the other container, which has none of it in memory
+//             afterwards, and nothing is damaged. That alone proves little: a process that ends closes its files, and that sends
+//             to the share what was still in the machine's memory
+//   sent      so a process that writes is frozen instead, and while it stands still, its files open, the other container copies
+//             the ledger and its journal: each commit it had been told of is in the copy, so it had left the machine by then
 //   lock      a ledger one process has open is refused to another container; once that process is killed it opens
 //   lease     the holder is frozen, the other container takes the lease over; woken up, the holder ends itself after
 //             at most the one write it was in. Until then its ledger stays locked
-//   payment   killed at the bank, between the payout row and the bank's answer, before the bank took it in and after: the other
-//             container finds the row SUBMITTING and pays, in all, once
+//   payment   a process stands still at the bank, before the bank took the payment in and after: the other container finds the
+//             row SUBMITTING while it stands there. Then it is killed, and the other container pays, in all, once
 //
 // Passed: exit 0, and the server's folder is made on the share. Failed: 1, and the share is not to be used. Everything passed, but both containers were on one machine: 3.
 // What it cannot show: a power cut at the share's own servers, or a machine that disappears together with its lock (docs/azure.md).
@@ -19,7 +22,7 @@
 //   node share-check.mjs <folder> --alone                both of them in one process (the tests, a disk of this machine)
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { chownSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { blobLease } from "../../../cloud/node-host/blobLease.js";
@@ -29,12 +32,13 @@ import { openLedgerFile } from "../../../cloud/node-host/ledgerFile.js";
 import { localLease } from "../../../cloud/node-host/localLease.js";
 import { managedIdentity } from "../../../cloud/node-host/managedIdentity.js";
 import { engineStubs } from "../../../cloud/src/engine/client.js";
+import { giveFolder, SERVER } from "./serverFolder.js";
 import { CO, envOf, KeptBank, seedCloud, signedAndWaiting } from "../../../test/support/nodeHostWorld.js";
 
 type Said = Record<string, unknown>;
 const env = process.env;
 /** Fewer and shorter in the tests. */
-const ROUNDS = Number(env.CHECK_ROUNDS ?? 30), OTHER_READS = 5, PATIENCE_MS = Number(env.CHECK_PATIENCE_MS ?? 300_000);
+const ROUNDS = Number(env.CHECK_ROUNDS ?? 30), FROZEN = Number(env.CHECK_FROZEN ?? 10), PATIENCE_MS = Number(env.CHECK_PATIENCE_MS ?? 300_000);
 /** The shortest a blob's lease can be. */
 const LEASE_MS = Number(env.CHECK_LEASE_MS ?? 15_000);
 const say = (part: string, more: Said): void => { writeSync(1, `${JSON.stringify({ event: "share_check", part, ...more })}\n`); };
@@ -184,20 +188,28 @@ function mount(folder: string): Said {
 async function first(dir: string, t: Talk, folder: string): Promise<void> {
   say("mount", { ok: true, ...mount(folder) });
 
-  const acked: Record<string, number> = {};
   let commits = 0;
-  for (let i = 1; i <= ROUNDS + OTHER_READS; i++) {
+  for (let i = 1; i <= ROUNDS; i++) {
     const path = join(dir, `commits-${i}.sqlite`), c = child("write", path);
     await c.until(/^1$/);
     await wait(randomInt(1, 120));
     await kill(c);
-    acked[path.slice(dir.length + 1)] = Number(c.lines.at(-1));
     commits += c.lines.length;
-    if (i <= ROUNDS) survived(path, Number(c.lines.at(-1)));
+    survived(path, Number(c.lines.at(-1)));
   }
-  say("commits", { ok: true, killed: ROUNDS + OTHER_READS, commits });
-  t.tell("commits", acked);
-  await t.hear("commits-read");
+  say("commits", { ok: true, killed: ROUNDS, commits });
+
+  for (let i = 1; i <= FROZEN; i++) {
+    // Shorter than the seconds after which a machine sends what is in its memory by itself.
+    const c = child("write", join(dir, `sent-${i}.sqlite`));
+    await c.until(/^1$/);
+    await wait(randomInt(50, 1_000));
+    c.p.kill("SIGSTOP");
+    await wait(200);
+    t.tell(`frozen-${i}`, { last: Number(c.lines.at(-1)) });
+    await t.hear(`copied-${i}`);
+    await kill(c);
+  }
 
   const holder = child("hold", join(dir, "held.sqlite"));
   await holder.until(/HOLDS/);
@@ -234,17 +246,19 @@ async function first(dir: string, t: Talk, folder: string): Promise<void> {
     cpSync(signed, of, { recursive: true });
     const c = child("pay", of, `${at},${due}`);
     await c.until(/AT THE BANK/);
+    t.tell(`at-the-bank-${at}`, { due });
+    await t.hear(`seen-${at}`);
     await kill(c);
+    t.tell(`killed-${at}`);
+    await t.hear(`paid-${at}`);
   }
-  t.tell("at-the-bank", { due });
-  await t.hear("paid");
 }
 
-/** Every commit the killed process was told of is there, no number is missing, and at most the one it was writing came after. */
-function survived(path: string, last: number): void {
+/** Every commit the process was told of is there, no number is missing, and at most the one it was writing came after. */
+function survived(path: string, last: number, when = " after a kill"): void {
   const now = highest(path);
-  must(now.last >= last, `${last - now.last} commits are gone after a kill`);
-  must(now.rows === now.last && now.last <= last + 1, "the rows after a kill are not the ones that were written");
+  must(now.last >= last, `${last - now.last} commits are gone${when}`);
+  must(now.rows === now.last && now.last <= last + 1, `the rows${when} are not the ones that were written`);
 }
 
 // ---- The second container: what it finds, with nothing of it in memory.
@@ -265,10 +279,16 @@ function refused(path: string, when: string): void {
 }
 
 async function second(dir: string, t: Talk): Promise<void> {
-  const acked = await t.hear("commits");
-  for (const [name, last] of Object.entries(acked)) if (Number(/\d+/.exec(name)![0]) > ROUNDS) survived(join(dir, name), Number(last));
-  say("commits_read_by_the_other", { ok: true, files: OTHER_READS });
-  t.tell("commits-read");
+  for (let i = 1; i <= FROZEN; i++) {
+    const last = Number((await t.hear(`frozen-${i}`)).last), from = join(dir, `sent-${i}.sqlite`), copy = join(dir, `copied-${i}.sqlite`);
+    must(existsSync(from), "nothing of a ledger had left the machine that wrote it, though it was told that its commits are done");
+    copyFileSync(from, copy);
+    // The journal of a write that was under way belongs to it: without it the copy is no ledger.
+    if (existsSync(`${from}-journal`)) copyFileSync(`${from}-journal`, `${copy}-journal`);
+    survived(copy, last, " that had not left the machine that wrote them");
+    t.tell(`copied-${i}`);
+  }
+  say("sent", { ok: true, frozen: FROZEN });
 
   await t.hear("holds");
   refused(join(dir, "held.sqlite"), "while another container has it open");
@@ -294,31 +314,30 @@ async function second(dir: string, t: Talk): Promise<void> {
   say("lease", { ok: true, taken_over_after_ms: after });
   t.tell("read-leased");
 
-  const { due } = await t.hear("at-the-bank");
   for (const at of ["before", "after"]) {
-    const of = join(dir, `paid-${at}`), copy = join(dir, `left-${at}`);
-    // A copy: opening the file itself would roll back what the killed process left in its journal.
+    const of = join(dir, `paid-${at}`), copy = join(dir, `left-${at}`), { due } = await t.hear(`at-the-bank-${at}`);
+    // A copy, while the process still stands at the bank: opening the file itself would be refused, and later prove less.
     cpSync(of, copy, { recursive: true });
     const [left, ...others] = payouts(copy);
-    must(others.length === 0 && left?.status === "SUBMITTING" && left.transfer_id === null, `killed ${at} the bank took it in: the payout row was not there as SUBMITTING`);
+    must(others.length === 0 && left?.status === "SUBMITTING" && left.transfer_id === null, `at the bank, ${at} it took the payment in: the payout row was not on the share as SUBMITTING`);
+    t.tell(`seen-${at}`);
+    await t.hear(`killed-${at}`);
     const end = JSON.parse((await child("finish", of, String(due)).until(/^END /)).slice(4)) as { creates: number; transfers: { id: string; request_id: string }[]; payouts: Payout[] };
     const [made] = end.transfers, [row] = end.payouts;
     must(end.creates === 1 && end.transfers.length === 1, `killed ${at} the bank took it in: the bank was asked ${end.creates} times`);
     must(end.payouts.length === 1 && row!.transfer_id === made!.id && row!.request_id === made!.request_id && !/SUBMITTING|FAILED|CANCELLED/.test(row!.status), `killed ${at} the bank took it in: the ledger does not say what the bank did`);
+    t.tell(`paid-${at}`);
   }
   say("payment", { ok: true, killed_at_the_bank: 2, paid_each: 1 });
-  t.tell("paid");
 }
 
-/** The server's user in its image (cloud/node-host/Dockerfile). */
-const SERVER = { uid: 65532, gid: 65532 };
 /**
- * Only a share that passed gets the server's folder on it, empty and the server's own. One that is there stays as it is. Without
+ * Only a share that passed gets the server's folder on it, empty and the server's own (./serverFolder.ts). Without
  * it the server's first start has no place to write, so a share that was not checked cannot be started on by mistake.
  */
 async function handOver(folder: string, run: string): Promise<void> {
   const to = join(folder, "purser");
-  if (!existsSync(to)) { mkdirSync(to, { mode: 0o700 }); chownSync(to, SERVER.uid, SERVER.gid); }
+  giveFolder(to);
   await child("probe", to, "", SERVER).until(/WRITES/);
   rmSync(run, { recursive: true, force: true });
   say("server_folder", { ok: true });
