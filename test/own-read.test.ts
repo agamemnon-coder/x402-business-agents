@@ -162,12 +162,13 @@ describe("what a test sends", () => {
     expect(plain(body.ownBody(v, [], IBAN, "4821", false))).not.toHaveProperty("seen_on_device");
     // The one request of a test is made from this and from nothing else that is known of the file.
     const calls = [...OWN_INVOICE_JS.matchAll(/(?:api|engineCall)\('([^']+)'[^\n]*/g)].map((m) => m[1]);
-    expect([...new Set(calls)].sort()).toEqual(["/v1/engine/documents", "/v1/engine/events?after=now", "/v1/sandbox", "/v1/sandbox/invoices"]);
+    expect([...new Set(calls)].sort()).toEqual(["/v1/company/own-read", "/v1/company/own-read/withdraw", "/v1/engine/documents", "/v1/engine/events?after=now", "/v1/sandbox", "/v1/sandbox/invoices"]);
     expect(OWN_INVOICE_JS).toContain("body=ownBody(v,seen,"); expect(OWN_INVOICE_JS).toContain("api('/v1/sandbox/invoices',{method:'POST',body})");
     // Who it is from, as the device read it, goes to the paper on this screen only.
-    expect(OWN_INVOICE_JS.match(/R\.vendor/g)).toHaveLength(4); /* the fourth: the name of the sheet it stands on, for who cannot see it */ expect(OWN_INVOICE_JS).not.toMatch(/(?:localStorage|sessionStorage|console)\.[^\n]{0,80}(?:R\.|own\.vendor)/);
-    // The file is handed in on one way only, and that one is not there while the company's agreement is not on record.
-    expect(OWN_INVOICE_JS.match(/readBase64/g)).toHaveLength(1); expect(OWN_INVOICE_JS).toContain("b.onclick=()=>test?send(b):hand(b)"); expect(OWN_INVOICE_JS).toContain("const test=agClosed(ME)");
+    expect(OWN_INVOICE_JS.match(/R\.vendor/g)).toHaveLength(5); /* the fourth: the name of the sheet it stands on, for who cannot see it; the fifth: the paper while a file that is handed in is read */ expect(OWN_INVOICE_JS).not.toMatch(/(?:localStorage|sessionStorage|console)\.[^\n]{0,80}(?:R\.|own\.vendor)/);
+    // The file is handed in on one way only: with the company's agreement on record, or with the tick, which is never set here by itself.
+    expect(OWN_INVOICE_JS.match(/readBase64/g)).toHaveLength(1); expect(OWN_INVOICE_JS).toContain("b.onclick=()=>!shut||use?hand(b):send(b)"); expect(OWN_INVOICE_JS).toContain("const shut=agClosed(ME)");
+    expect(OWN_INVOICE_JS.match(/\buse=[^=;,)}]+/g)).toEqual(["use=ownGave(", "use=ownGave(", "use=v", "use=false"]); expect(OWN_INVOICE_JS).toContain("c.checked=o.using();c.onchange=()=>o.use(c.checked)");
   });
   it("has the total of the document, to the cent where whole cents can make it", () => {
     const total = (net: string, r: number) => { const n = Math.round(Number(net) * 100); return ((n + Math.round((n * r) / 100)) / 100).toFixed(2); };

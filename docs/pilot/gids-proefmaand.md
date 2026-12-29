@@ -15,8 +15,9 @@ je bevalt.
 4. Haal de factuur op die je zelf **tekent**. Nu maak je je passkey (Face ID).
    Zet eerst bij **Meer**, **Koppelingen** een adres voor meldingen. Zonder dat vraagt elke handtekening een tik extra.
 5. Druk op **Aanzetten en betalen**: Purser betaalt de kleine oefenfactuur zelf, tot € 500. Een stap overslaan mag altijd.
-6. **Je eerste eigen factuur:** onder **Geld**, **Facturen**, **Factuur uploaden**. Dit kan zodra wij je getekende
-   overeenkomst hebben vastgelegd. Een pdf leest het best; een scherpe foto (JPEG of PNG) mag ook.
+6. **Je eerste eigen factuur:** onder **Geld**, **Facturen**, **Lever een factuur in**. Zet de vink dat Purser en Claude hem
+   mogen lezen. Alleen een eigenaar kan dat, en trekt het ook weer in. Per mail kan het zodra wij je getekende overeenkomst hebben
+   vastgelegd. Een pdf leest het best.
 
 ## Wat je dan ziet
 

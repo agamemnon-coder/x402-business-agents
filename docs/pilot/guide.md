@@ -15,8 +15,9 @@ and never paid here.
 3. **The five first steps.** Bring in one practice invoice. Try one with a trap, and see why Purser stops it. Sign one:
    here you make your passkey (Face ID, Windows Hello or a security key). Let Purser pay a small one. Then try one of your
    own. You can skip a step.
-4. **Your first own invoice:** under **Money**, **Invoices**, **Upload invoice**. This opens once Purser has recorded the
-   agreement you signed ([agreement-gate.md](agreement-gate.md)). A PDF reads best; a sharp photo (JPEG or PNG) works too.
+4. **Your first own invoice:** under **Money**, **Invoices**, **Hand in an invoice**. Tick that Purser and Claude may read it.
+   Only an owner can tick it, and take it back. Mail and your own systems open once Purser has recorded the agreement you
+   signed ([agreement-gate.md](agreement-gate.md)). A PDF reads best.
 
 ## What you see then
 

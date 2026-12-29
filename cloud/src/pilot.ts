@@ -61,7 +61,7 @@ export interface CompanyMode { sandbox: boolean; pilot: boolean; invoice_quota: 
 
 /** A refusal of the sandbox or the pilot, with its own status and stable code (cloud/src/app.ts answers it as { error, code }). */
 export class PilotRefused extends Error {
-  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "agreement_version" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb" | "reason_required" | "agreement_day" | "agreement_person" | "agreement_replaced" | "pilot_asked" | GateCode, message: string) { super(message); this.name = "PilotRefused"; }
+  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "agreement_version" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb" | "reason_required" | "agreement_day" | "agreement_person" | "agreement_replaced" | "pilot_asked" | "own_read_person" | "own_read_text" | GateCode, message: string) { super(message); this.name = "PilotRefused"; }
 }
 
 type ModeRow = { sandbox: number; pilot: number; invoice_quota: number | null; invoice_max_cents: number | null; day_cents: number | null; month_cents: number | null; budget_cents: number | null; set_at: string; set_by: string };
@@ -177,14 +177,16 @@ export const NEW_SENDER_MAIL_NOTE = "new_sender:";
  * one against the other. Past its quota it is refused (429 invoice_quota) and nothing is counted. A company
  * with no quota (an ordinary company, or a mode without one) is not counted at all: exactly as before.
  * Atomic: the count moves in one UPDATE that also checks the month's total across the channels it counts with.
+ * `gate`: who may bring it in; left out, the signed agreement (./pilotAgreement.ts), as every way in but one asks.
  */
-export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeChannel, now: Date): Promise<() => Promise<void>> {
+export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeChannel, now: Date, gate: () => Promise<unknown> = () => requireOwnInvoicesOpen(sql, tenantId, now)): Promise<() => Promise<void>> {
   const mode = await companyMode(sql, tenantId);
   // 18 Dec 2026: a pilot's window (./pilotWindow.ts): after its 30 days nothing new is taken in; at its invoice limit none
   // of the company's own. The count below checks the limit again in the same statement, so two at once cannot pass it.
   const own = channel !== "generated";
   // 22 Dec 2026: none of the company's own before its signed agreement is recorded (./pilotAgreement.ts), whatever its mode.
-  if (own) await requireOwnInvoicesOpen(sql, tenantId, now);
+  // 29 Dec 2026: only an upload in the portal brings a gate of its own, that one with a second door (./ownReadConsent.ts).
+  if (own) await gate();
   const win = mode?.pilot ? await pilotWindow(sql, tenantId, now) : null;
   if (win) await requireOpenPilot(sql, tenantId, now, own ? "intake" : "practice");
   if (!mode || mode.invoice_quota === null) return async () => {};

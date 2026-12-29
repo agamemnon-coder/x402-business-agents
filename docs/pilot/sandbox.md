@@ -47,6 +47,7 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   says what its checks answered.
 - **An invoice of your own.** Choose a PDF, or drop it on the page (`#/own`, and the last of the first steps). It is drawn
   and read on your device: each field is marked where it stands, and so is text you do not see but a computer would. Then
+  you choose. With the tick that Purser and Claude may read it, the file itself goes in, as below. Without it
   one button tests it. Purser gets the total, the VAT rate and the two dates, with a made-up supplier and an account
   from the test list. The file, the supplier, the number and the account stay on your device. If there was hidden text,
   only how it was hidden goes along, and that holds the invoice for a person. The supplier is new to Purser, so the
@@ -56,9 +57,10 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Make your own.** The same page has two ways to make an invoice: type it, or let your own AI write a list. You tick
   that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the same checks,
   and counts as a practice invoice.
-- **Your real invoices.** They can be uploaded or mailed once your agreement is recorded
-  ([agreement-gate.md](agreement-gate.md)). The page then shows you what is on it first, in the same way, and hands in
-  the file itself.
+- **Your real invoices.** An owner can hand one in with
+  [a tick](agreement-gate.md#the-second-door-a-tick-at-the-upload): the page shows you what is on it first, in the same way, and
+  then hands in the file itself. They can be mailed, or sent by your own systems, once your agreement is recorded
+  ([agreement-gate.md](agreement-gate.md)).
 - **A practice copy of your own.** Your own invoice carries a real bank account, so it is checked but never paid here.
   Its page says **Checked** or **Stopped**, and why. When it is checked, you pay it at your own bank and can say so there.
   The page offers a practice copy: the same supplier name and amount where the sandbox's range allows it, its own number (`Practice-copy-…`), a test account, and "Practice copy" on the page, in

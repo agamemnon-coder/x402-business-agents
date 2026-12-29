@@ -24,7 +24,7 @@ export const AGREEMENT_WORDS = {
     sp_wd_ask: "Withdraw the agreement with {name}? No company's own invoices come in until a new one is recorded.", sp_wd_free: "Withdraw the agreement with {name}? No invoice reaches it, so invoices keep coming in.",
     g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
-    g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
+    g_tick: "You hand in an invoice of your own yourself, with a tick. By mail it cannot come in yet. {why}", g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
     g_mail: "This address takes no invoices yet: mail to it goes back to the sender. {why} Give it to suppliers after that.",
   },
   nl: {
@@ -46,7 +46,7 @@ export const AGREEMENT_WORDS = {
     sp_wd_ask: "De overeenkomst met {name} intrekken? Van geen enkel bedrijf komen eigen facturen binnen tot er een nieuwe is vastgelegd.", sp_wd_free: "De overeenkomst met {name} intrekken? Er komt geen factuur, dus facturen blijven binnenkomen.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
-    g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
+    g_tick: "Een eigen factuur lever je zelf in, met een vink. Per mail kan het nog niet. {why}", g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
     g_mail: "Dit adres neemt nog geen facturen aan: mail gaat terug naar de afzender. {why} Geef het daarna pas aan leveranciers.",
   },
 } as const;
@@ -65,7 +65,9 @@ const AG_W=` + json(AGREEMENT_WORDS) + String.raw`;
 const agw=(k,v)=>{let s=AG_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 ${/** Whether the company's own invoices are still refused (GET /v1/me own_invoices), and that in words: g_page or g_mail. */ ""}
 const agClosed=(m)=>!!m&&(m.own_invoices!=null&&m.own_invoices!=='open');
-const agGate=(m,k)=>agw(k,{why:agw(AG_W.en['g_why_'+m.own_invoices]?'g_why_'+m.own_invoices:'g_why_other')});
+${/** Whether an owner's tick lets an upload in all the same (./ownReadConsent.ts), and the way there: mail and the rest stay out. */ ""}
+const agTick=(m)=>!!(m&&m.own_read&&m.own_read.state!=='closed'),agHand=()=>{const a=el('a','btn',[ic('file-text'),NL?'Lever een factuur in':'Hand in an invoice']);a.id='own-hand';a.href='#/own';return el('p','',a)};
+const agGate=(m,k)=>agw(k==='g_page'&&agTick(m)?'g_tick':k,{why:agw(AG_W.en['g_why_'+m.own_invoices]?'g_why_'+m.own_invoices:'g_why_other')});
 ${/** The company's mail address: for suppliers when invoices are taken in, and otherwise with the reason why not yet. */ ""}
 const agMail=(m,cls)=>{const line=(w)=>el('p','inbox'+(cls?' '+cls:''),[ic('mail'),w,el('b','mono',m.inbox)]);
   return agClosed(m)?el('div','',[line(agw('g_addr')),note(agGate(m,'g_mail'),'warn')]):line(t('cs.mail_to'))};
