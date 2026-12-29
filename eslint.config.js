@@ -21,9 +21,9 @@ export default tseslint.config(
   { files: ["cloud/**/*.ts", "scripts/**/*.ts"], rules: { "@typescript-eslint/no-explicit-any": "error" } },
   // 22 Dec 2026: the money path's async asks (the emergency stop at the rail, a closed company's mark) must be awaited:
   // a promise left floating there would let a create reach the bank before its refusal. Typed lint, on the rail, the
-  // executors and the Cloud's engine only (0 hits when switched on).
+  // executors and the Cloud's engine only (0 hits when switched on), and on its Node host (cloud/node-host/).
   {
-    files: ["src/airwallex/**/*.ts", "src/executors/**/*.ts", "cloud/src/engine/**/*.ts"],
+    files: ["src/airwallex/**/*.ts", "src/executors/**/*.ts", "cloud/src/engine/**/*.ts", "cloud/node-host/**/*.ts"],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: { "@typescript-eslint/no-floating-promises": "error" },
   },

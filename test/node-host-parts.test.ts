@@ -1,0 +1,395 @@
+// The parts of the Node host (cloud/node-host/) on their own: the lease, the way a ledger file is opened, a company's
+// storage as the engine's object expects it, the cloud's database as the cloud's code expects D1, and the host's alarms
+// and refusals with a stand-in engine behind the real object (cloud/src/engine/object.ts). The real engine, a killed
+// process and the bank: test/node-host-money.test.ts. No network.
+import Database from "better-sqlite3";
+import { spawn } from "node:child_process";
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fileD1 } from "../cloud/node-host/d1.js";
+import { NodeHost, type NodeHostOptions } from "../cloud/node-host/host.js";
+import { LeaseKeeper, type LeaseStore } from "../cloud/node-host/lease.js";
+import { openLedgerFile } from "../cloud/node-host/ledgerFile.js";
+import { localLease } from "../cloud/node-host/localLease.js";
+import { CompanyStorage } from "../cloud/node-host/storage.js";
+import type { EngineApi } from "../cloud/src/engine/api.js";
+import { engineStubs } from "../cloud/src/engine/client.js";
+import { d1Sql } from "../cloud/src/store.js";
+import { TenantDb, WriteConflict } from "../cloud/src/tenant.js";
+import { doDb } from "../src/db/doSql.js";
+
+vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
+const engine = vi.hoisted(() => ({ opened: [] as string[], retried: [] as string[], until: "", gate: null as Promise<void> | null, seen: [] as unknown[], storage: null as unknown }));
+vi.mock("../cloud/src/engine/hostWorker.js", () => ({
+  openHost: async (ctx: { storage: unknown }, _env: unknown, tenantId: string) => {
+    engine.opened.push(tenantId);
+    engine.storage = ctx.storage;
+    return { api: {
+      status: async () => { await engine.gate; return { for: tenantId }; },
+      upload: async (doc: { bytes: Uint8Array }) => { engine.seen.push(doc); doc.bytes[0] = 0; return doc; },
+      approve: async () => ({ status: "approved", message: "ok", settled: null, cooldown_until: engine.until }),
+      retry: async (id: string) => { engine.retried.push(id); return { status: "retried", message: id, settled: null }; },
+    } };
+  },
+}));
+
+const root = mkdtempSync(join(tmpdir(), "purser-node-parts-"));
+let n = 0;
+const folder = () => { const dir = join(root, String(++n)); mkdirSync(dir); return dir; };
+afterAll(() => { rmSync(root, { recursive: true, force: true }); });
+const yes = () => undefined;
+const A = "t_alphaalpha01", B = "t_bravobravo02";
+
+describe("the lease", () => {
+  const clock = () => { const t = { wall: 1_000_000, steady: 5_000 }; return { t, wall: () => t.wall, steady: () => t.steady, pass: (ms: number) => { t.wall += ms; t.steady += ms; } }; };
+
+  it("is one host's: a second is refused until it was given back, or its time is over", async () => {
+    const c = clock(), file = join(folder(), "l");
+    const one = await LeaseKeeper.take(localLease(file, c.wall), { clock: c });
+    await expect(LeaseKeeper.take(localLease(file, c.wall), { clock: c })).rejects.toThrow("another host holds the lease");
+    await one.release();
+    expect(() => { one.check(); }).toThrow("this host does not hold the lease on the ledgers any more (it was given back)");
+    const two = await LeaseKeeper.take(localLease(file, c.wall), { clock: c });
+    c.pass(59_000);
+    await expect(LeaseKeeper.take(localLease(file, c.wall), { clock: c })).rejects.toThrow("another host holds the lease");
+    c.pass(1_000);
+    const three = await LeaseKeeper.take(localLease(file, c.wall), { clock: c });
+    // The one before it cannot renew what is not its own any more, and giving it back takes nothing from the new one.
+    await expect(two.confirm()).rejects.toThrow("does not hold the lease");
+    await two.release();
+    await three.confirm();
+    await three.release();
+  });
+
+  it("is over by the host's own clocks before the store lets another in, whichever clock moved", async () => {
+    for (const which of ["wall", "steady"] as const) {
+      const c = clock();
+      const k = await LeaseKeeper.take(localLease(join(folder(), "l"), c.wall), { clock: c });
+      const told: string[] = [];
+      k.onLost((why) => { told.push(why); });
+      c.t[which] += 53_000;
+      k.check();
+      c.t[which] += 1_000;
+      expect(() => { k.check(); }, which).toThrow("it was not renewed in time");
+      expect(() => { k.check(); }, which).toThrow("it was not renewed in time");
+      expect(told).toEqual(["it was not renewed in time"]);
+    }
+  });
+
+  it("a store that does not answer: no call to a bank is let through, and the lease runs out by itself", async () => {
+    const c = clock();
+    const down: LeaseStore = { acquire: async () => "token", renew: async () => { throw new Error("the store is away"); }, release: async () => undefined };
+    const k = await LeaseKeeper.take(down, { clock: c });
+    await expect(k.confirm()).rejects.toThrow("the store is away");
+    k.check();
+    c.pass(54_000);
+    await expect(k.confirm()).rejects.toThrow("not renewed in time");
+  });
+
+  it("is renewed while the host runs, and an answer that comes after it was lost does not bring it back", async () => {
+    let renewed = 0;
+    const store: LeaseStore = { acquire: async () => "token", renew: async () => { renewed++; return renewed < 3; }, release: async () => undefined };
+    const k = await LeaseKeeper.take(store, { ttlMs: 400 });
+    const lost = new Promise<string>((ok) => { k.onLost(ok); });
+    expect(await lost).toBe("another host has it");
+    expect(renewed).toBe(3);
+    await expect(k.confirm()).rejects.toThrow("another host has it");
+    expect(renewed).toBe(3);
+  });
+
+  it("asked for by six processes at the same moment, it is one's", { timeout: 60_000 }, async () => {
+    const file = join(folder(), "l"), at = String(Date.now() + 4_000);
+    const said = await Promise.all(Array.from({ length: 6 }, () => new Promise<string>((ok) => {
+      const p = spawn(process.execPath, ["--import", "tsx", "test/support/nodeLeaseChild.ts", file, at], { stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      p.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+      p.on("exit", () => { ok(out); });
+    })));
+    expect(said.sort()).toEqual(["REFUSED", "REFUSED", "REFUSED", "REFUSED", "REFUSED", "TOOK"]);
+  });
+});
+
+describe("a ledger file", () => {
+  it("is opened with a rollback journal, synced to the disk, and locked until it is closed", () => {
+    const file = join(folder(), "a.sqlite");
+    const db = openLedgerFile(file, { name: "a", known: false });
+    const is = (p: string) => db.pragma(p, { simple: true });
+    expect([is("journal_mode"), is("synchronous"), is("locking_mode"), is("foreign_keys"), is("secure_delete")]).toEqual(["delete", 3, "exclusive", 1, 1]);
+    // Before anything was written or read through it.
+    expect(() => openLedgerFile(file, { name: "a", known: true })).toThrow("a is not opened: another process holds it; nothing is paid from it");
+    const reader = new Database(file, { readonly: true, timeout: 0 });
+    expect(() => reader.prepare("SELECT * FROM sqlite_master").all()).toThrow(/locked/);
+    reader.close();
+    db.close();
+    openLedgerFile(file, { name: "a", known: true }).close();
+  });
+
+  it("that this host did not make, that has two names, or that is a link or a folder, is refused", () => {
+    const dir = folder(), file = join(dir, "a.sqlite");
+    new Database(file).exec("CREATE TABLE t (a)").close();
+    expect(() => openLedgerFile(file, { name: "a", known: false })).toThrow("it is not a file of this host");
+    const own = join(dir, "own.sqlite");
+    openLedgerFile(own, { name: "own", known: false }).close();
+    symlinkSync(own, join(dir, "link.sqlite"));
+    expect(() => openLedgerFile(join(dir, "link.sqlite"), { name: "a", known: false })).toThrow("it is not a plain file");
+    expect(() => openLedgerFile(dir, { name: "a", known: false })).toThrow("it is not a plain file");
+    linkSync(own, join(dir, "second.sqlite"));
+    expect(() => openLedgerFile(own, { name: "a", known: true })).toThrow("hard links");
+  });
+
+  it("whose index does not agree with its rows is refused: a payout's own row could be missed", () => {
+    const file = join(folder(), "a.sqlite");
+    const db = openLedgerFile(file, { name: "a", known: false });
+    db.exec("CREATE TABLE p (id TEXT, amount INTEGER); CREATE UNIQUE INDEX one ON p (id); INSERT INTO p VALUES ('r1', 1), ('r2', 2)");
+    db.close();
+    // As damage would leave it: the index says another id than the row does.
+    const raw = readFileSync(file), at = raw.lastIndexOf("r1");
+    raw.write("r0", at);
+    rmSync(file);
+    const harmed = join(root, `harmed-${n}.sqlite`);
+    writeFileSync(harmed, raw);
+    expect(() => openLedgerFile(harmed, { name: "a", known: true })).toThrow(/it is damaged/);
+  });
+});
+
+describe("a company's storage", () => {
+  const storage = (mayAct: () => void = yes) => {
+    const file = join(folder(), "a.sqlite"), db = openLedgerFile(file, { name: "a", known: false });
+    return { file, db, s: new CompanyStorage(db, mayAct) };
+  };
+
+  it("answers as SqlStorage does: positions, bytes, errors in its words, and no transaction or other file by hand", () => {
+    const { s } = storage();
+    s.sql.exec("CREATE TABLE t (a UNIQUE, b)");
+    s.sql.exec("INSERT INTO t (a, b) VALUES (@x, ?)", 1, new Uint8Array([1, 2]).buffer);
+    expect(new Uint8Array(s.sql.exec("SELECT b FROM t").toArray()[0]!.b as ArrayBuffer)).toEqual(new Uint8Array([1, 2]));
+    expect(() => s.sql.exec("INSERT INTO t (a) VALUES (1)")).toThrow("UNIQUE constraint failed: t.a: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_UNIQUE)");
+    expect(() => s.sql.exec("INSERT INTO t (a) VALUES (?)")).toThrow("Wrong number of parameter bindings");
+    expect(() => s.sql.exec("INSERT INTO t (a) VALUES (?)", undefined)).toThrow("Wrong number of parameter bindings");
+    for (const q of ["BEGIN", "-- a note\nCOMMIT", "SAVEPOINT x", "ATTACH 'other.sqlite' AS o", "VACUUM INTO 'copy.sqlite'", "PRAGMA synchronous = OFF", "PRAGMA journal_mode = WAL", "PRAGMA main.locking_mode = NORMAL"]) expect(() => s.sql.exec(q), q).toThrow("not authorized");
+    // The engine's own handle on it says them in better-sqlite3's words again.
+    expect(() => doDb(s).prepare("INSERT INTO t (a) VALUES (1)").run()).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: t.a" }) as Error);
+  });
+
+  it("a transaction is all or nothing, one inside it takes back its own part, and a full disk ends all of it", () => {
+    const { s, db } = storage();
+    s.sql.exec("CREATE TABLE t (a, big)");
+    const add = (a: number) => { s.sql.exec("INSERT INTO t (a) VALUES (?)", a); };
+    const all = () => s.sql.exec("SELECT a FROM t").toArray().map((r) => r.a);
+    s.transactionSync(() => { add(1); expect(() => s.transactionSync(() => { add(2); throw new Error("no"); })).toThrow("no"); add(3); });
+    expect(() => s.transactionSync(() => { add(4); throw new Error("all of it"); })).toThrow("all of it");
+    expect(all()).toEqual([1, 3]);
+    // SQLite ends the transaction itself here. The error is caught, as code in between might: what follows must not be written alone.
+    db.pragma(`max_page_count = ${Number(db.pragma("page_count", { simple: true })) + 2}`);
+    expect(() => s.transactionSync(() => {
+      add(5);
+      try { s.sql.exec("INSERT INTO t (a, big) VALUES (6, zeroblob(1000000))"); } catch { /* swallowed */ }
+      add(7);
+    })).toThrow(/full|ended by the database/);
+    expect(all()).toEqual([1, 3]);
+    add(8);
+    expect(all()).toEqual([1, 3, 8]);
+  });
+
+  it("writes nothing once the lease is lost, also what a transaction under way had written", () => {
+    let held = true;
+    const { s } = storage(() => { if (!held) throw new Error("lost"); });
+    s.sql.exec("CREATE TABLE t (a)");
+    expect(() => s.transactionSync(() => { s.sql.exec("INSERT INTO t VALUES (1)"); held = false; })).toThrow("lost");
+    expect(() => s.sql.exec("INSERT INTO t VALUES (2)")).toThrow("lost");
+    held = true;
+    expect(s.sql.exec("SELECT * FROM t").toArray()).toEqual([]);
+  });
+
+  it("a wipe leaves nothing of the company in the file, and the file stays this host's", async () => {
+    const { s, db, file } = storage();
+    s.sql.exec("CREATE TABLE p (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT); CREATE TABLE c (p INTEGER REFERENCES p (id)); CREATE VIEW v AS SELECT * FROM p; CREATE TRIGGER keep BEFORE DELETE ON p BEGIN SELECT RAISE(ABORT, 'append only'); END");
+    s.sql.exec("INSERT INTO p (name) VALUES ('Zeeland Verpakkingen')");
+    s.sql.exec("INSERT INTO c VALUES (1)");
+    await s.setAlarm(5);
+    await s.deleteAll();
+    expect(s.alarmAt()).toBeNull();
+    expect(s.sql.exec("SELECT name FROM sqlite_master WHERE name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'").toArray()).toEqual([]);
+    expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+    s.close("done");
+    for (const f of readdirSync(join(file, ".."))) expect(readFileSync(join(file, "..", f)).includes("Zeeland"), f).toBe(false);
+    openLedgerFile(file, { name: "a", known: true }).close();
+    expect(() => s.sql.exec("SELECT 1")).toThrow("this company's ledger is closed (done); nothing was done");
+  });
+});
+
+describe("the cloud's database over a file", () => {
+  const cloud = () => {
+    const db = openLedgerFile(join(folder(), "cloud.sqlite"), { name: "the cloud's database", known: false });
+    for (const f of readdirSync("cloud/migrations").sort()) db.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
+    const d1 = fileD1(db, yes);
+    return { db, d1, sql: d1Sql(d1) };
+  };
+
+  it("a batch is all or nothing, and one the lease was lost in is nothing", async () => {
+    const { db, d1 } = cloud();
+    await d1.exec("CREATE TABLE t (a UNIQUE)");
+    await d1.batch([d1.prepare("INSERT INTO t VALUES (?)").bind(1), d1.prepare("INSERT INTO t VALUES (?)").bind(2)]);
+    await expect(d1.batch([d1.prepare("INSERT INTO t VALUES (?)").bind(3), d1.prepare("INSERT INTO t VALUES (?)").bind(1)])).rejects.toThrow("D1_ERROR: UNIQUE constraint failed: t.a: SQLITE_CONSTRAINT");
+    await expect(d1.batch([d1.prepare("INSERT INTO t VALUES (?)").bind(4), {} as never])).rejects.toThrow("not a statement of this database");
+    let asked = 0;
+    const losing = fileD1(db, () => { if (++asked === 2) throw new Error("lost"); });
+    await expect(losing.batch([losing.prepare("INSERT INTO t VALUES (?)").bind(5)])).rejects.toThrow("lost");
+    expect((await d1.prepare("SELECT a FROM t ORDER BY a").all<{ a: number }>()).results).toEqual([{ a: 1 }, { a: 2 }]);
+  });
+
+  it("counts what a write changed, also one that returns rows; a read changed nothing; undefined is refused", async () => {
+    const { d1 } = cloud();
+    await d1.exec("CREATE TABLE t (a, b)");
+    const changes = async (q: string, ...v: number[]) => (await d1.prepare(q).bind(...v).run()).meta.changes;
+    expect(await changes("INSERT INTO t VALUES (?, 1), (?, 1)", 1, 2)).toBe(2);
+    expect(await changes("UPDATE t SET b = 2 WHERE a = ?", 9)).toBe(0);
+    expect(await changes("UPDATE t SET b = 2 RETURNING a")).toBe(2);
+    expect(await changes("UPDATE t SET b = 3 WHERE a = ? RETURNING a", 9)).toBe(0);
+    expect(await changes("SELECT * FROM t")).toBe(0);
+    expect(await d1.prepare("SELECT a FROM t WHERE a = 9").first()).toBeNull();
+    expect(() => d1.prepare("SELECT ?").bind(undefined as never)).toThrow("D1_TYPE_ERROR");
+    await expect(d1.prepare("SELECT * FROM nowhere").all()).rejects.toThrow(/no such table: nowhere/);
+    await expect(d1.prepare("ALTER TABLE t ADD COLUMN a").run()).rejects.toThrow(/duplicate column/);
+  });
+
+  it("the texts cloud/src/tenant.ts reads mean the same: a lost race, a spend over the day's or the month's cap, one replayed, one revoked", async () => {
+    const { sql } = cloud();
+    const at = "2026-12-22T09:00:00.000Z", hex = (c: string) => c.repeat(64);
+    await sql.run("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, 'a', 'A', 'en', ?)", [A, at]);
+    const t = new TenantDb(sql, A);
+    const row = t.insert("agent_passports", { passport_id: "ap-1", sha256: hex("a"), agent_id: "agent", body_json: "{}", company_sig_json: "{}", cfo_sig_json: "{}", issued_at: at, issued_by: "u_owner", revoked_at: null, revoked_by: null });
+    await t.apply([row]);
+    await expect(t.apply([row])).rejects.toThrow(WriteConflict);
+    expect(await t.count("agent_passports")).toBe(1);
+
+    const spend = async (o: { nonce: string; day?: string }) => (await t.reserveAgentSpend({ passport_sha256: hex("a"), day: "2026-12-22", month: "2026-12", amount_cents: 60, per_day_cents: 100, per_month_cents: 150, at, ...o })).result;
+    expect(await spend({ nonce: "n1" })).toBe("reserved");
+    expect(await spend({ nonce: "n1" })).toBe("replayed");
+    expect(await spend({ nonce: "n2" })).toBe("over_day");
+    expect(await spend({ nonce: "n3", day: "2026-12-23" })).toBe("reserved");
+    expect(await spend({ nonce: "n4", day: "2026-12-24" })).toBe("over_month");
+    await sql.run("UPDATE agent_passports SET revoked_at = ? WHERE tenant_id = ?", [at, A]);
+    expect(await spend({ nonce: "n5", day: "2026-12-24" })).toBe("revoked");
+    // What was refused left nothing behind: each was one batch.
+    expect(await t.count("agent_spend_nonces")).toBe(2);
+    expect(await t.count("agent_spend_days")).toBe(2);
+  });
+});
+
+describe("the host", () => {
+  const hosts: NodeHost[] = [];
+  beforeEach(() => { engine.opened = []; engine.retried = []; engine.until = ""; engine.gate = null; });
+  afterEach(async () => { for (const h of hosts.splice(0)) await h.stop(50); });
+  /** The cloud's database is left without its tables but these: each company is open, no freeze stands. */
+  const prepare: NodeHostOptions["prepare"] = async (db) => {
+    await db.exec("CREATE TABLE IF NOT EXISTS tenants (id TEXT PRIMARY KEY, name TEXT, closed_at TEXT)");
+    for (const id of [A, B]) await db.prepare("INSERT OR IGNORE INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run();
+  };
+  async function start(dir: string, o: Partial<NodeHostOptions> = {}): Promise<NodeHost> {
+    const h = await NodeHost.start({ dataDir: join(dir, "data"), lease: localLease(join(dir, "lease")), env: { RP_ID: "x", ORIGIN: "https://x" }, prepare, alarmCheckMs: 10, ...o });
+    hosts.push(h);
+    return h;
+  }
+  const direct = (h: NodeHost, name: string, tenantId: string, method = "status") => h.namespace.get(h.namespace.idFromName(name)).call(tenantId, method as keyof EngineApi, []);
+
+  it("one object per company, one file per object; a call for another company's engine is refused, on the first call too", async () => {
+    const dir = folder(), h = await start(dir);
+    expect(await direct(h, A, B)).toEqual({ ok: false, error: "this engine is another company's" });
+    expect(readdirSync(join(dir, "data", "companies"))).toEqual([]);
+    const api = engineStubs(h.namespace);
+    expect(await Promise.all([api(A).status(), api(A).status(), api(B).status()])).toEqual([{ for: A }, { for: A }, { for: B }]);
+    expect(engine.opened).toEqual([A, B]);
+    expect(await direct(h, A, B)).toEqual({ ok: false, error: "this engine is another company's" });
+    expect(readdirSync(join(dir, "data", "companies")).filter((f) => !f.endsWith("-journal")).sort()).toEqual([`${A}.sqlite`, `${B}.sqlite`]);
+  });
+
+  it("a company's id cannot name a file outside its folder, nor another file in it", async () => {
+    const dir = folder(), h = await start(dir);
+    for (const id of ["../host", "../../escaped", "t_../../../x", "t_alpha/../../x", "/tmp/t_alphaalpha", "t_alpha.sqlite", "t_alphaalpha01\0", "t_alphaalpha01\n", "cloud", "host", "", "t_", "__proto__", `t_${"a".repeat(65)}`]) {
+      expect(await direct(h, id, id), JSON.stringify(id)).toMatchObject({ ok: false, error: "not a company's id; nothing was opened" });
+    }
+    expect(readdirSync(join(dir, "data", "companies"))).toEqual([]);
+    expect(readdirSync(dir).sort()).toEqual(["data", "lease"]);
+    expect(engine.opened).toEqual([]);
+  });
+
+  it("what crosses to an engine and back is a copy", async () => {
+    const h = await start(folder());
+    const bytes = new Uint8Array([7, 7]);
+    const back = await engineStubs(h.namespace)(A).upload({ bytes, filename: "x.pdf" }) as unknown as { bytes: Uint8Array };
+    expect(bytes).toEqual(new Uint8Array([7, 7]));
+    expect(back.bytes).not.toBe((engine.seen.at(-1) as { bytes: Uint8Array }).bytes);
+  });
+
+  it("a company placed in the EU is served only where the host says it is in the EU", async () => {
+    const eu = async () => "eu" as const;
+    await expect(engineStubs((await start(folder())).namespace, eu)(A).status()).rejects.toThrow("this company's engine lives in the EU");
+    expect(await engineStubs((await start(folder(), { inEu: true })).namespace, eu)(A).status()).toEqual({ for: A });
+  });
+
+  it("an alarm set before a stop rings once after the restart; one that is due later waits", async () => {
+    const dir = folder(), h = await start(dir);
+    engine.until = new Date(Date.now() + 400).toISOString();
+    await direct(h, A, A, "status");
+    await engineStubs(h.namespace)(A).approve({ proposal_id: "P-1" } as never);
+    await h.stop();
+    expect(engine.retried).toEqual([]);
+    const again = await start(dir);
+    expect(engine.retried).toEqual([]);
+    await vi.waitFor(() => { expect(engine.retried).toEqual(["P-1"]); }, { timeout: 3_000 });
+    await new Promise((ok) => setTimeout(ok, 150));
+    expect(engine.retried).toEqual(["P-1"]);
+    await again.stop();
+  });
+
+  it("an alarm that fails keeps its time in the file and rings again", async () => {
+    const dir = folder(), h = await start(dir);
+    await direct(h, A, A);
+    const s = engine.storage as CompanyStorage;
+    const { CompanyEngine } = await import("../cloud/src/engine/object.js");
+    let rung = 0;
+    const alarm = vi.spyOn(CompanyEngine.prototype, "alarm").mockImplementation(async () => { if (++rung === 1) throw new Error("not now"); });
+    await s.setAlarm(Date.now() - 1);
+    await vi.waitFor(() => { expect(rung).toBe(1); });
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(s.alarmAt()).toBeGreaterThan(Date.now() + 1_000);
+    await vi.waitFor(() => { expect(rung).toBe(2); }, { timeout: 4_000 });
+    await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); });
+    alarm.mockRestore();
+  });
+
+  it("a stop takes in nothing more, waits for what is under way, then gives the lease back", async () => {
+    const dir = folder(), h = await start(dir);
+    let go = () => undefined as void;
+    engine.gate = new Promise<void>((ok) => { go = ok; });
+    const under = direct(h, A, A);
+    await new Promise((ok) => setTimeout(ok, 20));
+    const stopped = h.stop();
+    expect(await direct(h, A, A)).toEqual({ ok: false, error: "this host is stopping; nothing was done" });
+    await expect(start(dir)).rejects.toThrow("another host holds the lease");
+    go();
+    expect(await under).toEqual({ ok: true, value: { for: A } });
+    await stopped;
+    expect(await direct(h, A, A)).toEqual({ ok: false, error: "this host has stopped; nothing was done" });
+    await start(dir);
+  });
+
+  it("does not start on a folder part of which was lost, and leaves neither a lock nor a lease behind", async () => {
+    const dir = folder(), data = join(dir, "data");
+    const h = await start(dir);
+    await direct(h, A, A);
+    await h.stop();
+    const list = readFileSync(join(data, "host.sqlite")), cloud = readFileSync(join(data, "cloud.sqlite"));
+    rmSync(join(data, "cloud.sqlite"));
+    await expect(start(dir)).rejects.toThrow("the cloud's database is not opened: it is gone, and it was here before");
+    writeFileSync(join(data, "cloud.sqlite"), cloud);
+    rmSync(join(data, "host.sqlite"));
+    await expect(start(dir)).rejects.toThrow("the host's own list is not opened: it is gone, and it was here before");
+    writeFileSync(join(data, "host.sqlite"), list);
+    await expect(start(dir, { prepare: async () => { throw new Error("a migration failed"); } })).rejects.toThrow("a migration failed");
+    expect(await direct(await start(dir), A, A)).toEqual({ ok: true, value: { for: A } });
+  });
+});
