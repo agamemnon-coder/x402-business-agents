@@ -45,14 +45,15 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `SESSION_SECRET`, `OAUTH_TOKEN_KEY`, `PURSER_DEK_PQ_KEY`, `PURSER_CLOUD_CHECKPOINT_KEY`, `PURSER_CLOUD_CHECKPOINT_PQ_KEY`, `PURSER_ENROLMENT_SEAL_KEY` | Six secrets, each its own `openssl rand -base64 32`, none of them one of the live cloud's. All needed (exit 2, with the name and never a value) |
 | `ADMIN_KEYS` | The platform admin's keys (`npm run cloud:admin-key`). Without them it serves, and nobody can make a company |
 | `PURSER_HOST_IN_EU` | `yes`: this machine and its disk are in the EU. Otherwise `ENGINE_JURISDICTION` has to be `global` |
-| `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Unset: whoever connects is the client |
+| `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Needed where `ORIGIN` is https: this server speaks plain http, so something else ends TLS, and every visitor would count as that one |
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
 refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a model, so only the simulated bank
 pays and the parser reads. Everything else is taken out of the process's environment.
 
-`/-/live` answers 200 while the process can go on, and 503 once a file of it failed: only a restart helps then. `/-/ready` answers 200 only
+`/-/live` answers 200 while the process can go on, and 503 once a file of it failed, or a company's could not be opened again after a
+full disk: only a restart helps then. `/-/ready` answers 200 only
 while it serves, so not while it waits for another host to let go of the lease. On SIGTERM it takes no new request, finishes what is under
 way (22 seconds at most), gives the lease back and ends with 0. A lease that is lost ends it with 1.
 
@@ -92,9 +93,12 @@ program in a process of its own, over HTTP only).
   changed afterwards or is newer than the program refuses the start.
 - **The static files are Cloudflare's rules.** The same paths go to the Worker first, and the same requests give the same answers:
   `test/cloud-node-host-assets-workerd.test.ts` asks both (with `npm run test:d1`). A path only finds a file on a list made at the start, so none leads out of the folder.
+- **One client does not keep the others out.** One address (a /64 of IPv6) has 32 requests under way at most, of 256 in all. A request whose connection closes is let go
+  of, also one in line behind others, and so is an answer of which the client reads nothing for 30 seconds. The portal's page is made once, before anyone can ask for it.
 - **It calls nobody inside.** Each connection of `fetch` is refused when it goes to this machine, a private network or the metadata service,
-  also by a public name that points there or a redirect. On Cloudflare such a call leads nowhere; here it would.
-- **The crons run as deployed.** The guard every five minutes and the daily run at 03:17 UTC, in this process. A daily run missed while it was down is made up for, once.
+  also by a public name that points there or a redirect. On Cloudflare such a call leads nowhere; here it would. It is tried at the start,
+  on this machine's own address, and nothing starts when that call is not refused by this very rule.
+- **The crons run as deployed.** The guard every five minutes and the daily run at 03:17 UTC, in this process. A stop waits for a run under way, up to ten seconds. A daily run that was missed, cut off or failed is started again, three times a day at most.
 
 Every file is opened with a rollback journal, `synchronous = EXTRA` and `locking_mode = EXCLUSIVE`. Not in WAL mode, as the
 runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can drop the last commit, which can be the payout row.
@@ -114,15 +118,18 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
   once (`node_host_ledger_refused`) and not tried again: a person has to judge it. Put right, it opens at the next call or the next start.
 - **A full disk.** A write it refused may be a payment's time. The call fails and says so, and the company's file is closed and opened anew
   once none of its calls is under way, again and again (at least every five minutes) until there is room; then the time is kept again. The
-  payment can be late, never made twice. A start while the disk is full goes the same way.
+  payment can be late, never made twice. A start while the disk is full goes the same way:
+  the lease asks for no new room, in a file here as on a blob. Until there is room again pages are served and what has to be kept is refused.
 - **Being up.** One process, no standby. After a crash the next host waits until the lease is over, up to a minute.
+- **Memory for a large sort.** SQLite keeps what it sets aside in memory, since the container has no other folder to write in: up to as much as is sorted
+  or changed at once. A sort of 40 MB took 26 MB more than with a file.
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
   others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
   renewed in between; one file that takes most of a minute alone still ends the start. Every engine
   then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Not measured.
 - **A second host taking over by itself in a rolling deployment.** A platform that waits for the new one to be ready before it stops the old one waits
   for ever, since the new one is ready only when the old one is gone. Stop the old one first. One replica, never more.
-- **A flood.** 600 requests a minute per address, 256 at once, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many
+- **A flood from many addresses.** 600 requests a minute and 32 at once per address, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many
   large uploads at once fill the memory of the one process that also pays.
 - **The country of a sign-in, and compression of anything but pages.** Cloudflare gave both. A sign-in from a new country is not noticed as such.
 - **Mail in, and Cloudflare Access.** No e-mail comes in here, and the platform's own routes have no second door in front of them: the

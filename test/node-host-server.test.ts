@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { staticFiles } from "../cloud/node-host/assets.js";
-import { DAILY_CRON, startCrons } from "../cloud/node-host/crons.js";
+import { DAILY_CRON, startCrons, type Daily } from "../cloud/node-host/crons.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { clientAddress, edgeLimit } from "../cloud/node-host/edge.js";
 import { diskFiles } from "../cloud/node-host/files.js";
@@ -55,7 +55,7 @@ describe("who is calling", () => {
 
 const hosts: HttpHost[] = [];
 afterEach(async () => { for (const h of hosts.splice(0)) await h.quiet(50); });
-async function up(handler: Handler | null, o: { trusted?: BlockList | null; maxBody?: number; maxAtOnce?: number } = {}): Promise<{ port: number; http: HttpHost }> {
+async function up(handler: Handler | null, o: { trusted?: BlockList | null; maxBody?: number; maxAtOnce?: number; maxPerClient?: number; stallMs?: number } = {}): Promise<{ port: number; http: HttpHost }> {
   const http = new HttpHost({ port: 0, address: "127.0.0.1", origin: ORIGIN, trusted: null, ...o });
   hosts.push(http);
   if (handler) http.serve(handler, async () => undefined);
@@ -185,6 +185,69 @@ describe("the health checks", () => {
     go();
     expect((await Promise.all(two)).map((r) => r.slice(0, 3))).toEqual(["200", "200"]);
   });
+  /** Connections that ask `per` times each in one go and read nothing. */
+  const greedy = (port: number, connections: number, per: number, path = "/big") => Array.from({ length: connections }, () => {
+    const c = connect(port, "127.0.0.1");
+    c.on("error", () => undefined); c.pause();
+    c.write(`GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n`.repeat(per));
+    return c;
+  });
+  /** More than the machine's own buffers for a connection take in, so the client has to read. */
+  const BIG = new Uint8Array(12_000_000);
+  const page: Handler = async (r) => (r.url.endsWith("/big") ? new Response(BIG) : new Response("ok"));
+
+  it("requests in line on a connection that closes are let go with it: the next one is served, and a stop does not wait for them", async () => {
+    const { port, http } = await up(page, { maxAtOnce: 40, maxPerClient: 1_000 });
+    for (let round = 0; round < 3; round++) { const held = greedy(port, 2, 20); await pause(150); for (const c of held) c.destroy(); await pause(100); }
+    expect((await get(port, "/")).slice(0, 3)).toBe("200");
+    const from = performance.now();
+    await http.quiet(5_000);
+    expect(performance.now() - from).toBeLessThan(1_000);
+  });
+
+  it("a client that does not read its answer is let go of after a while, with all it asked; one that reads slowly gets it whole", async () => {
+    const { port } = await up(page, { maxAtOnce: 6, maxPerClient: 1_000, stallMs: 400 });
+    const held = greedy(port, 3, 20), closed = held.map((c) => new Promise((ok) => { c.on("close", ok); }));
+    await pause(100);
+    expect(await get(port, "/")).toMatch(/^503 .*busy/);
+    // A little at a time, for longer than a client that reads nothing is given.
+    const slow = new Promise<number>((ok) => { const from = performance.now(); let n = 0; void (async () => {
+      await pause(600);
+      const q = request({ port, host: "127.0.0.1", path: "/big" }, (r) => { void (async () => { for await (const b of r) { n += (b as Buffer).length; await pause(4); } ok(n > 0 && performance.now() - from > 800 ? n : -1); })(); });
+      q.end();
+    })(); });
+    await pause(1_000);
+    expect((await get(port, "/")).slice(0, 3)).toBe("200");
+    expect(await slow).toBe(BIG.byteLength);
+    for (const c of held) c.resume();
+    await Promise.all(closed);
+  });
+
+  it("an answer that takes long to make is not cut for it, nor the one in line behind it", async () => {
+    const { port } = await up(async (r) => {
+      if (r.url.endsWith("/later")) return new Response(new ReadableStream({ async start(c) { c.enqueue(new Uint8Array([49])); await pause(700); c.enqueue(new Uint8Array([50])); c.close(); } }));
+      return page(r);
+    }, { stallMs: 200 });
+    const said = await raw(port, "GET /later HTTP/1.1\r\nHost: x\r\n\r\nGET /big HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    expect(said.match(/HTTP\/1\.1 200/g)).toHaveLength(2);
+    expect(said.length).toBeGreaterThan(BIG.byteLength);
+  });
+
+  it("one client has a part of the places, not all: it is told so, and another one is served", async () => {
+    let go = () => undefined as void;
+    const held = new Promise<void>((ok) => { go = ok; });
+    const { port } = await up(async (r) => { if (r.url.endsWith("/wait")) await held; return new Response("ok"); }, { maxAtOnce: 100, maxPerClient: 4, trusted: PROXY });
+    const from = (client: string, path: string) => raw(port, `GET ${path} HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: ${client}\r\nConnection: close\r\n\r\n`);
+    const four = Array.from({ length: 4 }, (_, i) => from(`2001:db8:1:2::${i}`, "/wait"));
+    await pause(100);
+    // One /64 is one client, as everywhere in the cloud (cloud/src/netKey.ts).
+    expect(await from("2001:db8:1:2::ffff", "/")).toMatch(/^HTTP\/1\.1 503 [\s\S]*busy/);
+    expect(await from("2001:db8:1:3::1", "/")).toMatch(/^HTTP\/1\.1 200 /);
+    go();
+    for (const r of await Promise.all(four)) expect(r).toMatch(/^HTTP\/1\.1 200 /);
+    expect(await from("2001:db8:1:2::ffff", "/")).toMatch(/^HTTP\/1\.1 200 /);
+  });
+
   it("the count per address lets the limit through and no more, until its time is over, and remembers no more than it may", async () => {
     let t = 0;
     const e = edgeLimit({ limit: 2, periodMs: 100, keep: 2, now: () => t });
@@ -202,7 +265,7 @@ describe("the settings", () => {
   it("are enough as the tests have them, and hold what no environment changes", () => {
     const s = readSettings(SETTINGS);
     expect(s.worker).toMatchObject({ ENGINE_MODE: "test_money", DEPLOYMENT: "production", PURSER_PLAIN_FILES_REFUSED: "1", PURSER_DEK_CLASSICAL_REFUSED: "1" });
-    expect(s).toMatchObject({ trusted: null, inEu: true, origin: SETTINGS.ORIGIN });
+    expect(s).toMatchObject({ inEu: true, origin: SETTINGS.ORIGIN });
   });
 
   it.each(Object.keys(SECRETS))("without %s nothing starts, and the refusal names it alone", (name) => {
@@ -240,6 +303,13 @@ describe("the settings", () => {
     for (const name of names) expect(refused({ ...SETTINGS, [name]: "a value" })).toEqual([`${name} is no setting of this server`]);
     expect(refused({ ...SETTINGS, ENGINE_MODE: "live" })).toEqual(["ENGINE_MODE is fixed here and cannot be set to something else"]);
     expect(refused({ ...SETTINGS, DEPLOYMENT: "try" })).toEqual(["DEPLOYMENT is fixed here and cannot be set to something else"]);
+  });
+
+  it("an https ORIGIN without a trusted proxy is refused: something ends TLS in front, and every visitor would count as that one", () => {
+    expect(refused({ ...SETTINGS, PURSER_TRUSTED_PROXIES: undefined })).toEqual([expect.stringMatching(/^PURSER_TRUSTED_PROXIES is not set/)]);
+    expect(refused({ ...SETTINGS, PURSER_TRUSTED_PROXIES: undefined, ORIGIN: "http://localhost:8080", RP_ID: "localhost" })).toEqual([]);
+    // The first start serves nobody.
+    expect(() => readSettings({ ...SETTINGS, PURSER_TRUSTED_PROXIES: undefined }, { serves: false })).not.toThrow();
   });
 
   it("trusted proxies are addresses and ranges, never everybody", () => {
@@ -421,10 +491,10 @@ describe("the migrations", () => {
 
 describe("the two crons", () => {
   const at = (s: string) => Date.parse(`2026-12-${s}Z`);
-  function clock(from: string, kept: string | null = null) {
-    const ran: string[] = [], o = { t: at(from), day: kept, hold: null as Promise<void> | null };
-    const crons = startCrons({ now: () => o.t, everyMs: 3_600_000, lastDay: async () => o.day, setLastDay: async (d) => { o.day = d; }, run: async (c) => { ran.push(`${new Date(o.t).toISOString().slice(8, 16)} ${c}`); await o.hold; } });
-    return { ran, o, to: async (s: string) => { o.t = at(s); await crons.tick(); await pause(0); }, stop: () => { crons.stop(); } };
+  function clock(from: string, kept: string | Daily | null = null) {
+    const ran: string[] = [], o = { t: at(from), day: typeof kept === "string" ? { day: kept, starts: 1, done: true } : kept, hold: null as Promise<void> | null };
+    const crons = startCrons({ now: () => o.t, everyMs: 3_600_000, kept: async () => o.day, keep: async (d) => { o.day = d; }, run: async (c) => { ran.push(`${new Date(o.t).toISOString().slice(8, 16)} ${c}`); await o.hold; } });
+    return { ran, o, to: async (s: string) => { o.t = at(s); await crons.tick(); await pause(0); }, stop: () => crons.stop() };
   }
   it("are the ones the Worker is deployed with", () => {
     expect((cloudWranglerConfig() as unknown as { triggers: { crons: string[] } }).triggers.crons).toEqual([DAILY_CRON, GUARD_CRON]);
@@ -442,8 +512,49 @@ describe("the two crons", () => {
     await c.to("29T09:01:00");
     c.stop();
     expect(c.ran).toEqual(["29T09:00 " + DAILY_CRON]);
-    expect(c.o.day).toBe("2026-12-29");
+    expect(c.o.day).toEqual({ day: "2026-12-29", starts: 1, done: true });
   });
+  it("a stop is given the runs under way to wait for, and starts none after it", async () => {
+    const c = clock("29T12:00:00", "2026-12-29");
+    await pause(0);
+    let end = () => undefined as void, over = false;
+    c.o.hold = new Promise<void>((ok) => { end = ok; });
+    await c.to("29T12:05:00");
+    const stopped = c.stop().then(() => { over = true; });
+    await pause(20);
+    expect(over).toBe(false);
+    end();
+    await stopped;
+    c.o.hold = null;
+    await c.to("30T03:20:00");
+    expect(c.ran.map((r) => r.slice(3, 8))).toEqual(["12:05"]);
+  });
+
+  it("a daily run that was cut off is started again by the next host that day, three times at most; one that failed again after an hour", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cut: Daily = { day: "2026-12-29", starts: 1, done: false };
+    const c = clock("29T03:19:00", cut);
+    await pause(5);
+    expect([c.ran, c.o.day]).toEqual([["29T03:19 " + DAILY_CRON], { ...cut, starts: 2, done: true }]);
+    await c.stop();
+    const often = clock("29T03:19:00", { ...cut, starts: 3 });
+    await pause(5);
+    expect(often.ran).toEqual([]);
+    await often.to("30T03:18:00");
+    expect(often.ran).toContain("30T03:18 " + DAILY_CRON);
+    await often.stop();
+    const bad = clock("29T03:16:00", "2026-12-28");
+    await pause(0);
+    bad.o.hold = Promise.reject(new Error("it failed")); bad.o.hold.catch(() => undefined);
+    await bad.to("29T03:17:00"); await pause(5); await bad.to("29T03:18:00");
+    expect(bad.o.day).toEqual({ ...cut });
+    bad.o.hold = null;
+    await bad.to("29T04:18:00"); await pause(5);
+    expect(bad.ran.filter((r) => r.endsWith(DAILY_CRON)).map((r) => r.slice(3, 8))).toEqual(["03:17", "04:18"]);
+    expect(bad.o.day).toEqual({ ...cut, starts: 2, done: true });
+    await bad.stop(); vi.restoreAllMocks();
+  });
+
   it("a run that is still going keeps its next turn; one that fails keeps nothing else from running", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined); vi.spyOn(console, "log").mockImplementation(() => undefined); vi.spyOn(console, "error").mockImplementation(() => undefined);
     const c = clock("29T12:00:00", "2026-12-29");
@@ -486,7 +597,7 @@ describe("where it may call out to", () => {
       s.listen(0, "127.0.0.1", async () => {
         const ask = (u) => fetch(u.replace("PORT", s.address().port)).then((r) => r.text(), (e) => String(e.cause?.code ?? e));
         const v6 = new BlockList(); v6.addAddress("::1", "ipv6");
-        await onlyPublicAddresses(v6);
+        await onlyPublicAddresses(v6, null);
         const said = [await ask("https://localhost:PORT/"), await ask("https://localhost:PORT/away"), await ask("https://127.0.0.1:PORT/")];
         await onlyPublicAddresses(PRIVATE);
         console.log(JSON.stringify([...said, await ask("https://localhost:PORT/"), await ask("http://127.0.0.1:PORT/")]));
@@ -495,6 +606,20 @@ describe("where it may call out to", () => {
     const ask = (env: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", join(at, "ask.mts")], { env: { PATH: process.env.PATH!, ...env }, encoding: "utf8" })) as string[];
     expect(ask({ NODE_EXTRA_CA_CERTS: join(at, "cert") })).toEqual(["inside", "ERR_IP_BLOCKED", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_IP_BLOCKED", "ERR_IP_BLOCKED"]);
     expect(ask({})[0]).toBe("DEPTH_ZERO_SELF_SIGNED_CERT");
+  }, 30_000);
+
+  it("a Node whose fetch does not take that rule starts nothing: it is tried on this machine's own address first", () => {
+    const program = `
+      import { onlyPublicAddresses } from "./cloud/node-host/outbound.ts";
+      await (await fetch("data:,")).arrayBuffer();
+      const at = Symbol.for("undici.globalDispatcher.1"), Real = globalThis[at].constructor;
+      // As a Node would be that has an Agent and does not ask it, or asks it only for plain http.
+      const make = (o) => process.env.HOW === "never" ? {} : { connect: (to, done) => (to.protocol === "http:" ? o.connect(to, done) : done(Object.assign(new Error("tried"), { code: "WENT_OUT" }), null)) };
+      class Agent extends Real { constructor(o) { super(make(o)); } }
+      globalThis[at] = new Agent({});
+      await onlyPublicAddresses().then(() => console.log("STARTS"), (e) => console.log(e.message));`;
+    const said = (HOW: string) => execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], { env: { PATH: process.env.PATH!, HOW }, encoding: "utf8" });
+    for (const how of ["never", "http only"]) expect([how, said(how)]).toEqual([how, expect.stringContaining("does not keep this server's calls away from this machine") as string]);
   }, 30_000);
 });
 

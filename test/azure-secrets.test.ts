@@ -49,7 +49,7 @@ describe("the Azure sandbox's own keys", () => {
     const v = new Vault(), said = await run(v);
     expect(said).toEqual({ made: NAMES, kept: [] });
     const env = Object.fromEntries(Object.keys(SECRETS).map((s) => [s, v.versions.get(vaultName(s))![0]!]));
-    expect(readSettings({ ...env, ORIGIN: "https://purser.example.test", RP_ID: "purser.example.test", PURSER_HOST_IN_EU: "yes" }).worker).toMatchObject(env);
+    expect(readSettings({ ...env, ORIGIN: "https://purser.example.test", RP_ID: "purser.example.test", PURSER_HOST_IN_EU: "yes", PURSER_TRUSTED_PROXIES: "10.80.0.0/26" }).worker).toMatchObject(env);
     for (const value of Object.values(env)) expect(JSON.stringify(said)).not.toContain(value);
   });
 

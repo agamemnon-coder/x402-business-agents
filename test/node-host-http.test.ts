@@ -146,6 +146,43 @@ describe("one host at a time", { timeout: 120_000 }, () => {
     expect(second.events("migrations_ran")).toEqual([]);
   });
 
+  it("the portal is cut into its parts once, before anyone asks: many first visitors at once cost nothing more", async () => {
+    // Cut again for each of them, it takes a second and 50 MB a visitor, and nothing else runs meanwhile: the lease included.
+    at.child.kill("SIGTERM");
+    await at.gone;
+    const cuts = async (visitors: number): Promise<number> => {
+      const s = await up(join(root, "data"), { env: { COUNT_PAGES: "1" }, preload: [resolve("test/support/nodeHostFaults.cjs")] });
+      expect((await Promise.all(Array.from({ length: visitors }, () => s.ask("/")))).every((r) => r.status === 200 && r.text.includes("</html>"))).toBe(true);
+      s.child.kill("SIGTERM");
+      await s.gone;
+      return Number(/^CUTS (\d+)$/m.exec(s.said)?.[1]);
+    };
+    const before = await cuts(0);
+    expect(before).toBeGreaterThan(10);
+    expect(await cuts(20)).toBe(before);
+    at = await up(join(root, "data"));
+  });
+
+  it("a stop waits for the daily run under way, which is kept as done only then", async () => {
+    const data = join(root, `case-${++n}`), daily = () => { const db = new Database(files(data, "cloud.sqlite")); return { db, row: () => db.prepare("SELECT day, starts, done FROM _node_daily").all() as { day: string; starts: number; done: number }[] }; };
+    at.child.kill("SIGTERM");
+    await at.gone;
+    cpSync(join(root, "data"), data, { recursive: true });
+    const before = daily();
+    expect(before.row()).toEqual([{ day: expect.any(String) as string, starts: 0, done: 1 }]);
+    before.db.exec("UPDATE _node_daily SET day = '2026-01-01'");
+    before.db.close();
+    // Down at 03:17 since then: it starts as soon as the server is up.
+    at = await up(data);
+    at.child.kill("SIGTERM");
+    expect((await at.gone).code).toBe(0);
+    expect(at.events("retention_run")).toHaveLength(1);
+    const after = daily();
+    expect(after.row()).toEqual([{ day: expect.not.stringMatching("2026-01-01") as string, starts: 1, done: 1 }]);
+    after.db.close();
+    at = await up(join(root, "data"));
+  });
+
   it("one that only waits stops at SIGTERM at once, with 0", async () => {
     const waiting = await up(join(root, "data"), { until: "node_host_waiting" });
     waiting.child.kill("SIGTERM");

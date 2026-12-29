@@ -21,7 +21,7 @@ import type { D1Like, R2Like } from "../src/store.js";
 import type { Bindings } from "../src/worker.js";
 import { staticFiles } from "./assets.js";
 import { blobLease } from "./blobLease.js";
-import { DAILY_CRON, startCrons } from "./crons.js";
+import { DAILY_CRON, startCrons, type CronsOptions } from "./crons.js";
 import { edgeLimit } from "./edge.js";
 import { diskFiles } from "./files.js";
 import { NodeHost } from "./host.js";
@@ -40,8 +40,8 @@ const FINISH_REQUESTS_MS = 10_000, FINISH_ENGINES_MS = 12_000;
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
-function settingsOrExit(): Settings {
-  try { return readSettings(process.env); } catch (e) {
+function settingsOrExit(serves: boolean): Settings {
+  try { return readSettings(process.env, { serves }); } catch (e) {
     if (!(e instanceof SettingsRefusedHere)) throw e;
     logEvent("error", "settings_refused", { problems: e.problems.length });
     // In words of its own, not through the log: that cuts out what looks like a secret's name. No value is ever in it.
@@ -50,19 +50,23 @@ function settingsOrExit(): Settings {
   }
 }
 
-/** The day the last daily run was started, kept in the cloud's database. */
-function dayKept(db: D1Like): { lastDay: () => Promise<string | null>; setLastDay: (day: string) => Promise<void> } {
-  const made = db.exec("CREATE TABLE IF NOT EXISTS _node_crons (cron TEXT PRIMARY KEY, day TEXT NOT NULL) WITHOUT ROWID");
+/** The daily run as it was last started, kept in the cloud's database (./crons.ts). */
+function dailyKept(db: D1Like): Pick<CronsOptions, "kept" | "keep"> {
+  const made = db.exec("CREATE TABLE IF NOT EXISTS _node_daily (cron TEXT PRIMARY KEY, day TEXT NOT NULL, starts INTEGER NOT NULL, done INTEGER NOT NULL) WITHOUT ROWID");
   return {
-    lastDay: async () => { await made; return (await db.prepare("SELECT day FROM _node_crons WHERE cron = ?").bind(DAILY_CRON).first<{ day: string }>())?.day ?? null; },
-    setLastDay: async (day) => { await made; await db.prepare("INSERT INTO _node_crons (cron, day) VALUES (?, ?) ON CONFLICT(cron) DO UPDATE SET day = excluded.day").bind(DAILY_CRON, day).run(); },
+    kept: async () => {
+      await made;
+      const r = await db.prepare("SELECT day, starts, done FROM _node_daily WHERE cron = ?").bind(DAILY_CRON).first<{ day: string; starts: number; done: number }>();
+      return r && { day: r.day, starts: r.starts, done: r.done === 1 };
+    },
+    keep: async (d) => { await made; await db.prepare("INSERT INTO _node_daily (cron, day, starts, done) VALUES (?, ?, ?, ?) ON CONFLICT(cron) DO UPDATE SET day = excluded.day, starts = excluded.starts, done = excluded.done").bind(DAILY_CRON, d.day, d.starts, Number(d.done)).run(); },
   };
 }
 
 async function main(what: string[]): Promise<void> {
   const create = what[0] === "init";
   if (what.length > 1 || (what.length && !create)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once\n"); process.exit(2); }
-  const s = settingsOrExit(), here = dirname(realpathSync(process.argv[1]!));
+  const s = settingsOrExit(!create), here = dirname(realpathSync(process.argv[1]!));
   // Before the environment is cleared: what the managed identity is asked with is in it.
   const blob = s.lease && blobLease({ url: s.lease.blob, token: managedIdentity({ resource: "https://storage.azure.com/", clientId: s.lease.identity }) });
   keepOnly(process.env, s);
@@ -127,16 +131,18 @@ async function main(what: string[]): Promise<void> {
     const run = p.catch((e: unknown) => { logEvent("warn", "after_answer_failed", { error: words(e) }); }).finally(() => { after.delete(run); });
     after.add(run);
   } };
+  // The portal is cut into its parts on the first request, by every request that comes before that is done: a second and 50 MB
+  // each, with nothing else running, the renewal of the lease included. So it is asked for once before anyone can.
+  await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();
   http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), mayGoOn);
-  const crons = startCrons({ ...dayKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
+  const crons = startCrons({ ...dailyKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
   logEvent("info", "node_host_ready", {});
 
   const stop = async (): Promise<void> => {
     logEvent("info", "node_host_stopping", {});
-    crons.stop();
-    const by = Date.now() + FINISH_REQUESTS_MS;
+    const by = Date.now() + FINISH_REQUESTS_MS, ended = crons.stop();
     await http.quiet(FINISH_REQUESTS_MS);
-    await Promise.race([Promise.allSettled([...after]), wait(Math.max(0, by - Date.now()))]);
+    await Promise.race([ended.then(() => Promise.allSettled([...after])), wait(Math.max(0, by - Date.now()))]);
     await running.stop(FINISH_ENGINES_MS);
     gone("serving");
   };

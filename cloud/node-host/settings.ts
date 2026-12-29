@@ -89,8 +89,8 @@ function rangesOf(list: string): BlockList | null {
 
 const is32Bytes = (v: string): boolean => /^[A-Za-z0-9+/]{43}=$/.test(v) && Buffer.from(v, "base64").byteLength === 32;
 
-/** The settings, or a SettingsRefusedHere with every problem at once. */
-export function readSettings(env: Env): Settings {
+/** The settings, or a SettingsRefusedHere with every problem at once. `serves` false: for the first start (./main.ts init), which answers nobody. */
+export function readSettings(env: Env, o: { serves: boolean } = { serves: true }): Settings {
   const problems: string[] = [];
   const at = (name: string): string => env[name]?.trim() ?? "";
 
@@ -122,6 +122,8 @@ export function readSettings(env: Env): Settings {
   if (!isIP(address)) problems.push("PURSER_HOST_ADDRESS is no address of this machine");
   const trusted = at("PURSER_TRUSTED_PROXIES") ? rangesOf(at("PURSER_TRUSTED_PROXIES")) : null;
   if (at("PURSER_TRUSTED_PROXIES") && !trusted) problems.push("PURSER_TRUSTED_PROXIES is not a list of addresses and ranges (10.0.0.0/8, 127.0.0.1)");
+  // This server speaks plain http, so whatever makes ORIGIN https stands in front of it, and is who connects.
+  if (o.serves && !at("PURSER_TRUSTED_PROXIES") && origin?.protocol === "https:") problems.push("PURSER_TRUSTED_PROXIES is not set (the addresses of what ends TLS in front of this server): every visitor would count as that one");
   if (at("PURSER_HOST_IN_EU") && !/^(?:yes|no)$/.test(at("PURSER_HOST_IN_EU"))) problems.push("PURSER_HOST_IN_EU is yes or no");
   const inEu = at("PURSER_HOST_IN_EU") === "yes";
   // A company is placed in the EU unless the deployment says otherwise (cloud/src/engine/placement.ts), and this host then refuses its engine.

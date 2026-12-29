@@ -33,12 +33,19 @@ export function connector(blockList: BlockList, connectMs = 10_000) {
 /** Node's fetch keeps the thing that makes its connections under this name; there is no other way to it without a package. */
 const AGENT = Symbol.for("undici.globalDispatcher.1");
 
-/** Puts every fetch of this process behind that. Throws where this Node has no such place: then nothing starts. */
-export async function onlyPublicAddresses(blockList: BlockList = PRIVATE): Promise<void> {
+/**
+ * Puts every fetch of this process behind that, and tries it: a call to `probe`, over plain http and over TLS, has to be
+ * refused by this very rule. Throws where this Node has no such place or does not keep to it: then nothing starts.
+ */
+export async function onlyPublicAddresses(blockList: BlockList = PRIVATE, probe: string | null = "127.0.0.1:65535"): Promise<void> {
   // The first fetch puts it there; this one asks nobody.
   await (await fetch("data:,")).arrayBuffer();
   const g = globalThis as unknown as Record<symbol, { constructor: new (o: object) => object } | undefined>;
   const Agent = g[AGENT]?.constructor;
   if (Agent?.name !== "Agent") throw new Error("this version of Node does not let this server choose where its calls go; it does not start");
   g[AGENT] = new Agent({ connect: connector(blockList) }) as never;
+  if (probe !== null) for (const scheme of ["http", "https"]) {
+    const said = await fetch(`${scheme}://${probe}/`, { signal: AbortSignal.timeout(5_000) }).then(() => null, (e: unknown) => (e as { cause?: { code?: unknown } }).cause?.code);
+    if (said !== "ERR_IP_BLOCKED") throw new Error("this version of Node does not keep this server's calls away from this machine; it does not start");
+  }
 }

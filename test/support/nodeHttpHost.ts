@@ -33,6 +33,8 @@ const key = (n: number): string => Buffer.alloc(32, n).toString("base64");
 export const SETTINGS: Record<string, string> = {
   SESSION_SECRET: key(1), OAUTH_TOKEN_KEY: key(2), PURSER_DEK_PQ_KEY: key(3), PURSER_CLOUD_CHECKPOINT_KEY: key(4), PURSER_CLOUD_CHECKPOINT_PQ_KEY: key(5), PURSER_ENROLMENT_SEAL_KEY: key(6),
   ORIGIN, RP_ID: RP, PURSER_HOST_IN_EU: "yes", PURSER_HOST_ADDRESS: "127.0.0.1", PORT: "0",
+  // A proxy of nobody's: the tests call the server themselves, so each of them is its own client.
+  PURSER_TRUSTED_PROXIES: "192.0.2.1",
 };
 
 export interface Answer { status: number; json: Record<string, unknown> & { error?: string; code?: string }; text: string; headers: Record<string, string | string[] | undefined> }

@@ -5,10 +5,17 @@
 //   STOP_AT_PAYOUT=<signal>   that signal to this very process, once, at the moment a payout row is on the disk as SUBMITTING,
 //                             so just before the bank is asked. It writes AT THE PAYOUT first
 //   FAIL_A_WRITE=<company>    the insert of an invoice into that company's ledger fails as a full or broken disk does
+//   COUNT_PAGES=1             at the end, how often the portal's parts were hashed: CUTS <n>
 "use strict";
 const fs = require("node:fs");
 const { join, dirname } = require("node:path");
-const { STOP_AT_PAYOUT: signal, FAIL_A_WRITE: company } = process.env;
+const { STOP_AT_PAYOUT: signal, FAIL_A_WRITE: company, COUNT_PAGES: count } = process.env;
+if (count) {
+  let n = 0;
+  const { digest } = crypto.subtle;
+  crypto.subtle.digest = function (how, ...a) { if ((how.name ?? how) === "SHA-384") n++; return digest.call(this, how, ...a); };
+  process.on("exit", () => { fs.writeSync(1, `\nCUTS ${n}\n`); });
+}
 if (signal || company) {
   const Database = require(join(dirname(process.argv[1]), "node_modules/better-sqlite3"));
   const probe = new Database(":memory:"), Statement = Object.getPrototypeOf(probe.prepare("SELECT 1"));
