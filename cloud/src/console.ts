@@ -3265,10 +3265,23 @@ ${/* The other worker reads the words, for a person's own invoice (./ownRead.ts)
 const READER=${scriptJson(ownReaderJs(origin))};
 const reads=()=>{if(!reader){reader=start(READER);reader.addEventListener('message',(ev)=>{if(ev.data&&ev.data.own)readDone(ev.data.own)});reader.addEventListener('error',()=>readDone({failed:'read'}))}return reader};
 ${OWN_MARKS_JS}
+${/* A picture of a document's first page and where on it the asked values stand (./consoleLive.ts practiceDoc): one after another, in one frame. What
+   goes back is the picture and numbers between 0 and 1, never a word of the document. */""}
+let shots=Promise.resolve();
+async function shot(d){let one=null;const say=(m,x)=>parent.postMessage({type:'shot',id:d.id,...m},'*',x||[]);
+  try{await draws();GlobalWorkerOptions.workerPort=worker;one=getDocument({data:new Uint8Array(d.data),isEvalSupported:false,enableXfa:false,useSystemFonts:false,stopAtErrors:false,verbosity:0});
+    const work=(async()=>{const page=await (await one.promise).getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(4,Math.max(.1,Number(d.w)/v.width||1),Math.sqrt(MAX_DOTS/Math.max(1,v.width*v.height)))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+      const words=page.getTextContent();await page.render({canvasContext:c.getContext('2d'),viewport:vp,canvas:c}).promise;const at={},I=(await words).items.filter((x)=>x.str&&x.str.trim());
+      for(const [k,f] of Object.entries(d.find||{}).slice(0,12)){if(!Array.isArray(f)||!f[1])continue;const [how,...want]=f.map(String),hit=(x,whole)=>{const s=x.str.trim();return how==='d'?want.includes(s.replace(/\\D/g,'')):how==='e'?/^(IBAN:?)?[A-Z]{2}\\d{2}/.test(s.replace(/\\s/g,''))&&s.replace(/\\s/g,'').endsWith(want[0]):whole?s===want[0]:s.includes(want[0])};
+        ${/* The total is the last of its amount: above it the same figures can be the net amount. */""}
+        const x=k==='total'?I.findLast((i)=>hit(i,true)):I.find((i)=>hit(i,true))||I.find((i)=>hit(i,false));if(!x)continue;const [a,b]=v.convertToViewportPoint(x.transform[4],x.transform[5]),h=x.height*1.3;at[k]=[a/v.width,(b-x.height)/v.height,x.width/v.width,h/v.height].map((n)=>Math.min(1,Math.max(0,n)))}
+      return {bit:await createImageBitmap(c),at}})(),late=new Promise((_,no)=>setTimeout(()=>no(new Error('late')),LIMIT_MS)),r=await Promise.race([work,late]);say(r,[r.bit])}
+  catch(e){say({failed:true})}finally{try{one&&await one.destroy()}catch(e){}}}
 addEventListener('message',async(ev)=>{
   if(ev.source!==parent)return;const d=ev.data||{};
   ${/* Before a file is chosen: both workers load what they need, so the file is on the page in a moment. */""}
-  if(d.type==='warm'){draws().catch(()=>{});reads();return}
+  if(d.type==='warm'){draws().catch(()=>{});if(!d.draw)reads();return}
+  if(d.type==='shot'&&Number.isInteger(d.id)&&d.data instanceof ArrayBuffer){shots=shots.then(()=>shot(d));return}
   if(d.type==='mark'){if(typeof d.k==='string')mark(d.k,typeof d.label==='string'?d.label.slice(0,40):'');return}
   if(done||taken||d.type!=='pdf'||!(d.data instanceof ArrayBuffer))return;taken=true;
   timer=setTimeout(fail,LIMIT_MS);

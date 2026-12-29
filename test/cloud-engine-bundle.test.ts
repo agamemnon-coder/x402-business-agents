@@ -159,9 +159,12 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
   // 28 December 2026: 4.4 MiB. Purser at work, one's own invoice, the end report and the answers under notes, in two languages: 4,565,465
   // bytes gzipped, about 4 KB over; the pages are in late files, and the report's PDF is loaded only when it is asked for.
-  it("stays under 13.5 MB, and under 4.4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 29 December 2026: 13.7 MB as it stands, was 13.5. The practice invoices look like real ones (eight layouts, and three Times fonts of
+  // 16 KB for the suppliers who use them) and the page shows each one's own PDF: 14,204,601 bytes, 49 KB over. Compressed, which is what
+  // Cloudflare limits, 4,584,694: under the 4.4 MiB below, which did not move.
+  it("stays under 13.7 MB, and under 4.4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
+    expect(bytes).toBeLessThan(13.7 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.4 * 1024 * 1024);
   });
 });

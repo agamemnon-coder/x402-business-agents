@@ -276,6 +276,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/ai/openapi.json": "getAiSubmitOpenApi",
   "POST /v1/sandbox/copies": "makePracticeCopy",
   "POST /v1/sandbox/generate": "generateSandboxInvoices",
+  "GET /v1/sandbox/document": "getPracticeDocument",
   "POST /v1/sandbox/practice-limit": "setPracticeLimit",
   "POST /v1/auth/starter": "openStarterSession",
   "GET /v1/sandbox/time": "getTimeSaved",

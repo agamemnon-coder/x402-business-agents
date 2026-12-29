@@ -30,6 +30,9 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   paper will say, in order, and never which one holds a trap. `at: k`, with the seed the plan answered, files only that
   one; asked again it is the same invoice, never a second. A plan counts as one pack asked for; `at` has its own hourly
   count (750). A plan's seed keeps its day, so its papers do not change at midnight; after two days it is over.
+  The page shows each invoice's own PDF while Purser works on it: `GET /v1/sandbox/document` answers the same bytes that are
+  filed, before they are. It is drawn in the page's sandboxed frame; a value is marked on it only when Claude's answer held
+  it, and the stamp comes only with the engine's answer.
 - **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
   Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT
   cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives
