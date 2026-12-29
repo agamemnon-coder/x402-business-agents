@@ -18,7 +18,7 @@ Purser's own MCP server, `/mcp`, as every other AI does ([connect-claude.md](../
 ## What it holds to
 
 - **Ten reading tools, named one by one:** `what_needs_attention`, `list_invoices`, `get_invoice`, `pending_approvals`, `explain_payment`, `list_transactions`,
-  `spend_breakdown`, `cash_position`, `vat_summary`, `cfo_policy`. Ten, because Microsoft says answers get worse above that
+  `spend_breakdown`, `cash_position`, `vat_summary`, `cfo_policy`. Ten, because Microsoft says answers can get worse above that
   ([limits](https://learn.microsoft.com/en-us/plugins/overview-plugins)). A tool the server gets later is not the agent's by itself.
 - **The server holds it to them**, whatever the token may do. With a token that may propose a payment it still cannot. It knows the agent by what Purser
   signed at the sign-in: where the browser may be sent back to.
@@ -39,8 +39,8 @@ Purser's own MCP server, `/mcp`, as every other AI does ([connect-claude.md](../
   lets the secret stay empty is not tried. A made-up one does no harm: Purser does not read it.
 - **Automatic registration does not work:** Microsoft wants a secret from it, and Purser gives none ([page](https://learn.microsoft.com/en-us/plugins/plugin-authentication-dynamic-client-registration)).
 - **On Purser's live cloud the sign-in window would not close.** Purser sends every page with the header `Cross-Origin-Opener-Policy: same-origin`, and Microsoft says that this breaks
-  it ([page](https://learn.microsoft.com/en-us/plugins/plugin-authentication-troubleshooting)). Here that one page has another value on the way to Microsoft. The script refuses to
-  make a package for a live address.
+  it ([page](https://learn.microsoft.com/en-us/plugins/plugin-authentication-troubleshooting)). Here that one page has another value on the way to Microsoft; `test/browser/copilot-signin.check.ts`
+  shows both in Chromium, with a page of our own in Microsoft's place. The script refuses to make a package for a live address.
 - **"Still open" takes five questions to the server**, one for each status. In a company with many invoices Copilot may stop halfway. It is told to say so.
 - **A company that lets its keys in from its own addresses only** ([`/v1/security/ip-allowlist`](../../../docs/cloud.md)) shuts Copilot out: the questions come from Microsoft's servers.
 
@@ -49,7 +49,7 @@ Purser's own MCP server, `/mcp`, as every other AI does ([connect-claude.md](../
 | | Price at Microsoft | This agent |
 |---|---|---|
 | Microsoft 365 Business Basic, no Copilot licence | 7.00 US dollars per user a month, paid yearly ([page](https://www.microsoft.com/en-us/microsoft-365/business/microsoft-365-plans-and-pricing)) | **Not certain**, see below |
-| Microsoft 365 Copilot Business, on top of that | 18.20 euros per user a month without VAT, paid yearly; 15.60 in the first year when bought before 1 January 2027; 21.84 when paid monthly ([page](https://www.microsoft.com/nl-nl/copilot/pricing/business)). In the US 21.00 dollars, now 18.00 | Yes, in Copilot, Teams and Outlook |
+| Microsoft 365 Copilot Business, on top of that | 18.20 euros per user a month without VAT, paid yearly; 15.60 in the first year when bought before 1 January 2027; 21.84 when paid monthly ([page](https://www.microsoft.com/nl-nl/copilot/pricing/business)). In the US 21.00 dollars, now 18.00 | Yes, by [Microsoft's page](https://learn.microsoft.com/en-us/plugins/prerequisites#agent-capabilities-and-licensing-models), in every app where the person has Copilot |
 | Pay as you go, no licence | 0.01 US dollars per Copilot Credit ([guide of December 2026](https://go.microsoft.com/fwlink?linkid=2320995)), over an Azure subscription | Yes, if an administrator switches it on |
 
 **Without a Copilot licence Microsoft's own pages do not agree.** The page for builders (17 December 2026) says that an agent with custom actions works in Copilot Chat

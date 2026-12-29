@@ -26,7 +26,7 @@ export const MICROSOFT_RETURN = "https://teams.microsoft.com/api/platform/v1.0/o
 
 /**
  * The tools the agent has: Purser's own reading tools (../../src/claude/mcp.ts READ_TOOLS), and ten of them, since Microsoft
- * says that answers get worse above ten (learn.microsoft.com/en-us/plugins/overview-plugins, Limitations). The package names
+ * says that answers can get worse above ten (learn.microsoft.com/en-us/plugins/overview-plugins, Limitations). The package names
  * them and the server answers no other to it.
  */
 export const COPILOT_TOOLS = ["what_needs_attention", "list_invoices", "get_invoice", "pending_approvals", "explain_payment",
