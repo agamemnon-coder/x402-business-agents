@@ -76,6 +76,7 @@ describe("what the agent may ask", () => {
     const r = await d.c.req("POST", "/mcp", { key: agent, raw: "{", headers: { origin: "null-omit" } });
     expect(r).toMatchObject({ status: 400, json: { error: { data: { code: "parse_error" } } } });
     expect((await d.c.req("POST", "/mcp", { key: agent, body: { jsonrpc: "2.0", method: "notifications/initialized" }, headers: { origin: "null-omit" } })).status).toBe(202);
+    expect((await d.c.req("POST", "/mcp", { key: agent, raw: JSON.stringify("x".repeat(1_000_001)), headers: { origin: "null-omit" } })).status).toBe(413);
   });
   it("ends at once when the owner takes the token back", async () => {
     const t = await connector(d.c, d.t), key = await connect(d.c, ms, t.token);
