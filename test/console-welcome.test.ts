@@ -15,7 +15,7 @@ import type { FakeElement } from "./support/fakeDom.js";
 import { FOOL_JS, FOOL_WORDS } from "../cloud/src/consoleFool.js";
 import { TRAPS } from "../cloud/src/consoleSandboxMore.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
-import { EXAMPLES } from "../cloud/src/consoleExamples.js";
+import { OPENING_INVOICES } from "../cloud/src/openingInvoices.gen.js";
 
 const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { face: boolean; items: object[] }) => Record<"face" | "own" | "trick", boolean>;
 /** The findings with which code sends a payable invoice to the CFO whatever the limit, read from the rule itself. */
@@ -162,7 +162,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   it("is an example: it asks the server for nothing, and changes nothing", () => {
     expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
     expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.test).toMatch(/Example|Voorbeeld/); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.test).toMatch(/An example|Een voorbeeld/); }
   });
 
   it("shows a supplier's words as text and never as page, and asks for no picture from anywhere", () => {
@@ -171,10 +171,13 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     expect(page).toContain(OPENING_JS);
   });
 
-  it("shows the invoice whose account is not the supplier's", () => {
-    const bank = EXAMPLES.filter((i) => i.findings.some((f) => f.signals?.some((x) => x.code === "bank_details_changed")));
-    expect(bank).toHaveLength(1);
-    const s = bank[0]!.findings[0]!.signals![0]!; expect(s.asked.slice(-4)).toBe(bank[0]!.account_ending); expect(s.on_file.slice(-4)).not.toBe(s.asked.slice(-4));
+  it("shows a practice invoice as the Sandbox makes it, with the ring where its account stands", () => {
+    for (const x of Object.values(OPENING_INVOICES)) {
+      expect(x.src).toMatch(/^data:image\/webp;base64,/); expect(x.src.length).toBeLessThan(130_000); expect(x.ratio).toBeCloseTo(1.4142, 2);
+      const [x0, y0, x1, y1] = x.account; expect(x0).toBeGreaterThan(0); expect(x1).toBeGreaterThan(x0 + 0.1); expect(y1).toBeGreaterThan(y0); expect(y1).toBeLessThan(1);
+    }
+    // It is said to who cannot see it, and the page itself carries the Sandbox's own mark (src/engine/sandboxDocs.ts).
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) expect(w.test).toMatch(/test money|testgeld/);
   });
 
   it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
@@ -188,7 +191,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
     expect(cut(/async function route\(anew\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
-    expect(first).not.toMatch(/\b(?:PO_W|pxItems)\b/);
+    expect(first).not.toMatch(/\b(?:PO_W|PO_I)\b/);
     expect(first).not.toMatch(/openingView\(/);
   });
 
