@@ -83,7 +83,9 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 ## Switching it on
 
-1. The resource providers `Microsoft.EventGrid` and `Microsoft.Security` have to be registered on the subscription, by its owner.
+1. By the subscription's owner, once: register the resource providers `Microsoft.EventGrid` and `Microsoft.Security`, and apply this template the
+   first time, or give who applies it `Microsoft.Security/datascanners/read` and `/write` on the subscription. Microsoft wants those two there, and
+   the deployment's identity has rights on the resource group only.
 2. Apply `mail.bicep` with `appsSubnetId`. Defender then makes its scanner's identity. Its object id goes in `scannerPrincipal`, and the template is
    applied again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
    EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it. **Not tried yet.**
