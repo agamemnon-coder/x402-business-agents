@@ -277,13 +277,15 @@ describe("the secrets they are kept as", () => {
       await wrapSecrets(job(undo));
       expect(await unwrapSecrets(job(undo, { keyId: undo.v.key(2) }))).toEqual({ unwrapped: NAMES });
     }
-    // The old one is disabled: that is no reason to look further, and nothing is written.
+    // The old one is disabled, or not allowed: that is no reason to look further, and nothing is written.
     const r = rig();
     kept(r);
     await wrapSecrets(job(r));
     r.v.keys.get(r.keyId)!.enabled = false;
     r.v.asked.length = 0;
     await expect(wrapSecrets(job(r, { keyId: r.v.key(3, 3072, "settings-2"), previousKeyId: r.v.key(2) }))).rejects.toThrow("this version of it is disabled");
+    Object.assign(r.v.keys.get(r.keyId)!, { enabled: true, allowed: false });
+    await expect(wrapSecrets(job(r, { keyId: r.v.key(2) }))).rejects.toThrow("answered 403 (Forbidden, ForbiddenByRbac)");
     expect(r.v.asked.some((a) => a.method === "PUT")).toBe(false);
   });
 
