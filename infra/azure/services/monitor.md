@@ -1,0 +1,123 @@
+# Azure Monitor: the security log outside the server, and alarms
+
+For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** It is built and tested against
+stand-ins; it has not been deployed, and no real Azure service has answered it yet.
+
+Every five minutes the server asks each company's ledger for payments that got stuck, sends the new rows of its security log to Azure, and writes
+one line that it is alive. Azure reads those lines, looks at the server from outside, and sends an e-mail when something is wrong.
+
+```text
+security_log ──► Logs Ingestion API (one rule, the server's identity) ──► PurserSecurity_CL
+the server's own lines ──► Container Apps ──► ContainerAppConsoleLogs ──► six alarms ──┐
+/-/ready ◄── five places outside ──► Application Insights ──► one alarm ───────────────┼──► e-mail
+the share's size, once an hour ──► one alarm;  the month's cost, once a day ──► budget ┘
+```
+
+## What it does for a customer
+
+- A payment that was sent and never answered rings within about half an hour, for a person, before somebody pays it a second time by hand.
+- What happened to the server's security can still be read when the server or its disk is gone, and a line taken out or changed in that copy shows.
+- When the server is down, somebody hears it from outside. The server does not have to be able to say so.
+
+## The alarms
+
+| Alarm | Rings when | Looked at |
+|---|---|---|
+| `payment-stuck` | A payout stands SUBMITTING for 15 minutes or more. Or a ledger could not be asked in three rounds: not known is not "none" | every 5 min |
+| `ledger-refused` | A ledger was refused or its file failed; the server did not start because of one. A file that another process holds: after about ten minutes | every 5 min |
+| `disk-full` | Something could not be written because the disk was full | every 5 min |
+| `no-sign-of-life` | No line of life for 15 minutes. It is only written when the cloud's database answers | every 5 min |
+| `alarm-keeps-failing` | One company's alarm, which finishes its payments, failed four times or more over about ten minutes | every 15 min |
+| `nobody-was-told` | Purser's own push for a security alarm has nowhere to go, or keeps failing; or this log does not reach Azure | every 15 min |
+| `down-from-outside` | Three of five places do not get 200 from `/-/ready`, or the certificate ends within a week | every 5 min |
+| `disk-fills` | The ledgers' share is more than four fifths full | every hour |
+| the budget | 80% and 100% of the month's amount is spent, or Azure expects more than 100% | once a day |
+
+Each sends one message when it begins and one when it is over. The queries are in `monitor/`, and `test/azure-monitor-alarms.test.ts` asks each of
+lines the server's own code wrote, with lines beside them that must not ring. That test reads the queries with a small stand-in for Azure's query
+language. Microsoft's own parser (`@kusto/language-service-next` 12.4.1) was asked on 29 December 2026 and found nothing wrong in them; ask it
+again after a change, because the template lets Azure take a query unread (the table is not there before the first line).
+
+## What is sent
+
+One record for each row: when, which kind, the company's id, who (an id), the route, the status, the address cut to its network, and the row's few details.
+Every text goes once more through the rules that clean the server's own log: account numbers, e-mail addresses, phone numbers, keys and tokens are cut, and
+fields named like a secret are left out. That is tested with planted values. It is still not anonymous: who has the ids can look up who they are.
+
+A row counts as sent when Azure answered yes to its whole batch. Otherwise the batch goes again five minutes later, so a row may be there twice and is
+never skipped. At most 500 rows go in a round. Every record has the line as it was hashed, so the copy can be checked. Not tried against Azure yet:
+
+```sh
+az monitor log-analytics query -w <workspace id> -o tsv \
+  --analytics-query 'PurserSecurity_CL | where Source == "purser-azure" | order by At asc, RowId asc nulls last | project Line' > copy.ndjson
+npm run log:check -- copy.ndjson
+```
+
+## Timings of requests
+
+Not sent, and Application Insights is used for the look from outside only. Its tables for requests and dependencies do not take the Logs Ingestion API
+(their reference pages say so). Azure takes OpenTelemetry's protocol over HTTP, but Microsoft describes that for the OpenTelemetry Collector, a second
+program beside the server, and not for a program that sends by itself; a guess at it could not be tested here. What the platform measures already, without
+anything of ours, under the app's Metrics: `Requests` by status code, `ResponseTime` (a preview: the average, by status code), `RestartCount`, `Replicas`,
+`CpuPercentage`, `MemoryPercentage`. Nothing there says which page was slow, or how long a call to another service took.
+
+## What it costs
+
+Azure's price list for swedencentral in euros, before tax, read on 29 December 2026 (prices.azure.com/api/retail/prices); 730 hours a month.
+
+| | A month |
+|---|---|
+| Four alarms on the log every 5 minutes, 1.3673 each; two every 15 minutes, 0.4558 each | 6.38 |
+| Five places that look every 15 minutes: 14,600 times 0.0006. Every 5 minutes it is 26.28 | 8.76 |
+| The log. 5 GB a month are free, then 2.7255 a GB; the workspace takes 0.16 GB a day at most, so it stays under that | 0 |
+| Keeping it longer than 31 days, 0.0235 a GB | a few cents |
+| Alarms on measured values (ten are free), e-mails, the budget | 0 |
+| **Together** | **about 15** |
+
+## What it does not protect
+
+- **It tells; it stops nothing.** No alarm holds a payment or switches anything off, and the budget does not stop spending.
+- **The costs are late.** Azure's figures are 8 to 24 hours old and are compared once a day. The budget sees this resource group only: the address and the
+  balancer of the Container Apps environment are in a group of their own (`ME_...`) and are not in it. Keep a budget on the subscription as well.
+- **The daily limit makes it deaf.** Over 0.16 GB in a day the workspace takes nothing more until its next day. The Logs Ingestion API may still answer yes then,
+  so rows of that time can be missing in Azure; `log:check` shows the gap, and Purser's own table still has them. `no-sign-of-life` rings.
+- **A message nobody reads.** It is not repeated. Purser's own push for a security alarm comes back a few times until an admin has seen it; this does not.
+- **Someone who manages the resource group** can change an alarm or delete the log. The chain in the lines shows a change, but not that the end was cut
+  off, unless the last `head` in the server's own log is compared (`--head`).
+- **The way in is on the internet.** It takes a Microsoft Entra token of an identity with the role on this one rule, and no key. The server's identity can add rows there; it can
+  read, change and delete none. A private way needs a collection endpoint behind Azure Monitor's private link, with a private endpoint in the network.
+- **Whoever breaks into the server** can send rows that are not true, and stay silent. What was sent before stays.
+- **A company that is erased in Purser** stays in the copy, as an id, until the days of `keepDays` are over.
+- **A place of the five** may call from another country. It asks `/-/ready`, and gets one word.
+- **An address list.** With `allowed` in `app.bicep`, the five places are shut out and `down-from-outside` rings always: leave `site` empty then.
+- **A planned stop.** A deployment stops the old server first. It takes minutes, not fifteen; a longer one rings.
+
+## Switching it on
+
+1. Apply `monitor.bicep`, after `foundation.bicep`: `tell` (who gets the e-mails, as a secret of the workflow, never in the repository), `budgetAMonth`, `filesAccount`
+   (`purserfiles...`), and `site` once the server has its address. A deployment in a later month passes on the first one's `budgetFrom`.
+2. Azure sends each address a message that it was added to an action group. Send a test message from the group in the portal.
+3. Give the server the output `settings`. With some of the three missing, or one misspelled, it does not start. Until it has them, `no-sign-of-life` rings: do both in one go.
+4. Within five minutes the server's log has `azure_monitor_beat`. A new role can take some minutes to work: `log_shipping.failed` with 403 until then.
+
+| In the log | |
+|---|---|
+| `azure_monitor_beat` | Alive. How many companies, stuck payments and ledgers that could not be asked; whether the log went out, and how many rows wait |
+| `azure_monitor_payment_stuck` | The company, how many payouts, and how many minutes the oldest stands. No amount and no name |
+| `azure_monitor_payments_unknown` | A ledger that could not be asked, with the reason |
+| `azure_monitor_no_beat`, `azure_monitor_log_failed` | The cloud's database did not answer |
+| `log_shipping.sent`, `log_shipping.failed` with source `purser-azure` | Rows Azure took, with where the chain stands; or why it did not |
+
+A stuck payment: do not pay it by hand. The server asks the bank again by itself, later each time. Look the payment up at the bank by its request id first.
+
+## Switching it off
+
+Take the three `AZURE_MONITOR_*` settings away and deploy: the server asks no ledger and sends nothing. Disable the rules `purser-*` first, or `no-sign-of-life`
+rings. To stop the cost, delete the six log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
+The server's own lines still go to the workspace: that is `foundation.bicep`'s.
+
+## Sources
+
+learn.microsoft.com, read on 29 December 2026: Logs Ingestion API (overview, limits), data collection rules, daily cap, standard columns, tables reference (ContainerAppConsoleLogs,
+AppRequests, AppDependencies), log search alerts, availability tests, OpenTelemetry protocol ingestion, Container Apps metrics, metrics of Azure Files, built-in roles, budgets, and the
+templates of each resource; kusto/query (summarize).
