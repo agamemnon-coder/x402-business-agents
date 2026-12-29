@@ -241,7 +241,7 @@ const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 ${/* EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines. */""}
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
 ${/* One thing a check found, and under it the recorded text where the words leave it out (findingRest): a Dutch page hides no figure, no other bill and no reason. */""}
-const findLine=(f,word)=>{const rest=findingRest(f);return el('span','',[el('b','',word+': '),finding(f),rest?el('br'):null,rest?el('span','sub',t('finding.recorded')+': '+rest):null].filter(Boolean))};
+const findLine=(f,word)=>{const p=wyPlain(f);if(p)return el('div','',[p,wyExact(f.detail,false)]);const rest=findingRest(f);return el('span','',[el('b','',word+': '),finding(f),rest?el('br'):null,rest?el('span','sub',t('finding.recorded')+': '+rest):null].filter(Boolean))};
 ${/* The accrual that stands: a booking a person changed is taken back by a later entry, and posted anew (src/ledger/feed.ts). */""}
 const standsFor=(entries)=>(entries||[]).filter((e)=>/^ap-accrual\|/.test(e.source_key||'')&&!entries.some((x)=>x.reverses===e.entry_id)).pop();
 ${/* The invoice as a document: the supplier, its numbers and dates, the lines as the ledger booked them (net, VAT code,
@@ -380,6 +380,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
+  ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}
+  const to=/[?&]at=(pay|ways)$/.exec(location.hash);if(to)setTimeout(()=>{if(!live())return;history.replaceState(null,'',location.hash.split('?')[0]);const n=document.getElementById(to[1]);if(n&&matchMedia('(max-width: 860px)').matches)n.scrollIntoView({block:'start'});else scrollTo(0,0)})
   readJournal();tellWhy();drawNote().then(()=>{if(live())redraw()}).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));
