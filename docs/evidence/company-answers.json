@@ -265,7 +265,7 @@
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The start",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-start",
-   "text": "With a pilot key a person is in at once, with no passkey: the key opens a look around (POST /v1/auth/starter,\nroles.md). A welcome then stands over the whole screen (cloud/src/consoleOpening.ts): two screens\nand one button. First a thank-you from who builds Purser, and nothing else. Then what there is to do here, in a short film of\nthree parts: turn on Face ID, test an invoice, try to fool Purser. The invoice in it is a picture of a practice invoice as the\nSandbox makes it (scripts/opening-invoices.ts), with a made-up supplier: nothing is made, read by Claude or paid for it. The\nbutton works from the first moment, and Escape closes it. It opens by itself once, and is under Help and Your pilot to see\nagain; with less motion the last picture stands still.\n\nUnder it is the first page (#/welcome, cloud/src/consoleWelcome.ts). There is no list of steps, and nothing comes in before\na press:\n\n- Face ID first. One button makes the passkey. \"Later, let me look first\" is as good an answer: the page then keeps one\n line that Face ID is off, and the first thing that needs it asks for it, such as a payment.\n- Then three things to do, in any order. …",
+   "text": "With a pilot key a person is in at once, with no passkey: the key opens a look around (POST /v1/auth/starter,\nroles.md). A welcome then stands over the whole screen (cloud/src/consoleOpening.ts): two screens\nand one button. First a thank-you from who builds Purser, and nothing else. Then what there is to do here, in a short film of\nthree parts: turn on Face ID, test an invoice, try to fool Purser. The invoice in it is a picture of a practice invoice as the\nSandbox makes it (scripts/opening-invoices.ts), with a made-up supplier: nothing is made, read by Claude or paid for it. The\nbutton works from the first moment, and Escape closes it. It opens by itself once, and is under Help and Your pilot to see\nagain; with less motion the last picture stands still.\n\nUnder it is the first page (#/welcome, cloud/src/consoleWelcome.ts). There is no list of steps, and nothing comes in before\na press:\n\n- Face ID first. One button makes one passkey, with one Face ID. It signs the person in and it is the company's approval\n key (cloud/src/firstKey.ts): the page makes it for a challenge the company's own engine drew,\n and the registration is checked twice, by Purser Cloud and by the engine. …",
    "lang": "en"
   },
   {
@@ -295,13 +295,21 @@
   {
    "id": 10034,
    "doc": "docs/pilot/sandbox.md",
-   "title": "The pilot sandbox: Who signs a new supplier in a test",
-   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#who-signs-a-new-supplier-in-a-test",
-   "text": "A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a\nsandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey\nover the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second\nperson, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere\n(src/policy/testSupplier.ts).",
+   "title": "The pilot sandbox: Signed once, and done",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#signed-once-and-done",
+   "text": "An own test invoice of a new supplier takes one Face ID, over the payment's exact terms: the supplier's name, the account and\nthe amount. The same press puts the supplier on file; it needs no signature of its own, because nothing is paid by that. Once\nsigned, the payment goes out at once, to Purser's own made-up bank. All of it has to hold: a sandbox company, a published test\naccount and nothing beside it, new suppliers added at the made-up bank, and nobody else in the company with an approval key.\nThere is nobody to call behind a test account, so the call-back is not asked for that supplier. A window the CFO chose\nthemselves is kept, and a payment in a batch waits as before. With real money each of these steps is its own: two people for a\nnew supplier, a call-back, and ten minutes in which a payment can be cancelled (src/policy/testSupplier.ts,\nsrc/policy/practiceNow.ts, test/one-signature.test.ts, test/first-key.test.ts).",
    "lang": "en"
   },
   {
    "id": 10035,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: Who signs a new supplier in a test",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#who-signs-a-new-supplier-in-a-test",
+   "text": "Where one of those does not hold, the supplier is a proposal of its own.\n\nA new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a\nsandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey\nover the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second\nperson, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere\n(src/policy/testSupplier.ts).",
+   "lang": "en"
+  },
+  {
+   "id": 10036,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",
@@ -309,23 +317,23 @@
    "lang": "en"
   },
   {
-   "id": 10036,
+   "id": 10037,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Day 1 (a quarter of an hour)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#day-1-a-quarter-of-an-hour",
-   "text": "1. Open the link we sent you, or paste your key (pck_…) at . You are in at once. Keep\n the link: until you have a passkey it is the only way back in. It works for 7 days; ask us for a new one after that.\n Use only that address: your passkeys are bound to it (RP_ID), and the public demo (/try) is not your company's\n portal.\n2. Two short screens: a thank-you, and what you can do here. Then turn on Face ID (or Windows Hello, or a security key):\n that makes your passkey. You can also do it later; the first payment asks for it. Nothing comes in before you press.\n3. Three things to do, in any order. Test an invoice: choose a PDF of your own, and see what Purser finds on it. Fool\n Purser: pick a trap, and see whether it is found. Or look around. What you did gets a tick.\n4. Your first own invoice: under Money, Invoices, Hand in an invoice. Tick that Purser and Claude may read it.\n Only an owner can tick it, and take it back. Mail and your own systems open once Purser has recorded the agreement you\n signed (agreement-gate.md). A PDF reads best.",
-   "lang": "en"
-  },
-  {
-   "id": 10037,
-   "doc": "docs/pilot/guide.md",
-   "title": "Your pilot guide: What you see then",
-   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#what-you-see-then",
-   "text": "- Your own invoice says \"Checked\" or \"Stopped\". When it is checked, you pay it at your own bank and say so on the\n invoice. When it is stopped, it says why. Import your supplier list first, under Money, Suppliers: without it\n Purser cannot tell whether the account is the supplier's.\n- Agents propose: Purser's agents read each invoice and propose a payment, or hold it with the reason.\n- You approve: above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is\n refused. To try it with an invoice of your own, open it and make a practice copy: it goes to a made-up supplier.\n- Paid with test money: your first practice payments go out at once after you sign. Any other payment waits 10\n minutes first, and you can cancel it in that time. Each has a proof bundle you can verify yourself.",
+   "text": "1. Open the link we sent you, or paste your key (pck_…) at . You are in at once. Keep\n the link: until you have a passkey it is the only way back in. It works for 7 days; ask us for a new one after that.\n Use only that address: your passkeys are bound to it (RP_ID), and the public demo (/try) is not your company's\n portal.\n2. Two short screens: a thank-you, and what you can do here. Then turn on Face ID (or Windows Hello, or a security key):\n one Face ID makes your passkey, for signing in and for signing payments. You can also do it later; the first payment asks for it. Nothing comes in before you press.\n3. Three things to do, in any order. Test an invoice: choose a PDF of your own, and see what Purser finds on it. Fool\n Purser: pick a trap, and see whether it is found. Or look around. What you did gets a tick.\n4. Your first own invoice: under Money, Invoices, Hand in an invoice. Tick that Purser and Claude may read it.\n Only an owner can tick it, and take it back. Mail and your own systems open once Purser has recorded the agreement you\n signed (agreement-gate.md). A PDF reads best.",
    "lang": "en"
   },
   {
    "id": 10038,
+   "doc": "docs/pilot/guide.md",
+   "title": "Your pilot guide: What you see then",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#what-you-see-then",
+   "text": "- Your own invoice says \"Checked\" or \"Stopped\". When it is checked, you pay it at your own bank and say so on the\n invoice. When it is stopped, it says why. Import your supplier list first, under Money, Suppliers: without it\n Purser cannot tell whether the account is the supplier's.\n- Agents propose: Purser's agents read each invoice and propose a payment, or hold it with the reason.\n- You approve: above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is\n refused. To try it with an invoice of your own, open it and make a practice copy: it goes to a made-up supplier.\n- Paid with test money: you sign once with Face ID, and the payment goes out at once, also to a supplier that is new.\n With real money a new supplier is checked first, and a payment waits 10 minutes in which you can cancel it. Each has a proof bundle you can verify yourself.",
+   "lang": "en"
+  },
+  {
+   "id": 10039,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Week 1",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#week-1",
@@ -333,7 +341,7 @@
    "lang": "en"
   },
   {
-   "id": 10039,
+   "id": 10040,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: The end (after 30 days)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#the-end-after-30-days",
@@ -341,7 +349,7 @@
    "lang": "en"
   },
   {
-   "id": 10040,
+   "id": 10041,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Your invoices and your data",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#your-invoices-and-your-data",

@@ -116,7 +116,9 @@ describe("the engine refuses it as it is filed", () => {
   it("has no other door for an account change: the engine files none by itself", () => {
     const src = readFileSync("src/engine/host.ts", "utf8");
     expect(src).not.toMatch(/requestPayeeChange|proposePayeeChange/);
-    expect(src.match(/requestPayeeAdd\w*\(/g)).toEqual(["requestPayeeAddForInvoice("]);
+    expect(src.match(/requestPayeeAdd\w*\(/g)).toEqual(["requestPayeeAddForInvoice(", "requestPayeeAddForInvoice("]);
+    // The second is a sandbox company's test supplier (practiceSupplier), for a published test account alone; both begin at a person's press.
+    expect(src.match(/filePracticePayee\(/g)).toHaveLength(1);
   });
 
   it("ordinary test invoices and the generator's suppliers go through as before", async () => {

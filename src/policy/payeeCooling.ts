@@ -28,6 +28,7 @@ import type { DB } from "../db/open.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { toCents } from "../lib/money.js";
 import { companyKey } from "../payouts/requestId.js";
+import { practicePayee } from "./testSupplier.js";
 import { payeeAtBankRefusal } from "./payeeAtBank.js";
 import { ibanSha } from "../agents/invoice.js";
 import { termsHash, type Terms } from "../lib/terms.js";
@@ -160,6 +161,8 @@ function paymentEurCents(kind: string, t: Record<string, unknown>): number | nul
  * still hash to the hash that was approved, and the approval stands on its signatures (approvalSignatureRefusal).
  */
 function sourceRefusal(db: DB, r: CoolingRow): string | null {
+  // A practice supplier has no proposal behind it (./testSupplier.ts): the engine's own record of it is its source, and its wait stays.
+  if (practicePayee(db, r.beneficiary_id)) return null;
   const p = db.prepare("SELECT kind, terms_json, terms_sha256, status FROM proposals WHERE proposal_id = ?").get(r.source_proposal_id) as { kind: string; terms_json: string; terms_sha256: string; status: string } | undefined;
   const a = db.prepare("SELECT approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(r.source_proposal_id) as { approved_sha256: string } | undefined;
   if (!p || !a) return `${r.source_proposal_id} has no approval`;

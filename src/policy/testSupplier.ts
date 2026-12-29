@@ -62,6 +62,24 @@ export function practicePayee(db: DB, beneficiaryId: string): boolean {
   } catch { return false; }
 }
 
+/**
+ * A supplier that was put on file without a signature, and that nobody signed a payment to yet: code never pays it alone,
+ * whatever the limit (./approvals.ts approveWithinLimit). "Nothing is paid without that passkey" holds by this line. One
+ * record is enough to refuse, also one that practicePayee would not take.
+ */
+export function awaitsFirstSignature(db: DB, beneficiaryId: unknown): boolean {
+  if (typeof beneficiaryId !== "string" || !db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.beneficiary_id') = ? LIMIT 1").get(PRACTICE_ON_FILE, beneficiaryId)) return false;
+  return !db.prepare(`SELECT 1 FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED' AND a.method = 'passkey' AND a.approved_sha256 = p.terms_sha256
+    WHERE p.status = 'EXECUTED' AND json_extract(p.terms_json, '$.beneficiary_id') = ? LIMIT 1`).get(beneficiaryId);
+}
+
+/** Whether every approval key there is belongs to this person (their account), or there is none yet: nobody else would have signed. */
+export function onlyTheirKeys(db: DB, person: string | undefined): boolean {
+  const keys = db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE'").all() as { credential_id: string }[];
+  if (!keys.length) return true;
+  try { return person !== undefined && keys.every((k) => (db.prepare("SELECT person FROM engine_passkey_people WHERE credential_id = ?").get(k.credential_id) as { person?: string } | undefined)?.person === person); } catch { return false; }
+}
+
 /** The account in a supplier's terms: the IBAN they state and the one in the bank's details are the same, or there is none. */
 function accountIn(termsJson: string): NamedAccount {
   const t = JSON.parse(termsJson) as { iban?: unknown; bank?: { iban?: unknown; accountNumber?: string; routingValue?: string } };

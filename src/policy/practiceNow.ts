@@ -10,8 +10,9 @@
 // Since 29 Dec 2026 (the owner: "sign once and done, Purser does the rest") the same holds for every single payment of an
 // invoice in a sandbox company at the made-up bank, also of an invoice a pilot handed in: TEST_PLANNED, written by the engine
 // alone when it plans one there (src/engine/host.ts), with the terms' SHA-256 and the bank. Such a company has test accounts
-// only and stays a sandbox (cloud/src/pilot.ts), so nothing real could be called back in the wait. Three things stay as they
-// were: a window the CFO chose is kept, a payment in a batch waits, and Purser's own practice payments keep their limits.
+// only and stays a sandbox (cloud/src/pilot.ts), so nothing real could be called back in the wait. Three things keep their
+// wait: a window the CFO chose, a payment in a batch, and an invoice that was ever held, cleared or corrected. The count of
+// three and the amount below are for a company that is no sandbox, or a payment without that record.
 //
 // Asked in one place, cancelWindowOf (./cooldown.ts), which the execution guard reads too, and again each time from the
 // rows as they are then. Any doubt is the ordinary wait: nothing here refuses, approves or pays. The CFO's passkey over
@@ -91,12 +92,14 @@ function pairAnswered(db: DB, invoiceId: string): boolean {
  * signature or paid counts as held. Throws when nobody can say how it came in: then every caller lets it wait.
  */
 const NEVER_HELD: ReadonlySet<unknown> = new Set(["ready", "waiting_cfo", "paid"]);
-function everHeld(db: DB, invoiceId: string): boolean {
+function everHeld(db: DB, invoiceId: string, newSupplier = false): boolean {
   const rows = db.prepare("SELECT event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.clone_not_held')").all(invoiceId) as { event: string; payload_json: string }[];
   if (!rows.some((r) => r.event === "ap.received")) throw new Error(`no row says how ${invoiceId} came in`);
   const held = rows.some((r) => {
-    const v = JSON.parse(r.payload_json) as { status?: unknown; from?: unknown; to?: unknown };
-    return r.event === "ap.clone_not_held" || !(r.event === "ap.received" ? [v.status] : [v.from, v.to]).every((s) => NEVER_HELD.has(s));
+    const v = JSON.parse(r.payload_json) as { status?: unknown; from?: unknown; to?: unknown; findings?: unknown };
+    // newSupplier: it came in waiting for its supplier and for nothing else, and left that wait; being new is no hold.
+    const onlyNew = newSupplier && (r.event === "ap.status" || (Array.isArray(v.findings) && (v.findings as { code?: unknown; level?: unknown }[]).every((f) => f.code === "new_supplier" || f.level === "info" || f.level === "warn")));
+    return r.event === "ap.clone_not_held" || !(r.event === "ap.received" ? [v.status] : [v.from, v.to]).every((s, k) => NEVER_HELD.has(s) || (onlyNew && s === "needs_vendor" && k === 0));
   });
   return held || (cloneHoldsKept(db) && !!db.prepare("SELECT 1 FROM ap_clone_holds WHERE invoice_id = ? LIMIT 1").get(invoiceId));
 }
@@ -180,8 +183,10 @@ function singlePayment(db: DB, proposalId: string, invoiceId?: string): Practice
   const t = JSON.parse(p.terms_json) as Terms & Record<string, unknown>, amount = cents(t.amount);
   if (t.kind !== p.kind || termsHash(t) !== p.terms_sha256 || t.currency !== "EUR" || amount === null || amount <= 0) return null;
   if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
-  const bills = db.prepare("SELECT id, doc_sha256 FROM ap_invoices WHERE proposal_id = ? OR id = ? LIMIT 2").all(proposalId, invoiceId ?? "") as { id: string; doc_sha256: string }[];
+  const bills = db.prepare("SELECT id, doc_sha256, findings_json FROM ap_invoices WHERE proposal_id = ? OR id = ? LIMIT 2").all(proposalId, invoiceId ?? "") as { id: string; doc_sha256: string; findings_json: string }[];
   if (bills.length !== 1 || (invoiceId !== undefined && bills[0]!.id !== invoiceId) || !SHA.test(bills[0]!.doc_sha256)) return null;
+  // One that was held, cleared or corrected keeps its wait, whoever signs it: that is what the wait is for.
+  if (personActed(db, bills[0]!.id, bills[0]!.findings_json) || everHeld(db, bills[0]!.id, true)) return null;
   return { terms_sha256: p.terms_sha256, doc_sha256: bills[0]!.doc_sha256, invoice_id: bills[0]!.id };
 }
 

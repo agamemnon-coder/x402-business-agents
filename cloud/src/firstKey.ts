@@ -58,12 +58,12 @@ export async function firstKeyOf(w: Where, a: { tenantId: string; enrolmentId: s
  * The same registration as the company's approval key, checked by the engine against its own window. Answers the key as the
  * engine wrote it, or null: the person is in all the same, and is asked for an approval key at their first payment, as before.
  */
-export async function alsoApproves(w: Where, a: { tenantId: string; userId: string; name: string; code: string; registration: unknown; coolingOffMs: number }): Promise<{ credential_id: string; how: string; cooling_until: string | null } | null> {
+export async function alsoApproves(w: Where, a: { tenantId: string; userId: string; name: string; code: string; registration: unknown; coolingOffMs: number; /** Another CFO has a passkey here: the key cools off first, as in the engine's own route. */ notAlone: boolean }): Promise<{ credential_id: string; how: string; cooling_until: string | null } | null> {
   try {
     const e = w.engine?.(a.tenantId);
     if (!e || !(await mayOffer(w, e, a.tenantId))) return null;
     await requirePasskeyAaguid(w.sql, a.tenantId, a.registration);
-    const out = await e.passkeyFinish({ code: a.code, credential: a.registration, label: a.name, person: a.userId, coolingOffMs: a.coolingOffMs });
+    const out = await e.passkeyFinish({ code: a.code, credential: a.registration, label: a.name, person: a.userId, coolingOffMs: a.coolingOffMs, ...(a.notAlone ? { notAlone: true as const } : {}) });
     return out.ok ? { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until } : null;
   } catch { return null; }
 }

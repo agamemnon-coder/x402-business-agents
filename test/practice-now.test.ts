@@ -17,7 +17,7 @@ import { placeCloneHold, releaseCloneHolds } from "../src/policy/cloneHold.js";
 import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { PRACTICE_ALONE_LIMIT } from "../src/config/practice.js";
-import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
+import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned, recordTestPlanned, TEST_PLANNED } from "../src/policy/practiceNow.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { generateBatch, PACKS, pilotPack, practicePack, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -61,6 +61,15 @@ const waits = async (p: Proposal, m = 10) => {
   expect(approvedRow(p.id)).not.toHaveProperty("practice_now");
   expect(sent(p.id)).toBe(0);
 };
+/** Signed once, and paid: said before the signature, and nothing is asked after it (29 Dec 2026, the owner: "sign once and done"). */
+const atOnce = async (p: Proposal, more: object = {}) => {
+  expect(p.practice_now, "said before the signature").toBe(true); expect(sent(p.id)).toBe(0);
+  const a = await approve(p, more); if ((a.json.settled as { error?: string } | null)?.error) throw new Error(`stopped: ${(a.json.settled as { error?: string }).error}`); expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: { invoice_status: "paid" } });
+  expect(cancelWindowOf(db(), p.id)).toBeNull(); expect(sent(p.id)).toBe(1);
+};
+/** A second record that a sandbox payment goes out at once: nobody knows which is true, so neither counts, and what is left is the rule for Purser's own practice payments. */
+const onlyPractice = (id: string) => { audit(db(), "system", TEST_PLANNED, id, { terms_sha256: "0".repeat(64), bank: "simulated" }, c.clock.now); };
+const seenAgain = async (p: Proposal) => { const { practice_now: _was, ...now } = (await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal; return { ...now, ...(_was ? { practice_now: _was } : {}) } as Proposal; };
 const upload = async (bytes: Uint8Array, name = "invoice.pdf") => {
   const r = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: name, mime: "application/pdf", base64: Buffer.from(bytes).toString("base64") } });
   const j = r.json as { invoice?: { id: string; status: string } };
@@ -120,9 +129,9 @@ describe("a practice payment goes out at once", () => {
     set(p.t, p.h, "EXECUTED");
   });
 
-  it("the page says it before the signature, in both languages, and says that own invoices wait", () => {
-    expect(MESSAGES.en["cs.eng.practice_now"]).toMatch(/practice payment on a made-up bank.*at once after Face ID.*Your own invoices wait 10 minutes.*cancel/);
-    expect(MESSAGES.nl["cs.eng.practice_now"]).toMatch(/oefenbetaling op een verzonnen bank.*meteen.*eigen facturen wachten eerst 10 minuten.*annuleren/);
+  it("the page says it before the signature, in both languages, and says that real money waits", () => {
+    expect(MESSAGES.en["cs.eng.practice_now"]).toMatch(/test money on a made-up bank.*at once after Face ID.*With real money.*waits 10 minutes.*cancel/);
+    expect(MESSAGES.nl["cs.eng.practice_now"]).toMatch(/testgeld op een verzonnen bank.*meteen.*Met echt geld wacht.*10 minuten.*annuleren/);
   });
 });
 
@@ -184,14 +193,14 @@ describe("the first payment a new pilot is sent to", () => {
   });
 });
 
-describe("every other payment keeps its wait", () => {
-  it("the owner's own invoice with the same supplier, the same text and the same number", async () => {
+describe("a pilot's own invoices: signed once, and paid; and what keeps its wait", () => {
+  it("the owner's own invoice with the same supplier, the same text and the same number goes at once too", async () => {
     await company("eigen");
     // Hers says all that Purser's says, in her own PDF: only the bill-to line differs.
     const hers = await upload(await sandboxPdf(plain(seedWith("own"))!, "Eigen Zaak B.V."));
     expect(hers.status).toBe("ready");
     expect(made(hers.id)).toBe(0);
-    await waits(await pay(hers.id));
+    await atOnce(await pay(hers.id));
   });
 
   it("the very PDF Purser would make, brought in by a person first", async () => {
@@ -203,7 +212,7 @@ describe("every other payment keeps its wait", () => {
     expect((db().prepare("SELECT doc_sha256 AS d FROM ap_invoices WHERE id = ?").get(hers.id) as { d: string }).d).toBe(createHash("sha256").update(pdf).digest("hex"));
     expect(((await get<{ items: Bill[] }>("/v1/engine/invoices")).items).filter((i) => made(i.id)).length, "the others of that pack are Purser's").toBeGreaterThan(0);
     expect(made(hers.id)).toBe(0);
-    if ((await ready()).some((i) => i.id === hers.id)) await waits(await pay(hers.id));
+    if ((await ready()).some((i) => i.id === hers.id)) await atOnce(await pay(hers.id));
     else throw new Error("the uploaded invoice is not payable: the test proves nothing");
   });
 
@@ -217,16 +226,14 @@ describe("every other payment keeps its wait", () => {
     const id = (typed.json.invoice as { id: string }).id;
     expect(made(id)).toBe(0);
     const p = await pay(id);
-    expect(p.practice_now).toBeUndefined();
-    // Said in the signature's own request: refused, or not listened to. Nothing goes out either way.
+    // Said in the signature's own request it is refused: the engine's own record is what counts. Without that record it waits.
     const a = await approve(p, { practice_now: true, practice: true });
-    if (a.status < 400) expect(a.json).toMatchObject({ settled: null, cooldown_until: expect.any(String) });
-    expect(sent(p.id)).toBe(0);
+    if (a.status < 400) expect(a.json).toMatchObject({ status: "approved" }); else { expect(sent(p.id)).toBe(0); onlyPractice(p.id); await waits(await seenAgain(p)); }
     // As an A2A task files it (cloud/src/a2aCounterparty.ts): the same door of the engine, and never as practice.
     const agent = await c.env.engine!(A.id).fileSandbox({ ...inv, key: `a2a-tsk_${"b".repeat(32)}` });
     expect(agent.invoice!.status).toBe("ready");
     expect(made(agent.invoice!.id)).toBe(0);
-    await waits(await pay(agent.invoice!.id));
+    await atOnce(await pay(agent.invoice!.id));
   });
 
   it("a batch with one in it, and its lines", async () => {
@@ -250,9 +257,13 @@ describe("every other payment keeps its wait", () => {
     expect(big, "a practice invoice above the cap").toBeTruthy();
     const few = (await small()).filter((i) => made(i.id));
     expect(few.length).toBeGreaterThan(PRACTICE_NOW_MAX_PAYMENTS);
-    await waits(await pay(big!.id));
-    for (const i of few.slice(0, PRACTICE_NOW_MAX_PAYMENTS)) { const p = await pay(i.id); expect(p.practice_now, i.id).toBe(true); expect((await approve(p)).json, i.id).toMatchObject({ settled: { invoice_status: "paid" } }); }
-    await waits(await pay(few[PRACTICE_NOW_MAX_PAYMENTS]!.id));
+    // The rule for Purser's own practice payments, where the engine's record of a sandbox payment is not there.
+    const alone = async (id: string) => { const p = await pay(id); onlyPractice(p.id); return seenAgain(p); };
+    await waits(await alone(big!.id));
+    for (const i of few.slice(0, PRACTICE_NOW_MAX_PAYMENTS)) { const p = await alone(i.id); expect(p.practice_now, i.id).toBe(true); const a = (await approve(p)).json; expect(a, `${i.id} ${JSON.stringify(a)}`).toMatchObject({ settled: { invoice_status: "paid" } }); }
+    await waits(await alone(few[PRACTICE_NOW_MAX_PAYMENTS]!.id));
+    // With it, the next one goes at once: signed once, and done.
+    await atOnce(await pay(few[PRACTICE_NOW_MAX_PAYMENTS + 1]!.id));
   });
 
   it("planned at Airwallex, or at a bank nobody can name: nothing is written down, so it waits", async () => {
@@ -260,6 +271,8 @@ describe("every other payment keeps its wait", () => {
     await generate(seedWith("bank"));
     const bill = (await small()).find((i) => made(i.id))!, p = await pay(bill.id);
     expect(p.practice_now).toBe(true);
+    for (const w of [{ bank: "airwallex" }, { bank: "" }, { bank: null }, { sandbox: false }, { account: false }]) expect(recordTestPlanned(db(), p.id, { sandbox: true, bank: "simulated", account: true, ...w }, c.clock.now), JSON.stringify(w)).toBe(false);
+    onlyPractice(p.id);
     const rows = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id) as { n: number }).n;
     expect(rows()).toBe(1);
     for (const bank of ["airwallex", "", null]) expect(recordPracticePlanned(db(), p.id, bank, c.clock.now)).toBe(false);
@@ -444,7 +457,10 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
       expect(releaseCloneHolds(db(), { invoiceId: other, by: "Owner", how: "x" }, c.clock.now)).toHaveLength(1); };
     const cases: [string, () => void, boolean][] = [
       ...["blocked", "needs_review", "needs_vendor", "rejected", "something new"].flatMap((s): [string, () => void, boolean][] => [
-        [`to ${s}`, row("ap.status", { from: "ready", to: s }), false], [`from ${s}`, row("ap.status", { from: s, to: "ready" }), false], [`came in ${s}`, row("ap.received", { status: s, read_again: true }), false]]),
+        // Being new is no hold: an invoice that waited for its supplier alone leaves that wait. How it came in says whether that was all.
+        [`to ${s}`, row("ap.status", { from: "ready", to: s }), false], [`from ${s}`, row("ap.status", { from: s, to: "ready" }), s === "needs_vendor"], [`came in ${s}`, row("ap.received", { status: s, read_again: true }), false]]),
+      ["came in new, and nothing else", row("ap.received", { status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "x", level: "info" }], read_again: true }), true],
+      ["came in new, with an account to ask after", row("ap.received", { status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "bank_details_changed", level: "wait" }], read_again: true }), false],
       ["expired and filed again", row("ap.status", { from: "waiting_cfo", to: "ready" }), true], ["paid", row("ap.status", { from: "waiting_cfo", to: "paid" }), true],
       ["a status row that says nothing", row("ap.status", {}), false], ["another invoice's hold", row("ap.status", { from: "ready", to: "blocked" }, "AP-9998"), true],
       ["a hold on its payment, released", hold(bill.id, "AP-9999"), false], ["a hold on another payment", hold("AP-9998", "AP-9999"), true],
@@ -477,7 +493,7 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
     }
   });
 
-  it("a practice copy of a person's own invoice, small and at the made-up bank, says nothing of at once and waits its ten minutes", async () => {
+  it("a practice copy of a person's own invoice, small and at the made-up bank, is signed once and paid, and is still no practice invoice of Purser's", async () => {
     await company("kopie", { told: true });
     const day = (n: number) => new Date(c.clock.now.getTime() + n * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
     const own = await upload(await pdfOf(["Molen Bloem B.V.", "Molenweg 4, 1012 AB Amsterdam", "INVOICE MB-2026-12", `Invoice date: ${day(-3)}`, `Due date: ${day(20)}`, "Subtotal EUR 300.00", "VAT 19% EUR 57.00", "Total due EUR 357.00", "IBAN: NL02 ABNA 0123 4567 89", "BIC: ABNANL2A", "Payment reference: MB-2026-12"].join("\n")));
@@ -488,13 +504,8 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
     expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).toBeUndefined();
     const p = await pay(k.id), rows = (event: string) => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject IN (?, ?, ?)").get(event, own.id, k.id, p.id) as { n: number }).n;
     expect([rows(PRACTICE_MADE), rows(PRACTICE_PLANNED)]).toEqual([0, 0]);
-    // Planned at the made-up bank: that alone does not make it one.
+    // Planned at the made-up bank: that alone does not make it one of Purser's.
     expect(recordPracticePlanned(db(), p.id, "simulated", c.clock.now)).toBe(false);
-    await waits(p);
-    await minutes(9);
-    await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session }); expect(sent(p.id), "not before the ten minutes end").toBe(0);
-    await minutes(2);
-    // The CFO's channel was told, so it goes once the time is over, and once only.
-    for (let k = 0; k < 2; k++) { await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session }); expect(sent(p.id)).toBe(1); }
+    await atOnce(p);
   });
 });

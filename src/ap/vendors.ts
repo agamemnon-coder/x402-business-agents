@@ -23,7 +23,9 @@ import { EARLIER_UNREAD, type Finding } from "./checkerCore.js";
 import { recheck, type InboxDeps } from "./inbox.js";
 import { secureTimes } from "../time/secureClock.js";
 import { checkpoint } from "../policy/saga.js";
-import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
+import { canaryIn, canaryTrippedFor, documentOf, tripCanary } from "../policy/canary.js";
+import { haltWords } from "../policy/emergencyStop.js";
+import { sanctionsAtFiling } from "../compliance/sanctions/gate.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
 import { apInvoice, closeUnproposedAdds } from "./store.js";
 import { startCooling } from "../policy/payeeCooling.js";
@@ -371,6 +373,13 @@ export async function filePracticePayee(db: DB, rail: PayoutRail, id: string, in
   };
   const no = refusal();
   if (no) throw new Error(`${no}; nothing was added`);
+  // What a proposal for it would be asked as it is filed (src/policy/approvals.ts createProposal): the stop, a canary account
+  // in its document, and the sanctions list, a close match included, for nobody signs this one with the listed names in view.
+  const halted = haltWords(db, now), from = r.source ? apInvoice(db, r.source) : null;
+  if (halted) throw new Error(`${halted}; nothing was added`);
+  if (from && canaryTrippedFor(db, from.doc_sha256)) throw new Error("a canary account was found in this invoice's document; nothing was added, a person looks first");
+  const listed = sanctionsAtFiling(db, { kind: "payee_add", proposal_id: id, vendor: r.vendor, iban: r.iban, bank } as unknown as Terms, id, now);
+  if (listed) throw new Error(`${"refused" in listed ? listed.refused : listed.held}; nothing was added`);
   nameCheckGate(db, payeeNameOf(r.vendor, bank), key, now);
   const route = chooseRoute(bank), wrong = route.ok ? validateDetails(bank, route.route) : [route.reason];
   if (wrong.length || !route.ok || route.route.method !== bank.method) throw new Error(`${wrong.join("; ") || "the route for these details changed"}; nothing was added`);

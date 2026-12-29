@@ -295,7 +295,7 @@ export function airwallexActions(d: ActDeps) {
     },
 
     /** A practice supplier of a sandbox company: at the made-up bank, and only while a new supplier would be added there (src/engine/host.ts practiceSupplier). */
-    async practiceSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }) {
+    async practiceSupplier(invoiceId: string, v: { by: string; person: string; how: string; address: { street: string; city: string; postcode: string } }) {
       if ((await supplierBank(guard)) !== "simulated") return { ok: false as const, reason: "a new supplier is added at the Airwallex sandbox here, so it is signed for", name_check: null };
       return rail.within("simulated", () => host.practiceSupplier(invoiceId, v));
     },

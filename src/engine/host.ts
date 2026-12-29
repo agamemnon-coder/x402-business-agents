@@ -125,12 +125,13 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
-import { oneCouldSign, oneSigns, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
+import { oneCouldSign, onlyTheirKeys, oneSigns, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned, recordTestPlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_ORIGINAL, PAID_SAMPLE, rowOf, sampleLater, samplePdf, sampleShift, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
+import { accountKey, type BankDetails } from "../payouts/routes.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
@@ -1668,7 +1669,7 @@ export class EngineHost {
           const bank = this.planBankOf(out.proposal.terms_json);
           recordPracticePlanned(db, out.proposal.proposal_id, bank, this.now());
           // Any other single payment of a sandbox company there goes out at once too, once it is signed: one Face ID and done.
-          recordTestPlanned(db, out.proposal.proposal_id, { sandbox: true, bank, account: this.deps.sandbox.ibanAllowed(apInvoice(db, invoiceId)?.reading.iban ?? "") }, this.now());
+          recordTestPlanned(db, out.proposal.proposal_id, { sandbox: true, bank, account: this.testAccountOf(out.proposal.terms_json, apInvoice(db, invoiceId)?.reading.iban ?? "") }, this.now());
         }
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
@@ -1699,6 +1700,15 @@ export class EngineHost {
   }
 
   /** The bank this payment is planned at, as the rail says it now; null when nobody can say. */
+  /** Whether the payee these terms pay has, on file, the published test account the invoice names. */
+  private testAccountOf(termsJson: string, iban: string): boolean {
+    if (!iban || !this.deps.sandbox?.ibanAllowed(iban)) return false;
+    try {
+      const id = (JSON.parse(termsJson) as { beneficiary_id?: unknown }).beneficiary_id, on = this.deps.db.prepare("SELECT iban_sha256 FROM beneficiaries WHERE beneficiary_id = ? AND status = 'ACTIVE'").get(String(id)) as { iban_sha256: string } | undefined;
+      return !!on && sameAccount(this.deps.db, on.iban_sha256, ibanSha(accountKey({ iban } as BankDetails)));
+    } catch { return false; }
+  }
+
   private planBankOf(termsJson: string): string | null {
     try { const id = (JSON.parse(termsJson) as { beneficiary_id?: unknown }).beneficiary_id; return typeof id === "string" ? this.deps.planBank?.(id) ?? null : null; } catch { return null; }
   }
@@ -4676,13 +4686,16 @@ export class EngineHost {
    * is checked again and its payment then waits for the passkey, over terms that name this supplier and this account. Where
    * one of those does not hold, or a request for it waits already, nothing is written and the way is addSupplier's.
    */
-  practiceSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; filed: true; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }> {
+  practiceSupplier(invoiceId: string, v: { by: string; person: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; filed: true; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }> {
     return this.act(async () => {
       const { db } = this.deps, now = this.now(), no = (reason: string) => ({ ok: false as const, reason, name_check: null });
       const inv = apInvoice(db, invoiceId), r = inv?.reading;
       if (!inv || !r) return no("no such invoice");
       if (inv.status !== "needs_vendor") return no(`${invoiceId} does not wait for a new supplier`);
-      const mine = (): boolean => !!this.deps.sandbox && !besideInReading(r) && oneCouldSign(db, this.testSupplier(), { iban: r.iban, accountNumber: r.account_number, routingValue: r.routing_value });
+      // It waits for its supplier and for nothing else: an account that has to be asked after, say, is not settled by a press.
+      if (!inv.findings.every((f) => f.code === "new_supplier" || f.level === "warn")) return no(`${invoiceId} waits for more than its new supplier`);
+      // Only the person who holds the approval key, or anybody while there is none: a CFO's key means the CFO signs for the supplier.
+      const mine = (): boolean => !!this.deps.sandbox && !besideInReading(r) && onlyTheirKeys(db, v.person) && oneCouldSign(db, this.testSupplier(), { iban: r.iban, accountNumber: r.account_number, routingValue: r.routing_value });
       if (!mine()) return no("a new supplier is signed for here: only a practice supplier with a published test account, in a company where one person signs, is not");
       if (db.prepare("SELECT 1 FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED')").get(invoiceId)) return no("this supplier waits for its signature already");
       try {

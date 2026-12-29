@@ -375,7 +375,7 @@ export interface EngineApi {
   /** A new supplier from an invoice waiting for one: the owner's verification, the payee's bank check, a payee_add for the CFO's passkey. */
   addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; proposal: ProposalView; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }>;
   /** The supplier of a sandbox company's own test invoice, put on file by a person's press, with no signature of its own (src/engine/host.ts practiceSupplier). */
-  practiceSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; filed: true; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }>;
+  practiceSupplier(invoiceId: string, v: { by: string; person: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; filed: true; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }>;
   /** Pay all ready invoices with one passkey signature: one batch proposal over each invoice's own exact terms. */
   proposeBatch(invoiceIds: string[]): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }>;
   /** Money in: a deposit on the bank's simulation into the USD account, booked. */

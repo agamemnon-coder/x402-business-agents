@@ -296,7 +296,7 @@ async function securityView(){const onPage=running();
   title(scw('title'));const m=await me(),mine=securityShown(m);
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [engine,area,health,home,guard0,p,alerts]=await Promise.all([engineStatus(),CFG.engine&&m.kind==='session'&&!m.demo?soft('/v1/engine/policy/security'):null,soft('/v1/health'),soft('/v1/home'),guardShown(m)?soft('/v1/security/guard'):null,mine?soft('/v1/security/posture'):null,mine?soft('/v1/alerts'):null]);
-  const top=securityTop(m,{engine,area,health,home,guard:guard0,posture:p,alerts,signedIn:!!(S&&!S.guest&&S.via!=='starter'&&m.user)});
+  const top=securityTop(m,{engine,area,health,home,guard:guard0,posture:p,alerts,signedIn:!!(typeof S!=='undefined'&&S&&!S.guest&&S.via!=='starter'&&m.user)});
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
   ${/* Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey. */""}
   const guard=guard0?guardViewOf(guard0,el,{stamp,btn,quiet:(e)=>e instanceof Expired,

@@ -1929,7 +1929,7 @@ export const ROUTES: Route[] = [
     // The same key approves payments too: the engine checks the registration itself, against its own window. Without it the person is in all the same.
     if (b.first) {
       const name = (await new TenantDb(c.env.sql, t.id).one<{ display_name: string }>("users", { id: r.user_id }))?.display_name ?? "Owner";
-      const key = await alsoApproves(c.env, { tenantId: t.id, userId: r.user_id, name, code: b.first.code, registration: b.first.registration, coolingOffMs: coolingOffMs(c.env, t.id) });
+      const key = await alsoApproves(c.env, { tenantId: t.id, userId: r.user_id, name, code: b.first.code, registration: b.first.registration, coolingOffMs: coolingOffMs(c.env, t.id), notAlone: (await cfosBeside(c.env.sql, t.id, r.user_id, c.now)).some((p) => p.passkey) });
       if (key) await tellEveryOwner(c.env, t.id, { kind: "approval_key.added", actor: r.user_id, hook: "security.approval_key_added", detail: { person: r.user_id, how: key.how, cooling_until: key.cooling_until, credential: key.credential_id.slice(0, 12), also: "signs in" } }, c.now);
     }
     // The person's acceptance of the privacy notice, kept with the company's security events (ASVS V8.3.3).

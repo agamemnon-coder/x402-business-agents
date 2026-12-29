@@ -63,6 +63,7 @@ import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
 import { outsideRecord } from "./outsideRecord.js";
+import { awaitsFirstSignature } from "./testSupplier.js";
 import { mandateChainGate } from "../ap2/gate.js";
 import { executionRefusal as termsV3ExecutionRefusal, filingRefusal as termsV3FilingRefusal } from "./termsV3.js";
 
@@ -414,6 +415,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // Round 7: an invoice held as a possible clone of another supplier's is never approved by code (src/policy/cloneHold.ts).
     const clone = cloneHoldRefusal(db, p.proposal_id);
     if (clone) return no(`${p.proposal_id}: ${clone}`, "clone");
+    // 29 Dec 2026: a practice supplier that was put on file without a signature: its first payment is signed (./testSupplier.ts).
+    if (awaitsFirstSignature(db, (terms as { beneficiary_id?: unknown }).beneficiary_id)) return no(`${p.proposal_id}: nobody signed for this supplier yet, so a person signs its first payment`);
     // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
     const debit = directDebitRefusal(db, p.proposal_id);
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");

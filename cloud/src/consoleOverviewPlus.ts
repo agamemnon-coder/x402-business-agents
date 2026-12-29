@@ -213,7 +213,7 @@ async function overviewNext(){
   ${/* 13 Dec 2026 (Max: "remove the system map; make it enterprise"): the system map is gone; the
      key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
      work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts. */""}
-  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',days.length>1?el('div','ov-row ov-r75',[cash,agents]):el('div','ov-row ov-r66',[agents,m.demo?null:act])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
+  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',days.length>1?el('div','ov-row ov-r75',[cash,agents]):el('div','ov-row ov-r66 ov-even',[agents,m.demo?null:act])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
     ['activity',m.demo?el('div','ov-row ov-r75',[act,ovRails()]):days.length>1?el('div','ov-row',[act]):null],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[first]);
   ${/* On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
@@ -351,7 +351,7 @@ canvas.ovn-c { position: absolute; z-index: -1; left: 0; top: 0; width: 100%; he
 .ov-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; } .ov-row.ov-k { align-items: stretch; }
 .ov-row > * { min-width: 0; margin: 0 !important; box-sizing: border-box; } .ov-row > a.ovn { width: 100%; } .td-rest > .ov-row { margin: 16px 0 26px; } .ov-row > :only-child { grid-column: 1 / -1; }
 .ov-k > * { grid-column: span 4; } .ov-r84 > :first-child { grid-column: span 8; } .ov-r84 > :last-child { grid-column: span 4; }
-.ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; } .ov-r66 { align-items: stretch; }
+.ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; } .ov-even { align-items: stretch; }
 @media (max-width: 1279px) { .ov-r75 > *, .ov-r84 > * { grid-column: span 12 !important; } }
 @media (max-width: 760px) { .dash.ov2, .ov-row { gap: 12px; } .ov-row > * { grid-column: span 12 !important; } .ov-row.ov-k > * { grid-column: span 6 !important; }
   a.ovk { padding: 14px; gap: 10px; } a.ovk svg.ovspark { display: none; } a.ovk .ovk-top { align-items: flex-start; } a.ovk .ovk-l { font-size: 12.5px; line-height: 1.25; } a.ovk .ovk-v { font-size: 18px; } a.ovk .ovk-s { font-size: 12px; } }

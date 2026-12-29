@@ -67,4 +67,10 @@ describe("one passkey for a pilot", () => {
     const { t, slug } = await sandbox(), e = await invite(t), r = await enrol(slug, e, { first: { code: "0000-wrong" } });
     expect(r.status).toBe(201); expect(r.json.session).toBeTruthy(); expect(await keysOf(t)).toHaveLength(0);
   }, 60_000);
+
+  it("a recovery makes its passkey as before: it signs for itself, and a registration in place of that is refused", async () => {
+    const { t, slug } = await sandbox(), offer = (await invite(t)).first!, e = await invite(t);
+    await c.env.sql.run("UPDATE enrolments SET recovery = 1 WHERE tenant_id = ? AND id = ?", [t.id, e.enrolment_id]);
+    const r = await enrol(slug, e); expect(r.status).toBe(401); expect(r.json.session).toBeUndefined(); expect(await keysOf(t)).toHaveLength(0); expect(offer.proof).not.toBe(e.first!.proof);
+  }, 60_000);
 });

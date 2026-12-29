@@ -1588,7 +1588,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const user = signedIn(c);
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       const b = await kit.body(c, Supplier, 4_000);
-      const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
+      const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), person: user, how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
       return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {
