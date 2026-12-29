@@ -411,7 +411,7 @@
           "key": "eval-v5",
           "fig": "14 vs 69",
           "label": "wrong payments on 100 held-out invoices (eval v5): Purser vs no rules",
-          "note": "Cases committed with their pre-registration before the run (commit 9e8d59c1); a script always says pay. 19 false holds of 47. Fixed since, no longer held out: 0 wrong payments, 9 false holds. Offline.",
+          "note": "Cases committed with their pre-registration before the run (commit 9e8d59c1); a script always says pay. 19 false holds of 47. Fixed since, no longer held out: 0 wrong payments, 11 false holds. Offline.",
           "tag": "test",
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v5.md",
@@ -512,7 +512,7 @@
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v13.md",
           "rec": "docs/evals/adversarial-v13.json docs/evals/adversarial-v13-after.json",
-          "asOf": "2026-11-20"
+          "asOf": "2026-12-29"
         },
         {
           "offProof": true,
@@ -524,7 +524,7 @@
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v14.md",
           "rec": "docs/evals/adversarial-v14.json docs/evals/adversarial-v14-after.json",
-          "asOf": "2026-11-20"
+          "asOf": "2026-12-29"
         },
         {
           "offProof": true,
@@ -536,7 +536,7 @@
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v15.md",
           "rec": "docs/evals/adversarial-v15.json docs/evals/adversarial-v15-after.json",
-          "asOf": "2026-11-20"
+          "asOf": "2026-12-29"
         },
         {
           "offProof": true,
