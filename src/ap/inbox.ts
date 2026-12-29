@@ -225,7 +225,7 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
 }
 
 /** Each way text is hidden, in words. */
-const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other", drawn: "its digits drawn as other digits than the file says they are", note: "in a note the file does not show, a bookmark or the file's own details" };
+const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other", drawn: "drawn as other digits or letters, or in another place, than the file says", note: "in a note the file does not show, a bookmark or the file's own details" };
 
 /**
  * An invoice from an e-mail the cloud received whose sender Cloudflare Email Routing could not show (SPF, DKIM and DMARC,
