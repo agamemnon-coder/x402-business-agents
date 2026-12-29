@@ -6,7 +6,8 @@
 //                                 new version of itself, wrapped by the key named now. All six are opened, wrapped and
 //                                 opened again before the first is written. It never makes a key and never changes one
 //   node wrap-secrets.mjs close   after the server runs on those: every earlier version of the six is disabled, the plain ones
-//                                 among them. Refused while one of the six does not open with the key named now
+//                                 among them. Refused while one of the six does not open with the key named now, or an
+//                                 earlier version is not known to hold the same key: a server may still need that one
 //   node wrap-secrets.mjs undo    the way back: the six in plain again, as new versions
 //
 //   PURSER_VAULT                      the vault of secrets
@@ -16,7 +17,7 @@
 //
 // A server is given each secret by its version, so what is written here changes nothing until a deployment. A new version
 // carries, as tags, which versions before it hold the same key ("same-key-as") and what wrapped it ("wrapped-by"), so that the
-// deployment can tell a key that was wrapped again from one that was replaced (infra/azure/deploy.sh, keys_unchanged).
+// deployment can tell a key that was wrapped again from one that was replaced (infra/azure/deploy.sh, key_versions).
 import { z } from "zod";
 import type { Kek } from "../../../src/crypto/kek/kek.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
@@ -102,11 +103,14 @@ type Secrets = ReturnType<typeof secretsOf>;
 type Current = Awaited<ReturnType<Secrets["current"]>>;
 interface Next { name: string; had: Current; value: string; tags?: Record<string, string> }
 
+/** The versions before this one that hold the same key, by its own tag. */
+const sameKey = (had: Current): string[] => (had.tags["same-key-as"] ?? "").split(",").filter((v) => /^[0-9a-f]{32}$/.test(v));
+
 /** Writes them as new versions, each with the versions before it that hold the same key. */
 async function putAgain(secrets: Secrets, next: Next[], contentType: string): Promise<string[]> {
   for (const { name, had, value, tags } of next) {
     // At most seven, in the 256 characters a tag has: as many changes without a deployment in between.
-    const same = [had.version, ...(had.tags["same-key-as"] ?? "").split(",").filter((v) => /^[0-9a-f]{32}$/.test(v))].slice(0, 7).join(",");
+    const same = [had.version, ...sameKey(had)].slice(0, 7).join(",");
     await secrets.put(name, { value, tags: { "same-key-as": same, ...tags }, contentType });
     if ((await secrets.current(name)).value !== value) throw new Error(`${name} was written by someone else at the same moment; look at it before anything is deployed`);
   }
@@ -142,17 +146,19 @@ export async function unwrapSecrets(o: SecretsOptions): Promise<{ unwrapped: str
 
 /** Disables what came before the wrapped ones; answers how many versions of each. */
 export async function closeEarlier(o: SecretsOptions): Promise<Record<string, number>> {
-  const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), now = new Map<string, string>();
+  const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), todo = new Map<string, string[]>();
   for (const setting of Object.keys(SECRETS)) {
     const name = secretName(setting), had = await secrets.current(name);
     if (!isWrapped(had.value)) throw new Error(`${name} is in plain still: nothing was disabled`);
     await openSetting(kek, setting, had.value);
-    now.set(name, had.version);
+    const earlier = (await secrets.versions(name)).filter((v) => v.enabled && v.version !== had.version).map((v) => v.version);
+    // Somebody put another value there once. The server may run on the one from before that, and its data is written with it.
+    if (!earlier.every((v) => sameKey(had).includes(v))) throw new Error(`${name} has an earlier version that is not known to hold the same key: look at it; nothing was disabled`);
+    todo.set(name, earlier);
   }
   const closed: Record<string, number> = {};
-  for (const [name, version] of now) {
-    const earlier = (await secrets.versions(name)).filter((v) => v.enabled && v.version !== version);
-    for (const v of earlier) await secrets.disable(name, v.version);
+  for (const [name, earlier] of todo) {
+    for (const version of earlier) await secrets.disable(name, version);
     closed[name] = earlier.length;
   }
   return closed;

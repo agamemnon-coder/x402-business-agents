@@ -278,18 +278,26 @@ describe("the secrets they are kept as", () => {
     kept(r);
     await expect(closeEarlier(job(r))).rejects.toThrow("session-secret is in plain still: nothing was disabled");
     await wrapSecrets(job(r));
-    r.v.put("purser-enrolment-seal-key", plain.PURSER_ENROLMENT_SEAL_KEY!);
-    await expect(closeEarlier(job(r))).rejects.toThrow("in plain still");
-    expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
-    await wrapSecrets(job(r));
     const last = r.v.current("purser-enrolment-seal-key"), good = last.value;
     last.value = r.v.current("session-secret").value;
     await expect(closeEarlier(job(r))).rejects.toThrow("made for something else");
     expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
     last.value = good;
-    expect(await closeEarlier(job(r))).toEqual({ ...Object.fromEntries(NAMES.map((n) => [n, 1])), "purser-enrolment-seal-key": 3 });
+    expect(await closeEarlier(job(r))).toEqual(Object.fromEntries(NAMES.map((n) => [n, 1])));
+    expect(await closeEarlier(job(r))).toEqual(Object.fromEntries(NAMES.map((n) => [n, 0])));
     for (const n of NAMES) expect(r.v.secrets.get(n)!.map((s) => s.enabled)).toEqual([...r.v.secrets.get(n)!.slice(1).map(() => false), true]);
     expect(readSettings(await openVaultSettings(envOf(r), r.parts)).worker).toMatchObject(plain);
+  });
+
+  it("somebody put another key there in between: wrapping it does not make it the same one, and the one the server runs on is not disabled", async () => {
+    const r = rig();
+    kept(r);
+    const run = r.v.current("oauth-token-key").version, other = r.v.put("oauth-token-key", Buffer.alloc(32, 99).toString("base64"));
+    await wrapSecrets(job(r));
+    expect(r.v.current("oauth-token-key").tags["same-key-as"]).toBe(other);
+    await expect(closeEarlier(job(r))).rejects.toThrow("oauth-token-key has an earlier version that is not known to hold the same key");
+    expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
+    expect(r.v.secrets.get("oauth-token-key")!.find((s) => s.version === run)!.enabled).toBe(true);
   });
 
   it("the way back: in plain again, each saying which versions held the same key; nothing is written when one does not open", async () => {

@@ -50,7 +50,7 @@ Once a year, or at once when the key may have been misused. It changes the wrapp
 2. In the portal, start the job `purser-wrap-keys`. It opens all six, wraps them, opens them again, and only then writes.
 3. Run `new version`. The approval page says which keys were wrapped again.
 4. Once that server is healthy: start `purser-close-old-keys`, take the first name out of the list, and remove its two roles in the portal, since a
-   deployment takes no role away. A server from before step 3 cannot start after this.
+   deployment takes no role away. The job refuses when an earlier version may hold another key. A server from before step 3 cannot start after this.
 
 If the six were already in the vault in plain when this was switched on, steps 2 to 4 are the way in. What was readable before was readable before:
 closing the plain versions does not undo that.
