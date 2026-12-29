@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.31/MicrosoftTeams.Localization.schema.json",
+  "name.short": "Purser",
+  "name.full": "Purser: ask about your invoices",
+  "description.short": "Ask how your supplier invoices and payments stand. It only reads.",
+  "description.full": "Ask in Microsoft 365 Copilot which supplier invoices are still open, what waits for a signature, why an invoice was stopped, what was paid and how much money there is. The answers come from your company's own Purser. The agent only reads: it cannot approve, propose or pay. You do that in Purser itself, with your passkey. Test money only.",
+  "localizationKeys": {
+    "agent_name": "Purser",
+    "agent_description": "Tells you how your company's supplier invoices and payments stand in Purser. It only reads: you approve and pay in Purser itself.",
+    "action_description": "Reads your invoices and payments in Purser. It cannot approve or pay.",
+    "ask_open_title": "Still open",
+    "ask_open": "Which invoices are still open?",
+    "ask_waiting_title": "Waiting for a signature",
+    "ask_waiting": "What is waiting for a signature?",
+    "ask_stopped_title": "Stopped, and why",
+    "ask_stopped": "Which invoices were stopped, and why?",
+    "ask_due_title": "To pay this week",
+    "ask_due": "How much is due within seven days, and is anything overdue?",
+    "ask_paid_title": "Paid this month",
+    "ask_paid": "What was paid this month?",
+    "ask_cash_title": "Money",
+    "ask_cash": "How much money do we have, and what is expected in the next four weeks?"
+  }
+}
