@@ -163,9 +163,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // 29 December 2026, later: 4.57 MiB, 3 KB more: a pilot's one passkey, and its test supplier without a signature of its own.
   // 29 December 2026: 14 MB and 4.55 MiB. The engine's own rules for words that steer the reader and for letters of another alphabet, built once more
   // for a person's own device (cloud/src/ownScreen.gen.ts: 95 KB, 39 KB of it compressed), and what the walk for hidden text learned.
-  it("stays under 14 MB, and under 4.57 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 29 December 2026, evening: 14.05 MB, was 14. The lines of honest bills that are no order to an AI (src/policy/honestLines.ts), which stand in the
+  // engine, in /rob's checks and in what a person's own device runs: about 14 KB over. 4,788,192 bytes gzipped, inside the same 4.57 MiB.
+  it("stays under 14.05 MB, and under 4.57 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.05 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.57 * 1024 * 1024);
   });
 });
