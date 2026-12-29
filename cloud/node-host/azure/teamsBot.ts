@@ -22,7 +22,8 @@ const TIMEOUT_MS = 15_000, FRESH_MS = 5 * 60_000, MAX_ANSWER = 64 * 1024, LONGES
 /** not_there: this person has no app of Purser's in Teams, or blocked it. gone: the message or the chat is not there any more. busy: later. us: it does not take Purser's bot or what it sent. */
 export type BotKind = "not_there" | "gone" | "busy" | "us";
 export class BotRefused extends Error {
-  constructor(readonly kind: BotKind, readonly status: number, readonly waitMs = 0) { super(`Teams: ${kind}${status ? ` (${status})` : ""}`); this.name = "BotRefused"; }
+  /** `unsure`: it was asked, and nothing says whether it was done all the same. */
+  constructor(readonly kind: BotKind, readonly status: number, readonly waitMs = 0, readonly unsure = false) { super(`Teams: ${kind}${status ? ` (${status})` : ""}`); this.name = "BotRefused"; }
 }
 export interface Chat { id: string; service: string }
 
@@ -59,7 +60,7 @@ export class Bot {
     let r: Response;
     try {
       r = await this.d.fetch(`${at}/v3/conversations${path}`, { method, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    } catch { throw new BotRefused("busy", 0); }
+    } catch { throw new BotRefused("busy", 0, 0, true); }
     if (r.ok) {
       try { const t = new TextDecoder().decode(await readCapped(r, MAX_ANSWER, "Teams")); return t ? JSON.parse(t) as unknown : null; } catch { return null; }
     }
@@ -67,8 +68,10 @@ export class Bot {
     // The next one asks for a new token.
     if (r.status === 401) this.held = null;
     const wait = Number(r.headers.get("retry-after")), waitMs = Number.isFinite(wait) && wait > 0 ? Math.min(wait * 1000, LONGEST_WAIT_MS) : 0;
-    // 412, 429, 502 and 504 are to be tried again (.../bots/how-to/rate-limit, 11 December 2026).
-    throw new BotRefused(r.status === 403 ? "not_there" : r.status === 404 ? "gone" : r.status === 412 || r.status === 429 || r.status >= 500 ? "busy" : "us", r.status, waitMs);
+    // 412, 429, 502 and 504 are to be tried again (.../bots/how-to/rate-limit, 11 December 2026). The first two say that it was not taken. An
+    // error of Teams' own, or of what stands before it, does not: the message may be there.
+    const unsure = r.status >= 500 || r.status === 408;
+    throw new BotRefused(r.status === 403 ? "not_there" : r.status === 404 ? "gone" : r.status === 412 || r.status === 429 || unsure ? "busy" : "us", r.status, waitMs, unsure);
   }
 
   /** The chat between the bot and one person, made where there is none. */
@@ -82,7 +85,7 @@ export class Bot {
   async post(c: Chat, activity: object): Promise<string> {
     const a = Sent.safeParse(await this.ask("POST", c.service, `/${encodeURIComponent(c.id)}/activities`, activity));
     // It went out, and nothing says which one it is: as one whose answer never came.
-    if (!a.success) throw new BotRefused("busy", 0);
+    if (!a.success) throw new BotRefused("busy", 0, 0, true);
     return a.data.id;
   }
   async change(c: Chat, id: string, activity: object): Promise<void> { await this.ask("PUT", c.service, `/${encodeURIComponent(c.id)}/activities/${encodeURIComponent(id)}`, activity); }

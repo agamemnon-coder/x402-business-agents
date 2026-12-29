@@ -8,6 +8,7 @@
 // (./teamsTies.ts). No other route of Purser takes that token. The Worker on Cloudflare never loads this file.
 import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
+import { plain } from "../../src/alertWords.js";
 import { ROUTES } from "../../src/app.js";
 import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
@@ -27,10 +28,10 @@ import type { TokenSource } from "../managedIdentity.js";
 import type { Fetch } from "./m365Graph.js";
 import { Bot } from "./teamsBot.js";
 import { teamsCard } from "./teamsCard.js";
-import { Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
+import { forgetting, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
 import type { TeamsSettings } from "./teamsSettings.js";
 import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
-import { MAY_TIE, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
+import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
 import { TabRefused, TabTokens } from "./teamsToken.js";
 import { paymentsOf, tabAnswer } from "./teamsView.js";
 import { say } from "./teamsWords.js";
@@ -74,7 +75,13 @@ export async function teamsTables(sql: Sql): Promise<void> { for (const t of [..
 
 export function teams(d: TeamsDeps): Teams {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
-  const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof }), tokens = new TabTokens({ settings, fetch: fetch_, now });
+  // To the owners and the CFO, one of whom it is: the messages in Teams stopped, and only this says so.
+  const ended = async (t: { tenant_id: string; user_id: string }): Promise<void> => {
+    const who = plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [t.tenant_id, t.user_id]))?.display_name ?? "") || "A person in your company";
+    await tellEveryOwner(d.tell, t.tenant_id, { kind: "teams.ended", actor: "purser", hook: "security.teams_ended", deciders: true, detail: { person: t.user_id },
+      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. A tie lasts ${TIE_DAYS} days, and this one is over.\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
+  };
+  const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof, ended }), tokens = new TabTokens({ settings, fetch: fetch_, now });
   const notices = settings.notices ? new Notices({ sql, ties, origin, now, bot: new Bot({ settings, fetch: fetch_, now, proof: d.proof }) }) : null;
   const event = (tenantId: string, kind: string, actor: string, of: string) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail: { person: of } }, now());
   const mine = async (p: ReturnType<typeof person>): Promise<Tied> => { const t = await ties.ofUser(p.tenantId, p.user); if (!t) throw new ConnectRefused(409, say("not_tied")); return t; };
@@ -117,9 +124,8 @@ export function teams(d: TeamsDeps): Teams {
     } },
     { method: "POST", path: "/v1/teams/finish", summary: "Finish tying: { code, state } by the person who started it. Kept is which account it is, no token. Every owner is told.", need: "read", run: async (c) => {
       const p = person(c), b = await body(c, z.object({ code: z.string().regex(CODE), state: z.string().regex(STATE) }).strict());
-      await ties.finish(p.tenantId, p.user, b.code, b.state);
-      // Another account than before: what was sent to the old one is not this one's.
-      await notices?.forget(p.tenantId, p.user);
+      // Another account than before: what was sent to the old one is not this one's. The same one again goes on as it was.
+      await ties.finish(p.tenantId, p.user, b.code, b.state, forgetting(p.tenantId, p.user));
       await event(p.tenantId, "teams.tied", p.user, p.user);
       return json(201, await view(p));
     } },
@@ -127,7 +133,7 @@ export function teams(d: TeamsDeps): Teams {
       const p = person(c), user = c.params[0]!;
       if (!USER.test(user) || (user !== p.user && !p.owner)) throw new AuthError(403, "only an owner unties somebody else's account");
       if (!(await ties.end(p.tenantId, user))) throw new ConnectRefused(404, say("no_tie"));
-      await notices?.forget(p.tenantId, user);
+      await sql.batch(forgetting(p.tenantId, user));
       await event(p.tenantId, "teams.untied", p.user, user);
       return json(200, await view(p));
     } },
@@ -149,7 +155,7 @@ export function teams(d: TeamsDeps): Teams {
   }, halt: () => { notices?.halt(); } };
 }
 
-const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser" };
+const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser", "teams.ended": "A Teams account's 90 days are over: no messages there any more" };
 /** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
 const EVERY_MS = 60_000, STOP_MS = 3_000;
 

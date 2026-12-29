@@ -194,6 +194,88 @@ describe("who gets none, and when none is sent", () => {
   });
 });
 
+describe("a tie made anew, and one that ends", () => {
+  const DAY = 24 * 60 * MIN, fresh = async () => ({ session: await signIn(c, "company-a", A.ownerPasskey), ownerPasskey: A.ownerPasskey });
+  const state = async () => (await c.req("GET", "/v1/teams", { key: await signIn(c, "company-a", A.ownerPasskey) })).json as { me: object | null; notices: { on: boolean; quiet_from: string } };
+  const ended = () => c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'teams.ended'", [A.id]);
+  it("with the same account the messages go on as they were: the hours stay, and what was sent is kept up to date", async () => {
+    await on({ on: true, quiet_from: "20:00" }); await invoice(c, A.id, "AP-1"); await round();
+    expect((await tie(c, ms, await fresh())).json).toMatchObject({ notices: { on: true, quiet_from: "20:00" } });
+    await invoice(c, A.id, "AP-1", { status: "paid", paid: "PAID" }); await invoice(c, A.id, "AP-2"); await round();
+    expect(heads().sort()).toEqual(["Betaald", "Wacht op je passkey"]);
+    expect(ms.messages).toHaveLength(2);
+  });
+  it("with another account they are off, and nothing more goes to the one before, also on a server that had no bot meanwhile", async () => {
+    await on(); await invoice(c, A.id, "AP-1"); await round();
+    t.off(); t = await withTeams(c, ms, { settings: { ...TEAMS_SETTINGS, notices: false } });
+    expect((await tie(c, ms, await fresh(), BORIS)).status).toBe(201);
+    t.off(); t = await withTeams(c, ms);
+    expect((await state()).notices).toMatchObject({ on: false });
+    for (const x of ["teams_notices", "teams_messages"]) expect(await c.env.sql.first(`SELECT 1 FROM ${x}`), x).toBeNull();
+    const n = ms.calls.length;
+    await invoice(c, A.id, "AP-2"); await round();
+    expect(ms.calls).toHaveLength(n);
+    await set({ on: true }); await invoice(c, A.id, "AP-3"); await round();
+    expect([heads(ANNA), heads(BORIS)]).toEqual([["Wacht op je passkey"], ["Berichten van Purser staan aan", "Wacht op je passkey"]]);
+  });
+  it("an account that is somebody else's is refused, and the messages to one's own go on", async () => {
+    await on(); await tie(c, ms, B, BORIS);
+    expect((await tie(c, ms, await fresh(), BORIS)).status).toBe(409);
+    await invoice(c, A.id, "AP-1"); await round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
+  it("seven days before the end one message says so, with the way to go on; and once more only for a tie made anew", async () => {
+    await on({ on: true, summary_at: null });
+    wait(83 * 24 * 60 - 60); await t.round();
+    expect(ms.messages).toEqual([]);
+    // In the quiet hours not; after them, once.
+    at(new Date(TUESDAY.getTime() + 83 * DAY + 10 * 60 * MIN).toISOString()); await t.round();
+    expect(ms.messages).toEqual([]);
+    wait(14 * 60); await t.round(); await round(); wait(24 * 60); await t.round();
+    expect(ms.messages.map((m) => [m.activity.summary, wordsOf(m).split("\n").slice(0, 2)])).toEqual([["Purser. Je berichten stoppen binnenkort.", ["Op 8 februari stoppen de berichten van Purser", "Een koppeling tussen Teams en Purser duurt 90 dagen. Daarna laat Purser je in Teams niets meer zien of weten, ook niet als er een betaling op je wacht. Koppel hetzelfde account opnieuw in Purser met je passkey, dan gaat alles door zoals het was."]]]);
+    expect(ms.messages[0]!.activity.attachments[0]!.content.actions).toEqual([{ type: "Action.OpenUrl", title: "Koppel opnieuw in Purser", url: `${ORIGIN}/#/connections` }]);
+    await tie(c, ms, await fresh()); wait(80 * 24 * 60); await t.round();
+    expect(ms.messages).toHaveLength(1);
+    wait(5 * 24 * 60); await t.round(); await round();
+    expect(ms.messages).toHaveLength(2);
+  });
+  it("Teams does not take that one: it is not tried over and over, and the payments' messages go on", async () => {
+    await on({ on: true, summary_at: null }); wait(84 * 24 * 60); await invoice(c, A.id, "AP-1");
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) && ms.calls.at(-1)!.body.includes("stoppen") ? new Response("", { status: 400 }) : null);
+    await t.round(); await invoice(c, A.id, "AP-2");
+    for (let i = 0; i < 4; i++) { wait(31); await t.round(); }
+    expect(heads()).toEqual(["Wacht op je passkey", "Wacht op je passkey"]);
+    expect(ms.calls.filter((x) => x.body.includes("stoppen"))).toHaveLength(1);
+    // Busy says nothing of the message itself: that one is tried again.
+    await tie(c, ms, await fresh()); wait(84 * 24 * 60);
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 429 }) : null); await t.round();
+    ms.wrong = null; wait(3); await t.round();
+    expect(heads().at(-1)).toMatch(/stoppen de berichten van Purser$/);
+  });
+  it("it ends by its days: the owners and the CFO are told, once, by mail and in the security log, whether their messages were on or not", async () => {
+    const mails: { to: string; subject: string; text: string }[] = [];
+    t.off(); t = await withTeams(c, ms, { tell: { sql: c.env.sql, alerts: { email: { send: async (m: { to: string; subject: string; text: string }) => { mails.push(m); return { ok: true }; } } } as never } });
+    await c.env.sql.run("UPDATE users SET email = 'owner@made-up.example', display_name = 'Anna https://evil.example' WHERE id = ?", [A.owner]);
+    const cfo = await addPerson(c, "company-a", A.session, "cfo", "Carla");
+    await c.env.sql.run("UPDATE users SET email = 'cfo@made-up.example' WHERE id = ?", [cfo.id]);
+    await tie(c, ms, A); mails.splice(0);
+    wait(90 * 24 * 60 - 1); await t.round();
+    expect([await ended(), mails]).toEqual([[], []]);
+    wait(2); await t.round(); await round();
+    expect((await ended()).map((e) => (JSON.parse(e.detail_json) as { person: string }).person)).toEqual([A.owner]);
+    expect(mails.map((m) => m.to).sort()).toEqual(["cfo@made-up.example", "owner@made-up.example"]);
+    expect(mails[0]!.text).toMatch(/^Anna[^]*gets no message there, also when a payment waits[^]*Connections, Purser in Teams/);
+    expect(mails[0]!.text).not.toContain("evil.example");
+    expect(await state()).toMatchObject({ me: null, notices: { on: false } });
+  });
+  it("one ended by a person, or with the person, is not said to have ended by its days", async () => {
+    await tie(c, ms, A); await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [A.owner]);
+    wait(91 * 24 * 60); await t.round();
+    expect(await ended()).toEqual([]);
+    expect(await c.env.sql.first("SELECT 1 FROM teams_ties")).toBeNull();
+  });
+});
+
 describe("the morning summary", () => {
   it("once, on a working day, with what waits then; in an hour nobody has to guess", async () => {
     await invoice(c, A.id, "AP-1", { due: "2026-11-09" }); await invoice(c, A.id, "AP-2", { total: "0.10" }); await invoice(c, A.id, "AP-3", { total: "99.95", currency: "USD" }); await invoice(c, A.id, "AP-4", { status: "blocked", findings: [{ code: "duplicate" }] });
@@ -245,12 +327,52 @@ describe("when Teams does not do as asked", () => {
     ms.wrong = null; wait(20); await t.round();
     expect(ms.messages).toHaveLength(3);
   });
-  it("the first message, with its answer lost, is not sent again and again", async () => {
+  it.each([500, 502, 503, 504, 408])("it takes the message and answers %i, for hours, a round each minute: three of one payment at most, and no other payment is held up", async (status) => {
+    await on(); await invoice(c, A.id, "AP-1", { due: "2026-11-11" }); await invoice(c, A.id, "AP-2", { vendor: "The Second", due: "2026-11-12" });
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? { after: new Response("", { status }) } : null);
+    const of = (vendor: string) => ms.there().filter((m) => wordsOf(m).includes(vendor)).length;
+    for (let i = 0; i < 59; i++) await round();
+    // Two in the first hour, and the third after it: Teams that was away for an hour gets one more chance to take it.
+    expect([of("Bergtex"), of("The Second")]).toEqual([2, 2]);
+    for (let i = 0; i < 90; i++) await round();
+    expect([of("Bergtex"), of("The Second")]).toEqual([3, 3]);
+  });
+  it("Teams was away for an hour and took nothing: the message comes after it", async () => {
+    await on(); await invoice(c, A.id, "AP-1");
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null);
+    for (let i = 0; i < 60; i++) await round();
+    expect(ms.there()).toEqual([]);
+    ms.wrong = null; for (let i = 0; i < 10; i++) await round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
+  it("what never left counts for no try: no token, no chat, or Teams says it took nothing", async () => {
+    await on(); await invoice(c, A.id, "AP-1"); wait(70);
+    const say = [["/token", 502], ["/v3/conversations", 504], ["/activities", 429], ["/activities", 412]] as const;
+    for (const [end, status] of say) {
+      if (end === "/v3/conversations") await c.env.sql.run("UPDATE teams_notices SET chat = NULL, service = NULL");
+      ms.wrong = (m, url) => (m === "POST" && url.endsWith(end) ? new Response("", { status }) : null);
+      for (let i = 0; i < 4; i++) { wait(3); await t.round(); }
+      expect(await c.env.sql.first("SELECT 1 FROM teams_messages"), `${end} ${status}`).toBeNull();
+    }
+    ms.wrong = null; wait(3); await t.round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
+  it.each<[string, () => "lost" | { after: Response }]>([["lost", () => "lost"], ["an error of Teams' own", () => ({ after: new Response("", { status: 504 }) })]])("the first message, with its answer %s, is not sent again and again, not in the quiet hours either", async (_what, answer) => {
     await tie(c, ms, A);
-    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? "lost" : null);
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? answer() : null);
     expect((await set({ on: true })).json.notices).toMatchObject({ on: true, trouble: "busy" });
     for (let i = 0; i < 4; i++) { wait(10); await t.round(); }
+    at("2026-11-10T20:00:00Z"); for (let i = 0; i < 10; i++) await round();
     expect(ms.messages).toHaveLength(1);
+  });
+  it("the first message, sure not to have gone, is sent again until it goes", async () => {
+    await tie(c, ms, A);
+    ms.wrong = (m, url) => (m === "POST" && url.endsWith("/v3/conversations") ? new Response("", { status: 504 }) : null);
+    await set({ on: true }); wait(3); await t.round();
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 429 }) : null);
+    wait(3); await t.round();
+    ms.wrong = null; wait(3); await t.round(); wait(3); await t.round();
+    expect(heads()).toEqual(["Berichten van Purser staan aan"]);
   });
   it("one message Teams does not take keeps no other waiting", async () => {
     await on(); await invoice(c, A.id, "AP-1", { vendor: "Unfit" , due: "2026-11-11" }); await invoice(c, A.id, "AP-2");

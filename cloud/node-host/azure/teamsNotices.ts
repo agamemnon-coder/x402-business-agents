@@ -9,7 +9,8 @@
 // In the quiet hours nothing is sent or changed. After them each message says how it stands then.
 //
 // What was open when somebody switches it on gets no message until it changes, or the first minute would bring all of them.
-// A message that went out while the answer was lost is sent again, twice rather than never; three times at most.
+// Where nobody knows whether Teams took a new message (its answer was lost, or was an error of its own) it is sent again, twice rather than
+// never; three times at most. What is said once only (the first message, the morning's, the one before a tie ends) is not sent again then.
 import { z } from "zod";
 import { withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
@@ -18,17 +19,21 @@ import { localDay } from "../../src/localDay.js";
 import { logEvent } from "../../src/log.js";
 import type { Sql } from "../../src/store.js";
 import { BotRefused, type Bot, type Chat } from "./teamsBot.js";
-import type { Tied, Ties } from "./teamsTies.js";
+import { TIE_ENDS_SOON_MS, type Tied, type Ties } from "./teamsTies.js";
 import { dueWords, pageOf, paymentsOf, whyWords, type Payment, type State } from "./teamsView.js";
 import { dayWords, localClock, money, say, word, type Lang } from "./teamsWords.js";
 
+// `end_told`: the end of the tie the person was told of, so a tie made anew is told of again.
 export const NOTICE_TABLES = [
   `CREATE TABLE IF NOT EXISTS teams_notices (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, is_on INTEGER NOT NULL, quiet_from TEXT NOT NULL, quiet_to TEXT NOT NULL, summary_at TEXT, hello INTEGER NOT NULL DEFAULT 1, chat TEXT, service TEXT,
-    trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0, summary_day TEXT, sent_at TEXT, PRIMARY KEY (tenant_id, user_id)) WITHOUT ROWID`,
+    trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0, summary_day TEXT, sent_at TEXT, end_told INTEGER, PRIMARY KEY (tenant_id, user_id)) WITHOUT ROWID`,
   // `activity`: the message, by the id Teams gave it; null: none was sent. `old`: one that a newer one took the place of, still to be taken away.
   `CREATE TABLE IF NOT EXISTS teams_messages (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, invoice_id TEXT NOT NULL, state TEXT NOT NULL, needs INTEGER NOT NULL, says_sha256 TEXT NOT NULL, activity TEXT, old TEXT,
     tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id, invoice_id)) WITHOUT ROWID`,
 ];
+
+/** What hangs on a tie to one account and goes with it: the settings of the messages, their chat, and which message is which. */
+export const forgetting = (t: string, u: string): { sql: string; params: string[] }[] => ["teams_notices", "teams_messages"].map((x) => ({ sql: `DELETE FROM ${x} WHERE tenant_id = ? AND user_id = ?`, params: [t, u] }));
 
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/, clock = z.string().regex(CLOCK);
 export const NoticesBody = z.union([
@@ -40,13 +45,15 @@ export type NoticesBody = z.infer<typeof NoticesBody>;
 export type NoticeTrouble = "not_there" | "busy" | "purser";
 export interface NoticesView { on: boolean; quiet_from: string; quiet_to: string; summary_at: string | null; trouble: NoticeTrouble | null; sent_at: string | null }
 
-interface Row { tenant_id: string; user_id: string; is_on: number; quiet_from: string; quiet_to: string; summary_at: string | null; hello: number; chat: string | null; service: string | null; trouble: NoticeTrouble | null; not_before: number; summary_day: string | null; sent_at: string | null }
+interface Row { tenant_id: string; user_id: string; is_on: number; quiet_from: string; quiet_to: string; summary_at: string | null; hello: number; chat: string | null; service: string | null; trouble: NoticeTrouble | null; not_before: number; summary_day: string | null; sent_at: string | null; end_told: number | null }
 interface Message { invoice_id: string; state: string; needs: number; says_sha256: string; activity: string | null; old: string | null; tries: number; next_at: number; at: string }
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** New messages for one person in an hour: whoever mails a company a heap of invoices does not ring its owner's phone for each. The rest follow, and the tab has them all. */
 export const NEW_AN_HOUR = 12;
-const CHANGES_AN_HOUR = 120, MOST_TRIES = 3, KEPT_DAYS = 30, SUMMARY_WITHIN_MIN = 180;
+/** How long after the first try the second comes, and after that one the third: the last is on the other side of an hour that Teams was away. */
+const AGAIN_MIN = [2, 60] as const, MOST_TRIES = AGAIN_MIN.length + 1;
+const CHANGES_AN_HOUR = 120, KEPT_DAYS = 30, SUMMARY_WITHIN_MIN = 180;
 
 const minutes = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 /** Whether `at` is in the quiet hours; from 19:00 to 07:30 goes over midnight. The same twice: there are none. */
@@ -97,6 +104,11 @@ export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: 
   return message(`${word(l, "sum_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "sum_h"), weight: "Bolder", size: "Medium", wrap: true }, ...lines.map((x) => run(x)), { type: "TextBlock", text: `${word(l, "test")}. ${word(l, "foot")}`, isSubtle: true, size: "Small", wrap: true, spacing: "Medium" }], word(l, "sum_open"), `${o.origin}/`));
 }
 const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, { type: "TextBlock", text: `${word(l, "hello_off")} ${word(l, "foot")}`, isSubtle: true, size: "Small", wrap: true }], word(l, "sum_open"), `${origin}/`));
+/** Before a tie ends by itself: with it the messages stop, and silence would read as "nothing waits". */
+const endMessage = (l: Lang, origin: string, until: number, now: Date): object => {
+  const title = word(l, "end_h", { day: dayWords(localDay(new Date(until).toISOString()), localDay(now.toISOString()), l) });
+  return message(`${word(l, "end_toast")}.`, card(l, [{ type: "TextBlock", text: title, weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "end"), wrap: true }, { type: "TextBlock", text: word(l, "foot"), isSubtle: true, size: "Small", wrap: true }], word(l, "end_open"), `${origin}/#/connections`));
+};
 
 // --- Sending them -----------------------------------------------------------------------------------------------------
 
@@ -126,8 +138,6 @@ export class Notices {
   async off(t: string, u: string): Promise<void> { await this.d.sql.run("UPDATE teams_notices SET is_on = 0, trouble = NULL WHERE tenant_id = ? AND user_id = ?", [t, u]); }
   /** The server stops: nothing new is sent, and a run under way ends at its next message. */
   halt(): void { this.halted = true; }
-  /** With the tie goes everything that hung on it. */
-  async forget(t: string, u: string): Promise<void> { for (const x of ["teams_notices", "teams_messages"]) await this.d.sql.run(`DELETE FROM ${x} WHERE tenant_id = ? AND user_id = ?`, [t, u]); }
 
   async round(): Promise<void> {
     for (const x of ["teams_notices", "teams_messages"]) await this.d.sql.run(`DELETE FROM ${x} WHERE NOT EXISTS (SELECT 1 FROM teams_ties t WHERE t.tenant_id = ${x}.tenant_id AND t.user_id = ${x}.user_id)`);
@@ -166,14 +176,15 @@ export class Notices {
     };
     const o = { now, lang: tie.lang, origin: this.d.origin };
     const sent = () => sql.run("UPDATE teams_notices SET sent_at = ? WHERE tenant_id = ? AND user_id = ?", [this.d.now().toISOString(), t, u]);
-    // The person just asked for it, so also in the quiet hours; and it shows them at once whether it works.
-    if (r.hello === 1) {
-      const hello = (n: 0 | 1) => sql.run("UPDATE teams_notices SET hello = ? WHERE tenant_id = ? AND user_id = ?", [n, t, u]);
-      // Noted first: where only the answer is lost it is not sent again and again.
-      await hello(0);
-      try { await this.d.bot.post(await there(), helloMessage(tie.lang, this.d.origin)); } catch (e) { if (!(e instanceof BotRefused && e.status === 0)) await hello(1); throw e; }
+    /** Said once: noted before it goes, and taken back only where it is sure that it did not go and may go later. */
+    const single = async (col: "hello" | "end_told", noted: number, before: number | null, m: object): Promise<void> => {
+      const note = (v: number | null) => sql.run(`UPDATE teams_notices SET ${col} = ? WHERE tenant_id = ? AND user_id = ?`, [v, t, u]), to = await there();
+      await note(noted);
+      try { await this.d.bot.post(to, m); } catch (e) { if (!(e instanceof BotRefused && e.unsure) && !unfit(e)) await note(before); throw e; }
       await sent();
-    }
+    };
+    // The person just asked for it, so also in the quiet hours; and it shows them at once whether it works.
+    if (r.hello === 1) await single("hello", 0, 1, helloMessage(tie.lang, this.d.origin));
     const clockNow = localClock(now);
     if (!isQuiet(clockNow, r.quiet_from, r.quiet_to)) {
       const had = new Map((await sql.all<Message>("SELECT * FROM teams_messages WHERE tenant_id = ? AND user_id = ?", [t, u])).map((m) => [m.invoice_id, m]));
@@ -195,6 +206,7 @@ export class Notices {
         if (m.activity) await this.remove(await there(), m.activity);
         await sql.run("DELETE FROM teams_messages WHERE tenant_id = ? AND user_id = ? AND invoice_id = ?", [t, u, m.invoice_id]);
       }
+      if (tie.until - now.getTime() <= TIE_ENDS_SOON_MS && r.end_told !== tie.until && await stands()) await single("end_told", tie.until, r.end_told, endMessage(tie.lang, this.d.origin, tie.until, now));
     }
     await sql.run("UPDATE teams_notices SET trouble = NULL, not_before = 0 WHERE tenant_id = ? AND user_id = ?", [t, u]);
   }
@@ -212,13 +224,15 @@ export class Notices {
       by.full.new ||= !(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }));
       if (by.full.new) return;
       if (!(await by.stands())) return "stop";
+      // Before the try: where the chat cannot be had, nothing went out and no try is counted.
+      const to = await by.there();
       let id: string;
-      try { id = await bot.post(await by.there(), activity); } catch (e) {
-        if (!(e instanceof BotRefused) || !(e.status === 0 || unfit(e))) throw e;
+      try { id = await bot.post(to, activity); } catch (e) {
+        if (!(e instanceof BotRefused && e.unsure) && !unfit(e)) throw e;
         // Nobody knows whether it arrived, or Teams does not take this very one: again, a few times, and then it counts as told. The tab and
         // the morning have it all the same.
         const tries = (was?.tries ?? 0) + 1, over = tries >= MOST_TRIES;
-        await keep({ activity: was?.activity ?? null, old: null, tries, next_at: over ? 0 : o.now.getTime() + 2 ** tries * MINUTE, says: over ? "" : was?.says_sha256 ?? "", ...(over ? {} : { state: was?.state ?? "new" }) });
+        await keep({ activity: was?.activity ?? null, old: null, tries, next_at: over ? 0 : o.now.getTime() + AGAIN_MIN[tries - 1]! * MINUTE, says: over ? "" : was?.says_sha256 ?? "", ...(over ? {} : { state: was?.state ?? "new" }) });
         if (unfit(e)) { this.unfitSaid(t, e); return; }
         throw e;
       }

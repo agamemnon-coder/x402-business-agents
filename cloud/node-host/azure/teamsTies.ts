@@ -31,6 +31,8 @@ export const TIE_TABLES = [
 /** A tie is made anew, with the passkey, after this long. */
 export const TIE_DAYS = 90;
 const DAY = 86_400_000, STATE_TTL_MS = 10 * 60_000;
+/** How long before its end the person is told, in Teams itself (./teamsNotices.ts). */
+export const TIE_ENDS_SOON_MS = 7 * DAY;
 /** The roles that may tie: who signs, and who manages the company. */
 export const MAY_TIE = ["owner", "cfo"] as const;
 export type TieRole = (typeof MAY_TIE)[number];
@@ -38,13 +40,13 @@ export type TieRole = (typeof MAY_TIE)[number];
 export interface Tied { tenant_id: string; user_id: string; role: TieRole; lang: "en" | "nl"; until: number; directory: string; person: string }
 export interface TieView { user: string; name: string; account: string | null; tied_at: string; until: string }
 
-/** Everything a tie takes to be one, in one place: whoever is not in this answer has none. */
-const LIVE = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u.role, COALESCE(u.language, t.language) AS lang FROM teams_ties x
+/** Everything a tie takes to be one but its days, in one place; LIVE: those too. Whoever is not in that answer has none. */
+const STANDS = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u.role, COALESCE(u.language, t.language) AS lang FROM teams_ties x
   JOIN tenants t ON t.id = x.tenant_id AND t.closed_at IS NULL
   JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id AND u.erased_at IS NULL AND u.role IN ('owner', 'cfo')
-  WHERE x.until > ? AND NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)`;
+  WHERE NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)`, LIVE = `${STANDS} AND x.until > ?`;
 
-export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null }
+export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null; /** Told of each tie that ended by its days alone, once. */ ended?: (t: { tenant_id: string; user_id: string }) => Promise<void> }
 
 export class Ties {
   constructor(private readonly d: TieDeps) {
@@ -86,7 +88,8 @@ export class Ties {
     return { url: `${microsoft(this.d.settings.tenant).authorizeUrl}?${q.toString()}`, expires_at: new Date(now + STATE_TTL_MS).toISOString() };
   }
 
-  async finish(tenantId: string, userId: string, code: string, state: string): Promise<void> {
+  /** `gone`: what hangs on the account that was tied before. It goes in the same step as the tie to another one, and stays with the same one. */
+  async finish(tenantId: string, userId: string, code: string, state: string, gone: { sql: string; params: string[] }[]): Promise<void> {
     const now = this.d.now(), hash = await sha256Hex(state), { sql } = this.d;
     const st = await sql.first<{ tenant_id: string; user_id: string; nonce: string; verifier_sealed: string; expires_at: number }>("SELECT * FROM teams_states WHERE state_sha256 = ?", [hash]);
     // Spent first, whatever follows: a state is good once.
@@ -106,10 +109,11 @@ export class Ties {
     await this.sweep();
     const other = await sql.first("SELECT 1 FROM teams_ties WHERE directory = ? AND person = ? AND NOT (tenant_id = ? AND user_id = ?)", [directory, person, tenantId, userId]);
     if (other) throw new ConnectRefused(409, say("tied_elsewhere"));
+    const was = await sql.first<{ directory: string; person: string }>("SELECT directory, person FROM teams_ties WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]), same = was?.directory === directory && was.person === person;
     try {
-      await sql.run(`INSERT INTO teams_ties (tenant_id, user_id, directory, person, name_sealed, tied_at, until) VALUES (?, ?, ?, ?, ?, ?, ?)
+      await sql.batch([...(same ? [] : gone), { sql: `INSERT INTO teams_ties (tenant_id, user_id, directory, person, name_sealed, tied_at, until) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (tenant_id, user_id) DO UPDATE SET directory = excluded.directory, person = excluded.person, name_sealed = excluded.name_sealed, tied_at = excluded.tied_at, until = excluded.until`,
-        [tenantId, userId, directory, person, name ? await this.seal(tenantId, `name:${userId}`, name) : null, now.toISOString(), now.getTime() + TIE_DAYS * DAY]);
+        params: [tenantId, userId, directory, person, name ? await this.seal(tenantId, `name:${userId}`, name) : null, now.toISOString(), now.getTime() + TIE_DAYS * DAY] }]);
     } catch (e) {
       // Two at the same moment: the table takes one.
       if (/UNIQUE/i.test(e instanceof Error ? e.message : "")) throw new ConnectRefused(409, say("tied_elsewhere"));
@@ -125,6 +129,10 @@ export class Ties {
   /** Rows that are no tie any more go for good: a person taken back later, or made owner again, ties again with the passkey. */
   async sweep(): Promise<void> {
     const now = this.d.now().getTime();
+    // Ended by nobody, so nobody knows: the one end that has to be said.
+    for (const t of await this.d.sql.all<{ tenant_id: string; user_id: string }>(`${STANDS} AND x.until <= ?`, [now])) {
+      if ((await this.d.sql.run("DELETE FROM teams_ties WHERE tenant_id = ? AND user_id = ? AND until <= ?", [t.tenant_id, t.user_id, now])).changes === 1) await this.d.ended?.(t);
+    }
     await this.d.sql.run(`DELETE FROM teams_ties WHERE NOT EXISTS (SELECT 1 FROM (${LIVE}) l WHERE l.tenant_id = teams_ties.tenant_id AND l.user_id = teams_ties.user_id)`, [now]);
     await this.d.sql.run("DELETE FROM teams_states WHERE expires_at < ?", [now]);
   }

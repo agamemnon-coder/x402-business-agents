@@ -27,8 +27,8 @@ export class FakeTeams {
   installed = new Set<string>([ANNA, BORIS]);
   messages: MessageThere[] = [];
   calls: { method: string; url: string; auth: string; redirect: string | undefined; form: Record<string, string>; body: string }[] = [];
-  /** Answers instead of the stand-in, when it gives one; `after`: the stand-in did it all the same, and only its answer is lost. */
-  wrong: ((method: string, url: string) => Response | "lost" | null) | null = null;
+  /** Answers instead of the stand-in, when it gives one; "lost", or an answer in `after`: the stand-in did it all the same, and only its own answer does not arrive. */
+  wrong: ((method: string, url: string) => Response | "lost" | { after: Response } | null) | null = null;
   tamper: ((claims: Record<string, unknown>) => Record<string, unknown>) | null = null;
   service = `${BOT}emea/`;
   n = 0;
@@ -66,7 +66,7 @@ export class FakeTeams {
     if (w instanceof Response) return w;
     const r = await this.answer(method, url, auth, form, body);
     if (w === "lost") throw new TypeError("fetch failed");
-    return r;
+    return w ? w.after : r;
   };
   private async answer(method: string, url: string, auth: string, form: Record<string, string>, body: string): Promise<Response> {
     const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });

@@ -31,6 +31,9 @@ interface Body extends HeldInvoice { proposal_id?: unknown; paid_at?: unknown }
 
 /** An id of Purser's, as it goes into an address: AP-1001. */
 const ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** What becomes of a payout (../../../src/airwallex/port.ts, and Purser's own `submitting` and `refused`), in the small letters of the
+ *  cloud's copy: it is out or under way; or it is over and nothing of it is out (as ../../src/billState.ts has it). */
+const UNDER_WAY: ReadonlySet<string> = new Set(["submitting", "in_approval", "scheduled", "overdue", "processing", "sent"]), OVER: ReadonlySet<string> = new Set(["failed", "cancelled", "refused"]);
 const bodyOf = (raw: string): Body => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? v as Body : {}; } catch { return {}; } };
 const checks = (i: Inv, b: Body): Why => {
   const findings = Array.isArray(b.findings) ? b.findings : null;
@@ -81,7 +84,10 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
         const said = bank.get(i.id) ?? [];
         // A payout that is out and not at its end is not paid yet, whatever the invoice says (../../src/portalHome.ts `settled`).
         if (said.includes("paid")) return { state: "paid", label: "paid", why: { own: "was_paid" }, mine: false };
-        return said.length ? { state: "signed", label: "signed", why: { own: "way_bank" }, mine: false } : { state: "paid", label: "paid", why: { own: "was_paid_purser" }, mine: false };
+        if (!said.length) return { state: "paid", label: "paid", why: { own: "was_paid_purser" }, mine: false };
+        if (said.some((x) => UNDER_WAY.has(x))) return { state: "signed", label: "signed", why: { own: "way_bank" }, mine: false };
+        // It came back, and the invoice does not say so yet; or a word this file does not know. Neither is on its way.
+        return { state: "stopped", label: "stopped", why: { own: said.every((x) => OVER.has(x)) ? "came_back" : "unknown" }, mine: owner };
       }
       if (s) return decided(s, may, owner);
       if (i.status === "waiting_cfo") return half.has(i.id) ? { state: "waits", label: "waits_second", why: { own: "second" }, mine: may } : { state: "waits", label: may ? "waits" : "waits_other", why: checks(i, b), mine: may };

@@ -29,6 +29,7 @@ async function rows(): Promise<void> {
   await invoice(c, A.id, "AP-1006", { vendor: "Aspen Freight Ltd", currency: "USD", total: "2100.00", due: "2026-11-18" });
   for (const [e, id] of [["proposal.created", "AP-1001"], ["proposal.created", "AP-1002"], ["proposal.created", "AP-1006"], ["proposal.approved", "AP-1006"]] as const) await audit(c, A.id, e, `P-${id}`);
   await invoice(c, A.id, "AP-1007", { status: "paid", vendor: "Drukkerij De Kroon", total: "245.90", due: "2026-11-05", paid: "PAID" });
+  await invoice(c, A.id, "AP-1008", { status: "paid", vendor: "Kantoor en Meer", total: "88.00", due: "2026-11-06", paid: "FAILED" });
 }
 
 /** What stands round the tab: Teams' two bars in rough, and the few answers its frame asks of it. */
