@@ -21,7 +21,7 @@ Paste these into Code → About (the gear icon). Checked against the README on 1
 
 ## Social preview
 
-Settings → General → Social preview: upload `docs/assets/social-preview.png`.
+Settings → General → Social preview: upload `docs/assets/social-preview-github.png` (1280 by 640; `npm run social:github` makes it).
 
 ## Releases
 
