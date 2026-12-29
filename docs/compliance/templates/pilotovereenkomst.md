@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.6 (draft) | 28 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.7 (draft) | 29 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse

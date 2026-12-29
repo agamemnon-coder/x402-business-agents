@@ -61,7 +61,7 @@ export const FOUNDING_POINTS: readonly string[] = [
 export const BUSINESS_H1 = "Let AI agents pay. Keep the CFO in control.";
 export const BUSINESS_LEAD = POSITION;
 /** Max, 21 Nov: a pilot runs only under a written agreement, and no real payment comes before the production checks. */
-export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope, responsibilities, liability, privacy and access are agreed in writing beforehand. No real payments before the production checks are met.";
+export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope, responsibilities, liability, privacy and access are agreed in writing beforehand. One exception: an invoice that a test company uploads after its owner ticked that Purser and Claude may read it. No real payments before the production checks are met.";
 /** Max, 21 Nov: the first target group, said as a starting point and not as a proven segment. */
 export const FIRST_TARGET = "Our first target group: EU companies of 20 to 200 employees using Airwallex, paying suppliers and software in several currencies, with a CFO, a fractional CFO or an accountant.";
 export const FIRST_TARGET_NOTE = "A starting point, not a proven market segment. Other companies can still register interest.";

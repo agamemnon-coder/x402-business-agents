@@ -213,7 +213,7 @@ describe("Deadlines", () => {
   it("names what only the owner can do, without a date, until the page says it was done", () => {
     const row = (done: string) => made({ pages: new Map(Object.entries({ ...PAGES, "docs/compliance/regulatory-perimeter.md": `| Task | What waits for it | Start here | Done on |\n|---|---|---|---|\n| Texts to the lawyer | x | y | ${done} |\n` })) }).filter((d) => d.kind === "task");
     expect(row("*none yet*")).toMatchObject([{ id: "task:lawyer", due: null }]); expect(row("3 January 2027")).toEqual([]);
-    expect(dueItems(row(""), NOW)).toMatchObject([{ id: "deadlines:task:lawyer", group: "other", due: null, why: { nl: expect.stringContaining("advocaat ze heeft gelezen") } }]);
+    expect(dueItems(row(""), NOW)).toMatchObject([{ id: "deadlines:task:lawyer", group: "other", due: null, why: { nl: expect.stringContaining("advocaat heeft ze gelezen") } }]);
     expect(dueItems(list, NOW).filter((i) => i.id.startsWith("deadlines:task:")).map((i) => i.id).sort()).toEqual(["deadlines:task:dnb_afm", "deadlines:task:lawyer"]);
   });
   it("asks DNB and AFM in one page: who holds the money, who signs, who sends, test money, no customers, no opinion", () => {
