@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isWrapped, openVaultSettings, sealSetting, VaultClosed, vaultKek, vaultSettings, WRAPPED_HERE } from "../cloud/node-host/azure/vault.js";
-import { closeEarlier, sealerFrom, wrapSecrets } from "../cloud/node-host/azure/vaultSecrets.js";
+import { isWrapped, openSetting, openVaultSettings, sealSetting, VaultClosed, vaultKek, vaultSettings, WRAPPED_HERE } from "../cloud/node-host/azure/vault.js";
+import { closeEarlier, sealerFrom, unwrapSecrets, wrapSecrets } from "../cloud/node-host/azure/vaultSecrets.js";
 import { readSettings, SECRETS, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { azureKeyProblem, azureVaultKek } from "../src/crypto/kek/azureVaultKek.js";
 import { KekError } from "../src/crypto/kek/kek.js";
@@ -62,7 +62,7 @@ describe("the key in the HSM", () => {
 
   it("an answer that names another version, is no key, is too short or is no JSON is not used", async () => {
     const { v, keyId } = rig(), kek = azureVaultKek({ keyId, token: v.token, fetch: v.fetch }), { wrapped } = await kek.generateDataKey(CTX), good = Buffer.alloc(64, 1).toString("base64url");
-    for (const answer of [() => Response.json({ kid: v.key(2), value: good }), () => Response.json({ kid: keyId }), () => Response.json({ kid: keyId, value: "AAAA" }), () => new Response("<html>"), () => Response.json({ kid: keyId, value: "A".repeat(70_000) })]) {
+    for (const answer of [() => Response.json({ kid: v.key(2), value: good }), () => Response.json({ kid: keyId }), () => Response.json({ kid: keyId, value: "AAAA" }), () => new Response("<html>"), () => new Response(`${JSON.stringify({ kid: keyId, value: "A".repeat(512) })}${" ".repeat(70_000)}`)]) {
       v.instead = answer;
       expect(await code(kek.unwrap(wrapped, CTX))).toBe("bad_answer");
       expect(await code(kek.generateDataKey(CTX))).toBe("bad_answer");
@@ -100,6 +100,7 @@ describe("the key in the HSM", () => {
     ["another version", { kid: `${KEYS}/keys/settings-1/${"0".repeat(32)}` }, "another key or version"],
     ["also for signing", { key_ops: ["wrapKey", "unwrapKey", "sign"] }, "not for wrapping and unwrapping alone"],
     ["not for unwrapping", { key_ops: ["wrapKey"] }, "not for wrapping and unwrapping alone"],
+    ["for signing in place of unwrapping", { key_ops: ["wrapKey", "sign"] }, "not for wrapping and unwrapping alone"],
     ["exportable", { attributes: { exportable: true } }, "taken out of the HSM"],
     ["with a release policy", { release_policy: { data: "e30" } }, "taken out of the HSM"],
     ["disabled", { attributes: { enabled: false } }, "disabled"],
@@ -154,6 +155,7 @@ describe("the server's settings at the start", () => {
     old.keyId = old.v.key(2);
     const w = await wrappedEnv(old, { SESSION_SECRET: plain.SESSION_SECRET! });
     expect(await refusal(openVaultSettings({ ...env, SESSION_SECRET: w.SESSION_SECRET }, r.parts), SettingsRefusedHere)).toContain("SESSION_SECRET was wrapped by another version");
+    expect(await refusal(openSetting(azureVaultKek({ keyId: r.keyId, token: r.v.token, fetch: r.v.fetch }), "SESSION_SECRET", w.SESSION_SECRET!), VaultClosed)).toContain("another version of the key");
     expect(await refusal(openVaultSettings({ ...env, ADMIN_KEYS: env.SESSION_SECRET }, r.parts), SettingsRefusedHere)).toContain("ADMIN_KEYS came wrapped, and only the server's own keys do");
     expect(await refusal(openVaultSettings({ ...env, SESSION_SECRET: "azkv1.short" }, r.parts), SettingsRefusedHere)).toContain("SESSION_SECRET is not a wrapped setting");
     expect(r.v.asked).toEqual([]);
@@ -280,9 +282,29 @@ describe("the secrets they are kept as", () => {
     await expect(closeEarlier(job(r))).rejects.toThrow("in plain still");
     expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
     await wrapSecrets(job(r));
+    const last = r.v.current("purser-enrolment-seal-key"), good = last.value;
+    last.value = r.v.current("session-secret").value;
+    await expect(closeEarlier(job(r))).rejects.toThrow("made for something else");
+    expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
+    last.value = good;
     expect(await closeEarlier(job(r))).toEqual({ ...Object.fromEntries(NAMES.map((n) => [n, 1])), "purser-enrolment-seal-key": 3 });
     for (const n of NAMES) expect(r.v.secrets.get(n)!.map((s) => s.enabled)).toEqual([...r.v.secrets.get(n)!.slice(1).map(() => false), true]);
     expect(readSettings(await openVaultSettings(envOf(r), r.parts)).worker).toMatchObject(plain);
+  });
+
+  it("the way back: in plain again, each saying which versions held the same key; nothing is written when one does not open", async () => {
+    const r = rig();
+    kept(r);
+    await wrapSecrets(job(r));
+    const good = r.v.current("purser-enrolment-seal-key").value;
+    r.v.current("purser-enrolment-seal-key").value = r.v.current("session-secret").value;
+    r.v.asked.length = 0;
+    await expect(unwrapSecrets(job(r))).rejects.toThrow("made for something else");
+    expect(r.v.asked.some((a) => a.method === "PUT")).toBe(false);
+    r.v.current("purser-enrolment-seal-key").value = good;
+    expect(await unwrapSecrets(job(r))).toEqual({ unwrapped: NAMES });
+    expect(SIX.map((s) => r.v.current(nameOf(s)).value)).toEqual(Object.values(plain));
+    for (const n of NAMES) expect(r.v.current(n).tags).toEqual({ "same-key-as": r.v.secrets.get(n)!.slice(0, 2).map((s) => s.version).reverse().join(",") });
   });
 
   it("a vault that points elsewhere, answers for another name or is not Azure's is not followed", async () => {
@@ -303,9 +325,20 @@ describe("the secrets they are kept as", () => {
     expect(s!.tags).toEqual({ "wrapped-by": r.keyId.slice(-32) });
     const w = await s!.seal("SESSION_SECRET", plain.SESSION_SECRET!);
     expect((await openVaultSettings({ ...r.where, SESSION_SECRET: w }, r.parts)).SESSION_SECRET).toBe(plain.SESSION_SECRET);
+    // What the vault gave back does not open: it is not handed on.
+    r.v.instead = (m, p) => (m === "POST" && p.endsWith("/wrapkey") ? Response.json({ kid: r.keyId, value: Buffer.alloc(384, 7).toString("base64url") }) : null);
+    await expect(s!.seal("SESSION_SECRET", plain.SESSION_SECRET!)).rejects.toThrow(KekError);
     expect(await sealerFrom({})).toBeNull();
     await expect(sealerFrom({ PURSER_AZURE_VAULT_KEY: r.keyId })).rejects.toThrow(SettingsRefusedHere);
   });
+});
+
+it("its template: made in an HSM, 3072 bits, for wrapping alone; one role on each key; closed to all but one subnet; not to be purged", () => {
+  const t = readFileSync("infra/azure/services/vault.bicep", "utf8"), roles = t.match(/roleDefinitionId: .*/g)!;
+  for (const s of ["name: 'premium'", "kty: 'RSA-HSM'", "keySize: 3072", "keyOps: ['wrapKey', 'unwrapKey']", "exportable: false", "enableRbacAuthorization: true", "enablePurgeProtection: true", "bypass: 'None'", "defaultAction: 'Deny'", "ipRules: []"]) expect(t).toContain(s);
+  expect(roles).toHaveLength(2);
+  expect(roles.every((r) => r.includes("wrapAndUnwrap"))).toBe(true);
+  expect(t.match(/scope: keys\[i\]/g)).toHaveLength(2);
 });
 
 it("the Worker has none of this in it", async () => {
