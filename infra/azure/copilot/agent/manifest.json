@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.31/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.31",
+  "version": "",
+  "id": "",
+  "developer": {
+    "name": "Purser",
+    "websiteUrl": "https://purseragent.com",
+    "privacyUrl": "https://purseragent.com/privacy",
+    "termsOfUseUrl": "https://purseragent.com/terms"
+  },
+  "name": { "short": "Purser", "full": "Purser: ask about your invoices" },
+  "description": {
+    "short": "Ask how your supplier invoices and payments stand. It only reads.",
+    "full": "Ask in Microsoft 365 Copilot which supplier invoices are still open, what waits for a signature, why an invoice was stopped, what was paid and how much money there is. The answers come from your company's own Purser. The agent only reads: it cannot approve, propose or pay. You do that in Purser itself, with your passkey. Test money only."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#0b1220",
+  "localizationInfo": {
+    "defaultLanguageTag": "en",
+    "defaultLanguageFile": "en.json",
+    "additionalLanguages": [{ "languageTag": "nl", "file": "nl.json" }]
+  },
+  "copilotAgents": { "declarativeAgents": [{ "id": "purserReader", "file": "declarativeAgent.json" }] },
+  "validDomains": []
+}

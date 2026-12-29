@@ -1,0 +1,23 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.9/schema.json",
+  "version": "v1.9",
+  "name": "[[agent_name]]",
+  "description": "[[agent_description]]",
+  "instructions": "",
+  "behavior_overrides": {
+    "suggestions": { "disabled": true },
+    "special_instructions": { "discourage_model_knowledge": true }
+  },
+  "disclaimer": {
+    "text": "Purser in Microsoft 365 leest alleen. Goedkeuren en betalen doe je zelf in Purser, met je passkey. Kijk een antwoord na in Purser voor je erop handelt.\n\nPurser in Microsoft 365 only reads. You approve and pay in Purser itself, with your passkey. Check an answer in Purser before you act on it."
+  },
+  "conversation_starters": [
+    { "title": "[[ask_open_title]]", "text": "[[ask_open]]" },
+    { "title": "[[ask_waiting_title]]", "text": "[[ask_waiting]]" },
+    { "title": "[[ask_stopped_title]]", "text": "[[ask_stopped]]" },
+    { "title": "[[ask_due_title]]", "text": "[[ask_due]]" },
+    { "title": "[[ask_paid_title]]", "text": "[[ask_paid]]" },
+    { "title": "[[ask_cash_title]]", "text": "[[ask_cash]]" }
+  ],
+  "actions": [{ "id": "purser", "file": "purser.json" }]
+}
