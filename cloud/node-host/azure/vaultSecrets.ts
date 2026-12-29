@@ -7,22 +7,28 @@
 //                                 opened again before the first is written. It never makes a key and never changes one
 //   node wrap-secrets.mjs close   after the server runs on those: every earlier version of the six is disabled, the plain ones
 //                                 among them. Refused while one of the six does not open with the key named now, or an
-//                                 earlier version is not known to hold the same key: a server may still need that one
+//                                 earlier version is not known to hold the same key: its data could need that one.
+//                                 It does NOT know which versions the running server was given: started before the
+//                                 deployment, it disables those too. And disabled is not gone: Key Vault deletes no single
+//                                 version, and whoever may write secrets can enable a plain one again
 //   node wrap-secrets.mjs undo    the way back: the six in plain again, as new versions
 //
 //   PURSER_VAULT                      the vault of secrets
 //   PURSER_AZURE_VAULT_KEY            the key that wraps, with its version
-//   PURSER_AZURE_VAULT_KEY_PREVIOUS   only in a rotation: the version that wrapped them until now
+//   PURSER_AZURE_VAULT_KEY_PREVIOUS   only in a rotation to a key of another name: the one that wrapped them until now
 //   PURSER_AZURE_VAULT_IDENTITY       the setup identity's client id
+//
+// Unlike the server, which opens with the one version it was given, wrap and undo also open what an older version of a key
+// named here wrapped: somebody can make a new version in the portal, and then only the wrapped value names the old one.
 //
 // A server is given each secret by its version, so what is written here changes nothing until a deployment. A new version
 // carries, as tags, which versions before it hold the same key ("same-key-as") and what wrapped it ("wrapped-by"), so that the
 // deployment can tell a key that was wrapped again from one that was replaced (infra/azure/deploy.sh, key_versions).
 import { z } from "zod";
-import type { Kek } from "../../../src/crypto/kek/kek.js";
+import { KekError, type Kek } from "../../../src/crypto/kek/kek.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
-import { SECRETS } from "../settings.js";
-import { isWrapped, openSetting, sealSetting, vaultKek, vaultSettings, versionIn, versionOf, type VaultParts } from "./vault.js";
+import { SECRETS, SettingsRefusedHere } from "../settings.js";
+import { isWrapped, openSetting, sealSetting, vaultKek, vaultKeyAddress, vaultSettings, versionIn, versionOf, type VaultParts } from "./vault.js";
 
 /** A key's name in the vault, as infra/azure/setup/makeSecrets.ts has it. */
 const secretName = (setting: string): string => setting.toLowerCase().replaceAll("_", "-");
@@ -78,6 +84,32 @@ function secretsOf(o: SecretsOptions) {
 
 const kekOf = (o: SecretsOptions, keyId: string) => vaultKek({ keyId, identity: "" }, o);
 
+/** Opens what a key named here wrapped, by the version the value names: one of the two named, or an older one of the same keys. */
+function openerOf(o: SecretsOptions): (setting: string, value: string) => Promise<string> {
+  const named = [o.keyId, ...(o.previousKeyId ? [o.previousKeyId] : [])], keks = new Map<string, Promise<Kek | null>>();
+  const kekFor = (version: string): Promise<Kek | null> => {
+    const had = keks.get(version);
+    if (had) return had;
+    const exact = named.find((k) => versionIn(k) === version);
+    const found = (async () => {
+      for (const keyId of exact ? [exact] : named.map((k) => k.slice(0, -version.length) + version)) {
+        // Only "there is no such version" leads to the next one. A key that is disabled, not allowed or silent ends it.
+        try { return await kekOf(o, keyId); } catch (e) { if (exact || !(e instanceof KekError) || e.code !== "not_found") throw e; }
+      }
+      return null;
+    })();
+    keks.set(version, found);
+    return found;
+  };
+  return async (setting, value) => {
+    const version = versionOf(value);
+    if (!version) throw new Error(`${secretName(setting)} is not a wrapped setting this version reads`);
+    const kek = await kekFor(version);
+    if (!kek) throw new Error(`${secretName(setting)} was wrapped by another key; name that one too (PURSER_AZURE_VAULT_KEY_PREVIOUS)`);
+    return openSetting(kek, setting, value);
+  };
+}
+
 /** Wrapped, and opened again before anybody relies on it. */
 async function sealedAndTried(kek: Kek, setting: string, value: string): Promise<string> {
   const wrapped = await sealSetting(kek, setting, value);
@@ -119,15 +151,12 @@ async function putAgain(secrets: Secrets, next: Next[], contentType: string): Pr
 
 /** Wraps the six again; answers the names it wrote and the names that were so already. Throws before it wrote any when one cannot be. */
 export async function wrapSecrets(o: SecretsOptions): Promise<{ wrapped: string[]; kept: string[] }> {
-  const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), before = o.previousKeyId ? await kekOf(o, o.previousKeyId) : null;
+  const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), open = openerOf(o);
   const kept: string[] = [], next: Next[] = [];
   for (const setting of Object.keys(SECRETS)) {
     const name = secretName(setting), had = await secrets.current(name);
-    let value: string;
-    if (!isWrapped(had.value)) value = had.value;
-    else if (versionOf(had.value) === versionIn(o.keyId)) { await openSetting(kek, setting, had.value); kept.push(name); continue; }
-    else if (before) value = await openSetting(before, setting, had.value);
-    else throw new Error(`${name} was wrapped by another version of the key; name that one too (PURSER_AZURE_VAULT_KEY_PREVIOUS)`);
+    const value = isWrapped(had.value) ? await open(setting, had.value) : had.value;
+    if (versionOf(had.value) === versionIn(o.keyId)) { kept.push(name); continue; }
     if (!PLAIN.test(value)) throw new Error(`${name} holds no key of the server's`);
     next.push({ name, had, value: await sealedAndTried(kek, setting, value), tags: { "wrapped-by": versionIn(o.keyId) } });
   }
@@ -136,15 +165,15 @@ export async function wrapSecrets(o: SecretsOptions): Promise<{ wrapped: string[
 
 /** The way back: the six in plain again, as new versions. Throws before it wrote any when one does not open. */
 export async function unwrapSecrets(o: SecretsOptions): Promise<{ unwrapped: string[] }> {
-  const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), next: Next[] = [];
+  const secrets = secretsOf(o), open = openerOf(o), next: Next[] = [];
   for (const setting of Object.keys(SECRETS)) {
     const name = secretName(setting), had = await secrets.current(name);
-    if (isWrapped(had.value)) next.push({ name, had, value: await openSetting(kek, setting, had.value) });
+    if (isWrapped(had.value)) next.push({ name, had, value: await open(setting, had.value) });
   }
   return { unwrapped: await putAgain(secrets, next, "32 random bytes, base64") };
 }
 
-/** Disables what came before the wrapped ones; answers how many versions of each. */
+/** Disables what came before the wrapped ones, whatever the running server was given; answers how many versions of each. */
 export async function closeEarlier(o: SecretsOptions): Promise<Record<string, number>> {
   const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), todo = new Map<string, string[]>();
   for (const setting of Object.keys(SECRETS)) {
@@ -152,7 +181,7 @@ export async function closeEarlier(o: SecretsOptions): Promise<Record<string, nu
     if (!isWrapped(had.value)) throw new Error(`${name} is in plain still: nothing was disabled`);
     await openSetting(kek, setting, had.value);
     const earlier = (await secrets.versions(name)).filter((v) => v.enabled && v.version !== had.version).map((v) => v.version);
-    // Somebody put another value there once. The server may run on the one from before that, and its data is written with it.
+    // Somebody put another value there once. The server's data may be written with the one from before that.
     if (!earlier.every((v) => sameKey(had).includes(v))) throw new Error(`${name} has an earlier version that is not known to hold the same key: look at it; nothing was disabled`);
     todo.set(name, earlier);
   }
@@ -164,14 +193,21 @@ export async function closeEarlier(o: SecretsOptions): Promise<Record<string, nu
   return closed;
 }
 
+/** What a job is told by its settings. Throws a SettingsRefusedHere, or answers null when no key is named. */
+export function jobSettings(env: Record<string, string | undefined>): (Pick<SecretsOptions, "vault" | "keyId" | "previousKeyId"> & { identity: string }) | null {
+  const s = vaultSettings(env), given = env.PURSER_AZURE_VAULT_KEY_PREVIOUS?.trim() ?? "", previous = vaultKeyAddress(given);
+  if (!s) return null;
+  if (given && !previous) throw new SettingsRefusedHere(["PURSER_AZURE_VAULT_KEY_PREVIOUS is not a key's whole address with its version"]);
+  return { vault: env.PURSER_VAULT ?? "", ...s, ...(previous ? { previousKeyId: previous } : {}) };
+}
+
 if (process.argv[1]?.endsWith("wrap-secrets.mjs")) {
   const env = process.env, what = process.argv[2] ?? "wrap";
   const does: Record<string, (o: SecretsOptions) => Promise<object>> = { wrap: wrapSecrets, close: async (o) => ({ closed: await closeEarlier(o) }), undo: unwrapSecrets };
   try {
-    const s = vaultSettings(env), act = Object.hasOwn(does, what) ? does[what] : undefined;
+    const s = jobSettings(env), act = Object.hasOwn(does, what) ? does[what] : undefined;
     if (!s || !act || process.argv.length > 3) throw new Error("node wrap-secrets.mjs [close | undo], with PURSER_VAULT, PURSER_AZURE_VAULT_KEY and PURSER_AZURE_VAULT_IDENTITY set");
-    const previous = env.PURSER_AZURE_VAULT_KEY_PREVIOUS?.trim();
-    const done = await act({ vault: env.PURSER_VAULT ?? "", keyId: s.keyId, token: managedIdentity({ resource: "https://vault.azure.net", clientId: s.identity }), ...(previous ? { previousKeyId: previous } : {}) });
+    const { identity, ...told } = s, done = await act({ ...told, token: managedIdentity({ resource: "https://vault.azure.net", clientId: identity }) });
     console.log(JSON.stringify({ event: "wrap_secrets", what, ...done }));
   } catch (e) {
     console.log(JSON.stringify({ event: "wrap_secrets_refused", what, why: e instanceof Error ? e.message : "unknown" }));

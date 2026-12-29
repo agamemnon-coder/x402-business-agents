@@ -1,8 +1,13 @@
 # The key that wraps the server's keys
 
 The [Node host](../../../docs/node-host.md) needs six keys: they sign its sessions, seal each company's data keys and files, and sign the audit
-logs. With this part none of them lies readable in a setting or in a vault of secrets. Each is wrapped by an RSA key of 3072 bits in an HSM of
-Azure Key Vault, which never leaves it, and the server has them unwrapped there each time it starts.
+logs. With this part each is wrapped by an RSA key of 3072 bits in an HSM of Azure Key Vault, which never leaves it, and the server has them
+unwrapped there each time it starts. Switched on before the first start, none of the six ever lies readable in a setting or in a vault of secrets.
+
+**Switched on later, that is not so.** The six were in the vault in plain, and those versions stay. The closing job disables them, but Key Vault
+[deletes no single version](https://learn.microsoft.com/rest/api/keyvault/secrets/delete-secret/delete-secret) of a secret, so whoever may write
+secrets can enable a plain version again and read it. The setup identity may write them. The same holds once the wrapping was taken off. Only six new
+keys would end it, and there is no job that changes them: a sandbox with nothing to keep is better made anew.
 
 **State on 29 December 2026: written and tested against stand-ins, never run on Azure.** Test money only, as the whole sandbox.
 
@@ -11,7 +16,8 @@ Azure Key Vault, which never leaves it, and the server has them unwrapped there 
 - **A copy of the settings opens nothing.** A backup, a log, a screen or a role that only reads secrets shows `azkv1.…`. To open one it takes the
   server's identity at the vault.
 - **Every use is on record.** The vault writes down who used the key and when, 30 days, in the sandbox's log workspace.
-- **It can be ended in one place.** Without the key's version, or the right to use it, no server starts on these keys again.
+- **It can be ended in one place, when the six were wrapped from the start.** Without the key's version, or the right to use it, no server starts on
+  them again. Where they were in plain before, a disabled plain version can still be brought back.
 
 | Piece | |
 |---|---|
@@ -23,7 +29,7 @@ Azure Key Vault, which never leaves it, and the server has them unwrapped there 
 
 | Setting | |
 |---|---|
-| `PURSER_AZURE_VAULT_KEY` | The key with its version: `https://<vault>.vault.azure.net/keys/<name>/<version>` |
+| `PURSER_AZURE_VAULT_KEY` | The key with its version: `https://<vault>.vault.azure.net/keys/<name>/<version>`. With `:443` after the host, as Azure's management writes it in Microsoft's examples, it is the same |
 | `PURSER_AZURE_VAULT_IDENTITY` | The client id of the identity that may use it |
 
 Neither set: it is off, and a wrapped key is refused. One of them: the server does not start (exit 2). Both: every key comes wrapped by exactly that
@@ -39,7 +45,8 @@ version, or nothing starts. **There is no way back to a plain key at a start**, 
 | The key is another kind: made in software, below 3072 bits, for signing too, or one that can be taken out | Refused |
 | A wrapped value was changed, or put under another setting's name | Refused |
 | The key is rotated | Nothing, until the six are wrapped again and deployed. Each secret names the version that wrapped it, and the old one still opens its own |
-| The key is gone for good | So is everything the six keys sealed. A deleted key can be brought back for 90 days, and nobody can shorten that. Purser keeps no copy of them anywhere |
+| Somebody makes a new version of the key in the portal | Nothing either. From the next `check the share` the jobs wrap with the new version, and find the old one by what the secrets name. Go on with step 2 below, or leave it. Do not disable the old version before step 4 |
+| The key is gone for good | So is everything the six keys sealed. A deleted key can be brought back for 90 days, and nobody can shorten that. Purser keeps no copy of the six, but for plain versions from before the wrapping |
 
 ## Rotation
 
@@ -50,10 +57,12 @@ Once a year, or at once when the key may have been misused. It changes the wrapp
 2. In the portal, start the job `purser-wrap-keys`. It opens all six, wraps them, opens them again, and only then writes.
 3. Run `new version`. The approval page says which keys were wrapped again.
 4. Once that server is healthy: start `purser-close-old-keys`, take the first name out of the list, and remove its two roles in the portal, since a
-   deployment takes no role away. The job refuses when an earlier version may hold another key. A server from before step 3 cannot start after this.
+   deployment takes no role away. The job refuses when an earlier version may hold another key. **The job does not know which versions the running server was
+   given**, so look at that yourself: started before step 3, it disables the ones in use. That server goes on from memory and may not start again.
+   Step 3, or enabling those versions in the portal, repairs it. A server from before step 3 cannot start after this step in any case.
 
 If the six were already in the vault in plain when this was switched on, steps 2 to 4 are the way in. What was readable before was readable before:
-closing the plain versions does not undo that.
+closing the plain versions does not undo that, and does not take them away.
 
 ## What it costs
 
@@ -85,12 +94,15 @@ So about 4.60 euro, and twice that in the month of a rotation. A key of 2048 bit
 
 ## To switch it off
 
-Never yet started: leave `wrappingKeys` empty. In use: start `purser-unwrap-keys`, run `new version`, see that it is healthy, then empty `wrappingKeys`
+Never yet started: leave `wrappingKeys` empty. In use: start `purser-unwrap-keys` (in the middle of a rotation too: it opens with both keys), run `new version`, see that it is healthy, then empty `wrappingKeys`
 and delete the vault whose name begins with `purser-kek-` in the portal. It can be brought back for 90 days. Deleted before that, the server does
 not start again.
 
 ## Not proven until it has run
 
+- How Azure's management writes the key's address. Microsoft's examples for the version used here (2024-11-01) have `:443` in it, and the
+  vault's own answers have not. Both are read, and the vault is asked without the port.
+- What Container Apps does at a restart with a secret whose fixed version was disabled. Taken here as: the server does not start.
 - The words the vault uses when a version is disabled or a role is missing. Every one of them is a refusal; only the text in the log could differ.
 - That Resource Manager may make a key in a vault that lets only a subnet in, and the names it gives a key's version and a secret's tags.
 - That the setup jobs reach both vaults through the subnet, and how long a new role takes to work. If it is refused, nothing was written: start it again.

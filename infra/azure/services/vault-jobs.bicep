@@ -24,6 +24,7 @@ param previousVaultKey string = ''
 
 var jobs = [
   { name: 'purser-wrap-keys', args: ['wrap-secrets.mjs'] }
+  // Only once the server runs on the newest versions: it cannot see which ones that server was given.
   { name: 'purser-close-old-keys', args: ['wrap-secrets.mjs', 'close'] }
   { name: 'purser-unwrap-keys', args: ['wrap-secrets.mjs', 'undo'] }
 ]

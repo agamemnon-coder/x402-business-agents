@@ -96,7 +96,7 @@ resource uses 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   properties: { workspaceId: workspaceId, logs: [{ category: 'AuditEvent', enabled: true }] }
 }
 
-@description('PURSER_AZURE_VAULT_KEY: the wrapping key with its version. No secret.')
+@description('PURSER_AZURE_VAULT_KEY: the wrapping key with its version. No secret. With :443 in it, as Microsoft\'s examples have it, or without: cloud/node-host/azure/vault.ts reads both.')
 output keyId string = keys[length(keyNames) - 1].properties.keyUriWithVersion
 @description('PURSER_AZURE_VAULT_KEY_PREVIOUS while a rotation is under way, else empty.')
 output previousKeyId string = length(keyNames) > 1

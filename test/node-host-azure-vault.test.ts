@@ -4,12 +4,12 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isWrapped, openSetting, openVaultSettings, sealSetting, VaultClosed, vaultKek, vaultSettings, WRAPPED_HERE } from "../cloud/node-host/azure/vault.js";
-import { closeEarlier, sealerFrom, unwrapSecrets, wrapSecrets } from "../cloud/node-host/azure/vaultSecrets.js";
+import { isWrapped, openSetting, openVaultSettings, sealSetting, VaultClosed, vaultKek, vaultKeyAddress, vaultSettings, WRAPPED_HERE } from "../cloud/node-host/azure/vault.js";
+import { closeEarlier, jobSettings, sealerFrom, unwrapSecrets, wrapSecrets } from "../cloud/node-host/azure/vaultSecrets.js";
 import { readSettings, SECRETS, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { azureKeyProblem, azureVaultKek } from "../src/crypto/kek/azureVaultKek.js";
 import { KekError } from "../src/crypto/kek/kek.js";
-import { FakeAzureVault, IDENTITY, KEYS, VAULT } from "./fakes/azureVault.js";
+import { asManagementWritesIt, FakeAzureVault, IDENTITY, KEYS, VAULT } from "./fakes/azureVault.js";
 
 type Env = Record<string, string | undefined>;
 const SIX = Object.keys(SECRETS), plain = Object.fromEntries(SIX.map((s, i) => [s, Buffer.alloc(32, i + 1).toString("base64")]));
@@ -136,6 +136,19 @@ describe("the server's settings at the start", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("the key's address as Azure's management writes it, with the port, is the same key: the server opens with it and the vault is asked without", async () => {
+    const example = "https://sample-vault-name.vault.azure.net:443/keys/sample-key-name/fd618d9519b74f9aae94ade66b876acc";
+    expect(vaultSettings({ PURSER_AZURE_VAULT_KEY: example, PURSER_AZURE_VAULT_IDENTITY: IDENTITY })!.keyId).toBe(example.replace(":443", ""));
+    const r = rig(), env = await wrappedEnv(r), written = asManagementWritesIt(r.keyId);
+    expect(written).toContain(".vault.azure.net:443/keys/");
+    expect(readSettings(await openVaultSettings({ ...env, PURSER_AZURE_VAULT_KEY: written }, r.parts)).worker).toMatchObject(plain);
+    expect(r.v.asked.every((q) => q.url.startsWith(`${r.keyId}`))).toBe(true);
+    // The first start's own door, which wraps what it draws.
+    expect((await sealerFrom({ ...r.where, PURSER_AZURE_VAULT_KEY: written }, r.parts))!.tags).toEqual({ "wrapped-by": r.keyId.slice(-32) });
+    // That port and no other, in that place and no other, and only at Azure's.
+    for (const id of [written.replace(":443", ":8443"), written.replace(":443", ":443:443"), written.replace("https", "http"), written.replace(".vault.azure.net", ".example.test"), written.replace("https://", "https://x@"), `${r.keyId}:443/`, written.slice(0, -33)]) expect(vaultKeyAddress(id), id).toBeNull();
+  });
+
   it("half set, or not a version of a key: refused, and named", () => {
     const { keyId } = rig(), why = (env: Env) => { try { return String(vaultSettings(env)); } catch (e) { return (e as SettingsRefusedHere).problems.join("; "); } };
     expect(why({})).toBe("null");
@@ -239,14 +252,74 @@ describe("the secrets they are kept as", () => {
     kept(r);
     await wrapSecrets(job(r));
     const old = r.keyId, versions = NAMES.map((n) => r.v.secrets.get(n)!.map((s) => s.version).reverse().join(","));
-    const next = r.v.key(2);
+    const next = r.v.key(2, 3072, "settings-2");
     // Until they are wrapped again and deployed, the server goes on with the version it was given.
     expect(readSettings(await openVaultSettings(envOf(r), r.parts)).worker).toMatchObject(plain);
-    await expect(wrapSecrets(job(r, { keyId: next }))).rejects.toThrow("session-secret was wrapped by another version of the key; name that one too");
+    await expect(wrapSecrets(job(r, { keyId: next }))).rejects.toThrow("session-secret was wrapped by another key; name that one too");
     expect(await wrapSecrets(job(r, { keyId: next, previousKeyId: old }))).toEqual({ wrapped: NAMES, kept: [] });
     expect(NAMES.map((n) => r.v.current(n).tags["same-key-as"])).toEqual(versions);
     expect(readSettings(await openVaultSettings(envOf(r, next), r.parts)).worker).toMatchObject(plain);
     expect(await refusal(openVaultSettings(envOf(r, old), r.parts), SettingsRefusedHere)).toContain("was wrapped by another version");
+  });
+
+  it("somebody made a new version in the portal, and only the wrapped values name the old one: wrap and undo find it, in the key they were told and nowhere else", async () => {
+    for (const previous of [false, true]) {
+      const r = rig();
+      kept(r);
+      await wrapSecrets(job(r));
+      const newer = r.v.key(2), told = previous ? { keyId: r.v.key(3, 3072, "settings-2"), previousKeyId: newer } : { keyId: newer };
+      r.v.asked.length = 0;
+      expect(await wrapSecrets(job(r, told))).toEqual({ wrapped: NAMES, kept: [] });
+      expect(readSettings(await openVaultSettings(envOf(r, told.keyId), r.parts)).worker).toMatchObject(plain);
+      expect(r.v.asked.every((q) => q.url.startsWith(VAULT) || q.url.startsWith(`${KEYS}/keys/settings-`))).toBe(true);
+      const undo = rig();
+      kept(undo);
+      await wrapSecrets(job(undo));
+      expect(await unwrapSecrets(job(undo, { keyId: undo.v.key(2) }))).toEqual({ unwrapped: NAMES });
+    }
+    // The old one is disabled: that is no reason to look further, and nothing is written.
+    const r = rig();
+    kept(r);
+    await wrapSecrets(job(r));
+    r.v.keys.get(r.keyId)!.enabled = false;
+    r.v.asked.length = 0;
+    await expect(wrapSecrets(job(r, { keyId: r.v.key(3, 3072, "settings-2"), previousKeyId: r.v.key(2) }))).rejects.toThrow("this version of it is disabled");
+    expect(r.v.asked.some((a) => a.method === "PUT")).toBe(false);
+  });
+
+  it("the way back in the middle of a rotation: what the key before wrapped is opened with that one, also when half are wrapped again", async () => {
+    const r = rig(), next = r.v.key(2, 3072, "settings-2");
+    kept(r);
+    await wrapSecrets(job(r));
+    await expect(unwrapSecrets(job(r, { keyId: next }))).rejects.toThrow("session-secret was wrapped by another key; name that one too");
+    let puts = 0;
+    r.v.instead = (m) => (m === "PUT" && ++puts > 2 ? new Response("{}", { status: 503 }) : null);
+    await expect(wrapSecrets(job(r, { keyId: next, previousKeyId: r.keyId }))).rejects.toThrow("503");
+    r.v.instead = null;
+    expect(await unwrapSecrets(job(r, { keyId: next, previousKeyId: r.keyId }))).toEqual({ unwrapped: NAMES });
+    expect(SIX.map((s) => r.v.current(nameOf(s)).value)).toEqual(Object.values(plain));
+  });
+
+  it("a job's settings: both addresses with or without the port; a previous one that is no key's address is refused", () => {
+    const r = rig(), next = r.v.key(2, 3072, "settings-2"), env = { PURSER_VAULT: VAULT, ...r.where, PURSER_AZURE_VAULT_KEY: asManagementWritesIt(next) };
+    expect(jobSettings({ ...env, PURSER_AZURE_VAULT_KEY_PREVIOUS: asManagementWritesIt(r.keyId) })).toEqual({ vault: VAULT, identity: IDENTITY, keyId: next, previousKeyId: r.keyId });
+    expect(jobSettings({ ...env, PURSER_AZURE_VAULT_KEY_PREVIOUS: "" })).toEqual({ vault: VAULT, identity: IDENTITY, keyId: next });
+    expect(() => jobSettings({ ...env, PURSER_AZURE_VAULT_KEY_PREVIOUS: r.keyId.slice(0, -33) })).toThrow("PURSER_AZURE_VAULT_KEY_PREVIOUS is not a key's whole address");
+    expect(jobSettings({})).toBeNull();
+  });
+
+  // What the page must say, because the job cannot do more.
+  it("closing does not take a plain version away, and does not know what the running server was given; the page says both", async () => {
+    const r = rig(), page = readFileSync("infra/azure/services/vault.md", "utf8").replace(/\s+/g, " ");
+    kept(r);
+    const running = NAMES.map((n) => r.v.current(n).version);
+    await wrapSecrets(job(r));
+    await closeEarlier(job(r));
+    const first = NAMES.map((n) => r.v.secrets.get(n)![0]!);
+    expect(first.map((s) => [s.version, s.enabled])).toEqual(running.map((v) => [v, false]));
+    expect(first.map((s) => s.value)).toEqual(Object.values(plain));
+    expect(page).toContain("whoever may write secrets can enable a plain version again and read it");
+    expect(page).toContain("The job does not know which versions the running server was given");
   });
 
   it("one that cannot be opened or is no key: nothing is written, not even the others", async () => {

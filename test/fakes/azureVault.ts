@@ -6,6 +6,12 @@ export const VAULT = "https://made-up-secrets.vault.azure.net", KEYS = "https://
 export const IDENTITY = "11111111-2222-4333-8444-555555555555";
 
 interface FakeKey { pair: { publicKey: KeyObject; privateKey: KeyObject }; enabled: boolean; allowed: boolean; described: { kty?: string; n?: string; key_ops?: string[]; kid?: string; attributes?: object; release_policy?: object } }
+/**
+ * A key's address as Azure's management writes it, with the port: keyUriWithVersion in Microsoft's own examples for 2024-11-01
+ * (Azure/azure-rest-api-specs, Microsoft.KeyVault, createKey.json and getKey.json, read 29 Dec 2026).
+ */
+export const asManagementWritesIt = (keyId: string): string => keyId.replace(".vault.azure.net/", ".vault.azure.net:443/");
+
 interface FakeSecret { version: string; value: string; enabled: boolean; tags: Record<string, string> }
 
 const made = new Map<number, FakeKey["pair"]>();
@@ -23,8 +29,8 @@ export class FakeAzureVault {
   readonly token = { forgot: 0, get: async () => "good", forget() { this.forgot++; } };
 
   /** Adds a version of a key; answers its address. */
-  key(n = 1, bits = 3072): string {
-    const id = `${KEYS}/keys/settings-1/${createHash("md5").update(`${bits}/${n}`).digest("hex")}`;
+  key(n = 1, bits = 3072, name = "settings-1"): string {
+    const id = `${KEYS}/keys/${name}/${createHash("md5").update(`${bits}/${n}`).digest("hex")}`;
     this.keys.set(id, { pair: pairOf(bits, n), enabled: true, allowed: true, described: {} });
     return id;
   }

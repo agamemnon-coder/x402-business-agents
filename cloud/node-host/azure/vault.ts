@@ -1,6 +1,6 @@
 // The Node server's own keys as they come from Azure: wrapped by a key that lives in an HSM of Azure Key Vault and never
 // leaves it (../../../src/crypto/kek/azureVaultKek.ts). Whoever reads the container's settings, or the secrets they are kept
-// as, then reads "azkv1.…" and no key. To open one it takes the server's own identity at the vault, which writes down each use.
+// as, then reads "azkv1.…" and no key (a version kept in plain before the wrapping stays what it is). To open one it takes the server's own identity at the vault, which writes down each use.
 // infra/azure/services/vault.md; the Worker's own way for AWS and Google is ../../src/wrappedEnv.ts, which is not used here.
 //
 //   PURSER_AZURE_VAULT_KEY        the key, with its version: https://<vault>.vault.azure.net/keys/<name>/<version>
@@ -44,17 +44,28 @@ const unB64u = (s: string) => fromB64(s.replace(/-/g, "+").replace(/_/g, "/"));
 const contextOf = (setting: string) => ({ tenantId: `platform:${setting}`, purpose: "setting" });
 const aadOf = (setting: string, version: string) => new TextEncoder().encode(`purser.setting/v1|azure|${version}|${setting}`);
 
+/**
+ * A key's address as the vault itself writes it, or null when it is none. Azure's management writes the same address with the
+ * port in it (keyUriWithVersion in Microsoft's examples for 2024-11-01: https://<vault>.vault.azure.net:443/keys/...), and that
+ * is where the setting comes from (infra/azure/services/vault.bicep). The one place where the port is taken off: from here on
+ * there is one way to write a key, and an answer of the vault must name exactly that.
+ */
+export function vaultKeyAddress(given: string): string | null {
+  const keyId = given.trim().replace(/^(https:\/\/[a-z0-9-]+\.vault\.azure\.net):443\//, "$1/");
+  return AZURE_KEY_ID.test(keyId) ? keyId : null;
+}
+
 export interface VaultSettings { keyId: string; identity: string }
 
 /** What says where the key is, or null when neither setting is there. Throws a SettingsRefusedHere when they are half set or wrong. */
 export function vaultSettings(env: Env): VaultSettings | null {
-  const keyId = env[KEY]?.trim() ?? "", identity = env[IDENTITY]?.trim() ?? "", problems: string[] = [];
-  if (!keyId && !identity) return null;
-  if (!keyId) problems.push(`${IDENTITY} is set and ${KEY} is not: they go together`);
-  else if (!AZURE_KEY_ID.test(keyId)) problems.push(`${KEY} is not a key's whole address with its version (https://<vault>.vault.azure.net/keys/<name>/<version>)`);
+  const given = env[KEY]?.trim() ?? "", keyId = vaultKeyAddress(given), identity = env[IDENTITY]?.trim() ?? "", problems: string[] = [];
+  if (!given && !identity) return null;
+  if (!given) problems.push(`${IDENTITY} is set and ${KEY} is not: they go together`);
+  else if (!keyId) problems.push(`${KEY} is not a key's whole address with its version (https://<vault>.vault.azure.net/keys/<name>/<version>)`);
   if (!identity) problems.push(`${KEY} is set and ${IDENTITY} is not: they go together`);
   else if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(identity)) problems.push(`${IDENTITY} is not the client id of a managed identity`);
-  if (problems.length) throw new SettingsRefusedHere(problems);
+  if (problems.length || !keyId) throw new SettingsRefusedHere(problems);
   return { keyId, identity };
 }
 
