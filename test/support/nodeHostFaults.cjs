@@ -1,4 +1,4 @@
-/* global require, process */
+/* global require, process, crypto */
 /* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS preload, loaded by node --require without a transform */
 // Loaded into the Node server's process by test/node-host-http.test.ts, to make happen what cannot be asked for from outside.
 // Read here, before the server clears its environment:
