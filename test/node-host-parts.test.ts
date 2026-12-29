@@ -4,7 +4,7 @@
 // process and the bank: test/node-host-money.test.ts. No network.
 import Database from "better-sqlite3";
 import { spawn } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,7 +113,31 @@ describe("the lease", () => {
   });
 });
 
+describe("the lease on a full disk", () => {
+  it("is renewed, given back and taken again in the room it has already: nothing new is written for it", async () => {
+    const file = join(folder(), "l"), store = localLease(file), room = () => ["", "-journal"].map((x) => { const s = statSync(file + x); return [s.ino, s.size, s.blocks]; });
+    const token = await store.acquire(60_000);
+    const had = room();
+    for (let i = 0; i < 20; i++) expect(await store.renew(token!, 60_000)).toBe(true);
+    await store.release(token!);
+    expect(await localLease(file).acquire(60_000)).not.toBeNull();
+    expect(room()).toEqual(had);
+  });
+});
+
 describe("a ledger file", () => {
+  it.runIf(process.platform === "linux")("keeps what SQLite sets aside in memory: a container has no folder it could write that to", () => {
+    const db = openLedgerFile(join(folder(), "a.sqlite"), { name: "a", known: false });
+    db.exec("CREATE TABLE t (k INTEGER, b BLOB); WITH n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000) INSERT INTO t SELECT i, randomblob(4000) FROM n");
+    const aside = () => readdirSync("/proc/self/fd").map((f) => { try { return readlinkSync(`/proc/self/fd/${f}`); } catch { return ""; } }).filter((f) => f.endsWith("(deleted)"));
+    const before = aside();
+    let seen: string[] | null = null;
+    // A sort of 40 MB, more than SQLite sorts in its cache.
+    for (const _row of db.prepare("SELECT k, b FROM t ORDER BY b").iterate()) seen ??= aside();
+    expect(seen).toEqual(before);
+    db.close();
+  });
+
   it("is opened with a rollback journal, synced to the disk, and locked until it is closed", () => {
     const file = join(folder(), "a.sqlite");
     const db = openLedgerFile(file, { name: "a", known: false });
@@ -406,7 +430,7 @@ describe("the host", () => {
       expect(await direct(h, id, id), JSON.stringify(id)).toMatchObject({ ok: false, error: "not a company's id; nothing was opened" });
     }
     expect(readdirSync(join(dir, "data", "companies"))).toEqual([]);
-    expect(readdirSync(dir).sort()).toEqual(["data", "lease"]);
+    expect(readdirSync(dir).sort()).toEqual(["data", "lease", "lease-journal"]);
     expect(engine.opened).toEqual([]);
   });
 
@@ -460,6 +484,49 @@ describe("the host", () => {
     expect(s.alarmAt()).not.toBeNull();
     await vi.waitFor(() => { expect(rung()).toBe(2); }, soon);
     await vi.waitFor(() => { expect(s.alarmAt()).toBeNull(); }, soon);
+  });
+
+  it("a file that was full and then failed stays shut: it is not opened anew without a restart", { timeout: 15_000 }, async () => {
+    const failed: string[] = [], h = await start(folder(), { onFileFailed: (f) => { failed.push(f); } });
+    const { s } = await ringing(h, async () => undefined);
+    const full = failingStatement(`${A}.sqlite`, /INSERT INTO _cf_node_alarm/, "SQLITE_FULL");
+    await expect(s.setAlarm(1e13)).rejects.toThrow("full");
+    await direct(h, A, A);
+    expect(full.failed()).toBe(1);
+    vi.restoreAllMocks();
+    const broken = failingStatement(`${A}.sqlite`, /INSERT INTO _cf_node_alarm/, "SQLITE_IOERR_FSYNC");
+    await expect(s.setAlarm(1e13)).rejects.toThrow("disk I/O error");
+    expect(broken.failed()).toBe(1);
+    const opened = engine.opened.length;
+    await pause(3_000);
+    expect([failed, engine.opened.length, engine.storage === s]).toEqual([[`the ledger of ${A}`], opened, true]);
+    await expect(s.setAlarm(1)).rejects.toThrow("its file failed, and a restart has to look at it first");
+  });
+
+  it("a call that finds the disk full while its alarm is being answered is not lost: the company is opened anew by itself", { timeout: 15_000 }, async () => {
+    const h = await start(folder()), { s, rung } = await ringing(h, async () => undefined);
+    await s.setAlarm(Date.now() - 1);
+    // Between the last look for a full disk and the end of the ring, a call's write is lost and the call ends.
+    const drop = s.deleteAlarm.bind(s);
+    let once = true;
+    vi.spyOn(s, "deleteAlarm").mockImplementation(async () => { await drop(); if (once) { once = false; s.full = true; } });
+    await s.setAlarm(Date.now() - 1);
+    await vi.waitFor(() => { expect(rung()).toBeGreaterThan(0); expect(once).toBe(false); }, soon);
+    await vi.waitFor(() => { expect(s.open).toBe(false); }, soon);
+    // Opened anew by the host: the call after it finds a storage that is open.
+    expect(await direct(h, A, A)).toMatchObject({ ok: true });
+  });
+
+  it("a company that was opened anew after a full disk and is refused then: the host says that a file failed", { timeout: 15_000 }, async () => {
+    const dir = folder(), failed: string[] = [], h = await start(dir, { onFileFailed: (f) => { failed.push(f); } });
+    const { s } = await ringing(h, async () => undefined);
+    failingStatement(`${A}.sqlite`, /INSERT INTO _cf_node_alarm/, "SQLITE_FULL");
+    await expect(s.setAlarm(1e13)).rejects.toThrow("full");
+    // Its file is gone by the time it is opened again.
+    const close = s.close.bind(s);
+    vi.spyOn(s, "close").mockImplementation((why: string) => { close(why); rmSync(join(dir, "data", "companies", `${A}.sqlite`)); });
+    await direct(h, A, A);
+    await vi.waitFor(() => { expect(failed).toEqual([`the ledger of ${A}`]); }, soon);
   });
 
   it("is rung again also while nothing can be written: a full disk does not end a company's alarms", { timeout: 15_000 }, async () => {

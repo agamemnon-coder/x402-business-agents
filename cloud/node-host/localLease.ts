@@ -8,6 +8,9 @@ import type { LeaseStore } from "./lease.js";
 export function localLease(path: string, now: () => number = Date.now): LeaseStore {
   const db = new Database(path);
   db.pragma("synchronous = FULL");
+  // The journal stays and is written over: after the first time neither file asks the disk for room. On a full one the lease
+  // is still renewed, given back and taken, so the host goes on, and a restart finds it, as with one kept elsewhere (./blobLease.ts).
+  db.pragma("journal_mode = PERSIST");
   db.exec("CREATE TABLE IF NOT EXISTS lease (id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL, until_ms INTEGER NOT NULL)");
   const take = db.transaction((ttlMs: number): string | null => {
     const row = db.prepare("SELECT until_ms FROM lease WHERE id = 1").get() as { until_ms: number } | undefined;

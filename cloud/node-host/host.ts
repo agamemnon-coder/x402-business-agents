@@ -173,12 +173,14 @@ export class NodeHost {
     }
   }
 
-  private openAtStart(id: string, failed: number): void {
+  /** `before`: it was open before, in this very host (anew()). Refused then, for more than being held, it is for a restart to look at. */
+  private openAtStart(id: string, failed: number, before = false): void {
     try { this.live(id); } catch (e) {
       if (this.over) return;
       const wait = e instanceof LedgerRefused && e.held ? again(failed) : null;
       logEvent("error", "node_host_ledger_refused", { company: id, error: e, again_ms: wait });
-      if (wait !== null) this.held.set(id, setTimeout(() => { this.held.delete(id); this.openAtStart(id, failed + 1); }, wait));
+      if (wait !== null) this.held.set(id, setTimeout(() => { this.held.delete(id); this.openAtStart(id, failed + 1, before); }, wait));
+      else if (before) this.o.onFileFailed?.(`the ledger of ${id}`);
     }
   }
 
@@ -200,7 +202,7 @@ export class NodeHost {
       if (run) this.running.delete(run);
       if (live) {
         live.calls--;
-        if (live.storage.full && !live.owed) { this.failed(live, "node_host_disk_full", new Error(DISK_FULL)); this.arm(live); }
+        if (live.storage.full && live.storage.open && !live.owed) { this.failed(live, "node_host_disk_full", new Error(DISK_FULL)); this.arm(live); }
       }
     }
   }
@@ -253,6 +255,8 @@ export class NodeHost {
 
   /** Rings it, one at a time per company. Its row goes only when the object answered: a host that dies during it rings again. */
   private async ring(live: Live): Promise<void> {
+    // Its file failed: whatever else happened to it, only a restart opens it again.
+    if (!live.storage.open) return;
     if (live.storage.full) { this.anew(live); return; }
     live.ringing = true;
     const run = (async () => {
@@ -272,6 +276,8 @@ export class NodeHost {
     await run;
     this.running.delete(run);
     live.ringing = false;
+    // A call that ended meanwhile left this to the ring, and the ring had looked already.
+    if (live.storage.full && live.storage.open && !live.owed) this.failed(live, "node_host_disk_full", new Error(DISK_FULL));
     this.arm(live);
   }
 
@@ -283,7 +289,7 @@ export class NodeHost {
     if (live.calls > 0) { live.notBefore = Date.now() + again(0); this.arm(live); return; }
     this.companies.delete(live.id);
     live.storage.close("the disk was full, and it is opened anew");
-    this.openAtStart(live.id, 0);
+    this.openAtStart(live.id, 0, true);
     const next = this.companies.get(live.id);
     if (next) next.failed = live.failed;
   }

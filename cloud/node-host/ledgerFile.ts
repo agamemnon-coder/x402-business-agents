@@ -4,6 +4,7 @@
 //   journal_mode = DELETE     a rollback journal: a commit is in the file itself, not in a second one beside it
 //   synchronous = EXTRA       a commit has reached the disk, the end of its journal too, before the next line runs
 //   locking_mode = EXCLUSIVE  taken at the open and kept until the close: no other process reads or writes the file
+//   temp_store = MEMORY       nothing is set aside in another file
 //   timeout 0                 a file someone else holds is refused at once, never waited for
 // A file that is not ours, is damaged, or was here before and is gone or empty now is refused: a new, empty ledger in its
 // place would know nothing of what was paid.
@@ -45,8 +46,10 @@ export function openLedgerFile(path: string, o: { name: string; known: boolean }
     one("foreign_keys = ON");
     // What is deleted is overwritten, and no journal keeps a copy of it.
     one("secure_delete = ON");
+    // What SQLite sets aside for a large sort or a change of many rows: no file of its own, in a container that has no folder for it.
+    one("temp_store = MEMORY");
     one("journal_size_limit = 0");
-    if (one("synchronous") !== 3 || one("locking_mode") !== "exclusive" || one("foreign_keys") !== 1) throw new Error("its safety settings did not hold");
+    if (one("synchronous") !== 3 || one("locking_mode") !== "exclusive" || one("foreign_keys") !== 1 || one("temp_store") !== 2) throw new Error("its safety settings did not hold");
     if (fresh) one(`application_id = ${APPLICATION_ID}`);
     if (one("application_id") !== APPLICATION_ID) throw new Error("it is not a file of this host");
     const found = one("integrity_check(1)");
