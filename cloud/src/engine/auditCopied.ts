@@ -1,0 +1,24 @@
+// A copy of a company's audit log kept outside its engine and outside this cloud's database, where the host has one. The
+// Worker on Cloudflare has none, and everything runs as it does without this file. The Node host on Azure can have one
+// (../../node-host/azure/auditCopy.ts, which says what it is for and when it refuses).
+import type { DB } from "../../../src/db/open.js";
+
+export interface CopiedLedger {
+  /** Asked before a payment: why this ledger is not known to be the newest, in words, or null. By then every row of it is in the copy. Never throws. */
+  refusal(): Promise<string | null>;
+  /** After an action: its rows go to the copy. Never throws, and stops nothing by itself. */
+  after(): Promise<void>;
+}
+
+export interface AuditCopy {
+  /** When a company's engine opens, before it writes. */
+  follow(tenantId: string, db: DB): Promise<CopiedLedger>;
+}
+
+/** Each action of `api` followed by its rows going to the copy; the very same object without one. */
+export function withAuditCopy<T extends object>(api: T, copy: CopiedLedger | null): T {
+  if (!copy) return api;
+  return Object.fromEntries(Object.entries(api).map(([name, f]: [string, unknown]) => [name, typeof f === "function" && name !== "wipe"
+    ? async (...args: unknown[]) => { try { return await (f as (...a: unknown[]) => unknown)(...args); } finally { await copy.after(); } }
+    : f])) as T;
+}
