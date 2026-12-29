@@ -146,7 +146,7 @@ try {
   await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#practice-limit .btn"); await page.click("#practice-limit .btn"); await page.waitForFunction(() => /Switch on/.test(document.querySelector("#practice-limit")?.textContent ?? ""), undefined, { timeout: 30_000 * SLOW });
   ok(!(await page.evaluate("api('/v1/engine').then((s)=>s.practice_limit)")), "and the same row switches it off again");
   // One's own bills (cloud/src/consoleOwn.ts; its own walk is own-invoice.check.ts). No agreement on record: a test, and it says so.
-  await page.goto(`${ORIGIN}/#/own`); await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW }); ok(/the file stays on this device/.test(await words("#view")) && !/cannot come in yet/.test(await words("#view")), "one of one's own, without the agreement: a test, on this device");
+  await page.goto(`${ORIGIN}/#/own`); await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW }); ok(/(?:the file|it) stays on this device/.test(await words("#view")) && !/cannot come in yet/.test(await words("#view")), "one of one's own, without the agreement: a test, on this device");
   await recordTestAgreement(env.sql, companies.get("pilot-een")!, new Date());
   await page.goto(`${ORIGIN}/#/overview`); await page.reload(); await page.goto(`${ORIGIN}/#/own`);
   await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW });

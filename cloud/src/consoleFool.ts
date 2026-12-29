@@ -36,9 +36,11 @@ async function foolView(){
     said.replaceChildren();box.replaceChildren(el('div','fo',[el('h1','',FO_W.h),el('p','',FO_W.p),el('div','fo-l',[...TR.map((k)=>row(k,()=>trap(k))),row('hidden','#/own?take=trap')]),said,sgAside(FO_W.back,'#/welcome','fo-back')]));top(move)};
   ${/* What came of it, from the record itself: the invoice as the engine holds it now. */""}
   const told=async(id,k,draw)=>{const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const i=((ev&&ev.items)||[]).find((x)=>x.id===id);if(!i)return go('#/invoices/'+encodeURIComponent(id));
+    ${/* The trap one picked is what is told, when it was found; else what else held it. */""}
+    const own=({changed_iban:['bank_details_changed','possible_fraud','bank_change_language'],duplicate:['duplicate','possible_duplicate'],inflated:['sum_mismatch','totals_mismatch','ambiguous_total'],urgent_email:['pressure_language','instructions_in_document']}[k]||[]).find((c)=>(i.findings||[]).some((f)=>f&&f.code===c&&f.level!=='info'));
     ${/* One letter of the name: said of the name, where the check found it, and not of the account that is wrong as well. */""}
     const near=k==='lookalike'&&(i.findings||[]).flatMap((f)=>f&&f.signals||[]).find((x)=>x.code==='lookalike_vendor'&&x.on_file),got=wlHeld(i),st=sgStage(),at='#/invoices/'+encodeURIComponent(id);
-    st.show({h:got?FO_W.got:FO_W.not,kids:[el('p','',got?near?FO_W.name.split('{known}').join(String(near.on_file)):heldWhy(i)+'.':FO_W.not_p)],go:got?sgGo(FO_W.again,()=>pick(true),'fo-again'):sgGo(FO_W.tell,()=>openFb('idea'),'fo-tell'),quiet:el('div','sg-qs',[sgAside(FO_W.see,at,'fo-see'),got?null:sgAside(FO_W.again,()=>pick(true),'fo-again')]),sheet:foPaper(i,k,got,live,draw),id});
+    st.show({h:got?FO_W.got:FO_W.not,kids:[el('p','',got?near?FO_W.name.split('{known}').join(String(near.on_file)):(own?td(TD_WHY[own]):heldWhy(i))+'.':FO_W.not_p)],go:got?sgGo(FO_W.again,()=>pick(true),'fo-again'):sgGo(FO_W.tell,()=>openFb('idea'),'fo-tell'),quiet:el('div','sg-qs',[sgAside(FO_W.see,at,'fo-see'),got?null:sgAside(FO_W.again,()=>pick(true),'fo-again')]),sheet:foPaper(i,k,got,live,draw),id});
     box.replaceChildren(st.el);top(true)};
   pick()}
 ${/* The invoice itself, as it was filed: its PDF (draw: ./consoleLive.ts practiceDoc, handed over by the run that was just on the screen), what was changed on it ringed where it stands, and the stamp. On a

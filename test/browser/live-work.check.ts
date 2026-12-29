@@ -59,7 +59,7 @@ async function pilot(o: { n: number; calm?: boolean; width?: number; height?: nu
   const ctx = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, reducedMotion: o.calm ? "reduce" : "no-preference" }), page: Page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e))); page.setDefaultTimeout(12_000 * SLOW);
   await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
-  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-get");
+  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-face");
   const events: { seq: number; kind: string; subject: string | null; fields: unknown }[] = [], asks: number[] = [], filed: number[] = [], waiting = new Map<number, (v: unknown) => void>();
   await page.route("**/v1/engine/events?*", async (r) => { asks.push(Date.now()); const after = Number(new URL(r.request().url()).searchParams.get("after")), items = events.filter((e) => e.seq > after); await r.fulfill({ json: { items, next: items.at(-1)?.seq ?? after } }); });
   let seq = 1000;
