@@ -9,7 +9,7 @@ param location string = resourceGroup().location
 @minLength(3)
 @maxLength(24)
 param vaultName string = 'purser-kek-${uniqueString(resourceGroup().id)}'
-@description('The keys, oldest first; the last one wraps. A rotation adds a name to the end, and takes the first away once nothing is wrapped by it.')
+@description('The keys, oldest first; the last one wraps. A rotation adds a name to the end, and takes the first away once nothing is wrapped by it: never the only one, nor the one purser-close-old-keys says to keep.')
 @minLength(1)
 param keyNames array = ['settings-1']
 @description('The one subnet that reaches the vault. It needs the service endpoint Microsoft.KeyVault.')

@@ -10,7 +10,9 @@
 //                                 earlier version is not known to hold the same key: its data could need that one.
 //                                 It does NOT know which versions the running server was given: started before the
 //                                 deployment, it disables those too. And disabled is not gone: Key Vault deletes no single
-//                                 version, and whoever may write secrets can enable a plain one again
+//                                 version, and whoever may write secrets can enable a plain one again. It says which key the
+//                                 six are wrapped by now ("keep"): without its roles no server starts, so only another name
+//                                 may leave the list of keys
 //   node wrap-secrets.mjs undo    the way back: the six in plain again, as new versions
 //
 //   PURSER_VAULT                      the vault of secrets
@@ -173,8 +175,11 @@ export async function unwrapSecrets(o: SecretsOptions): Promise<{ unwrapped: str
   return { unwrapped: await putAgain(secrets, next, "32 random bytes, base64") };
 }
 
-/** Disables what came before the wrapped ones, whatever the running server was given; answers how many versions of each. */
-export async function closeEarlier(o: SecretsOptions): Promise<Record<string, number>> {
+/**
+ * Disables what came before the wrapped ones, whatever the running server was given; answers how many versions of each, and the
+ * name of the key all six open with. Whoever ran this is about to take a key's roles away, and it must not be that one's.
+ */
+export async function closeEarlier(o: SecretsOptions): Promise<{ closed: Record<string, number>; keep: string }> {
   const secrets = secretsOf(o), kek = await kekOf(o, o.keyId), todo = new Map<string, string[]>();
   for (const setting of Object.keys(SECRETS)) {
     const name = secretName(setting), had = await secrets.current(name);
@@ -190,7 +195,7 @@ export async function closeEarlier(o: SecretsOptions): Promise<Record<string, nu
     for (const version of earlier) await secrets.disable(name, version);
     closed[name] = earlier.length;
   }
-  return closed;
+  return { closed, keep: o.keyId.split("/").at(-2)! };
 }
 
 /** What a job is told by its settings. Throws a SettingsRefusedHere, or answers null when no key is named. */
@@ -203,7 +208,7 @@ export function jobSettings(env: Record<string, string | undefined>): (Pick<Secr
 
 if (process.argv[1]?.endsWith("wrap-secrets.mjs")) {
   const env = process.env, what = process.argv[2] ?? "wrap";
-  const does: Record<string, (o: SecretsOptions) => Promise<object>> = { wrap: wrapSecrets, close: async (o) => ({ closed: await closeEarlier(o) }), undo: unwrapSecrets };
+  const does: Record<string, (o: SecretsOptions) => Promise<object>> = { wrap: wrapSecrets, close: closeEarlier, undo: unwrapSecrets };
   try {
     const s = jobSettings(env), act = Object.hasOwn(does, what) ? does[what] : undefined;
     if (!s || !act || process.argv.length > 3) throw new Error("node wrap-secrets.mjs [close | undo], with PURSER_VAULT, PURSER_AZURE_VAULT_KEY and PURSER_AZURE_VAULT_IDENTITY set");

@@ -45,7 +45,7 @@ version, or nothing starts. **There is no way back to a plain key at a start**, 
 | The key is another kind: made in software, below 3072 bits, for signing too, or one that can be taken out | Refused |
 | A wrapped value was changed, or put under another setting's name | Refused |
 | The key is rotated | Nothing, until the six are wrapped again and deployed. Each secret names the version that wrapped it, and the old one still opens its own |
-| Somebody makes a new version of the key in the portal | Nothing either. After the next `new version` and `check the share` the jobs wrap with the new one, and find the old one by what the secrets name. Go on with step 2 below, or leave it. Do not disable the old version before step 4 |
+| Somebody makes a new version of the key in the portal | Nothing either. After the next `new version` and `check the share` the jobs wrap with the new one, and find the old one by what the secrets name. Leave it, or do steps 2 and 3 below and start `purser-close-old-keys`, and stop there: **`settings-1` stays in the list and keeps its roles**, since its new version is now the one in use. Only then may its old version be disabled |
 | The key is gone for good | So is everything the six keys sealed. A deleted key can be brought back for 90 days, and nobody can shorten that. Purser keeps no copy of the six, but for plain versions from before the wrapping |
 
 ## Rotation
@@ -56,13 +56,18 @@ Once a year, or at once when the key may have been misused. It changes the wrapp
    on with the one before. Then run `check the share`, which gives the jobs both.
 2. In the portal, start the job `purser-wrap-keys`. It opens all six, wraps them, opens them again, and only then writes.
 3. Run `new version`. The approval page says which keys were wrapped again.
-4. Once that server is healthy: start `purser-close-old-keys`, take the first name out of the list, and remove its two roles in the portal, since a
-   deployment takes no role away. The job refuses when an earlier version may hold another key. **The job does not know which versions the running
-   server was given**, so look at that yourself: started before step 3, it disables the ones in use. That server goes on from memory and may not start
-   again. Step 3, or enabling those versions in the portal, repairs it. A server from before step 3 cannot start after this step in any case.
+4. Once that server is healthy: start `purser-close-old-keys`. The job refuses when an earlier version may hold another key. **The job does not know
+   which versions the running server was given**, so look at that yourself: started before step 3, it disables the ones in use. That server goes on
+   from memory and may not start again. Step 3, or enabling those versions in the portal, repairs it. A server from before step 3 cannot start after
+   this step in any case.
+5. **Only when step 1 added a name:** take the first name out of the list, and remove its two roles in the portal, since a deployment takes no role away.
+   What the job of step 4 says ends with `keep`, the name of the key the six are now wrapped by. **Never take that name out of the list or its roles
+   away**: the server that runs goes on from memory, the next start is refused, and so is `purser-unwrap-keys`. If it was done, nothing is lost: put
+   the name back in the list and run `new version`, which gives the roles again.
 
-If the six were already in the vault in plain when this was switched on, steps 1 to 4 are the way in, with `settings-1` as the first name. What was readable before was readable before:
-closing the plain versions does not undo that, and does not take them away.
+If the six were already in the vault in plain when this was switched on, steps 1 to 4 are the way in, with `settings-1` as the first name, and step 5 is
+not for you: `settings-1` is the only name, and the one in use. What was readable before was readable before: closing the plain versions does not undo
+that, and does not take them away.
 
 ## What it costs
 
@@ -106,3 +111,4 @@ not start again.
 - The words the vault uses when a version is disabled or a role is missing. Every one of them is a refusal; only the text in the log could differ.
 - That Resource Manager may make a key in a vault that lets only a subnet in, and the names it gives a key's version and a secret's tags.
 - That the setup jobs reach both vaults through the subnet, and how long a new role takes to work. If it is refused, nothing was written: start it again.
+- That a deployment gives back roles that were taken away by hand. Read from `vault.bicep`, which names them the same each time.

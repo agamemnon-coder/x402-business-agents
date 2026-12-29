@@ -324,6 +324,41 @@ describe("the secrets they are kept as", () => {
     expect(page).toContain("The job does not know which versions the running server was given");
   });
 
+  // A role is on a key's name, so on all its versions: taking away that of the name in use ends every later start.
+  it.each([
+    ["switched on later, with one name", 1, "settings-1"],
+    ["a new version made in the portal, still one name", 2, "settings-1"],
+    ["a second name added", 2, "settings-2"],
+  ])("after the closing job every key but the one it says to keep can go (%s); without that one no server starts and nothing is unwrapped", async (_what, n, name) => {
+    const r = rig(), names = [...new Set(["settings-1", name])], roles = (key: string, allowed: boolean) => { for (const [id, k] of r.v.keys) if (id.includes(`/keys/${key}/`)) k.allowed = allowed; };
+    kept(r);
+    await wrapSecrets(job(r));
+    const keyId = n === 1 ? r.keyId : r.v.key(n, 3072, name), told = job(r, { keyId, ...(name === "settings-1" ? {} : { previousKeyId: r.keyId }) }), start = () => openVaultSettings(envOf(r, keyId), r.parts);
+    await wrapSecrets(told);
+    const { keep } = await closeEarlier(told);
+    expect(keep).toBe(name);
+    for (const key of names) if (key !== keep) roles(key, false);
+    for (const [id, k] of r.v.keys) if (id !== keyId) k.enabled = false;
+    expect(readSettings(await start()).worker).toMatchObject(plain);
+    roles(keep, false);
+    expect(await refusal(start(), VaultClosed)).toContain("(Forbidden, ForbiddenByRbac) (denied)");
+    await expect(unwrapSecrets(told)).rejects.toThrow("403 (Forbidden, ForbiddenByRbac)");
+    // What the page says repairs it: the roles are given again.
+    roles(keep, true);
+    expect(readSettings(await start()).worker).toMatchObject(plain);
+  });
+
+  it("the page takes a name and its roles away only where a second one was added, and in no other way in", () => {
+    const page = readFileSync("infra/azure/services/vault.md", "utf8"), flat = (s: string) => s.replace(/\s+/g, " ");
+    const steps = [...page.matchAll(/^(\d)\. ([\s\S]*?)(?=^\d\. |\n\n)/gm)].map((m) => flat(m[2]!)), takes = steps.map((s) => /out of the list|roles/.test(s));
+    expect(takes).toEqual([false, false, false, false, true]);
+    expect(steps[4]).toMatch(/^\*\*Only when step 1 added a name:\*\*/);
+    expect(steps[4]).toContain("Never take that name out of the list or its roles away");
+    const portal = page.split("\n").find((l) => l.startsWith("| Somebody makes a new version"))!, later = flat(/^If the six were already[\s\S]*?\n\n/m.exec(page)![0]);
+    expect(portal).toContain("do steps 2 and 3 below and start `purser-close-old-keys`, and stop there: **`settings-1` stays in the list and keeps its roles**");
+    expect(later).toContain("steps 1 to 4 are the way in, with `settings-1` as the first name, and step 5 is not for you");
+  });
+
   it("one that cannot be opened or is no key: nothing is written, not even the others", async () => {
     for (const spoil of [(r: Rig) => { r.v.put("purser-enrolment-seal-key", "not a key"); }, (r: Rig) => { r.v.secrets.delete("purser-enrolment-seal-key"); }, (r: Rig) => { r.v.put("purser-enrolment-seal-key", `azkv1.${r.keyId.slice(-32)}.${"A".repeat(512)}.${"A".repeat(16)}.${"A".repeat(60)}`); }]) {
       const r = rig();
@@ -358,8 +393,8 @@ describe("the secrets they are kept as", () => {
     await expect(closeEarlier(job(r))).rejects.toThrow("made for something else");
     expect(r.v.asked.some((a) => a.method === "PATCH")).toBe(false);
     last.value = good;
-    expect(await closeEarlier(job(r))).toEqual(Object.fromEntries(NAMES.map((n) => [n, 1])));
-    expect(await closeEarlier(job(r))).toEqual(Object.fromEntries(NAMES.map((n) => [n, 0])));
+    expect(await closeEarlier(job(r))).toEqual({ closed: Object.fromEntries(NAMES.map((n) => [n, 1])), keep: "settings-1" });
+    expect(await closeEarlier(job(r))).toEqual({ closed: Object.fromEntries(NAMES.map((n) => [n, 0])), keep: "settings-1" });
     for (const n of NAMES) expect(r.v.secrets.get(n)!.map((s) => s.enabled)).toEqual([...r.v.secrets.get(n)!.slice(1).map(() => false), true]);
     expect(readSettings(await openVaultSettings(envOf(r), r.parts)).worker).toMatchObject(plain);
   });
