@@ -8,6 +8,9 @@ Purser, in the person's own browser, where the passkey signs. Code: `cloud/node-
 **Nothing here was run against a real Teams, Entra or Azure.** It was built from Microsoft's pages, read on 29 December 2026, and tested
 against a stand-in (`test/support/fakeTeams.ts`). The first run in a tenant of Purser's own decides what has to change.
 
+**No server switches it on yet.** The start of the Node host (`cloud/node-host/main.ts`) does not call this part, and its settings do not know the names of
+step 5: a server that is given them refuses to start ("is no setting of this server"). Steps 5 and 8 work only once those lines are in. Steps 1 to 4 and 6 can be done before that.
+
 ## The design: how a person is known in the tab
 
 Teams can give the tab a token of Microsoft Entra that says who is signed in to Teams
@@ -28,9 +31,9 @@ the owner's payments in their own Teams. Here there is nothing to send.
 | What the tab's token must show | Signed by this directory's keys (RS256), for this application, version 2.0, the scope `access_as_user`, asked for by Teams itself (its two client ids), not expired, and issued in the last two hours |
 | What it may read | One answer: supplier, amount, due date, what the checks said and the state, for payments that are open or were paid in the last seven days. No account number, invoice number, PDF, e-mail address or note |
 | What it may do | Nothing. There is one route for it, a GET. The rest of Purser takes no Microsoft token |
-| For how long | A token: two hours at most. The tie: 90 days, then the passkey again |
+| For how long | A token: two hours at most. The tie: 90 days, then the passkey again. Tying the same account again before the end goes on as it was: the messages stay on, with the same hours, and those that were sent are kept up to date. With another account all of that is forgotten in the same step |
 | How it is taken back | "Untie" in Purser, by the person or by any owner, without a passkey. It also ends when the person is removed, deactivated or no longer owner or CFO, and when the company closes. Each read looks at this first, so it works at once |
-| Who hears of it | Every owner, when an account is tied and when it is untied; both are in the security log |
+| Who hears of it | Every owner, when an account is tied and when it is untied. When it ends by its 90 days: the owners and the CFO. All three are in the security log |
 
 **What a stolen token could show.** Whoever takes the token out of a tab can read that same list for as long as the token lives, two hours at most:
 who the company pays, how much and when, and why something was stopped. They cannot open an invoice, see an account number, sign, pay or change anything.
@@ -72,6 +75,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Quiet hours** (19:00 to 07:30 unless the person chooses others): nothing is sent or changed; after them each message says how it stands then.
 - **A short summary at 08:00**, Monday to Friday, when something waits: how many, how much together, what is past its date, what is stopped.
 - **Off with one switch** in Purser, without a passkey. Switching on takes one. Each person has their own; it is off until they switch it on.
+- **It does not fall silent by itself.** Seven days before a tie ends, whoever has the messages on gets one that says from which day they stop and where to tie again (not in the
+  quiet hours). When the 90 days are over the owners and the CFO are told, by e-mail where the server sends e-mail, and in the security log.
 - **At most 12 new messages an hour for one person**, so a heap of false invoices does not ring all day. The rest follow, and the tab has them all.
 - **Words from an invoice are words.** Links, markup and hidden characters are taken out, and what is left stands in a piece of text in which Teams reads no markup.
 
@@ -83,7 +88,9 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Purser believes Microsoft about who is signed in to Teams.** Whoever takes that account over sees the list, and only that.
 - **Microsoft's script runs in the tab.** Teams shows no tab without it. It is held to one exact file by its hash; it could read what the tab shows, as Teams itself can.
 - **The tab shows what the cloud's copy of the record says**, which follows the engine after each act. The page in Purser is the one that counts.
-- **A message can come twice**, when Teams took it and its answer was lost: three times at most. Only the last one is kept up to date; each says from when it is. The summary is missed rather than sent twice.
+- **A message can come twice**, when nobody knows whether Teams took it: no answer came, or an error of Teams' own (408, or 500 and up). It is then sent again after two minutes and
+  after an hour, so three times at most for one payment. Only the last one is kept up to date; each says from when it is. After the third the tab and the morning summary have it. The
+  summary, the first message and the one before a tie ends are missed rather than sent twice. "Busy" (412, 429) says that it was not taken, and counts for no try.
 - **A message is up to a minute late**, and everybody is looked at one after the other. With many people it takes longer.
 - **It comes beside the notice in a channel**, where a company has that on (Connections, Alerts): both are sent, and only this one changes.
 - **Someone else's payments are not hidden.** An owner beside a CFO sees what waits for the CFO, as in Purser itself.
@@ -126,7 +133,7 @@ registration is in the subscription's own directory, else a client secret in the
 
 **5. The bot and the settings.** [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel, and gives the settings out:
 `PURSER_AZURE_TEAMS_TENANT`, `PURSER_AZURE_TEAMS_CLIENT_ID`, `PURSER_AZURE_TEAMS_CLIENT_SECRET` or `PURSER_AZURE_TEAMS_IDENTITY`, and `PURSER_AZURE_TEAMS_NOTICES=bot`.
-The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing. Without the last one there is the
+The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing (once it knows these names, see the top of this page). Without the last one there is the
 tab alone.
 
 **6. The package.** On a clone of this repository:
@@ -150,6 +157,6 @@ and that the message in Teams then says signed, and paid. Write down what did no
 ## How to switch it off
 
 - One person: **Untie** in Purser, or an owner does it for them. In Teams the app can be removed as well; Purser then says that Teams cannot reach the person.
-- Only the messages: **Switch messages off**.
+- Only the messages: **Switch messages off**. Tying the same account again does not switch them on or off.
 - Everybody: take the settings away and start the server again. Its routes and its card are gone, and nothing is asked of Microsoft. To end it at Microsoft too, delete the Azure Bot and
   the registration, and remove the app in the Teams admin centre.

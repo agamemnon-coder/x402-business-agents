@@ -1,15 +1,18 @@
 // Purser's tab in Microsoft Teams: who may read what waits, with what, for how long, and how it ends (cloud/node-host/azure/teams.ts,
 // teamsToken.ts, teamsTies.ts, teamsView.ts, teamsTab.ts, teamsSettings.ts). The refusals first. Microsoft is a stand-in
 // (./support/fakeTeams.ts); no network.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEAMS_NAMES, readTeamsSettings, TeamsSettingsRefused } from "../cloud/node-host/azure/teamsSettings.js";
 import { TEAMS_JS } from "../cloud/node-host/azure/teamsTab.js";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import type { TabAnswer } from "../cloud/node-host/azure/teamsView.js";
+import { readSettings, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { ANNA, audit, BORIS, FakeTeams, invoice, TEAMS_APP, TEAMS_DIRECTORY, TEAMS_SETTINGS, tie, withTeams } from "./support/fakeTeams.js";
+import { SETTINGS } from "./support/nodeHttpHost.js";
 
 let c: TestCloud, ms: FakeTeams, t: Awaited<ReturnType<typeof withTeams>>, A: TestTenant, B: TestTenant;
 beforeEach(async () => {
@@ -46,6 +49,17 @@ describe("its settings", () => {
     expect(e).toBeInstanceOf(TeamsSettingsRefused);
     expect(e!.message).toContain(words);
     for (const value of ["a-made-up-client-secret", TEAMS_APP, TEAMS_DIRECTORY, "graph"]) expect(e!.message).not.toContain(value);
+  });
+});
+
+describe("whether a server switches it on", () => {
+  const file = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), SAID = "No server switches it on yet";
+  it("the pages say that none does as long as none does, and not a day longer", () => {
+    const starts = /\bstartTeams\(/.test(file("cloud/node-host/main.ts"));
+    let known = true;
+    try { readSettings({ ...SETTINGS, [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: "a-made-up-client-secret", [TEAMS_NAMES.notices]: "bot" }); } catch (e) { known = !(e instanceof SettingsRefusedHere && e.problems.some((p) => p.includes("PURSER_AZURE_TEAMS_"))); }
+    expect(known, "main.ts and settings.ts know this part together, or neither does").toBe(starts);
+    for (const f of ["infra/azure/services/teams.md", "integrations/teams/README.md"]) expect(file(f).includes(SAID), f).toBe(!starts);
   });
 });
 
@@ -256,6 +270,16 @@ describe("what it shows", () => {
       "AP-1": ["waits", "Every check passed"], "AP-2": ["signed", "On its way to the bank"], "AP-3": ["stopped", "The supplier's bank account was changed after it was signed"], "AP-4": ["stopped", "Purser's guard stopped this payment. An owner decides"],
       "AP-5": ["stopped", "Unknown. Look at the bank before you pay this another way"], "AP-6": ["waits", "One person signed. A second one is needed"], "AP-7": ["paid", "The bank confirms it"], "AP-8": ["signed", "Sent, waiting for the bank"], "AP-9": ["ready", "Every check passed"],
     });
+  });
+  it("an invoice marked paid whose payout came back is stopped, never on its way; and a word nobody knows is unknown", async () => {
+    const at = async (paid: string) => { await invoice(c, A.id, "AP-1", { status: "paid", paid }); const a = await show(), [r] = rows(a); return [r!.state, r!.says, a.heading]; };
+    for (const s of ["submitting", "IN_APPROVAL", "scheduled", "overdue", "processing", "sent"]) expect(await at(s), s).toEqual(["signed", "Sent, waiting for the bank", "Nothing waits for you."]);
+    for (const s of ["FAILED", "cancelled", "refused"]) expect(await at(s), s).toEqual(["stopped", "The payment did not go through. Look in Purser what to do", "One is stopped."]);
+    expect(await at("a_word_of_tomorrow")).toEqual(["stopped", "Purser does not know this state. Open it in Purser", "One is stopped."]);
+    // A second payout after the one that came back is what counts.
+    await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'T-old', 'AP-1', 'failed', 'x', 1, '{}', 'x')", [A.id]);
+    expect((await at("sent"))[0]).toBe("signed");
+    expect((await at("paid"))[0]).toBe("paid");
   });
   it("what it cannot read is no passed check and no state it knows", async () => {
     await invoice(c, A.id, "AP-1", { findings: null });

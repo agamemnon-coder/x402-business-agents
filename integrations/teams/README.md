@@ -11,7 +11,7 @@ npx tsx scripts/teams-package.ts --host purser.example.com --client-id <applicat
 ```
 
 makes `purser-teams.zip` for that one server. The steps around it, what it costs, what it may see and what it does not protect:
-[infra/azure/services/teams.md](../../infra/azure/services/teams.md).
+[infra/azure/services/teams.md](../../infra/azure/services/teams.md). No server switches it on yet; that page says what is missing.
 
 | File | |
 |---|---|
