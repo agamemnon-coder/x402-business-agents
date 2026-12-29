@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { readerName } from "../lib/readBy.js";
 import { findInjections, findInjectionsInFields } from "../policy/injection.js";
 import type { Asker } from "./read.js";
 import { apInvoice, type ApInvoiceRow } from "./store.js";
@@ -75,12 +76,12 @@ async function askedNote(db: DB, reader: Asker, inv: ApInvoiceRow, now: () => Da
     () => ({ note: fallback }),
   );
   const text = String((read.value as { note?: unknown }).note ?? "").trim();
-  const out = read.source === "claude" ? findInjections(text) : [];
+  const out = read.source !== "fallback" ? findInjections(text) : [];
   if (out.length) {
     audit(db, "treasury", "ap.review_note_suppressed", inv.id, { stage: "output", reason: `the model's note reads as ${[...new Set(out.map((h) => h.kind))].join(", ")}`, model: read.model }, now());
     return { note: codeNote(inv, { withheld: true }), by: "code" };
   }
-  return read.source === "claude" && text.length > 0 && text.length <= MAX_NOTE_CHARS ? { note: text, by: `claude:${read.model}` } : { note: fallback, by: "code" };
+  return read.source !== "fallback" && text.length > 0 && text.length <= MAX_NOTE_CHARS ? { note: text, by: readerName(read.source, read.model) } : { note: fallback, by: "code" };
 }
 
 /** Code's note where the invoice's own words keep the model from being asked, or null. */

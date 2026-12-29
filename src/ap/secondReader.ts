@@ -122,7 +122,7 @@ function valuesOf(off: readonly Compared[], first: FirstReading, s: SecondReadin
  * and dates are well formed. Nothing is resolved: a difference is reported, never repaired.
  */
 export function compareSecond(first: FirstReading, firstModel: string | null, second: Read<SecondReading> | null): SecondVerdict {
-  if (!second || second.source !== "claude") {
+  if (!second || second.source === "fallback") {
     const why = `the second reader gave no reading (${second?.note ? cleanText(second.note, 120) : "no answer"})`;
     return { agreed: false, differ: [`${SECOND_PREFIX}answer`], model: null, why };
   }

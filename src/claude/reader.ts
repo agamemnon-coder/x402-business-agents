@@ -38,7 +38,8 @@ const SYSTEM = READER_SYSTEM;
 
 export interface Read<T> {
   value: T;
-  source: "claude" | "fallback";
+  /** Whose model answered, or the caller's fallback. "azure": the readers of the sandbox on Azure (src/azure/), never of this reader. */
+  source: "claude" | "azure" | "fallback";
   model: string | null;
   note?: string;
   /**

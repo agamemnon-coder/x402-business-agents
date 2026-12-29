@@ -19,3 +19,5 @@ export const readByModel = (readBy: string): boolean => !NOT_A_MODEL.includes(re
 export const readFromScan = (readBy: string): boolean => /^[^:]*-scan(?::|$)/.test(readBy);
 /** The same in SQL, on the column of that name. */
 export const READ_FROM_SCAN_SQL = "read_by LIKE '%-scan:%'";
+/** The name a model's reading is filed under: whose it is, whether from a scan's pages, and the model. */
+export const readerName = (source: string, model: string | null | undefined, scan = false): string => `${source}${scan ? "-scan" : ""}:${model}`;

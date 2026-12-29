@@ -4,7 +4,8 @@
 // document's own lines, read by the parser, are used, the invoice waits for a person, and the audit log says why.
 
 import { audit } from "../audit/log.js";
-import type { ClaudeReader } from "../claude/reader.js";
+import type { ClaudeReader, Read } from "../claude/reader.js";
+import { readerName } from "../lib/readBy.js";
 import { CHART } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { apInstruction, ApReadingSchema, cleanText, parseApFallback, readingCheck, totalIsNegative, type ApReading } from "./reading.js";
@@ -83,21 +84,21 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction, document, accounts: "keep" },
     () => own,
   );
-  if (read.source !== "claude") {
+  if (read.source === "fallback") {
     if (read.held) audit(db, "treasury", "ap.ai_hold", docSha, { reason: read.held, step: "read" });
     return { reading: own, readBy: "parser", ...(read.held ? { aiHold: read.held } : {}) };
   }
   const value = unsigned(tidy(read.value as ApReading), text);
   const why = readingCheck(value, text);
-  const used = (v: ApReading, model: string | null | undefined) => {
+  const used = (v: ApReading, { source, model }: Pick<Read<unknown>, "source" | "model">) => {
     // AI provenance (docs/security/ai-provenance.md): the reading that is used, signed by the reader agent's key.
     aiProvenanceHook.record?.(db as never, {
       step: "reader", agent: "reader", docSha256: docSha, model: model ?? "", template: { id: "ap.read/v1", text: `${READER_SYSTEM}\n\n${instruction}` },
       promptSha256: createHash("sha256").update(`${instruction}\n\n${document}`).digest("hex"), output: v,
     }, new Date());
-    return { reading: v, readBy: `claude:${model}` };
+    return { reading: v, readBy: readerName(source, model) };
   };
-  if (!why) return used(value, read.model);
+  if (!why) return used(value, read);
   // One step up before the parser (16 Dec 2026): the stronger model (role review) reads the same document under the
   // same instruction, once. Nothing of the first reading or of why it was refused is handed to it: those are the
   // document's and a model's words, which stay data. Its reading is used only when it passes the same check; a second
@@ -107,7 +108,7 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     { task: `ap.reread:${docSha.slice(0, 16)}`, role: "review", actor: "treasury", schema: ApReadingSchema, instruction, document, accounts: "keep" },
     () => own,
   );
-  if (again.source !== "claude") {
+  if (again.source === "fallback") {
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: why, model: read.model });
     // The step up was asked and gave nothing usable (down, declined, the wrong shape): the parser stands in for a
     // stronger reading than its own, so the invoice is held, as when the first reading gave nothing (AiHold above).
@@ -121,5 +122,5 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     audit(db, "treasury", "ap.ai_hold", docSha, { reason: "unmatched", step: "reread" });
     return { reading: own, readBy: "parser", aiHold: "unmatched", aiHoldFields: fieldsOff(second, own) };
   }
-  return used(second, again.model);
+  return used(second, again);
 }

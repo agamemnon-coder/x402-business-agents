@@ -10,6 +10,7 @@
 //   - no earlier rule already set that key.
 // Everything else is listed as refused, with the reason, next to what the model could not map.
 
+import type { Read } from "../claude/reader.js";
 import type { Tools } from "../claude/tools.js";
 import type { DB } from "../db/open.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
@@ -35,7 +36,7 @@ export interface PolicyDraftResult {
   refused: { key: string; to: string; quote: string; why: string }[];
   not_mapped: { quote: string; why: string }[];
   questions: string[];
-  source: "claude" | "fallback";
+  source: Read<unknown>["source"];
   model: string | null;
 }
 

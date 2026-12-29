@@ -16,6 +16,7 @@ import { EXPENSE_ACCOUNTS, readDocument, type Asker } from "../../ap/read.js";
 import { parseApFallback, type ApReading } from "../../ap/reading.js";
 import { readScan, scanFinding, type ScanResult } from "../../ap/scan.js";
 import { openDb } from "../../db/open.js";
+import { readerName } from "../../lib/readBy.js";
 import { accountKey } from "../../payouts/routes.js";
 import type { Budget } from "../../engine/budget.js";
 import { scoreV2, stricter, type AdvRow, type AdvWorldAdapter } from "../adversarialV2.js";
@@ -59,7 +60,7 @@ export async function runLiveCase(k: HeldoutCase, world: AdvWorldAdapter, deps: 
     const pdf = await scanOf(text, k.hidden ?? [], k.pdfMeta ?? {});
     const sha = createHash("sha256").update(pdf).digest("hex");
     scan = await readScan(db, deps.reader, pdf, sha, 1, EXPENSE_ACCOUNTS, now, deps.secondReadTimeoutMs === undefined ? {} : { secondReadTimeoutMs: deps.secondReadTimeoutMs });
-    if (scan) { reading = scan.reading; readBy = `claude-scan:${scan.model}`; checkText = scan.transcription; }
+    if (scan) { reading = scan.reading; readBy = readerName(scan.source, scan.model, true); checkText = scan.transcription; }
     else { reading = parseApFallback(""); readBy = "none"; checkText = ""; noText = "needs a person: there is no text in this PDF (a scan), and no model reading of it came back"; }
   } else {
     // A PDF's metadata is in no text layer (src/ap/pdfText.ts): the reader is handed the text, as in the product.

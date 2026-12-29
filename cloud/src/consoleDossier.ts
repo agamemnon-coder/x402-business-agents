@@ -16,7 +16,7 @@ function dossierLines(d,t,ma,dy){
   ${/* What was read, and by what: a model only when the record names one (read_by); Purser's code, a structured */""}
   ${/* e-invoice or no reading at all said as such. */""}
   const by=inv&&inv.read_by?String(inv.read_by):'';
-  const ai=/^(claude|anthropic|gpt|o[0-9]|gemini|mistral|llama|@cf\/)/i.test(by);
+  const ai=/^(claude|azure|anthropic|gpt|o[0-9]|gemini|mistral|llama|@cf\/)/i.test(by);
   const how=!inv?'':ai?t('cs.dos.by_model',{model:by}):by==='parser'?t('cs.dos.by_parser'):!by||by==='none'?t('cs.dos.by_none'):t('cs.dos.by_struct',{format:by});
   out.push([t(ai?'cs.dos.read':'cs.dos.read_code'),inv?t('cs.dos.read_inv',{no:String(inv.invoice_no||inv.id||''),vendor:String(inv.vendor||p.payee||''),amount:money(inv.currency||p.currency,inv.total||p.amount)})+' '+how+(inv.mail_auth==='pass'?' '+t('cs.dos.mail_ok'):''):t('cs.dos.read_none',{payee:String(p.payee||''),amount:money(p.currency,p.amount)})]);
   ${/* What the checks found: those that ask for a person or stop it, in their own words; "every check passed" only when an */""}

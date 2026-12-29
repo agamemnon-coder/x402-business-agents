@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { DB } from "../db/open.js";
 import { creditNumbers } from "./creditNo.js";
 import { fromCents } from "../lib/money.js";
+import { readerName } from "../lib/readBy.js";
 import { MODEL_TEXT_LIMIT, type Asker } from "./read.js";
 import { CURRENCY, nothingFirst } from "../policy/paidClaim.js";
 import { amountsOn, labelled, negative, type Labelled } from "./reading.js";
@@ -384,6 +385,6 @@ export async function classifyDocument(_db: DB, reader: Asker, text: string, doc
     () => ({ kind: rules }),
   );
   const label = String((read.value as { kind?: unknown }).kind ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (read.source === "claude" && (DOC_KINDS as readonly string[]).includes(label)) return { kind: label as DocKind, by: `claude:${read.model}` };
+  if (read.source !== "fallback" && (DOC_KINDS as readonly string[]).includes(label)) return { kind: label as DocKind, by: readerName(read.source, read.model) };
   return { kind: rules, by: "rules" };
 }

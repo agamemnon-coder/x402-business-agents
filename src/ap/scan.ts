@@ -121,6 +121,8 @@ export interface ScanResult {
   /** The fields the two readings disagree on ([] when they agree; all of AGREE when there was one reading). */
   differ: string[];
   boxes: Box[];
+  /** Whose model read it, and which (src/lib/readBy.ts readerName). */
+  source: "claude" | "azure";
   model: string;
   readings: number;
   /** What the first and the second model read where they differ (src/ap/secondReader.ts); absent: nothing to show. */
@@ -153,11 +155,11 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
     empty,
   );
   const first = await ask("forward");
-  audit(db, "treasury", "ap.scan_read", docSha, { pages, readings: first.source === "claude" ? 1 : 0, model: first.model }, now);
-  if (first.source !== "claude") return null;
+  audit(db, "treasury", "ap.scan_read", docSha, { pages, readings: first.source !== "fallback" ? 1 : 0, model: first.model }, now);
+  if (first.source === "fallback") return null;
   const a = scanReading(first.value as ScanReading, pages);
   const second = await ask("reverse");
-  const b = second.source === "claude" ? scanReading(second.value as ScanReading, pages) : null;
+  const b = second.source !== "fallback" ? scanReading(second.value as ScanReading, pages) : null;
   const differ = b
     ? AGREE.filter((k) => (k === "iban" ? bankOf(a) !== bankOf(b) : k === "vendor" ? !sameName(a.vendor, b.vendor) : a[k] !== b[k])).map((k) => k as string).concat(a.doc_kind !== b.doc_kind ? ["doc_kind"] : [])
     : [...AGREE];
@@ -171,7 +173,7 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   // compares the supplier, account, amount, currency and due date, and any difference or no answer holds the scan.
   // Asked only when the scan could otherwise be ready: one that already goes to a person costs no third call.
   const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) : null;
-  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, model: first.model ?? "", readings: b ? 2 : 1, ...(indep?.values?.length ? { values: indep.values } : {}), transcription };
+  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(indep?.values?.length ? { values: indep.values } : {}), transcription };
 }
 
 /** The finding a scan carries: a warning when both readings agree, a person otherwise (naming what differs). */
