@@ -73,11 +73,12 @@ program in a process of its own, over HTTP only).
   five minutes, for as long as the host runs, also while the disk is full and nothing can be written.
 - **A waiting payment without an alarm is found.** A Durable Object writes at once what this host writes one after the other, so a kill
   can fall between the write that takes an alarm away and the one that keeps a payment's time. So each company's engine is opened once when
-  its file is opened, at the start for all of them, and keeps a time again for whatever waits, is stuck or is open at the bank.
+  its file is opened, at the start for all of them, and keeps a time again for whatever waits, is stuck or is open at the bank. The
+  alarm is rung also when that look fails, so a payout that may be at the bank is still looked up.
 - **A ledger that cannot be trusted pays nothing.** Damaged, locked by another process, empty or gone when it was here before,
   another company's, or not made by this host: that company is refused, in words, and the others go on. After one error of the disk
-  under an open ledger, nothing more is read or written in it until the host is started again; under the cloud's database, no company is
-  paid for until then.
+  under an open ledger, nothing more is read or written in it until the host is started again; under the cloud's database, or when a
+  transaction was left open in it, no company is paid for until then.
 - **One company, one file.** A call for another company's engine is refused, also the very first one. An id is letters,
   digits, `_` and `-` only, so it names no other file.
 - **The cloud's database behaves as the code expects of D1.** A batch is all or nothing, and errors carry D1's texts, which
@@ -108,14 +109,17 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
   cloud's database, and the bank looked up by request id. Put back together with an older `cloud.sqlite`, they know no more than it does.
   Copy the folder only while the host is stopped, `-journal` files included.
 - **Mail and webhooks once a lease is lost.** They go out over plain `fetch` and are not held back by it; the process ends at once.
-- **A ledger that was locked at the start.** It is opened by the next call for that company, and its alarm is set then. Until such a
-  call comes nothing tries again.
-- **A full disk while a payment's time is written.** The call fails and says so; the time may be missing until the next start finds it. The
-  payment is late then, never made twice.
+- **A ledger that was refused at the start.** One that only another process held is tried again by itself, after two seconds and then
+  later each time, at least every five minutes, and its alarm is set then. One that is damaged, gone, empty or another company's is logged
+  once (`node_host_ledger_refused`) and not tried again: a person has to judge it. Put right, it opens at the next call or the next start.
+- **A full disk.** A write it refused may be a payment's time. The call fails and says so, and the company's file is closed and opened anew
+  once none of its calls is under way, again and again (at least every five minutes) until there is room; then the time is kept again. The
+  payment can be late, never made twice. A start while the disk is full goes the same way.
 - **Being up.** One process, no standby. After a crash the next host waits until the lease is over, up to a minute.
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
   others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
-  renewed in between; one file that takes most of a minute alone still ends the start.
+  renewed in between; one file that takes most of a minute alone still ends the start. Every engine
+  then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Not measured.
 - **A second host taking over by itself in a rolling deployment.** A platform that waits for the new one to be ready before it stops the old one waits
   for ever, since the new one is ready only when the old one is gone. Stop the old one first. One replica, never more.
 - **A flood.** 600 requests a minute per address, 256 at once, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many

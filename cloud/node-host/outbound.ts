@@ -20,7 +20,7 @@ export function connector(blockList: BlockList, connectMs = 10_000) {
     const secure = to.protocol === "https:", host = to.hostname.replace(/^\[(.+)\]$/, "$1");
     const socket = tcp({ host, port: Number(to.port) || (secure ? 443 : 80), blockList, noDelay: true, keepAlive: true } as NetConnectOpts);
     const name = to.servername || host;
-    const s = secure ? tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, ALPNProtocols: ["http/1.1"] }) : socket;
+    const s = secure ? tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, rejectUnauthorized: true, minVersion: "TLSv1.2", ALPNProtocols: ["http/1.1"] }) : socket;
     let told = false;
     const tell = (e: Error | null): void => { if (told) return; told = true; clearTimeout(timer); if (e) { socket.destroy(); done(e, null); } else done(null, s); };
     const timer = setTimeout(() => { tell(new Error("no connection in time")); }, connectMs);
