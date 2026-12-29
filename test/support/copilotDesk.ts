@@ -18,7 +18,7 @@ export async function register(c: TestCloud, back: string[] = [MICROSOFT_RETURN]
 }
 export const ask = (client: string, back = MICROSOFT_RETURN): Record<string, string> => ({ client_id: client, redirect_uri: back, state: "s1", code_challenge: CHALLENGE, code_challenge_method: "S256", response_type: "code" });
 export const signInPage = (c: TestCloud, client: string, back?: string): Promise<Response> => c.fetch(`${ORIGIN}/oauth/authorize?${form(ask(client, back))}`);
-const consentOf = (html: string): string => /name="consent" value="([^"]+)"/.exec(html)![1]!;
+export const consentOf = (html: string): string => /name="consent" value="([^"]+)"/.exec(html)![1]!;
 export async function paste(c: TestCloud, client: string, token: string, back?: string): Promise<Response> {
   return post(c, "/oauth/authorize", form({ ...ask(client, back), consent: consentOf(await (await signInPage(c, client, back)).text()), act: "connect", token }));
 }
