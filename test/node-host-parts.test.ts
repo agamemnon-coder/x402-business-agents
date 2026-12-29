@@ -4,7 +4,7 @@
 // process and the bank: test/node-host-money.test.ts. No network.
 import Database from "better-sqlite3";
 import { spawn } from "node:child_process";
-import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -356,8 +356,12 @@ describe("the host", () => {
     await db.exec("CREATE TABLE IF NOT EXISTS tenants (id TEXT PRIMARY KEY, name TEXT, closed_at TEXT)");
     for (const id of [A, B]) await db.prepare("INSERT OR IGNORE INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run();
   };
+  /** The first start on a folder makes it; every later one says nothing of it, as a deployment does. */
+  const begun = new Set<string>();
   async function start(dir: string, o: Partial<NodeHostOptions> = {}): Promise<NodeHost> {
-    const h = await NodeHost.start({ dataDir: join(dir, "data"), lease: localLease(join(dir, "lease")), env: { RP_ID: "x", ORIGIN: "https://x" }, prepare, alarmCheckMs: 10, ...o });
+    const create = !begun.has(dir);
+    begun.add(dir);
+    const h = await NodeHost.start({ ...(create ? { create } : {}), dataDir: join(dir, "data"), lease: localLease(join(dir, "lease")), env: { RP_ID: "x", ORIGIN: "https://x" }, prepare, alarmCheckMs: 10, ...o });
     hosts.push(h);
     return h;
   }
@@ -445,6 +449,35 @@ describe("the host", () => {
     await start(dir);
   });
 
+  it("a folder that is empty, not there, or has lost its list is never taken for a first start; a first start says so, once", async () => {
+    const dir = folder(), data = join(dir, "data");
+    const plain = (more: Partial<NodeHostOptions> = {}) => { begun.add(dir); return start(dir, more); };
+    // Not there, and as an unmounted disk leaves it: empty. Nothing is made in it.
+    await expect(plain()).rejects.toThrow("the data folder is not opened: it is empty, or its disk is not mounted");
+    expect(existsSync(data)).toBe(false);
+    mkdirSync(data);
+    await expect(plain()).rejects.toThrow("it is empty, or its disk is not mounted");
+    expect(readdirSync(data)).toEqual([]);
+    const h = await plain({ create: true });
+    await direct(h, A, A);
+    await h.stop();
+    await expect(plain({ create: true })).rejects.toThrow("it was to be made new, and it holds host.sqlite, cloud.sqlite, companies already");
+    // Only the cloud's database left: it knows the companies, and nothing here knows what they paid.
+    rmSync(join(data, "host.sqlite")); rmSync(join(data, "companies"), { recursive: true });
+    await expect(plain()).rejects.toThrow("it holds cloud.sqlite and not the host's own list, so a part of it was lost");
+    await expect(plain({ create: true })).rejects.toThrow("it holds cloud.sqlite already");
+    expect(readdirSync(data).filter((f) => !f.endsWith("-journal"))).toEqual(["cloud.sqlite"]);
+  });
+
+  it("a start that fails at the list leaves the cloud's database free too", async () => {
+    const dir = folder();
+    await (await start(dir)).stop();
+    const bad = failingStatement("host.sqlite", /INSERT INTO files/, "SQLITE_FULL");
+    await expect(start(dir)).rejects.toThrow("database or disk is full");
+    expect(bad.failed()).toBe(1);
+    expect(await direct(await start(dir), A, A)).toEqual({ ok: true, value: { for: A } });
+  });
+
   it("does not start on a folder part of which was lost, and leaves neither a lock nor a lease behind", async () => {
     const dir = folder(), data = join(dir, "data");
     const h = await start(dir);
@@ -455,7 +488,7 @@ describe("the host", () => {
     await expect(start(dir)).rejects.toThrow("the cloud's database is not opened: it is gone, and it was here before");
     writeFileSync(join(data, "cloud.sqlite"), cloud);
     rmSync(join(data, "host.sqlite"));
-    await expect(start(dir)).rejects.toThrow("the host's own list is not opened: it is gone, and it was here before");
+    await expect(start(dir)).rejects.toThrow("the data folder is not opened: it holds cloud.sqlite, companies and not the host's own list, so a part of it was lost");
     writeFileSync(join(data, "host.sqlite"), list);
     await expect(start(dir, { prepare: async () => { throw new Error("a migration failed"); } })).rejects.toThrow("a migration failed");
     expect(await direct(await start(dir), A, A)).toEqual({ ok: true, value: { for: A } });

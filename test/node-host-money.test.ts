@@ -75,7 +75,7 @@ beforeAll(async () => {
   vi.setSystemTime(T0);
   const dir = join(root, "signed");
   mkdirSync(dir);
-  const { host, bank } = await start(dir, { prepare: seedCloud });
+  const { host, bank } = await start(dir, { create: true, prepare: seedCloud });
   signed = await signedAndWaiting(engineStubs(host.namespace)(CO), later);
   expect(bank.fake.creates).toBe(0);
   await host.stop();
@@ -135,7 +135,7 @@ describe("a signed payment on the Node host", { timeout: 120_000 }, () => {
     mkdirSync(dir);
     vi.setSystemTime(T0);
     const env = envOf(null);
-    const first = await start(dir, { prepare: seedCloud, env });
+    const first = await start(dir, { create: true, prepare: seedCloud, env });
     const { until } = await signedAndWaiting(engineStubs(first.host.namespace)(CO), later);
     await first.host.stop();
     vi.setSystemTime(new Date(Date.parse(until) + 1_000));

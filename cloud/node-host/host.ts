@@ -9,9 +9,9 @@
 //   the namespace what ../src/engine/client.ts reaches the objects through
 //
 // Every file this host made is on its list, <dataDir>/host.sqlite: one that is gone or empty afterwards is refused, never
-// made anew. Needs ./register.ts preloaded. No HTTP here. What it does not promise: docs/node-host.md.
+// made anew, and so is a folder without its list: only a start that says so (create) begins one. Needs ./register.ts preloaded. No HTTP here. What it does not promise: docs/node-host.md.
 import type Database from "better-sqlite3";
-import { mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { EngineNamespace } from "../src/engine/client.js";
 import type { HostEnv } from "../src/engine/hostWorker.js";
@@ -30,6 +30,11 @@ const RING_AGAIN_MS = 2_000, RING_AGAIN_MAX_MS = 300_000;
 
 export interface NodeHostOptions {
   dataDir: string;
+  /**
+   * The very first start, on a folder that holds nothing of a host yet: makes it. Refused on one that does, so it cannot be
+   * left on. Without it a folder that is empty, or not there, is refused: a disk that was not mounted looks like that.
+   */
+  create?: boolean;
   lease: LeaseStore;
   leaseOptions?: LeaseOptions;
   /** The Worker's bindings and settings for its engines; the database is this host's own. */
@@ -77,16 +82,19 @@ export class NodeHost {
   private readonly cloud: Database.Database;
 
   private constructor(private readonly o: NodeHostOptions, private readonly lease: LeaseKeeper, private readonly Engine: typeof CompanyEngine) {
-    const listed = join(o.dataDir, "host.sqlite"), companies = join(o.dataDir, "companies");
+    const at = (name: string) => join(o.dataDir, name), companies = at("companies");
+    const kept = ["host.sqlite", "cloud.sqlite", "companies"].filter((name) => existsSync(at(name)));
+    if (o.create && kept.length) throw new LedgerRefused("the data folder", `it was to be made new, and it holds ${kept.join(", ")} already (start it without create)`);
+    if (!o.create && !kept.includes("host.sqlite")) throw new LedgerRefused("the data folder", kept.length ? `it holds ${kept.join(", ")} and not the host's own list, so a part of it was lost` : "it is empty, or its disk is not mounted (create makes a new one)");
     mkdirSync(companies, { recursive: true, mode: 0o700 });
-    // Files without the list that says so: part of the folder was lost.
-    const known = readdirSync(companies).length > 0;
-    this.list = openLedgerFile(listed, { name: "the host's own list", known });
+    this.list = openLedgerFile(at("host.sqlite"), { name: "the host's own list", known: !o.create });
+    let cloud: Database.Database | null = null;
     try {
       this.list.exec("CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, made_at TEXT NOT NULL) WITHOUT ROWID");
-      this.cloud = openLedgerFile(join(o.dataDir, "cloud.sqlite"), { name: "the cloud's database", known: known || this.isListed("cloud") });
+      cloud = openLedgerFile(at("cloud.sqlite"), { name: "the cloud's database", known: !o.create });
       this.enlist("cloud");
-    } catch (e) { this.list.close(); throw e; }
+      this.cloud = cloud;
+    } catch (e) { cloud?.close(); this.list.close(); throw e; }
     this.db = fileD1(this.cloud, () => { lease.check(); });
     const bindings = Object.entries(o.env).map(([k, v]: [string, unknown]) => [k, typeof v === "object" && v !== null ? confirmed(v, lease) : v]);
     this.env = { ...(Object.fromEntries(bindings) as Omit<HostEnv, "DB">), DB: this.db };
