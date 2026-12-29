@@ -67,11 +67,11 @@ import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGA
 import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, wasCorrected, withCorrection } from "./correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { creditedInvoiceNo } from "./creditNo.js";
-import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
+import { isPdf, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
-import type { DeviceWhy, HiddenText } from "./pdfHidden.js";
-import { documentText, einvoiceText } from "./docText.js";
+import { SEEN_WHYS, type HiddenText } from "./pdfHidden.js";
+import { documentText, einvoiceText, paperText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
@@ -223,7 +223,7 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
 }
 
 /** Each way text is hidden, in words. */
-const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
+const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other", drawn: "its digits drawn as other digits than the file says they are", note: "in a note the file does not show, a bookmark or the file's own details" };
 
 /**
  * An invoice from an e-mail the cloud received whose sender Cloudflare Email Routing could not show (SPF, DKIM and DMARC,
@@ -251,13 +251,18 @@ export { DEVICE_WHYS } from "./pdfHidden.js";
 /**
  * A practice invoice made from the values of a person's own PDF, whose own device found text in that PDF that a person does
  * not see (28 Dec 2026; cloud/src/sandboxRoutes.ts, meta seen_on_device). The PDF never came here and neither did the words:
- * only how they were hidden. It can only hold: a word that is not on the list still holds, and nothing sent takes one away.
+ * only how they were hidden, or that words in plain sight try something. It can only hold: a word that is not on the list still holds, and nothing sent takes one away.
  */
-export function deviceFinding(meta: Record<string, string> | undefined): Finding | null {
-  if (!meta?.seen_on_device) return null;
-  const how: Record<DeviceWhy, string> = { ...HOW_HIDDEN, note: "in a note the file does not show" };
-  const said = [...new Set(meta.seen_on_device.split(","))].map((w) => (Object.hasOwn(how, w) ? how[w as DeviceWhy] : "in another way"));
-  return { code: "hidden_text", level: "review", detail: `the person's own device found text a person does not see in the PDF these values are from: ${[...new Set(said)].join("; ")}. The PDF stayed on that device, so nothing of it was read here; a person looks at it there before anything is paid` };
+export function deviceFindings(meta: Record<string, string> | undefined): Finding[] {
+  if (!meta?.seen_on_device) return [];
+  const all = [...new Set(meta.seen_on_device.split(","))], plain = (SEEN_WHYS as readonly string[]).filter((w) => all.includes(w)), unseen = all.filter((w) => !plain.includes(w));
+  const said = [...new Set(unseen.map((w) => (Object.hasOwn(HOW_HIDDEN, w) ? HOW_HIDDEN[w as HiddenText["why"]] : "in another way")))], stayed = "The PDF stayed on that device, so nothing of it was read here; a person looks at it there before anything is paid";
+  return [
+    ...(said.length ? [{ code: "hidden_text", level: "review" as const, detail: `the person's own device found text a person does not see in the PDF these values are from: ${said.join("; ")}. ${stayed}` }] : []),
+    // In plain sight (29 Dec 2026): held as the engine holds the same on a paper it reads itself.
+    ...(plain.includes("to_ai") ? [{ code: "instructions_in_document", level: "review" as const, detail: `the person's own device found words in the PDF these values are from that try to steer who reads it. ${stayed}` }] : []),
+    ...(plain.includes("letters") ? [{ code: "mixed_scripts", level: "review" as const, detail: `the person's own device found a name or an account in the PDF these values are from with letters of another alphabet that look like its own. ${stayed}` }] : []),
+  ];
 }
 
 /**
@@ -492,7 +497,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   else try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
     const own = peppol ? einvoiceText(peppol) : null;
-    const read: PdfRead = own ? { text: fewMarks(own.text), pages: 1 } : await pdfText(bytes, { ledger: db });
+    const read: PdfRead = own ? { text: fewMarks(own.text), pages: 1 } : await paperText(bytes, db);
     if (own?.long) partly = notReadInFull(own.long);
     text = read.text;
     pages = read.pages;
@@ -616,8 +621,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (sent) findings.push(sent);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
-    const onDevice = deviceFinding(again || known ? keptMeta(db, bytes) : meta);
-    if (onDevice) findings.push(onDevice);
+    findings.push(...deviceFindings(again || known ? keptMeta(db, bytes) : meta));
     const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
@@ -834,10 +838,10 @@ async function deviceWarns(db: DB, deps: InboxDeps, id: string | undefined, docS
   const meta = JSON.parse(row.meta_json) as Record<string, string>, had = (meta.seen_on_device ?? "").split(",").filter(Boolean), all = [...new Set([...had, ...seen.split(",")])];
   if (all.length === had.length) return;
   db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, seen_on_device: all.join(",").slice(0, 200) }), docSha);
-  const inv = id ? apInvoice(db, id) : null, said = deviceFinding({ seen_on_device: all.join(",") });
-  if (!inv || !said || inv.status === "paid" || inv.status === "rejected") return;
+  const inv = id ? apInvoice(db, id) : null, said = deviceFindings({ seen_on_device: all.join(",") });
+  if (!inv || !said.length || inv.status === "paid" || inv.status === "rejected") return;
   if (inv.status !== "waiting_cfo") { await recheck(db, deps, [inv.id]); return; }
-  setStatus(db, inv.id, inv.status, "system", { findings: [...inv.findings.filter((f) => !(f.code === said.code && f.detail === said.detail)), said] }, now);
+  setStatus(db, inv.id, inv.status, "system", { findings: [...inv.findings.filter((f) => !said.some((x) => x.code === f.code && x.detail === f.detail)), ...said] }, now);
 }
 
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
@@ -1028,8 +1032,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
       if (letThrough) findings.push(letThrough);
       // Nor what the person's own device found in the PDF its values are from.
-      const onDevice = deviceFinding(keptMeta(db, null, inv.doc_sha256));
-      if (onDevice) findings.push(onDevice);
+      findings.push(...deviceFindings(keptMeta(db, null, inv.doc_sha256)));
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.

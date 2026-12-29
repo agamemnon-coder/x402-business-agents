@@ -17,7 +17,8 @@ describe("the built checks of /rob", () => {
     expect(ROB_WORKER_SHA256).toBe(createHash("sha256").update(ROB_WORKER_JS).digest("hex"));
     expect(ROB_WORKER_PATH).toBe(`/assets/purser-rob-${ROB_WORKER_SHA256.slice(0, 12)}.js`);
   });
-  it("are at most 125 KB compressed", () => { expect(brotliCompressSync(ROB_WORKER_JS).length).toBeLessThan(125_000); });
+  // 29 Dec 2026, was 125,000: orders to change an account, a reader spoken to as a language model and look-alike letters in an account (src/ap/paperWords.ts), 1,400 bytes.
+  it("are at most 127 KB compressed", () => { expect(brotliCompressSync(ROB_WORKER_JS).length).toBeLessThan(127_000); });
   it("make no code from text, open no connection and keep nothing", () => {
     for (const re of [/\beval\(/, /new Function/, /\bfetch\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /localStorage|sessionStorage|indexedDB/, /importScripts/, /document\.cookie/]) expect(ROB_WORKER_JS).not.toMatch(re);
   });

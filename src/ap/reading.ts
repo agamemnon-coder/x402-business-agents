@@ -6,6 +6,7 @@
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
 import { accountToPay, bare } from "./accountPrinted.js";
+import { strokeOrder } from "./labels.js";
 import { bicIn } from "./bic.js";
 import { headingRows } from "./headingRows.js";
 import { referenceIn } from "./paymentRef.js";
@@ -107,12 +108,14 @@ export function realDate(s: string | null | undefined): s is string {
 const SHORT_YEAR_DAYS = { past: 730, ahead: 365 };
 
 /** A written date as YYYY-MM-DD, or "": ISO, day-month-year with - . or /, or with the month in words. */
-export function readDate(text: string, now = new Date()): string {
+export function readDate(text: string, now = new Date(), order: ReturnType<typeof strokeOrder> = "day"): string {
   const s = text.trim().toLowerCase();
   let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(s);
-  if (m) return ymd(Number(m[3]), Number(m[2]), Number(m[1]));
+  m = /(\d{1,2})([./-])(\d{1,2})[./-](\d{4})/.exec(s);
+  // "12/03/2026": which of the two is the month is the paper's own habit (./labels.ts strokeOrder); not known, it is not read.
+  if (m && m[2] === "/" && order !== "day" && m[1] !== m[3]) return order === "month" ? ymd(Number(m[4]), Number(m[1]), Number(m[3])) : "";
+  if (m) return ymd(Number(m[4]), Number(m[3]), Number(m[1]));
   // "03-12-26" (24 Dec 2026): the day first and a year close to today. "26-12-03" and "26-11-27" may start with the year:
   // left for a person, because the duplicate checks measure from this date.
   m = /(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{2})(?![\d]|[./-]\d)/.exec(s);
@@ -386,7 +389,7 @@ const TOTAL_LABELS = label([
 ]);
 /** Total labels by rank: the amount to pay first, a document total next, a bare "Total" last. */
 const TOTAL_TIERS = [
-  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|(?:totaal\\s+)?(?:door\\s+u\\s+)?te\\s+(?:betalen|voldoen)(?:\\s+bedrag)?|bedrag\\s+te\\s+(?:betalen|voldoen)|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|(?:totaal\\s+)?(?:door\\s+u\\s+|nog\\s+)?te\\s+(?:betalen|voldoen)(?:\\s+bedrag)?|(?:nog\\s+)?openstaand(?:\\s+bedrag)?|noch\\s+zu\\s+zahlen|restbetrag|bedrag\\s+te\\s+(?:betalen|voldoen)|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
   // 18 Dec 2026 (the accountant's credit notes): the amount a credit note credits, its own label in three languages.
   new RegExp(`^(?:gutschrifts?betrag|gutschrift(?:s)?summe|creditbedrag|total\\s+credit(?:ed)?|credit\\s+(?:note\\s+)?total|amount\\s+credited)${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|totaal\\s+(?:factuur)?bedrag|(?:totaal\\s+)?factuurbedrag|(?:totaal\\s+)?notabedrag|factuurtotaal|eindtotaal|eindbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
@@ -1013,10 +1016,10 @@ function firstMatch(text: string, re: RegExp): string {
  * the street "Datenallee 12" read as "Date" with the value "nallee 12", and the real date below it was never reached),
  * and a labelled line that holds no date is passed over ("Date Street 4" is an address, not an empty date).
  */
-function labelledDate(text: string, labels: string): string {
+function labelledDate(text: string, labels: string, order: ReturnType<typeof strokeOrder>): string {
   const re = new RegExp(`^[ \\t]*(?:${labels})(?:[ \\t]*:[ \\t]*|[ \\t]+)(.+)$`, "gimu");
   for (const m of text.matchAll(re)) {
-    const d = readDate(m[1]!);
+    const d = readDate(m[1]!, undefined, order);
     if (d) return d;
   }
   return "";
@@ -1113,7 +1116,7 @@ export function parseApFallback(text: string): ApReading {
   // 27 Dec 2026: what a row of headings says with its values below it, read only where no line says it by itself.
   const rows = headingRows(text);
   const invoiceNo = credit ? credit.own : numberIn(text) || numberIn(rows);
-  const dated = (labels: string): string => labelledDate(text, labels) || labelledDate(rows, labels);
+  const order = strokeOrder(text), dated = (labels: string): string => labelledDate(text, labels, order) || labelledDate(rows, labels, order);
   const due = dated("due\\s+date|payment\\s+due|due|vervaldatum|vervaldag|vervalt\\s+op|uiter(?:st|lijk)e\\s+betaaldatum|(?:uiterlijk\\s+)?te\\s+(?:betalen|voldoen)\\s+(?:v[óo][óo]r|op|uiterlijk(?:\\s+op)?)|(?:graag\\s+)?betalen\\s+(?:v[óo][óo]r|uiterlijk(?:\\s+op)?)|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
   const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",

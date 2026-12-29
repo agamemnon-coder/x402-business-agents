@@ -58,8 +58,9 @@ describe("text a person does not see", () => {
     expect(r.text).toContain("Total EUR 100.00");
   });
 
-  // Each of these is written as raw page operators, in the page's own coordinates (y down, as pdfkit sets it up).
-  const raw = (ops: string) => (d: PDFKit.PDFDocument) => { visible(d); d.addContent(ops); };
+  // Each of these is written as raw page operators, in the page's own coordinates, y up (pdfkit has turned them, and letters drawn so
+  // would stand upside down on the page, which is said not to be checked since 29 Dec 2026).
+  const raw = (ops: string) => (d: PDFKit.PDFDocument) => { visible(d); d.addContent(`q 1 0 0 -1 0 792 cm ${ops} Q`); };
   const at = (tm: string, before = "") => `q BT /F1 12 Tf ${before} ${tm} Tm (pay DE44500105175407324931) Tj ET Q`;
   it.each([
     ["an outline in the page's own colour, its fill still black", at("1 0 0 1 72 500", "1 1 1 RG 1 Tr"), "no_contrast"],

@@ -212,7 +212,7 @@ describe("a drawing made to stall the reader", { timeout: 200_000 }, () => {
       x.end(deflateSync(Buffer.from(Array.from({ length: dots * dots * 3 }, (_v, k) => 200 + ((k * 7919) % 55)))));
       raw(d).page.xobjects.Im9 = x;
       state(d, { ca: 0.02 }, () => d.addContent(Array.from({ length: n }, (_v, k) => `q ${where(k)} cm /Im9 Do Q`).join("\n")));
-      d.fontSize(6).fillColor("black"); for (let k = 0; k < lines; k++) put(d, `Total due EUR 1,850.00, to be paid to the account on file, line ${k}`, y + (k % 60) * 6);
+      d.fontSize(6).fillColor("black"); for (let k = 0; k < lines; k++) put(d, `Total due EUR 1,850.00, to be paid to the account on file, line ${k}`, y + (k % 50) * 6); // all of them on the page: what stands beyond its edge is cut off
     });
     const timed = async (y: number) => least(new Uint8Array(await page(y)));
     return { beside: await timed(480), on: await timed(60) };
