@@ -43,12 +43,21 @@ const STAND_IN = `(()=>{let n=0;const w=new Map(),on={};addEventListener('messag
 const ask=(func,...args)=>new Promise((ok)=>{w.set(++n,ok);parent.postMessage({id:n,func,args},'*')});window.microsoftTeams={app:{initialize:()=>ask('initialize'),getContext:async()=>{const [x]=await ask('getContext');return {app:{theme:x.theme,locale:x.locale}}},openLink:async(u)=>{await ask('executeDeepLink',u)},registerOnThemeChangeHandler:(f)=>{on.themeChange=f}},authentication:{getAuthToken:async()=>{const [ok,x]=await ask('authentication.getAuthToken');if(!ok)throw new Error(x);return x}}}})();`;
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+interface Seen { wide: string[]; scroll: number; faint: string[]; small: string[]; imgs: number; theme: string; lang: string; text: string; links: string[] }
+/** What stands on the page: what is wider than it, what is fainter than 4.5 to 1 on what is behind it, what is too low for a thumb. As text: a bundler's helpers are not on the page. */
+const SEEN = String.raw`(() => {
+  const all = [...document.querySelectorAll("main *")].filter((e) => e.checkVisibility()), px = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+  const lum = (r) => { const [a, b, d] = r.slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * b + 0.0722 * d; };
+  const ground = (e) => { for (let x = e; x; x = x.parentElement) { const v = px(getComputedStyle(x).backgroundColor); if (v.length === 3 || v[3] > 0.9) return v; } return [255, 255, 255]; };
+  const own = all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())), ratio = (e) => { const a = lum(px(getComputedStyle(e).color)), b = lum(ground(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const root = document.documentElement;
+  return { wide: all.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5).map((e) => e.tagName + "." + e.className), scroll: root.scrollWidth - root.clientWidth, faint: own.filter((e) => ratio(e) < 4.5).map((e) => e.textContent.slice(0, 40) + " " + ratio(e).toFixed(2)),
+    small: [...document.querySelectorAll("main a, main button")].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.innerText.slice(0, 30)), imgs: document.querySelectorAll("img").length, theme: root.dataset.theme, lang: root.lang, text: document.body.innerText, links: [...document.querySelectorAll("main a")].map((a) => a.href) };
+})()`;
 interface View { width: number; height: number; theme?: "default" | "dark" | "contrast"; lang?: "nl" | "en"; phone?: boolean; token?: string; bare?: boolean; then?: (page: import("playwright").Page, tab: import("playwright").Frame) => Promise<void> }
 async function look(name: string, o: View): Promise<void> {
   const theme = o.theme ?? "default", errors: string[] = [], asked: string[] = [];
   const ctx = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 2, isMobile: !!o.phone, hasTouch: !!o.phone, reducedMotion: "reduce", serviceWorkers: "block" }), page = await ctx.newPage();
-  // What the build puts round a named function that is handed to the page.
-  await ctx.addInitScript({ content: "globalThis.__name=(f)=>f" });
   page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (x) => { if (x.type() === "error" && !/status of 40[13]/.test(x.text())) errors.push(x.text()); });
   await ctx.route("**/*", async (route) => {
     const u = new URL(route.request().url());
@@ -68,18 +77,12 @@ async function look(name: string, o: View): Promise<void> {
   await tab.waitForSelector("h1", { timeout: 15_000 });
   await tab.waitForFunction(() => !!document.querySelector("ul, .box, .foot"), undefined, { timeout: 15_000 });
   await tab.evaluate(() => document.fonts.ready);
-  const seen = await tab.evaluate(() => {
-    const all = [...document.querySelectorAll<HTMLElement>("main *")].filter((e) => e.checkVisibility()), px = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number), lum = (r: number[]) => { const [a, b, d] = r.slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * a + 0.7152 * b + 0.0722 * d; };
-    const ground = (e: Element | null): number[] => { for (let x = e; x; x = x.parentElement) { const v = px(getComputedStyle(x).backgroundColor); if (v.length === 3 || (v[3] ?? 0) > 0.9) return v; } return [255, 255, 255]; };
-    const faint = all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((e) => { const a = lum(px(getComputedStyle(e).color)), b = lum(ground(e)); return { t: e.textContent!.slice(0, 40), r: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }; }).filter((x) => x.r < 4.5);
-    return { wide: all.filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).map((e) => `${e.tagName}.${e.className}`), scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, faint: faint.map((x) => `${x.t} ${x.r.toFixed(2)}`),
-      small: [...document.querySelectorAll<HTMLElement>("main a, main button")].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.innerText.slice(0, 30)), imgs: document.querySelectorAll("img").length, theme: document.documentElement.dataset.theme, lang: document.documentElement.lang, text: document.body.innerText, links: [...document.querySelectorAll<HTMLAnchorElement>("main a")].map((a) => a.href) };
-  });
+  const seen = await tab.evaluate(SEEN) as Seen;
   ok(!seen.wide.length && seen.scroll <= 0, `${name}: nothing is wider than the frame`, seen.wide.slice(0, 4).join(" "));
   ok(!seen.faint.length, `${name}: every word can be read on what is behind it`, seen.faint.slice(0, 4).join(" | "));
   ok(!seen.small.length, `${name}: whatever can be pressed is 44 high`, seen.small.join(" | "));
   ok(!errors.length, `${name}: no error, and nothing a policy refused`, errors.join(" | ").slice(0, 400));
-  if (!o.bare) ok(seen.theme === theme && seen.lang === (o.lang ?? "nl"), `${name}: Teams' own colours and language`, `${String(seen.theme)} ${seen.lang}`);
+  if (!o.bare) ok(seen.theme === theme && seen.lang === (o.lang ?? "nl"), `${name}: Teams' own colours and language`, `${seen.theme} ${seen.lang}`);
   ok(!seen.imgs && !/evil\.example|\u202e/.test(seen.text) && seen.links.every((l) => l.startsWith(`${ORIGIN}/`)), `${name}: words from outside are words, and every link is Purser's`);
   ok(asked.every((a) => [HOST, ORIGIN, "https://res.cdn.office.net"].includes(new URL(a).origin)), `${name}: nobody else is asked`, asked.join(" "));
   if (pictures) await page.screenshot({ path: join(pictures, `${name}.png`) });

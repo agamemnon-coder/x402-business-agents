@@ -29,7 +29,8 @@ export const resourceOf = (host: string, clientId: string, messages: boolean): s
 
 /** What is wrong with a JSON file by one of Microsoft's schemas (draft 04, whose few words used there mean the same to ajv); nothing: it is right. */
 export function schemaProblems(value: unknown, schema: "MicrosoftTeams" | "MicrosoftTeams.Localization"): string[] {
-  const { $schema: _draft, ...s } = JSON.parse(file(`schema/${schema}.schema.json`).toString("utf8")) as Record<string, unknown>;
+  const s = JSON.parse(file(`schema/${schema}.schema.json`).toString("utf8")) as Record<string, unknown>;
+  delete s.$schema;
   const check = new Ajv({ strict: false, allErrors: true, unicodeRegExp: false, formats: { uri: (v: string) => URL.canParse(v), email: /^\S+@\S+$/ } }).compile(s);
   return check(value) ? [] : (check.errors ?? []).map((e: ErrorObject) => `${e.instancePath || "/"} ${e.message ?? ""}${e.params.additionalProperty ? ` (${String(e.params.additionalProperty)})` : ""}`);
 }

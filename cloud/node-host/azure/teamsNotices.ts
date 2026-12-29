@@ -164,7 +164,13 @@ export class Notices {
     const o = { now, lang: tie.lang, origin: this.d.origin };
     const sent = () => sql.run("UPDATE teams_notices SET sent_at = ? WHERE tenant_id = ? AND user_id = ?", [this.d.now().toISOString(), t, u]);
     // The person just asked for it, so also in the quiet hours; and it shows them at once whether it works.
-    if (r.hello === 1) { await this.d.bot.post(await there(), helloMessage(tie.lang, this.d.origin)); await sql.run("UPDATE teams_notices SET hello = 0 WHERE tenant_id = ? AND user_id = ?", [t, u]); await sent(); }
+    if (r.hello === 1) {
+      const hello = (n: 0 | 1) => sql.run("UPDATE teams_notices SET hello = ? WHERE tenant_id = ? AND user_id = ?", [n, t, u]);
+      // Noted first: where only the answer is lost it is not sent again and again.
+      await hello(0);
+      try { await this.d.bot.post(await there(), helloMessage(tie.lang, this.d.origin)); } catch (e) { if (!(e instanceof BotRefused && e.status === 0)) await hello(1); throw e; }
+      await sent();
+    }
     const clockNow = localClock(now);
     if (!isQuiet(clockNow, r.quiet_from, r.quiet_to)) {
       const had = new Map((await sql.all<Message>("SELECT * FROM teams_messages WHERE tenant_id = ? AND user_id = ?", [t, u])).map((m) => [m.invoice_id, m]));
@@ -177,7 +183,9 @@ export class Notices {
         if (m && await stands()) { await this.d.bot.post(await there(), m); await sent(); }
       }
       const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };
-      for (const p of [...items].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
+      // What waits for a signature before what is stopped: a heap of false invoices, which the checks stop, holds up no real one.
+      const first = (p: Payment): string => `${p.state === "waits" ? 0 : 1}${p.due ?? "9999"}`;
+      for (const p of [...items].sort((a, b) => first(a).localeCompare(first(b)))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
       // The invoice is not in Purser any more: its message goes too.
       for (const m of had.values()) if (!seen.has(m.invoice_id) && (m.activity || m.needs === 1)) {
         if (!(await stands())) return;
@@ -202,10 +210,12 @@ export class Notices {
       if (!(await by.stands())) return "stop";
       let id: string;
       try { id = await bot.post(await by.there(), activity); } catch (e) {
-        if (!(e instanceof BotRefused) || e.kind !== "busy" || e.status !== 0) throw e;
-        // Nobody knows whether it arrived: again, a few times, and then it counts as told. The tab and the morning have it all the same.
+        if (!(e instanceof BotRefused) || !(e.status === 0 || unfit(e))) throw e;
+        // Nobody knows whether it arrived, or Teams does not take this very one: again, a few times, and then it counts as told. The tab and
+        // the morning have it all the same.
         const tries = (was?.tries ?? 0) + 1, over = tries >= MOST_TRIES;
         await keep({ activity: was?.activity ?? null, old: null, tries, next_at: over ? 0 : o.now.getTime() + 2 ** tries * MINUTE, says: over ? "" : was?.says_sha256 ?? "", ...(over ? {} : { state: was?.state ?? "new" }) });
+        if (unfit(e)) { this.unfitSaid(t, e); return; }
         throw e;
       }
       await keep({ activity: id, old: was?.activity ?? null });
@@ -219,6 +229,8 @@ export class Notices {
     if (by.full.change ||= !(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }))) return;
     if (!(await by.stands())) return "stop";
     try { await bot.change(await by.there(), was.activity, activity); } catch (e) {
+      // One that Teams does not take keeps no other waiting: it stays as it was, with its time, until its words change.
+      if (unfit(e)) { this.unfitSaid(t, e); await keep({ activity: was.activity, old: null }); return; }
       if (!(e instanceof BotRefused && e.kind === "gone")) throw e;
       // Not there any more, so nothing can be changed. It is told anew when it needs the person anew.
       await keep({ activity: null, old: null });
@@ -227,9 +239,12 @@ export class Notices {
     await keep({ activity: was.activity, old: null });
   }
 
+  private unfitSaid(t: string, e: BotRefused): void { logEvent("error", "teams_message_unfit", { tenant: t, status: e.status }, this.d.now()); }
   /** Gone already is gone. */
   private async remove(c: Chat, id: string): Promise<void> { try { await this.d.bot.remove(c, id); } catch (e) { if (!(e instanceof BotRefused && e.kind === "gone")) throw e; } }
 }
 
+/** Teams looked at this one message and does not take it; that says nothing of the next. */
+const unfit = (e: unknown): e is BotRefused => e instanceof BotRefused && (e.status === 400 || e.status === 413);
 /** What rings: something to sign, or something stopped, that is this person's to decide. */
 const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped");

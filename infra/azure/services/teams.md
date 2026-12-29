@@ -82,7 +82,7 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Purser believes Microsoft about who is signed in to Teams.** Whoever takes that account over sees the list, and only that.
 - **Microsoft's script runs in the tab.** Teams shows no tab without it. It is held to one exact file by its hash; it could read what the tab shows, as Teams itself can.
 - **The tab shows what the cloud's copy of the record says**, which follows the engine after each act. The page in Purser is the one that counts.
-- **A message can come twice**, when Teams took it and its answer was lost: three times at most. The summary is missed rather than sent twice.
+- **A message can come twice**, when Teams took it and its answer was lost: three times at most. Only the last one is kept up to date; each says from when it is. The summary is missed rather than sent twice.
 - **A message is up to a minute late**, and everybody is looked at one after the other. With many people it takes longer.
 - **It comes beside the notice in a channel**, where a company has that on (Connections, Alerts): both are sent, and only this one changes.
 - **Someone else's payments are not hidden.** An owner beside a CFO sees what waits for the CFO, as in Purser itself.

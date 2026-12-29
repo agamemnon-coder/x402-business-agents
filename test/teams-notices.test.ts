@@ -180,6 +180,12 @@ describe("who gets none, and when none is sent", () => {
     wait(60); await round();
     expect(ms.there()).toHaveLength(NEW_AN_HOUR + 8);
   });
+  it("a heap of stopped invoices does not hold up one that waits for a signature", async () => {
+    await on();
+    for (let i = 0; i < NEW_AN_HOUR + 8; i++) await invoice(c, A.id, `AP-${100 + i}`, { status: "blocked", due: "2026-10-01", findings: [{ code: "bank_details_changed" }] });
+    await invoice(c, A.id, "AP-900"); await round();
+    expect(heads()[0]).toBe("Wacht op je passkey");
+  });
   it("a body that does not fit is refused, and a summary in the quiet hours", async () => {
     await tie(c, ms, A);
     for (const b of [{}, { on: true, quiet_from: "25:00" }, { on: true, summary_at: "8" }, { on: false, summary_at: null }, { on: true, more: 1 }, { on: "yes" }]) expect((await set(b)).status, JSON.stringify(b)).toBe(400);
@@ -238,6 +244,20 @@ describe("when Teams does not do as asked", () => {
     expect(ms.messages).toHaveLength(3);
     ms.wrong = null; wait(20); await t.round();
     expect(ms.messages).toHaveLength(3);
+  });
+  it("the first message, with its answer lost, is not sent again and again", async () => {
+    await tie(c, ms, A);
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? "lost" : null);
+    expect((await set({ on: true })).json.notices).toMatchObject({ on: true, trouble: "busy" });
+    for (let i = 0; i < 4; i++) { wait(10); await t.round(); }
+    expect(ms.messages).toHaveLength(1);
+  });
+  it("one message Teams does not take keeps no other waiting", async () => {
+    await on(); await invoice(c, A.id, "AP-1", { vendor: "Unfit" , due: "2026-11-11" }); await invoice(c, A.id, "AP-2");
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) && ms.calls.at(-1)!.body.includes("Unfit") ? new Response("", { status: 400 }) : null);
+    for (let i = 0; i < 6; i++) { wait(15); await t.round(); }
+    expect(ms.there().map((m) => wordsOf(m).split("\n")[2])).toEqual(["Bergtex Textil GmbH"]);
+    expect(ms.calls.filter((x) => x.body.includes("Unfit"))).toHaveLength(3);
   });
   it("stopped between the new message and taking the old one away: the old one goes at the next run", async () => {
     await on(); await invoice(c, A.id, "AP-1"); await audit(c, A.id, "proposal.created", "P-AP-1"); await round();
