@@ -268,8 +268,8 @@ try {
     }
     await ctx.close(); for (const size of PHONES) await onPhone(lang, size); await toPaid(lang); await withTick(lang, false); await withTick(lang, true);
   }
-  // What the policy says of the frame's own two tries above can come late: those two addresses, refused by the frame's policy, and nothing else.
-  const left = seen.filter((x) => !(/Content Security Policy/.test(x) && /\/v1\/me|purseragent\.example/.test(x)));
+  // What the policy says of the tries made in the frame above can come late: those two addresses and the script it may not load, and nothing else.
+  const left = seen.filter((x) => !(/Content Security Policy/.test(x) && /\/v1\/me|purseragent\.example/.test(x) || /requires 'TrustedScriptURL' assignment/.test(x)));
   ok(left.length === 0, `no console error: ${left.join(" | ").slice(0, 500)}`);
 } catch (e) { failed++; for (const p of [...browser.contexts(), ...phones.contexts()].flatMap((x) => x.pages())) { console.log("at", p.url(), (await p.innerText("#view").catch(() => "")).slice(0, 500).replace(/\s+/g, " "), "|", seen.join(" | ").slice(0, 600)); if (shots) await p.screenshot({ path: join(shots, "failed.png") }).catch(() => undefined); } console.log("FAIL ", e instanceof Error ? e.stack?.slice(0, 900) : e); }
 finally { await browser.close(); await phones.close(); server.close(); server1.close(); rmSync(dir, { recursive: true, force: true }); }
