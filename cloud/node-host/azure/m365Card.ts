@@ -9,6 +9,7 @@ const WORDS = {
     title: "Microsoft 365", lede: "Purser takes invoices from one Outlook folder, tells you in Teams when a payment waits for you, and files each paid invoice with its proof. Nothing there can approve a payment: only your passkey in Purser can.",
     on: "Connected", off: "Not connected", as: "Account", last: "Last look", never: "Not yet",
     t_signed_out: "Microsoft refused the last look. Purser tries again; if this stays, connect again.", t_forbidden: "Microsoft does not let this account do that. An administrator of your Microsoft 365 may have to allow it. Purser tries again each hour.",
+    t_not_found: "Microsoft does not find a folder you chose any more. Choose it again below.",
     t_busy: "Microsoft did not answer the last time. Purser tries again by itself.", t_agreement: "Your company's own invoices are not open in Purser yet, so nothing in Outlook is read.", t_purser: "The last look went wrong in Purser. It tries again by itself.",
     e_refused: "Microsoft took the connection back, for instance after a new password. Connect again: Purser goes on where it was.", e_person_left: "The person who connected this left the company in Purser, so the connection ended. Connect it with another account.",
     mail: "Invoices from Outlook", mail_why: "You choose one folder. A mail that comes into it with an attachment comes into Purser once, from now on. Purser changes nothing in Outlook.",
@@ -26,6 +27,7 @@ const WORDS = {
     title: "Microsoft 365", lede: "Purser haalt facturen op uit één map in Outlook, zegt in Teams wanneer een betaling op je wacht, en bergt elke betaalde factuur op met het bewijs. Niets daar kan een betaling goedkeuren: dat kan alleen jouw passkey in Purser.",
     on: "Gekoppeld", off: "Niet gekoppeld", as: "Account", last: "Laatst gekeken", never: "Nog niet",
     t_signed_out: "Microsoft weigerde de laatste keer. Purser probeert het opnieuw; blijft dit staan, koppel dan opnieuw.", t_forbidden: "Microsoft laat dit account dat niet doen. Misschien moet een beheerder van jullie Microsoft 365 het toestaan. Purser probeert het elk uur opnieuw.",
+    t_not_found: "Microsoft vindt een map die je koos niet meer. Kies haar hieronder opnieuw.",
     t_busy: "Microsoft gaf de laatste keer geen antwoord. Purser probeert het vanzelf opnieuw.", t_agreement: "De eigen facturen van jullie bedrijf staan nog niet open in Purser, dus er wordt niets in Outlook gelezen.", t_purser: "De laatste keer ging er iets mis in Purser. Het probeert het vanzelf opnieuw.",
     e_refused: "Microsoft trok de koppeling in, bijvoorbeeld na een nieuw wachtwoord. Koppel opnieuw: Purser gaat verder waar het was.", e_person_left: "Wie dit koppelde, is in Purser uit het bedrijf. Daarom is de koppeling gestopt. Koppel met een ander account.",
     mail: "Facturen uit Outlook", mail_why: "Je kiest één map. Een mail die daar vanaf nu in komt en een bijlage heeft, komt één keer in Purser. In Outlook verandert Purser niets.",
@@ -70,7 +72,7 @@ async function moreConnections(m,q){
     if(!s.mail.folder)return part('mail',m3('no_folder'),[el('div','row2',[press(m3('pick'),'primary','inbox',choose)]),box]);
     const n=counts([['n_in',s.mail.filed],['n_busy',s.mail.busy],['n_no',s.mail.refused],['n_alone',s.mail.left_alone]]);
     return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),note(m3('sender')),
-      el('div','row2',[press(m3('look'),'','search',async()=>{await post('run');await draw();tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()})]),box]);
+      el('div','row2',[press(m3('look'),'','search',async()=>{const r=await post('run');await draw();if(!(r.last_run&&r.last_run.trouble))tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()})]),box]);
   }
   function teamsPart(alerts){
     if(!alerts)return null;

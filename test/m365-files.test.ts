@@ -79,6 +79,11 @@ describe("a paid invoice and its proof", () => {
     expect(pdfs()).toEqual(["2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001 proof.pdf", "2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001.pdf", "2026/12/2026-12-01 Bergtex Textil GmbH AP-1004 proof.pdf", "2026/12/2026-12-01 Bergtex Textil GmbH AP-1004.pdf"]);
     expect(new TextDecoder().decode(anna.files.find((f) => f.name.endsWith("AP-1001.pdf"))!.bytes)).toBe("%PDF invoice AP-1001");
     expect(asked.every((x) => x.startsWith(A.id))).toBe(true);
+    // Chosen on the first of December in Amsterdam, that one is still found.
+    await c.env.sql.run("UPDATE m365_places SET since = '2026-12-01'"); await c.env.sql.run("DELETE FROM m365_files"); anna.files = anna.files.filter((f) => !f.name.endsWith(".pdf"));
+    await m.run(A.id);
+    expect(pdfs()).toEqual(["2026/12/2026-12-01 Bergtex Textil GmbH AP-1004 proof.pdf", "2026/12/2026-12-01 Bergtex Textil GmbH AP-1004.pdf"]);
+    await c.env.sql.run("UPDATE m365_places SET since = '2026-11-01'");
     // Paid before this month: not looked for.
     await paid(A, "AP-0900", { at: "2026-10-30T10:00:00.000Z" });
     await m.run(A.id);
@@ -149,6 +154,15 @@ describe("a paid invoice and its proof", () => {
     expect(pdfs()).toHaveLength(2);
     hour(); await m.run(A.id);
     expect(pdfs()).toHaveLength(4);
+  });
+  it("the Outlook folder is gone: said, and what is paid is filed all the same", async () => {
+    await connect(c, ms, A, anna, ["mail"]);
+    await c.req("POST", "/v1/m365/mail", { key: A.session, headers: up, body: { folder_id: "f-invoices" } });
+    await paid(A, "AP-1001");
+    ms.wrong = (_m, u) => (u.pathname.endsWith("/messages/delta") ? new Response(JSON.stringify({ error: { code: "ErrorItemNotFound" } }), { status: 404 }) : null);
+    await m.run(A.id);
+    expect(pdfs()).toHaveLength(2);
+    expect((await c.req("GET", "/v1/m365", { key: A.session })).json.last_run).toMatchObject({ trouble: "not_found" });
   });
   it("stopped by an owner: nothing more is written", async () => {
     await to({ to: null });

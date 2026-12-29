@@ -13,7 +13,7 @@ import { clean } from "../../../src/workplace/http.js";
 import { ConnectRefused } from "../../src/connect.js";
 import { sha256Hex } from "../../src/crypto.js";
 import type { EngineApi } from "../../src/engine/api.js";
-import { localDay, localMonth } from "../../src/localDay.js";
+import { dayStart, localDay, localMonth } from "../../src/localDay.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { GraphRefused, idIn, type Graph } from "./m365Graph.js";
@@ -173,7 +173,7 @@ export class FilesOut {
     const p = await this.place(tenantId);
     if (!p) return;
     const db = new TenantDb(this.d.sql, tenantId);
-    const { rows } = await db.upTo<{ id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string }>("invoices", { status: "paid", updated_at: { op: ">=", v: p.since } }, { order: ["updated_at", "id"], max: 10_000 });
+    const { rows } = await db.upTo<{ id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string }>("invoices", { status: "paid", updated_at: { op: ">=", v: dayStart(p.since) } }, { order: ["updated_at", "id"], max: 10_000 });
     const over = new Set((await this.d.sql.all<{ what: string }>("SELECT what FROM m365_files WHERE tenant_id = ? AND place = ? AND (state IN ('there', 'none', 'stuck') OR next_at > ?)", [tenantId, placeOf(p), this.d.now().getTime()])).map((r) => r.what));
     let left = FILES_A_RUN;
     for (const inv of rows) {

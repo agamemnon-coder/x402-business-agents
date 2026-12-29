@@ -52,7 +52,7 @@ const RUN_TABLE = "CREATE TABLE IF NOT EXISTS m365_runs (tenant_id TEXT PRIMARY 
 export const M365_TABLES = ["m365_connections", "m365_states", "m365_folders", "m365_mail", "m365_places", "m365_files", "m365_runs"] as const;
 
 /** What the page says of the last run, by a word of ours (./m365Card.ts has the sentence). */
-type Trouble = "signed_out" | "forbidden" | "busy" | "agreement" | "purser";
+type Trouble = "signed_out" | "forbidden" | "not_found" | "busy" | "agreement" | "purser";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const CODE = /^[\x21-\x7e]{1,4096}$/, STATE = /^[A-Za-z0-9_-]{16,200}$/;
@@ -115,21 +115,26 @@ export function m365(d: M365Deps): M365 {
   const going = new Map<string, Promise<void>>();
   async function once(tenantId: string): Promise<void> {
     let trouble: Trouble | null = null, wait = 0;
-    try {
-      // Asked for also when there is nothing to do: a refresh token nobody uses dies after 90 days, and an owner should hear that it did.
-      if (await connections.token(tenantId) === null) return;
-      const on = await parts(tenantId);
-      if (on.includes("mail")) {
-        // Without the company's recorded agreement its own invoices are not taken in, so its mailbox is not read either.
-        if (await mail.closed(tenantId)) trouble = "agreement";
-        else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => connections.stands(tenantId, "mail")); });
+    /** One thing the company switched on. Its trouble is kept for the page, and is no reason to leave the other undone, unless it is the account's. */
+    const part = async (run: () => Promise<void>): Promise<boolean> => {
+      try { await run(); return true; } catch (e) {
+        const g = e instanceof GraphRefused ? e : null;
+        trouble ??= g ? (g.kind === "signed_out" || g.kind === "forbidden" || g.kind === "not_found" ? g.kind : "busy") : e instanceof ConnectRefused ? "busy" : "purser";
+        wait = Math.max(wait, g?.waitMs ?? 0, g?.kind === "forbidden" || g?.kind === "not_found" ? 3_600_000 : 0);
+        logEvent("warn", "m365_run_failed", { tenant: tenantId, trouble, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now());
+        return !!g && g.kind !== "signed_out" && g.status !== 429 && g.status !== 0;
       }
-      const to = (await files.view(tenantId)).kind;
-      if (to && on.includes(to)) await withGraph(tenantId, async (g) => { const stands = () => connections.stands(tenantId, to); await files.paid(tenantId, g, stands); await files.workbooks(tenantId, g, stands); });
-    } catch (e) {
-      if (e instanceof GraphRefused) { trouble = e.kind === "signed_out" || e.kind === "forbidden" ? e.kind : "busy"; wait = e.waitMs || (e.kind === "forbidden" ? 3_600_000 : 0); } else trouble = e instanceof ConnectRefused ? "busy" : "purser";
-      logEvent("warn", "m365_run_failed", { tenant: tenantId, trouble, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now());
-    }
+    };
+    let on: Part[] = [];
+    // Asked for also when there is nothing to do: a refresh token nobody uses dies after 90 days, and an owner should hear that it did.
+    const goesOn = await part(async () => { if (await connections.token(tenantId) !== null) on = await parts(tenantId); }) && await part(async () => {
+      if (!on.includes("mail")) return;
+      // Without the company's recorded agreement its own invoices are not taken in, so its mailbox is not read either.
+      if (await mail.closed(tenantId)) trouble = "agreement";
+      else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => connections.stands(tenantId, "mail")); });
+    });
+    const to = (await files.view(tenantId)).kind;
+    if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const stands = () => connections.stands(tenantId, to); await files.paid(tenantId, g, stands); await files.workbooks(tenantId, g, stands); }));
     if ((await connections.view(tenantId)).status === "connected") await noted(tenantId, trouble, wait);
   }
   /** One run of a company at a time: a press on the button while one goes on gets that one. */
@@ -194,6 +199,7 @@ export function m365(d: M365Deps): M365 {
       await ownerNow(c); await need(t, "mail"); await requireOwnInvoicesOpen(sql, t, c.now);
       const f = await withGraph(t, (g) => mail.choose(t, g, id, user)).catch(said);
       if (!f) throw new ConnectRefused(404, say("no_folder"));
+      await noted(t, null);
       await event(t, "m365.mail_on", user, { person: user, name: f.name });
       return json(200, { mail: await mail.view(t) });
     } },
@@ -204,6 +210,7 @@ export function m365(d: M365Deps): M365 {
       const to = b;
       await ownerNow(c); await need(t, to.to);
       await withGraph(t, (g) => (to.to === "onedrive" ? files.chooseOneDrive(t, g, user) : files.chooseSharePoint(t, g, to.link, user))).catch(said);
+      await noted(t, null);
       const v = await files.view(t);
       await event(t, "m365.files_on", user, { person: user, name: v.folder ?? "" });
       return json(200, { files: v });
