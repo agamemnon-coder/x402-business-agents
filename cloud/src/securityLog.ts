@@ -19,7 +19,7 @@
 // threshold writes one "alarm.raised" row and an error log line. GET /v1/health shows how many alarms were raised in the
 // last 24 hours (a count, no company, no address), so an uptime monitor can watch it; the platform admin reads the rows
 // with GET /v1/admin/security-log. Writing an event never fails the request it is about.
-import { noteAlarmPush } from "./alarmPush.js";
+import { firstDay, noteAlarmPush } from "./alarmPush.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { bump } from "./auth.js";
 import { logEvent } from "./log.js";
@@ -221,7 +221,8 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
     }
     // A honeytoken's alarm names it; a planted one is counted on its own, so no other can have raised its alarm already.
     const honey: Record<string, string> = typeof detail.honeytoken_id === "string" ? { honeytoken_id: detail.honeytoken_id } : {};
-    await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey, times);
+    // What a new or a sandbox company does and no protection failed at is in the log above, and is no alarm of /v1/health either (./alarmPush.ts startsAfresh; 29 Dec 2026: each pilot's first payment turned it red for a day).
+    if (!(await firstDay(sql, e, now))) await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey, times);
   } catch (x) {
     logEvent("error", "security_log_failed", { kind: e.kind, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
   }

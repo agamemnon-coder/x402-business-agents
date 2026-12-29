@@ -831,8 +831,9 @@ async function enrolPasskey(o){
   const ask={rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:o.first?fromB64u(o.first.challenge):crypto.getRandomValues(new Uint8Array(32)),
     pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000,...pkPhone(o.phone)};
   ${/* A pilot's one passkey (./firstKey.ts): it signs in and signs payments, so it is made as an approval key is, for the challenge the engine drew, and its registration is its proof: one Face ID, not two. */""}
-  if(o.first){const one=await (o.phone?navigator.credentials.create({publicKey:{...ask,extensions:pqExt()}}):spcCreate({...ask,extensions:pqExt()})),k=new Uint8Array(one.response.getPublicKey()).slice(-65);if(k[0]!==4)throw new Error(t('cs.not_p256'));
-    return api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(one.rawId),x:b64u(k.slice(1,33)),y:b64u(k.slice(33,65)),first:{challenge:o.first.challenge,code:o.first.code,proof:o.first.proof,registration:registrationOf(one)},privacy_notice:CFG.privacyNotice,...(o.session?{session:true}:{})}})}
+  if(o.first){const one=await (o.phone?navigator.credentials.create({publicKey:{...ask,extensions:pqExt()}}):spcCreate({...ask,extensions:pqExt()}));
+    ${/* No key beside it: the server reads it out of the registration. Safari answers null here (WebKit reads the key and the PRF extension's data after it as one; seen on an iPhone, 29 Dec 2026). */""}
+    return api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(one.rawId),first:{challenge:o.first.challenge,code:o.first.code,proof:o.first.proof,registration:registrationOf(one)},privacy_notice:CFG.privacyNotice,...(o.session?{session:true}:{})}})}
   const made=o.kept&&o.kept.made||await navigator.credentials.create({publicKey:ask});
   if(o.kept)o.kept.made=made;
   const spki=new Uint8Array(made.response.getPublicKey());

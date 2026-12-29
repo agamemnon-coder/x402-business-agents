@@ -60,17 +60,17 @@ const isLoud = (name: string): name is LoudRule => Object.hasOwn(WORDS, name);
 const NEW_COMPANY_MS = 24 * 3_600_000;
 
 /**
- * What every new company does once and no protection failed at: its audit checkpoints start (first_use, in its first day),
- * and a payment is signed before it chose who hears about it (./alerts.ts noChannelYet). Both stay in the security log and
+ * What a new or a sandbox company does and no protection failed at: its audit checkpoints start (first_use, in its first day),
+ * and payments are signed while it has never chosen who hears about them (./alerts.ts noChannelYet). Both stay in the security log and
  * every owner is told of them; they are no integrity alarm of the company. The same events later, or after a channel was
- * removed, count.
+ * removed or lost, count.
  */
 export const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: string | null): boolean =>
   (d.what === "confirmation_undelivered" && d.no_channel_yet === "yes")
   || (d.what === "audit_checkpoint_reset" && d.reason === "first_use" && Number(d.stored) === 0 && createdAt !== null && Date.parse(at) - Date.parse(createdAt) < NEW_COMPANY_MS);
 
 /** The same for an event as it is raised. A company that cannot be read counts as an old one: the push goes out. */
-async function firstDay(sql: Sql, e: SecurityEvent, now: Date): Promise<boolean> {
+export async function firstDay(sql: Sql, e: SecurityEvent, now: Date): Promise<boolean> {
   if (e.kind !== "integrity.alarm" || !e.detail) return false;
   const created = e.detail.reason === "first_use" && e.tenant ? await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [e.tenant]).catch(() => null) : null;
   return startsAfresh(e.detail, now.toISOString(), created?.created_at ?? null);

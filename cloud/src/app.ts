@@ -748,7 +748,7 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
     }
     if (verdict.delivered && !verdict.failed && !verdict.capped) return;
     const alarm = confirmationRaisesAlarm(tenantId, verdict, error);
-    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(!error && !deliveries.length && await noChannelYet(c.env.sql, tenantId) ? { no_channel_yet: "yes" } : {}), ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(!error && !deliveries.length && await noChannelYet(c.env.sql, tenantId, c.now) ? { no_channel_yet: "yes" } : {}), ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
     await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarm ? alarmRules(c.env.securityAlarms) : []);
     await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
   })();
@@ -1904,7 +1904,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/auth/enrol", summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, enrolment_id: z.string().max(80), token: z.string().min(40).max(80), credential_id: z.string().min(8).max(400),
-      x: z.string().min(40).max(50), y: z.string().min(40).max(50),
+      /** The new key, as the browser reads it out. Left out with `first`: the registration holds it, and Safari reads none out of one with extension data. */
+      x: z.string().min(40).max(50).optional(), y: z.string().min(40).max(50).optional(),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict().optional(),
       /** Instead of the assertion, a sandbox company's first owner only (./firstKey.ts): the registration, made for the challenge the invite gave. */
       first: z.object({ challenge: z.string().min(20).max(200), code: z.string().min(4).max(80), proof: z.string().length(64), registration: z.record(z.string(), z.unknown()) }).strict().optional(),
@@ -1914,6 +1915,7 @@ export const ROUTES: Route[] = [
     if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the enrolment`);
     // Before the company is looked up, so the answer says nothing of whether there is one.
     if (!b.first === !b.assertion) return err(400, "send the new passkey's assertion, or its first registration: one of the two");
+    if (b.assertion && (!b.x || !b.y)) return err(400, "send the new passkey's x and y with its assertion");
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
     // No such company, or a closed one: the answer of an unknown enrolment (./auth.ts decoyEnrol), never "no company".
@@ -1923,13 +1925,13 @@ export const ROUTES: Route[] = [
     }
     c.audit.tenant = t.id;
     const first = b.first ? await firstKeyOf(c.env, { tenantId: t.id, enrolmentId: b.enrolment_id, challenge: b.first.challenge, proof: b.first.proof, registration: b.first.registration }) : null;
-    // The key is the one in the bytes the device made: what the body says beside them has to be the same.
-    if (first && (!first.ok || first.id !== b.credential_id || first.x !== b.x || first.y !== b.y)) {
+    // The key is the one in the bytes the device made: what the body says beside them, if anything, has to be the same.
+    if (first && (!first.ok || first.id !== b.credential_id || (b.x ?? first.x) !== first.x || (b.y ?? first.y) !== first.y)) {
       // Why is for the company's log; the answer is the one an unknown company gets, so it tells no stranger which companies there are, or of what kind.
       c.audit.detail = { ...c.audit.detail, cause: `first passkey: ${first.ok ? "another key than its registration" : first.why}`.slice(0, 160) };
       return await decoyEnrol(c.env.sql, b.enrolment_id);
     }
-    const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, ...(first?.ok ? { registered: { counter: first.counter } } : { assertion: b.assertion! }), rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+    const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, ...(first?.ok ? { x: first.x, y: first.y } : { x: b.x!, y: b.y! }), ...(first?.ok ? { registered: { counter: first.counter } } : { assertion: b.assertion! }), rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
     // The same key approves payments too: the engine checks the registration itself, against its own window. Without it the person is in all the same.
     if (b.first) {
