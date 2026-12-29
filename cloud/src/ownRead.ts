@@ -14,7 +14,7 @@
 //
 // Words in plain sight that speak to the AI, a name or an account with letters of another alphabet, and orders in the file's own
 // details are asked of the engine's own rules (src/ap/paperWords.ts, built into ./ownScreen.gen.ts), and shown as hidden text is.
-import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, NO_DAYS, strokeOrder, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, NO_DAYS, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
 import { HIDDEN_SCAN_SOURCE } from "../../src/ap/pdfHidden.js";
 import { OWN_SCREEN_JS } from "./ownScreen.gen.js";
 
@@ -28,6 +28,25 @@ export const READ_LIMIT_MS = 12_000;
 export const READ_MAX_PAGES = 6;
 const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
 
+/**
+ * The engine's rule for a day with a stroke (src/ap/labels.ts strokeOrder), written out for the device. As text and not the
+ * function's own source: that one is another text in the minified Worker, so the page is not the one the published code
+ * manifest lists, and the deploy of 29 December 2026 stopped on it. test/code-transparency-pages.test.ts holds this to the
+ * function, and the page the Worker serves to the one that is published.
+ */
+export const STROKE_ORDER_JS = String.raw`function strokeOrder(text) {
+    let day = false, month = false;
+    for (const m of text.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})\/(?:\d{4}|\d{2})(?![\d/])/g)) {
+        if (Number(m[1]) > 12 && Number(m[2]) <= 12)
+            day = true;
+        if (Number(m[2]) > 12 && Number(m[1]) <= 12)
+            month = true;
+    }
+    if (day !== month)
+        return month ? "month" : "day";
+    return /(?<![A-Z])(?:US|USD\s*)?\$\s*\d|\bUSD\b/.test(text) && !/(?:CA|AU|NZ|HK|SG|C|A)\$|\b(?:CAD|AUD|NZD|HKD|SGD)\b/.test(text) ? "open" : "day";
+}`;
+
 /** Labels in the languages suppliers write in, the engine's own lists (src/ap/labels.ts), each as one pattern. */
 const any = (xs: readonly string[]): string => `(?<!\\p{L})(?:${xs.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|")})(?!\\p{L})`;
 const LABELS = { due: any(DUE_AMOUNT), total: any(TOTAL_AMOUNT), net: any(NET_AMOUNT), no: any(BILL_NUMBER), issue: any(ISSUE_DAY), bare: any(BARE_DAY), pay: any(DUE_DAY), titles: any(TITLES), vat: any(VAT_NAMES), nodays: NO_DAYS };
@@ -40,8 +59,8 @@ const script = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c"
  */
 export const OWN_FIND_JS = String.raw`
 ${/* A sign of a font's own between two letters or digits: Chrome writes the hyphen of an invoice number that way (U+E088). Read as a hyphen here, to find a field; nowhere else. */""}
-${/* In which order this paper writes a day with a stroke: the engine's own rule, by its source. */""}
-const strokeOrder=` + strokeOrder.toString() + `;
+${/* In which order this paper writes a day with a stroke: the engine's own rule (STROKE_ORDER_JS). */""}
+` + STROKE_ORDER_JS + `
 const L=${script(LABELS)},MONTHS=${script(MONTHS)};` + String.raw`
 const dashed=(s)=>s.replace(/(?<=[A-Za-z0-9])[\ue000-\uf8ff](?=[A-Za-z0-9])/g,'-');
 function pdfSpots(text,days){
