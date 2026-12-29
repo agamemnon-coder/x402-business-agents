@@ -60,7 +60,7 @@ const LAW_WORDS: Readonly<Record<string, { title: Words; miss: Words }>> = {
 
 /** The law page's tasks without a date, in plain words, with the page to start from. */
 const TASK_WORDS: Readonly<Record<string, { id: string; title: Words; miss: Words; source: string }>> = {
-  "Texts to the lawyer": { id: "lawyer", title: { en: "Send the pilot texts to a lawyer", nl: "Stuur de pilotteksten naar een advocaat" }, miss: { en: "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.", nl: "Tot een advocaat ze heeft gelezen, mag geen bedrijf er een echte factuur in doen. Dit kan weken duren, dus begin nu." }, source: `${LAW_PAGE}#tasks-without-a-date` },
+  "Texts to the lawyer": { id: "lawyer", title: { en: "Send the pilot texts to a lawyer", nl: "Stuur de pilotteksten naar een advocaat" }, miss: { en: "No lawyer has read them. An owner can already hand in an invoice with a tick, so let that text be read too. This can take weeks, so start now.", nl: "Nog geen advocaat heeft ze gelezen. Een eigenaar kan al een factuur inleveren met een vink, dus laat ook die tekst lezen. Dit kan weken duren, dus begin nu." }, source: `${LAW_PAGE}#tasks-without-a-date` },
   "Free question to DNB and AFM": { id: "dnb_afm", title: { en: "Ask DNB and AFM your free question", nl: "Stel DNB en AFM je gratis vraag" }, miss: { en: "Their answer decides which way of paying may start first. The page is written; you read it and send it.", nl: "Hun antwoord bepaalt welke manier van betalen het eerst mag. De pagina ligt klaar; jij leest en verstuurt hem." }, source: "docs/compliance/innovationhub.md" },
 };
 

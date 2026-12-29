@@ -78,6 +78,7 @@ const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|n
  * push devices were missed, because the rule above reads column names only).
  */
 const OWN_ROWS_NOT_ERASED: Record<string, string> = {
+  own_read_consents: "that an owner let Purser read the company's uploads, when and for which text: the company's proof of it, by the id alone, which names no one once the person is erased; it opens nothing any more from that moment (cloud/src/ownReadConsent.ts standingConsent)",
   people_access: "when a person last signed in and whether an owner switched them off, by the id alone, which names no one once the person is erased",
 };
 

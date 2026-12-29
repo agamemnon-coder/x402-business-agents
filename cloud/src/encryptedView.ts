@@ -47,7 +47,7 @@ export const STAYS_READABLE = {
   own_account: ["settings"],
   people: ["users", "identity_links"],
   contacts: ["supplier_contacts", "callback_tasks"],
-  agreement: ["pilot_agreement", "own_read_consents"],
+  agreement: ["pilot_agreement"],
   agents: ["disputes", "dispute_decisions", "inbox", "ai_provenance", "world_events"],
   notes: ["approvals", "ap_duplicate_clearances", "ap_hold_clearances", "headless_quarantine", "legal_holds", "pilot_feedback", "note_answers"],
   file_names: ["documents", "cloud_blobs", "sealed_files", "ap_documents"],
