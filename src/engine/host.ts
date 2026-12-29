@@ -22,6 +22,7 @@ import { isOwnBill, ownCheckStands, ownDebit, recheckOwnBills, type OwnDebit } f
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
+import { isEml } from "../lib/mailFile.js";
 import { toCents } from "../lib/money.js";
 import { besideInReading } from "../ap/oneAccount.js";
 import { besideIban, SECOND_ACCOUNT_FINDING, secondAccountWords } from "../lib/oneIban.js";
@@ -1302,7 +1303,7 @@ export class EngineHost {
     const ids: string[] = [];
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
     const key = readKey ?? sha256(bytes).slice(0, 16);
-    const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
+    const eml = isEml(doc);
     const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
       ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });

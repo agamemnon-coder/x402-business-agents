@@ -31,7 +31,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type PlatformStorage, type StorageQuota } from "../storageQuota.js";
 import { companyMode, money, PilotRefused, pilotPrecheck, reserveIntake } from "../pilot.js";
-import { isEml } from "../../../src/ap/inbox.js";
+import { isEml } from "../../../src/lib/mailFile.js";
 import { pilotWindow } from "../pilotWindow.js";
 import { requireOwnUploadOpen } from "../ownReadConsent.js";
 import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";

@@ -7,6 +7,7 @@ import { sealColumn } from "../db/sealedColumns.js";
 import { linkInvoiceToOrder } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
+import { isEml } from "../lib/mailFile.js";
 import { scanUntrusted } from "../lib/fileScan.js";
 import { quarantineFile, RELEASABLE } from "./fileQuarantine.js";
 import { refusalOf } from "../lib/fileRefusal.js";
@@ -204,8 +205,6 @@ export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 /** The cost centre supplier invoices are booked to: finance (the Treasury agent's). */
 export const AP_COST_CENTRE = "CC300";
 
-/** Taken in as an e-mail, each invoice in it filed: asked here, by the engine and by the gate of an upload (cloud/src/engine/routes.ts). */
-export const isEml = (d: { filename: string; mime?: string | null }): boolean => /\.eml$/i.test(d.filename) || d.mime === "message/rfc822";
 
 /** The expense account: the supplier's in the chart, its earlier invoices', Claude's suggestion from the chart, or the default. */
 function glFor(db: DB, r: ApReading, readBy: string): { account: string; rule: string } {
