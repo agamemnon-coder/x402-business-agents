@@ -1,7 +1,8 @@
 // The HTTP server of the Node host: answers while the program waits for the lease, hands requests to the Worker once it
 // has them to give, and stops without cutting off what is under way (./main.ts starts and stops it).
-//   GET /-/live    200 as long as this process answers: {"state":"waiting"|"ready"|"stopping"}
-//   GET /-/ready   200 only while it serves; 503 while it waits for the lease, starts or stops
+//   GET /-/live    200 as long as this process answers: {"state":"waiting"|"ready"|"stopping"}. 503 and "failed" once only a
+//                  restart helps: the disk under one of its files failed (./ledgerFile.ts FileLatch)
+//   GET /-/ready   200 only while it serves; 503 while it waits for the lease, starts, stops, or has failed
 // Neither path is one of the Worker's. TLS ends at the proxy in front of it.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo, BlockList } from "node:net";
@@ -28,6 +29,7 @@ export class HttpHost {
   private handler: Handler | null = null;
   private alive: () => Promise<unknown> = async () => undefined;
   private stopping = false;
+  private broken = false;
   private readonly under = new Set<Promise<void>>();
   private readonly server: Server;
 
@@ -51,6 +53,9 @@ export class HttpHost {
     this.alive = alive;
     this.handler = handler;
   }
+
+  /** Only a restart helps from here on: both health checks say so. What can still be answered is, meanwhile. */
+  failed(): void { this.broken = true; }
 
   /** Takes no new request and waits for those under way, not longer than graceMs. */
   async quiet(graceMs: number): Promise<void> {
@@ -98,8 +103,8 @@ export class HttpHost {
 
   private async health(req: IncomingMessage): Promise<Response> {
     if (req.method !== "GET" && req.method !== "HEAD") return say(405, { error: "use GET" }, { allow: "GET, HEAD" });
-    let state = this.stopping ? "stopping" : this.handler ? "ready" : "waiting";
-    if (req.url === "/-/live") return say(200, { state });
+    let state = this.stopping ? "stopping" : this.broken ? "failed" : this.handler ? "ready" : "waiting";
+    if (req.url === "/-/live") return say(state === "failed" ? 503 : 200, { state });
     if (req.url !== "/-/ready") return say(404, { error: "no such path" });
     if (state === "ready") try { await this.alive(); } catch { state = "stopping"; }
     return say(state === "ready" ? 200 : 503, { state });

@@ -2,8 +2,9 @@
 
 Purser Cloud runs on Cloudflare: each company's engine lives in a Durable Object with a database of its own. The Node host
 (`cloud/node-host/`) runs that same object, `cloud/src/engine/object.ts`, unchanged, on Node with its storage on a disk.
-It is the first piece of a second, separate sandbox. **Test money only**, made-up invoices only. It is not deployed anywhere:
-there is no HTTP server, no image and no cloud account behind it yet. The Worker does not import it, and its bundle is as it was.
+An HTTP server around it gives the Worker's own handlers, `cloud/src/worker.ts`, to a browser, in one container.
+It is a second, separate sandbox. **Test money only**, made-up invoices only. It is not deployed anywhere, and no cloud account is
+behind it yet. The Worker does not import it, and its bundle is as it was.
 
 ## What is where
 
@@ -15,17 +16,51 @@ there is no HTTP server, no image and no cloud account behind it yet. The Worker
 | `storage.ts` | A company's storage and its alarm in one SQLite file, as the engine expects a Durable Object's |
 | `d1.ts` | The cloud's own database (D1 in the Worker) over a file |
 | `register.ts`, `workers.ts`, `pdfkit.ts` | What Cloudflare's bundler does for three imports, on Node |
+| `main.ts` | The program: settings, lease, migrations, engines, HTTP, crons, and the way down |
+| `settings.ts` | What it will not start without, and what it will not take |
+| `server.ts`, `edge.ts` | HTTP, the health checks, and what Cloudflare's edge does for the Worker before a request reaches it |
+| `assets.ts`, `files.ts` | The static files (`ASSETS`), and the documents on the disk (`DOCS`), behind the interfaces the cloud expects |
+| `migrations.ts`, `crons.ts`, `outbound.ts` | The cloud's migrations, the two crons, and where the program may call out to |
+| `Dockerfile`, `../scripts/nodeHost.ts` | The image, and the build of the one folder in it |
 
 The data folder holds `cloud.sqlite`, `host.sqlite` (the list of the files this host made) and `companies/<company id>.sqlite`.
 The very first start on a folder says `create: true` and makes it; every later one leaves that out. A folder that is empty, not
 there, or without `host.sqlite` is refused otherwise, since that is what a disk that was not mounted looks like, and `create` is refused
 on a folder that holds any of these, so it cannot be left on. (A first start that broke off halfway: empty the folder, start again.)
-A program that uses it starts with `node --import tsx --import ./cloud/node-host/register.ts <program>`.
+A program that uses it from the sources starts with `node --import tsx --import ./cloud/node-host/register.ts <program>`; the
+server below is built and needs none of that.
+
+## The server
+
+`npx tsx cloud/scripts/pdfjs.ts && npx tsx cloud/scripts/nodeHost.ts` builds `out/node-host`, by the rules of `cloud/wrangler.jsonc`, so
+the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` puts that folder in an image with Node and nothing else.
+
+- **Once, by a person: `node main.mjs init`.** It makes the data folder's files, runs the migrations and ends. It is refused where
+  anything of a host is, and it serves nothing, so it cannot be left on. If a migration fails in it, the server goes on from there.
+- **`node main.mjs` serves**, and never makes a folder: one that is not there, empty or not whole is refused (exit 1).
+
+| Setting | |
+|---|---|
+| `ORIGIN`, `RP_ID` | This server's own address, https, and its host name. One of Purser's live addresses is refused |
+| `SESSION_SECRET`, `OAUTH_TOKEN_KEY`, `PURSER_DEK_PQ_KEY`, `PURSER_CLOUD_CHECKPOINT_KEY`, `PURSER_CLOUD_CHECKPOINT_PQ_KEY`, `PURSER_ENROLMENT_SEAL_KEY` | Six secrets, each its own `openssl rand -base64 32`, none of them one of the live cloud's. All needed (exit 2, with the name and never a value) |
+| `ADMIN_KEYS` | The platform admin's keys (`npm run cloud:admin-key`). Without them it serves, and nobody can make a company |
+| `PURSER_HOST_IN_EU` | `yes`: this machine and its disk are in the EU. Otherwise `ENGINE_JURISDICTION` has to be `global` |
+| `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Unset: whoever connects is the client |
+| `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
+
+A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
+refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a model, so only the simulated bank
+pays and the parser reads. Everything else is taken out of the process's environment.
+
+`/-/live` answers 200 while the process can go on, and 503 once a file of it failed: only a restart helps then. `/-/ready` answers 200 only
+while it serves, so not while it waits for another host to let go of the lease. On SIGTERM it takes no new request, finishes what is under
+way (22 seconds at most), gives the lease back and ends with 0. A lease that is lost ends it with 1.
 
 ## What it guarantees, and the test of each
 
 The tests are `test/node-host-money.test.ts` (the real engine and a payment the CFO signed, the bank faked) and
-`test/node-host-parts.test.ts`.
+`test/node-host-parts.test.ts`; for the server `test/node-host-server.test.ts` (its parts) and `test/node-host-http.test.ts` (the built
+program in a process of its own, over HTTP only).
 
 - **A payment under way when the process dies is paid once.** The payout row is on the disk before the bank is called. A
   process killed at the bank, before or after the bank took the transfer in, leaves the row SUBMITTING; the next host looks
@@ -47,6 +82,18 @@ The tests are `test/node-host-money.test.ts` (the real engine and a payment the 
   digits, `_` and `-` only, so it names no other file.
 - **The cloud's database behaves as the code expects of D1.** A batch is all or nothing, and errors carry D1's texts, which
   `cloud/src/tenant.ts` reads.
+- **A client cannot say who it is, from where, or whom it asks.** Every header Cloudflare would have set (`cf-*`) and every one of a proxy's or
+  a login's is dropped. The client's address is the connection's own, or the last one in `x-forwarded-for` that is not a trusted
+  proxy's; one that cannot be read is nobody's. The address of a request is `ORIGIN` and the path, whatever `Host` says.
+- **A stop in the middle of a payment leaves it paid once.** With SIGTERM the payment is finished first. Killed when the payout row is written, the
+  next host's alarm pays it, once, two minutes after it began.
+- **The database is the one the program was written for.** Each migration runs whole or not at all, with its line on a list. One that fails, was
+  changed afterwards or is newer than the program refuses the start.
+- **The static files are Cloudflare's rules.** The same paths go to the Worker first, and the same requests give the same answers:
+  `test/cloud-node-host-assets-workerd.test.ts` asks both (with `npm run test:d1`). A path only finds a file on a list made at the start, so none leads out of the folder.
+- **It calls nobody inside.** Each connection of `fetch` is refused when it goes to this machine, a private network or the metadata service,
+  also by a public name that points there or a redirect. On Cloudflare such a call leads nowhere; here it would.
+- **The crons run as deployed.** The guard every five minutes and the daily run at 03:17 UTC, in this process. A daily run missed while it was down is made up for, once.
 
 Every file is opened with a rollback journal, `synchronous = EXTRA` and `locking_mode = EXCLUSIVE`. Not in WAL mode, as the
 runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can drop the last commit, which can be the payout row.
@@ -69,5 +116,13 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
   others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
   renewed in between; one file that takes most of a minute alone still ends the start.
+- **A second host taking over by itself in a rolling deployment.** A platform that waits for the new one to be ready before it stops the old one waits
+  for ever, since the new one is ready only when the old one is gone. Stop the old one first. One replica, never more.
+- **A flood.** 600 requests a minute per address, 256 at once, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many
+  large uploads at once fill the memory of the one process that also pays.
+- **The country of a sign-in, and compression of anything but pages.** Cloudflare gave both. A sign-in from a new country is not noticed as such.
+- **Mail in, and Cloudflare Access.** No e-mail comes in here, and the platform's own routes have no second door in front of them: the
+  admin's key and passkey are what there is. The proxy in front ends TLS and must refuse plain http.
+- **Documents that are erased.** The file is deleted and its key with it; what the disk keeps of the encrypted bytes is the disk's.
 - **Encryption.** The files are as private as the disk and the folder's rights (made for its owner only). The engine encrypts
   its documents only when the sealing key is set, as in the Worker.

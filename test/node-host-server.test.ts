@@ -2,11 +2,12 @@
 // believe, the settings it will not start without, the static files, the documents' files, the migrations, the clock of
 // the crons and where it may call out to. The whole of it, in a process of its own: test/node-host-http.test.ts.
 import Database from "better-sqlite3";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { BlockList, connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { staticFiles } from "../cloud/node-host/assets.js";
@@ -170,6 +171,9 @@ describe("the health checks", () => {
     expect([await get(port, "/-/ready"), await get(port, "/")]).toEqual(["200 {\"state\":\"ready\"}", expect.stringMatching(/^200 /)]);
     lost = true;
     expect(await get(port, "/-/ready")).toMatch(/^503 /);
+    lost = false;
+    http.failed();
+    expect([await get(port, "/-/live"), await get(port, "/-/ready")]).toEqual(["503 {\"state\":\"failed\"}", "503 {\"state\":\"failed\"}"]);
   });
   it("more requests at once than it takes: the next one is told so, and is not queued", async () => {
     let go = () => undefined as void;
@@ -316,7 +320,7 @@ describe("the static files", () => {
 describe("the documents' files", () => {
   const bytes = (s: string) => new TextEncoder().encode(s);
   it("behave as the cloud expects of R2: put, get, has, list, delete, and a replacement only of what was read", async () => {
-    const b = r2Blobs(diskFiles(folder())), sha = "7ab7dd9c0c4c5c3a";
+    const b = r2Blobs(diskFiles(folder(), { create: true })), sha = "7ab7dd9c0c4c5c3a";
     await b.put("t_one/docs/a", bytes("first"), { kind: "document" });
     await b.put("t_one/docs/a/deeper", bytes("a key below another"));
     await b.put("t_two/docs/a", bytes("other company"));
@@ -335,7 +339,7 @@ describe("the documents' files", () => {
   });
 
   it("of two writes that ask for the same version one is written", async () => {
-    const d = diskFiles(folder());
+    const d = diskFiles(folder(), { create: true });
     await d.put("k", bytes("0"));
     const { etag } = (await d.get("k"))!;
     const said = await Promise.all(["1", "2", "3"].map((v) => d.put("k", bytes(v), { onlyIf: { etagMatches: etag! } })));
@@ -344,7 +348,7 @@ describe("the documents' files", () => {
   });
 
   it("a key that is a way out of the folder is refused, and nothing is written", async () => {
-    const at = folder(), d = diskFiles(join(at, "files"));
+    const at = folder(), d = diskFiles(join(at, "files"), { create: true });
     for (const k of ["../x", "a/../../x", "a/..", "/etc/x", "a//b", "", ".", "a\\b", "a\0b", "a b", "=a", "x".repeat(300)]) {
       await expect(d.put(k, bytes("x")), JSON.stringify(k)).rejects.toThrow("not a key of this store");
       await expect(d.get(k), JSON.stringify(k)).rejects.toThrow("not a key of this store");
@@ -353,8 +357,14 @@ describe("the documents' files", () => {
     expect((await d.list({ prefix: "" })).objects).toEqual([]);
   });
 
+  it("a folder that is gone is refused, not made anew", () => {
+    const at = folder();
+    expect(() => diskFiles(at)).toThrow("the documents' folder is gone, and it was here before");
+    expect(readdirSync(at)).toEqual([]);
+  });
+
   it("what a process that died left half written is cleared at the next start, and was never a file", async () => {
-    const at = folder(), d = diskFiles(at);
+    const at = folder(), d = diskFiles(at, { create: true });
     await d.put("whole", bytes("x"));
     writeFileSync(join(at, "unfinished", "half"), "ha");
     const again = diskFiles(at);
@@ -464,6 +474,28 @@ describe("where it may call out to", () => {
     expect(await open(new BlockList(), "localhost", "http:")).toBe("open");
     server.close();
   });
+
+  it("Node's own fetch goes through that, on a redirect too, and still checks a certificate and its name", async () => {
+    const at = folder();
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", join(at, "key"), "-out", join(at, "cert")], { stdio: "ignore" });
+    // A process of its own: it changes where every fetch of the process goes.
+    writeFileSync(join(at, "ask.mts"), `
+      import { createServer } from "node:https"; import { readFileSync } from "node:fs"; import { BlockList } from "node:net";
+      import { onlyPublicAddresses, PRIVATE } from ${JSON.stringify(resolve("cloud/node-host/outbound.ts"))};
+      const s = createServer({ key: readFileSync(${JSON.stringify(join(at, "key"))}), cert: readFileSync(${JSON.stringify(join(at, "cert"))}) }, (q, r) => { if (q.url === "/away") { r.writeHead(302, { location: "https://[::1]:" + s.address().port + "/" }); r.end(); } else r.end("inside"); });
+      s.listen(0, "127.0.0.1", async () => {
+        const ask = (u) => fetch(u.replace("PORT", s.address().port)).then((r) => r.text(), (e) => String(e.cause?.code ?? e));
+        const v6 = new BlockList(); v6.addAddress("::1", "ipv6");
+        await onlyPublicAddresses(v6);
+        const said = [await ask("https://localhost:PORT/"), await ask("https://localhost:PORT/away"), await ask("https://127.0.0.1:PORT/")];
+        await onlyPublicAddresses(PRIVATE);
+        console.log(JSON.stringify([...said, await ask("https://localhost:PORT/"), await ask("http://127.0.0.1:PORT/")]));
+        process.exit(0);
+      });`);
+    const ask = (env: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", join(at, "ask.mts")], { env: { PATH: process.env.PATH!, ...env }, encoding: "utf8" })) as string[];
+    expect(ask({ NODE_EXTRA_CA_CERTS: join(at, "cert") })).toEqual(["inside", "ERR_IP_BLOCKED", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_IP_BLOCKED", "ERR_IP_BLOCKED"]);
+    expect(ask({})[0]).toBe("DEPTH_ZERO_SELF_SIGNED_CERT");
+  }, 30_000);
 });
 
 it("the Worker's code does not import the server, and the server is not in its bundle's folder", () => {

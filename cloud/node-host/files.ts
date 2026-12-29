@@ -9,7 +9,7 @@
 //     another one's folder is not in its way.
 // customMetadata is not kept: nothing reads it back.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { R2Like } from "../src/store.js";
@@ -23,9 +23,11 @@ async function syncFolder(dir: string): Promise<void> {
   try { await h.sync(); } finally { await h.close(); }
 }
 
-export function diskFiles(root: string): R2Like {
+/** `create`: this deployment's first start (./main.ts init). Without it a folder that is gone is refused, never made anew: documents were in it. */
+export function diskFiles(root: string, o: { create?: boolean } = {}): R2Like {
   const objects = join(root, "objects"), fresh = join(root, "unfinished");
-  mkdirSync(objects, { recursive: true, mode: 0o700 });
+  if (o.create) mkdirSync(objects, { recursive: true, mode: 0o700 });
+  else if (!existsSync(objects)) throw new Error("the documents' folder is gone, and it was here before; nothing was started");
   // What a process that died was writing: none of it was ever in its place.
   rmSync(fresh, { recursive: true, force: true });
   mkdirSync(fresh, { mode: 0o700 });

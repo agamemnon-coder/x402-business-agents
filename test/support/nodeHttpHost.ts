@@ -22,10 +22,10 @@ export function publicFolder(dir: string): string {
   return dir;
 }
 
-/** The program, built into `dir`/app. */
-export async function built(dir: string): Promise<string> {
-  await buildNodeHost(join(dir, "app"), publicFolder(join(dir, "public")));
-  return join(dir, "app");
+/** The program, built into `dir`/app, and the repository's files it is made of. */
+export async function built(dir: string): Promise<{ app: string; inputs: string[] }> {
+  const app = join(dir, "app");
+  return { app, inputs: await buildNodeHost(app, publicFolder(join(dir, "public"))) };
 }
 
 const key = (n: number): string => Buffer.alloc(32, n).toString("base64");
@@ -81,11 +81,17 @@ export class Server {
   }
 }
 
+/** The operator's one act on a new deployment, `node main.mjs init`: answers its exit code and what it said. */
+export async function init(app: string, dataDir: string): Promise<{ code: number | null; said: string }> {
+  const s = await serve(app, dataDir, { until: null, args: ["init"] });
+  return { code: (await s.gone).code, said: s.said };
+}
+
 /** Starts the program on `dataDir`. Its environment is SETTINGS with `env` over it (undefined: left out) and nothing else. */
-export async function serve(app: string, dataDir: string, o: { env?: Record<string, string | undefined>; preload?: string[]; until?: string | null } = {}): Promise<Server> {
+export async function serve(app: string, dataDir: string, o: { env?: Record<string, string | undefined>; preload?: string[]; until?: string | null; args?: string[] } = {}): Promise<Server> {
   const env = Object.fromEntries(Object.entries({ ...SETTINGS, PURSER_DATA_DIR: dataDir, ...o.env }).filter((e): e is [string, string] => e[1] !== undefined));
   const preloads = [resolve("test/support/no-network.cjs"), ...(o.preload ?? [])].flatMap((p) => ["--require", p]);
-  const child = spawn(process.execPath, [...preloads, join(app, "main.mjs")], { env, cwd: app, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...preloads, join(app, "main.mjs"), ...(o.args ?? [])], { env, cwd: app, stdio: ["ignore", "pipe", "pipe"] });
   const s = new Server(child);
   if (o.until === null) return s;
   s.port = Number((await s.until("node_host_waiting")).port);

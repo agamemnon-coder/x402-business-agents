@@ -1,0 +1,22 @@
+# What the build of cloud/node-host/Dockerfile is given: these and nothing else, so no key file and no ledger that lies in
+# a clone can come into it.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+!cloud
+!worker/src
+!scripts
+# Records the pages show: the figures are read from them, never written by hand.
+!docs/**/*.json
+!security/record/*.json
+!openapi/*.json
+!server.json
+**/node_modules
+**/.env*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/.dev.vars*
+**/.wrangler

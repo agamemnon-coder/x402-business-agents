@@ -76,7 +76,9 @@ export function incoming(req: IncomingMessage, o: { origin: string; trusted: Blo
     for (const [name, v] of Object.entries(req.headers)) if (v !== undefined && !DROPPED.test(name)) headers.set(name, Array.isArray(v) ? v.join(", ") : v);
     const client = clientAddress(req.socket.remoteAddress, req.headers["x-forwarded-for"] as string | undefined, o.trusted);
     if (client) headers.set("cf-connecting-ip", client);
-    const init = { method, headers, ...(hasBody ? { body: ReadableStream.from(limited()), duplex: "half" } : {}) };
+    const parts = limited();
+    const body = () => new ReadableStream<Uint8Array>({ pull: async (c) => { const { value, done } = await parts.next(); if (done) c.close(); else c.enqueue(value); }, cancel: async () => { await parts.return(undefined); } }, { highWaterMark: 0 });
+    const init = { method, headers, ...(hasBody ? { body: body(), duplex: "half" } : {}) };
     return { request: new Request(url, init as RequestInit), tooLarge: () => over };
   } catch { throw new EdgeRefused(400, "not a request this server can read"); }
 }
