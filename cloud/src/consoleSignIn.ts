@@ -28,7 +28,7 @@ export const SIGN_UP_WITH: Readonly<Record<string, string>> = Object.fromEntries
 
 export const SIGNIN_WORDS = {
   en: {
-    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with your passkey", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
+    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with Face ID", used: "Log in with Face ID.", used_p: "On another phone, or no Face ID yet? Ask Purser for a new link.", oth: "Here Face ID often does not work.", passkey_p: "Your face, finger or PIN: the passkey you made.", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
     pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
     su_h: "Sign up", su_p: "Ask for a pilot in one minute. A person at Purser reads it and answers you.", su_mail: "Use my e-mail", su_have: "Already have an account?",
     more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Purser is software, not a bank. Test money only.", law_p: "Privacy", law_t: "Terms", law_c: "Cookies", site: "Purser's website",
@@ -47,7 +47,7 @@ export const SIGNIN_WORDS = {
     rep_q: "You already linked a {p} account to this company. The one you choose now takes its place, and the old one stops logging you in.", rep_go: "Replace it", rep_no: "Keep the old one",
     unlinked: "Your passkey is made. The accounts linked to you before ({list}) no longer log you in. Link your own again in Settings.",
     invite_spent: "This invite was used, replaced or has expired. Ask an owner of your company for a new one.",
-    pk_first: "First time here? Open the link in your invitation again: you make your passkey there.",
+    pk_first: "First time here? Open the link in your invitation again: you turn on Face ID there.",
     pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under Trouble logging in.",
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
     inv_note: "With a passkey you can sign payments and change settings. With an account alone you can look.", inv_bad: "This invite doesn't work any more",
@@ -55,12 +55,12 @@ export const SIGNIN_WORDS = {
     pn_h: "You're in. Make your passkey", pn_p: "{p} lets you look around. Your passkey, Face ID or Windows Hello, is what signs payments and changes settings. It takes one minute.",
     pn_go: "Make my passkey", pn_later: "Look around first", pn_until: "You can still make it with this invite until {time}.", pn_done: "Passkey made. Purser asks for it when you sign or change something.",
     ro: "You're logged in with {p}, so you can look. Purser asks for your passkey when you sign or change something.", ro_none: "You're logged in with {p}, so you can look. To sign or change something, make your passkey first.",
-    ro_b: "Use passkey now", ro_page: "Part of this page opens with your passkey.", an_account: "an account",
+    ro_b: "Use passkey now", ro_page: "Part of this page opens with your passkey.", ro_face: "Turn on Face ID to see all of this page.", ro_on: "Turn on Face ID", an_account: "an account",
     no_passkey: "You have no passkey here yet. Ask an owner of your company for a new invite, and make one with it.",
     linked: "{p} is linked. Next time, log in with one tap.", signed_as: "Logged in with {p}",
   },
   nl: {
-    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met je passkey", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
+    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met Face ID", used: "Log in met Face ID.", used_p: "Op een andere telefoon, of nog geen Face ID? Vraag Purser om een nieuwe link.", oth: "Hier werkt Face ID vaak niet.", passkey_p: "Je gezicht, vinger of pincode: de passkey die je maakte.", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
     pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
     su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. Iemand van Purser leest het en antwoordt je.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
     more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Purser is software, geen bank. Alleen testgeld.", law_p: "Privacy", law_t: "Voorwaarden", law_c: "Cookies", site: "De website van Purser",
@@ -79,7 +79,7 @@ export const SIGNIN_WORDS = {
     rep_q: "Je hebt al een {p}-account aan dit bedrijf gekoppeld. Het account dat je nu kiest komt daarvoor in de plaats, en met het oude kun je niet meer inloggen.", rep_go: "Vervangen", rep_no: "Het oude houden",
     unlinked: "Je passkey is gemaakt. Met de accounts die aan je gekoppeld waren ({list}) kun je niet meer inloggen. Koppel je eigen account opnieuw in Instellingen.",
     invite_spent: "Deze uitnodiging is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om een nieuwe.",
-    pk_first: "Eerste keer hier? Open de link uit je uitnodiging opnieuw: daar maak je je passkey.",
+    pk_first: "Eerste keer hier? Open de link uit je uitnodiging opnieuw: daar zet je Face ID aan.",
     pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Lukt inloggen niet.",
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
     inv_note: "Met een passkey teken je betalingen en wijzig je instellingen. Met alleen een account kun je kijken.", inv_bad: "Deze uitnodiging werkt niet meer",
@@ -87,7 +87,7 @@ export const SIGNIN_WORDS = {
     pn_h: "Je bent binnen. Maak je passkey", pn_p: "Met {p} kun je rondkijken. Met je passkey, Face ID of Windows Hello, teken je betalingen en wijzig je instellingen. Het kost één minuut.",
     pn_go: "Maak mijn passkey", pn_later: "Eerst rondkijken", pn_until: "Met deze uitnodiging kan het nog tot {time}.", pn_done: "Passkey gemaakt. Purser vraagt erom als je iets tekent of wijzigt.",
     ro: "Je bent ingelogd met {p} en kunt dus kijken. Purser vraagt je passkey als je iets tekent of wijzigt.", ro_none: "Je bent ingelogd met {p} en kunt dus kijken. Maak eerst je passkey om iets te tekenen of te wijzigen.",
-    ro_b: "Gebruik nu passkey", ro_page: "Een deel van deze pagina opent met je passkey.", an_account: "een account",
+    ro_b: "Gebruik nu passkey", ro_page: "Een deel van deze pagina opent met je passkey.", ro_face: "Zet Face ID aan om alles op deze pagina te zien.", ro_on: "Zet Face ID aan", an_account: "een account",
     no_passkey: "Je hebt hier nog geen passkey. Vraag een eigenaar van je bedrijf om een nieuwe uitnodiging en maak er een.",
     linked: "{p} is gekoppeld. Log de volgende keer in met één tik.", signed_as: "Ingelogd met {p}",
   },
@@ -176,10 +176,10 @@ function signInView(){
   sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){siWrong(slug,status,t('cs.slug_rule'));return}siPasskey(sb,status,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
   const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb]),CFG.guest?guestButton():null,lostPasskey()])]);
-  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(status),
+  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,el('p','fine',si('passkey_p')),status,el('div','or',si('or')),pilotKeyField(status),
     el('p','si-new',[si('new_q')+' ',siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])]),more]);
   if(notice){status.append(note(notice,'bad'));notice=null}
-  if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
+  if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}else if(IN_APP)status.append(otherBrowser())
 }
 ${/* The demo company, read only (POST /v1/auth/guest): only where this cloud holds one. */""}
 function guestButton(){const gb=btn(t('cs.guest.button'),'big wide','arrow-up-right');gb.id='guest';gb.title=t('cs.guest.sub');const gs=el('div','');gs.setAttribute('role','status');
@@ -228,8 +228,8 @@ function readOnlyLine(){if(!S||!S.via||S.via==='starter')return null;const none=
   const card=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('signed_as',{p:provName(S.via)})),el('span','m',si(none?'ro_none':'ro',{p:provName(S.via)}))]),b]),status]);card.id='read-only';return card}
 ${/* A page whose reads need the passkey, opened with an account: said once on top, never a prompt nobody asked for. */""}
 let pkBar=null;
-function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const b=btn(si('ro_b'),'','scan-face');b.onclick=async()=>{b.disabled=true;try{await stepUp();pkBar.remove();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))pkBar.append(note(e.message,'bad'))}};
-  pkBar=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('ro_page'))]),b])]);pkBar.id='pk-bar';const w=view();${/* Somebody who still looks around with the pilot key: at the foot of the page, not over what they came for. */""}if(S&&S.via==='starter'&&/^#\/invoices\//.test(location.hash))w.append(pkBar);else (w.querySelector('.head')||w.firstChild||w).after(pkBar)}
+function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const none=S&&S.via==='starter',b=btn(si(none?'ro_on':'ro_b'),'','scan-face');b.onclick=async()=>{b.disabled=true;try{await stepUp();pkBar.remove();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))pkBar.append(note(e.message,'bad'))}};
+  pkBar=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si(none?'ro_face':'ro_page'))]),b])]);pkBar.id='pk-bar';const w=view();${/* Somebody who still looks around with the pilot key: at the foot of the page, not over what they came for. */""}if(S&&S.via==='starter'&&/^#\/invoices\//.test(location.hash))w.append(pkBar);else (w.querySelector('.head')||w.firstChild||w).after(pkBar)}
 ${/* An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it). */""}
 function enrolView(q){
   const e=q.get('e')||'',k=q.get('k')||'';

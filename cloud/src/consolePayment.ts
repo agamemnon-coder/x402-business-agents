@@ -210,7 +210,8 @@ ${/** Which keys sign this person's approval, from the engine's own list of thei
  *  kind of 'hybrid' is one with a post-quantum key bound to it). Null when they have no approval key yet. Pure but for its nodes. */""}
 function payKeysOf(eng,big){const ks=(eng&&eng.my_passkeys)||[],ok=ks.filter((k)=>!k.cooling_until&&!k.model_stopped),use=ok.length?ok:ks,on=use.filter((k)=>k.kind==='hybrid').length;
   if(!use.length)return null;if(on===use.length)return {k:'both'};if(on)return {k:'some',n:on,m:use.length};return {k:eng.require_hybrid&&eng.require_hybrid.enforced?'need':big?(big.required?'need_large':'large'):'one',off:true,...(big?{above:big.above}:{})}}
-function payKeys(eng,big){const s=payKeysOf(eng,big);if(!s)return null;const p=el('p','m ps-keys',pmw('keys_'+s.k,{n:s.n,m:s.m,above:s.above&&ma('EUR',s.above)}));p.dataset.keys=s.k;
+${/* plain: a practice payment, which needs no more than Face ID: nothing about a second key. */""}
+function payKeys(eng,big,plain){const s=payKeysOf(eng,big);if(!s)return null;if(plain&&s.k==='one')return el('p','m ps-keys',pmw('keys_one').replace(/\. .*/,'.'));const p=el('p','m ps-keys',pmw('keys_'+s.k,{n:s.n,m:s.m,above:s.above&&ma('EUR',s.above)}));p.dataset.keys=s.k;
   if(s.off){const a=el('a','',pmw('keys_on'));a.href='#/settings?at=passkeys';p.append(' ',a)}return p}
 ${/** On a phone the button to sign is a scroll away: this bar holds the way to it in reach, with the amount and the payee. It
  *  signs nothing and opens no prompt: a tap brings the reader to the terms, and once those are in view to the card's own
