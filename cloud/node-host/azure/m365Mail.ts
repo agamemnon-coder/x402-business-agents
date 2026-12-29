@@ -124,6 +124,8 @@ export class MailIn {
   async choose(tenantId: string, g: Graph, folderId: string, by: string): Promise<MailFolder | null> {
     const f = (await mailFolders(g)).find((x) => x.id === folderId);
     if (!f) return null;
+    // Read already: nothing begins anew, or what was moved in since the last look would count as what was there.
+    if ((await this.folder(tenantId))?.folder_id === f.id) return f;
     const since = this.d.now(), seen: Change[] = [];
     let next = listOf(f.id), done = false;
     for (let n = 0; !done && n < PAGES_A_RUN && this.d.now().getTime() - since.getTime() < CHOICE_MS; n++) {
