@@ -15,7 +15,7 @@ type Box = [number, number, number, number];
 interface Piece { s: string; x0: number; y0: number; x1: number; y1: number; h: number }
 type Found = Record<string, { v: unknown; at: { p: number; b: Box } | null }>;
 const find = runInNewContext(`${OWN_FIND_JS};({pdfSpots,ownFind})`) as { pdfSpots(t: string): Record<string, { v: unknown }>; ownFind(p: Piece[][]): Found };
-const body = runInNewContext(`${OWN_BODY_JS};({ownTake,ownNet,ownBody,ownAccount,OI_WHYS})`) as { ownTake(d: unknown): Record<string, unknown> & { hidden: { why: string; text: string }[] }; ownNet(t: string, v: number, n: string | null): string; ownBody(v: object, h: object[], iban: string, n: string, nl: boolean): Record<string, unknown>; OI_WHYS: string[]; ownAccount(xs: string[], used: string[], land: string): string };
+const body = runInNewContext(`${OWN_BODY_JS};({ownTake,ownNet,ownBody,ownAccount,ownFirm,ownNumber,OI_WHYS})`) as { ownFirm(n: string): string; ownNumber(used: string[], draw: () => number): string; ownTake(d: unknown): Record<string, unknown> & { hidden: { why: string; text: string }[] }; ownNet(t: string, v: number, n: string | null): string; ownBody(v: object, h: object[], iban: string, n: string, nl: boolean): Record<string, unknown>; OI_WHYS: string[]; ownAccount(xs: string[], used: string[], land: string): string };
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const values = (f: Record<string, { v: unknown }>) => Object.fromEntries(Object.entries(plain(f)).map(([k, x]) => [k, x.v]));
 
@@ -154,9 +154,18 @@ describe("what the page takes from the frame", () => {
 
 describe("what a test sends", () => {
   const v = { total: "548.74", vat: 21, issue: "2026-12-03", due: "2026-12-17", cur: "EUR", net: "453.50" }, IBAN = "NL91ABNA0417164300";
+  it("the stand-ins' names are never a letter or two apart: the engine holds a name like that as a copy of the first", () => {
+    const far = (x: string, y: string) => { let p = Array.from({ length: y.length + 1 }, (_, i) => i); for (let i = 1; i <= x.length; i++) { const c = [i]; for (let j = 1; j <= y.length; j++) c.push(Math.min(p[j]! + 1, c[j - 1]! + 1, p[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1))); p = c; } return p.at(-1)!; };
+    let seed = 7; const draw = () => (seed = (seed * 1103515245 + 12345) % 2147483648), used: string[] = [], names: string[] = [];
+    for (let k = 0; k < 24; k++) { const n = body.ownNumber(used, draw); expect(n).toMatch(/^\d{4}$/); used.push(body.ownFirm(n)); names.push(`oefenfirma${body.ownFirm(n)}${n}`.toLowerCase()); }
+    for (const x of names) for (const y of names) if (x !== y) expect(far(x, y), `${x} ${y}`).toBeGreaterThan(2);
+    // The worst that can come: the same number behind each pair of words.
+    const words = new Set(Array.from({ length: 9000 }, (_, k) => body.ownFirm(String(1000 + k)).toLowerCase())); expect(words.size).toBe(25);
+    for (const x of words) for (const y of words) if (x !== y) expect(far(x, y), `${x} ${y}`).toBeGreaterThan(2);
+  });
   it("is the four values with stand-ins for who it is from; no name, number, account, file or word of the document", () => {
     const hidden = [{ why: "no_contrast", text: "a secret line" }, { why: "no_contrast", text: "another" }, { why: "tiny", text: "x" }], b = plain(body.ownBody(v, hidden, IBAN, "4821", true));
-    expect(b).toEqual({ made_up: true, supplier: { name: "Oefenfirma 4821", iban: IBAN, bic: "ABNANL2A", language: "nl" }, invoice_no: "TEST-2026-4821", issue_date: "2026-12-03", due_date: "2026-12-17", currency: "EUR", lines: [{ description: "Volgens de factuur", quantity: 1, unit_price: "453.50" }], vat_rate: 21, seen_on_device: ["no_contrast", "tiny"] });
+    expect(b).toEqual({ made_up: true, supplier: { name: "Oefenfirma Delta 4821", iban: IBAN, bic: "ABNANL2A", language: "nl" }, invoice_no: "TEST-2026-4821", issue_date: "2026-12-03", due_date: "2026-12-17", currency: "EUR", lines: [{ description: "Volgens de factuur", quantity: 1, unit_price: "453.50" }], vat_rate: 21, seen_on_device: ["no_contrast", "tiny"] });
     const { made_up: _m, seen_on_device: _s, ...typed } = b; expect(SubmitInvoice.safeParse(typed).success).toBe(true);
     // Nothing found is not a word one can send: the server knows none for it.
     expect(plain(body.ownBody(v, [], IBAN, "4821", false))).not.toHaveProperty("seen_on_device");

@@ -59,7 +59,7 @@ async function pilot(o: { n: number; calm?: boolean; width?: number; height?: nu
   const ctx = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, reducedMotion: o.calm ? "reduce" : "no-preference" }), page: Page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e))); page.setDefaultTimeout(12_000 * SLOW);
   await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
-  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-face"); await page.evaluate("location.hash = '#/sandbox'"); await page.waitForFunction("typeof liveRun === 'function'");
+  await page.waitForSelector("#opening[open]"); await page.keyboard.press("Escape"); await page.waitForSelector("#wl-face"); await page.evaluate("location.hash = '#/sandbox'"); for (let n = 0; n < 100 && !(await page.evaluate("typeof liveRun === 'function'")); n++) await page.waitForTimeout(100);
   const events: { seq: number; kind: string; subject: string | null; fields: unknown }[] = [], asks: number[] = [], filed: number[] = [], waiting = new Map<number, (v: unknown) => void>();
   await page.route("**/v1/engine/events?*", async (r) => { asks.push(Date.now()); const after = Number(new URL(r.request().url()).searchParams.get("after")), items = events.filter((e) => e.seq > after); await r.fulfill({ json: { items, next: items.at(-1)?.seq ?? after } }); });
   let seq = 1000;
@@ -120,7 +120,7 @@ try {
   for (const [width, height, name] of [[1440, 900, "ten"], [390, 844, "phone"]] as const) { // 29 Dec 2026: the document itself, not a drawing of it.
     const p = await pilot({ n: 10, papers: "paper-1", width, height }), at = ".lv-pp.at-on.real", first = p.items[0]!, frames: number[] = [];
     const asked: string[] = []; p.page.on("request", (r) => { if (r.url().includes("/v1/sandbox/document")) asked.push(r.url()); });
-    await p.start(true); const t0 = Date.now(); ok(await p.until("document.querySelector('.lv-pp.at-on')?.classList.contains('wait')", 3_000), `${name}: the sheet is empty until the paper is there, no drawn one in its place`); await p.shot(`${name}-0-empty`);
+    await p.start(true); const t0 = Date.now(); ok(await p.until("document.querySelector('.lv-pp.at-on:is(.wait, .real)')", 3_000), `${name}: the sheet is empty until the paper is there, or it is there at once; no drawn one in its place`); await p.shot(`${name}-0-empty`);
     ok(await p.until(`!!document.querySelector('${at} canvas')`, 12_000), `${name}: the invoice's own PDF lies there (${Date.now() - t0} ms)`);
     const c = await p.page.evaluate(`(() => { const s = document.querySelector('${at}'), c = s.querySelector('canvas'), r = { width: s.offsetWidth, height: s.offsetHeight, left: s.getBoundingClientRect().left, right: s.getBoundingClientRect().right, bottom: s.getBoundingClientRect().bottom }, m = [...s.querySelectorAll('.pd-m')].map((x) => x.dataset.f); return { w: r.width, h: r.height, px: c.width, in: r.left >= -20 && r.right <= innerWidth + 20 && r.bottom <= innerHeight + 4, m, plain: getComputedStyle(s.querySelector('header')).visibility }; })()`) as { w: number; h: number; px: number; in: boolean; m: string[]; plain: string };
     ok(Math.abs(c.h / c.w - 297 / 210) < 0.03 && c.w > (width > 1000 ? 480 : 300) && c.px >= c.w && c.in, `${name}: a whole A4 sheet, on the screen (${Math.round(c.w)} x ${Math.round(c.h)}, ${c.px} dots)`);

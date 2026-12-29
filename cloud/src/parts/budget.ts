@@ -22,7 +22,8 @@ export const PORTAL_BUDGET = {
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).
     // The same day (was 14,800): the tick with which an owner hands in the invoice itself, what it says happens to it, and the way
     // to take it back (../ownReadConsent.ts), all on the screen where it is decided.
-    ownView: 18_700,
+    // 29 December 2026, later: the names a test stands in for are a word and a number, so two tests are never taken for one another (131 bytes over 18,700).
+    ownView: 18_900,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.

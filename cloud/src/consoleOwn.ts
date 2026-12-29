@@ -87,8 +87,13 @@ function ownNet(total,vat,net){const c=(v)=>Math.round(Number(v)*100),T=c(total)
 ${/* The test account of this test: one this browser did not use yet, since one account is never put on file under two names; the reader's own country first. Germany's stand for the practice suppliers. */""}
 function ownAccount(xs,used,land){const all=[...xs.filter((x)=>x.startsWith(land)),...xs.filter((x)=>!x.startsWith(land)&&!x.startsWith('DE'))];return all.find((x)=>!used.includes(x))||all[used.length%all.length]}
 ${/* Everything a test sends, made here and nowhere else: the four values, how text was hidden if it was, and stand-ins for who it is from. v: total, vat, issue, due, cur, net. n: a number of this device's own making. */""}
+${/* The stand-in's name: a word and the number. Two of them are never a letter or two apart, or the engine would rightly take the second for a copy of the first
+   (src/policy/fraudCore.ts lookalikeOf; 29 Dec 2026, with a number alone one pair in twenty was). ownNumber: a new one whose word is not among those used. */""}
+const OI_FIRMS='Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Yankee Zulu'.split(' ');
+function ownFirm(n){const [a,b,c,d]=[...String(n)].map(Number);return OI_FIRMS[(a+3*b+7*c+11*d)%OI_FIRMS.length]}
+function ownNumber(used,draw){let n='';for(let k=0;k<500;k++){n=String(1000+draw()%9000);if(!used.slice(1-OI_FIRMS.length).includes(ownFirm(n)))break}return n}
 function ownBody(v,hidden,iban,n,nl){const whys=[...new Set(hidden.map((h)=>h.why))];
-  return {made_up:true,supplier:{name:(nl?'Oefenfirma ':'Practice firm ')+n,iban,...(OI_BIC[iban.slice(4,8)]?{bic:OI_BIC[iban.slice(4,8)]}:{}),language:nl?'nl':'en'},invoice_no:'TEST-'+v.issue.slice(0,4)+'-'+n,issue_date:v.issue,due_date:v.due,currency:v.cur,lines:[{description:nl?'Volgens de factuur':'As on the invoice',quantity:1,unit_price:ownNet(v.total,v.vat,v.net)}],vat_rate:v.vat,...(whys.length?{seen_on_device:whys}:{})}}
+  return {made_up:true,supplier:{name:(nl?'Oefenfirma ':'Practice firm ')+ownFirm(n)+' '+n,iban,...(OI_BIC[iban.slice(4,8)]?{bic:OI_BIC[iban.slice(4,8)]}:{}),language:nl?'nl':'en'},invoice_no:'TEST-'+v.issue.slice(0,4)+'-'+n,issue_date:v.issue,due_date:v.due,currency:v.cur,lines:[{description:nl?'Volgens de factuur':'As on the invoice',quantity:1,unit_price:ownNet(v.total,v.vat,v.net)}],vat_rate:v.vat,...(whys.length?{seen_on_device:whys}:{})}}
 `;
 
 /**
@@ -258,11 +263,11 @@ function ownFlow(st,o){
     const gone=!sent&&shut&&err&&/^agreement_/.test(err.code||'');if(gone){ME=null;await me().catch(()=>{});if(!o.live()||mine!==turn)return;use=false}
     b.disabled=false;b.firstChild.textContent=was;sheet.classList.remove('run');box.replaceChildren();screen(last);if(ok)ok.draw();if(gone)b.firstChild.textContent=owi('b_test');st.out.replaceChildren(note(gone&&ME&&ME.own_read&&ME.own_read.state==='ask'?owi('ok_gone'):err?ownSaid(err):t(got&&got.kind==='duplicate_document'?'cs.eng.duplicate':'cs.eng.filed_other'),'bad'))};
   ${/* A test: the four values and stand-ins (ownBody). Nothing else of the file is in reach of this request. */""}
-  const send=async(b)=>{const v=values();if(!v)return;const n=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000),seen=R.hidden;b.disabled=true;
+  const send=async(b)=>{const v=values();if(!v)return;const n=ownNumber(wlMarks().own_firms||[],()=>crypto.getRandomValues(new Uint32Array(1))[0]),seen=R.hidden;b.disabled=true;
     ${/* Looking around with the pilot key alone: the passkey is made first, and only then it says that something is being checked. */""}
     try{await wlKeyed()}catch(e){b.disabled=false;if(!(e instanceof Expired))st.out.replaceChildren(note(e.message,'bad'));return}
     const xs=await(ibans||api('/v1/sandbox').then((s)=>s.test_ibans.map((x)=>x.iban))).catch(()=>null);if(!xs||!xs.length){b.disabled=false;st.out.replaceChildren(note(t('cs.no_answer'),'bad'));return}
-    const at=ownAccount(xs,wlMarks().own_accounts||[],NL?'NL':'GB'),body=ownBody(v,seen,at,n,NL);try{localStorage.setItem(wlKey(),JSON.stringify({...wlMarks(),own_accounts:[...(wlMarks().own_accounts||[]),at].slice(-40)}))}catch(e){}
+    const at=ownAccount(xs,wlMarks().own_accounts||[],NL?'NL':'GB'),body=ownBody(v,seen,at,n,NL);try{localStorage.setItem(wlKey(),JSON.stringify({...wlMarks(),own_accounts:[...(wlMarks().own_accounts||[]),at].slice(-40),own_firms:[...(wlMarks().own_firms||[]),ownFirm(n)].slice(-40)}))}catch(e){}
     await running(b,ownSeen({id:'own',vendor:body.supplier.name,invoice_no:body.invoice_no,issue_date:v.issue,due_date:v.due,total:v.total,currency:v.cur,account_ending:body.supplier.iban.slice(-4),findings:[],...(R.vendor?{lines:[{description:owi('e_name',{x:body.supplier.name})}]}:{})},{vendor:R.vendor,no:R.no,end:R.iban}),()=>api('/v1/sandbox/invoices',{method:'POST',body}))};
   ${/* The file itself goes, the way it always did: the agreement is on record, or an owner ticks it now, or did before. The paper while it runs is what this device read. */""}
   const hand=async(b)=>{if(shut&&!ownGave()){b.disabled=true;
