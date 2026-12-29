@@ -43,8 +43,8 @@ export interface Taken {
 
 export interface Bus {
   readonly queue: string;
-  /** Throws unless the queue took it. The same id within ten minutes is taken and dropped, so asking again is safe. */
-  send(body: string, o: { id: string }): Promise<void>;
+  /** Throws unless the queue took it. The same id within ten minutes is taken and dropped, so asking again is safe. `at`: nobody is given it before then. */
+  send(body: string, o: { id: string; at?: number }): Promise<void>;
   /** Waits up to `seconds` for a message and locks it; null: none came. */
   receive(seconds: number, stop?: AbortSignal): Promise<Taken | null>;
   /** These three: false when the lock is not this process's any more. */
@@ -118,7 +118,7 @@ export function serviceBusQueue(o: BusOptions): Bus {
 
   return {
     queue: o.queue,
-    send: (body, { id }) => send(o.queue, body, { MessageId: id }),
+    send: (body, { id, at: from }) => send(o.queue, body, { MessageId: id, ...(from === undefined ? {} : { ScheduledEnqueueTimeUtc: new Date(from).toUTCString() }) }),
     receive: async (seconds, stop) => {
       const r = await ask("received", "POST", `${at(o.queue)}/head?timeout=${seconds}`, { waitMs: seconds * 1000, ...(stop ? { stop } : {}) });
       if (r.status === 204) { await done(r); return null; }
