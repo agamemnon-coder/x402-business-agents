@@ -133,8 +133,8 @@ describe("a plan, then one at a time", () => {
   }, 30_000);
 
   // 29 Dec 2026: the page shows the paper itself while it is read (GET /v1/sandbox/document).
-  const paper = async (q: Record<string, string | number>, t = A) => {
-    const r = await handle(new Request(`${ORIGIN}/v1/sandbox/document?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`, { headers: { authorization: `Bearer ${t.key}` } }), c.env), pdf = r.headers.get("content-type") === "application/pdf";
+  const paper = async (q: Record<string, string | number | undefined>, t = A) => {
+    const r = await handle(new Request(`${ORIGIN}/v1/sandbox/document?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`, { headers: { authorization: `Bearer ${t.key}` } }), c.env), pdf = r.headers.get("content-type") === "application/pdf";
     return { status: r.status, bytes: pdf ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(), json: pdf ? {} : (await r.json()) as { code?: string } };
   };
   const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -157,7 +157,7 @@ describe("a plan, then one at a time", () => {
 
   it("no paper for a pack that does not exist, a number outside it, no seed, a word it does not know, or a plan that is over", async () => {
     const q = { pack: "mixed", n: 5, seed: "x", at: 1 };
-    for (const bad of [{ ...q, pack: "nothing" }, { ...q, n: 26 }, { ...q, at: 0 }, { ...q, at: 1.5 }, { ...q, seed: "../x y" }, { ...q, trap: "none" }, { ...q, tenant: B.id }, { pack: "mixed", n: 5, at: 1 }, { pack: "mixed", n: 5, seed: "x" }]) { const r = await paper(bad as Record<string, string>); expect(r.status, JSON.stringify(bad)).toBe(400); }
+    for (const bad of [{ ...q, pack: "nothing" }, { ...q, n: 26 }, { ...q, at: 0 }, { ...q, at: 1.5 }, { ...q, seed: "../x y" }, { ...q, trap: "none" }, { ...q, tenant: B.id }, { pack: "mixed", n: 5, at: 1 }, { pack: "mixed", n: 5, seed: "x" }]) { const r = await paper(bad); expect(r.status, JSON.stringify(bad)).toBe(400); }
     expect((await paper({ ...q, at: 6 })).json.code).toBe("not_in_pack");
     const old = await paper({ ...q, seed: "p20200101-x" }); expect([old.status, old.json.code]).toEqual([409, "plan_over"]);
   }, 30_000);
