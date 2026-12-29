@@ -31,22 +31,22 @@ async function foolView(){
   ${/* The seed that names what a trap's next press makes, kept while its answer was lost: pressed again it is the same invoice, never a second. */""}
   const seeds={};const pick=(move)=>{const all=[],row=(k,to)=>{const b=el(typeof to==='string'?'a':'button','fo-r',[el('span','',FO_W[k]),ic('arrow-right')]);b.id='fo-'+k;if(typeof to==='string')b.href=to;else{b.type='button';b.onclick=to;all.push(b)}return b};
     const trap=async(k)=>{for(const x of all)x.disabled=true;said.replaceChildren();
-      try{let last=null;const seed=seeds[k]||(seeds[k]='fool-'+crypto.randomUUID());await liveMake({pack:'fraud_week',n:1,trap:k,seed},{done:async(rs)=>{engineStale();last=rs.at(-1)||null}});if(!live())return;if(!last)return;if(!last.answer||!last.answer.invoice)throw last.error||new Error(t('cs.no_answer'));delete seeds[k];await told(last.answer.invoice.id,k)}
+      try{let last=null,draw=null;const seed=seeds[k]||(seeds[k]='fool-'+crypto.randomUUID());await liveMake({pack:'fraud_week',n:1,trap:k,seed},{done:async(rs,d)=>{engineStale();draw=d;last=rs.at(-1)||null}});if(!live())return;if(!last)return;if(!last.answer||!last.answer.invoice)throw last.error||new Error(t('cs.no_answer'));delete seeds[k];await told(last.answer.invoice.id,k,draw)}
       catch(e){if(!(e instanceof Expired)&&live())said.replaceChildren(note(wlSays(e),'bad'))}finally{for(const x of all)x.disabled=false}};
     said.replaceChildren();box.replaceChildren(el('div','fo',[el('h1','',FO_W.h),el('p','',FO_W.p),el('div','fo-l',[...TR.map((k)=>row(k,()=>trap(k))),row('hidden','#/own?take=trap')]),said,sgAside(FO_W.back,'#/welcome','fo-back')]));top(move)};
   ${/* What came of it, from the record itself: the invoice as the engine holds it now. */""}
-  const told=async(id,k)=>{const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const i=((ev&&ev.items)||[]).find((x)=>x.id===id);if(!i)return go('#/invoices/'+encodeURIComponent(id));
+  const told=async(id,k,draw)=>{const ev=await wlSoft('/v1/engine/invoices');if(!live())return;const i=((ev&&ev.items)||[]).find((x)=>x.id===id);if(!i)return go('#/invoices/'+encodeURIComponent(id));
     ${/* One letter of the name: said of the name, where the check found it, and not of the account that is wrong as well. */""}
     const near=k==='lookalike'&&(i.findings||[]).flatMap((f)=>f&&f.signals||[]).find((x)=>x.code==='lookalike_vendor'&&x.on_file),got=wlHeld(i),st=sgStage(),at='#/invoices/'+encodeURIComponent(id);
-    st.show({h:got?FO_W.got:FO_W.not,kids:[el('p','',got?near?FO_W.name.split('{known}').join(String(near.on_file)):heldWhy(i)+'.':FO_W.not_p)],go:got?sgGo(FO_W.again,()=>pick(true),'fo-again'):sgGo(FO_W.tell,()=>openFb('idea'),'fo-tell'),quiet:el('div','sg-qs',[sgAside(FO_W.see,at,'fo-see'),got?null:sgAside(FO_W.again,()=>pick(true),'fo-again')]),sheet:foPaper(i,k,got,live),id});
+    st.show({h:got?FO_W.got:FO_W.not,kids:[el('p','',got?near?FO_W.name.split('{known}').join(String(near.on_file)):heldWhy(i)+'.':FO_W.not_p)],go:got?sgGo(FO_W.again,()=>pick(true),'fo-again'):sgGo(FO_W.tell,()=>openFb('idea'),'fo-tell'),quiet:el('div','sg-qs',[sgAside(FO_W.see,at,'fo-see'),got?null:sgAside(FO_W.again,()=>pick(true),'fo-again')]),sheet:foPaper(i,k,got,live,draw),id});
     box.replaceChildren(st.el);top(true)};
   pick()}
-${/* The invoice itself, as it was filed: its PDF (./consoleLive.ts practiceDoc), what was changed on it ringed where it stands, and the stamp. On a
+${/* The invoice itself, as it was filed: its PDF (draw: ./consoleLive.ts practiceDoc, handed over by the run that was just on the screen), what was changed on it ringed where it stands, and the stamp. On a
      phone the part with the ring is what is seen. The drawn sheet stands there when the PDF cannot be. */""}
-function foPaper(i,k,got,live){
+function foPaper(i,k,got,live,draw){
   const doc=el('div','fo-d'),w=el('div','fo-w',doc),money=['d',String(i.total||'').replace(/\D/g,'')],find={changed_iban:['e',String(i.account_ending||i.iban_last4||'')],lookalike:['t',String(i.vendor||'')],duplicate:['t',String(i.invoice_no||'')],inflated:money}[k],all=find?{it:find}:k==='urgent_email'?{a:['t','URGENT'],b:['t','DRINGEND'],c:['t','SPOED']}:{};
   w.setAttribute('role','img');w.setAttribute('aria-label',[i.vendor,i.invoice_no].filter(Boolean).join(', '));
-  requestAnimationFrame(()=>practiceDoc(doc,'/v1/invoices/'+encodeURIComponent(i.id)+'/document',{find:all,live}).then((r)=>{if(!w.isConnected)return;if(!r){w.removeAttribute('role');w.className='';w.replaceChildren(sgSheet(i,{as:got?'stop':''}));return}
+  requestAnimationFrame(()=>draw(doc,'/v1/invoices/'+encodeURIComponent(i.id)+'/document',{find:all,live}).then((r)=>{if(!w.isConnected)return;if(!r){w.removeAttribute('role');w.className='';w.replaceChildren(sgSheet(i,{as:got?'stop':''}));return}
     const m=Object.values(r.at)[0];if(m){m.className='fo-m';const y=parseFloat(m.style.top)/100*doc.offsetHeight;doc.style.top=-Math.max(0,Math.min(doc.offsetHeight-w.clientHeight,y-w.clientHeight*.42))+'px'}
     if(got)w.append(el('b','fo-s',sgw('stop')))}));
   return w}

@@ -15,7 +15,7 @@
 //
 //   liveRun(o)    o.plan: () => Promise<{ items, next }>  the papers and the newest event there was
 //                 o.file: (item) => Promise<answer>       files one; at most LV_LANES beside each other
-//                 o.done: (results) => Promise            the page behind it draws again, before the stage goes
+//                 o.done: (results, practiceDoc) => Promise            the page behind it draws again, before the stage goes
 //                 o.paper: (item) => the PDF of it, an address of this origin's API or its bytes; left out: the plain sheet
 //                 o.stay: true keeps the last screen until a press (several invoices), else it goes when the one is judged
 //                 o.go: { words, to }                     where that press leads
@@ -157,7 +157,7 @@ async function liveView(o){
     if(s&&s.done&&!ended){const left=all.findIndex((y,n)=>n>focus);if(now-since>(calm?0:state(s)==='stop'?1700:s.quick?420:900)&&left>=0){all[left].quick=!!all[left].done;go(left)}}
     raf=requestAnimationFrame(tick)};
   const RANK=['you','new','stop','credit','err','ok','paid'],finish=async()=>{ended=final||ten();removeEventListener('beforeunload',stays);const res=all.map((s)=>s.error?{item:s.item,error:s.error}:{item:s.item,answer:s.answer});
-    const back=Promise.resolve(o.done?o.done(res):null).catch(()=>{});
+    const back=Promise.resolve(o.done?o.done(res,practiceDoc):null).catch(()=>{});
     if(shut){await back;return res}
     if(!o.stay&&!all.some((s)=>s.error)){await Promise.all([back,new Promise((ok)=>setTimeout(ok,calm?0:1100))]);close();return res}
     const n=(...k)=>all.filter((s)=>k.includes(state(s))).length,good=n('ok','paid'),you=n('you','new','credit'),bad=n('stop'),not=n('err'),part=(k,a)=>a?lw(a===1?k+'1':k,{n:a}):'',in_=all.length-not;d.classList.add('end');focus=all.length;at.textContent=[part('d_ok',good),part('d_you',you),part('d_stop',bad),part('d_not',not)].filter(Boolean).join(', ')+'.';
