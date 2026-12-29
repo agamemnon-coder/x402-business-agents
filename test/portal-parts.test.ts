@@ -3,6 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createContext, Script } from "node:vm";
+import { DATA_NL } from "../src/ui/i18n.js";
+import { FINDING_SENTENCES } from "../src/ui/findingsNl.js";
 import ts from "typescript";
 import { consoleCsp, consolePage, consoleResponse } from "../cloud/src/console.js";
 import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
@@ -247,9 +249,13 @@ describe("the document", () => {
   it("a Dutch page brings the server's sentences in a file of their own, whole; what the page puts in Dutch as it starts needs none of them", async () => {
     expect(doc).toContain(p.dutch.path);
     expect(doc).toContain(p.dutch.sri);
-    const got: unknown[] = [], ctx = { nlSentences: (x: unknown[]) => got.push(x), partIn: (...x: unknown[]) => got.push(x[0]) };
+    const got: unknown[] = [], L: { data: Record<string, unknown>; f?: unknown } = { data: {} }, ctx = { L, nlSentences: (x: unknown[]) => got.push(x), partIn: (...x: unknown[]) => got.push(x[0]) };
     new Script(text(p.dutch)).runInNewContext(ctx);
     expect(JSON.parse(JSON.stringify(got))).toEqual([JSON.parse(JSON.stringify(NL_PATTERNS)), "dutch"]);
+    // What a check wrote down comes with them, and the first script holds none of it (29 Dec 2026).
+    const same = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
+    expect(same(L.f)).toEqual(same(FINDING_SENTENCES)); expect(Object.keys(L.data).sort()).toEqual(Object.keys(DATA_NL).filter((k) => k.startsWith("finding.")).sort());
+    expect(text(p.shell.nl)).not.toContain(FINDING_SENTENCES["finding.overdue"]![0]![1]); expect(text(p.shell.nl)).toContain("const saidNl=");
     // The engine's own words the shell puts in Dutch as it starts (nxOwn at the top level) read the same without the patterns.
     const consts = p.split.blocks.filter((b) => /^const \w+=nxOwn\(/.test(b.text));
     expect(consts.length).toBeGreaterThan(1);

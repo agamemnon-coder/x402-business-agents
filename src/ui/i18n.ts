@@ -6,6 +6,8 @@
 // The pages get the catalogue of their language as JSON and render it with I18N_JS (t, amounts, dates), so every
 // value still goes on the page as text, never as HTML.
 
+import { FINDING_SENTENCES, FINDINGS_NL_JS, findingSentence } from "./findingsNl.js";
+
 export type Lang = "nl" | "en";
 export const DEFAULT_LANG: Lang = "nl";
 export const isLang = (v: unknown): v is Lang => v === "nl" || v === "en";
@@ -3090,7 +3092,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.cut_off": "veel meer tekst dan een factuur heeft, en een deel is niet gelezen; controleer het zelf",
   "finding.checker_word_ended": "de Checker, een AI-agent, hield deze factuur eerder tegen en is daarna opnieuw gevraagd; kijk er zelf naar voordat je tekent",
   "finding.possible_split": "dit kan één rekening zijn die in delen is gestuurd; vergelijk hem met de andere recente facturen van deze leverancier voordat je tekent",
-  "finding.recorded": "Zoals vastgelegd",
+  "finding.recorded": "Zoals vastgelegd (in het Engels)",
   "finding.text_not_read": "de controles van Purser kunnen een deel van deze factuur niet lezen; laat het lezen voordat je tekent",
   "finding.text_not_checked": "Purser kon deze PDF niet op verborgen woorden controleren; vergelijk de leverancier, het rekeningnummer en het bedrag met de pagina",
   "finding.instructions_in_document": "tekst in dit document probeert de AI te sturen die het leest; lees het zelf",
@@ -6212,7 +6214,7 @@ export function dataText(lang: Lang, field: keyof typeof DATA_NL, text: string):
 /** A finding in Dutch with everything its recorded sentence says, or null: then the catalogue's words leave its facts out. */
 export function findingNl(f: { code: string; detail: string }): string | null {
   const said = dataText("nl", `finding.${f.code}`, f.detail);
-  return said === f.detail ? null : said;
+  return said === f.detail ? findingSentence(f.code, f.detail) : said;
 }
 /** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
 const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
@@ -6271,18 +6273,18 @@ const cameInWords=(f)=>{const m=f&&f.code==='receipt_words'?/^the document says 
 const spacedNl=(s)=>{const m=/ can be read as (\\d+\\.\\d\\d(?: or as \\d+\\.\\d\\d)+): the digits before the space/.exec(String(s||'').split('"').pop());
   return m?t('finding.ambiguous_spaced',{figures:m[1].split(' or as ').map(amount).join(' '+t('finding.ambiguous_or')+' ')}):null};
 const offerSays=(s)=>{const m=/: (".*")\\. Check whether/.exec(String(s||''));return m?'. '+t('finding.offer_line')+': '+m[1]:''};
-const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const finding=(f)=>cameInWords(f)?cameInWords(f):NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='no_text'&&/did not read this in full/.test(f.detail||'')?t('finding.not_in_full'):NL&&f&&f.code==='ambiguous_total'&&spacedNl(f.detail)?spacedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&saidNl(f.code,f.detail)?saidNl(f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
 // The recorded text of a finding where the words above are not it: to show beside them, so a Dutch page hides nothing. '' when they say it all.
-const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d?String(d):''};
+const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d&&!saidNl(f.code,d)?String(d):''};
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
-const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
+${FINDINGS_NL_JS}const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};
 `;
 
 /** What a page's script starts with: its language, its catalogue and the data patterns, as JSON (no HTML in it). */
 export function clientI18n(lang: Lang, keep: (key: Key) => boolean = () => true): string {
   const m = Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k as Key)));
-  const json = JSON.stringify({ lang, m, data: lang === "nl" ? DATA_NL : {} }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ lang, m, data: lang === "nl" ? DATA_NL : {}, ...(lang === "nl" ? { f: FINDING_SENTENCES } : {}) }).replace(/</g, "\\u003c");
   return `const L=${json};\n${I18N_JS}`;
 }
 
