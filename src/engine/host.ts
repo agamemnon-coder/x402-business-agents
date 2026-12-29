@@ -124,7 +124,7 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
-import { oneCouldSign, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
+import { oneCouldSign, oneSigns, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
@@ -226,6 +226,11 @@ export interface EngineDeps {
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The bank the company is on now. */
   bankNow?: () => "simulated" | "airwallex";
+  /**
+   * The bank a new supplier would be added at if it were asked for now (src/airwallex/routedRail.ts supplierBank), which only
+   * the switches know: bankNow is the bank of the action under way, and outside one it is always the simulated one. Absent: bankNow.
+   */
+  supplierBank?: () => Promise<"simulated" | "airwallex">;
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
   samples?: readonly Sample[];
   /** At most this many documents in the company's ledger, whatever route brings them (8 for a try company); absent: no limit. */
@@ -1308,11 +1313,13 @@ export class EngineHost {
       return { kind: out.kind, sha256: out.sha256, invoice: was, ...(cash ? { cash } : {}) };
     }
     // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
+    // The same for one that names another account beside its test IBAN.
     const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
     const inv = firstInvoice(out);
     if (inv && !realIban) { if (group) group.ready.push(inv.id); else this.startEarlyPayer(inv.id); }
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     if (realIban) await this.ownAgain();
+    await this.askSupplierBank();
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
@@ -1483,10 +1490,26 @@ export class EngineHost {
     return { ibanAllowed: this.deps.sandbox ? (iban) => this.deps.sandbox!.ibanAllowed(iban) : null, bank: this.deps.bankNow?.() ?? null };
   }
 
-  /** InvoiceView.new_supplier. Read only. */
+  /** Where a new supplier would be added, as last asked; null while nobody could say, and then no page promises that one passkey is enough. */
+  private addsAt: "simulated" | "airwallex" | null = null;
+
+  /** Asked before an invoice that waits for its supplier is shown, so the page promises what the engine will decide (newSupplierOf). */
+  async askSupplierBank(): Promise<void> {
+    if (!this.deps.sandbox || !this.deps.supplierBank || !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE status = 'needs_vendor' LIMIT 1").get()) return;
+    try { this.addsAt = await this.deps.supplierBank(); } catch { this.addsAt = null; }
+  }
+
+  /**
+   * InvoiceView.new_supplier. Read only. Whether one passkey is enough is oneCouldSign's to say, as when the proposal is
+   * filed and again when the signature comes (recordOneSigns, stillOne), about the bank the supplier would go to now.
+   */
   private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
     const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
-    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value }), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
+    const row = waits ? db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string } : { kind: "payee_add", terms_json: "{}" };
+    const one = oneCouldSign(db, this.deps.supplierBank ? { ...this.testSupplier(), bank: this.addsAt } : this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value });
+    const two = fourEyes(db, row, undefined, this.now());
+    // One that waits was filed as one passkey's or two people's: it stays two, and one that no longer could becomes two when it is signed.
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? two || (!one && oneSigns(db, row)) : two && !one, proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
@@ -3766,6 +3789,7 @@ export class EngineHost {
         this.blockRealIban(next);
         await this.ownAgain();
         this.early.delete(a.invoice_id);
+        await this.askSupplierBank();
         return { ok: true as const, invoice: this.invoice(next.id)! };
       } catch (e) {
         return { ok: false as const, reason: message(e) };
