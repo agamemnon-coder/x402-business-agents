@@ -55,6 +55,8 @@ await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done())
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: wide ? { width: 1440, height: 900 } : { width: 390, height: 844 }, deviceScaleFactor: shots && !wide ? 2 : 1, isMobile: !wide, hasTouch: !wide, locale: nl ? "nl-NL" : "en-GB", colorScheme: dark ? "dark" : "light", reducedMotion: "reduce", acceptDownloads: true });
+// As on an iPhone: WebKit's getPublicKey() answers null for a passkey made with the PRF extension (29 Dec 2026), so the way in may not lean on it.
+await ctx.addInitScript(`if(globalThis.AuthenticatorAttestationResponse)AuthenticatorAttestationResponse.prototype.getPublicKey=function(){return null}`);
 await ctx.route((u) => !u.toString().startsWith(ORIGIN), (r) => r.abort());
 const page = await ctx.newPage(), errors: string[] = [];
 page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text()); });

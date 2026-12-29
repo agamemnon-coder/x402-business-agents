@@ -91,4 +91,20 @@ describe("one passkey for a pilot", () => {
     await cfo(t.id);
     expect((await enrol(slug, before)).status).toBe(201); expect(await keysOf(t)).toHaveLength(0);
   }, 60_000);
+
+  it("an iPhone's: its registration carries extension data and Safari then reads no key out of it, so the page names none; the key in the registration counts", async () => {
+    const { t, slug } = await sandbox(), e = await invite(t), { decodeAttestationObject, isoBase64URL, isoCBOR } = await import("@simplewebauthn/server/helpers");
+    // As the PRF extension leaves it: the ED flag, and a map after the key (WebAuthn 6.1). WebKit's getPublicKey() reads the key and this map as one, and answers null.
+    const withPrf = (reg: ReturnType<FakeAuthenticator["register"]>) => { const at = new Uint8Array(decodeAttestationObject(isoBase64URL.toBuffer(reg.response.attestationObject)).get("authData")), more = isoCBOR.encode(new Map([["hmac-secret", true]]) as never), auth = new Uint8Array(at.length + more.length);
+      auth.set(at); auth[32]! |= 0x80; auth.set(more, at.length);
+      return { ...reg, response: { ...reg.response, attestationObject: isoBase64URL.fromBuffer(isoCBOR.encode(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", auth]]) as never)) } }; };
+    const send = (reg: ReturnType<FakeAuthenticator["register"]>, x: Record<string, unknown> = {}) => c.req("POST", "/v1/auth/enrol", { key: null, body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id: reg.id, first: { ...e.first!, registration: reg }, privacy_notice: PRIVACY_NOTICE.version, session: true, ...x } });
+    const phone = new FakeAuthenticator(), reg = withPrf(phone.register({ challenge: e.first!.challenge, origin: ORIGIN, rpId: RP }));
+    // Half a key, or another one than the registration's, is refused still; and a sign-in proof without its key is no request.
+    expect((await send(reg, { x: "A".repeat(43) })).status).toBe(401); expect((await send(reg, { x: "A".repeat(43), y: "A".repeat(43) })).status).toBe(401);
+    expect((await send(reg, { first: undefined, assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } })).status).toBe(400); expect(await keysOf(t)).toHaveLength(0);
+    const r = await send(reg); expect(r.status, JSON.stringify(r.json)).toBe(201); expect(r.json.session).toBeTruthy(); expect((await keysOf(t)).map((k) => k.credential_id)).toEqual([reg.id]);
+    // And it signs in with the key that was read out of the registration.
+    const row = await c.env.sql.first<{ x: string; y: string }>("SELECT x, y FROM credentials WHERE tenant_id = ? AND credential_id = ?", [t.id, reg.id]); expect(row).toEqual(await xy(reg));
+  }, 60_000);
 });
