@@ -57,7 +57,7 @@ function pdfSpots(text,days){
     const m=ok.filter((m)=>num(m[1])===v).at(-1);put('total',v,m,1);return true};
   const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\.|netto|net\\b|korting|discount|hours|uren|ht\\b|hors|bez\\b|eks\\b|sans|sin\\b|senza|sem\\b|neto\\b|page|pagina|seite))';
   sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?|'+L.net+')');
-  total('(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer|(?:nog )?openstaand(?: bedrag)?|restbetrag|noch zu zahlen|'+L.due+')')||total('(?:(?<![\\p{L}-])(?:totaal|total)|'+L.total+')'+NOT);
+  total('(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer|nog openstaand(?: bedrag)?|restbetrag|noch zu zahlen|'+L.due+')')||total('(?:(?<![\\p{L}-])(?:totaal|total)|'+L.total+')'+NOT);
 
   ${/* The VAT: every rate the document names. One rate, or the one its amounts add up to; more than that is asked of the person. */""}
   const PCT='(2[0-9]|1[0-9]|[0-9])',RATE='(?<![0-9.,])'+PCT+'(?:[.,]0+)?\\s?%',W=L.vat,rates=[];let m;
