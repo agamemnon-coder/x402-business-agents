@@ -15,6 +15,8 @@
     // The Node host's preload, named on node's command line, and its program, built by cloud/scripts/nodeHost.ts (docs/node-host.md).
     "cloud/node-host/register.ts",
     "cloud/node-host/main.ts",
+    // The Azure sandbox's setup programs and their build (infra/azure/setup/build.ts bundles them; docs/azure.md).
+    "infra/azure/setup/*.ts",
     "worker/src/index.ts",
     // The bank gateway in a Worker of its own (worker/wrangler.gateway.jsonc "main").
     "worker/src/gatewayWorker.ts",
@@ -40,7 +42,7 @@
     "packages/*/src/cli.ts",
     "packages/*/test/**/*.test.ts"
   ],
-  "project": ["appliance/**/*.ts", "ops/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/node-host/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
+  "project": ["appliance/**/*.ts", "ops/**/*.ts", "infra/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/node-host/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
   // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project; the scanner's
   // fixture repositories (packages/pq-scan/test/fixtures) are data it reads.
   "ignore": ["formal/**", "packages/*/test/fixtures/**"],
