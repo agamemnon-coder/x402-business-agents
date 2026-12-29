@@ -61,8 +61,9 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
   cloud's database, and the bank looked up by request id. Put back together with an older `cloud.sqlite`, they know no more than it does.
   Copy the folder only while the host is stopped, `-journal` files included.
 - **Mail and webhooks once a lease is lost.** They go out over plain `fetch` and are not held back by it; the process ends at once.
-- **A ledger that was locked at the start.** It is opened by the next call for that company, and its alarm is set then. Until such a
-  call comes nothing tries again.
+- **A ledger that was refused at the start.** One that only another process held is tried again by itself, after two seconds and then
+  later each time, at least every five minutes, and its alarm is set then. One that is damaged, gone, empty or another company's is logged
+  once (`node_host_ledger_refused`) and not tried again: a person has to judge it. Put right, it opens at the next call or the next start.
 - **A full disk while a payment's time is written.** The call fails and says so; the time may be missing until the next start finds it. The
   payment is late then, never made twice.
 - **Being up.** One process, no standby. After a crash the next host waits until the lease is over, up to a minute.

@@ -480,6 +480,40 @@ describe("the host", () => {
     await vi.waitFor(() => { expect(engine.retried).toEqual(["P-1"]); }, soon);
   });
 
+  it("a file another process held at the start is tried again by itself, later each time; one that a person has to judge is not", { timeout: 20_000 }, async () => {
+    const dir = folder(), h = await start(dir), file = (id: string) => join(dir, "data", "companies", `${id}.sqlite`);
+    const HELD = "t_heldheld01", harmed = { t_damaged001: "it is damaged", t_isgone0001: "it is gone", t_isempty001: "it is empty", t_another001: "it is another company's" };
+    const ids = [HELD, ...Object.keys(harmed)];
+    engine.until = new Date(Date.now() + 100).toISOString();
+    for (const id of ids) {
+      await h.db.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run();
+      await engineStubs(h.namespace)(id).approve({ proposal_id: `P-${id}` } as never);
+    }
+    await h.stop();
+    const good = new Map(ids.map((id) => [id, readFileSync(file(id))]));
+    writeFileSync(file("t_damaged001"), "not a ledger ".repeat(1_000));
+    rmSync(file("t_isgone0001"));
+    writeFileSync(file("t_isempty001"), "");
+    writeFileSync(file("t_another001"), good.get(HELD)!);
+    const other = new Database(file(HELD));
+    other.exec("BEGIN IMMEDIATE");
+    const said = vi.spyOn(console, "error");
+    const refusals = (id: string) => said.mock.calls.map((c) => JSON.parse(String(c[0])) as { event: string; company?: string; error: string; again_ms: number | null }).filter((l) => l.event === "node_host_ledger_refused" && l.company === id);
+    engine.opened = [];
+    const again = await start(dir);
+    // The others are put right at once, so that only not being tried again keeps them shut.
+    for (const id of Object.keys(harmed)) writeFileSync(file(id), good.get(id)!);
+    await vi.waitFor(() => { expect(refusals(HELD).map((l) => l.again_ms)).toEqual([2_000, 4_000]); }, { interval: 20, timeout: 5_000 });
+    expect(engine.retried).toEqual([]);
+    other.close();
+    // Nobody calls.
+    await vi.waitFor(() => { expect(engine.retried).toEqual([`P-${HELD}`]); }, { interval: 20, timeout: 7_000 });
+    expect(engine.opened).toEqual([HELD]);
+    for (const [id, why] of Object.entries(harmed)) expect(refusals(id), id).toEqual([expect.objectContaining({ again_ms: null, error: expect.stringContaining(why) as string })]);
+    // A person put it right and asks for it: the call opens it.
+    expect(await direct(again, "t_damaged001", "t_damaged001")).toMatchObject({ ok: true });
+  });
+
   it("the ledgers are read through one after the other with the lease renewed between them: together they cannot use it up", async () => {
     const dir = folder(), h = await start(dir), ids = ["t_company01", "t_company02", "t_company03", "t_company04"];
     for (const id of ids) { await h.db.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Co')").bind(id).run(); await direct(h, id, id); }
