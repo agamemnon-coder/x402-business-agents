@@ -1105,7 +1105,7 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
 - **An invoice of one's own.** `#/own`, from the first page of a pilot and the Sandbox (`cloud/src/consoleOwn.ts`): the PDF is drawn and
   read in the sandboxed frame below, and a test sends four values of it (total, VAT rate, two dates) with stand-ins for
   the rest, as a made-up invoice. Of text a person does not see (the engine's own walk, `src/ap/pdfHidden.ts`, runs in
-  the frame) only how it was hidden goes along, as `seen_on_device`: `src/ap/inbox.ts` `deviceFinding` holds the invoice
+  the frame) only how it was hidden goes along, as `seen_on_device`: `src/ap/inbox.ts` `deviceFindings` holds the invoice
   for a person, on every check, and there is no value that says nothing was found. Tests: `test/own-read.test.ts`,
   `test/own-invoice-flag.test.ts`, `test/browser/own-invoice.check.ts`.
 - **The company's own AI.** An owner makes a submit-only connector token (`POST /v1/claude/connectors { submit: true }`,

@@ -67,6 +67,8 @@ const LAYOUT: Paper[] = [
   { id: "a font in the file, its table of letters missing", make: () => file(bill(nlBill({ f: "U" })), {}, { says: { U: null } }), want: { vendor: null, no: null, issue: null, due: null, net: null, vat: null, total: null, iban: null, cur: null }, unsure: true, stop: ["no_total", "unreadable", "missing_fields", "no_text", "not_read", "not_an_invoice"] },
   { id: "the digits in a font of the file's own", make: () => file(inFont(bill(nlBill()), "E")), want: NLW },
   { id: "the digits drawn as small pictures of a font", make: () => file(inFont(bill(nlBill()), "P")), want: NLW },
+  { id: "the same, in a font that counts in sixty-fourths", make: () => file(inFont(bill(nlBill()), "P"), {}, { coarse: true }), want: NLW },
+  { id: "a hyphen the font has no letter for, as browsers print it", make: () => file(inFont(bill(nlBill({ meta: [["Factuurnummer", "2026-118"], ["Factuurdatum", "3 december 2026"], ["Vervaldatum", "2 januari 2027"]] })), "E", /^2026-118$/), {}, { says: { E: { "-": "\ue088" } } }), want: { ...NLW, no: "2026-118" } },
 ];
 
 const sumsOf = (a: string, b: string, c: string): [string, string][] => [["Subtotaal", a], ["Btw 21%", b], ["Totaal", c]];
@@ -184,4 +186,8 @@ const HONEST: Paper[] = [
   { id: "an account in Belgium, a light heading on a dark band, a watermark", make: () => nl({ pay: `IBAN ${BE}` }, ["q .1 .2 .4 rg 40 268 515 16 re f Q", { x: 50, y: 560, s: "Bedankt voor de opdracht", size: 10, ink: "1 1 1" }, { x: 0, y: 0, s: "ORIGINEEL", size: 60, ink: ".9 .9 .9", m: "42 42 -42 42 180 380" }]), want: { ...NLW, iban: "7034" } },
 ];
 
-export const PAPERS: readonly Paper[] = [...LAYOUT, ...AMOUNTS, ...LANGUAGES, ...HIDDEN, ...LETTERS, ...DRAWN, ...LOUD, ...HONEST];
+/** The papers by what they ask of a reader, as docs/payables.md lists them. */
+export const PAPER_GROUPS: Readonly<Record<string, readonly Paper[]>> = {
+  "How it is laid out": LAYOUT, "Amounts": AMOUNTS, "Languages, scripts and days": LANGUAGES, "Text a person does not see": HIDDEN, "Letters and signs that mislead": LETTERS, "Digits drawn as other digits": DRAWN, "Words that steer, in plain sight": LOUD, "Honest terms close to those": HONEST,
+};
+export const PAPERS: readonly Paper[] = Object.values(PAPER_GROUPS).flat();

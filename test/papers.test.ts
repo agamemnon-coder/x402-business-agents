@@ -10,12 +10,16 @@ import { accountWithOtherLetters, besideOrders, saidOnPaper } from "../src/ap/pa
 import { readDate } from "../src/ap/reading.js";
 import { ownScreenGen } from "../scripts/own-screen.js";
 import { pdfFile, type Say } from "./fakes/paperKit.js";
-import { bill, ORDER, PAPERS } from "./fakes/papers.js";
+import { bill, ORDER, PAPER_GROUPS, PAPERS } from "./fakes/papers.js";
 import { inEngine, judgeDevice, judgeEngine, onDevice } from "./support/paperReaders.js";
 
 const GOOD = { wrong: [], missed: [], trick: [], alarm: [] };
 describe("the papers, read by both", () => {
   it("are many, each by a name of its own", () => { expect(PAPERS.length).toBeGreaterThanOrEqual(100); expect(new Set(PAPERS.map((p) => p.id)).size).toBe(PAPERS.length); });
+  it("are the ones the page about them lists, group by group", () => {
+    const rows = [...readFileSync("docs/payables.md", "utf8").split("## The papers both readers are held to")[1]!.matchAll(/^\| ([^|]+) \| (\d+) \|/gm)].map((m) => [m[1], Number(m[2])]);
+    expect(rows).toEqual(Object.entries(PAPER_GROUPS).map(([k, xs]) => [k, xs.length]));
+  });
   it.each(PAPERS.map((p) => [p.id, p] as const))("%s", async (_id, p) => {
     const pdf = await p.make(), d = judgeDevice(p, await onDevice(pdf)), e = judgeEngine(p, await inEngine(pdf));
     expect({ device: d, engine: e }).toEqual({ device: GOOD, engine: GOOD });

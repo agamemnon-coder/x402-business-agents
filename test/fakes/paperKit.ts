@@ -16,6 +16,8 @@ export interface FileOf {
   says?: Partial<Record<Face, Record<string, string> | null>>;
   /** Letters that this font draws as nothing at all. */
   blank?: string;
+  /** The font of small pictures counts sixty-four to its size, not a thousand, as a font of dots does. */
+  coarse?: true;
 }
 
 /** The outlines of the digits: each piece of the drawing after "|", its points, "~" one the curve bends towards. */
@@ -85,9 +87,9 @@ export function pdfFile(o: FileOf): Buffer {
     if (f === "E") { const ttf = trueType(all, blank); objects.set(n + 4, stream(`/Length1 ${ttf.length}`, ttf)); }
   }
   if (used.P.length) {
-    const all = used.P; fonts.push("/P 50 0 R");
-    all.forEach((c, i) => objects.set(60 + i, stream("", `${Math.round(wide(c, 1000))} 0 d0 ${pieces(c, blank).map((p) => { let s = "", at = p[0]!; s += `${at.x} ${at.y} m `; const q = [...p.slice(1), p[0]!]; for (let k = 0; k < q.length; k++) { const a = q[k]!; if (a.on) { s += `${a.x} ${a.y} l `; at = a; } else { const z = q[++k]!; const t = (u: number, v: number) => (u + 2 * (v - u) / 3).toFixed(1); s += `${t(at.x, a.x)} ${t(at.y, a.y)} ${t(z.x, a.x)} ${t(z.y, a.y)} ${z.x} ${z.y} c `; at = z; } } return `${s}h`; }).join(" ")} f`)));
-    objects.set(50, bin(`<</Type/Font/Subtype/Type3/FontBBox[0 -200 1000 800]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<<${all.map((_, i) => `/g${i + 1} ${60 + i} 0 R`).join("")}>>/Encoding<</Type/Encoding/Differences[1${all.map((_, i) => `/g${i + 1}`).join("")}]>>/FirstChar 1/LastChar ${all.length}/Widths[${all.map((c) => Math.round(wide(c, 1000))).join(" ")}]/Resources<<>>${o.says?.P === null ? "" : "/ToUnicode 51 0 R"}>>`));
+    const all = used.P, k64 = o.coarse ? .064 : 1; fonts.push("/P 50 0 R");
+    all.forEach((c, i) => objects.set(60 + i, stream("", `${(wide(c, 1000) * k64).toFixed(2)} 0 d0 ${pieces(c, blank).map((q) => q.map((v) => ({ ...v, x: +(v.x * k64).toFixed(2), y: +(v.y * k64).toFixed(2) }))).map((p) => { let s = "", at = p[0]!; s += `${at.x} ${at.y} m `; const q = [...p.slice(1), p[0]!]; for (let k = 0; k < q.length; k++) { const a = q[k]!; if (a.on) { s += `${a.x} ${a.y} l `; at = a; } else { const z = q[++k]!; const t = (u: number, v: number) => (u + 2 * (v - u) / 3).toFixed(1); s += `${t(at.x, a.x)} ${t(at.y, a.y)} ${t(z.x, a.x)} ${t(z.y, a.y)} ${z.x} ${z.y} c `; at = z; } } return `${s}h`; }).join(" ")} f`)));
+    objects.set(50, bin(`<</Type/Font/Subtype/Type3/FontBBox[${[0, -200, 1000, 800].map((v) => v * k64).join(" ")}]/FontMatrix[${o.coarse ? ".015625 0 0 .015625" : ".001 0 0 .001"} 0 0]/CharProcs<<${all.map((_, i) => `/g${i + 1} ${60 + i} 0 R`).join("")}>>/Encoding<</Type/Encoding/Differences[1${all.map((_, i) => `/g${i + 1}`).join("")}]>>/FirstChar 1/LastChar ${all.length}/Widths[${all.map((c) => (wide(c, 1000) * k64).toFixed(2)).join(" ")}]/Resources<<>>${o.says?.P === null ? "" : "/ToUnicode 51 0 R"}>>`));
     objects.set(51, stream("", table(all.map((c) => [code("P", c).toString(16).padStart(2, "0"), as("P", c)]))));
   }
   const kids = o.pages.map((p, i) => {
