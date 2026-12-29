@@ -134,7 +134,7 @@ export function m365(d: M365Deps): M365 {
       else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => connections.stands(tenantId, "mail")); });
     });
     const to = (await files.view(tenantId)).kind;
-    if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const stands = () => connections.stands(tenantId, to); await files.paid(tenantId, g, stands); await files.workbooks(tenantId, g, stands); }));
+    if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const stands = (kind: Part) => connections.stands(tenantId, kind); await files.paid(tenantId, g, stands); await files.workbooks(tenantId, g, stands); }));
     if ((await connections.view(tenantId)).status === "connected") await noted(tenantId, trouble, wait);
   }
   /** One run of a company at a time: a press on the button while one goes on gets that one. */
