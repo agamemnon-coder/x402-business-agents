@@ -64,7 +64,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **One for each payment.** It waits, is signed, on its way, paid, or stopped with why: the same message is changed where it stands. When it needs the person
   anew (stopped after it was signed, say) a new one is sent, because Microsoft's pages do not say that a changed message makes a sound, and the old one
   is taken away.
-- **"Paid" only when the bank says so.** Until then it says "sent, waiting for the bank".
+- **"Paid" is not said while a payout is under way.** Then it says "sent, waiting for the bank". When the bank confirmed it, it says so; where the record holds no payout
+  for an invoice that is marked paid, it says that this is only what Purser's record says.
 - **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything, and the bot reads nothing: the app is marked
   as one that only writes, and the Azure Bot has no address to be written to.
 - **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.
