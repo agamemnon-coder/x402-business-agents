@@ -18,7 +18,8 @@ import type { EngineApi } from "../cloud/src/engine/api.js";
 import { engineStubs } from "../cloud/src/engine/client.js";
 import { d1Sql } from "../cloud/src/store.js";
 import { TenantDb, WriteConflict } from "../cloud/src/tenant.js";
-import { doDb } from "../src/db/doSql.js";
+import { doDb, SqliteError } from "../src/db/doSql.js";
+import { failingStatement } from "./support/failingStatement.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
 const engine = vi.hoisted(() => ({ opened: [] as string[], retried: [] as string[], until: "", gate: null as Promise<void> | null, seen: [] as unknown[], storage: null as unknown }));
@@ -38,6 +39,7 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => ({
 const root = mkdtempSync(join(tmpdir(), "purser-node-parts-"));
 let n = 0;
 const folder = () => { const dir = join(root, String(++n)); mkdirSync(dir); return dir; };
+afterEach(() => { vi.restoreAllMocks(); });
 afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 const yes = () => undefined;
 const A = "t_alphaalpha01", B = "t_bravobravo02";
@@ -168,9 +170,64 @@ describe("a company's storage", () => {
     expect(() => s.sql.exec("INSERT INTO t (a) VALUES (1)")).toThrow("UNIQUE constraint failed: t.a: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_UNIQUE)");
     expect(() => s.sql.exec("INSERT INTO t (a) VALUES (?)")).toThrow("Wrong number of parameter bindings");
     expect(() => s.sql.exec("INSERT INTO t (a) VALUES (?)", undefined)).toThrow("Wrong number of parameter bindings");
-    for (const q of ["BEGIN", "-- a note\nCOMMIT", "SAVEPOINT x", "ATTACH 'other.sqlite' AS o", "VACUUM INTO 'copy.sqlite'", "PRAGMA synchronous = OFF", "PRAGMA journal_mode = WAL", "PRAGMA main.locking_mode = NORMAL"]) expect(() => s.sql.exec(q), q).toThrow("not authorized");
     // The engine's own handle on it says them in better-sqlite3's words again.
     expect(() => doDb(s).prepare("INSERT INTO t (a) VALUES (1)").run()).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: t.a" }) as Error);
+  });
+
+  it("refuses a transaction, another file or a safety setting by hand, wherever in the text it stands", () => {
+    const { s, db } = storage();
+    s.sql.exec("CREATE TABLE t (a)");
+    const off = "PRAGMA synchronous = OFF", body = "CREATE TRIGGER x AFTER INSERT ON t BEGIN SELECT CASE WHEN 1 THEN 2 END; SELECT 1; END";
+    for (const q of [
+      "BEGIN", "-- a note\nCOMMIT", "SAVEPOINT x", "ATTACH 'other.sqlite' AS o", "VACUUM INTO 'copy.sqlite'",
+      off, "PRAGMA journal_mode = WAL", "PRAGMA main.locking_mode = NORMAL", "PRAGMA synchronous(OFF)", 'PRAGMA "synchronous" = OFF', "PRAGMA main . [synchronous] = OFF", "PRAGMA schema_version = 1", "PRAGMA journal_mode",
+      `/* a note */ ${off}`, `-- a note\n${off}`, `/**/PRAGMA/**/synchronous/**/=/**/OFF`, `SELECT 1; ${off}`, `SELECT ';'; ${off}`, `SELECT 1 /* ; */; -- ;\n${off};`, `EXPLAIN ${off}`, `\uFEFF${off}`,
+      "SELECT 1; COMMIT", "SELECT 1;; COMMIT; BEGIN", `${body}; COMMIT`, `${body} /* ; */ ; ${off}`, "CREATE TRIGGER begin AFTER INSERT ON t BEGIN SELECT 1; END; COMMIT",
+    ]) expect(() => s.sql.exec(q), q).toThrow("not authorized");
+    expect([db.pragma("synchronous", { simple: true }), db.pragma("locking_mode", { simple: true }), db.pragma("journal_mode", { simple: true })]).toEqual([3, "exclusive", "delete"]);
+    // What only looks like one passes: a trigger's body, a word in quotes or in a note, a CASE, and the settings the engine asks.
+    s.sql.exec(`${body}; INSERT INTO t VALUES ('x; COMMIT; PRAGMA synchronous = OFF') -- COMMIT`);
+    for (const q of ["SELECT 'BEGIN' AS \"COMMIT\"", "SELECT CASE WHEN 1 THEN 2 END AS n", "PRAGMA table_info(t)", "PRAGMA foreign_key_check", "PRAGMA defer_foreign_keys = TRUE"]) s.sql.exec(q);
+    expect(s.sql.exec("SELECT count(*) AS n FROM t").toArray()).toEqual([{ n: 1 }]);
+  });
+
+  it("an error the caller throws in a transaction comes out as it is, its code too", () => {
+    const { s } = storage();
+    s.sql.exec("CREATE TABLE t (a UNIQUE)");
+    const own = new SqliteError("UNIQUE constraint failed: t.a", "SQLITE_CONSTRAINT_UNIQUE");
+    const thrown = (act: () => unknown): unknown => { try { act(); } catch (e) { return e; } return null; };
+    expect(thrown(() => s.transactionSync(() => { throw own; }))).toBe(own);
+    expect(thrown(() => s.transactionSync(() => s.transactionSync(() => { throw own; })))).toBe(own);
+    // As the engine meets it: through its own handle, from a statement inside its own transaction.
+    const db = doDb(s);
+    const twice = db.transaction(() => { for (let i = 0; i < 2; i++) db.prepare("INSERT INTO t VALUES (1)").run(); });
+    expect(thrown(() => twice())).toMatchObject({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: t.a" });
+    expect(s.sql.exec("SELECT * FROM t").toArray()).toEqual([]);
+  });
+
+  it("after one error of the disk nothing more is read or written, though the disk answers again", async () => {
+    const { s, file } = storage();
+    s.sql.exec("CREATE TABLE t (a)");
+    const bad = failingStatement("a.sqlite", /INSERT INTO t/, "SQLITE_IOERR_FSYNC");
+    expect(() => s.sql.exec("INSERT INTO t VALUES (1)")).toThrow("disk I/O error: SQLITE_IOERR (extended: SQLITE_IOERR_FSYNC)");
+    expect(bad.failed()).toBe(1);
+    const closed = "this company's ledger is closed (its file failed, and a restart has to look at it first); nothing was done";
+    expect(() => s.sql.exec("INSERT INTO t VALUES (2)")).toThrow(closed);
+    expect(() => s.sql.exec("SELECT 1")).toThrow(closed);
+    expect(() => s.transactionSync(() => 1)).toThrow(closed);
+    await expect(s.setAlarm(1)).rejects.toThrow(closed);
+    expect(s.open).toBe(false);
+    s.close("done");
+    openLedgerFile(file, { name: "a", known: true }).close();
+  });
+
+  it("a rollback that fails closes the file: what was not taken back is never committed", () => {
+    const { s, db } = storage();
+    s.sql.exec("CREATE TABLE t (a)");
+    const exec = db.exec.bind(db);
+    vi.spyOn(db, "exec").mockImplementation((q: string) => { if (q === "ROLLBACK") throw Object.assign(new Error("no"), { code: "SQLITE_ERROR" }); return exec(q); });
+    expect(() => s.transactionSync(() => { s.sql.exec("INSERT INTO t VALUES (1)"); throw new Error("mine"); })).toThrow("mine");
+    expect(() => s.sql.exec("INSERT INTO t VALUES (2)")).toThrow("a transaction could not be taken back");
   });
 
   it("a transaction is all or nothing, one inside it takes back its own part, and a full disk ends all of it", () => {
@@ -253,6 +310,17 @@ describe("the cloud's database over a file", () => {
     expect(() => d1.prepare("SELECT ?").bind(undefined as never)).toThrow("D1_TYPE_ERROR");
     await expect(d1.prepare("SELECT * FROM nowhere").all()).rejects.toThrow(/no such table: nowhere/);
     await expect(d1.prepare("ALTER TABLE t ADD COLUMN a").run()).rejects.toThrow(/duplicate column/);
+  });
+
+  it("after one error of the disk it answers nothing more, though the disk answers again", async () => {
+    const { d1 } = cloud();
+    const bad = failingStatement("cloud.sqlite", /FROM tenants/, "SQLITE_IOERR_READ");
+    await expect(d1.prepare("SELECT id FROM tenants").all()).rejects.toThrow("D1_ERROR: disk I/O error: SQLITE_IOERR");
+    expect(bad.failed()).toBe(1);
+    const closed = "the cloud's database is closed (its file failed, and a restart has to look at it first); nothing was done";
+    await expect(d1.prepare("SELECT id FROM tenants").all()).rejects.toThrow(closed);
+    await expect(d1.batch([d1.prepare("SELECT 1")])).rejects.toThrow(closed);
+    await expect(d1.exec("SELECT 1")).rejects.toThrow(closed);
   });
 
   it("the texts cloud/src/tenant.ts reads mean the same: a lost race, a spend over the day's or the month's cap, one replayed, one revoked", async () => {

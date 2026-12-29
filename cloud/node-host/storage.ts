@@ -8,11 +8,37 @@
 // Tables whose name starts with _cf_ are the platform's own, which the engine's copies leave out (../src/engine/nightlyCopy.ts).
 import type Database from "better-sqlite3";
 import { scanSql, type DoCursor, type DoStorage } from "../../src/db/doSql.js";
-import { cloudflareWords, isBrokenFile } from "./ledgerFile.js";
+import { cloudflareWords, FileLatch } from "./ledgerFile.js";
 
+/** Transactions go through transactionSync, and no other file is reached. */
 const REFUSED: ReadonlySet<string> = new Set(["BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE", "ATTACH", "DETACH", "VACUUM"]);
-/** The settings a payment's safety rests on are set once, at the open. */
-const SAFETY_PRAGMA = /^\s*PRAGMA\s+(?:\w+\.)?(?:journal_mode|synchronous|locking_mode|writable_schema|ignore_check_constraints|application_id)\b/i;
+/** The settings the engine reads and sets. Any other is refused: those a payment's safety rests on are set once, at the open. */
+const PRAGMAS: ReadonlySet<string> = new Set(["table_info", "table_xinfo", "table_list", "index_list", "index_info", "foreign_key_list", "foreign_key_check", "foreign_keys", "defer_foreign_keys", "secure_delete"]);
+const LOOK = new RegExp(`\\b(?:${[...REFUSED].join("|")}|PRAGMA)\\b`, "i");
+const COMMENT_OR_QUOTED = /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]/g;
+
+/** Each statement of the text on its own, its comments gone and what it quotes made one harmless word. */
+function statementsOf(sql: string): string[] {
+  const plain = sql.replace(COMMENT_OR_QUOTED, (m) => (/^[-/]/.test(m) ? " " : ` q_${m.slice(1, -1).replace(/\W/g, "_")} `));
+  const all: string[] = [];
+  let trigger = false;
+  for (const piece of plain.split(";").map((x) => x.trim())) {
+    // A trigger's own statements run when it fires; it is over at the END that stands alone.
+    if (trigger) { trigger = !/^END$/i.test(piece); continue; }
+    trigger = /^CREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(piece);
+    all.push(piece);
+  }
+  return all;
+}
+
+/** Whether some statement of it is not the engine's to run. EXPLAIN too: SQLite carries out some settings while it reads them. */
+function notAllowed(sql: string): boolean {
+  return LOOK.test(sql) && statementsOf(sql).some((s) => {
+    const [, head = "", name = ""] = /^(?:EXPLAIN\s+(?:QUERY\s+PLAN\s+)?)?(\w+)(?:\s+(?:\w+\s*\.\s*)?(\w+))?/i.exec(s) ?? [];
+    return REFUSED.has(head.toUpperCase()) || (head.toUpperCase() === "PRAGMA" && !PRAGMAS.has(name.toLowerCase()));
+  });
+}
+
 const ALARM_TABLE = "CREATE TABLE IF NOT EXISTS _cf_node_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL)";
 
 const out = (v: unknown): unknown => (Buffer.isBuffer(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : v);
@@ -27,7 +53,7 @@ export class CompanyStorage implements DoStorage {
   private depth = 0;
   /** SQLite ended the transaction by itself (a full disk): what follows in it would be written outside one. */
   private cut = false;
-  private closed: string | null = null;
+  private readonly latch: FileLatch;
   /** Told when the alarm changes, so the host sets its timer (./host.ts). */
   onAlarm: () => void = () => undefined;
   /** Goes up with every setAlarm and deleteAlarm: the host sees by it that the alarm was set again while it ran. */
@@ -35,29 +61,31 @@ export class CompanyStorage implements DoStorage {
 
   readonly sql = { exec: (query: string, ...bindings: unknown[]): DoCursor => this.guarded(() => this.exec(query, bindings)) };
 
-  constructor(private readonly db: Database.Database, private readonly mayAct: () => void) {
+  constructor(private readonly db: Database.Database, private readonly mayAct: () => void, name = "this company's ledger") {
+    this.latch = new FileLatch(name);
     this.guarded(() => db.exec(ALARM_TABLE));
   }
 
   /** The outermost is a transaction, one inside it a savepoint: a throw takes back its own part, and is thrown on. */
   transactionSync<T>(closure: () => T): T {
-    return this.guarded(() => {
-      const outer = this.depth === 0, name = `do_tx_${this.depth}`;
-      if (outer) this.cut = false;
-      this.db.exec(outer ? "BEGIN IMMEDIATE" : `SAVEPOINT ${name}`);
-      this.depth++;
-      try {
-        const result = closure();
-        this.mayGoOn();
-        this.db.exec(outer ? "COMMIT" : `RELEASE ${name}`);
-        return result;
-      } catch (e) {
-        if (!this.db.inTransaction) this.cut = true;
-        else if (outer) this.db.exec("ROLLBACK");
-        else this.db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`);
-        throw e;
-      } finally { this.depth--; }
-    });
+    const outer = this.depth === 0, name = `do_tx_${this.depth}`;
+    if (outer) this.cut = false;
+    this.guarded(() => this.db.exec(outer ? "BEGIN IMMEDIATE" : `SAVEPOINT ${name}`));
+    this.depth++;
+    try {
+      const result = closure();
+      this.guarded(() => this.db.exec(outer ? "COMMIT" : `RELEASE ${name}`));
+      return result;
+    } catch (e) {
+      // The caller's own error goes on as it is, its code too.
+      this.takeBack(outer ? "ROLLBACK" : `ROLLBACK TO ${name}; RELEASE ${name}`);
+      throw e;
+    } finally { this.depth--; }
+  }
+
+  private takeBack(rollback: string): void {
+    if (!this.db.inTransaction) { this.cut = true; return; }
+    try { this.db.exec(rollback); } catch (e) { this.latch.shutFor("a transaction could not be taken back, and a restart has to look at it first", e); }
   }
 
   /** Everything the company's engine kept, gone from the file too. The file stays: a company's file that is gone is refused. */
@@ -96,17 +124,20 @@ export class CompanyStorage implements DoStorage {
     return this.guarded(() => (this.db.prepare("SELECT at FROM _cf_node_alarm WHERE id = 1").get() as { at: number } | undefined)?.at ?? null);
   }
 
+  /** false once it was closed, or its file failed. */
+  get open(): boolean { return !this.latch.shut; }
+
   /** Nothing more is read or written from here on; the file's lock is free once it returns. */
   close(why: string): void {
-    this.closed ??= why;
+    this.latch.shutFor(why);
     // Not from inside a transaction of its own: that one ends first, by itself.
     if (this.depth > 0) setImmediate(() => { this.db.close(); });
     else this.db.close();
   }
 
   private exec(query: string, bindings: unknown[]): DoCursor {
-    const { slots, statements, head } = scanSql(query);
-    if (REFUSED.has(head) || SAFETY_PRAGMA.test(query)) throw new Error("not authorized: SQLITE_AUTH");
+    const { slots, statements } = scanSql(query);
+    if (notAllowed(query)) throw new Error("not authorized: SQLITE_AUTH");
     // SqlStorage runs several statements in one exec; better-sqlite3 prepares one at a time.
     if (statements > 1 && bindings.length === 0) { this.db.exec(query); return cursor([], []); }
     if (bindings.length !== slots.length || bindings.includes(undefined)) throw new Error("Wrong number of parameter bindings for SQL query.");
@@ -121,7 +152,7 @@ export class CompanyStorage implements DoStorage {
   }
 
   private mayGoOn(): void {
-    if (this.closed) throw new Error(`this company's ledger is closed (${this.closed}); nothing was done`);
+    this.latch.check();
     if (this.cut && this.depth > 0) throw new Error("the transaction was ended by the database; nothing of it was written");
     this.mayAct();
   }
@@ -130,7 +161,7 @@ export class CompanyStorage implements DoStorage {
     this.mayGoOn();
     try { return act(); } catch (e) {
       if (this.depth > 0 && !this.db.inTransaction) this.cut = true;
-      if (isBrokenFile(e)) this.closed ??= "its file failed, and a restart has to look at it first";
+      this.latch.see(e);
       throw cloudflareWords(e);
     }
   }

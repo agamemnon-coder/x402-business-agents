@@ -10,6 +10,7 @@
 import Database from "better-sqlite3";
 import { lstatSync } from "node:fs";
 import { oneNameOnly } from "../../src/db/fileId.js";
+import { logEvent } from "../src/log.js";
 
 /** "PURS", in the file's own header: written when this host makes a file, and asked of every file it opens. */
 const APPLICATION_ID = 0x50555253;
@@ -65,4 +66,20 @@ export function cloudflareWords(e: unknown): unknown {
 }
 
 /** After one of these the file, or this handle on it, is not to be trusted any more. */
-export const isBrokenFile = (e: unknown): boolean => /^SQLITE_(IOERR|CORRUPT|NOTADB|READONLY|CANTOPEN|PROTOCOL)/.test(String((e as { code?: unknown } | null)?.code ?? ""));
+const BROKEN = /^SQLITE_(IOERR|CORRUPT|NOTADB|READONLY|CANTOPEN|PROTOCOL)/;
+
+/** Closed for good by the first error of the disk or the file itself: what reached the disk is known again only at the next open. */
+export class FileLatch {
+  private why: string | null = null;
+  constructor(private readonly name: string) {}
+  get shut(): boolean { return this.why !== null; }
+  /** Throws once the file failed. */
+  check(): void { if (this.why) throw new Error(`${this.name} is closed (${this.why}); nothing was done`); }
+  /** Looks at an error of SQLite's. */
+  see(e: unknown): void { if (BROKEN.test(String((e as { code?: unknown } | null)?.code ?? ""))) this.shutFor("its file failed, and a restart has to look at it first", e); }
+  shutFor(why: string, e?: unknown): void {
+    if (this.why) return;
+    this.why = why;
+    if (e !== undefined) logEvent("error", "node_host_file_failed", { file: this.name, error: e });
+  }
+}
