@@ -35,10 +35,11 @@ function takenAsText(): string[] {
     if (!s.includes(".toString()") && !s.includes("Function.prototype.toString")) continue;
     if (/Function\.prototype\.toString/.test(s)) found.add(`${f}: Function.prototype.toString`);
     const sf = ts.createSourceFile(f, s, ts.ScriptTarget.Latest, true);
-    // Only text put into text: in a template, or handed to replace() for one.
+    // Only text put into text: in a template, joined to one with +, or handed to replace() for one.
+    const joined = (n: ts.Node): boolean => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken && [n.left, n.right].some((x) => ts.isStringLiteralLike(x) || ts.isTemplateExpression(x) || ts.isTaggedTemplateExpression(x) || joined(x));
     const walk = (n: ts.Node, inText: boolean): void => {
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "toString" && !n.arguments.length && ts.isIdentifier(n.expression.expression) && inText && isFunction(s, n.expression.expression.text)) found.add(n.expression.expression.text);
-      ts.forEachChild(n, (c) => { walk(c, inText || ts.isTemplateSpan(n) || (ts.isCallExpression(n) && /\.(?:replace|exec)$/.test(n.expression.getText()))); });
+      ts.forEachChild(n, (c) => { walk(c, inText || ts.isTemplateSpan(n) || joined(n) || (ts.isCallExpression(n) && /\.(?:replace|exec)$/.test(n.expression.getText()))); });
     };
     walk(sf, false);
   }
