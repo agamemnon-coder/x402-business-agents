@@ -32,6 +32,8 @@ const MAX_TOKEN = 2_048;
 export const MAX_MAILBOXES = 100;
 /** Requests one instance answers: so many at once, and then so many a second. There is one instance (events.bicep). */
 export const BURST = 100, A_SECOND = 20;
+/** What a stranger can bring about is said once in this time, with how often: the log has a day's limit, and the server's own words share it. */
+export const SAID_AGAIN_MS = 60_000;
 /** Microsoft waits 3 seconds for a first notice and 10 for one it sends again. */
 const WITHIN_MS = 8_000;
 
@@ -64,9 +66,18 @@ export function receiver(o: ReceiverOptions): (what: What, r: Asked) => Promise<
     return true;
   };
 
+  const waits = new Map<string, { count: number; since: number }>();
+  const seldom = (event: string, count: number): void => {
+    const t = now(), w = waits.get(event) ?? { count: 0, since: -Infinity };
+    w.count += count;
+    if (t >= w.since && t - w.since < SAID_AGAIN_MS) { waits.set(event, w); return; }
+    o.say("warn", event, { count: w.count });
+    waits.set(event, { count: 0, since: t });
+  };
+
   return async (what, r) => {
     // Not taken: Microsoft sends it again for up to four hours.
-    if (!mayGoOn()) return answer(429, "", { "retry-after": "10" });
+    if (!mayGoOn()) { seldom("events_too_often", 1); return answer(429, "", { "retry-after": "10" }); }
     if (r.method !== "POST") return answer(405, "", { allow: "POST" });
 
     const token = r.query.validationToken;
@@ -86,7 +97,7 @@ export function receiver(o: ReceiverOptions): (what: What, r: Asked) => Promise<
       const n = Notice.safeParse(x);
       if (n.success && known(n.data.clientState, o.states)) about.add(n.data.subscriptionId); else refused++;
     }
-    if (refused) o.say("warn", "events_not_ours", { count: refused });
+    if (refused) seldom("events_not_ours", refused);
     if (about.size > MAX_MAILBOXES) o.say("error", "events_too_many", { left_out: about.size - MAX_MAILBOXES });
     const at = now(), all = Promise.all([...about].slice(0, MAX_MAILBOXES).map((subscription) => {
       const m = lookMessage({ what, subscription }, at);

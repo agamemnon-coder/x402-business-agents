@@ -135,7 +135,11 @@ export function azureEvents(o: EventsOptions): Events {
         }
         const s = await api.make(token, { folderId, mail, lifecycle, state: settings.state, until: now() + LIFE_MS });
         await sql.run("INSERT INTO azure_mailbox_subscriptions (tenant_id, subscription_id, folder_id, made_with, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id) DO UPDATE SET subscription_id = excluded.subscription_id, folder_id = excluded.folder_id, made_with = excluded.made_with, expires_at = excluded.expires_at",
-          [tenantId, s.id, folderId, madeWith, s.until]);
+          [tenantId, s.id, folderId, madeWith, s.until]).catch(async (e: unknown) => {
+          // One that is not written down would be made again each time, and nobody would take it away.
+          await api.end(token, s.id).catch(() => undefined);
+          throw e;
+        });
         made = true;
         logEvent("info", "events_subscribed", { tenant: tenantId });
       });

@@ -21,7 +21,7 @@ import { consumer } from "../cloud/node-host/azure/mailConsumer.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { d1Sql, type Sql } from "../cloud/src/store.js";
-import { A_SECOND, BURST, MAX_BODY, MAX_MAILBOXES, receiver, type ReceiverOptions } from "../infra/azure/functions/events/receive.js";
+import { A_SECOND, BURST, MAX_BODY, MAX_MAILBOXES, receiver, SAID_AGAIN_MS, type ReceiverOptions } from "../infra/azure/functions/events/receive.js";
 import { readFunctionSettings } from "../infra/azure/functions/events/settings.js";
 import { FakeAzureMail } from "./support/fakeAzureMail.js";
 import { FakeSubscriptions, type Sub } from "./support/fakeSubscriptions.js";
@@ -140,6 +140,15 @@ describe("the function: a notice", () => {
     expect((await post({ value: [notice()] })).status).toBe(429);
     az.now += 1_000;
     expect((await post({ value: [notice()] })).status).toBe(202);
+  });
+  it("strangers cannot fill the log: what they do is said once a minute, with how often", async () => {
+    const { post, say } = door();
+    for (let i = 0; i < 50; i++) await post({ value: [notice({ clientState: "x" }), notice({ clientState: "y" })] });
+    for (let i = 0; i < BURST; i++) await post(null);
+    expect(say).toEqual(['warn events_not_ours {"count":2}', 'warn events_too_often {"count":1}']);
+    az.now += SAID_AGAIN_MS;
+    await post({ value: [notice({ clientState: "x" })] });
+    expect(say.slice(2)).toEqual(['warn events_not_ours {"count":99}']);
   });
 
   it("the queue does not take it, or says nothing: never a yes, so Microsoft sends it again", async () => {
@@ -280,6 +289,13 @@ describe("the subscriptions", () => {
     expect(w.looked).toEqual(["t_a", "t_a"]);
     expect((await w.rows())[0]!.subscription_id).toBe(w.ms.of("t_a")[0]!.id);
   });
+  it("one that ran out while the server was off: made anew, and not asked to be renewed", async () => {
+    const w = world(); await w.ready(); w.connect("t_a");
+    await w.it.tick();
+    az.now += LIFE_MS;
+    await w.it.tick();
+    expect([calls(w.ms), w.ms.of("t_a").length]).toEqual([["POST", "POST"], 1]);
+  });
   it("another folder, another address or another word: the old one is taken away and a new one made", async () => {
     const w = world(); await w.ready(); w.connect("t_a");
     await w.it.tick();
@@ -325,6 +341,23 @@ describe("the subscriptions", () => {
     az.now += 2 * MINUTE; await w.it.tick();
     expect(w.ms.of("t_a")).toHaveLength(1);
   });
+  it("one that could not be written down is taken away again, not left to pile up", async () => {
+    const w = world(); await w.ready(); w.connect("t_a");
+    await w.sql.run("CREATE TRIGGER no BEFORE INSERT ON azure_mailbox_subscriptions BEGIN SELECT RAISE(ABORT, 'no room'); END");
+    await w.it.tick();
+    expect([calls(w.ms), w.ms.of("t_a"), await w.rows(), w.looked]).toEqual([["POST", "DELETE"], [], [], []]);
+  });
+  it("the clock and a message at the same moment: one is made, not two", async () => {
+    const w = world(); await w.ready(); w.connect("t_a");
+    await w.it.tick();
+    const s = w.ms.of("t_a")[0]!;
+    w.ms.subs.clear();
+    az.now += DAY + MINUTE;
+    await w.ms.life(s, "subscriptionRemoved");
+    az.now += WINDOW_MS + 6_000;
+    await Promise.all([w.c.one(), w.it.tick()]);
+    expect([w.ms.of("t_a").length, calls(w.ms).filter((m) => m === "POST").length]).toEqual([1, 2]);
+  });
   it("a token that is not taken: once more with a new one, and then no more", async () => {
     const w = world(); await w.ready(); w.connect("t_a");
     w.ms.tokens.clear();
@@ -335,6 +368,9 @@ describe("the subscriptions", () => {
     x.ms.next.push({ method: "POST", status: 401 }, { method: "POST", status: 401 });
     await x.it.tick();
     expect([x.ms.calls.length, await x.rows()]).toEqual([2, []]);
+    expect(events()).toContain("error events_not_subscribed");
+    az.now += MINUTE; await x.it.tick();
+    expect(x.ms.calls).toHaveLength(2);
   });
   it("an answer that is not one: no subscription is taken for made, and none for renewed", async () => {
     const good = { id: SUB, expirationDateTime: new Date(T0 + DAY).toISOString() };
