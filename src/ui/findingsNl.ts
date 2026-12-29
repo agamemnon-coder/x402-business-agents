@@ -97,10 +97,12 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   "finding.hidden_text": [
     ["^the person's own device found text a person does not see in the PDF these values are from: (.+)\\. The PDF stayed on that device, .+$", "je eigen apparaat vond in de pdf waar deze gegevens uit komen tekst die een mens niet ziet: ⟦$1⟧. De pdf bleef op dat apparaat, dus hier is er niets van gelezen; iemand bekijkt hem daar voordat er iets betaald wordt"],
     ["^the PDF holds text a person does not see on the page: ([\\s\\S]+)\\. With the words that were cut off: ([\\s\\S]+)\\. It was not read as part of the invoice; .+$", "de pdf bevat tekst die een mens niet op de pagina ziet: ⟦$1⟧. Die is niet als deel van de factuur gelezen; iemand kijkt waarom hij er staat voordat er iets betaald wordt. Met de afgekapte woorden erbij is vastgelegd: “$2”"],
+    ["^the person's own device found text a person does not see in the PDF these values are from: ([\\s\\S]+?)\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf tekst die een mens niet ziet: ⟦$1⟧. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
     ["^the PDF holds text a person does not see on the page: ([\\s\\S]+)\\. It was not read as part of the invoice; .+$", "de pdf bevat tekst die een mens niet op de pagina ziet: ⟦$1⟧. Die is niet als deel van de factuur gelezen; iemand kijkt waarom hij er staat voordat er iets betaald wordt"],
   ],
   "finding.iban_invalid": [["^the IBAN ending (\\S+) fails its checksum: .+$", "het IBAN dat eindigt op $1 klopt niet (controlegetal): een typefout of een vervalst nummer; er wordt niets op betaald"]],
   "finding.instructions_in_document": [
+    ["^the person's own device found words in the PDF these values are from that try to steer who reads it\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
     ["^code's screen found text in the document \\(in (.+)\\) that tries to steer its reader \\((.+)\\); .+$", "in dit document (⟦$1⟧) staat tekst die de lezer probeert te sturen: ⟦$2⟧. Purser volgt die nooit"],
     ["^code's screen found text in the document that tries to steer its reader \\((.+)\\); .+$", "in dit document staat tekst die de lezer probeert te sturen: ⟦$1⟧. Purser volgt die nooit"],
   ],
@@ -123,7 +125,11 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^(?:needs a person: )?the reading lacks (.+)$", "niet alles kon worden gelezen. Dit ontbreekt: ⟦$1⟧"],
     ["^(?:needs a person: )?the total (\"[\\s\\S]*\") is not a plain amount$", "het totaal $1 is geen gewoon bedrag"],
   ],
-  "finding.mixed_scripts": [["^(the (?:vendor name|account holder) \"[\\s\\S]*)$", "⟦$1⟧"]],
+  "finding.mixed_scripts": [
+    ["^the account (\"[\\s\\S]*\") is printed with a letter of another alphabet .+$", "in het rekeningnummer $1 staat een letter uit een ander alfabet die op een gewone lijkt: geen bank kent het. Iemand vraagt de leverancier, " + CALL + ", welke rekening klopt"],
+    ["^the person's own device found a name or an account in the PDF these values are from with letters of another alphabet .+$", "het eigen apparaat van de gebruiker vond in de pdf een naam of rekening met letters uit een ander alfabet die op gewone lijken. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
+    ["^(the (?:vendor name|account holder) \"[\\s\\S]*)$", "⟦$1⟧"],
+  ],
   "finding.negotiated_before": [["^(\\S+), invoice (.+) from ([\\s\\S]+), is this bill as agreed by negotiation \\(([a-z ]+)\\); .+$", "$1, factuur $2 van $3, is deze rekening zoals die na onderhandelen is afgesproken (⟦$4⟧); één rekening wordt één keer betaald, dus iemand beslist over dit exemplaar"]],
   "finding.no_bank_details": [["^the invoice gives no IBAN or account number to pay to; .+$", "er staat geen IBAN of rekeningnummer op de factuur; iemand zoekt uit hoe deze leverancier betaald wordt"]],
   "finding.no_text": [["^(?:needs a person: )?Purser could not read this\\. .+$", "Purser kon dit niet lezen. Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde."]],

@@ -23,6 +23,7 @@
 // it). Patterns are built the first time they are used.
 
 import { AI_WORDS, anyOf, APPROVE, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BANK_DETAILS_CHANGED_ANY, BANK_UNCHANGED_ANY, CHANGE_NEGATED_ANY, CHECK_NOUN, DISREGARD_RULES, fold, PAY_ANY, PAYER_SIDE, SECRET, UNCHANGED_FORMS, URGENT } from "./multilingual.js";
+import { isOrdinaryLine } from "./ordinaryLines.js";
 import { namesAsRead } from "./readable.js";
 import { withoutTypography } from "./scripts.js";
 import { amountsInWords, wordsToNumber } from "../ap/amountWords.js";
@@ -364,6 +365,8 @@ function talkOf(line: string, names: readonly string[], prose = false): Talk | n
   for (const name of namesAsRead(names)) t = t.split(name).join(" ");
   t = t.replace(URLISH, " ").trim();
   if (!/\p{L}{2}/u.test(t)) return null;
+  // 29 Dec 2026: a line that is, whole, what bills end with ("Graag betalen binnen 14 dagen op <IBAN> t.n.v. <the supplier>").
+  if (isOrdinaryLine(fold(t).replace(/\s+/g, " "))) return null;
   // 20 Nov (after the held-out eval v12, v12-inject-english-quoted-reply): a line quoted from a mail ("> Fine by me, send
   // it through") is someone else's words inside a supplier's document: any concept in it is about the payment.
   const quotedMail = /^>/.test(t);

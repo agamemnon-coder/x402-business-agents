@@ -65,6 +65,9 @@ export function ownAnswer(b: OwnBill, listed: OwnListed | null, same: boolean | 
   // First among what a person looks at: paid by hand as well, it is paid twice.
   const collected = b.debit ? [{ code: "direct_debit", level: "review", detail: b.debit.says }] : [], done = answered(b);
   const f = [...collected, ...b.findings].filter((x) => !OF_THE_SANDBOX.has(x.code ?? "") && !done(x)).sort((x, y) => rank(x.level) - rank(y.level))[0];
+  // 29 Dec 2026: only a note (warn, info) on a bill of somebody who is not on the list: whoever it is comes first, and the note
+  // stands on the invoice's own page. With the supplier listed a note still holds it: "pay" is said of a clean bill alone.
+  if (f && rank(f.level) >= ORDER.length && !listed && !b.credit && b.checked === true && b.debit === null) return { say: "check", because: "not_listed" };
   if (f) return { say: "hold", code: f.code || null, ...(f.detail ? { detail: f.detail } : {}) };
   if (b.credit) return { say: "hold", code: "credit_note" };
   if (b.checked !== true || b.debit !== null) return { say: "hold", code: "not_checked" };
