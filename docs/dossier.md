@@ -54,7 +54,9 @@ The PDF carries no signature. It is for reading; only the JSON file can be check
 
 ## Checking it offline
 
-`npm run dossier -- --verify <file> --trust <key>` uses Node's own crypto and nothing else (no network, no ledger):
+`npm run dossier -- --verify <file> --trust <key>` uses Node's own crypto and nothing else (no network, no ledger).
+A file that two readers could read as two payments is `NOT VALID` before anything else is asked: one with a field twice, or with one
+named `__proto__` at any depth, which a program can pass over without a word. Of any other file:
 
 1. **terms hash**: the canonical JSON of the terms hashes to `terms.sha256`, and every approval names that hash;
 2. **payment block**: the payee, account, amount, currency, reference and invoice number shown are the ones those terms say;

@@ -23,9 +23,10 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { DOSSIER_FORMAT, paymentOfTerms, type PaymentDossier } from "../../src/dossier/dossier.js";
+import { strictJson } from "../../src/lib/strictJson.js";
 import { nameOf, NotYet, PAYMENT_ID, paymentFacts, readEntry, refOf, type Facts } from "../node-host/azure/evidenceEntry.js";
 import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, type LedgerFetch } from "../node-host/azure/evidenceLedger.js";
-import { booksStep, factsStep, firstStep, namedStep, readJson, readProof, receiptStep, signedStep, verdictOf, verifiedSays, type Proof, type Step } from "../node-host/azure/evidenceProof.js";
+import { booksStep, factsStep, firstStep, namedStep, readProof, receiptStep, signedStep, verdictOf, verifiedSays, type Proof, type Step } from "../node-host/azure/evidenceProof.js";
 import { fingerprint } from "../node-host/azure/evidenceReceipt.js";
 
 export interface CheckDeps { fetch: LedgerFetch; read: (file: string) => string; say: (line: string) => void; env: Record<string, string | undefined> }
@@ -37,7 +38,7 @@ const PARTS: Record<keyof Required<PaymentDossier>, true> = { format: true, note
 /** The one dossier in the file, as far as it is read here: as the API gives it, or alone. With anything beside it, somebody else could
  *  read another payment in the same file, so it is not read at all. */
 function dossierIn(text: string): PaymentDossier {
-  const raw = z.record(z.string(), z.unknown()).parse(readJson(text)), alone = Object.keys(raw).join() === "dossier" ? z.record(z.string(), z.unknown()).parse(raw.dossier) : raw;
+  const raw = z.record(z.string(), z.unknown()).parse(strictJson(text)), alone = Object.keys(raw).join() === "dossier" ? z.record(z.string(), z.unknown()).parse(raw.dossier) : raw;
   const beside = Object.keys(alone).filter((k) => !Object.hasOwn(PARTS, k)).length;
   if (beside) throw new Error(`the file is no dossier alone: ${beside} of its fields ${beside === 1 ? "is" : "are"} no part of one`);
   const p = z.looseObject({ format: z.literal(DOSSIER_FORMAT), payment: z.looseObject({ proposal_id: z.string() }), terms: z.looseObject({ terms: z.record(z.string(), z.unknown()), sha256: z.string() }), approvals: z.array(z.looseObject({ passkeys: z.array(z.looseObject({})) })), signature: z.looseObject({ verifies: z.boolean() }), checks: z.looseObject({ invoices: z.array(z.looseObject({ doc_sha256: z.string() })) }), rail: z.looseObject({ transfers: z.array(z.looseObject({ transfer_id: z.string().nullable(), request_id: z.string(), amount: z.string(), currency: z.string(), status: z.string() })) }) }).parse(alone);

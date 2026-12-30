@@ -24,7 +24,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { DOSSIER_FORMAT, paymentDossier, readDossier, type PaymentDossier } from "../src/dossier/dossier.js";
 import { dossierPdf } from "../src/dossier/pdf.js";
 import { signDossier } from "../src/dossier/signature.js";
-import { closingWords, verifyDossier } from "../src/dossier/verify.js";
+import { closingWords, verifyDossier, verifyDossierText } from "../src/dossier/verify.js";
 import { simulatePqMissing } from "../src/audit/pq.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -198,6 +198,22 @@ describe("npm run dossier -- --verify", () => {
     const bad = cli(["--verify", file]);
     expect(bad.code).toBe(1);
     expect(bad.out).toMatch(/^NOT VALID: .*terms hash/m);
+  }, 120_000);
+
+  it("a second dossier in the same file, where the signature does not reach, is NOT VALID: under a field named __proto__ at any depth, or a field given twice", () => {
+    const file = join(fx.dir, "two.json"), text = JSON.stringify(dossier), other = JSON.stringify(invented(dossier)), trusted = [dossier.audit.checkpoint!.public_key];
+    const twice = text.replace('"payment":{', `"payment":${JSON.stringify(invented(dossier).payment)},"payment":{`);
+    expect(JSON.parse(twice)).toEqual(copy(dossier));
+    expect(verifyDossierText(text, { trusted }).verdict).toBe("valid");
+    for (const two of [`{"__proto__":${other},${text.slice(1)}`, `{"\\u005f_proto__":${other},${text.slice(1)}`, text.replace('"payment":{', `"payment":{"__proto__":${other},`), twice]) {
+      const r = verifyDossierText(two, { trusted });
+      expect([r.verdict, r.checks.map((c) => c.check)], two.slice(0, 40)).toEqual(["not_valid", ["format"]]);
+    }
+    // The object a program made of it, too.
+    expect(verifyDossier(JSON.parse(`{"__proto__":${other},${text.slice(1)}`), { trusted }).verdict).toBe("not_valid");
+    writeFileSync(file, `{"__proto__":${other},${text.slice(1)}`);
+    const r = cli(["--verify", file, "--trust", trusted[0]!]);
+    expect([r.code, /^NOT VALID: .*format/m.test(r.out), r.out.includes("a field named __proto__")], r.out).toEqual([1, true, true]);
   }, 120_000);
 
   it("says CONSISTENT, NOT TIED TO THE COMPANY and exits 3 for an invented payment, and no word in the file can print a VALID", () => {

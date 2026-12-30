@@ -17,7 +17,7 @@ import { CHECKPOINT_ENV } from "../audit/checkpointer.js";
 import { openDb } from "../db/open.js";
 import { paymentDossier } from "../dossier/dossier.js";
 import { dossierPdf } from "../dossier/pdf.js";
-import { closingWords, verifyDossier } from "../dossier/verify.js";
+import { closingWords, verifyDossierText } from "../dossier/verify.js";
 import { existingSealKey, SEAL_KEY_MISSING } from "../passkey/sealKeyFile.js";
 
 const args = process.argv.slice(2);
@@ -28,10 +28,10 @@ const USAGE = "usage: npm run dossier -- <proposal, invoice or transfer id> [--o
 const toVerify = opt("--verify");
 if (args.includes("--verify")) {
   if (!toVerify) fail(USAGE, 2);
-  let json: unknown;
-  try { json = JSON.parse(readFileSync(toVerify!, "utf8")); } catch (e) { fail(`cannot read ${toVerify} as JSON: ${(e as Error).message}`, 2); }
+  let text = "";
+  try { text = readFileSync(toVerify!, "utf8"); JSON.parse(text); } catch (e) { fail(`cannot read ${toVerify} as JSON: ${(e as Error).message}`, 2); }
   const trusted = `${opt("--trust") ?? ""},${process.env[CHECKPOINT_ENV.trust] ?? ""}`.split(",").map((k) => k.trim().replace(/^ed25519:/, "")).filter(Boolean);
-  const r = verifyDossier(json, { trusted });
+  const r = verifyDossierText(text, { trusted });
   // A dossier's words are an outsider's: a line break or a control character in one could write a verdict of its own.
   const oneLine = (t: string) => t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
   for (const c of r.checks) console.log(`${c.ok ? "ok  " : c.not_tied ? "OPEN" : "FAIL"}  ${c.check.padEnd(26)} ${oneLine(c.detail)}`);

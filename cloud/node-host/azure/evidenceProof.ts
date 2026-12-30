@@ -10,6 +10,7 @@
 // server, wrote those in it themselves.
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
+import { strictJson } from "../../../src/lib/strictJson.js";
 import { COLLECTION, Entry, entryOf, entryText, Facts, nameOf, refOf, type PaymentFacts } from "./evidenceEntry.js";
 import { LEDGER_NAME } from "./evidenceLedger.js";
 import { fingerprint, ledgerCertificate, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
@@ -22,20 +23,10 @@ const Proof = z.object({
 }).strict();
 export type Proof = z.infer<typeof Proof>;
 
-/** A file's JSON, when it says each thing once and nothing in it can be passed over. JSON.parse takes the last of two fields with one
- *  name and says nothing of the first, which is the one a person reads; and a copy of an object, such as zod's, leaves out a field named
- *  "__proto__" without a word, so what stands in it would be neither compared nor hashed. Throws. */
-export function readJson(text: string): unknown {
-  const raw: unknown = JSON.parse(text, (name, value: unknown) => { if (name === "__proto__") throw new Error("it has a field named __proto__, which a program can pass over"); return value; });
-  // The same text without its spaces, each string in its one writing.
-  if (text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|\s+/g, (m) => (m.startsWith('"') ? JSON.stringify(JSON.parse(m)) : "")) !== JSON.stringify(raw)) throw new Error("it has a field twice, or a number in another writing");
-  return raw;
-}
-
 /** A proof's file, when it holds exactly what a proof has and nothing beside it, at any depth. */
 export function readProof(text: string): Proof | null {
   try {
-    const raw = readJson(text), p = Proof.parse(raw);
+    const raw = strictJson(text), p = Proof.parse(raw);
     return jcs(raw as Json) === jcs(p as unknown as Json) ? p : null;
   } catch { return null; }
 }
