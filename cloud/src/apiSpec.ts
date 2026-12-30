@@ -395,6 +395,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/books/files": "listBookFiles",
   "GET /v1/books/files/preview": "previewBookFile",
   "POST /v1/books/files": "makeBookFile",
+  "GET /v1/books/files/codes": "getPackageCodes",
+  "POST /v1/books/files/codes": "savePackageCodes",
   "GET /v1/books/files/{n}/file": "downloadBookFile",
   "GET /v1/books/codes": "getBookCodes",
   "POST /v1/books/codes": "saveBookCodes",

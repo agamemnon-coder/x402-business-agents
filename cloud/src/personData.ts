@@ -78,6 +78,7 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "pilot_answers", person: "by_user", at: "at", show: ["miss", "missing", "quote_ok"], what: "Your answers at the end of the pilot" },
   { table: "finder_answers", person: "by_user", at: "at", show: [], what: "Findings you answered" },
   { table: "book_codes", person: "updated_by", at: "updated_at", show: [], what: "Accounts and VAT codes you changed" },
+  { table: "book_export_codes", person: "updated_by", at: "updated_at", show: ["kind", "code"], what: "Codes of a journal or a supplier you filled in" },
   { table: "book_exports", person: "by_user", at: "at", show: ["format", "what", "bills", "credits", "entries"], what: "Files for the bookkeeping you made" },
   { table: "a2a_corrections", person: "ended_by", at: "ended_at", show: [], what: "Corrections of a supplier you closed" },
   { table: "tenant_pq_policy", person: "set_by", at: "deks_hybrid_at", show: [], what: "The encryption setting you changed" },

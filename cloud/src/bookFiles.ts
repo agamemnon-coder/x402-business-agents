@@ -10,7 +10,7 @@
 // made from the same ledger entries, and handed out only when it is byte for byte the same; otherwise the answer says it changed.
 import { z } from "zod";
 import type { Caller } from "./auth.js";
-import { bookedBills, booksPerson, ledgerOf, purchaseEntries, standingAccruals } from "./bookCodes.js";
+import { bookedBills, booksPerson, type JournalKey, ledgerOf, type PackageCodes, packageCodes, purchaseEntries, standingAccruals } from "./bookCodes.js";
 import { billsCsv, CSV_FORMATS, type CsvFile, type CsvFormat, journalsCsv, type LeftOut, leftOutHeader } from "./connections.js";
 import { sha256Hex } from "./crypto.js";
 import { BadRequest } from "./read.js";
@@ -32,7 +32,7 @@ interface Row { n: number; at: string; by_user: string; format: CsvFormat; what:
 const Items = z.object({ b: z.record(z.string(), z.number().int()), e: z.array(z.number().int()) });
 
 /** A file that cannot be made now, or not again: said to the person, with nothing written. */
-export class FileRefused extends Error { constructor(readonly code: "nothing_new" | "changed" | "busy" | "not_found", message: string) { super(message); } }
+export class FileRefused extends Error { constructor(readonly code: "nothing_new" | "journal_code" | "changed" | "busy" | "not_found", message: string) { super(message); } }
 
 const itemsOf = (r: Pick<Row, "items_json">): z.infer<typeof Items> => Items.parse(JSON.parse(r.items_json));
 
@@ -52,11 +52,17 @@ async function handedOver(db: TenantDb, format: CsvFormat): Promise<{ bills: Map
   return { bills, entries, files: rows.length };
 }
 
-/** The file a person asks for as it would be now, and whether an earlier one was ever made for this package. */
-export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFile; first: boolean }> {
+/** The journal this file goes into, where the package refuses a row without its code (Exact's template marks it as required). */
+const journalOf = (a: Pick<MakeFile, "format" | "what">): JournalKey | null => (a.format !== "exact" ? null : a.what === "bills" ? "purchase" : "memorial");
+
+/**
+ * The file a person asks for as it would be now, and whether an earlier one was ever made for this package. `asks`: the codes the
+ * package needs and nobody filled in yet: the journal's, and each supplier's, whose bills wait for it.
+ */
+export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFile; first: boolean; asks: { journal: JournalKey | null; suppliers: string[] } }> {
   const no = noFile(a);
   if (no) throw new BadRequest(no);
-  const [had, ledger] = await Promise.all([handedOver(db, a.format), ledgerOf(db)]);
+  const [had, ledger, codes] = await Promise.all([handedOver(db, a.format), ledgerOf(db), packageCodes(db)]), journal = journalOf(a), nameless = new Map<string, string>();
   const bought = purchaseEntries(ledger), standing = standingAccruals(ledger), again = a.again === true, from = a.from ?? null, to = a.to ?? null;
   // A bill that went along inside a whole ledger is with the package as much as one that went along as a bill.
   const inJournal = new Set([...had.entries].flatMap((n) => bought.get(n) ?? []));
@@ -66,7 +72,10 @@ export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFi
   const known = (id: string): boolean => { if (linked.has(id)) { sent.add(id); return true; } const e = had.bills.get(id); if (e === undefined) return false; (standing.get(id)?.entry_id === e ? before : changed).add(id); return true; };
   let file: CsvFile;
   if (a.what === "bills") {
-    file = await billsCsv(db, a.format, from, to, { ledger, bill: (b) => { const seen = known(b.id) || (inJournal.has(b.id) && !!before.add(b.id)); return !seen || again; } });
+    file = await billsCsv(db, a.format, from, to, { ledger, bill: (b) => { const seen = known(b.id) || (inJournal.has(b.id) && !!before.add(b.id));
+      if (seen && !again) return false;
+      if (a.format === "exact" && !codes.supplier(b.vendor)) { nameless.set(b.id, b.vendor); return false; }
+      return true; } });
     for (const why of ["code", "sum"] as const) file.named[why] = file.named[why]!.filter((id) => !had.bills.has(id) && !inJournal.has(id) && !linked.has(id));
   } else {
     file = await journalsCsv(db, a.format as "xero" | "exact", from, to, a.what === "all" ? "in" : "left_out", { ledger, entry: (n) => {
@@ -80,8 +89,8 @@ export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFi
   const gone = a.what === "journals" ? [] : [...had.bills.keys()].filter((id) => !standing.has(id));
   if (!again) Object.assign(file.named, { before: [...before].sort(), changed: [...changed].filter((id) => standing.has(id)).sort(), sent: [...sent].sort() } satisfies LeftOut);
   if (a.what === "all") { const b = await bookedBills(db, from, to, { ledger }); Object.assign(file.named, { held: b.held, unaccepted: b.unaccepted } satisfies LeftOut); }
-  file.named.gone = gone.sort();
-  return { file, first: had.files === 0 };
+  Object.assign(file.named, { gone: gone.sort(), supplier: [...nameless.keys()] } satisfies LeftOut);
+  return { file, first: had.files === 0, asks: { journal: journal && !codes.journal[journal] ? journal : null, suppliers: [...new Set(nameless.values())].sort() } };
 }
 
 const countOf = (f: CsvFile) => ({ bills: f.bills.length, credits: f.credits.length, entries: f.entries.length });
@@ -95,10 +104,19 @@ async function namesFor(db: TenantDb, left: LeftSaid): Promise<Record<string, st
   return Object.fromEntries((await db.select<{ id: string; vendor: string; invoice_no: string }>("invoices", { id: { in: ids } })).map((r) => [r.id, [r.vendor, r.invoice_no].filter(Boolean).join(", ")]));
 }
 
+/** Suppliers whose code the page asks for at once: the rest after these are saved. */
+const ASKED_AT_ONCE = 50;
+
+/** The codes as they stand: the journals', and each supplier's that has one. */
+export async function codesOfPackage(db: TenantDb): Promise<Pick<PackageCodes, "journal" | "suppliers">> {
+  const { journal, suppliers } = await packageCodes(db);
+  return { journal, suppliers };
+}
+
 /** What a file would hold and what not, without making it. */
 export async function previewFile(db: TenantDb, a: MakeFile): Promise<unknown> {
-  const { file, first } = await planFile(db, a), left = said(file.named);
-  return { ...countOf(file), first, left, names: await namesFor(db, left) };
+  const { file, first, asks } = await planFile(db, a), left = said(file.named);
+  return { ...countOf(file), first, asks: { ...asks, suppliers: asks.suppliers.slice(0, ASKED_AT_ONCE) }, left, names: await namesFor(db, left) };
 }
 
 /** Makes a file and keeps what was in it. Two people at the same moment: one of them is told to look again. */
@@ -106,7 +124,8 @@ export async function makeFile(db: TenantDb, caller: Caller, a: MakeFile, now: D
   const by = booksPerson(caller);
   // Read before the plan: a file made in between has this number, and then this one is not written.
   const n = ((await db.select<{ n: number }>("book_exports", {}, { order: ["n"], desc: true, limit: 1 }))[0]?.n ?? 0) + 1;
-  const { file } = await planFile(db, a), c = countOf(file);
+  const { file, asks } = await planFile(db, a), c = countOf(file);
+  if (asks.journal) throw new FileRefused("journal_code", `fill in the code of your ${asks.journal === "purchase" ? "purchase journal" : "general journal"} first: Exact refuses a file without it`);
   if (!c.bills && !c.credits && !c.entries) throw new FileRefused("nothing_new", a.scope === "new" ? "there is nothing new since the last file" : "there is nothing in this period that was not in an earlier file");
   const at = now.toISOString(), items = { b: Object.fromEntries([...file.bills, ...file.credits].map((b) => [b.id, b.entry_id])), e: file.entries };
   try {

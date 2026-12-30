@@ -11,7 +11,7 @@
 
 import { isClosingKey } from "../../src/ledger/reports.js";
 import { csvCell } from "../../src/lib/csv.js";
-import { billLine, bookedBills, bookedEntries, ledgerOf, purchaseEntries, type BillLine, type BookedBill } from "./bookCodes.js";
+import { billLine, bookedBills, bookedEntries, ledgerOf, packageCodes, purchaseEntries, type BillLine, type BookedBill } from "./bookCodes.js";
 import type { LedgerEntryIn } from "./chains.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
@@ -92,9 +92,9 @@ export type CsvFormat = keyof typeof CSV_FORMATS;
  * What a file does not hold, by reason, so nobody takes it for the whole: bills still held; credit notes nobody accepted; a line
  * without a code; lines that are not the total; an entry in another currency; a credit note the package's file cannot carry;
  * purchases that are in the bills file. And of a file a person makes (./bookFiles.ts): what was in an earlier one, what changed
- * since, what is no longer in the books, and what went to the package through its link already.
+ * since, what is no longer in the books, what went to the package through its link already, and what waits for its supplier's code there.
  */
-export type LeftOut = Partial<Record<"held" | "unaccepted" | "code" | "sum" | "currency" | "format" | "bills" | "before" | "changed" | "gone" | "sent", string[]>>;
+export type LeftOut = Partial<Record<"held" | "unaccepted" | "code" | "sum" | "currency" | "format" | "bills" | "before" | "changed" | "gone" | "sent" | "supplier", string[]>>;
 /** The same for a header (x-purser-not-in-file): per reason how many, and the first twenty ids. Null when nothing was left out. */
 export function leftOutHeader(l: LeftOut): string | null {
   const said = Object.entries(l).filter(([, ids]) => ids.length).map(([why, ids]) => [why, { n: ids.length, ids: ids.slice(0, 20).map((x: string) => x.replace(/[^\w.-]/g, "_").slice(0, 60)) }]);
@@ -128,7 +128,7 @@ export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | n
   const take = (l: BookedBill[]) => l.filter((b) => pick.bill?.(b) ?? true), bills = take(booked.bills), credits = NO_CREDITS.has(format) ? [] : take(booked.credits);
   // A credit note stands in the same file with a minus: that is how Xero's page asks for one, and how Exact takes one through its
   // API; its import page says nothing about it.
-  const all = [...bills, ...credits];
+  const all = [...bills, ...credits], codes = await packageCodes(db);
   const what = billLine;
   // The company's code, else the rate the code stands for, else Purser's code ("PRC_EU"): never a figure worked out from the
   // amounts. VAT that is not Dutch input VAT keeps its code (P21N, PF_DE19): a bare "21%" would be claimed back on import.
@@ -151,13 +151,13 @@ export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | n
   if (format === "lines") {
     // Not a product's format: every booked line in plain columns, for a bookkeeper whose package reads no such file
     // (Moneybird, SnelStart, Twinfield, Nmbrs Accounting that was Yuki; docs/book-codes.md says why for each).
-    return file(["Supplier", "Invoice number", "Invoice date", "Due date", "Currency", "Line", "Account", "Account name", "Cost centre", "VAT code", "VAT rate", "Net", "VAT", "VAT may be claimed back", "Document", "Purser"],
-      rows((b, l, n) => [b.vendor, b.invoice_no, b.issue_date ?? "", b.due_date, b.currency, n, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? "" : l.rate, cents(l.net_cents), cents(l.vat_cents), l.vat_cents ? l.claimed : "", b.doc_kind === "credit_note" ? "credit note" : "invoice", b.id]));
+    return file(["Supplier", "Invoice number", "Invoice date", "Due date", "Currency", "Line", "Account", "Account name", "Cost centre", "VAT code", "VAT rate", "Net", "VAT", "VAT may be claimed back", "Document", "Supplier code", "Purser"],
+      rows((b, l, n) => [b.vendor, b.invoice_no, b.issue_date ?? "", b.due_date, b.currency, n, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? "" : l.rate, cents(l.net_cents), cents(l.vat_cents), l.vat_cents ? l.claimed : "", b.doc_kind === "credit_note" ? "credit note" : "invoice", codes.supplier(b.vendor), b.id]));
   }
   // Exact Online, "Inkoopboekingen" import template, its columns verbatim; dates year-month-day (Exact's D2), decimal dot
   // (N1). Bedrag is with VAT, as in the template's own example row (365.33, of which BTW-bedrag 58.33 at 19%).
   return file(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Omschrijving: Kopregel", "Factuurdatum", "Vervaldatum", "Valuta", "Wisselkoers", "Betalingsconditie: Code", "Ordernummer", "Uw ref.", "Betalingsreferentie", "Code", "Naam", "Grootboekrekening", "Omschrijving", "BTW-code", "BTW-percentage", "Bedrag", "Aantal", "BTW-bedrag", "Opmerkingen", "Project", "Van", "Naar", "1099", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving"],
-    rows((b, l) => { const d = b.issue_date || b.due_date; return ["", d.slice(0, 4), String(Number(d.slice(5, 7))), "", `${b.vendor} ${b.invoice_no}`, d, b.due_date, b.currency, "", "", "", b.invoice_no, "", "", b.vendor, l.account, what(b), l.own_vat || l.claimed !== "yes" ? l.vat_code : "", l.rate ?? "", cents(l.net_cents + l.vat_cents), 1, cents(l.vat_cents), `Purser ${b.id}`, "", "", "", "", l.cost_centre, "", "", ""]; }));
+    rows((b, l) => { const d = b.issue_date || b.due_date; return [codes.journal.purchase ?? "", d.slice(0, 4), String(Number(d.slice(5, 7))), "", `${b.vendor} ${b.invoice_no}`, d, b.due_date, b.currency, "", "", "", b.invoice_no, "", codes.supplier(b.vendor), b.vendor, l.account, what(b), l.own_vat || l.claimed !== "yes" ? l.vat_code : "", l.rate ?? "", cents(l.net_cents + l.vat_cents), 1, cents(l.vat_cents), `Purser ${b.id}`, "", "", "", "", l.cost_centre, "", "", ""]; }));
 }
 
 /** The currency the companies' books are kept in: a Xero manual journal names none, so it can hold no other. */
@@ -172,7 +172,7 @@ const BASE = "EUR";
 export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null, purchases: "left_out" | "in", pick: Pick = {}): Promise<CsvFile> {
   const ledger = pick.ledger ?? await ledgerOf(db), bought = purchases === "in" ? new Map<number, string>() : purchaseEntries(ledger);
   const { entries, left_out, missing } = await bookedEntries(db, from, to, { ledger, take: (n) => !bought.has(n) && (pick.entry?.(n) ?? true) });
-  const rows: (string | number)[][] = [], held: number[] = [];
+  const rows: (string | number)[][] = [], held: number[] = [], journal = (await packageCodes(db)).journal.memorial ?? "";
   const apart = new Set(ledger.filter((e) => (!from || e.posting_date >= from) && (!to || e.posting_date <= to) && (pick.entry?.(e.entry_id) ?? true)).flatMap((e) => bought.get(e.entry_id) ?? []));
   const named: LeftOut & { currency: string[] } = { bills: [...apart].sort(), code: left_out.map(String), currency: [] };
   // The whole ledger stands in for the bills file: then it says too which bills are not in the books yet.
@@ -183,7 +183,7 @@ export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: 
     lines.forEach((l, i) => {
       const amount = cents(l.line.debit_cents - l.line.credit_cents);
       if (format === "xero") rows.push([i === 0 ? `${e.description} (Purser entry ${e.entry_id})` : "", i === 0 ? dmy(e.posting_date) : "", e.description, l.account, l.vat_code, amount]);
-      else rows.push(["", e.posting_date.slice(0, 4), String(Number(e.posting_date.slice(5, 7))), e.entry_id, l.line.currency, "", e.posting_date, l.account, e.description, `Purser ${e.entry_id}`, amount, "", l.vat_code, "", "", "", "", l.cost_centre, "", "", "", "", ""]);
+      else rows.push([journal, e.posting_date.slice(0, 4), String(Number(e.posting_date.slice(5, 7))), e.entry_id, l.line.currency, "", e.posting_date, l.account, e.description, `Purser ${e.entry_id}`, amount, "", l.vat_code, "", "", "", "", l.cost_centre, "", "", "", "", ""]);
     });
   }
   // Xero, "Add, import and post manual journals": Narration and Date on a journal's first row only; debits positive.

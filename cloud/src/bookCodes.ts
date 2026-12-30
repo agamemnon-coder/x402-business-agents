@@ -132,6 +132,33 @@ export async function importCodes(db: TenantDb, caller: Caller, b: z.infer<typeo
   return { ...saved, added, renamed };
 }
 
+// ---- What the package calls a journal and a supplier -------------------------------------------------------------------
+
+/** Exact's own words for the two journals a file goes into: the purchase journal, and the general one. */
+export const JOURNAL_KEYS = ["purchase", "memorial"] as const;
+export type JournalKey = (typeof JOURNAL_KEYS)[number];
+export interface PackageCodes { journal: Partial<Record<JournalKey, string>>; supplier: (name: string) => string; suppliers: { name: string; code: string }[] }
+const supplierKey = (name: string): string => name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
+
+export async function packageCodes(db: TenantDb): Promise<PackageCodes> {
+  const rows = await db.select<{ kind: string; key: string; name: string; code: string }>("book_export_codes", {}, { order: ["kind", "key"] });
+  const by = new Map(rows.filter((r) => r.kind === "supplier").map((r) => [r.key, r.code] as const));
+  return { journal: Object.fromEntries(rows.filter((r) => r.kind === "journal").map((r) => [r.key, r.code])), supplier: (name) => by.get(supplierKey(name)) ?? "", suppliers: rows.filter((r) => r.kind === "supplier").map((r) => ({ name: r.name, code: r.code })) };
+}
+
+const Code = z.string().max(40);
+/** Only what is named changes; an empty code takes it away. Nothing else can be said: no amount, no account, no payee. */
+export const SavePackageCodes = z.object({ journals: z.object({ purchase: Code.optional(), memorial: Code.optional() }).strict().optional(), suppliers: z.array(z.object({ name: z.string().trim().min(1).max(200), code: Code }).strict()).max(500).optional() }).strict();
+
+export async function savePackageCodes(db: TenantDb, caller: Caller, b: z.infer<typeof SavePackageCodes>, now: Date): Promise<{ saved: number }> {
+  const by = booksPerson(caller), at = now.toISOString(), rows = new Map<string, { kind: string; key: string; name: string; code: string }>();
+  for (const [key, code] of Object.entries(b.journals ?? {})) rows.set(`journal|${key}`, { kind: "journal", key, name: key, code: code.trim() });
+  for (const s of b.suppliers ?? []) { const key = supplierKey(s.name); rows.set(`supplier|${key}`, { kind: "supplier", key, name: tidy(s.name), code: s.code.trim() }); }
+  for (const r of rows.values()) if (r.code && !THEIRS.test(r.code)) throw new BadRequest(`${JSON.stringify(r.code.slice(0, 40))} is not a code: up to 20 letters, digits, spaces and . _ / -, starting with a letter or a digit; nothing was saved`);
+  await db.apply([db.callerGuard(caller, at), ...[...rows.values()].flatMap((r) => [db.delete("book_export_codes", { kind: r.kind, key: r.key }), ...(r.code ? [db.insert("book_export_codes", { ...r, updated_at: at, updated_by: by })] : [])])]);
+  return { saved: rows.size };
+}
+
 // ---- The bills as booked ----------------------------------------------------------------------------------------------
 
 export interface Bill { id: string; vendor: string; invoice_no: string; issue_date?: string; due_date: string; currency: string; subtotal?: string; tax?: string; total: string; gl_account?: string; doc_kind?: string; status: string; findings?: { code: string; level: string; cleared?: string }[] }

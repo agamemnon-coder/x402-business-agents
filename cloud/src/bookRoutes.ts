@@ -5,8 +5,8 @@
 // (src/ap/changeBooking.ts); this file only says who asks.
 import { z } from "zod";
 import type { Caller } from "./auth.js";
-import { booksPerson, codeTables, codesView, ImportCodes, importCodes, SaveCodes, saveCodes } from "./bookCodes.js";
-import { fileAgain, FileRefused, filesMade, makeFile, MakeFile, previewFile } from "./bookFiles.js";
+import { booksPerson, codeTables, codesView, ImportCodes, importCodes, SaveCodes, saveCodes, SavePackageCodes, savePackageCodes } from "./bookCodes.js";
+import { codesOfPackage, fileAgain, FileRefused, filesMade, makeFile, MakeFile, previewFile } from "./bookFiles.js";
 import type { EngineApi } from "./engine/api.js";
 import { BadRequest } from "./read.js";
 import type { TenantDb } from "./tenant.js";
@@ -27,7 +27,7 @@ const BookingLine = z.object({
 export const ChangeBooking = z.object({ reason: z.string().trim().min(1).max(200), from_bill: z.boolean().optional(), lines: z.array(BookingLine).min(1).max(100) }).strict();
 
 /** The request bodies the OpenAPI document shows (cloud/src/app.ts BODIES). */
-export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/books/files": MakeFile, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
+export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/books/files": MakeFile, "POST /v1/books/files/codes": SavePackageCodes, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
 
 /** Each person's name now, for the ids in a booking's history; an erased person is said as such. */
 async function namesOf(db: TenantDb, ids: string[]): Promise<Record<string, string>> {
@@ -59,12 +59,18 @@ export function bookRoutes<C extends BookCtx>(kit: BookKit<C>): BookRoute<C>[] {
   return [
     { method: "GET", path: "/v1/books/files", summary: "The files people made for the bookkeeping package, newest first (at most 20, more beyond): { files: [{ n, at, by, format, what, scope, from, to, bills, credits, entries, name, left }], formats (what each package takes) }. left: what was not in it, per reason { n, ids }. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await filesMade(c.db!, (ids) => namesOf(c.db!, ids))) },
-    { method: "GET", path: "/v1/books/files/preview", summary: "What a file would hold, without making it: ?format= (xero, quickbooks, exact, lines) &what= (bills: bills and credit notes; journals: without the purchases, for beside bills; all: the whole ledger as journals, only for a package without a purchase journal) &scope= (new: what no earlier file for this package held; period, with from and to) &again=true (a period only: also what an earlier file held). Answers { bills, credits, entries, first (no file was made for this package yet), left (per reason { n, ids }: held, unaccepted, code, sum, currency, format, bills, before, changed, gone), names }. Reads only.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/books/files/preview", summary: "What a file would hold, without making it: ?format= (xero, quickbooks, exact, lines) &what= (bills: bills and credit notes; journals: without the purchases, for beside bills; all: the whole ledger as journals, only for a package without a purchase journal) &scope= (new: what no earlier file for this package held; period, with from and to) &again=true (a period only: also what an earlier file held). Answers { bills, credits, entries, first (no file was made for this package yet), left (per reason { n, ids }: held, unaccepted, code, sum, currency, format, bills, before, changed, gone, supplier), names, asks (the codes the package needs and nobody filled in: { journal, suppliers }) }. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await previewFile(c.db!, asked(c.url.searchParams))) },
-    { method: "POST", path: "/v1/books/files", summary: "Make a file for the bookkeeping package (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { format, what, scope, from?, to?, again? } as in the preview. Who, when and what was in it are kept, so the next file leaves it out; the file itself is not kept. 409 nothing_new when it would be empty, 409 busy when someone made one at the same moment. Answers { n, files }; download it at /v1/books/files/{n}/file.", need: "books", run: (c) => refusable(async () => {
+    { method: "POST", path: "/v1/books/files", summary: "Make a file for the bookkeeping package (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { format, what, scope, from?, to?, again? } as in the preview. Who, when and what was in it are kept, so the next file leaves it out; the file itself is not kept. 409 nothing_new when it would be empty, 409 journal_code while Exact's journal has no code (POST /v1/books/files/codes), 409 busy when someone made one at the same moment. Answers { n, files }; download it at /v1/books/files/{n}/file.", need: "books", run: (c) => refusable(async () => {
       const { n } = await makeFile(c.db!, c.caller!, await kit.body(c, MakeFile, 1_000), c.now);
       return kit.json(200, { n, ...(await filesMade(c.db!, (ids) => namesOf(c.db!, ids)) as object) });
     }) },
+    { method: "GET", path: "/v1/books/files/codes", summary: "What the company's bookkeeping package calls its journals and suppliers, asked once and filled in every file after: { journal: { purchase, memorial }, suppliers: [{ name, code }] }. Exact Online's import refuses a row without them. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await codesOfPackage(c.db!)) },
+    { method: "POST", path: "/v1/books/files/codes", summary: "Keep those codes (a signed-in person who does the books; a key is refused, 403): { journals: { purchase?, memorial? }, suppliers: [{ name, code }] }, only what is named; an empty code takes one away. They change what a file says and nothing in the books. Any code that does not read refuses all of it (400).", need: "books", run: async (c) => {
+      await savePackageCodes(c.db!, c.caller!, await kit.body(c, SavePackageCodes, 120_000), c.now);
+      return kit.json(200, await codesOfPackage(c.db!));
+    } },
     { method: "GET", path: "/v1/books/files/{n}/file", summary: "An earlier file again as CSV, made from the ledger entries it was made of: byte for byte the same (its SHA-256 is compared), or 409 changed when a bill, a supplier or a code in it was changed since. x-purser-not-in-file: what was not in it then.", need: "read", run: (c) => refusable(async () => {
       if (!/^\d{1,9}$/.test(c.params[0]!)) return kit.err(404, "no such file in this company");
       const f = await fileAgain(c.db!, Number(c.params[0]));

@@ -84,14 +84,14 @@ Read on 22 December 2026. None of these files was imported in a real administrat
 
 | Package | What its own page says | What Purser writes |
 |---|---|---|
-| Exact Online | The *Inkoopboekingen* template has 31 columns. In its own example row `Bedrag` is with VAT (365.33, of which 58.33 VAT at 19%). `Code` is your own supplier code. | `exact/bills`, one row per booked line, `Bedrag` with VAT. `Dagboek: Code` and `Code` stay empty: fill them in first. |
+| Exact Online | The *Inkoopboekingen* template has 31 columns. In its own example row `Bedrag` is with VAT (365.33, of which 58.33 VAT at 19%). `Code` is your own supplier code. | `exact/bills`, one row per booked line, `Bedrag` with VAT. `Dagboek: Code` and `Code` are asked once in Purser and filled in ([connections.md](connections.md#accounting-exports-format-exports)). |
 | Twinfield | An Excel template for purchase bookings (page updated 15 October 2026): first a row for the creditor with your supplier code, then net rows with `Btwcode`. No column may be removed. | No file of its own. Use **Booked lines · CSV** (`lines/bills`). |
 | SnelStart 12 | A CSV of bookings (`FldDagboek`, `FldGrootboeknummer`, `FldRelatiecode` …) with your own supplier code required; their helpdesk does not support it, and SnelStart Web does not have it. | No file of its own, same reason. |
 | Moneybird | A purchase invoice comes in as a UBL file, uploaded or mailed (page of 6 November 2025). | None yet. |
 | Yuki | Now called Nmbrs Accounting (page of 7 December 2026): purchase invoices go in through its web service, as XML. | None yet. |
 
-Twinfield and SnelStart need your supplier's code in their own books, which Purser does not hold; an invented one would
-book the bill on another supplier. The plain file has every booked line with your codes, for an import you map yourself.
+Twinfield and SnelStart need your supplier's code in their own books. Purser never invents one, which would book the bill on
+another supplier; the codes you filled in stand in the plain file's `Supplier code`. The plain file has every booked line with your codes, for an import you map yourself.
 
 **Not verified:** whether Exact always reads `Bedrag` as an amount with VAT (only its example row shows it); whether
 Twinfield takes this as CSV; any file import with ledger codes for Moneybird or Yuki (no page of theirs describes one).

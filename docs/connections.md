@@ -168,12 +168,19 @@ owner, the accountant or the AP clerk, signed in) makes a file; everyone who may
 - Purser does not see what happened in the package. Two packages, or two administrations in one package, are kept apart by
   the choice of package only.
 
+**The codes of the package are asked once** (`book_export_codes`): Exact's template marks `Dagboek: Code`, the supplier's `Code`
+and `Grootboekrekening` as required. The page asks for the code of the purchase journal (and of the general journal, for the
+journals) and for the code of each supplier in the file that has none yet, keeps them and fills them in. No file is made
+without the journal's code, and a bill whose supplier has no code waits (`supplier`), so what is made is complete. The code a
+supplier has also stands in the plain file (`Supplier code`), for a package that asks for it (Twinfield, SnelStart). Xero and
+QuickBooks take a supplier by its name.
+
 **What is not in a file is named**, on the page and in the answer's `x-purser-not-in-file` header (JSON, per reason how many
 and the first twenty ids): `held` (a check still stops it), `unaccepted` (a credit note nobody accepted yet), `code` (a line
 without a code), `sum` (lines that are not the total to the cent), `currency` (entries not in euros in Xero's journals, which
 name no currency), `format` (credit notes QuickBooks' file cannot carry), `bills` (purchases, in the journals), `before` (in an
 earlier file), `sent` (went to Xero through the link), `changed` (booked otherwise since an earlier file) and `gone` (in an
-earlier file, no longer in the books). The last two are for a person to put right in the package: Purser never sends them again
+earlier file, no longer in the books), `supplier` (no code of its supplier in Exact yet). `changed` and `gone` are for a person to put right in the package: Purser never sends them again
 by itself. `x-purser-left-out` is only the number of bills or entries that need a code, and `x-purser-needs-code` names the
 codes ([book-codes.md](book-codes.md)). A receipt, a reminder, an unreadable document and a rejected or blocked invoice are no
 bill, so they are not named.
@@ -196,8 +203,8 @@ December). None was imported in a real administration here: check the first impo
 | Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds your own VAT code, or the rate of the booked VAT code (e.g. `21%`) while you keep no list. The page names the fields; the template file needs a Xero login, so compare its headers once. Xero makes one bill of all rows with the same number, also from two suppliers, so a number that is twice in a file gets the supplier behind it (or the id), and Xero advises at most 500 items per file. |
 | Xero | journals, all | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; euros only (the file has no currency column: an entry in another currency is left out and named), 300 lines per file. `journals` leaves the purchases out; `all` has them. |
 | QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No credit notes: QuickBooks takes none in this file. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
-| Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier `Code` are left for your administration. |
-| Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Document, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; `Document` is invoice or credit note, whose amounts have a minus; for a package without a file of its own (Twinfield, SnelStart). |
+| Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier's `Code` are the ones you filled in; `Boekstuknummer` stays empty, for Exact to number. |
+| Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Document, Supplier code, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; `Document` is invoice or credit note, whose amounts have a minus; for a package without a file of its own (Twinfield, SnelStart). |
 | Exact Online | journals, all | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. The day's column is `Boekdatum`, as in the template read on 30 December (Purser wrote `Boekingsdatum` before). |
 
 **Moneybird** has no CSV import for purchase invoices or journal entries (its help centre: they arrive as documents, by

@@ -14,6 +14,7 @@ export const BOOK_FILES_WORDS = {
     which: "Which ones", first: "Everything so far", fresh: "New since the last file", period: "A period", from: "From", to: "To", again: "Also what was in an earlier file", again_s: "Only if that file was never imported.",
     n_bill: "1 invoice", n_bills: "{n} invoices", n_credit: "1 credit note", n_credits: "{n} credit notes", n_entry: "1 entry", n_entries: "{n} entries", and: " and ", holds: "In the file: {x}.", none: "There is nothing to put in this file.", make: "Make the file", made: "File {n} is made and downloaded.", looking: "Looking …",
     left_h: "Not in the file", held: "Still stopped by a check", unaccepted: "Credit notes nobody accepted yet", code: "Without a code", sum: "Lines that are not the total", currency: "Not in euros, and this file cannot name a currency: book them by hand", format: "Credit notes: QuickBooks takes none from a file, so enter them there by hand", in_bills: "Purchases: they are in the file with invoices", before: "Were in an earlier file", changed: "Changed since the file they were in: put them right in your package by hand", gone: "No longer in your books, but in an earlier file: take them out of your package by hand", sent: "Went to Xero through the link already",
+    supplier: "Supplier without a code in your package", ask_h: "Asked once", ask_p: "Exact Online refuses a row without these codes. Purser fills them in from now on.", purchase: "Code of your purchase journal in Exact", memorial: "Code of your general journal in Exact", sup: "Code of {v} in Exact", c_save: "Save codes", c_saved: "Saved.", c_h: "Codes of your package", c_p: "What your package calls its journals and your suppliers.", c_none: "No supplier has a code yet. Purser asks for one when it is needed.", c_sup: "Code of {v}", c_empty: "Fill in at least one code.",
     more: "and {n} more", codes: "Your accounts and codes", who: "An owner, the accountant or the AP clerk makes a file. You can download the ones below.", demo: "Download", old_h: "Earlier files", old_none: "No file was made yet.", by: "{by}, {at}", since: "new since the last one", span: "{a} to {b}", get: "Download", old_more: "The newest 20 are shown.", not_in: "{n} not in it",
     gone_by: "someone who no longer has access here", erased: "an erased person",
   },
@@ -24,6 +25,7 @@ export const BOOK_FILES_WORDS = {
     which: "Welke", first: "Alles tot nu toe", fresh: "Nieuw sinds het laatste bestand", period: "Een periode", from: "Van", to: "Tot en met", again: "Ook wat al in een eerder bestand zat", again_s: "Alleen als dat bestand nooit geïmporteerd is.",
     n_bill: "1 factuur", n_bills: "{n} facturen", n_credit: "1 creditnota", n_credits: "{n} creditnota's", n_entry: "1 boeking", n_entries: "{n} boekingen", and: " en ", holds: "In het bestand: {x}.", none: "Er is niets om in dit bestand te zetten.", make: "Maak het bestand", made: "Bestand {n} is gemaakt en gedownload.", looking: "Even kijken …",
     left_h: "Niet in het bestand", held: "Nog tegengehouden door een controle", unaccepted: "Creditnota's die nog niemand accepteerde", code: "Zonder code", sum: "De regels zijn samen niet het totaal", currency: "Niet in euro, en dit bestand kan geen valuta noemen: boek ze met de hand", format: "Creditnota's: QuickBooks neemt ze niet uit een bestand, dus voer ze daar met de hand in", in_bills: "Inkopen: die zitten in het bestand met facturen", before: "Zaten al in een eerder bestand", changed: "Gewijzigd na het bestand waar ze in zaten: verbeter ze met de hand in je pakket", gone: "Niet meer in je boeken, wel in een eerder bestand: haal ze met de hand uit je pakket", sent: "Al via de koppeling naar Xero gestuurd",
+    supplier: "Leverancier zonder code in je pakket", ask_h: "Dit vragen we één keer", ask_p: "Exact Online weigert een regel zonder deze codes. Purser vult ze voortaan in.", purchase: "Code van je inkoopboek in Exact", memorial: "Code van je memoriaal in Exact", sup: "Code van {v} in Exact", c_save: "Codes opslaan", c_saved: "Opgeslagen.", c_h: "Codes van je pakket", c_p: "Hoe je pakket zijn dagboeken en jouw leveranciers noemt.", c_none: "Nog geen leverancier heeft een code. Purser vraagt erom als het nodig is.", c_sup: "Code van {v}", c_empty: "Vul minstens één code in.",
     more: "en nog {n}", codes: "Jouw rekeningen en codes", who: "Een eigenaar, de accountant of de administratie maakt een bestand. De bestanden hieronder kun je downloaden.", demo: "Downloaden", old_h: "Eerdere bestanden", old_none: "Er is nog geen bestand gemaakt.", by: "{by}, {at}", since: "nieuw sinds het vorige", span: "{a} tot en met {b}", get: "Downloaden", old_more: "De nieuwste 20 staan hier.", not_in: "{n} niet erin",
     gone_by: "iemand die hier geen toegang meer heeft", erased: "een verwijderde persoon",
   },
@@ -35,6 +37,8 @@ export const BOOK_FILES_NL: readonly (readonly [string, string])[] = [
   ["^there is nothing in this period that was not in an earlier file$", "in deze periode is er niets dat niet al in een eerder bestand zat"],
   ["^someone else made a file at the same moment: look again before you make one$", "iemand anders maakte op hetzelfde moment een bestand: kijk opnieuw voordat je er een maakt"],
   ["^this file can no longer be made exactly as it was: .+$", "dit bestand kan niet meer precies zo gemaakt worden: een factuur, een leverancier of een van je codes erin is daarna gewijzigd. Gebruik het bestand dat je toen downloadde"],
+  ["^fill in the code of your (?:purchase|general) journal first: Exact refuses a file without it$", "vul eerst de code van je dagboek in: Exact weigert een bestand zonder die code"],
+  ["^(\".*\") is not a code: up to 20 letters, digits, spaces and \\. _ / -, starting with a letter or a digit; nothing was saved$", "$1 is geen code: hoogstens 20 letters, cijfers, spaties en . _ / -, met een letter of cijfer vooraan; er is niets opgeslagen"],
   ["^the first day is after the last one$", "de eerste dag ligt na de laatste"], ["^a period has a first and a last day$", "een periode heeft een eerste en een laatste dag"],
 ];
 
@@ -42,7 +46,7 @@ export const BOOK_FILES_JS = String.raw`
 ${/* --- Files for the bookkeeping package (cloud/src/consoleBookFiles.ts) ------------------------------------------------- */""}
 const BF_W=` + json(BOOK_FILES_WORDS) + String.raw`;
 const bfw=(k,v)=>vxw(BF_W,k,v);
-const BF_WHY=['changed','gone','code','sum','unaccepted','held','currency','format','sent','before','bills'],BF_CALM=['before','bills','sent'];
+const BF_WHY=['changed','gone','supplier','code','sum','unaccepted','held','currency','format','sent','before','bills'],BF_CALM=['before','bills','sent'];
 ${/** How much is in a file, in words. */ ""}
 const bfCount=(c)=>[c.bills?bfw(c.bills===1?'n_bill':'n_bills',{n:c.bills}):'',c.credits?bfw(c.credits===1?'n_credit':'n_credits',{n:c.credits}):'',c.entries?bfw(c.entries===1?'n_entry':'n_entries',{n:c.entries}):''].filter(Boolean).join(bfw('and'));
 ${/** What is not in it: a line per reason, with whose it is; what a person must do first, what is only as it should be last. */ ""}
@@ -52,6 +56,12 @@ function bfLeft(left,names){const ul=el('ul','bf-left');
     if(show.length&&x.n>show.length)who.append(' '+bfw('more',{n:x.n-show.length}));
     ul.append(el('li',BF_CALM.includes(k)?'calm':'',[ic(BF_CALM.includes(k)?'check':'triangle-alert'),el('span','',[bfw(k==='bills'?'in_bills':k)+': '+x.n,show.length?who:null])]))}
   return ul.children.length?el('div','bf-not',[el('h3','',bfw('left_h')),ul]):null}
+${/** The codes a package needs, one field each; the fields that are filled in are saved, all at once. rows: [words, code, what it is: a journal's key, or {name}]. */ ""}
+function bfCodes(rows,all,done){const out=el('div',''),fields=rows.map(([words,code,what])=>{const f=el('input','field');f.value=code;f.maxLength=20;f.autocomplete='off';return {f,what,was:code,box:fld(words,f)}}),save=btn(bfw('c_save'),'','check');out.setAttribute('role','status');
+  save.onclick=async()=>{const now=fields.filter((x)=>all?x.f.value.trim()!==x.was:x.f.value.trim());if(!now.length){out.replaceChildren(note(bfw('c_empty'),'bad'));if(fields[0])fields[0].f.focus();return}save.disabled=true;out.replaceChildren();
+    const body={journals:{},suppliers:[]};for(const x of now){if(x.what.name)body.suppliers.push({name:x.what.name,code:x.f.value.trim()});else body.journals[x.what]=x.f.value.trim()}
+    try{await api('/v1/books/files/codes',{method:'POST',body});await done(out)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
+  return [el('div','bf-codes',fields.map((x)=>x.box)),el('div','row2',[save]),out]}
 const bfDay=(d)=>d.toISOString().slice(0,10);
 ${/** #/books/files. */ ""}
 async function bookFilesView(q,told){
@@ -64,9 +74,12 @@ async function bookFilesView(q,told){
   const said=el('div','',told||[]);said.setAttribute('role','status');
   const seen=el('div','bf-seen');seen.setAttribute('aria-live','polite');const go=btn(bfw(may?'make':'demo'),'primary','download');go.disabled=true;go.id='bf-go';
   const query=()=>'format='+A.format+'&what='+A.what+'&scope='+A.scope+(A.scope==='period'?'&from='+A.from+'&to='+A.to+(A.again?'&again=true':''):'');
-  let asked=0;
+  const ask=el('div','');let asked=0,asks='';
   const look=async()=>{const n=++asked;go.disabled=true;if(A.scope==='period'&&(!A.from||!A.to))return;seen.replaceChildren(el('p','vx-fine',bfw('looking')));
-    try{const p=await api('/v1/books/files/preview?'+query());if(n!==asked)return;const some=p.bills+p.credits+p.entries>0;go.disabled=!some;
+    try{const p=await api('/v1/books/files/preview?'+query());if(n!==asked)return;
+      ${/* The same question is left alone: what somebody is typing stays. */""}
+      if(may&&JSON.stringify(p.asks)!==asks){asks=JSON.stringify(p.asks);const rows=[...(p.asks.journal?[[bfw(p.asks.journal),'',p.asks.journal]]:[]),...p.asks.suppliers.map((v)=>[bfw('sup',{v}),'',{name:v}])];
+        ask.replaceChildren(...(rows.length?[el('div','bf-ask',[el('h3','',bfw('ask_h')),el('p','vx-fine',bfw('ask_p')),...bfCodes(rows,false,look)])]:[]))}const some=p.bills+p.credits+p.entries>0;go.disabled=!some||may&&!!p.asks.journal;
       const b=form.querySelector('#bf-new');if(b)b.textContent=bfw(p.first?'first':'fresh');
       seen.replaceChildren(...[el('p','bf-in',some?bfw('holds',{x:bfCount(p)}):bfw('none')),bfLeft(p.left,p.names)].filter(Boolean))}
     catch(e){if(n===asked&&!(e instanceof Expired))seen.replaceChildren(note(e.message,'bad'))}};
@@ -92,23 +105,29 @@ async function bookFilesView(q,told){
       const r=await api('/v1/books/files',{method:'POST',body:Object.assign({format:A.format,what:A.what,scope:A.scope},A.scope==='period'?{from:A.from,to:A.to}:{},A.scope==='period'&&A.again?{again:true}:{})}),f=r.files.find((x)=>x.n===r.n);
       await get(f);await bookFilesView(new URLSearchParams('f='+A.format),note(bfw('made',{n:r.n}),'ok'))}
     catch(e){if(!(e instanceof Expired)){said.replaceChildren(note(e.message,'bad'));look()}}};
-  const made=may||who.demo?el('section','vx-card rise bf',[form,seen,el('div','row2',[go]),said]):el('p','vx-fine',bfw('who'));
+  const made=may||who.demo?el('section','vx-card rise bf',[form,ask,seen,el('div','row2',[go]),said]):el('p','vx-fine',bfw('who'));
+  ${/* The codes that are kept, to change one: read when it is opened. */""}
+  const kept=may?el('details','vx-card rise bf-kept',[el('summary','',bfw('c_h'))]):null;
+  if(kept){const list=async(at)=>{const k=await api('/v1/books/files/codes'),rows=[...['purchase','memorial'].map((j)=>[bfw(j),k.journal[j]||'',j]),...k.suppliers.map((s)=>[bfw('c_sup',{v:s.name}),s.code,{name:s.name}])];
+      kept.replaceChildren(...[kept.firstChild,el('p','vx-fine',bfw('c_p')),k.suppliers.length?null:el('p','vx-fine',bfw('c_none')),...bfCodes(rows,true,async()=>{await list(true);await look()}),at?note(bfw('c_saved'),'ok'):null].filter(Boolean))};
+    kept.ontoggle=()=>{if(kept.open&&kept.children.length<2)list().catch((e)=>{if(!(e instanceof Expired))kept.append(note(e.message,'bad'))})}}
   const codes=el('a','',bfw('codes'));codes.href='#/books/codes';
   const rows=D.files.map((f)=>{const out=el('div','bf-out'),b=btn(bfw('get'),'mini','download'),n=Object.entries(f.left).filter(([k])=>!BF_CALM.includes(k)).reduce((s,[,x])=>s+x.n,0);out.setAttribute('role','status');b.setAttribute('aria-label',bfw('get')+' '+f.n);
     b.onclick=async()=>{b.disabled=true;out.replaceChildren();try{await get(f)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
     const by=f.by==='a person no longer here'?bfw('gone_by'):f.by==='an erased person'?bfw('erased'):f.by;
     return el('li','',[el('div','bf-f',[el('b','',f.n+'. '+bfw(f.format)+', '+bfw(f.what).toLowerCase()),el('span','',[bfCount(f),f.scope==='new'?(D.more||D.files.some((x)=>x.format===f.format&&x.n<f.n)?bfw('since'):bfw('first').toLowerCase()):bfw('span',{a:nb(day(f.from)),b:nb(day(f.to))}),n?bfw('not_in',{n}):''].filter(Boolean).join(' · ')),el('span','vx-sub',bfw('by',{by,at:stamp(f.at)}))]),b,out])});
   const old=el('section','vx-card rise',[el('h2','',bfw('old_h')),rows.length?el('ul','bf-list',rows):el('p','vx-fine',bfw('old_none')),D.more?el('p','vx-fine',bfw('old_more')):null]);
-  view().replaceChildren(el('div','vx',[back,head(bfw('h'),bfw('lede')),made,old,el('p','bk-left',[codes])]));riseIn();
+  view().replaceChildren(el('div','vx',[back,head(bfw('h'),bfw('lede')),made,old,kept,el('p','bk-left',[codes])].filter(Boolean)));riseIn();
   if(may||who.demo){draw();await look()}else if(told)said.replaceChildren(told)}
 `;
 
 export const BOOK_FILES_CSS = `
 .bf-set { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; } .bf-set legend { padding: 0; margin: 0 0 4px; font-weight: 600; }
-.bf-r { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; min-height: 44px; cursor: pointer; } .bf-r input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .bf-r > span { min-width: 0; } .signed-in .bf .bf-r { font-weight: 400; } .bf-r .vx-sub { display: block; max-width: 62ch; }
+.bf-r { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; min-height: 44px; cursor: pointer; } .bf-r input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .bf-r > span { min-width: 0; } .signed-in #view .bf .bf-r .vx-sub { font-weight: 400; } .bf-r .vx-sub { display: block; max-width: 62ch; }
 .bf-packs { display: flex; flex-wrap: wrap; gap: 0 22px; } .bf-span { padding: 2px 0 0 28px; }
 .bf-seen { border-top: 1px solid var(--border); padding-top: 14px; min-height: 48px; } .bf-in { margin: 0; font-weight: 600; } .bf-not h3 { margin: 14px 0 4px; font-size: 14px; }
 .bf-left { list-style: none; margin: 0; padding: 0; } .bf-left li { display: flex; gap: 8px; padding: 6px 0; } .bf-left .ic { flex: none; margin-top: 2px; color: var(--warn); } .bf-left .calm { color: var(--muted); } .bf-left .calm .ic { color: var(--muted); } .bf-left .vx-sub { display: block; overflow-wrap: anywhere; }
+.bf-ask { border-top: 1px solid var(--border); padding: 14px 0 18px; } .bf-ask h3 { margin: 0 0 2px; font-size: 16px; } .bf-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; margin-top: 12px; align-items: end; } .bf-kept summary { cursor: pointer; font-weight: 600; min-height: 28px; display: flex; align-items: center; justify-content: space-between; list-style: none; } .bf-kept summary::-webkit-details-marker { display: none; } .bf-kept summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .bf-kept[open] summary::after { transform: rotate(225deg); } .bf-kept .row2 { margin-top: 14px; }
 .bf .row2 { margin-top: 14px; } .bf-list { list-style: none; margin: 0; padding: 0; } .bf-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 0; } .bf-list li + li { border-top: 1px solid var(--border); } .bf-f { display: grid; gap: 2px; min-width: 0; } .bf-f b { font-weight: 600; } .bf-out { grid-column: 1 / -1; } .bf-out:empty { display: none; }
 @media (max-width: 640px) { .bf-packs { display: block; } .bf-span { padding-left: 0; } .bf .row2 .btn { width: 100%; min-height: 44px; } .bf-list li { grid-template-columns: minmax(0, 1fr); } .bf-list .btn { min-height: 44px; width: 100%; } }
 `;

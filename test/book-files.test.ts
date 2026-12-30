@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fileAgain, makeFile, planFile, type MakeFile } from "../cloud/src/bookFiles.js";
 import { billsCsv, journalsCsv, leftOutHeader } from "../cloud/src/connections.js";
 import type { Caller } from "../cloud/src/auth.js";
+import { savePackageCodes } from "../cloud/src/bookCodes.js";
 import { SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const NOW = new Date("2026-12-30T10:00:00Z");
 let c: TestCloud, t: TestTenant, o: TestTenant, n: number;
-beforeEach(async () => { c = testCloud(); t = await c.tenant("files"); o = await c.tenant("other"); n = 0; });
+/** Exact's codes, filled in: without them its file is refused, which has its own tests below. */
+const coded = (of: TestTenant) => savePackageCodes(new TenantDb(c.env.sql, of.id), me(of), { journals: { purchase: "60", memorial: "90" }, suppliers: ["Bergtex", "Alfa", "Beta"].map((name, i) => ({ name, code: `${i + 1}` })) }, NOW);
+beforeEach(async () => { c = testCloud(); t = await c.tenant("files"); o = await c.tenant("other"); n = 0; await coded(t); await coded(o); });
 afterEach(() => c.close());
 const db = (of = t) => new TenantDb(c.env.sql, of.id);
 const me = (of = t): Caller => ({ kind: "session", tenantId: of.id, scopes: new Set(["read", "admin"]), user: of.owner, principal: of.owner } as unknown as Caller);
@@ -158,6 +161,36 @@ describe("credit notes and awkward bills in the files", () => {
     const e = await billsCsv(db(), "exact", null, null), r = cells(e.text).slice(1);
     expect(r.map((x) => [x[7], x[18], x[19], x[21]])).toEqual([["EUR", "21", "121.00", "21.00"], ["EUR", "9", "109.00", "9.00"], ["EUR", "", "100.00", "0.00"], ["USD", "", "75.00", "0.00"]]);
     expect([e.named.sum, e.named.code]).toEqual([["AP-3"], ["AP-4"]]);
+  });
+});
+
+describe("the codes of the package", () => {
+  const COLS = { dagboek: 0, code: 13, naam: 14 };
+  const cells = (text: string) => text.trimEnd().split("\r\n").map((r) => r.split(","));
+  it("Exact: no file without the journal's code, a bill waits for its supplier's; asked once, filled in every row, each supplier its own", async () => {
+    await c.env.sql.run("DELETE FROM book_export_codes WHERE tenant_id = ?", [t.id]);
+    await doc("AP-1", { vendor: "Bergtex" }); await doc("AP-2", { vendor: "BERGTEX ", credit: true }); await doc("AP-3", { vendor: "Alfa" }); await pay(100);
+    await expect(make()).rejects.toMatchObject({ code: "journal_code" }); await expect(make({ what: "journals" })).rejects.toMatchObject({ code: "journal_code" });
+    expect((await planFile(db(), ask())).asks).toEqual({ journal: "purchase", suppliers: ["Alfa", "BERGTEX ", "Bergtex"] });
+    const save = (key: string, body: object) => c.req("POST", "/v1/books/files/codes", { key, body });
+    expect((await save(t.key, { journals: { purchase: "60" } })).status).toBe(403);
+    for (const bad of [{ journals: { purchase: "=1" } }, { suppliers: [{ name: "Bergtex", code: "x".repeat(21) }] }, { suppliers: [{ name: "", code: "1" }] }, { accounts: { a: "1" } }]) expect((await save(t.session, bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await c.req("GET", "/v1/books/files/codes", { key: t.key })).json).toEqual({ journal: {}, suppliers: [] });
+    expect((await save(t.session, { journals: { purchase: "60" }, suppliers: [{ name: "Bergtex", code: "10014" }] })).json).toEqual({ journal: { purchase: "60" }, suppliers: [{ name: "Bergtex", code: "10014" }] });
+    expect(await plan()).toMatchObject({ ids: ["AP-1", "AP-2"], left: { supplier: { n: 1, ids: ["AP-3"] } } });
+    await make(); const rows = cells((await fileAgain(db(), 1)).text).slice(1);
+    expect(rows.map((r) => [r[COLS.dagboek], r[COLS.code], r[COLS.naam]!.trim()])).toEqual([["60", "10014", "Bergtex"], ["60", "10014", "BERGTEX"]]);
+    // The one that waited is in the next file, and only that one.
+    await save(t.session, { journals: { memorial: "90" }, suppliers: [{ name: "Alfa", code: "10015" }] });
+    expect((await plan()).ids).toEqual(["AP-3"]);
+    expect(cells((await planFile(db(), ask({ what: "journals" }))).file.text)[1]![0]).toBe("90");
+    // Another company's codes are its own; the plain file has the supplier's code, Xero and QuickBooks take a name.
+    expect((await c.req("GET", "/v1/books/files/codes", { key: o.key })).json.suppliers).toHaveLength(3);
+    expect(cells((await billsCsv(db(), "lines", null, null)).text)[1]!.at(-2)).toBe("10014");
+    for (const f of ["xero", "quickbooks"] as const) expect((await planFile(db(), ask({ format: f }))).asks).toEqual({ journal: null, suppliers: [] });
+    // Emptied again: the bills of that supplier wait again, and the earlier file is not what it was.
+    await save(t.session, { suppliers: [{ name: "Bergtex", code: "" }] });
+    await expect(fileAgain(db(), 1)).rejects.toMatchObject({ code: "changed" });
   });
 });
 

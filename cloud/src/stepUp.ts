@@ -199,7 +199,7 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   "POST /v1/engine/payment-stop",
   // How a bill is booked and the company's own codes (22 Dec, ./bookRoutes.ts): records, with who and why; no money.
   // A file for the bookkeeping package (30 Dec 2026, ./bookFiles.ts): a record of what was handed over, so nothing is booked twice.
-  "POST /v1/books/files", "POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/engine/invoices/{id}/booking",
+  "POST /v1/books/files", "POST /v1/books/files/codes", "POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/engine/invoices/{id}/booking",
   // 24 Dec 2026: the company's own record of data breaches (./incidents.ts): the route itself admits only an owner or the CFO.
   "POST /v1/incidents", "POST /v1/incidents/{id}/lines",
   // 24 Dec 2026: what one person made less strict (./looseningWait.ts). Starting it takes the second person's own passkey over that very change, checked in the route; stopping it keeps the stricter setting.
