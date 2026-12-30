@@ -97,9 +97,10 @@ describe("a plan, then one at a time", () => {
 
   it("a number an earlier bill has already: the second one is blocked, so its bill under a new number is the only one of the two that can be paid", async () => {
     const T = await c.tenant("planner-numbers", { sandbox: true }), of = (r: { json: { filed: Filed[] } }) => r.json.filed[0]!.invoice!;
-    // On this day both packs draw BER-2026-0966, for two amounts (looked for among thousands, 30 Dec 2026).
-    const now = c.clock.now; c.clock.now = new Date("2026-11-09T12:00:00Z");
+    // The one on the 8th and the other a day later both draw BER-2026-0966, for two amounts (looked for among thousands, 30 Dec 2026).
+    const now = c.clock.now; c.clock.now = new Date("2026-11-08T12:00:00Z");
     expect((await ask({ pack: "mixed", n: 10, seed: "p20261108-805" }, T)).status).toBe(201);
+    c.clock.now = new Date("2026-11-09T12:00:00Z");
     const plan = (await ask({ pack: "month_end", n: 5, plan: true, seed: "mine-1" }, T)).json.plan as PlannedInvoice[], copy = plan.find((x) => x.after !== null)!;
     const first = of(await ask({ pack: "month_end", n: 5, seed: "mine-1", at: copy.after! }, T) as never), again = of(await ask({ pack: "month_end", n: 5, seed: "mine-1", at: copy.k }, T) as never);
     expect([first.status, first.findings.includes("duplicate")]).toEqual(["blocked", true]); expect(again.status).toBe("ready");
