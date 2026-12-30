@@ -1,6 +1,6 @@
 // Three jobs that are started by hand, by .github/workflows/azure-deploy.yml, for the first start of the sandbox. They run from
 // the image of setup/Dockerfile and do nothing until they are started. Each runs once per start and is not tried again.
-import { namesOf, settingsOf, tags, wrappedBy } from 'shared.bicep'
+import { ledgerVolumes, namesOf, settingsOf, tags, wrappedBy } from 'shared.bicep'
 
 @description('The setup image, by its digest.')
 param image string
@@ -19,7 +19,6 @@ resource blobs 'Microsoft.Storage/storageAccounts@2025-06-01' existing = { name:
 resource server 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = { name: names.server }
 resource setup 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = { name: names.setup }
 
-var volumes = [{ name: 'ledgers', storageType: 'NfsAzureFile', storageName: 'ledgers' }]
 var wholeShare = [{ volumeName: 'ledgers', mountPath: '/share' }]
 
 // Makes the keys that are not there, and never replaces one (setup/makeSecrets.ts). The only one with the setup identity.
@@ -39,7 +38,7 @@ resource keys 'Microsoft.App/jobs@2025-07-01' = {
       registries: [{ server: registry.properties.loginServer, identity: setup.id }]
     }
     template: {
-      volumes: volumes
+      volumes: ledgerVolumes
       containers: [
         {
           name: 'keys'
@@ -77,7 +76,7 @@ resource check 'Microsoft.App/jobs@2025-07-01' = {
       registries: [{ server: registry.properties.loginServer, identity: server.id }]
     }
     template: {
-      volumes: volumes
+      volumes: ledgerVolumes
       containers: [
         {
           name: 'share-check'
@@ -113,7 +112,7 @@ resource firstStart 'Microsoft.App/jobs@2025-07-01' = {
       registries: [{ server: registry.properties.loginServer, identity: server.id }]
     }
     template: {
-      volumes: volumes
+      volumes: ledgerVolumes
       containers: [
         {
           name: 'first-start'

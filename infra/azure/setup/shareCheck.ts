@@ -175,12 +175,14 @@ class Talk {
 
 function mount(folder: string): Said {
   // "<device> <folder> <type> <options> 0 0"; the longest folder that this one lies in. The device names the account: left out.
-  const at = readFileSync("/proc/self/mounts", "utf8").split("\n").map((l) => l.split(" ")).filter((m) => m[1] === "/" || folder === m[1] || folder.startsWith(`${m[1]}/`)).sort((a, b) => b[1]!.length - a[1]!.length)[0]!;
+  const at = readFileSync(env.CHECK_MOUNTS ?? "/proc/self/mounts", "utf8").split("\n").map((l) => l.split(" ")).filter((m) => m[1] === "/" || folder === m[1] || folder.startsWith(`${m[1]}/`)).sort((a, b) => b[1]!.length - a[1]!.length)[0]!;
   const options = at[3]!.split(",").filter((o) => !/addr=/.test(o));
   if (env.CHECK_EXPECTS_NFS === "yes") {
+    // With how it is mounted behind it: without that nobody knows which option to ask Azure for.
+    const how = ` (${options.join(",")})`;
     must(at[2] === "nfs4", `it is mounted as ${at[2]}, not as nfs4`);
-    must(!options.includes("soft") && !options.includes("softerr"), "it is mounted soft: a write that is not answered in time is given up");
-    must(!options.some((o) => /^local_lock=(?!none)/.test(o)), "its locks are kept on this machine only");
+    must(!options.includes("soft") && !options.includes("softerr"), `it is mounted soft: a write that is not answered in time is given up${how}`);
+    must(!options.some((o) => /^local_lock=(?!none)/.test(o)), `its locks are kept on this machine only${how}`);
   }
   return { type: at[2], options: options.join(",") };
 }

@@ -265,7 +265,8 @@ has passed on it. From two containers at once, with the server's own code, it:
 - signs a payment with the real engine and stops the process at the bank, before and after the bank took it in. While it stands there the other
   container has to find the row as `SUBMITTING`. Then it is killed, and the other container finishes the payment: the bank is asked once.
 
-If anything fails, it says at what, and the share gets no folder for the server. **Then the answer is a small virtual machine with a managed
+If anything fails, it says at what, and the share gets no folder for the server. The run on GitHub shows those lines itself, some ten minutes
+after the job failed; in the first hour and a half after the logs were set up Azure may keep none, and then the check has to run again. **Then the answer is a small virtual machine with a managed
 disk**, about 35 euro a month (B2als v2 25.90, a P4 disk 5.30, an address 3.40), which has a local file system and one more machine to look
 after. If both containers turned out to be on one machine, they
 share its memory, and neither a missing sync nor a lock kept on that machine only would be seen: the check ends with 3, and does not count.
@@ -338,7 +339,8 @@ What the parts leave outside that group, and nothing above takes away:
 - That Azure's management gives the list of what lies in a vault, by name, and an empty one for a new vault. The first start on real Azure (30 December 2026) showed that a vault's fence stops the management too unless it is let in, against what Microsoft's page says; since then it is. The first start and every new version look there for the keys, and for the parts' secrets.
   Microsoft [describes the list](https://github.com/Azure/azure-rest-api-specs/blob/main/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2024-11-01/secrets.json) and says that it is meant for deployments; what it answers about one secret that is not there it does not say, so that is not asked. If it is
   otherwise, the first start stops before the keys are made ("about the list of secrets in the vault"), and starting again does not help: the script has to be changed. Until then what was made costs about 33 euro a month.
-- That the share passes its check, and how it is mounted.
+- That the share passes its check. The first one, on 30 December 2026, did not: Container Apps had mounted it `soft`, so a write that is not
+  answered in time is given up. The templates ask for `hard` since ([`mountOptions`](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/containerapps#volume)); that Azure does it is what the next check shows.
 - That going back to an older version by hand works.
 - That a version can be stopped while it has all the traffic, and how soon its container is gone.
 - From which addresses Container Apps' proxy calls the server. Microsoft documents the ranges it keeps for itself, and that the last address in

@@ -61,6 +61,13 @@ if (line.startsWith("deployment group")) {
   }
   done();
 }
+// The logs: what a job said comes late, and to nobody without a right to read it.
+if (args[0] === "rest" && after("--url").startsWith("https://api.loganalytics.io/")) {
+  w.asked = JSON.parse(fs.readFileSync(after("--body").slice(1), "utf8")).query;
+  if (w.logsShut) fail(`ERROR: Forbidden({"error":{"code":"InsufficientAccessError","message":"about ${SUB}"}})`);
+  if ((w.saidAfter ?? 0) > 0) { w.saidAfter--; done({ tables: [{ name: "PrimaryResult", columns: [{ name: "Log", type: "string" }], rows: [] }] }); }
+  done({ tables: [{ name: "PrimaryResult", columns: [{ name: "Log", type: "string" }], rows: (w.jobSaid ?? []).map((l) => [typeof l === "string" ? l : JSON.stringify(l)]) }] });
+}
 if (args[0] === "rest") {
   const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];
   const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"${SUB}"}})`, 3);
@@ -69,6 +76,7 @@ if (args[0] === "rest") {
   // An address without a group in it is a 404 too, and says nothing about what is in the group.
   if (!after("--url").includes(SUB)) fail(`ERROR: Not Found({"error":{"code":"InvalidResourceType","message":"no such type"}})`);
   if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
+  if (path.endsWith("workspaces/purser-logs")) { if (w.noLogs) notFound(); done({ properties: { customerId: "44444444-5555-4666-8777-888888888888" } }); }
   if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
   let m;
   if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }

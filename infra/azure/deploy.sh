@@ -14,6 +14,7 @@ umask 077
 GROUP=purser-azure
 APP=purser
 ARM=https://management.azure.com
+LOGS=https://api.loganalytics.io
 API_APP=2025-07-01
 API_VAULT=2024-11-01
 API_DEPLOYMENTS=2021-04-01
@@ -22,6 +23,9 @@ POLL=${POLL_SECONDS:-10}
 TRIES=4
 KEEP_IMAGES=5
 API_ROLES=2022-04-01
+API_LOGS=2025-02-01
+# How often a failed job's own words are asked for: about a quarter of an hour. They come some 7 to 9 minutes late.
+LOG_TRIES=${LOG_TRIES:-90}
 # The list of the parts, of this commit, beside this script.
 PARTS_LIST=$(dirname "${BASH_SOURCE[0]}")/parts.json
 WORK=${RUNNER_TEMP:?}/azure
@@ -120,6 +124,8 @@ sign_in() {
   # The registry takes a token of its own, and GitHub's is good for five minutes. Asked for now it is kept; asked for after the
   # foundation, which takes longer, it is refused (AADSTS700024, azure-cli issue 28708).
   az account get-access-token --resource https://containerregistry.azure.net -o none > /dev/null 2> "$WORK/error" || echo "::warning::no token for the registry yet ($(codes))"
+  # So does the workspace with the logs, which is asked only when a job failed, long after GitHub's token.
+  az account get-access-token --resource "$LOGS" -o none > /dev/null 2> "$WORK/error" || echo "::warning::no token for the logs yet ($(codes))"
   groups=$(az group list --query "[].name" -o tsv 2> "$WORK/error") || stop "Azure did not say which groups it reaches ($(codes))"
   # Container Apps keeps the address and the balancer of the environment in a group of its own, whose name begins so.
   [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other. A role on the whole subscription that reads groups, such as Security Admin, makes it reach more: take that one away from purser-github (infra/azure/services/mail.md, Switching it on, has the one it needs)"
@@ -484,8 +490,43 @@ runs_of() { # <job>; 4: there is no such job
   [ "$code" != 5 ] || unclear "the job $1" "Look in the portal whether it still runs"
   return "$code"
 }
+# Why a job failed, in its own words, so that nobody has to look for them in the portal. Only the lines our own programs write as
+# JSON, and of those only the fields named here: this log is public, so an address or an identifier in them is taken out. Whatever
+# goes wrong here changes nothing: the job failed already, and the run says so.
+job_said() { # <job> <since>
+  local id n line
+  ask get Microsoft.OperationalInsights/workspaces/purser-logs "$API_LOGS" "$WORK/workspace.json" || { echo "The workspace with the logs did not answer ($(codes))"; return 0; }
+  id=$(jq -r '.properties.customerId // ""' "$WORK/workspace.json")
+  [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "The workspace with the logs has no identifier to ask with"; return 0; }
+  hide "$id"
+  jq -n --arg job "$1" --arg since "$2" '{ query: "ContainerAppConsoleLogs | where JobName == \"\($job)\" and TimeGenerated >= datetime(\($since)) | order by TimeGenerated asc | project Log | take 500" }' > "$WORK/question.json"
+  echo "Its own words reach the log some minutes later: waiting for them"
+  for ((n = 1; n <= LOG_TRIES; n++)); do
+    if az rest --method post --url "$LOGS/v1/workspaces/$id/query" --resource "$LOGS" --headers Content-Type=application/json --body "@$WORK/question.json" -o json > "$WORK/answer.json" 2> "$WORK/error"; then
+      jq -r '
+        def clean: tostring | gsub("[[:cntrl:]]+"; " ") | gsub("https?://[^ \"\u0027]+"; "<address>")
+          | gsub("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"; "<id>") | gsub("[A-Za-z0-9.-]+\\.(windows\\.net|azure\\.net|azure\\.com|azurecr\\.io|azurecontainerapps\\.io)[^ ]*"; "<address>")
+          | gsub("([0-9]{1,3}\\.){3}[0-9]{1,3}"; "<address>") | .[0:300];
+        [.tables[0].rows[]?[0] | fromjson? | objects | select(.event | type == "string")
+          | [to_entries[] | select(.key | IN("event", "part", "ok", "passed", "by", "machines", "type", "options", "killed", "commits", "frozen", "opened_after_ms", "taken_over_after_ms", "why", "error")) | "\(.key): \(.value | clean)"] | "- " + join(", ")] | .[-40:][]' "$WORK/answer.json" > "$WORK/said" 2> "$WORK/error" || : > "$WORK/said"
+      if [ -s "$WORK/said" ]; then
+        say "What \`$1\` said:"
+        say ""
+        while IFS= read -r line; do say "$line"; done < "$WORK/said"
+        say ""
+        return 0
+      fi
+    elif refused; then
+      echo "The logs may not be read from here ($(codes))"
+      return 0
+    fi
+    sleep "$POLL"
+  done
+  echo "Nothing came in time. In the first hour and a half after the logs were set up Azure may keep none: then the check has to run again"
+}
 run_job() { # <job> <seconds> <what to say when it did not succeed, or nothing>
-  local before execution="" status="not started" by
+  local before execution="" status="not started" by since
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   runs_of "$1" || stop "the job $1 is not there"
   before=$(jq -c '[.value[].name]' "$WORK/executions.json")
   # The answer may come without the run's name, or not at all, so the new one is found on the list.
@@ -503,7 +544,8 @@ run_job() { # <job> <seconds> <what to say when it did not succeed, or nothing>
     esac
     sleep "$POLL"
   done
-  echo "What $execution said is in the workspace purser-logs some minutes later: ContainerAppConsoleLogs | where JobName == '$1' | order by TimeGenerated desc"
+  [ "$status" != Failed ] || job_said "$1" "$since"
+  echo "All that $execution said is in the workspace purser-logs: ContainerAppConsoleLogs | where JobName == '$1' | order by TimeGenerated desc"
   stop "the job $1 did not succeed ($status)${3:+. $3}"
 }
 # Was the data folder made? Only the job that makes it can say so from here.

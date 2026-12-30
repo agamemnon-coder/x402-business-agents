@@ -16,6 +16,10 @@ func namesOf(tail string) object => {
 }
 
 @export()
+@description('The share with the ledgers, as everything mounts it. Container Apps mounts one "soft" by itself (seen on 30 Dec 2026): a write that is not answered in time is then given up. "hard" waits. setup/shareCheck.ts refuses a soft one.')
+var ledgerVolumes = [{ name: 'ledgers', storageType: 'NfsAzureFile', storageName: 'ledgers', mountOptions: 'vers=4.1,hard,noresvport' }]
+
+@export()
 var tags = {
   app: 'purser-cloud'
   purpose: 'sandbox, test money only'

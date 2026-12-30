@@ -246,8 +246,8 @@ jobs:
         with:
           egress-policy: block
           disable-telemetry: true
-          # As what-if, with the attestations of the images and the trust roots gh reads, the sandbox's own registry, and the
-          # server's own address. The last two have names that Azure makes.
+          # As what-if, with the attestations of the images and the trust roots gh reads, the logs (why a job failed), the sandbox's
+          # own registry, and the server's own address. The last two have names that Azure makes.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -258,6 +258,7 @@ jobs:
             tmaproduction.blob.core.windows.net:443
             login.microsoftonline.com:443
             management.azure.com:443
+            api.loganalytics.io:443
             *.azurecr.io:443
             *.swedencentral.azurecontainerapps.io:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

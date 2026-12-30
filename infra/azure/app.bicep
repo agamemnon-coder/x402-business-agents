@@ -1,7 +1,7 @@
 // The server: one container of cloud/node-host/Dockerfile, never two. .github/workflows/azure-deploy.yml stops the one that runs
 // before it applies this, because the new one is ready only once the old one has let go of the lease. Before that it applies it once
 // with `serve` false: then a job looks at the settings, and what is wrong with them is known while the old one still serves.
-import { keyNames, namesOf, settingsOf, tags } from 'shared.bicep'
+import { keyNames, ledgerVolumes, namesOf, settingsOf, tags } from 'shared.bicep'
 
 @description('The server\'s image, by its digest.')
 param image string
@@ -135,7 +135,7 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = if (serve) {
       // The server needs 22 seconds at most to finish a payment and let go; the share is slower than a disk.
       terminationGracePeriodSeconds: 60
       scale: { minReplicas: 1, maxReplicas: 1 }
-      volumes: [{ name: 'ledgers', storageType: 'NfsAzureFile', storageName: 'ledgers' }]
+      volumes: ledgerVolumes
       containers: [
         {
           name: 'server'
