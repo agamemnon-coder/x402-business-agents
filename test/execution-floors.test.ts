@@ -251,6 +251,22 @@ describe("EUR reserve floor, at execution: a balance that drops between the FX q
     expect(awx.transfers).toHaveLength(1);
   });
 
+  it("died after the payout's step began and before its row was written: nothing went out, so the floor is judged anew", async () => {
+    for (const enough of [false, true]) {
+      const { db, awx } = await world();
+      const { id, terms } = await approved(db, awx, "BTX-2026-11");
+      const crash = pauseAt("transfer:before");
+      void executeInvoicePayment(db, awx, awx, id);
+      await crash.at;
+      chaos.at = null;
+      expect(db.prepare("SELECT 1 FROM transfers").all()).toEqual([]);
+      awx.bal.EUR.availableCents = eurNeeded(db) + outCents(terms) - (enough ? 0 : 1);
+      const out = await resumeInterrupted(db, async (d, pid) => { await executeInvoicePayment(d, awx, awx, pid); });
+      expect(out).toEqual([{ id, outcome: enough ? "EXECUTED" : expect.stringMatching(/^error: EUR would now drop under its floor/) as string }]);
+      expect([awx.conversions.length, awx.transfers.length, held(db)]).toEqual([1, enough ? 1 : 0, 0]);
+    }
+  });
+
   it("the same resume with the euros still there pays once, on the one conversion", async () => {
     const { db, awx } = await world();
     const { id } = await approved(db, awx, "BTX-2026-11");

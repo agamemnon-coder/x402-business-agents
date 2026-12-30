@@ -2,6 +2,7 @@
 // sanctions gate in src/policy/approvals.ts beginExecution lets a FAILED re-run with such a record look up and adopt).
 // Reads only; on its own so both import it without importing each other.
 import type { DB } from "../db/open.js";
+import { sentUnread } from "../payouts/sentBeforeRestore.js";
 
 const hasTable = (db: DB, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 
@@ -27,4 +28,25 @@ export function outsideRecord(db: DB, proposalId: string): boolean {
     if (hasTable(db, "fx_quotes") && db.prepare("SELECT 1 FROM fx_quotes WHERE used_by_conversion = ?").get(conv)) return true;
   }
   return false;
+}
+
+/** On the started step of a conversion that no run has sent yet (./conversions.ts conversionNotSent). */
+export const NOT_SENT = JSON.stringify({ not_sent: true });
+/** Whether a conversion's step says that nothing was converted (./conversions.ts recordNothingConverted). */
+export const saysNothing = (detail: string | null): boolean => { try { return typeof (JSON.parse(detail ?? "null") as { nothing_converted?: unknown } | null)?.nothing_converted === "string"; } catch { return false; } };
+
+/**
+ * Whether the ledger knows that no bank has, or may have, anything of this payment that is not on record here, though a step of
+ * it began. Its payout's row is always written before the payout is sent, so a started step without that row sent nothing; and
+ * its conversion is recorded, or its step says that none was sent. Anything else is not known: a line of a batch without a step
+ * of its own, or a payment the host says went out before this ledger was put back.
+ */
+export function nothingUnanswered(db: DB, proposalId: string): boolean {
+  if (!outsideRecord(db, proposalId)) return true;
+  if (sentUnread(db, proposalId)) return false;
+  if (db.prepare("SELECT 1 FROM transfers WHERE approval_sha256 = (SELECT terms_sha256 FROM proposals WHERE proposal_id = ?)").get(proposalId)) return false;
+  const steps = db.prepare(`SELECT step, status, detail_json AS detail, EXISTS (SELECT 1 FROM fx_conversions f WHERE f.request_id = m.key) AS converted
+    FROM money_steps m WHERE action_id = ?`).all(proposalId) as { step: string; status: string; detail: string | null; converted: number }[];
+  return steps.length > 0 && steps.every((s) => (s.step === "transfer" && s.status === "STARTED")
+    || (s.step === "conversion" && (s.converted === 1 || (s.status === "STARTED" && (s.detail === NOT_SENT || saysNothing(s.detail))))));
 }

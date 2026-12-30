@@ -18,6 +18,7 @@ import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { d1Sql, type Sql } from "../cloud/src/store.js";
 import type { GatewayPort } from "../src/airwallex/gateway.js";
 import { FROZEN_PREFIX } from "../src/lib/platformFreeze.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAuditPg } from "./support/fakeAuditPg.js";
 import { CO, envOf, KeptBank, seedCloud, signedAndWaiting } from "./support/nodeHostWorld.js";
 import { certFor } from "./support/pgCert.js";
@@ -286,6 +287,73 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
     expect(bank.fake.creates).toBe(0);
     expect(held(dir)).toEqual([UNREAD_BEFORE_CREATE_WORDS]);
     expect(rows(dir, "SELECT 1 FROM transfers WHERE status <> 'CANCELLED'")).toEqual([]);
+  });
+
+  /** The folder as it is on the disk when the host dies while the copy is awaited before a payout (question `nth` from the first create on). */
+  async function diedInTheWait(dir: string, pg: FakeAuditPg, bank: KeptBank | null, signed: Signed, nth: number): Promise<string> {
+    const died = `${dir}-died`, { host, atRail } = await toTheRail(dir, pg, bank, signed);
+    let waits = false;
+    atRail((k, own) => { if (k < nth) return own(); waits = true; return null; });
+    await vi.waitFor(() => { expect(waits).toBe(true); }, { timeout: 20_000, interval: 5 });
+    cpSync(dir, died, { recursive: true });
+    const chain = structuredClone(pg.chain);
+    // What the first host still does, in its own folder, is not what the copy knows of the one that died.
+    pg.instead = null;
+    await host.stop(10);
+    await pause(300);
+    pg.chain.clear();
+    for (const [k, v] of chain) pg.chain.set(k, v);
+    rmSync(join(died, "host.lease"), { force: true });
+    return died;
+  }
+  const write = (dir: string, sql: string, ...a: unknown[]) => { const db = new Database(join(dir, "data", "companies", `${CO}.sqlite`)); try { db.prepare(sql).run(...a); } finally { db.close(); } };
+  const statusOf = (dir: string, id: string) => rows<{ status: string }>(dir, `SELECT status FROM proposals WHERE proposal_id = '${id}'`)[0]!.status;
+  /** Until that payment is over, a few seconds of the clock at a time: a start finishes what was under way a little later. */
+  const over = (host: NodeHost, id: string) => vi.waitFor(async () => { later(5_000); expect((await engineStubs(host.namespace)(CO).proposal(id))?.status).not.toBe("EXECUTING"); }, { timeout: 20_000, interval: 100 });
+  const begun = (dir: string) => rows<{ s: string }>(dir, "SELECT step || ' ' || status AS s FROM money_steps ORDER BY n").map((r) => r.s);
+  const spokenFor = (dir: string) => rows(dir, "SELECT currency FROM payout_reservations WHERE status = 'HELD'");
+
+  it.each(["as it was", "too little money", "another account on file"])("the host dies while the copy is awaited, and starts again with %s: paid once, or closed with its money let go and its bill free", async (now) => {
+    const { signed, kept } = made.airwallex, dir = folder("airwallex"), pg = await server(kept);
+    const died = await diedInTheWait(dir, pg, new KeptBank(join(dir, "bank.json")), signed, 1), bank = new KeptBank(join(died, "bank.json")), call = bank.fake.call.bind(bank.fake);
+    expect([begun(died), rows(died, "SELECT 1 FROM transfers"), statusOf(died, signed.proposal.id), spokenFor(died)]).toEqual([["transfer STARTED"], [], "EXECUTING", [{ currency: "EUR" }]]);
+    if (now === "too little money") bank.fake.call = async (r) => (r.path === "/balances/current" ? { ok: true, status: 200, json: [{ currency: "EUR", available_amount: 700, pending_amount: 0, reserved_amount: 0 }] } : call(r)) as Awaited<ReturnType<typeof call>>;
+    if (now === "another account on file") write(died, "UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = (SELECT json_extract(terms_json, '$.beneficiary_id') FROM proposals WHERE proposal_id = ?)", signed.proposal.id);
+    due(signed);
+    const again = await start(died, { pg, bank });
+    const paid = now === "as it was";
+    // The faked Airwallex has no settlement to simulate, so what was sent there stays on its way.
+    if (paid) await vi.waitFor(() => { later(5_000); expect(bank.fake.creates).toBe(1); }, { timeout: 20_000, interval: 100 });
+    else await over(again, signed.proposal.id);
+    await minutes(5);
+    await again.stop();
+    expect([bank.fake.creates, spokenFor(died)]).toEqual([paid ? 1 : 0, []]);
+    if (!paid) expect([statusOf(died, signed.proposal.id), rows(died, "SELECT 1 FROM ap_invoices WHERE proposal_id IS NOT NULL")]).toEqual(["NEEDS_REAPPROVAL", []]);
+  });
+
+  it.each([[300_000_000, 1], [2_000_000, 0]])("the same for a bill in euros that was converted for, with EUR cents %i when it starts again: %i paid", async (cents, times) => {
+    vi.setSystemTime(new Date("2026-12-22T09:00:00Z"));
+    const dir = join(root, `case-${++n}`), pg = await server(), key = new FakeAuthenticator(), at = { origin: "https://cloud.test", rpId: "cloud.test" };
+    mkdirSync(dir);
+    const host = await start(dir, { pg, bank: null, create: true }), api = engineStubs(host.namespace)(CO), st = await api.passkeyStart(at);
+    await api.passkeyFinish({ code: st.code, credential: key.register({ challenge: st.challenge, ...at }), label: "Test Owner", person: "u_owner" });
+    later(60_000);
+    const planned = await api.propose((await api.uploadSample("clean"))!.invoice!.id);
+    if (!planned.ok) throw new Error(planned.reason);
+    const { id, terms_sha256, challenge } = planned.proposal, approved = await api.approve({ person: "u_owner", proposal_id: id, terms_sha256, credential: key.sign({ challenge, ...at, counter: 1 }) });
+    await api.confirmation({ proposal_id: id, delivered: true });
+    await host.stop();
+    const signed = { proposal: { id }, until: approved.cooldown_until! }, died = await diedInTheWait(dir, pg, null, signed, 2);
+    expect([begun(died), rows(died, "SELECT 1 FROM transfers"), paidAt(died)]).toEqual([["conversion DONE", "transfer STARTED"], [], 0]);
+    const bank = JSON.parse(rows<{ value: string }>(died, "SELECT value FROM do_state WHERE key = 'bank'")[0]!.value) as { bal: { EUR: { availableCents: number } } };
+    bank.bal.EUR.availableCents = cents;
+    write(died, "UPDATE do_state SET value = ? WHERE key = 'bank'", JSON.stringify(bank));
+    due(signed);
+    const again = await start(died, { pg, bank: null });
+    await over(again, id);
+    await minutes(5);
+    await again.stop();
+    expect([paidAt(died), spokenFor(died), statusOf(died, id) === "EXECUTED"]).toEqual([times, [], times === 1]);
   });
 
   it("a host without a copy asks right before the bank what it asked before there was one, the company first, and nothing of the freeze", async () => {

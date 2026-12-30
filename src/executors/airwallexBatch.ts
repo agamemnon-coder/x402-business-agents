@@ -29,7 +29,7 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex } from "../lib/terms.js";
 import { otherPayoutForBill, snapshot, treasuryState, type InvoicePaymentTerms } from "../agents/euroBill.js";
-import { beginExecution, finishExecution } from "../policy/approvals.js";
+import { beginExecution, finishExecution, resuming } from "../policy/approvals.js";
 import { hashFirst, signedHashRefusal } from "../policy/hashFirst.js";
 import { batchLinesOf, BATCH_KIND, type BatchTerms } from "../policy/batchLines.js";
 import { eurInFlightCents } from "../policy/available.js";
@@ -39,7 +39,7 @@ import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind,
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
-import { askedFirst } from "./beforeCreate.js";
+import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
@@ -186,6 +186,8 @@ function setAwx(db: DB, batchId: string, f: { awx_batch_id?: string | null; stat
     .run(f.awx_batch_id ?? null, f.status, f.detail === undefined ? null : JSON.stringify(f.detail), new Date().toISOString(), batchId);
 }
 
+/** The most items Airwallex takes in one call. */
+export const ITEMS_PER_CALL = 100;
 /** Purser's own states of the record, before anything was submitted at Airwallex. */
 const BEFORE_SUBMIT = new Set(["CREATING", "DRAFTING", "DELETING"]);
 /** Airwallex batch statuses after which the batch goes on towards payment (or waits for a person at Airwallex). */
@@ -306,6 +308,23 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
   }
 
+  /** Why these lines' total does not fit the EUR floor now, or null. */
+  const floorRefusal = (s: ReturnType<typeof treasuryState>, checked: Line[]): string | null => {
+    // This batch's own rows (a re-run, or already written) are not counted twice: they are what the floor is judged for.
+    const own = checked.reduce((sum, l) => {
+      const r = db.prepare("SELECT amount, fee_estimate FROM transfers WHERE request_id = ? AND status = 'SUBMITTING'").get(l.terms.transfer_request_id) as { amount: string; fee_estimate: string } | undefined;
+      return sum + (r ? toCents(r.amount) + toCents(r.fee_estimate) : 0);
+    }, 0);
+    const total = checked.reduce((sum, l) => sum + outCents(l.terms), 0);
+    return s.eurAvailableCents - total < s.eurFloorCents + s.eurObligationsCents + eurInFlightCents(db) - own
+      ? `EUR would drop under its floor, commitments and payouts under way with this batch (EUR ${fromCents(total)} with fee ceilings); nothing is sent` : null;
+  };
+
+  // A run that ended with its draft at Airwallex, resumed: what refuses the batch now deletes that draft below and closes the
+  // batch, as it does before the submit. Thrown here, it would leave the lines under way for good. Past DRAFTING it is adopted.
+  const drafted = resuming.has(db, batchId) && !!prior?.awx_batch_id, over: string[] = [];
+  const no = (why: string): void => { if (!drafted) throw new Error(why); over.push(why); };
+
   // 1 and 2: every check, and in the same transaction the payout rows and the record of the Airwallex batch, under the
   // payout lock: from the moment the floor is judged, these rows count as money under way.
   const lines = await exclusive(db, async () => {
@@ -326,22 +345,13 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         checkPayingAccount(db, line.terms, { payingAccount: rails.batches.payingAccount ?? null }, now());
         if (submitted) return line;
         const why = lineRefusalNow(db, line, now());
-        if (why) throw new Error(why);
+        if (why) no(why);
         const other = otherPayoutForBill(db, line.terms, l.terms_sha256);
         if (other) throw new Error(`${l.proposal_id}: invoice ${line.terms.invoice_no} already has a payout (${other.status}); nothing is sent`);
         return line;
       });
-      if (pre) {
-        // This batch's own rows (a re-run) are not counted twice: they are what the floor is judged for.
-        const own = checked.reduce((s, l) => {
-          const r = db.prepare("SELECT amount, fee_estimate FROM transfers WHERE request_id = ? AND status = 'SUBMITTING'").get(l.terms.transfer_request_id) as { amount: string; fee_estimate: string } | undefined;
-          return s + (r ? toCents(r.amount) + toCents(r.fee_estimate) : 0);
-        }, 0);
-        const total = checked.reduce((s, l) => s + outCents(l.terms), 0);
-        if (pre.eurAvailableCents - total < pre.eurFloorCents + pre.eurObligationsCents + eurInFlightCents(db) - own) {
-          throw new Error(`EUR would drop under its floor, commitments and payouts under way with this batch (EUR ${fromCents(total)} with fee ceilings); nothing is sent`);
-        }
-      }
+      const floor = pre && floorRefusal(pre, checked);
+      if (floor) no(floor);
       if (!prior) db.prepare("INSERT INTO awx_batches (batch_id, request_id, awx_batch_id, status, batch_sha256, detail_json, updated_at) VALUES (?, ?, NULL, 'CREATING', ?, NULL, ?)").run(batchId, requestId, sha, now().toISOString());
       for (const l of checked) {
         if (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(l.terms.transfer_request_id)) continue;
@@ -350,7 +360,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
           .run(l.terms.transfer_request_id, l.terms.invoice_no, l.terms.amount, l.terms.fee_max, l.terms_sha256, now().toISOString(), originJson());
       }
       // Every line stands as a row now: with all of them, never over the limit of every way of paying together (src/policy/allRails.ts).
-      for (const l of submitted ? [] : checked) { const together = allRailsTermsRefusal(db, l.terms, now()); if (together) throw new Error(`${batchId}: ${together}; nothing is sent`); }
+      for (const l of submitted ? [] : checked) { const together = allRailsTermsRefusal(db, l.terms, now()); if (together) no(`${batchId}: ${together}; nothing is sent`); }
     }, now());
     // Each line moves to EXECUTING through its own guard (its hash against its own approval), as a single payment does.
     try {
@@ -414,6 +424,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
     let read: AwxBatchItem[] = [];
     if (batch.status === "DRAFTING") {
+      if (over.length) return await refuse(batch, over, []);
       // Before the checks that end in the lines being added, and again before those that end in the submission, the read-back
       // among them: the host's question, which they may not wait for in between (./beforeCreate.ts).
       const first = () => askedFirst(db, rails.rail, "batch", batch.id, terms, now);
@@ -423,13 +434,14 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       // approval that does not stand (hashFirst). A draft is deleted; past DRAFTING it is adopted, below.
       const stopped = signerStopped(db, batchId);
       if (stopped) return await refuse(batch, [stopped], []);
-      // 4: the items (≤ 100 per call; a Purser batch holds at most 50). A repeated request_id is ignored by Airwallex.
+      // 4: the items (≤ 100 per call; a Purser batch holds at most 50, so one call, and one answer of the host for it). A repeated
+      // request_id is ignored by Airwallex.
       // Each payee as Airwallex has it now, before its item is added and again before the submit (src/policy/payeeAtBank.ts).
       const payees = async () => { const out: string[] = []; for (const l of lines) { const no = await payeeAtBankRefusal(db, rails.rail, l.terms); if (no) out.push(`${l.proposal_id}: ${no}`); } return out; };
       const elsewhere = await payees();
       if (elsewhere.length) return await refuse(batch, elsewhere, []);
       const items = lines.map((l) => itemOf(l, sha));
-      for (let i = 0; i < items.length; i += 100) batch = await rails.batches.addItems(batch.id, items.slice(i, i + 100));
+      for (let i = 0; i < items.length; i += ITEMS_PER_CALL) batch = await rails.batches.addItems(batch.id, items.slice(i, i + ITEMS_PER_CALL));
       const keptThen = await first();
       if (keptThen) return await refuse(batch, [keptThen], []);
       // 5: the quote fills each item's transfer draft; then the read-back, item by item.
@@ -457,6 +469,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         // The refusal closes this line's payout, so its bill's next plan takes the next id: said of that one, so it is not planned.
         recordLedgerBehind(db, replacementRequestId(id), later ?? { requestId: id, status: own!.status }, l.terms_sha256);
       }
+      if (asksFirst(rails.rail)) others.push(await exclusive(db, async () => floorRefusal(treasuryState(db, await snapshot(db, rails.rail, `pre-submit:${batchId}`)), lines)));
       // The holds, the payee and each line's expiry, again just before submit (several calls have passed): no call to the
       // bank may come between this and the submit.
       const moved = await payees();

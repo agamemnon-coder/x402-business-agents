@@ -5,7 +5,7 @@ import { AirwallexError } from "../airwallex/client.js";
 import { ActCapReached, ActOff, HeldBeforeCreate, refusedOutright } from "../airwallex/routedRail.js";
 import type { Conversion } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
-import { conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
+import { conversionNotSent, conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
 
 /** The stand-in bank's refusals, which carry a code and no HTTP status. */
 const STAND_IN_REFUSALS: ReadonlySet<string> = new Set(["expired_quote", "invalid_quote", "balance_insufficient"]);
@@ -45,6 +45,8 @@ export async function convertOnce(db: DB, c: Convert): Promise<{ conversionId: s
     const found = await c.find();
     if (found) return out(found, true);
   }
+  // Said before the wait: a run that ends in it leaves no question for the bank, and its payment can be closed (src/policy/saga.ts).
+  if (!open) conversionNotSent(db, c.proposalId, c.requestId);
   const kept = await c.first();
   if (c.retry && Date.parse(c.validTo) <= c.now().getTime()) {
     if (open && conversionOver(c.validTo, sentAt, c.now())) recordNothingConverted(db, c.proposalId, c.requestId, "the bank holds no conversion under its request id, and its quote is over", c.now());

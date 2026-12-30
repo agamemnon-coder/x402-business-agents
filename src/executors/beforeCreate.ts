@@ -16,6 +16,8 @@ import { windowOver } from "../policy/submitSeal.js";
  * The window the approver signed for is looked at after the wait, since a conversion's own last checks do not look at it.
  */
 export async function askedFirst(db: DB, rail: unknown, what: CreateKind, ref: string, t: { expires_at: string }, now: () => Date): Promise<string | null> {
-  const asking = rail as Pick<RoutedRail, "first" | "beforeCreate">;
-  return asking.first ? await asking.beforeCreate(what, ref) ?? windowOver(db, t, now()) : null;
+  return asksFirst(rail) ? await (rail as RoutedRail).beforeCreate(what, ref) ?? windowOver(db, t, now()) : null;
 }
+
+/** Whether this rail's host is asked at all. If so, a floor judged when the payment began is judged again after its answer. */
+export const asksFirst = (rail: unknown): boolean => !!(rail as Pick<RoutedRail, "first">).first;

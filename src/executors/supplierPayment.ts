@@ -26,7 +26,7 @@ import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
-import { askedFirst } from "./beforeCreate.js";
+import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { convertOnce, sentBeforeExchange } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
@@ -138,7 +138,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
           first: () => askedFirst(db, rail, "conversion", c.request_id, terms, now),
           before: async (again, kept) => {
             // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-            if (again && !kept) await exclusive(db, async () => {
+            if ((again || asksFirst(rail)) && !kept) await exclusive(db, async () => {
               const fresh = await rail.balancesAll();
               if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
               hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
