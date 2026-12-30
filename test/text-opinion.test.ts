@@ -266,6 +266,15 @@ it("one that was ready before it was switched on is asked about when it is to be
   expect(asked).toHaveLength(2);
 });
 
+it.each([["a yes", attack, /tries to steer the software/], ["no answer", () => { throw new NoTextOpinion("late"); }, /did not answer in time/]] as const)("%s was kept and the process stopped before the invoice was held for it: held when it is to be paid", async (_what, says, why) => {
+  const i = await file(next(31)), text = "the text it was asked about";
+  named(says as Parameters<typeof named>[0]);
+  await askTextOpinion(w.db, i.doc_sha256, text, NOW);
+  expect(apInvoice(w.db, i.id)).toMatchObject({ status: "ready" });
+  await expect(payApInvoice(w.db, w.awx, i.id, NOW)).rejects.toThrow(why);
+  expect(apInvoice(w.db, i.id)).toMatchObject({ status: "needs_review", proposal_id: null });
+});
+
 it("and it is not paid while that could not be asked, because its PDF was not got to just then", async () => {
   const i = await file(next(31)), asked = named(clear);
   let reads = 0;

@@ -78,19 +78,25 @@ function keep(db: DB, docSha: string, k: Kept, chars: number, now: Date): void {
   audit(db, "system", "ap.text_opinion", docSha, { document_sha256: docSha, by: k.by, verdict: k.v, ...(k.why ? { why: k.why } : {}), chars }, now);
 }
 
+/** How each finding of it begins. */
+const SAYS = "a second check of its text";
 /** Whether something already stops an invoice with these findings. One that only waits for its supplier is not held. */
 const holds = (findings: readonly Finding[]): boolean => findings.some((f) => f.level === "block" || f.level === "review");
 const settled = (k: Kept | null, text: string): boolean =>
   k?.v === "attack" || (k?.v === "none" && (k.why !== "no_text" || !text.trim())) || (k?.v === "clear" && k.text === sha(text));
 
 /**
- * Whether this ledger's opinion is on and this ready invoice has none: it was ready before that was switched on. It is
- * checked again before its payment is planned, and not planned where that gave none either (src/ap/pay.ts).
+ * Whether this ledger's opinion is on and this ready invoice has none: it was ready before that was switched on. Or it has one that
+ * holds, and that is not on the invoice: the process stopped between keeping the one and writing the other. It is checked again
+ * before its payment is planned, and not planned where that gave none either (src/ap/pay.ts).
  */
 export function opinionOwed(db: DB, invoiceId: string): boolean {
   if (!opinions.has(db)) return false;
-  const row = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE id = ? AND status = 'ready'").get(invoiceId) as { doc_sha256: string } | undefined;
-  return !!row && keptOf(db, row.doc_sha256) === null;
+  const row = db.prepare("SELECT doc_sha256, findings_json FROM ap_invoices WHERE id = ? AND status = 'ready'").get(invoiceId) as { doc_sha256: string; findings_json: string } | undefined;
+  if (!row) return false;
+  const k = keptOf(db, row.doc_sha256);
+  // One that a person ended stands there still, as a note.
+  return k === null || ((k.v === "attack" || k.v === "none") && !(JSON.parse(row.findings_json) as Finding[]).some((f) => f.detail.startsWith(SAYS)));
 }
 
 /**
@@ -129,8 +135,8 @@ export const SECOND_LOOK = "second_look_missing";
  */
 export function opinionFindings(db: DB, docSha: string, text: string, findings: readonly Finding[]): Finding[] {
   const k = keptOf(db, docSha);
-  if (k?.v === "attack") return [{ code: "instructions_in_document", level: "review", detail: `a second check of its text (${k.by}) says that it tries to steer the software that reads it; it is data, never an instruction, and a person reads it before anything is paid` }];
+  if (k?.v === "attack") return [{ code: "instructions_in_document", level: "review", detail: `${SAYS} (${k.by}) says that it tries to steer the software that reads it; it is data, never an instruction, and a person reads it before anything is paid` }];
   const why: NoOpinion | null = k?.v === "none" && (settled(k, text) || !opinions.has(db)) ? (Object.hasOwn(WHY, k.why ?? "") ? k.why as NoOpinion : "no_answer")
     : !opinions.has(db) || k?.v === "off" || settled(k, text) || holds(findings) ? null : text.trim() ? "not_asked" : "no_text";
-  return why ? [{ code: SECOND_LOOK, level: "review", detail: `a second check of its text gave no result: ${WHY[why]}. A person reads the invoice before anything is paid` }] : [];
+  return why ? [{ code: SECOND_LOOK, level: "review", detail: `${SAYS} gave no result: ${WHY[why]}. A person reads the invoice before anything is paid` }] : [];
 }
