@@ -78,7 +78,10 @@ describe("a sign-in from /pilot", () => {
       const body = await read.json() as { profile: { pilot_ticket: string } };
       const t = await openPilotTicket(PILOT_TICKET_KEY, body.profile.pilot_ticket, T0);
       expect(t).toMatchObject({ p, idh: await identityHash(PILOT_TICKET_KEY, p, SUBJECT[p]) });
-      expect(Buffer.from(body.profile.pilot_ticket.split(".")[0]!, "base64url").toString()).not.toMatch(/northwind|ada/i);
+      // These fields and no more: nothing of who it is but the hash. The last is drawn at random, so no word is looked for in it (it once ended in "ADA").
+      const { n, ...rest } = JSON.parse(Buffer.from(body.profile.pilot_ticket.split(".")[0]!, "base64url").toString()) as Record<string, unknown>;
+      expect(Object.keys(rest).sort()).toEqual(["exp", "idh", "k", "p"]); expect(n).toMatch(/^[\w-]{22}$/);
+      expect(JSON.stringify(rest)).not.toMatch(/northwind|ada/i);
     });
   }
 
