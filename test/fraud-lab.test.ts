@@ -17,6 +17,7 @@ import { KEY_CLAUDE_READS, KEY_COMPANY_MICROS, PILOT_CLAUDE_CAPS, PILOT_CLAUDE_R
 import { isTestIban } from "../src/config/testIbans.js";
 import { SUPPLIERS } from "../src/sandbox/generator.js";
 import { container, RECORDS, token } from "./support/fraudLab.js";
+import { withoutStyle } from "./support/withoutStyle.js";
 
 beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => undefined); vi.spyOn(console, "warn").mockImplementation(() => undefined); vi.spyOn(console, "error").mockImplementation(() => undefined); });
 
@@ -303,7 +304,7 @@ describe("the page", () => {
   const NOW = new Date("2026-12-30T08:00:00Z"), day = (n: number): string => new Date(NOW.getTime() - n * 86_400_000).toISOString().slice(0, 10);
   const none = (night: string): NightRead => ({ night, start: null, end: null, broken: false });
   const nightsOf = (...first: Partial<NightRead>[]): NightRead[] => Array.from({ length: 30 }, (_, n) => ({ ...none(day(n)), ...first[n] }));
-  const text = (nights: NightRead[] | null, now = NOW): string => labPage({ nights, now, nonce: "n" }).replace(/<style[\s\S]*?<\/style>/, "");
+  const text = (nights: NightRead[] | null, now = NOW): string => withoutStyle(labPage({ nights, now, nonce: "n" }));
   const at = (end: End, night: string): NightRead => ({ night, broken: false, start: { v: 1, night, at: `${night}T01:40:00.000Z`, seed: end.seed, asked: end.asked }, end: { ...end, night } });
 
   it("a night that did not run, broke off, was cut short or cannot be read is said, over the figures of the one before it", async () => {

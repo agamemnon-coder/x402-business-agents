@@ -45,6 +45,8 @@ if (line.startsWith("deployment group")) {
   if (one === "parts" && w.partsGiven.on.value.includes("auditCopy")) w.jobs = { ...w.jobs, "purser-audit-copy": w.jobs?.["purser-audit-copy"] ?? [] };
   if (args[2] === "create" && line.includes("jobs.json")) w.jobsGiven = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   if (one === "foundation" && (w.fence ?? 0) > 0) { w.fence--; fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "Forbidden", "message": "about ${SUB}/x", "innererror": {"code": "ForbiddenByFirewall"}}]}`); }
+  if (one === "foundation") w.shut = false;
+  if (args[2] === "create" && line.includes("app.json") && (w.unseen ?? 0) > 0) { w.unseen--; fail(`ERROR: {"code": "InvalidParameterValueInContainerTemplate", "message": "Unable to get value using Managed identity ${SUB}/x for secret session-secret"}`); }
   if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about ${SUB}/x"}`);
   const template = after("--template-file");
   if (args[2] === "create" && template.endsWith("app.json")) {
@@ -88,6 +90,9 @@ if (args[0] === "rest") {
   if (/vaults\/purser-kek-tail123\/keys$/.test(path)) list([{ name: "settings-0" }, { name: "settings-1" }]);
   if ((m = /keys\/([^/]+)\/versions$/.exec(path))) list(m[1] === "settings-1" ? Object.keys(w.kek ?? {}).map((name) => ({ name })) : [{ name: "0".repeat(32) }]);
   if ((m = /keys\/([^/]+)\/versions\/([^/]+)$/.exec(path))) { const k = m[1] === "settings-1" ? w.kek?.[m[2]] : undefined; if (!k) notInVault(); done({ properties: { attributes: { enabled: k === "on" }, keyUriWithVersion: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${m[2]}` } }); }
+  // A vault that a first start of before 30 Dec 2026 left behind: shut for Azure's management too, until a foundation opens it.
+  if (/vaults\/purser-tail123$/.test(path)) done({ properties: { networkAcls: { bypass: w.shut ? "None" : "AzureServices", defaultAction: "Deny" } } });
+  if (w.shut && /vaults\/purser-tail123\/secrets/.test(path)) fail(`ERROR: Forbidden({"error":{"code":"Forbidden","message":"about ${SUB}","innererror":{"code":"ForbiddenByFirewall"}}})`);
   // As in Microsoft's example of this list: no tags.
   if (/vaults\/purser-tail123\/secrets$/.test(path)) list(w.listed ?? Object.keys(w.keys ?? {}).filter((name) => w.keys[name]).map((name) => ({ name })));
   if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notInVault(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` }, tags: w.tags?.[m[1]] }); }

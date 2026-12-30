@@ -37,6 +37,7 @@ import { LAB, RECORDS, token as storage } from "./support/fraudLab.js";
 import { built, serve, type Ask, type Server } from "./support/nodeHttpHost.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { workerdPeople } from "./support/workerdPeople.js";
+import { withoutStyle } from "./support/withoutStyle.js";
 
 // The readers and the shield may not be asked yet: no evaluation has measured the readers, and Microsoft's rows in the register are not
 // whole (src/azure/readers.ts, cloud/node-host/azure/shield.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
@@ -389,7 +390,7 @@ describe("the copy of the audit logs says nothing", { timeout: 180_000 }, () => 
 });
 
 describe("one night of the fraud lab against this server", { timeout: 240_000 }, () => {
-  const APP = "https://purser.made-up.swedencentral.azurecontainerapps.io", page = async () => (await at.ask("/v1/fraud-lab")).text.replace(/<style[\s\S]*?<\/style>/, "");
+  const APP = "https://purser.made-up.swedencentral.azurecontainerapps.io", page = async () => withoutStyle((await at.ask("/v1/fraud-lab")).text);
   it("goes in by the public door with its own company's key, is on record, and the page shows what got through and what was held for nothing as plainly as what was stopped", async () => {
     expect(await page()).toContain("No night on record yet");
     const ask = async (url: string, init: RequestInit): Promise<Response> => {

@@ -107,7 +107,7 @@ describe("what is written", () => {
   it("what the ledger hands back is an entry only when it is one, letter by letter", () => {
     const text = entryText(entryOf(paymentFacts(T, dossierOf("P-0001"), null)));
     expect(readEntry(text)).not.toBeNull();
-    for (const bad of [` ${text}`, text.replace("}", ',"more":1}'), text.replace("v1", "v2"), "hello", "null", "{}"]) expect(readEntry(bad), bad).toBeNull();
+    for (const bad of [` ${text}`, text.replace(/\}$/, ',"more":1}'), text.replace("v1", "v2"), "hello", "null", "{}"]) expect(readEntry(bad), bad).toBeNull();
   });
 });
 

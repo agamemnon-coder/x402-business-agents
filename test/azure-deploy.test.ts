@@ -172,6 +172,32 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect(share.calls()).not.toMatch(/foundation\.json|app\.json/);
   });
 
+  it("each sign-in forgets the one before it, and asks for the registry's own token while GitHub's is still good", () => {
+    const r = rig(running()); expect(r.run("sign_in").status).toBe(0);
+    const calls = r.calls().split("\n"), at = (word: string) => calls.findIndex((l) => l.startsWith(word));
+    expect(at("az account clear")).toBeGreaterThan(-1); expect(at("az account clear")).toBeLessThan(at("az login"));
+    expect(at("az account get-access-token --resource https://containerregistry.azure.net")).toBeGreaterThan(at("az login"));
+    expect(at("az account get-access-token")).toBeLessThan(at("az group list"));
+    // Without it the run goes on: the push asks for it once more, and says what is wrong.
+    const none = rig({ ...running(), fails: { "get-access-token": 1 } } as never), out = none.run("sign_in");
+    expect(out.status, out.said).toBe(0); expect(out.said).toContain("::warning::no token for the registry yet");
+  });
+
+  it("a vault left shut by a first start that broke off: the what-if says so and goes on, and the keys are looked at after the foundation", () => {
+    const r = rig({ shut: true, changes: [] } as never), shown = r.run("what_if", { WHAT: "first start" });
+    expect(shown.status, shown.said).toBe(0); expect(shown.said).toContain("still shut for Azure's own management");
+    const early = rig({ shut: true } as never).run("make_keys", { WHAT: "" }); expect(early.status).not.toBe(0); expect(early.said).toContain("ForbiddenByFirewall");
+    expect(r.run("foundation", { WHAT: "" }).status).toBe(0);
+    expect(r.calls().includes("purser-tail123/secrets?")).toBe(false);
+  });
+
+  it("a new identity that Azure does not see yet: the server is asked for again, three times more at most, and for no other refusal", () => {
+    const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*app\.json/g)!.length;
+    const ready = (more: object) => { const r = rig({ ...running(), ...more } as never); for (const s of ["foundation", "push_server"]) expect(r.run(s).status, s).toBe(0); return r; };
+    const late = ready({ unseen: 2 }), out = late.run("app_valid"); expect(out.status, out.said).toBe(0); expect(asked(late)).toBe(3);
+    const never = ready({ unseen: 9 }), no = never.run("app_valid"); expect(no.status).not.toBe(0); expect(no.said).toContain("The one that runs was not touched"); expect(asked(never)).toBe(4);
+  });
+
   it("the vault's fence is slow to let Azure's management in: the foundation is asked again, three times more at most, and for nothing else", () => {
     const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*foundation\.json/g)!.length;
     const slow = rig({ ...running(), fence: 2 } as never), out = slow.run("foundation");

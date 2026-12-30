@@ -113,8 +113,13 @@ sign_in() {
   done
   token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api%3A%2F%2FAzureADTokenExchange" | jq -er .value)
   hide "$token"
+  # A second sign-in would otherwise keep the first one's token, and with it its end: the run dies about an hour after it began.
+  az account clear > /dev/null 2>&1 || true
   az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token" > /dev/null 2> "$WORK/error" || stop "Azure did not let this repository in ($(codes))"
   az account set --subscription "$SUBSCRIPTION" > /dev/null 2> "$WORK/error" || stop "the subscription is not one it may use ($(codes))"
+  # The registry takes a token of its own, and GitHub's is good for five minutes. Asked for now it is kept; asked for after the
+  # foundation, which takes longer, it is refused (AADSTS700024, azure-cli issue 28708).
+  az account get-access-token --resource https://containerregistry.azure.net -o none > /dev/null 2> "$WORK/error" || echo "::warning::no token for the registry yet ($(codes))"
   groups=$(az group list --query "[].name" -o tsv 2> "$WORK/error") || stop "Azure did not say which groups it reaches ($(codes))"
   # Container Apps keeps the address and the balancer of the environment in a group of its own, whose name begins so.
   [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other. A role on the whole subscription that reads groups, such as Security Admin, makes it reach more: take that one away from purser-github (infra/azure/services/mail.md, Switching it on, has the one it needs)"
@@ -384,6 +389,18 @@ deploy() { # <template> <parameters or nothing> <another name than the template'
   return 1
 }
 
+# The first time a job or the server is made, Azure may not see its identity yet and says that it cannot read the keys with it
+# (azure-container-apps issue 1174: about one in three first times, and never later). Asked again a little later, it can.
+deploy_app() { # <parameters> <another name than the template's, or nothing>
+  local n
+  for ((n = 1; ; n++)); do
+    deploy app "$1" "${2:-}" && return 0
+    [ "$n" -lt 4 ] && grep -qE 'Unable to get value using Managed identity|IdentityDoesNotExist' "$WORK/error" || return 1
+    echo "Azure does not see the new identity yet: once more in a while"
+    sleep "$((POLL * 3))"
+  done
+}
+
 # An image of the build job, as it was attested, into the registry; from here on it is known by its digest.
 # Before it sends a layer, skopeo asks the registry whether it is there, and the registry may answer a yes with an address of
 # Azure's storage, which this job cannot reach. Microsoft documents that for downloads and not for this question, so it is not
@@ -510,6 +527,16 @@ how_keys_lie() {
   : > "$WORK/keys-lie"
   vaults=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?!starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "Nothing was made"
   [ -n "$vaults" ] || return 0
+  # A first start that stopped before 30 Dec 2026 left the vault shut for Azure's management too. The foundation opens it, and
+  # make_keys looks again before any key is made; the what-if, which comes before both, cannot look and says so.
+  if [ "${WHAT:-}" = "first start" ]; then
+    only Microsoft.KeyVault/vaults
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")" "$API_VAULT" "$WORK/vault.json" || unclear "the vault" "Nothing was made"
+    if [ "$(jq -r '.properties.networkAcls.bypass // ""' "$WORK/vault.json")" = None ]; then
+      say "- The vault is still shut for Azure's own management. The foundation opens it, and what lies in it is looked at before a key is made"
+      return 0
+    fi
+  fi
   in_vault "Nothing was made"
   for key in "${KEYS[@]}"; do
     lies_there "$key" || continue
@@ -615,7 +642,7 @@ app_valid() {
   app_parameters "$(cat "$WORK/server.image")"
   az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none > /dev/null 2> "$WORK/error" || stop "Azure would refuse the new server ($(codes)). The one that runs was not touched"
   jq '.parameters.serve = { value: false }' "$WORK/app.parameters.json" > "$WORK/check.parameters.json"
-  deploy app "$WORK/check.parameters.json" settings-check || stop "the look at the new server's settings could not be made. The one that runs was not touched"
+  deploy_app "$WORK/check.parameters.json" settings-check || stop "the look at the new server's settings could not be made. The one that runs was not touched"
   run_job purser-settings-check 900 "The new server would not start with these settings, or could not be tried. The one that runs was not touched"
 }
 
@@ -680,7 +707,7 @@ stop_old() {
 }
 
 app() {
-  deploy app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
+  deploy_app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
 }
 
 healthy() {
