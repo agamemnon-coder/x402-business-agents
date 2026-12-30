@@ -91,6 +91,10 @@ const NOT_CALLED: Record<string, string> = {
   "kdsintf.amd.com": "AMD's Key Distribution Service named in a comment; the certificates come from the guest's report",
   "download.01.org": "links to Intel's DCAP specifications, in comments",
   "api.portal.trustedservices.intel.com": "a link to Intel's PCS API documentation, in a comment",
+  // 30 Dec 2026, the decoys (src/decoys/): what is known of the practice, cited in comments. A decoy calls nobody.
+  "owasp.org": "a link to OWASP AppSensor, in a comment",
+  "zadzmo.org": "a link to Nepenthes, in a comment",
+  "blog.cloudflare.com": "a link to Cloudflare's article on AI Labyrinth, in a comment",
   "cirg.org": "a link to the CIRG statement, in comments",
   "engineering.fb.com": "a link to Meta's Code Verify article, in a comment",
   "slsa.dev": "SLSA provenance's predicate type, a name in a written statement, never fetched",

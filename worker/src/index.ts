@@ -56,6 +56,8 @@ import { accessCerts, inboxDoors, inboxSessionRequest, withInboxSession } from "
 import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
 import { addressKey, edgeLimit, networkKey, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
+import { DecoyDesk, decoyResponse, noteDecoyPhrase, type DecoyRpc } from "./decoyDesk.js";
+import type { Given } from "../../src/decoys/door.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -252,6 +254,10 @@ export interface Env extends GatewayEnv {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  /** Decoys for programs that probe (../../src/decoys/door.ts), off when unset: a secret of at least 32 characters, never in config. */
+  PURSER_DECOY_KEY?: string;
+  /** Anything in it switches the decoys off at once, whatever PURSER_DECOY_KEY holds. */
+  PURSER_DECOYS_STOP?: string;
 }
 
 /** /try's live quote may take this long at Airwallex; the engine waits at most 3 s for the whole answer (cloud/src/engine/liveFx.ts). */
@@ -260,7 +266,7 @@ const AWX_FX_TIMEOUT_MS = 2_500;
 /** The try-sign instance's answer to the relay's /health: today's spend on its live agents. Not a public path. */
 export const LIVE_AGENTS_PATH = "/internal/try-sign/live-agents";
 
-export class RelayObject extends DurableObject<Env> {
+export class RelayObject extends DurableObject<Env> implements DecoyRpc {
   // Each desk is made on its instance's first request, so an instance holds only its own desk's tables: the try-sign
   // instance never has the relay's, and is handed only the Airwallex sandbox key, inside a client that can do nothing but
   // ask for an FX quote (worker/src/fxQuote.ts), and the Anthropic key inside the functions that read the invoice and ask for the advice.
@@ -324,6 +330,8 @@ export class RelayObject extends DurableObject<Env> {
   }
   /** The "relay" instance's security log (sec_log) to the owner's sink, by RPC from the five-minute cron only. */
   async securityShip(): Promise<ShipState> {
+    // Which networks the decoys kept busy in the hours that are over, so that they go along.
+    if (this.env.PURSER_DECOY_KEY) try { this.decoyDesk().tell(); } catch (e) { console.error(JSON.stringify({ level: "error", event: "decoys_not_told", error: e instanceof Error ? e.message.slice(0, 200) : "unknown" })); }
     return (this.logShip ??= new LogShipDesk(this.ctx.storage.sql, { env: this.env as unknown as Record<string, unknown>, fetch: (u, i) => fetch(u, i) })).run();
   }
   /** The last shipping outcome, for /status/uptime.json (never the sink's URL or token). */
@@ -415,6 +423,31 @@ export class RelayObject extends DurableObject<Env> {
     }));
   }
 
+  /** The "relay" instance's desk, made on its first request. */
+  private relayDesk(): Relay {
+    const vapid = vapidFromEnv(this.env);
+    return (this.relay ??= new Relay(this.ctx.storage.sql, {
+      // The private key goes into the sender only; the relay holds the public key.
+      ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
+      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, cardAskSecret: this.env.AIRWALLEX_REMOTE_AUTH_SECRET, ...(this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT ? { webhookSecretNext: this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT } : {}), ...(this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT ? { cardAskSecretNext: this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT } : {}), mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
+      ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
+      // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
+      liveAgents: async () => {
+        const r = await this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).fetch(`https://relay.internal${LIVE_AGENTS_PATH}`);
+        return r.ok ? ((await r.json()) as LiveAgentsSpend | null) : null;
+      },
+    }));
+  }
+
+  /** The decoys' count and their phrases (./decoyDesk.ts), in the "relay" instance, by RPC only. */
+  private decoys?: DecoyDesk;
+  private decoyDesk(): DecoyDesk {
+    const relay = this.relayDesk();
+    return (this.decoys ??= new DecoyDesk(this.ctx.storage.sql, { note: (...a) => { relay.note(...a); }, env: this.env as unknown as Record<string, unknown>, fetch: (url, init) => fetch(url, init) }));
+  }
+  async decoyGiven(g: Given): Promise<{ address: number; all: number }> { return this.decoyDesk().given(g); }
+  async decoyPhrase(a: { phrase: string; network: string; path: string }): Promise<void> { return this.decoyDesk().phrase(a); }
+
   override fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
     // The relay's /health asks the try-sign instance for today's spend on its live agents. LIVE_AGENTS_PATH reaches an
@@ -434,18 +467,7 @@ export class RelayObject extends DurableObject<Env> {
     // Its own instance ("awx-books"): it can only ask the gateway's instance for the financial view, and answers counts.
     if (isAwxBooksPath(path)) return awxBooksResponse(req, (this.awxBooks ??= booksCache(async () => (await this.env.RELAY.get(this.env.RELAY.idFromName("awx-read")).fetch(`https://relay.internal${AWX_READ_PATH}?view=financial`)).json())));
     if (path === "/api/try") return this.tries().fetch(req);
-    const vapid = vapidFromEnv(this.env);
-    return (this.relay ??= new Relay(this.ctx.storage.sql, {
-      // The private key goes into the sender only; the relay holds the public key.
-      ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
-      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, cardAskSecret: this.env.AIRWALLEX_REMOTE_AUTH_SECRET, ...(this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT ? { webhookSecretNext: this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT } : {}), ...(this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT ? { cardAskSecretNext: this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT } : {}), mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
-      ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
-      // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
-      liveAgents: async () => {
-        const r = await this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).fetch(`https://relay.internal${LIVE_AGENTS_PATH}`);
-        return r.ok ? ((await r.json()) as LiveAgentsSpend | null) : null;
-      },
-    })).fetch(req);
+    return this.relayDesk().fetch(req);
   }
 }
 
@@ -529,13 +551,16 @@ export default {
   },
   /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
    *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
-  fetch(req, env): Promise<Response> {
-    return withRequestLine(req, async () => pageAsMade(req, withSiteBaseline(await siteFetch(req, env))));
+  fetch(req, env, ctx): Promise<Response> {
+    return withRequestLine(req, async () => pageAsMade(req, withSiteBaseline(await siteFetch(req, env, ctx))));
   },
 } satisfies ExportedHandler<Env>;
 
 /** The site's routing, behind the request line. */
-async function siteFetch(req: Request, env: Env): Promise<Response> {
+async function siteFetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  // A login phrase from a decoy, tried anywhere on the site: told beside the answer, which it does not change (./decoyDesk.ts).
+  const tried = env.PURSER_DECOY_KEY ? noteDecoyPhrase(req, env) : null;
+  if (tried && ctx) ctx.waitUntil(tried);
   // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
   const toHttps = httpsRedirect(req);
   if (toHttps) return toHttps;
@@ -615,6 +640,10 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   }
   // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
   if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
+  // Nothing above has this path. For a program that probes, a decoy in place of the 404 it would get below, where the owner
+  // switched them on; it has no address of the relay's (test/decoys-routes.test.ts), and what fails in it is that 404.
+  const decoy = await decoyResponse(req, env, ctx);
+  if (decoy) return decoy;
   if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === CARD_ASK_PATH || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
   return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
 }

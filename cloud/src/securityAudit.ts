@@ -44,6 +44,8 @@ export interface Audit {
   noAlarm?: string;
   /** A planted honeytoken's id, when the request carried one (X-PLAN-051). */
   honeytoken?: string;
+  /** That id is of a login phrase only this deployment's decoys give out (../../src/decoys/pages.ts): planted, without a list. */
+  decoy?: boolean;
   /** An approval that was answered (200) and refused: the signature was not a right one of a right key, or anything else. "unread": decided already, so nobody looked at the signature. */
   refused?: "signature" | "other" | "unread";
   /** The person whose own live session made the request (P08-033: only their failures can sign them out). */
@@ -210,12 +212,12 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
   // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
-  const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
+  const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : audit.decoy ? "decoys" : null;
   if (planted) detail.planted = true;
   const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail, times,
     // Only a key the owner planted, by their own list, reaches their phone.
-    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
-  if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
+    ...(audit.honeytoken && !audit.decoy && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
+  if (audit.honeytoken && !audit.decoy && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
