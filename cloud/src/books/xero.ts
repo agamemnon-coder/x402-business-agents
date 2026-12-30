@@ -2,20 +2,32 @@
 // sends its supplier invoices there as DRAFT bills (Xero's Invoices with Type ACCPAY), from Purser Cloud.
 //
 // A draft only: Purser never authorises a bill in Xero, never pays one and never marks one paid; a person in Xero checks
-// and approves each draft there. Each invoice goes once (books_pushes, and Xero's Idempotency-Key header for a retried
-// request). Calls go to api.xero.com only, with the company's own token and its own organisation's id (xero-tenant-id):
-// one company's push can never reach another company's Xero.
+// and approves each draft there. Calls go to api.xero.com only, with the company's own token and its own organisation's id
+// (xero-tenant-id): one company's push can never reach another company's Xero.
 //
-// From Xero's documentation (developer.xero.com, Accounting API "Invoices" and "Connections", read 20 Nov 2026):
+// No second bill for one invoice in one organisation: books_pushes says, per organisation, what was sent, and is written
+// before the bill goes. After a sending whose answer is not known, Purser first looks at Xero for a bill with that number of
+// that supplier and only sends again when there is none. Xero's own Idempotency-Key helps for minutes only: it keeps a key
+// 6 minutes from the first call (developer.xero.com/documentation/guides/idempotent-requests/idempotency, read 30 Dec 2026).
+// What this does not do: a bill somebody typed into Xero by hand is not found at a first sending, and one whose number or
+// supplier was changed in Xero is not found after a lost answer. The draft is for a person to check.
+//
+// Not sent: the invoice's PDF. Xero takes a file only from an app with the right accounting.attachments (its "Scopes" page,
+// read 30 Dec 2026), which also opens the files on every other record; Purser does not ask for it, and the page says so.
+//
+// From Xero's documentation (developer.xero.com, Accounting API "Invoices" and "Connections", read 20 Nov and 30 Dec 2026):
 //   POST https://api.xero.com/api.xro/2.0/Invoices?summarizeErrors=false   { Invoices: [ { Type: "ACCPAY", Contact: { Name },
 //        InvoiceNumber, Reference, Date, DueDate, CurrencyCode, Status: "DRAFT", LineAmountTypes: "Exclusive",
 //        LineItems: [ { Description, Quantity, UnitAmount, AccountCode, TaxType?, TaxAmount } ] } ] }
+//   GET https://api.xero.com/api.xro/2.0/Invoices?InvoiceNumbers=…&summaryOnly=true&page=1: the bills with these numbers. A
+//   bill's number is not unique in Xero (two suppliers may use the same one), so the supplier is compared here.
 //   A contact named that does not exist yet is made by Xero. TaxType is left to the account's default tax rate unless
 //   the company named its own for the VAT code, and TaxAmount carries Purser's VAT (Xero takes an override of its own calculation); the draft is for a person to check.
 //   GET https://api.xero.com/connections: the organisations a token may call (tenantId, authEventId).
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
+import { XERO_SAID } from "../connectWords.js";
 import { billLine, bookedBills, type BookedBill } from "../bookCodes.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
@@ -24,7 +36,7 @@ import { TenantDb, WriteConflict } from "../tenant.js";
 
 const API = "https://api.xero.com";
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Bills per push: one request each, well under Xero's 60 calls a minute per organisation. */
+/** Bills per push: one request each, or two after a lost answer: under Xero's 60 calls a minute per organisation. */
 export const XERO_PUSH_MAX = 25;
 
 /** The organisation a fresh token was issued for: the connection of this consent (authEventId), else the newest one. */
@@ -74,52 +86,102 @@ export interface XeroPushResult {
   needs_code: number;
 }
 
+type Row = { organisation: string; invoice_id: string; remote_id: string | null; pushed_at: string };
+type XeroInvoice = { InvoiceID?: unknown; Type?: unknown; InvoiceNumber?: unknown; Status?: unknown; Contact?: { Name?: unknown } };
+/** A supplier's name as both sides may write it: case and spaces apart. */
+const sameName = (a: string, b: string) => clean(a, 255).toLowerCase() === clean(b, 255).toLowerCase();
+/** One page of what Xero answers: a full one may not be all there is. */
+const LOOK_PAGE = 100;
+
 /**
- * Sends the company's supplier invoices that Xero does not hold yet (issued between `from` and `to` when given) as draft
- * bills to the company's own connected Xero organisation. Stops at a 401 or 429 (the rest wait for the next push).
+ * The bill Xero already holds for this invoice: the same number, of the same supplier. Null: there is none. "away": Xero
+ * did not say; "unsure": it said too much to be sure. Then nothing is sent. The number is the supplier's own text: it goes as one
+ * encoded parameter, never into Xero's filter language, and what comes back is compared here.
+ */
+async function billAtXero(call: (path: string, init?: RequestInit) => Promise<Response>, b: BookedBill): Promise<{ id: string | null } | "away" | "unsure"> {
+  const no = clean(b.invoice_no, 255), vendor = clean(b.vendor, 255) || "Unknown supplier";
+  // InvoiceNumbers takes a list between commas: a number with a comma in it is searched by its longest plain part instead.
+  const by = no.includes(",") ? `SearchTerm=${encodeURIComponent(no.split(/[^A-Za-z0-9]+/).sort((x, y) => y.length - x.length)[0] ?? "")}` : `InvoiceNumbers=${encodeURIComponent(no)}`;
+  const res = await call(`/api.xro/2.0/Invoices?${by}&summaryOnly=true&page=1`).catch(() => null);
+  const list = res?.ok ? ((await res.json().catch(() => null)) as { Invoices?: XeroInvoice[] } | null)?.Invoices : null;
+  if (!Array.isArray(list)) return "away";
+  const found = list.filter((x) => x.Type === "ACCPAY" && x.InvoiceNumber === no && typeof x.InvoiceID === "string" && GUID.test(x.InvoiceID) && typeof x.Contact?.Name === "string" && sameName(x.Contact.Name, vendor));
+  if (!found.length && list.length >= LOOK_PAGE) return "unsure";
+  // One a person deleted in Xero did arrive: it is not sent again behind their back.
+  return { id: ((found.find((x) => x.Status !== "DELETED" && x.Status !== "VOIDED") ?? found[0])?.InvoiceID as string | undefined) ?? null };
+}
+
+/**
+ * Sends the company's supplier invoices that its connected Xero organisation does not hold yet (issued between `from` and
+ * `to` when given) as draft bills. Stops when Xero refuses the connection, asks to slow down or does not answer a look-up
+ * (the rest wait for the next push).
  */
 export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: string; by: string; from: string | null; to: string | null; now: Date }): Promise<XeroPushResult> {
   const tok = await accessToken(sql, a.tenantId, "xero", env, a.now);
   const org = tok.account;
   if (!org || !GUID.test(org)) throw new ConnectRefused(409, "the connected Xero organisation is not known; disconnect and connect Xero again");
-  const db = new TenantDb(sql, a.tenantId);
-  const done = new Set((await db.select<{ invoice_id: string }>("books_pushes", { provider: "xero" })).map((r) => r.invoice_id));
+  const db = new TenantDb(sql, a.tenantId), at = a.now.toISOString();
+  const call = (path: string, init: RequestInit = {}) => env.fetch(`${API}${path}`, { method: "GET", ...init, signal: AbortSignal.timeout(20_000),
+    headers: { authorization: `Bearer ${tok.access_token}`, "xero-tenant-id": org, accept: "application/json", ...(init.headers as Record<string, string> | undefined) } });
+  // What is known of this organisation; and, by an empty name, bills sent before the organisation was kept: those are looked up first.
+  const rows = await db.select<Row>("books_pushes", { provider: "xero", organisation: { in: [org, ""] } });
+  const mine = new Map(rows.filter((r) => r.organisation === org).map((r) => [r.invoice_id, r])), before = new Set(rows.filter((r) => r.organisation === "").map((r) => r.invoice_id));
+  const isDone = (id: string) => !!mine.get(id)?.remote_id;
   const { bills: all, needs, held } = await bookedBills(db, a.from, a.to);
-  const todo = all.filter((b) => !done.has(b.id));
-  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !done.has(n.invoice_id)).length, held: held.filter((id) => !done.has(id)) };
+  const todo = all.filter((b) => !isDone(b.id));
+  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
+  const key = (id: string) => ({ provider: "xero", organisation: org, invoice_id: id });
+  const no = (id: string, reason: string) => out.failed.push({ invoice_id: id, reason });
   let i = 0;
   for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
-    const b = todo[i]!;
+    const b = todo[i]!, row = mine.get(b.id);
+    // The sending's own moment, kept before it goes: a retry after a lost answer carries the same key, one after a refusal a new one.
+    let sent = row?.pushed_at ?? at;
+    const lost = !!row && row.remote_id === null;
+    const isIn = (remote_id: string) => db.apply([db.update("books_pushes", key(b.id), { remote_id })]);
+    // Refused, so it did not arrive: only what this push itself started, never an earlier sending nobody knows the end of.
+    const refused = async () => { if (!lost) await db.apply([db.update("books_pushes", { ...key(b.id), remote_id: null, pushed_at: sent }, { remote_id: "" })]); };
+    let taken = lost;
+    if (!row) {
+      try { await db.apply([db.insert("books_pushes", { ...key(b.id), remote_id: null, pushed_at: at, pushed_by: a.by })]); taken = true; } catch (e) { if (!(e instanceof WriteConflict)) throw e; }
+    } else if (!lost) {
+      sent = at;
+      taken = (await db.change(db.update("books_pushes", { ...key(b.id), remote_id: "", pushed_at: row.pushed_at }, { remote_id: null, pushed_at: at, pushed_by: a.by }))) === 1;
+    }
+    if (!taken) { no(b.id, XERO_SAID.taken.en); continue; }
+    if (lost || (!row && before.has(b.id))) {
+      const there = await billAtXero(call, b);
+      if (typeof there === "string") {
+        no(b.id, XERO_SAID.unseen.en);
+        if (there === "unsure") continue;
+        i++; break;
+      }
+      if (there.id) { await isIn(there.id); out.already++; continue; }
+    }
     let res: Response;
     try {
-      res = await env.fetch(`${API}/api.xro/2.0/Invoices?summarizeErrors=false`, {
-        method: "POST", signal: AbortSignal.timeout(20_000),
-        headers: { authorization: `Bearer ${tok.access_token}`, "xero-tenant-id": org, accept: "application/json", "content-type": "application/json",
-          // The same invoice for the same organisation always sends the same key: a retried request makes no second bill.
-          "idempotency-key": (await sha256Hex(`purser|${a.tenantId}|xero|${org}|${b.id}`)).slice(0, 64) },
+      res = await call("/api.xro/2.0/Invoices?summarizeErrors=false", {
+        method: "POST", headers: { "content-type": "application/json", "idempotency-key": await sha256Hex(`purser|${a.tenantId}|xero|${org}|${b.id}|${sent}`) },
         body: JSON.stringify({ Invoices: [xeroBill(b)] }),
       });
     } catch {
-      out.failed.push({ invoice_id: b.id, reason: "Xero did not answer; try again" });
+      no(b.id, XERO_SAID.no_answer.en);
       continue;
     }
-    if (res.status === 401 || res.status === 403) { out.failed.push({ invoice_id: b.id, reason: "Xero refused the connection; connect Xero again" }); i++; break; }
-    if (res.status === 429) { out.failed.push({ invoice_id: b.id, reason: "Xero asked to slow down; push again in a minute" }); i++; break; }
+    if (res.status === 401 || res.status === 403) { await refused(); no(b.id, XERO_SAID.refused.en); i++; break; }
+    if (res.status === 429) { await refused(); no(b.id, XERO_SAID.slow.en); i++; break; }
     const j = (await res.json().catch(() => ({}))) as { Invoices?: { InvoiceID?: unknown; StatusAttributeString?: unknown; ValidationErrors?: { Message?: unknown }[] }[]; Elements?: { ValidationErrors?: { Message?: unknown }[] }[]; Message?: unknown };
     const inv = j.Invoices?.[0];
     const id = typeof inv?.InvoiceID === "string" && GUID.test(inv.InvoiceID) && inv.StatusAttributeString !== "ERROR" ? inv.InvoiceID : null;
     if (res.ok && id) {
-      try {
-        await db.apply([db.insert("books_pushes", { provider: "xero", invoice_id: b.id, remote_id: id, pushed_at: a.now.toISOString(), pushed_by: a.by })]);
-      } catch (e) {
-        // Two pushes at once: the other one recorded it (Xero made one bill, by the idempotency key).
-        if (!(e instanceof WriteConflict)) throw e;
-      }
+      await isIn(id);
       out.pushed.push({ invoice_id: b.id, xero_invoice_id: id });
       continue;
     }
     const errs = [...(inv?.ValidationErrors ?? []), ...(j.Elements?.[0]?.ValidationErrors ?? [])].map((v) => (typeof v.Message === "string" ? clean(v.Message) : "")).filter(Boolean);
-    out.failed.push({ invoice_id: b.id, reason: errs.length ? `Xero: ${errs.slice(0, 3).join("; ")}` : `Xero answered ${res.status}` });
+    // Refused for what it says: it did not arrive. Any other answer leaves that open, and the next try looks first.
+    if (errs.length) await refused();
+    no(b.id, errs.length ? `Xero: ${errs.slice(0, 3).join("; ")}` : XERO_SAID.no_answer.en);
   }
   out.remaining = todo.length - i;
   logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, held: out.held.length, remaining: out.remaining }, a.now);

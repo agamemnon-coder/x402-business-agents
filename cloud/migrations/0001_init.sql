@@ -558,15 +558,18 @@ CREATE TABLE IF NOT EXISTS books_connections (
 );
 
 -- Supplier invoices sent to a connected accounting system as draft bills (cloud/src/books/xero.ts): one row per invoice
--- and system, so a second push never makes a second bill. remote_id: the system's own id for the bill.
+-- and organisation of that system, written before the bill is sent. organisation: the system's own id of it, '' for a bill
+-- sent before this was kept. remote_id: the system's own id for the bill; null while no answer to the sending is known, and
+-- '' when it was refused.
 CREATE TABLE IF NOT EXISTS books_pushes (
   tenant_id TEXT NOT NULL,
   provider TEXT NOT NULL,
+  organisation TEXT NOT NULL DEFAULT '',
   invoice_id TEXT NOT NULL,
-  remote_id TEXT NOT NULL,
+  remote_id TEXT,
   pushed_at TEXT NOT NULL,
   pushed_by TEXT NOT NULL,
-  PRIMARY KEY (tenant_id, provider, invoice_id)
+  PRIMARY KEY (tenant_id, provider, organisation, invoice_id)
 );
 
 -- Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): a person links their own identity to their own membership

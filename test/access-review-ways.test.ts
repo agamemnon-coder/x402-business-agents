@@ -159,7 +159,7 @@ const LEFT_OUT: Record<string, string> = {
   ...Object.fromEntries(["challenges", "oauth_codes", "oauth_states", "oidc_states", "sync_channel_nonces", "pending_changes"].map((t) => [t, SHORT])),
   ...Object.fromEntries(["key_uses", "guard_actions", "guard_baselines", "guard_canaries", "guard_incidents", "guard_log", "guard_proposals", "guard_runs", "keylog_anchors", "keylog_heads", "approval_log_anchors", "approval_log_leaves", "file_seal_state", "paper_seal_state", "account_mark_state", "tenant_deks", "closing_keys", "engine_checkpoint_keys", "engine_file_keys", "approval_key_revocations", "device_revocations"].map((t) => [t, GUARD])),
   ...Object.fromEntries(["try_companies", "try_resv", "try_second_invites"].map((t) => [t, "the public demo's companies only, which end by themselves"])),
-  ...Object.fromEntries(["alert_targets_with_ntfy", "identity_links_next", "inbound_mail_next", "key_uses_next", "tenant_deks_0045", "users_with_clerk"].map((t) => [t, "a migration's own step: renamed to the table it replaces"])),
+  ...Object.fromEntries(["alert_targets_with_ntfy", "identity_links_next", "inbound_mail_next", "books_pushes_next", "key_uses_next", "tenant_deks_0045", "users_with_clerk"].map((t) => [t, "a migration's own step: renamed to the table it replaces"])),
   agent_delegations: "a sub-agent spends only inside its passport's limits, and ends with it: the passport is listed",
   agent_cards: "a test card an agent may ask to use, inside its passport: no way to read, and nothing leaves by it",
   card_actions: OWN, card_designs: SETTING, card_reads: OWN,
