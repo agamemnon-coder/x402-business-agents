@@ -9476,14 +9476,14 @@
       ]
     },
     {
-      "bom-ref": "ws@8.23.0",
+      "bom-ref": "ws@8.23.4",
       "type": "library",
       "name": "ws",
-      "version": "8.23.0",
+      "version": "8.23.4",
       "scope": "required",
       "author": "Einar Otto Stangvik",
       "description": "Simple to use, blazing fast and thoroughly tested websocket client and server for Node.js",
-      "purl": "pkg:npm/ws@8.23.0",
+      "purl": "pkg:npm/ws@8.23.4",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9493,7 +9493,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz"
         },
         {
           "type": "vcs",
@@ -9511,7 +9511,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
+          "content": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ],
       "licenses": [
@@ -10829,7 +10829,7 @@
     {
       "ref": "isows@1.0.7",
       "dependsOn": [
-        "ws@8.23.0"
+        "ws@8.23.4"
       ]
     },
     {
@@ -11254,7 +11254,7 @@
         "abitype@1.2.3",
         "isows@1.0.7",
         "ox@0.14.67",
-        "ws@8.23.0"
+        "ws@8.23.4"
       ]
     },
     {
@@ -11286,7 +11286,7 @@
       "dependsOn": []
     },
     {
-      "ref": "ws@8.23.0",
+      "ref": "ws@8.23.4",
       "dependsOn": []
     },
     {
