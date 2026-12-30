@@ -1,4 +1,4 @@
-// The settings of the ledger nobody can rewrite (./evidence.ts), read and checked at the start. Without any of them the part is
+// The settings of the ledger that only grows (./evidence.ts), read and checked at the start. Without any of them the part is
 // off. With one of the two, or a wrong or misspelled one, it refuses the start and says which, never a value.
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";

@@ -1,7 +1,9 @@
-# The ledger nobody can rewrite
+# The ledger that only grows
 
 A payment's proof in Azure Confidential Ledger: when a payment is paid, Purser writes its hash in a ledger that only grows. Nobody can
 change or take away a line of it: not Purser, not whoever runs the server, and by Microsoft's own description not Microsoft either.
+The ledger as a whole can be deleted, and another made under its name. So one thing has to be done by the reader, early:
+**[note its name and certificate](#note-the-ledger-now-outside-purser) where Purser cannot reach them.**
 Test money and made-up invoices only. Nothing of it was deployed yet, and no real ledger has answered this code.
 
 Code: `cloud/node-host/azure/evidence*.ts`. Template: `evidence.bicep`. The check for anyone: `cloud/scripts/evidenceCheck.ts`.
@@ -10,10 +12,10 @@ Code: `cloud/node-host/azure/evidence*.ts`. Template: `evidence.bicep`. The chec
 
 Purser already signs its books: the CFO's passkey signs `terms_sha256`, the audit log is a chain of hashes with signed checkpoints, and a
 dossier carries the company's signature. But Purser holds those keys and those books, so on its own word it could sign a rewritten past.
-This is the copy it cannot rewrite.
+This is a copy whose lines it cannot rewrite.
 
-- **One entry for each paid payment**, a few minutes after it is paid, and **one a day** for each company whose logs went on, after the
-  daily run at 03:17 UTC.
+- **One entry for each payment of an invoice**, a few minutes after it is paid, and **one a day** for each company whose logs went on, after the
+  daily run at 03:17 UTC. An invoice that is paid again after its payment came back gets a second entry: that is another payment, with a signature of its own.
 - **Hashes only.** An entry is `{"v","id","sha256"}`. No name, amount, account number, company or invoice number leaves Purser. `sha256` is the hash
   of the facts Purser keeps: the hash of the exact terms, of the passkey's signature, of the invoice file, and the ids of the payment and its payout. For
   a day: how long the audit log is and the hash of its last row, and the newest signed checkpoints.
@@ -21,22 +23,46 @@ This is the copy it cannot rewrite.
 - **A check at any time.** `GET /v1/evidence-ledger/{payment or invoice}` answers `verified`, `not_verified` or `not_known`, with each step in
   words. It compares what was written with what Purser's books say now, and asks Microsoft and the ledger again.
 
-Anyone can check the file without asking Purser, with the ledger's name from Purser's own page:
+Anyone can check the file without asking Purser, with the ledger's name and fingerprint as they were noted before:
 
 ```sh
-npx tsx cloud/scripts/evidenceCheck.ts proof.json --ledger <name> --dossier dossier.json
+npx tsx cloud/scripts/evidenceCheck.ts proof.json --ledger <name> --fingerprint <certificate_sha256> --dossier dossier.json
 ```
 
-An auditor with the role Reader in the ledger adds `--read-ledger`, which also looks whether anything else was written about the same payment earlier.
+It says first which payment, of which company and over which terms the file is about. What was not given is not compared, and the answer names it: without
+`--dossier` nothing is said of Purser's books, without `--fingerprint` it is held to whatever ledger has the name today. An auditor with the role
+Reader in the ledger adds `--read-ledger`, which also looks whether anything else was written about the same payment earlier.
+
+## Note the ledger now, outside Purser
+
+`GET /v1/evidence-ledger` shows the ledger's name and `certificate_sha256`, the fingerprint of its certificate. Write both down, or keep the file of one proof, in a
+place Purser's operator cannot change. The file of a payment's own proof is the strongest: it holds what was written about that payment first. Everything about rewriting the past rests on that:
+
+| Who wants to rewrite the past | Purser's own check | The check on your computer, with what you noted |
+|---|---|---|
+| Whoever changes the books in the database | not verified | not verified |
+| Whoever controls Purser's server | **says what they want: it is their server's answer** | not verified **with `--read-ledger`**. They can write a second entry about the same payment, and its file alone verifies |
+| Whoever controls the server and can put another ledger in the place of this one (the owner of the subscription; or anybody, by setting another name) | **verified** | not verified: another name, or not the certificate you noted |
+| The same, and you noted nothing | **verified** | **verified** |
+
+The last three rows are in tests as they are. Purser does keep the first certificate it saw, and writes nothing in a ledger that was put in its place (`evidence_ledger_replaced` in its
+log, and its own check says not verified). But that memory is in the server's own database, and is gone when somebody empties it.
+
+The ledger gets a new certificate when Microsoft builds it up again after a disaster. Then the check says that it is not the one you noted, and which two reasons
+that can have. A proof's file from before still holds against the certificate you noted.
 
 ## What "verified" shows, and what it does not
 
-It shows that the ledger with this name took in these hashes, and that Purser's books still have the same ones: the same terms, signature,
-payout and invoice file.
+It shows that the ledger with this name and certificate took in these hashes, and that Purser's books still have the same ones: the same terms, signature,
+payout and invoice file. The second half is only looked at with a dossier when the file is checked on your own computer.
+
+For a day's entry the answer says what was compared: the rows of the audit log, its signed checkpoint, and the security events up to theirs, hashed again. Purser keeps only the
+newest checkpoint of the audit log where this part can read it, so for an older day it says that this one was not compared; the rows it signs were.
 
 It does not show:
 
 - **that the payment was right**, or that a bank moved money. It says what Purser's books said.
+- **that it stayed paid.** A payment that came back later keeps its proof: what was written then is still so.
 - **when it was.** A ledger's receipt holds no time, only an order. The times on the page are Purser's own.
 - **that nothing was left out.** A payment Purser never wrote down is not there to be found. The day's hash of the whole audit log is what an
   auditor lays beside the log.
@@ -46,12 +72,12 @@ It does not show:
 
 ## What it does not protect
 
-- **The ledger as a whole.** An owner of the subscription can delete it, with everything in it and for good. Purser then writes nothing in one of the same
-  name, says so in its log (`evidence_ledger_replaced`), and no check says verified. Receipts that companies took along can then be checked only
-  against the certificate they noted earlier (`--certificate`).
+- **The ledger as a whole.** An owner of the subscription can delete it, with everything in it and for good. Receipts that companies took along can then be checked only
+  against the certificate they noted earlier (`--fingerprint`, or `--certificate` with the certificate itself).
+- **You from Purser's own answer.** `GET /v1/evidence-ledger/{id}` is answered by Purser's server. It is a convenience, and no proof against whoever runs it.
 - **A lie from the start.** What is false when it is written stays false, and stays.
 - **Whom somebody lets in.** The server's identity may add entries; so could somebody who takes it over. They could write an entry first under
-  a payment's id: Purser then shows `differs`, and never a second one.
+  a payment's id: Purser then shows `differs`, and its own is never called proved. It reads the ledger's list as far as its own entry before it says so.
 - **Who may guess.** Whoever reads the ledger and knows a company's internal id could work out that a payment with a certain number exists. Nothing more.
 
 ## Written once
@@ -90,7 +116,8 @@ entry, 5,000 collections; Purser uses one collection for all companies.
 3. An owner sets the lock against deleting by mistake, which the deployment's identity may not:
    `az lock create --name the-proofs-stay --lock-type CanNotDelete --resource-group purser-azure --resource-type Microsoft.ConfidentialLedger/ledgers --resource-name <name>`
 4. The server gets `AZURE_EVIDENCE_LEDGER` (the name) and `AZURE_EVIDENCE_IDENTITY` (the client id of its managed identity). Half set, wrong or misspelled, it does not start.
-5. The ledger's name, and the `certificate_sha256` that `GET /v1/evidence-ledger` shows, belong on a page of Purser's that others can read.
+5. The ledger's name, and the `certificate_sha256` that `GET /v1/evidence-ledger` shows, are given to each company and its auditor on the first day, to keep themselves. A page of
+   Purser's own is not enough: Purser can change it.
 
 ## Switching it off
 

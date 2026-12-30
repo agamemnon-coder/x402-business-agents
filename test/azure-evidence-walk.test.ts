@@ -1,4 +1,4 @@
-// The ledger nobody can rewrite (cloud/node-host/azure/evidence.ts) over the Node host as it is: the company's real engine, a payment
+// The ledger that only grows (cloud/node-host/azure/evidence.ts) over the Node host as it is: the company's real engine, a payment
 // the CFO signed with a passkey and the simulated bank paid. What is written is what that engine's own dossier says; the payment
 // does not wait for the ledger; after days, and a restart, the books still say the same; and one amount, one invoice file or one row of the log changed on
 // the disk is not verified. The ledger is a stand-in (./support/fakeLedger.ts). Test money only; no network.

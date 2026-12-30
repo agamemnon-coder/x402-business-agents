@@ -1,4 +1,4 @@
-// The ledger nobody can rewrite (cloud/node-host/azure/evidence.ts) on a test cloud, with a company's books made up here: only what
+// The ledger that only grows (cloud/node-host/azure/evidence.ts) on a test cloud, with a company's books made up here: only what
 // the part asks an engine. The whole of it over a real engine is in test/azure-evidence-walk.test.ts.
 import { evidence, evidenceTables, type EvidenceDeps } from "../../cloud/node-host/azure/evidence.js";
 import { ROUTES } from "../../cloud/src/app.js";

@@ -1,4 +1,4 @@
-// The ledger that nobody can rewrite (cloud/node-host/azure/evidence.ts): one Azure Confidential Ledger, in which the server writes
+// The ledger that only grows (cloud/node-host/azure/evidence.ts): one Azure Confidential Ledger, in which the server writes
 // a hash of each paid payment and of each day's logs. infra/azure/services/evidence.md says what it does, costs and does not protect.
 //   https://learn.microsoft.com/azure/templates/microsoft.confidentialledger/2026-02-23/ledgers, read 30 Dec 2026
 //

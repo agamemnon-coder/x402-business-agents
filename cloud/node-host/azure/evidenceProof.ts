@@ -4,7 +4,11 @@
 //
 // WHAT "verified" SHOWS: the ledger with this name has taken in these hashes, and what Purser's books say of the payment today
 // still has the same ones: the same exact terms, the same signature, the same payout, the same invoice file. Whoever changed one
-// of them afterwards, Purser's own operator included, cannot make the ledger say so.
+// of them afterwards cannot make THIS ledger say so. On somebody's own computer the books are looked at only when a dossier is given.
+//
+// WHICH LEDGER is the other half of it. A name can be given to another ledger once the first is deleted, and Purser's own check runs on
+// Purser's own server. So against whoever holds that server and can make a ledger, it takes a certificate that was noted earlier
+// where they cannot reach it, or a proof's file that was kept there.
 //
 // WHAT IT DOES NOT SHOW: that the payment was right, or that a bank moved money; when it was written (a ledger's receipt holds no
 // time, only an order); that Purser wrote down every payment (one it left out is not there to be found; the day's hash of
@@ -47,10 +51,10 @@ export function booksStep(facts: Facts, now: Facts | null, why = "Purser's books
   return { what: "books", ok, says: `Purser's books say something else today (${other.join(", ")})` };
 }
 /** The receipt itself, and whose it is. `certificate`: the one Microsoft names for the ledger now; null when it could not be asked. */
-export function receiptSteps(p: Pick<Proof, "entry" | "receipt">, certificate: string | null, why = "the ledger's certificate was not asked of Microsoft"): Step[] {
+export function receiptSteps(p: Pick<Proof, "entry" | "receipt">, certificate: string | null, why = "the ledger's certificate was not asked of Microsoft", whose = "that Microsoft names now"): Step[] {
   const problem = receiptProblem(p.receipt, { collection: COLLECTION, contents: entryText(p.entry), transaction: p.receipt.transactionId });
   const own: Step = { what: "receipt", ok: problem === null, says: problem === null ? `the receipt is whole, for this entry, as transaction ${p.receipt.transactionId}` : `the receipt does not hold: ${problem}` };
   if (certificate === null) return [own, { what: "ledger_certificate", ok: null, says: why }];
   const ok = signedByLedger(p.receipt, certificate);
-  return [own, { what: "ledger_certificate", ok, says: ok ? `it is signed by the ledger Microsoft names (certificate ${fingerprint(certificate) ?? ""})` : "it is not signed by the ledger that Microsoft names now" }];
+  return [own, { what: "ledger_certificate", ok, says: ok ? `it is signed by the ledger ${whose} (certificate ${fingerprint(certificate) ?? ""})` : `it is not signed by the ledger ${whose}` }];
 }

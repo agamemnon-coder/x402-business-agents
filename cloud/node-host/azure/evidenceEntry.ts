@@ -1,4 +1,4 @@
-// What goes into the ledger that nobody can rewrite (./evidence.ts), and what it is the hash of.
+// What goes into the ledger that only grows (./evidence.ts), and what it is the hash of.
 //
 //   the facts   what Purser's books say of one payment that is paid, or of one company's logs on one day: ids and hashes, no
 //               name, no amount and no account number. Kept in Purser, and in the file a company takes with it.
