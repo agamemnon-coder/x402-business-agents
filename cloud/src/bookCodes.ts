@@ -173,6 +173,8 @@ export interface BillLine {
   claimed: "yes" | "no" | "abroad";
   /** Whether `vat_code` is the company's own. */
   own_vat: boolean;
+  /** Purser's own VAT code of the line, whatever the company calls it. */
+  ours: string;
 }
 export interface BookedBill extends Bill { lines: BillLine[]; /** The ledger entry it was read from. */ entry_id: number }
 /** Why a bill is left out: a line without a VAT code; lines that are not its total (`sum`); a VAT code, or an account, of Purser's that none of the company's stands for. `credit`: it is a credit note. */
@@ -265,7 +267,7 @@ export async function bookedBills(db: TenantDb, from: string | null, to: string 
       const charged = v && !v.reverse ? l.vat_cents ?? 0 : 0;
       lines.push({
         account: account ?? "", account_name: (l.own_account || t.account.codes.length ? nameOf.get(account ?? "") : ACCOUNT_NAMES[l.account]) ?? "", cost_centre: centreOf(l.cost_centre, t),
-        vat_code: vat ?? "", own_vat: !!v && Object.hasOwn(t.vat.map, v.code), rate: v && !v.reverse && v.rate > 0 ? v.rate : null,
+        vat_code: vat ?? "", ours: v?.code ?? "", own_vat: !!v && Object.hasOwn(t.vat.map, v.code), rate: v && !v.reverse && v.rate > 0 ? v.rate : null,
         net_cents: l.debit_cents - l.credit_cents - (v?.notClaimed ? charged : 0), vat_cents: charged, claimed: v?.notClaimed ? "no" : v?.foreign ? "abroad" : "yes",
       });
     }

@@ -323,8 +323,8 @@ describe("the files for the bookkeeping, from the booked lines", () => {
   });
 
   it("reverse charge has no rate and no VAT on the bill, and Xero gets a tax type only when the company named one", () => {
-    const line = { account: "4500", account_name: "", cost_centre: "", vat_code: "PRC_EU", rate: null, net_cents: 10_000, vat_cents: 0, claimed: "yes" as const, own_vat: false };
-    const b = { id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-01", currency: "EUR", total: "100.00", status: "ready", lines: [line, { ...line, vat_code: "INPUT", own_vat: true, net_cents: 5_050, vat_cents: 1_061 }] };
+    const line = { account: "4500", account_name: "", cost_centre: "", vat_code: "PRC_EU", rate: null, net_cents: 10_000, vat_cents: 0, claimed: "yes" as const, own_vat: false, ours: "PRC_EU" };
+    const b = { id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-01", currency: "EUR", total: "100.00", status: "ready", entry_id: 1, lines: [line, { ...line, vat_code: "INPUT", own_vat: true, net_cents: 5_050, vat_cents: 1_061 }] };
     expect((xeroBill(b) as { LineItems: unknown[] }).LineItems).toEqual([
       { Description: "V invoice 1 (Purser AP-0001)", Quantity: 1, UnitAmount: 100, AccountCode: "4500", TaxAmount: 0 },
       { Description: "V invoice 1 (Purser AP-0001)", Quantity: 1, UnitAmount: 50.5, AccountCode: "4500", TaxType: "INPUT", TaxAmount: 10.61 },

@@ -31,7 +31,7 @@ ${/* --- Proof of a period (cloud/src/consoleProof.ts) -------------------------
 const PF_W=` + json(PROOF_WORDS) + String.raw`;
 const pfw=(k,v)=>{let s=PF_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 ${/** What an export held, in words: never the address it was read at. */ ""}
-const PF_X={'POST /v1/records/proof':'h','GET /v1/me/data':'x_me','GET /v1/users/{id}/data':'x_person','GET /v1/access-review.csv':'x_access','GET /v1/export':'x_all','POST /v1/export/staged':'x_all','GET /v1/export/download/{id}/{part}':'x_all','GET /v1/export/csv/{format}/{kind}':'x_books','GET /v1/transactions/export.csv':'x_pays','GET /v1/engine/export':'x_all','GET /v1/engine/export.pdf':'x_all','GET /v1/sandbox/report.pdf':'x_pilot','GET /v1/sandbox/accountant.pdf':'x_pilot','GET /v1/sandbox/end.pdf':'x_pilot','GET /v1/sandbox/time.pdf':'x_pilot'};
+const PF_X={'POST /v1/records/proof':'h','GET /v1/me/data':'x_me','GET /v1/users/{id}/data':'x_person','GET /v1/access-review.csv':'x_access','GET /v1/export':'x_all','POST /v1/export/staged':'x_all','GET /v1/export/download/{id}/{part}':'x_all','GET /v1/export/csv/{format}/{kind}':'x_books','POST /v1/books/files':'x_books','GET /v1/books/files/{n}/file':'x_books','GET /v1/invoices/{id}/ubl':'x_books','GET /v1/transactions/export.csv':'x_pays','GET /v1/engine/export':'x_all','GET /v1/engine/export.pdf':'x_all','GET /v1/sandbox/report.pdf':'x_pilot','GET /v1/sandbox/accountant.pdf':'x_pilot','GET /v1/sandbox/end.pdf':'x_pilot','GET /v1/sandbox/time.pdf':'x_pilot'};
 const pfExport=(route)=>pfw(PF_X[route]||'x_other');
 ${/** The periods to choose from: the last 12 months, the last 4 quarters, this year and the last. Pure. */ ""}
 function pfPeriods(now){

@@ -42,7 +42,7 @@ ${/** The card: v is the engine's view of a credit note; o.may: a signed-in pers
 function creditCard(v,o){
   const c=v&&v.credit_note;if(!c||!c.accepted&&!c.can)return null;
   const who=v.vendor||t('unknown_supplier'),at='/v1/engine/invoices/'+encodeURIComponent(v.id),err=el('div','ho-err'),slot=el('div','');err.setAttribute('role','status');
-  const box=el('section','card panel cn');box.id='credit';box.dataset.state=c.accepted?'accepted':'asked';
+  const box=el('section','card panel crednote');box.id='credit';box.dataset.state=c.accepted?'accepted':'asked';
   const send=async(path,body,done,off)=>{for(const e of off)e.disabled=true;err.replaceChildren();
     try{await api(at+path,{method:'POST',body});hoKeep(done,'ok');await o.moved()}
     catch(e){if(e instanceof Expired)return;for(const f of off)f.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
@@ -64,6 +64,6 @@ function creditCard(v,o){
 `;
 
 export const CREDIT_CSS = `
-.cn h2 { margin: 0 0 6px; } .cn h2.cn-in { display: flex; align-items: center; gap: 8px; } .cn .cn-in .ic { color: var(--ok); } .signed-in #view .cn p { max-width: 72ch; overflow-wrap: anywhere; } .cn .acts, .cn > .btn { margin-top: 14px; } .cn .btn[hidden] { display: none; }
-@media (max-width: 760px) { .cn .acts .btn, .cn > .btn { width: 100%; min-height: 44px; height: auto; white-space: normal; } .cn .field { width: 100%; } }
+.crednote h2 { margin: 0 0 6px; } .crednote h2.cn-in { display: flex; align-items: center; gap: 8px; } .crednote .cn-in .ic { color: var(--ok); } .signed-in #view .crednote p { max-width: 72ch; overflow-wrap: anywhere; } .crednote .acts, .crednote > .btn { margin-top: 14px; } .crednote .btn[hidden] { display: none; }
+@media (max-width: 760px) { .crednote .acts .btn, .crednote > .btn { width: 100%; min-height: 44px; height: auto; white-space: normal; } .crednote .field { width: 100%; } }
 `;

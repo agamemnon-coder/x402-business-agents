@@ -92,9 +92,10 @@ export type CsvFormat = keyof typeof CSV_FORMATS;
  * What a file does not hold, by reason, so nobody takes it for the whole: bills still held; credit notes nobody accepted; a line
  * without a code; lines that are not the total; an entry in another currency; a credit note the package's file cannot carry;
  * purchases that are in the bills file. And of a file a person makes (./bookFiles.ts): what was in an earlier one, what changed
- * since, what is no longer in the books, what went to the package through its link already, and what waits for its supplier's code there.
+ * since, what is no longer in the books, what went to the package through its link already, what waits for its supplier's code there,
+ * and what cannot be written as UBL without making something up (./bookUbl.ts).
  */
-export type LeftOut = Partial<Record<"held" | "unaccepted" | "code" | "sum" | "currency" | "format" | "bills" | "before" | "changed" | "gone" | "sent" | "supplier", string[]>>;
+export type LeftOut = Partial<Record<"held" | "unaccepted" | "code" | "sum" | "currency" | "format" | "bills" | "before" | "changed" | "gone" | "sent" | "supplier" | "form", string[]>>;
 /** The same for a header (x-purser-not-in-file): per reason how many, and the first twenty ids. Null when nothing was left out. */
 export function leftOutHeader(l: LeftOut): string | null {
   const said = Object.entries(l).filter(([, ids]) => ids.length).map(([why, ids]) => [why, { n: ids.length, ids: ids.slice(0, 20).map((x: string) => x.replace(/[^\w.-]/g, "_").slice(0, 60)) }]);
@@ -117,13 +118,13 @@ function numbersApart(all: readonly BookedBill[]): (b: BookedBill) => string {
 }
 
 /** Which of the company's documents, or entries, a file is made of: all of them, or the ones a person's own file names (./bookFiles.ts). */
-export interface Pick { bill?: (b: BookedBill) => boolean; entry?: (entryId: number) => boolean; only?: ReadonlyMap<string, number>; ledger?: LedgerEntryIn[] }
+export interface FileOf { bill?: (b: BookedBill) => boolean; entry?: (entryId: number) => boolean; only?: ReadonlyMap<string, number>; ledger?: LedgerEntryIn[] }
 
 /**
  * One file: the header row each product documents, one row per booked line, with the company's own accounts and VAT
  * codes where it keeps a list. The VAT rate is the VAT code's own; a bill with a line that has no code is not in the file.
  */
-export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null, pick: Pick = {}): Promise<CsvFile> {
+export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null, pick: FileOf = {}): Promise<CsvFile> {
   const booked = await bookedBills(db, from, to, { ...(pick.ledger ? { ledger: pick.ledger } : {}), ...(pick.only ? { only: pick.only } : {}) }), { needs, held, unaccepted } = booked;
   const take = (l: BookedBill[]) => l.filter((b) => pick.bill?.(b) ?? true), bills = take(booked.bills), credits = NO_CREDITS.has(format) ? [] : take(booked.credits);
   // A credit note stands in the same file with a minus: that is how Xero's page asks for one, and how Exact takes one through its
@@ -169,7 +170,7 @@ const BASE = "EUR";
  * `purchases` "left_out": without the entries that book a bill or a credit note, which are in the bills file; they are named
  * by the bill (`bills`). "in": the whole ledger, for a package without a purchase journal. The two are never one file's default.
  */
-export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null, purchases: "left_out" | "in", pick: Pick = {}): Promise<CsvFile> {
+export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null, purchases: "left_out" | "in", pick: FileOf = {}): Promise<CsvFile> {
   const ledger = pick.ledger ?? await ledgerOf(db), bought = purchases === "in" ? new Map<number, string>() : purchaseEntries(ledger);
   const { entries, left_out, missing } = await bookedEntries(db, from, to, { ledger, take: (n) => !bought.has(n) && (pick.entry?.(n) ?? true) });
   const rows: (string | number)[][] = [], held: number[] = [], journal = (await packageCodes(db)).journal.memorial ?? "";

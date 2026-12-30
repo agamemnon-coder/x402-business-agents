@@ -392,6 +392,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/shadow/marks": "markShadowDecision",
   "POST /v1/shadow/import": "importShadowPayments",
   "POST /v1/suppliers/import": "importSupplierList",
+  "GET /v1/invoices/{id}/ubl": "getInvoiceUbl",
   "GET /v1/books/files": "listBookFiles",
   "GET /v1/books/files/preview": "previewBookFile",
   "POST /v1/books/files": "makeBookFile",

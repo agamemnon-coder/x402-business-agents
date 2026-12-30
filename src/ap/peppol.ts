@@ -19,6 +19,8 @@
 // 5. An attached file (BG-24) is data: not opened, not read as an invoice, its link not followed, its name shown nowhere.
 //    One whose name is a path, or of a kind outside Peppol's list, refuses the document (attachedFile below).
 //
+// 6. A file Purser made itself for a bookkeeping package (src/lib/ublCopy.ts) is marked as a copy, and blocked: never paid.
+//
 // Not covered: the full EN 16931 and Peppol schematrons (several hundred rules, code lists of every kind). An Access Point
 // validates incoming messages against the full set before it delivers them; these checks are Purser's own, for what
 // it pays. docs/integrations/peppol.md says what receiving takes.
@@ -29,6 +31,7 @@ import { debitCode, directDebitClaim } from "../policy/directDebit.js";
 import { bankChangeLine } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { paidClaim } from "../policy/paidClaim.js";
+import { copyOf } from "../lib/ublCopy.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
@@ -426,6 +429,9 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   }
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account.toUpperCase()));
   if (accounts.size > 1) findings.push({ code: "peppol_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
+  // Purser's own copy for a bookkeeping package (src/lib/ublCopy.ts) that came back in: stopped for good, whatever else it says.
+  const copied = copyOf([...kids(root, cac, "AdditionalDocumentReference").map((x) => t(child(x, cbc, "ID"))), ...invoice.notes]);
+  if (copied) findings.push({ code: "duplicate", level: "block", detail: `this file was made by Purser from the supplier's invoice (${copied}), for the bookkeeping; a second copy is never paid` });
   // The document's own codes against a transfer: paid another way already, or no bill at all.
   // A card or an online service beside an account to transfer to is a choice the supplier offers, not a payment made.
   const offersTransfer = payments.some((p) => p.account && TRANSFER_CODES.has(p.code));

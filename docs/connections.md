@@ -166,7 +166,7 @@ owner, the accountant or the AP clerk, signed in) makes a file; everyone who may
 - Every file is kept as a record (`book_exports`): who, when, what was in it by id, and its SHA-256. Asked for again it is made
   from the same ledger entries and handed out only when it is the same to the byte; otherwise the answer is that it changed.
 - Purser does not see what happened in the package. Two packages, or two administrations in one package, are kept apart by
-  the choice of package only.
+  the choice of package only; the page does say when invoices of this file were in a file for another package.
 
 **The codes of the package are asked once** (`book_export_codes`): Exact's template marks `Dagboek: Code`, the supplier's `Code`
 and `Grootboekrekening` as required. The page asks for the code of the purchase journal (and of the general journal, for the
@@ -180,7 +180,7 @@ and the first twenty ids): `held` (a check still stops it), `unaccepted` (a cred
 without a code), `sum` (lines that are not the total to the cent), `currency` (entries not in euros in Xero's journals, which
 name no currency), `format` (credit notes QuickBooks' file cannot carry), `bills` (purchases, in the journals), `before` (in an
 earlier file), `sent` (went to Xero through the link), `changed` (booked otherwise since an earlier file) and `gone` (in an
-earlier file, no longer in the books), `supplier` (no code of its supplier in Exact yet). `changed` and `gone` are for a person to put right in the package: Purser never sends them again
+earlier file, no longer in the books), `supplier` (no code of its supplier in Exact yet), `form` (no day, or a VAT rate Purser does not know, so no UBL is made of it). `changed` and `gone` are for a person to put right in the package: Purser never sends them again
 by itself. `x-purser-left-out` is only the number of bills or entries that need a code, and `x-purser-needs-code` names the
 codes ([book-codes.md](book-codes.md)). A receipt, a reminder, an unreadable document and a rejected or blocked invoice are no
 bill, so they are not named.
@@ -207,9 +207,11 @@ December). None was imported in a real administration here: check the first impo
 | Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Document, Supplier code, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; `Document` is invoice or credit note, whose amounts have a minus; for a package without a file of its own (Twinfield, SnelStart). |
 | Exact Online | journals, all | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. The day's column is `Boekdatum`, as in the template read on 30 December (Purser wrote `Boekingsdatum` before). |
 
-**Moneybird** has no CSV import for purchase invoices or journal entries (its help centre: they arrive as documents, by
-UBL or Peppol, or through the API), so there is no Moneybird file; the runner's Moneybird connector posts them through
-Moneybird's API. **ISO 20022:** `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice; it validates
+**UBL files** ([integrations/ubl-for-bookkeeping.md](integrations/ubl-for-bookkeeping.md)): one per booked invoice and credit
+note with the supplier's own PDF inside, one by one (`GET /v1/invoices/{id}/ubl`) or as a ZIP from the files page (format
+`ubl`), for a package that takes a purchase invoice by upload or e-mail, without a link or a key. **Moneybird** has no CSV import
+for purchase invoices or journal entries (its help centre: they arrive as documents, by UBL or Peppol, or through the API), so
+that is its file; the runner's Moneybird connector posts through Moneybird's API. **ISO 20022:** `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice; it validates
 against the official schema and is pacs.008-shaped, not a message a bank sent (`src/finance/iso20022.ts` says why).
 
 ## Full export

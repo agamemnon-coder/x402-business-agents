@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS book_exports (
   n INTEGER NOT NULL CHECK (n >= 1),
   at TEXT NOT NULL,
   by_user TEXT NOT NULL,
-  format TEXT NOT NULL CHECK (format IN ('xero', 'quickbooks', 'exact', 'lines')),
+  format TEXT NOT NULL CHECK (format IN ('xero', 'quickbooks', 'exact', 'lines', 'ubl')),
   what TEXT NOT NULL CHECK (what IN ('bills', 'journals', 'all')),
   scope TEXT NOT NULL CHECK (scope IN ('new', 'period')),
   from_day TEXT,

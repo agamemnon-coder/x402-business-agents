@@ -3,7 +3,7 @@
 // journals beside it; what an earlier file held is not in the next one; a bill that changed or left the books is named and never
 // sent again by itself. Then: an earlier file again, byte for byte, or the word that it changed.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fileAgain, makeFile, planFile, type MakeFile } from "../cloud/src/bookFiles.js";
+import { fileAgain, makeFile, planFile, previewFile, type MakeFile } from "../cloud/src/bookFiles.js";
 import { billsCsv, journalsCsv, leftOutHeader } from "../cloud/src/connections.js";
 import type { Caller } from "../cloud/src/auth.js";
 import { savePackageCodes } from "../cloud/src/bookCodes.js";
@@ -17,6 +17,7 @@ let c: TestCloud, t: TestTenant, o: TestTenant, n: number;
 const coded = (of: TestTenant) => savePackageCodes(new TenantDb(c.env.sql, of.id), me(of), { journals: { purchase: "60", memorial: "90" }, suppliers: ["Bergtex", "Alfa", "Beta"].map((name, i) => ({ name, code: `${i + 1}` })) }, NOW);
 beforeEach(async () => { c = testCloud(); t = await c.tenant("files"); o = await c.tenant("other"); n = 0; await coded(t); await coded(o); });
 afterEach(() => c.close());
+const MADE = { blobs: { get: async () => null } as never, company: async () => "Acme" };
 const db = (of = t) => new TenantDb(c.env.sql, of.id);
 const me = (of = t): Caller => ({ kind: "session", tenantId: of.id, scopes: new Set(["read", "admin"]), user: of.owner, principal: of.owner } as unknown as Caller);
 
@@ -45,7 +46,7 @@ async function doc(id: string, d: D = {}): Promise<number> {
 }
 const pay = (amount: number) => entry(`transfer|r-${n}|2100|1200|EUR`, [{ a: "2100", d: amount }, { a: "1200", c: amount }]);
 const ask = (a: Partial<MakeFile> = {}): MakeFile => ({ format: "exact", what: "bills", scope: "new", ...a });
-const make = async (a: Partial<MakeFile> = {}) => (await makeFile(db(), me(), ask(a), NOW)).n;
+const make = async (a: Partial<MakeFile> = {}) => (await makeFile(db(), me(), ask(a), NOW, MADE)).n;
 const plan = async (a: Partial<MakeFile> = {}) => { const { file } = await planFile(db(), ask(a)); return { ids: [...file.bills, ...file.credits].map((b) => b.id), entries: file.entries, left: JSON.parse(leftOutHeader(file.named) ?? "{}") as Record<string, { n: number; ids: string[] }> }; };
 
 describe("who makes a file, and what is none", () => {
@@ -74,7 +75,7 @@ describe("who makes a file, and what is none", () => {
 
   it("two people at the same moment: one file, and the other is told", async () => {
     await doc("AP-1");
-    const r = await Promise.allSettled([makeFile(db(), me(), ask(), NOW), makeFile(db(), me(), ask(), NOW)]);
+    const r = await Promise.allSettled([makeFile(db(), me(), ask(), NOW, MADE), makeFile(db(), me(), ask(), NOW, MADE)]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect((r.find((x) => x.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: expect.stringMatching(/busy|nothing_new/) });
   });
@@ -111,6 +112,8 @@ describe("no purchase twice", () => {
     expect((await plan({ what: "journals" })).entries).toEqual([]);
     // Another package is another administration: nothing went there yet.
     expect((await plan({ format: "lines" })).ids).toEqual(["AP-1", "AP-2"]);
+    // But the page says so before it is made: Exact Online takes its own file and a UBL.
+    expect(await previewFile(db(), ask({ format: "ubl" }))).toMatchObject({ bills: 2, also: { exact: 1 } });
   });
 
   it("a bill that went to Xero through the link is not in Xero's file, unless Xero refused it", async () => {
@@ -130,6 +133,18 @@ describe("no purchase twice", () => {
     await c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE tenant_id = ? AND id = 'AP-2'", [t.id]);
     expect(await plan()).toEqual({ ids: [], entries: [], left: { changed: { n: 1, ids: ["AP-1"] }, gone: { n: 1, ids: ["AP-2"] } } });
     expect(await plan({ what: "all" })).toEqual({ ids: [], entries: [], left: { changed: { n: 1, ids: ["AP-1"] }, gone: { n: 1, ids: ["AP-2"] } } });
+  });
+});
+
+describe("a whole ledger first, the bills after it", () => {
+  it("a purchase that changed or went since is named there too, until the ledger's own next file carries it", async () => {
+    const a = await doc("AP-1"), b = await doc("AP-2"); await doc("AP-3"); await make({ what: "all" });
+    for (const x of [a, b]) await entry(`reverse:${x}`, [{ a: "6100", c: 10_000 }, { a: "1510", c: 2_100 }, { a: "2100", d: 12_100 }], { reverses: x });
+    await entry("ap-accrual|AP-1@v2", [{ a: "6900", d: 10_000, v: "P21", vat: 2_100 }, { a: "1510", d: 2_100 }, { a: "2100", c: 12_100 }]);
+    await c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE tenant_id = ? AND id = 'AP-2'", [t.id]);
+    expect(await plan()).toEqual({ ids: [], entries: [], left: { before: { n: 1, ids: ["AP-3"] }, changed: { n: 1, ids: ["AP-1"] }, gone: { n: 1, ids: ["AP-2"] } } });
+    expect((await plan({ what: "all" })).entries).toEqual([4, 5, 6]); await make({ what: "all" });
+    expect((await plan()).left).toEqual({ before: { n: 2, ids: ["AP-1", "AP-3"] } });
   });
 });
 
@@ -178,7 +193,7 @@ describe("the codes of the package", () => {
     expect((await c.req("GET", "/v1/books/files/codes", { key: t.key })).json).toEqual({ journal: {}, suppliers: [] });
     expect((await save(t.session, { journals: { purchase: "60" }, suppliers: [{ name: "Bergtex", code: "10014" }] })).json).toEqual({ journal: { purchase: "60" }, suppliers: [{ name: "Bergtex", code: "10014" }] });
     expect(await plan()).toMatchObject({ ids: ["AP-1", "AP-2"], left: { supplier: { n: 1, ids: ["AP-3"] } } });
-    await make(); const rows = cells((await fileAgain(db(), 1)).text).slice(1);
+    await make(); const rows = cells((await fileAgain(db(), 1, MADE)).bytes as string).slice(1);
     expect(rows.map((r) => [r[COLS.dagboek], r[COLS.code], r[COLS.naam]!.trim()])).toEqual([["60", "10014", "Bergtex"], ["60", "10014", "BERGTEX"]]);
     // The one that waited is in the next file, and only that one.
     await save(t.session, { journals: { memorial: "90" }, suppliers: [{ name: "Alfa", code: "10015" }] });
@@ -190,7 +205,7 @@ describe("the codes of the package", () => {
     for (const f of ["xero", "quickbooks"] as const) expect((await planFile(db(), ask({ format: f }))).asks).toEqual({ journal: null, suppliers: [] });
     // Emptied again: the bills of that supplier wait again, and the earlier file is not what it was.
     await save(t.session, { suppliers: [{ name: "Bergtex", code: "" }] });
-    await expect(fileAgain(db(), 1)).rejects.toMatchObject({ code: "changed" });
+    await expect(fileAgain(db(), 1, MADE)).rejects.toMatchObject({ code: "changed" });
   });
 });
 
@@ -199,7 +214,7 @@ describe("an earlier file again", () => {
     const a = await doc("AP-1"); await doc("AP-2", { credit: true }); await pay(100);
     const was = (await planFile(db(), ask())).file.text; await make(); const j = (await planFile(db(), ask({ what: "journals" }))).file.text; await make({ what: "journals" });
     await doc("AP-3"); await entry(`reverse:${a}`, [{ a: "6100", c: 10_000 }, { a: "2100", d: 10_000 }], { reverses: a });
-    expect((await fileAgain(db(), 1)).text).toBe(was); expect((await fileAgain(db(), 2)).text).toBe(j);
+    expect((await fileAgain(db(), 1, MADE)).bytes).toBe(was); expect((await fileAgain(db(), 2, MADE)).bytes).toBe(j);
     const r = await c.req("GET", "/v1/books/files/1/file", { key: t.key });
     expect([r.status, await r.res.text(), r.res.headers.get("content-disposition")]).toEqual([200, was, 'attachment; filename="purser-exact-bills-2026-12-30-1.csv"']);
   });

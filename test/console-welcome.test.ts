@@ -102,7 +102,7 @@ describe("the first steps of a sandbox company", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
   it("knows what Purser stopped, what waits for a person and what is only new", () => {
-    const [held, big, small] = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlTrap")};[wlHeld,wlBig,wlSmall]`) as ((i: object) => boolean)[];
+    const [held, big, small] = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note',cnIn=()=>false;${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlTrap")};[wlHeld,wlBig,wlSmall]`) as ((i: object) => boolean)[];
     const inv = (x: object) => ({ id: "AP-1", status: "ready", currency: "EUR", total: "500.00", practice: true, ...x });
     expect(small!(inv({}))).toBe(true);
     // One cent above the limit, another currency, the company's own bill, or one a check asks a person about: the person signs.

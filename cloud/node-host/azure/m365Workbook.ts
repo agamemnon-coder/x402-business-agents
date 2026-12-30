@@ -78,8 +78,8 @@ const WORDS = {
     line_head: ["Supplier", "Invoice number", "Invoice date", "Due date", "Currency", "Account", "Account name", "Cost centre", "VAT code", "VAT %", "Net", "VAT", "VAT may be claimed back", "Paid on", "Purser number"],
     paid_head: ["Paid on", "Supplier", "Invoice number", "Currency", "Amount", "Approval", "Purser number"],
     open_head: ["Purser number", "Supplier", "Invoice number", "Invoice date", "Currency", "Amount", "Why"], about_head: ["About this file"],
-    claimed: { yes: "yes", no: "no", abroad: "in another country" }, held: "Not in the books yet: it waits for a check in Purser", code: "A line needs a VAT code or an account of yours",
-    says: (co: string, m: string) => [`${co}, ${m}. Made by Purser. Test money only.`, "Invoices: every booked line of the invoices dated in this month.", "Paid: every invoice paid in this month, also one dated earlier.", "Not in here yet: invoices of this month that are not among the lines, and why.",
+    claimed: { yes: "yes", no: "no", abroad: "in another country" }, held: "Not in the books yet: it waits for a check in Purser", unaccepted: "A credit note: somebody accepts it in Purser first", code: "A line needs a VAT code or an account of yours",
+    says: (co: string, m: string) => [`${co}, ${m}. Made by Purser. Test money only.`, "Invoices: every booked line of the invoices and credit notes dated in this month; a credit note has a minus.", "Paid: every invoice paid in this month, also one dated earlier.", "Not in here yet: invoices of this month that are not among the lines, and why.",
       "Purser renews this file while nobody changes it. Once you change it, it is yours: Purser leaves it as it is and goes on in a new file beside it."],
   },
   nl: {
@@ -87,8 +87,8 @@ const WORDS = {
     line_head: ["Leverancier", "Factuurnummer", "Factuurdatum", "Vervaldatum", "Valuta", "Grootboekrekening", "Naam rekening", "Kostenplaats", "Btw-code", "Btw %", "Netto", "Btw", "Btw terug te vragen", "Betaald op", "Nummer in Purser"],
     paid_head: ["Betaald op", "Leverancier", "Factuurnummer", "Valuta", "Bedrag", "Goedkeuring", "Nummer in Purser"],
     open_head: ["Nummer in Purser", "Leverancier", "Factuurnummer", "Factuurdatum", "Valuta", "Bedrag", "Waarom"], about_head: ["Over dit bestand"],
-    claimed: { yes: "ja", no: "nee", abroad: "in een ander land" }, held: "Nog niet in de boeken: er moet in Purser nog iemand naar kijken", code: "Een regel heeft nog een btw-code of rekening van jullie nodig",
-    says: (co: string, m: string) => [`${co}, ${m}. Gemaakt door Purser. Alleen testgeld.`, "Facturen: elke geboekte regel van de facturen met een datum in deze maand.", "Betaald: elke factuur die in deze maand is betaald, ook een oudere.", "Nog niet hierin: facturen van deze maand die niet bij de regels staan, en waarom.",
+    claimed: { yes: "ja", no: "nee", abroad: "in een ander land" }, held: "Nog niet in de boeken: er moet in Purser nog iemand naar kijken", unaccepted: "Een creditnota: iemand accepteert die eerst in Purser", code: "Een regel heeft nog een btw-code of rekening van jullie nodig",
+    says: (co: string, m: string) => [`${co}, ${m}. Gemaakt door Purser. Alleen testgeld.`, "Facturen: elke geboekte regel van de facturen en creditnota's met een datum in deze maand; een creditnota heeft een min.", "Betaald: elke factuur die in deze maand is betaald, ook een oudere.", "Nog niet hierin: facturen van deze maand die niet bij de regels staan, en waarom.",
       "Purser ververst dit bestand zolang niemand het wijzigt. Wijzig je het, dan is het van jou: Purser laat het staan en gaat verder in een nieuw bestand ernaast."],
   },
 } as const;
@@ -106,13 +106,14 @@ export async function monthWorkbook(sql: Sql, tenantId: string, month: string): 
   if (!/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(month)) throw new Error("not a month");
   const db = new TenantDb(sql, tenantId), co = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
   const w = WORDS[co?.language === "nl" ? "nl" : "en"], end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
-  const { bills, needs, held } = await bookedBills(db, `${month}-01`, end);
+  const { bills, credits, needs, held, unaccepted } = await bookedBills(db, `${month}-01`, end);
   const all = (await db.upTo<Inv>("invoices", {}, { order: ["id"], max: 100_000 })).rows, byId = new Map(all.map((i) => [i.id, i] as const));
-  const lines = bills.flatMap((b: BookedBill) => b.lines.map((l): Cell[] => [b.vendor, b.invoice_no, day(b.issue_date), day(b.due_date), b.currency, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? null : { n: String(l.rate) }, money(l.net_cents), money(l.vat_cents), l.vat_cents ? w.claimed[l.claimed] : null, b.status === "paid" ? day(paidOn(b)) : null, b.id]));
+  // A credit note a person accepted stands among the lines with a minus, as in every file (../../src/connections.ts).
+  const lines = [...bills, ...credits].flatMap((b: BookedBill) => b.lines.map((l): Cell[] => [b.vendor, b.invoice_no, day(b.issue_date), day(b.due_date), b.currency, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? null : { n: String(l.rate) }, money(l.net_cents), money(l.vat_cents), l.vat_cents ? w.claimed[l.claimed] : null, b.status === "paid" ? day(paidOn(b)) : null, b.id]));
   const paid = all.filter((i) => i.status === "paid").map((i) => ({ i, body: JSON.parse(i.body_json) as { proposal_id?: unknown } })).map((x) => ({ ...x, on: paidOn(x.body) })).filter((x) => x.on?.startsWith(month)).sort((a, b) => (a.on! + a.i.id < b.on! + b.i.id ? -1 : 1))
     .map(({ i, body, on }): Cell[] => [day(on), i.vendor, i.invoice_no, i.currency, amount(i.total), typeof body.proposal_id === "string" ? body.proposal_id : null, i.id]);
   const open = [...needs.map((n): Cell[] => [n.invoice_id, n.vendor, n.invoice_no, day(n.issue_date), n.currency, amount(n.total), w.code]),
-    ...held.map((id): Cell[] => { const i = byId.get(id), d = i ? (JSON.parse(i.body_json) as { issue_date?: string }).issue_date : null; return [id, i?.vendor ?? "", i?.invoice_no ?? "", day(d), i?.currency ?? "", amount(i?.total ?? ""), w.held]; })];
+    ...[...held.map((id) => [id, w.held] as const), ...unaccepted.map((id) => [id, w.unaccepted] as const)].map(([id, why]): Cell[] => { const i = byId.get(id), d = i ? (JSON.parse(i.body_json) as { issue_date?: string }).issue_date : null; return [id, i?.vendor ?? "", i?.invoice_no ?? "", day(d), i?.currency ?? "", amount(i?.total ?? ""), why]; })];
   const sheets: Sheet[] = [
     { name: w.lines, head: w.line_head, wide: [30, 18, 13, 13, 9, 12, 26, 13, 10, 8, 13, 13, 16, 13, 16], rows: lines },
     { name: w.paid, head: w.paid_head, wide: [13, 30, 18, 9, 13, 14, 16], rows: paid },

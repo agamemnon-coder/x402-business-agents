@@ -36,7 +36,7 @@ label here is stronger than its record.
 **Setting it up.** Each company connects its own systems in Purser Cloud, Connections (each card shows what is
 connected, not connected, or not available yet). What the platform registers once (OAuth apps, redirect URIs, secrets,
 costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail or Outlook:
-[email-forwarding.md](email-forwarding.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
+[email-forwarding.md](email-forwarding.md). A booked invoice as a UBL file for Moneybird, e-Boekhouden and others, without a link: [ubl-for-bookkeeping.md](ubl-for-bookkeeping.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
 
 ## What you can build today
 

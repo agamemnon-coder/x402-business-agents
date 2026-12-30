@@ -118,6 +118,8 @@ function bValue(path: string, param: string): string | null {
     // An ended pilot's deletion receipt: one of its form; B is no pilot and has none.
     receipt: "rbravoBRAVObravoBRAVObravoBRAVO00",
     format: "xero", kind: "bills", name: "trial", view: "accounts", key: "bravo", seed: "bravo", part: "manifest", link: "bravo",
+    // A file for the bookkeeping package (30 Dec 2026) has a number per company (another company's real one: test/book-files.test.ts).
+    n: "4711",
     // A month's kept report (governance, 22 Dec 2026): a month B has one of, naming B's supplier (beforeAll).
     month: "2026-11",
     // A public Know Your Agent lookup names the company by its address: B's.

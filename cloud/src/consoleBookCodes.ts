@@ -28,7 +28,7 @@ export const BOOK_CODES_WORDS = {
     b_hand: "If this bill does charge Dutch VAT, book it by hand in your bookkeeping package.",
     b_again: "Start again from the bill", gone: "someone who no longer has access here", erased: "an erased person",
     b_done: "Booking changed.", b_was: "How it was booked before", b_by: "{by}, {at}: {why}", b_list: "Your accounts and codes",
-    left_1: "1 bill needs a code and is not in the files.", left: "{n} bills need a code and are not in the files.", codes_link: "Accounts and codes",
+    left_1: "1 bill needs a code and is not in the files.", left: "{n} bills need a code and are not in the files.", codes_link: "Accounts and codes", ubl: "Download as UBL", ubl_s: "For your bookkeeping package, with the supplier's PDF inside. Purser does not remember that you took this one.",
   },
   nl: {
     h: "Rekeningen en codes", lede: "Je eigen grootboekrekeningen, btw-codes en kostenplaatsen. Purser gebruikt ze in elk bestand voor je boekhouding.", back: "Boeken",
@@ -47,7 +47,7 @@ export const BOOK_CODES_WORDS = {
     b_hand: "Staat er wel Nederlandse btw op deze factuur, boek de factuur dan met de hand in je boekhoudpakket.",
     b_again: "Opnieuw beginnen vanaf de factuur", gone: "iemand die hier geen toegang meer heeft", erased: "een verwijderde persoon",
     b_done: "Boeking gewijzigd.", b_was: "Hoe het eerder geboekt was", b_by: "{by}, {at}: {why}", b_list: "Jouw rekeningen en codes",
-    left_1: "1 factuur mist een code en staat niet in de bestanden.", left: "{n} facturen missen een code en staan niet in de bestanden.", codes_link: "Rekeningen en codes",
+    left_1: "1 factuur mist een code en staat niet in de bestanden.", left: "{n} facturen missen een code en staan niet in de bestanden.", codes_link: "Rekeningen en codes", ubl: "Downloaden als UBL", ubl_s: "Voor je boekhoudpakket, met de PDF van de leverancier erin. Purser onthoudt niet dat je deze ophaalde.",
   },
 } as const;
 
@@ -236,8 +236,11 @@ async function bookingCard(id,moved){
   function show(told){
     const go=bkMay(who)&&B.in_books?btn(bkw('b_go'),''):null;if(go)go.onclick=()=>form();
     const was=B.changes.length?el('details','bk-was',[el('summary','',bkw('b_was')+' ('+B.changes.length+')'),...B.changes.slice().reverse().map((x)=>el('div','bk-old',[el('p','vx-fine',bkw('b_by',{by:bkBy(x.by),at:day(x.at),why:x.reason})),...x.before.map((l)=>bkLine(l,own,B.currency))]))]):null;
+    ${/* The document as UBL (./bookUbl.ts), once it is booked: one file, beside the ZIP of the files page. */""}
+    const ubl=B.in_books?btn(bkw('ubl'),'mini','download'):null,err=el('div','');err.setAttribute('role','status');
+    if(ubl)ubl.onclick=async()=>{ubl.disabled=true;err.replaceChildren();try{await download('/v1/invoices/'+encodeURIComponent(id)+'/ubl',String(id+'_'+(B.invoice_no||'')).replace(/[^\w.-]+/g,'-')+'.xml')}catch(e){if(!(e instanceof Expired))err.replaceChildren(note(e.message,'bad'))}finally{ubl.disabled=false}};
     const link=el('a','',bkw('b_list'));link.href='#/books/codes';
-    card.replaceChildren(...[el('h2','',B.in_books?bkw('b_h'):bkw('b_h_not')),B.in_books?null:el('p','vx-fine',bkw('b_not')),...(B.in_books?B.lines.map((l)=>bkLine(l,own,B.currency)):[]),told||null,go?el('div','row2',[go,link]):null,was].filter(Boolean))}
+    card.replaceChildren(...[el('h2','',B.in_books?bkw('b_h'):bkw('b_h_not')),B.in_books?null:el('p','vx-fine',bkw('b_not')),...(B.in_books?B.lines.map((l)=>bkLine(l,own,B.currency)):[]),told||null,go?el('div','row2',[go,link]):null,was,ubl?el('div','bk-ubl',[ubl,el('p','vx-fine',bkw('ubl_s')),err]):null].filter(Boolean))}
   show();return card}
 ${/** On the Books page, under the files: how many bills are not in them, and the way to the codes. */ ""}
 function codesLine(){const p=el('p','bk-left');const a=el('a','',bkw('codes_link'));a.href='#/books/codes';p.append(a);
@@ -262,7 +265,7 @@ export const BOOK_CODES_CSS = `
 .bk-edit { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; } .bk-edit legend { padding: 0; font-weight: 600; }
 .bk-edit .form-row > div { flex-basis: 100%; }
 .bk-card [aria-invalid=true] { outline: 2px solid var(--bad); outline-offset: 2px; }
-.bk-card .row2 { align-items: center; }
+.bk-card .row2 { align-items: center; } .bk-ubl { margin-top: 18px; }
 .bk-was { margin-top: 12px; } .bk-was summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 640px) {
   .bk-row { grid-template-columns: minmax(0, 1fr) auto; } .bk-row > .ic { display: none; } .bk-why { grid-column: 1 / -1; }
