@@ -123,7 +123,7 @@ With a few small companies it is some cents.
 
 - **What happened since the last night.** Up to a day is lost, and more when nights failed.
 - **The data centre.** The backups are three copies in the same one as the share, and in the same resource group. When it burns down, or the group is deleted, both are gone.
-- **The rule can be taken away.** It is not locked. Whoever manages the resource group can shorten it or remove it. The server and the drill cannot.
+- **The rule can be taken away.** It is not locked. Whoever manages the resource group can shorten it, remove it, or delete the whole storage account with every set in it. The server and the drill cannot.
 - **A stolen server.** It cannot change or delete a set for 14 days; from then until Azure deletes it, after 35, it can. It can write sets that are not true, and the drill finds them good when they agree with themselves. The head of an audit log can be compared with `auditCopy`, where that is on.
 - **A mistake that goes unseen for more than 35 days** is in every set by then.
 - **The keys.** They have a protection of their own: 30 days in which a deleted one can be brought back. A lost key makes the documents of every backup unreadable.
@@ -146,7 +146,7 @@ None of them: the part is off. Some of them, a wrong one, or a name that only be
 ## Switching it off
 
 Take `backup` out of `AZURE_PARTS` and run `new version`. The server makes no more backups, and its rights on both containers are taken away. **The sets still end after 35 days**, by Azure's own rule: take what you want to keep out first, or delete the rule `old-backups`. The job goes on once a week and
-says `too_old` soon; delete `purser-backup-drill` in the portal, and the identity of the same name. To delete the sets earlier, delete the rule on the container first. While it keeps one, the storage account cannot be deleted either.
+says `too_old` soon; delete `purser-backup-drill` in the portal, and the identity of the same name. To delete the sets earlier, delete the rule on the container first. Whoever manages the account can delete all of it, sets and all: the rule is not locked, and "[unlocked policies don't provide delete protection](https://learn.microsoft.com/azure/storage/blobs/immutable-container-level-worm-policies#scenarios)".
 
 ## Not tried
 
