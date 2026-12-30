@@ -2,6 +2,7 @@
 // engine as their ELSEWHERE (cloud/src/aiReader.ts): nobody else keeps the data, so the sentences about Cloudflare are put
 // right. The sentences are the live product's own; test/local-start.test.ts reads the pages after it and finds none left.
 import type { Elsewhere } from "../../cloud/src/aiReader.js";
+import { connectHere } from "./connect.js";
 
 const RIGHT: readonly (readonly [RegExp, string])[] = [
   [/ is not tied to the EU: Cloudflare may keep it in another region\./g, " is on this computer."],
@@ -12,6 +13,9 @@ const RIGHT: readonly (readonly [RegExp, string])[] = [
   [/Cloudflare versleutelt het in opslag/g, "het is zo privé als de schijf van deze computer"],
   // Nothing here makes a backup, so nothing keeps what was deleted.
   [/ (?:The backups keep a deleted message|De back-ups bewaren een verwijderd bericht)[^"]*/g, ""],
+  // The address and the token are for any AI program here, LM Studio first.
+  [/Purser's address for Claude/g, "Purser's address for your AI"], [/Het adres van Purser voor Claude/g, "Het adres van Purser voor je AI"],
+  [/Claude's connection with it/g, "the connection with it"], [/de koppeling van Claude ermee/gi, "de koppeling ermee"],
   [/\bCloudflare\b/g, "Purser"], [/\bD1\b/g, "SQLite"],
 ];
 const NONE = "scripts/local.ts";
@@ -22,7 +26,7 @@ const NONE = "scripts/local.ts";
  */
 export function onThisComputer(slug: string): () => Elsewhere {
   const it: Elsewhere = {
-    reader: null, own: true, madeUp: [slug],
+    reader: null, own: true, madeUp: [slug], connect: connectHere,
     named: (text) => RIGHT.reduce((t, [was, is]) => t.replace(was, is), text),
     backups: {
       en: { kind: "Backups", how_long: "None", then: "No backup is made. Copy the folder yourself while Purser is stopped", rule: NONE },

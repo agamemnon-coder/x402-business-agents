@@ -43,24 +43,19 @@ Other people on the network cannot open it, and Purser itself sends nothing to a
 the folder's files; on Windows that folder is your own user's. Nothing makes a backup: to have one, copy the folder while Purser is
 stopped.
 
-## Connect a local AI, such as Qwen in LM Studio
+## Let LM Studio, or another AI program, read your books
 
-Your AI can read this company's books and, if you allow it, put a payment forward. It can never approve or pay: that takes you.
+An AI program that speaks MCP can read this company's books and, if you allow it, put a payment forward. It can never approve or pay:
+that takes you.
 
-1. In Purser, open **Connections**, then **Connect your AI**. Give the token a name, tick **May propose payments** if you want
-   that, press **Make a token** and copy it. It is shown once.
-2. In LM Studio (0.3.17 or newer), open the **Program** tab on the right, then **Install**, **Edit mcp.json**, and put this in, with
-   your own token:
+1. In Purser: **Connections**, then **Connect your AI**, then **Make a token**. It reads only, unless you tick **May propose payments**.
+2. Press **Add to LM Studio** (LM Studio 0.3.17 or newer) and confirm there.
+3. In LM Studio, open a chat with a model that can use tools, such as Qwen, switch `purser` on, and ask: "Which invoices need me?"
 
-   ```json
-   { "mcpServers": { "purser": { "url": "http://localhost:8787/mcp", "headers": { "Authorization": "Bearer YOUR-TOKEN" } } } }
-   ```
-
-3. Load a model that can use tools, such as a Qwen one, switch `purser` on in the chat, and ask: "Which invoices need me?"
-
-Any program that speaks MCP over HTTP can use the same address and token. The address on the page is the right one if you chose
-another port. `test/browser/local.check.ts` tries it with a client of its own; LM Studio itself has not been tried on record.
-Your AI is a guest here: it does not read the invoices that come in. Purser's own reader does that.
+Does the button do nothing, or do you use another program? Under it is the text for its `mcp.json`, with your token and address in it.
+Give the model room for at least 8,000 tokens (its context length); 16,000 is better. Purser keeps what it sends here short for that:
+all its tools take about 1,600 tokens, and a list of ten invoices about 400. LM Studio itself has not been tried on record:
+`test/browser/local.check.ts` uses the link and the token with a client of its own.
 
 ## What is different from Purser Cloud
 

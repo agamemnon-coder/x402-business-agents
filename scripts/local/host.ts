@@ -27,6 +27,7 @@ import { hasStarted, newStarterLink } from "../../cloud/src/starterLink.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like, type Sql } from "../../cloud/src/store.js";
 import type { Bindings } from "../../cloud/src/worker.js";
 import { oneNameOnly } from "../../src/db/fileId.js";
+import { shortMcp } from "./mcp.js";
 import { onThisComputer } from "./words.js";
 
 const at = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -164,7 +165,7 @@ export async function startLocal(o: { dir: string; port: number; lock: LeaseStor
 
     const http = new HttpHost({ port: s.port, address: s.address, origin, trusted: null });
     await http.listen();
-    http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), () => host.db.prepare("SELECT 1").bind().first());
+    http.serve(async (req) => (await assets.first(req)) ?? shortMcp(req, await worker.fetch(req, bindings, ctx)), () => host.db.prepare("SELECT 1").bind().first());
     const crons = startCrons({ ...(await dailyKept(sql)), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
     return { origin, open, stop: async () => {
       const ended = crons.stop();

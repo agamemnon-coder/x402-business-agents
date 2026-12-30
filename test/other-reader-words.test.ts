@@ -102,7 +102,7 @@ describe("the pages' own sentences", () => {
     const live = await texts({ consolePage, approveViewPage, sealedData, retentionHere, engineStands });
     vi.resetModules();
     const id = <T>(x: T): T => x;
-    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE, useDeployment: () => undefined }));
+    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, connectPiece: () => "", named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE, useDeployment: () => undefined }));
     const [a, b, c, d] = await Promise.all([import("../cloud/src/console.js"), import("../cloud/src/approveView.js"), import("../cloud/src/yourData.js"), import("../cloud/src/engine/placed.js")]);
     const without = await texts({ consolePage: a.consolePage, approveViewPage: b.approveViewPage, sealedData: c.sealedData, retentionHere: c.retentionHere, engineStands: d.engineStands });
     vi.doUnmock("../cloud/src/aiReader.js"); vi.resetModules();

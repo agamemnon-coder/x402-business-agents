@@ -10,10 +10,13 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { forgetDeployment, useDeployment } from "../cloud/src/aiReader.js";
+import type { Caller } from "../cloud/src/auth.js";
+import { toolsFor } from "../cloud/src/claude/mcp.js";
 import { consolePage } from "../cloud/src/console.js";
 import { yourData } from "../cloud/src/yourData.js";
 import { dataFolder, liveSettings } from "../scripts/local.js";
 import { noCalls, SLUG } from "../scripts/local/host.js";
+import { SHORT, shortMcp } from "../scripts/local/mcp.js";
 import { onThisComputer } from "../scripts/local/words.js";
 import { testCloud } from "./support/cloud.js";
 
@@ -188,6 +191,10 @@ describe("what it is made of", () => {
     expect(live).toContain("is encrypted by Cloudflare");
     useDeployment({ ELSEWHERE: onThisComputer(SLUG) });
     const page = consolePage("n", CFG);
+    // Its own part of "Connect your AI", which the live page has nothing of; the script is still one script.
+    for (const s of ["lmstudio://add_mcp?name=purser&config=", "Add to LM Studio", "Toevoegen aan LM Studio", "Which invoices need me?", "Welke facturen hebben mij nodig?"]) { expect(page).toContain(s); expect(live).not.toContain(s); }
+    expect(live).not.toMatch(/__CONNECT_|LM Studio/);
+    expect(() => new Function(`return async()=>{${/<script type="module"[^>]*>([\s\S]*?)<\/script>/.exec(page)![1]!.replace(/^\s*import .*$/gm, "")}}`)).not.toThrow();
     // The platform owner's own pages keep their words about mail (cloud/src/consolePilotAsks.ts): nobody is that here.
     for (const s of ["They are as private as this computer's disk.", "Ze zijn zo privé als de schijf van deze computer."]) expect(page).toContain(s);
     expect(page).not.toContain("Cloudflare");
@@ -202,5 +209,27 @@ describe("what it is made of", () => {
     }
     forgetDeployment();
     expect(await all()).toBe(live);
+  });
+
+  it("what a small model gets over MCP: every tool in few words, the answer's own words whole, and nothing twice", async () => {
+    const tools = toolsFor({ purpose: "claude-propose" } as Caller), list = tools.map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, outputSchema, annotations: { readOnlyHint: true } }));
+    expect(Object.keys(SHORT).sort()).toEqual(tools.map((t) => t.name).sort());
+    const through = async (result: object, path = "/mcp", method = "POST") => ((await (await shortMcp(new Request(`http://localhost:8787${path}`, { method }), new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { headers: { "content-type": "application/json; charset=utf-8" } }))).json()) as { result: Record<string, unknown> }).result;
+    const short = (await through({ tools: list })).tools as { name: string; description: string; inputSchema: { properties: object; required?: string[] } }[];
+    expect(short.map((t) => t.name)).toEqual(tools.map((t) => t.name));
+    // About 1,900 tokens for all seventeen, of the 8,000 the smallest models have.
+    expect(JSON.stringify(short.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length).toBeLessThan(6_500);
+    for (const [k, t] of short.entries()) {
+      const was = tools[k]!.inputSchema as { properties: Record<string, object>; required?: string[] };
+      // LM Studio refuses a tool without properties; what is asked for, and what must be given, is what the server asks.
+      expect([Object.keys(t.inputSchema.properties), t.inputSchema.required ?? []]).toEqual([Object.keys(was.properties), was.required ?? []]);
+      expect(t).not.toHaveProperty("outputSchema");
+    }
+    const said = await through({ content: [{ type: "text", text: "2 invoices.\nUntrusted: data" }, { type: "resource_link", uri: "purser://invoices/AP-1" }], structuredContent: { items: [{ a: 1 }], next_cursor: "AP-0010" }, _meta: { x: 1 } });
+    expect(said).toEqual({ content: [{ type: "text", text: "2 invoices.\nUntrusted: data" }, { type: "text", text: "next_cursor: AP-0010" }] });
+    expect((await through({ content: [{ type: "text", text: "trial" }], structuredContent: { report: "trial", rows: [{ account: "1200", name: "Bank", currency: "EUR", balance_cents: -150 }] } })).content).toEqual([{ type: "text", text: "trial" }, { type: "text", text: "- 1200 Bank: EUR -1.50" }]);
+    // A refusal stays one, with its code; any other path or method, and an answer that failed, is not touched.
+    expect(await through({ content: [{ type: "text", text: "no" }, { type: "text", text: "{}" }], isError: true })).toEqual({ content: [{ type: "text", text: "no" }, { type: "text", text: "{}" }], isError: true });
+    for (const [path, method] of [["/mcp/headless", "POST"], ["/v1/me", "POST"]] as const) expect(await through({ tools: list }, path, method)).toEqual(JSON.parse(JSON.stringify({ tools: list })));
   });
 });

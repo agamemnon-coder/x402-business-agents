@@ -17,6 +17,8 @@ export interface Elsewhere {
   madeUp: readonly string[];
   /** It runs on the person's own computer (scripts/local/words.ts), so no other company keeps the data: no row names one. */
   own?: true;
+  /** Pieces of page script for the card "Connect your AI" on that computer (scripts/local/connect.ts): after its forms, and after a token was made. */
+  connect?: { card: string; token: string };
   /** A sentence of ours with the right names in it. */
   named(text: string): string;
   /** What is true of copies there, for the row about backups. */
@@ -42,6 +44,8 @@ export const keeperRow = (): "cloudflare" | typeof AZURE => (given ? AZURE : "cl
 export const readerRow = (): "anthropic" | typeof AZURE => (otherReader() ? AZURE : "anthropic");
 /** A service that this deployment does not have: its row is not shown, not even as one that could be switched on. */
 export const notHere = (id: string): boolean => (given ? id === "cloudflare" || (given.own === true && id === AZURE) || (!!given.reader && (id === "anthropic" || id === "aws-bedrock")) : id === AZURE);
+/** What stands at one of those two places: nothing, wherever a host gives none. */
+export const connectPiece = (at: "card" | "token"): string => given?.connect?.[at] ?? "";
 /** A text about the reader or the keeper, and every text in a list. */
 export const named = (text: string): string => given?.named(text) ?? text;
 export const allNamed = <T>(v: T): T => (given ? JSON.parse(named(JSON.stringify(v))) as T : v);
