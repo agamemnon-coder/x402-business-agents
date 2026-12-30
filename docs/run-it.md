@@ -57,6 +57,7 @@ npm run passkey -- confirm <fingerprint> # the fingerprint the page shows once y
   `npm run approve -- <id> <first 8 hex> --reject`. Both show who is paid, how much and on which account. Neither approves.
 
 No keys and no passkey: `npm run judge` replays the recorded run and a simulated month.
+Purser's app with a company of your own, made-up money and no key: `npm run local` ([local.md](local.md)).
 
 ## Step by step
 

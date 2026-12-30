@@ -105,7 +105,8 @@ jobs:
         with:
           egress-policy: block
           # GitHub and Node, npm, the two base images (Docker Hub, Google's distroless), and Sigstore with the Actions OIDC
-          # token for the attestation.
+          # token for the attestation. Docker Hub hands out the same layer from its own host or from Amazon's (30 December: the
+          # second was not listed, and the build stopped); an image is taken by its digest, wherever it comes from.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -118,6 +119,7 @@ jobs:
             registry-1.docker.io:443
             auth.docker.io:443
             production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
             gcr.io:443
             pipelines.actions.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443

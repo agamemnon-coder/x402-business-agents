@@ -57,6 +57,8 @@ Open `/try`: pick an invoice, the agent pays it within its limit; above the limi
 one changed cent is refused, and the proof downloads. `npm run judge -- --check` builds every page once and exits
 (what CI runs). To check a recorded approval offline: `npm run verify-approval`.
 
+**The bookkeeping app itself, with a company of your own:** `npm run local`, on Windows, Mac or Linux: [local.md](local.md).
+
 ## The development environment
 
 The same clone is the development environment; the tests need no key and make no network call.
@@ -105,6 +107,7 @@ Nothing outside the folders you name:
 | Dependencies | `node_modules/` in the clone (and `worker/node_modules/`) | npm |
 | The ledger (SQLite) | `data/kit11.sqlite` in the clone | `KIT11_DB` names another file |
 | Owner key, mandate keys, agent credentials | the keys folder, which must lie outside the repository | `KIT11_KEYS_DIR` |
+| Your company, with `npm run local` | your own data folder ([which one](local.md#where-your-data-is-and-how-to-remove-it)) | `--data` |
 | Pages, screenshots, run records written by CLIs | under `docs/`, `test-results/` and `coverage/` in the clone, only when you run those commands | the command's arguments |
 
 Nothing is installed system-wide, and nothing runs at install time beyond the dependencies' own install scripts from

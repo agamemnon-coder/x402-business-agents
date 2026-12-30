@@ -793,11 +793,11 @@
       ],
       "facts": {
         "workflows": 50,
-        "actions": 351,
-        "pinned_by_sha": 350,
-        "with_version_comment": 350,
+        "actions": 355,
+        "pinned_by_sha": 354,
+        "with_version_comment": 354,
         "harden_runner_steps": 102,
-        "jobs": 104,
+        "jobs": 106,
         "jobs_blocking_egress": 72,
         "jobs_auditing_egress": 30
       },

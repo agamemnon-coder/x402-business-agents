@@ -55,6 +55,7 @@
     "cloud:tenant-check": "tsx scripts/cloud-tenant-check.ts",
     "try:load": "tsx scripts/load-try.ts",
     "try:concurrent": "tsx scripts/try-concurrent.ts",
+    "local": "node --import tsx scripts/local.ts",
     "mcp:local": "tsx scripts/mcp-local.ts",
     "mcp:demo": "tsx scripts/mcp-stdio.ts",
     "mcp:firewall": "tsx src/cli/mcpFirewall.ts",

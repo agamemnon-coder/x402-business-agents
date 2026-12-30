@@ -19,6 +19,8 @@ const gone = (e: unknown): boolean => ["ENOENT", "ENOTDIR"].includes(String((e a
 const etagOf = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 async function syncFolder(dir: string): Promise<void> {
+  // Windows refuses this for a folder (EPERM); NTFS keeps its own journal of names.
+  if (process.platform === "win32") return;
   const h = await open(dir, "r");
   try { await h.sync(); } finally { await h.close(); }
 }

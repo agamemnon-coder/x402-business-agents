@@ -58,6 +58,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 **Developers**
 
 - [install.md](install.md): install, the five-minute quick start (no keys, offline), the development environment, uninstall.
+- [local.md](local.md): Purser on your own computer, with a company of your own and made-up money; how to connect a local AI.
 - [how-it-works.md](how-it-works.md): the code in 5 files, and one payment end to end.
 - [architecture.md](architecture.md): the layers a payment crosses, where each part runs, where the data lives.
 - [integrations/README.md](integrations/README.md): every way in or out, each labelled, with a quickstart; the clients are [sdk/typescript](../sdk/typescript/README.md) and [sdk/python](../sdk/python/README.md).
@@ -300,6 +301,7 @@ the longer list.
 ## Operations
 
 - [install.md](install.md): install, the five-minute quick start (no keys, offline), the development environment, and uninstall.
+- [local.md](local.md): Purser on your own computer, with a company of your own and made-up money; how to connect a local AI.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
 - [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the release notes are [releases/v1.2.0.md](releases/v1.2.0.md) and [releases/v1.1-submission.md](releases/v1.1-submission.md).
