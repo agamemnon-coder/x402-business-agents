@@ -1,0 +1,107 @@
+{
+  "note": "Prepared on 30 December 2026 for a person to check and confirm; it counts for nothing here. The facts under read were read by software (Claude), each on the page and the day beside it. The register says that a person read them, so two things are left open on purpose: whether Microsoft Corporation is on the Data Privacy Framework's list (dpf_checked: \"YYYY-MM-DD: listed\" or \"YYYY-MM-DD: not listed\"), and the day that person read the links (checked: \"YYYY-MM-DD\"). Then this row takes the place of azure-content-safety in docs/compliance/third-parties.json, with what infra/azure/services/shield.md says belongs to the same change, and npm run compliance:controls and npx tsx scripts/compliance-map.ts write the pages.",
+  "row": {
+    "id": "azure-content-safety",
+    "name": "Microsoft (Azure AI Content Safety)",
+    "service": "Only in the separate sandbox on Azure, for made-up companies and test money: says of an invoice's text whether it tries to steer the software that reads it (Prompt Shields). The live product has no way to it",
+    "functions": [
+      "Gives one more opinion on an invoice's text, which can only hold the invoice for a person; never clears, approves or pays"
+    ],
+    "criticality": "optional",
+    "hosts": [],
+    "configured_hosts": "The owner's own Azure resource, <resource>.cognitiveservices.azure.com, only when its two settings are on that sandbox (infra/azure/services/shield.md)",
+    "data_shared": [
+      {
+        "level": "Restricted",
+        "what": "The text of an invoice of a made-up company that nothing else holds, with the names and account numbers printed in it; not the file, not the e-mail it came in, not the company's name beside it"
+      }
+    ],
+    "location": "Sweden Central, the region of the resource. Microsoft writes that the text stays in the region chosen and is not stored",
+    "contract": "none negotiated: Azure's standard terms on the owner's subscription",
+    "substitutes": "Leave it off: Purser's own screen of the text (src/policy/injection.ts) runs either way",
+    "transfer": {
+      "contracting_entity": "Microsoft Ireland Operations Limited (for a customer in the Netherlands, by Microsoft's sample of its Customer Agreement)",
+      "entity_country": "IE",
+      "data_country": "SE",
+      "dpf_checked": "not checked",
+      "mechanism": "The EU standard contractual clauses of 2021 between Microsoft Ireland Operations Limited and Microsoft Corporation, for what still leaves the EU (Microsoft Products and Services Data Protection Addendum of 1 November 2026, Data Transfers), which also says that Microsoft is certified to the EU-US Data Privacy Framework",
+      "links": [
+        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy",
+        "https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability",
+        "https://www.microsoft.com/licensing/docs/view/Microsoft-Customer-Agreement---Samples",
+        "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+        "https://www.microsoft.com/licensing/terms/product/PrivacyandSecurityTerms/MCA",
+        "https://aka.ms/subprocessor",
+        "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-transfers-for-all-services",
+        "https://www.dataprivacyframework.gov/participant/6474"
+      ],
+      "not_verified": [
+        "the company on Purser's own subscription, and which agreement it accepted: the sample for the Netherlands is of March 2023, Microsoft's payment page for the Netherlands also names Microsoft B.V. on invoices, and its older Online Subscription Agreement names Microsoft Corporation on the page that opened; the invoice of the subscription names it",
+        "that Prompt Shields is none of the features that work outside the region of the resource: the page on privacy says that all text stays in the region, the page on regions says that some features are routed elsewhere and does not name them",
+        "whether the free tier (F0) falls under the EU Data Boundary: Microsoft says that only paid services that are generally available do, and that free trials do not",
+        "what Microsoft's system logs keep of a request: the pages say that the text is not stored, and that personal data in logs can leave the EU under a pseudonym",
+        "the region of the resource itself: none has been made; Sweden Central is where it is planned"
+      ]
+    },
+    "code": [
+      "cloud/node-host/azure/shield.ts",
+      "src/ap/textOpinion.ts"
+    ]
+  },
+  "read": [
+    {
+      "fact": "Content Safety stores no input text during detection, trains on none, and makes none available to Microsoft's people for review; only a customer's own blocklists are stored, and Purser has none",
+      "page": "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy",
+      "page_dated": "2026-11-24",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "Text sent to it stays in the region chosen and is not transmitted to other regions",
+      "page": "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy",
+      "page_dated": "2026-11-24",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "Prompt Shields is offered in Sweden Central. Some features need global or data zone routing and can be processed outside the region; the page does not say which",
+      "page": "https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability",
+      "page_dated": "2026-11-30",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "The agreement for a customer in the Netherlands is with Microsoft Ireland Operations Limited, under Irish law, and takes in the Data Protection Addendum",
+      "page": "https://www.microsoft.com/licensing/docs/view/Microsoft-Customer-Agreement---Samples",
+      "page_dated": "2023-03",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "Transfers out of the EU are under the standard contractual clauses of 2021; Microsoft is certified to the EU-US Data Privacy Framework; a new subprocessor for customer data is announced 6 months ahead, one for AI 30 days ahead with a way to leave it off",
+      "page": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+      "page_dated": "2026-11-01",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "Content Safety is in the list of Azure's Core Services, and Azure services that can be deployed in a region of the EU Data Boundary belong to it",
+      "page": "https://www.microsoft.com/licensing/terms/product/PrivacyandSecurityTerms/MCA",
+      "page_dated": "not shown on the page",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "Customer data can still leave the EU in rare cases: access from elsewhere by Microsoft's staff for a repair, and the investigation of an attack",
+      "page": "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-transfers-for-all-services",
+      "page_dated": "2026-12-09",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "The list of subprocessors names none for Content Safety by name. It does name one for any online service (Akamai, for delivery and network traffic, worldwide), five AI companies for Microsoft Online Services as a whole, and the companies that lend Microsoft staff",
+      "page": "https://aka.ms/subprocessor",
+      "page_dated": "2026-12-09",
+      "read_on": "2026-12-30"
+    },
+    {
+      "fact": "The list shows Microsoft Corporation as active under the EU-US Data Privacy Framework, for data other than of staff too; its next certification is due on 31 August 2027",
+      "page": "https://www.dataprivacyframework.gov/participant/6474",
+      "page_dated": "not shown on the page",
+      "read_on": "2026-12-30"
+    }
+  ]
+}

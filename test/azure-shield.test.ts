@@ -13,6 +13,8 @@ import { engineStubs } from "../cloud/src/engine/client.js";
 import { d1Sql } from "../cloud/src/store.js";
 import { TEXT_MAX } from "../src/ap/textBounds.js";
 import type { NoTextOpinion, TextOpinion } from "../src/ap/textOpinion.js";
+import { fallbackRecorded } from "../src/compliance/recordedServices.js";
+import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
 import { CO, envOf, seedCloud } from "./support/nodeHostWorld.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
@@ -76,6 +78,25 @@ describe("the settings", () => {
   it("takes its token from the container's managed identity, and says so when there is none", () => {
     expect(() => shieldToken(settings, {})).toThrow(/no managed identity/);
     expect(shieldToken(settings, { IDENTITY_ENDPOINT: "http://127.0.0.1:1/token", IDENTITY_HEADER: "h" })).toHaveProperty("get");
+  });
+});
+
+describe("the row prepared for a person to confirm (docs/compliance/prepared/azure-content-safety.json)", () => {
+  interface Prepared { note: string; row: { id: string; contract: string; criticality: string; transfer: TransferRow }; read: { fact: string; page: string; page_dated: string; read_on: string }[] }
+  const { note, row, read } = JSON.parse(readFileSync("docs/compliance/prepared/azure-content-safety.json", "utf8")) as Prepared;
+  it("counts for nothing yet: what a person has to look at is open, and the register and the switch still say no", () => {
+    expect(note).toMatch(/for a person to check/);
+    expect([row.id, row.criticality]).toEqual(["azure-content-safety", "optional"]);
+    expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
+    const held = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; transfer?: TransferRow }[] }).providers.find((p) => p.id === row.id);
+    expect(transferGaps(held?.transfer)).toContain("the day it was checked");
+    expect(fallbackRecorded("azure-content-safety")).toBe(false);
+  });
+  it("needs those two and nothing else; every fact names its page and the day, and every page is a link of the row", () => {
+    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05" })).toEqual([]);
+    expect(row.contract).toMatch(/^none/);
+    expect(JSON.stringify(row)).not.toMatch(/not recorded|not in use/i);
+    for (const f of read) expect([f.read_on, f.page_dated !== "", row.transfer.links?.includes(f.page)], f.fact).toEqual(["2026-12-30", true, true]);
   });
 });
 

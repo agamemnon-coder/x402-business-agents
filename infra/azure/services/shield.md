@@ -5,7 +5,7 @@ sentences in every invoice (`src/policy/injection.ts`). With this part the [Node
 Safety, whose [Prompt Shields](https://learn.microsoft.com/azure/ai-services/content-safety/concepts/jailbreak-detection) was made for it. If it
 says yes, or says nothing, the invoice waits for a person.
 
-**State on 29 December 2026: written and tested against stand-ins, never run on Azure, and it cannot be switched on yet.** Test money only, as
+**State on 30 December 2026: written and tested against stand-ins, never run on Azure, and it cannot be switched on yet.** Test money only, as
 the whole sandbox. The live product on Cloudflare has no way to it.
 
 ## What it does for a customer
@@ -35,6 +35,10 @@ Neither set: it is off. One of them, or a wrong one: the server does not start (
 `azure-content-safety` in [third-parties.json](../../../docs/compliance/third-parties.json) is complete, which today it is not. That is Purser's rule
 for every optional service: no invoice's text goes to a company the register does not describe in full.
 
+The row is [prepared](../../../docs/compliance/prepared/azure-content-safety.json) (30 December 2026), with each fact, its page and its date. Software read those
+pages. The register says that a person did, so two things in it are left to a person: to look Microsoft Corporation up on the
+[framework's list](https://www.dataprivacyframework.gov/participant/6474), and to read the links and write down the day. The row also lists what the pages could not show.
+
 The same change that completes the row says `optional` in it instead of `not-in-product`, says `true` in `src/compliance/recordedServices.ts`, and moves the
 service from `NEVER` to `RULES` in `cloud/src/whoGets.ts`, for this sandbox only: otherwise its companies would not see on their own page that Microsoft gets
 the text. It also takes `not_yet` out of the line for `shield` in [parts.json](../parts.json): until then a run with `shield` in `AZURE_PARTS` is refused before anything is
@@ -46,7 +50,9 @@ After that, to switch it on: add `shield` to the variable `AZURE_PARTS` and run 
 
 The text of the invoice, as Purser's checks read it, and nothing else: not the file, not the e-mail it came in, not whose invoice it is. The names
 and account numbers printed in it do go. Microsoft [writes](https://learn.microsoft.com/azure/ai-foundry/responsible-ai/content-safety/data-privacy) that Content
-Safety stores no text, trains on none, shows none to its people, and works in the region of the resource (page of 27 February 2026).
+Safety stores no text, trains on none, shows none to its people, and works in the region of the resource (page of 24 November 2026). Its
+[page on regions](https://learn.microsoft.com/azure/ai-services/content-safety/region-availability) (30 November 2026) offers Prompt Shields in Sweden Central, and
+says that some features are processed outside the region without naming them. That Prompt Shields is none of those was not confirmed.
 
 A company that chose to read without AI sends nothing here either. Its invoices are then decided on by Purser's own checks, as without this part.
 Its choice is read again at every check, because it can change. If it cannot be read, even once, the invoice waits until an owner has looked at it,
@@ -69,6 +75,7 @@ List price for Sweden Central before VAT, from Microsoft's [retail price list](h
 | The longest text there is | 110 records, 0.04 euro |
 
 There is a free tier (`sku: 'F0'`): 5,000 records a month, then it stops answering, and every invoice waits for a person.
+Microsoft keeps only paid services inside its [EU Data Boundary](https://learn.microsoft.com/privacy/eudb/eu-data-boundary-transfers-for-all-services); whether this tier counts as one it does not say.
 
 ## What it does not protect
 
