@@ -172,7 +172,9 @@ module auditCopy 'services/auditCopy.bicep' = if (contains(on, 'auditCopy')) {
   params: {
     location: location
     tags: union(tags, { part: 'auditCopy' })
+    store: values.?auditCopy.?store ?? 'file'
     networkName: names.network
+    blobsAccount: names.blobs
     registryName: names.registry
     serverIdentity: names.server
     image: setupImage

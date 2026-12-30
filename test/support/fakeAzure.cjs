@@ -49,7 +49,7 @@ if (line.startsWith("deployment group")) {
   }
   if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
   if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
-  // The copy of the audit logs comes with the job that makes its tables (infra/azure/services/auditCopy.bicep).
+  // The copy of the audit logs comes with the job that sets it up (infra/azure/services/auditCopy-job.bicep).
   if (one === "parts" && w.partsGiven.on.value.includes("auditCopy")) w.jobs = { ...w.jobs, "purser-audit-copy": w.jobs?.["purser-audit-copy"] ?? [] };
   if (args[2] === "create" && line.includes("jobs.json")) w.jobsGiven = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   if (one === "foundation" && (w.fence ?? 0) > 0) { w.fence--; fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "Forbidden", "message": "about ${SUB}/x", "innererror": {"code": "ForbiddenByFirewall"}}]}`); }
@@ -115,6 +115,8 @@ if (args[0] === "rest") {
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-server") done({ properties: { principalId: w.principal ?? "33333333-3333-4333-8333-333333333333" } });
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab") { if (!w.lab) notFound(); done({ properties: { principalId: w.lab } }); }
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
+  // The roles somebody made here (owner.sh ready), and never Azure's own when only those are asked for.
+  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf"]).map((name) => ({ name })) : [{ name: "built-in" }]);
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-${w.jobs[m[1]].length}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();

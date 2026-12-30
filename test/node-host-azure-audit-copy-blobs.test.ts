@@ -103,16 +103,18 @@ describe("a full file", () => {
     expect(await Promise.all([c.refusal(), other.refusal()])).toEqual([null, null]);
     expect(store.rows(CO).map((r) => r.seq)).toEqual([1, 2, 3, 4, 5]);
   });
-  it("a full one that lost its end, or that the next does not follow from, is no answer", async () => {
-    const { db } = await grown(5), first = store.blobs.get(`${ROWS}/${FIRST}`)!, whole = first.bytes;
-    first.bytes = whole.subarray(0, whole.length - 146);
-    // The next one is not where it would have to be then, so the ledger looks ahead of the copy: it is filled up only if Azure lets it, and a full file takes nothing.
-    ledgers.write(db, 0);
-    expect(await (await copy().follow(CO, db)).refusal()).toBeNull();
-    first.bytes = whole;
-    const second = store.blobs.get(`${ROWS}/${CO}/000000000/000000000000005`)!;
+  it("one that does not follow from the full one before it is no answer", async () => {
+    const { db } = await grown(5), second = store.blobs.get(`${ROWS}/${CO}/000000000/000000000000005`)!;
     second.bytes = Buffer.from(line(5, C, B));
     expect(await (await copy().follow(CO, db)).refusal()).toBe(UNREAD_WORDS);
+  });
+  it("a full one that lost a row, which only a hand with more rights could do, is a copy that is behind: filled up from there, and an older ledger is still refused", async () => {
+    const { db } = await grown(5), first = store.blobs.get(`${ROWS}/${FIRST}`)!, older = ledgers.make(CO, 0, ledgers.copyOf(db));
+    ledgers.write(db, 1);
+    first.bytes = first.bytes.subarray(0, first.bytes.length - 146);
+    expect(await (await copy().follow(CO, db)).refusal()).toBeNull();
+    expect(store.files(CO)).toContain(`${CO}/000000000/000000000000004`);
+    expect(await (await copy().follow(CO, older)).refusal()).toBe(olderWords(7, 6));
   });
   it("more files than are looked through is no answer, and no endless search", async () => {
     store = new FakeCopyBlobs(0);

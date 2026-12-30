@@ -19,6 +19,8 @@ const text = (f: string) => readFileSync(`infra/azure/${f}`, "utf8"), LIST = JSO
 const names = LIST.parts.map((p) => p.name), part = (n: string) => LIST.parts.find((p) => p.name === n)!;
 /** The parts that can be on now, and each one's template in services/. */
 const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), template = (p: Part) => p.page.replace(/md$/, "bicep");
+/** A part's template and the ones it is made of. */
+const templates = (p: Part): string[] => { const of = (f: string): string[] => [f, ...[...text(f).matchAll(/^module \w+ '([\w-]+\.bicep)'/gm)].flatMap((m) => of(`services/${m[1]!}`))]; return of(template(p)); };
 
 /** As the what-if and the page both print it. */
 const price = (p: Part) => `${p.euro[0] === p.euro[1] ? p.euro[0] : p.euro.join(" to ")}${p.and ? `, and ${p.and}` : ""}`;
@@ -61,8 +63,9 @@ describe("none on, as it is until the owner says otherwise", { timeout: 60_000 }
     for (const [, name, file, how] of modules) expect([`services/${file}.bicep`, how]).toEqual([template(part(name!)), `if (contains(on, '${name}')) {`]);
     expect(text("app.bicep")).toMatch(/^param partSettings array = \[\]\nparam partSecrets array = \[\]$/m);
     // Every template of a part is reached from one that is compiled, and so is in the checksums.
-    const services = readdirSync("infra/azure/services").filter((x) => x.endsWith(".bicep")), compiled = services.filter((f) => ["foundation.bicep", "parts.bicep", "jobs.bicep"].some((t) => text(t).includes(`'services/${f}'`)));
-    for (const f of services) expect(compiled.includes(f) || compiled.some((c) => new RegExp(`^module \\w+ '${f}' =`, "m").test(text(`services/${c}`))), f).toBe(true);
+    const services = readdirSync("infra/azure/services").filter((x) => x.endsWith(".bicep")), reached = new Set(services.filter((f) => ["foundation.bicep", "parts.bicep", "jobs.bicep"].some((t) => text(t).includes(`'services/${f}'`))));
+    for (const c of reached) for (const f of services) if (new RegExp(`^module \\w+ '${f}' =`, "m").test(text(`services/${c}`))) reached.add(f);
+    expect([...reached].sort()).toEqual(services.sort());
   });
 });
 
@@ -240,7 +243,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
   });
 
   it("the setting by which a server is seen to have a part is one its template gives", () => {
-    for (const p of LIST.parts as (Part & { told?: string })[]) if (p.name !== "vault") expect([p.name, ["parts.bicep", p.page.replace(/md$/, "bicep")].some((f) => existsSync(`infra/azure/${f}`) && text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
+    for (const p of LIST.parts as (Part & { told?: string })[]) if (p.name !== "vault") expect([p.name, ["parts.bicep", ...(existsSync(`infra/azure/${template(p)}`) ? templates(p) : [])].some((f) => text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
   });
 
   it("a part that Azure does not make is left out with those that need it, the others go on, and the run ends red and says which", () => {
@@ -256,7 +259,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
 
   it("nothing is left out that is on in the server there is, or when Azure does not say which part it was; and with none left there is just the server", () => {
     const go = (more: object, parts: string) => { const r = rig(there(more), { fresh: true }); r.run("parts_same", { ...all({}, parts), SHOWN: "x" }); const o = r.run("parts"); return { o, r, asked: r.calls().match(/deployment group create[^\n]*parts\.json/g)!.length }; };
-    const world = there({}) as World, guarded = go({ failing: { auditCopy: true }, app: { ...world.app!, env: ["AZURE_AUDIT_COPY_HOST"] } }, "monitor auditCopy");
+    const world = there({}) as World, guarded = go({ failing: { auditCopy: true }, app: { ...world.app!, env: ["AZURE_AUDIT_COPY_BLOBS", "AZURE_AUDIT_COPY_IDENTITY"] } }, "monitor auditCopy");
     expect([guarded.o.status, guarded.asked, guarded.o.said]).toEqual([1, 1, expect.stringMatching(/auditCopy is on in the server there is now[\s\S]*a part was not made/)]);
     for (const odd of ["something-else", "None"]) expect(go({ failing: { mail: odd } }, "monitor mail")).toMatchObject({ asked: 1, o: { status: 1 } });
     const none = go({ failing: { mail: true } }, "mail"); expect([none.o.status, none.asked, none.o.said]).toEqual([0, 1, expect.stringContaining("No part is on beside the server")]);
@@ -349,6 +352,42 @@ describe("the copy of the audit logs: its tables are there before a server asks 
     const none = ready({}, "monitor evidence");
     expect(none.run("parts").status).toBe(0);
     expect(none.calls()).not.toMatch(/purser-audit-copy|setup\.tar/);
+  });
+
+  it("in files it needs a role that only the owner can make: looked for before anything is made, in the what-if already, and said with the command; in a database it needs none", () => {
+    for (const step of ["what_if", "parts"]) for (const [more, words] of [[{ ownRoles: [] }, /auditCopy needs a role that only the owner of the subscription can make[^\n]*bash owner\.sh ready/], [{ ownRoles: ["00000000-0000-4000-8000-000000000001"] }, /auditCopy needs a role/], [{ down: "roleDefinitions" }, /did not answer as expected about the roles that were made here/]] as const) {
+      const r = ready({ ...more }), o = r.run(step, all({}, "auditCopy"));
+      expect([o.status, o.said], step).toEqual([1, expect.stringMatching(words)]);
+      expect(r.calls()).not.toMatch(/deployment group create|jobs\/purser-audit-copy\/start/);
+      expect(visible(o.said)).not.toMatch(SECRETLY);
+    }
+    const first = rig({ ownRoles: [] } as unknown as World, { fresh: true }).run("what_if", { ...all({}, "auditCopy"), WHAT: "first start" });
+    expect([first.status, first.said]).toEqual([1, expect.stringContaining("auditCopy needs a role")]);
+    const database = { ...VALUES, auditCopy: { store: "database" } }, r = rig(there({ ownRoles: [] }), { fresh: true });
+    r.run("parts_same", { ...all(database, "auditCopy"), SHOWN: "x" });
+    expect(r.run("parts").status).toBe(0);
+    expect((r.world().partsGiven as { values: { value: { auditCopy: object } } }).values.value.auditCopy).toEqual({ store: "database" });
+    // Without auditCopy nobody asks for it.
+    const none = ready({ ownRoles: [] }, "monitor");
+    expect([none.run("parts").status, none.calls().includes("roleDefinitions")]).toEqual([0, false]);
+  });
+
+  it("another place than the server there is now has: said before it is approved, since the copy begins anew; the same place, or none before, says nothing", () => {
+    const world = there({}) as World, seen = (env: string[], store?: string) => rig(there({ app: { ...world.app!, env } }), { fresh: true }).run("what_if", all(store ? { auditCopy: { store } } : {}, "auditCopy")).said;
+    const moves = "`auditCopy` moves to another place, and begins there with nothing";
+    expect(seen(["AZURE_AUDIT_COPY_HOST", "AZURE_AUDIT_COPY_IDENTITY"])).toContain(moves);
+    expect(seen(["AZURE_AUDIT_COPY_BLOBS", "AZURE_AUDIT_COPY_IDENTITY"], "database")).toContain(moves);
+    for (const same of [seen(["AZURE_AUDIT_COPY_BLOBS"]), seen(["AZURE_AUDIT_COPY_HOST"], "database"), seen(["ORIGIN"])]) expect(same).not.toContain(moves);
+  });
+
+  it("off: the server may not add to the files any more, nor read what was accepted; what the job's own identity may do stays", () => {
+    const at = (c: string) => `Microsoft.Storage/storageAccounts/purserblobstail123/blobServices/default/containers/${c}`, ME = "33333333-3333-4333-8333-333333333333", JOB = "88888888-8888-4888-8888-888888888888", SUB = "/subscriptions/11111111-2222-4333-8444-555555555555/resourceGroups/purser-azure";
+    const rights = [["audit-copy", "1", ME], ["audit-copy-accepted", "2", ME], ["lease", "3", ME], ["audit-copy-accepted", "4", JOB]].map(([c, id, who]) => ({ id: `${SUB}/providers/${at(c!)}/providers/Microsoft.Authorization/roleAssignments/${id}`, properties: { principalId: who, scope: `${SUB}/providers/${at(c!)}` } }));
+    for (const [on, left] of [["auditCopy", ["1", "2", "3", "4"]], ["monitor", ["3", "4"]]] as const) {
+      const r = ready({ rights }, on);
+      expect(r.run("rights").status).toBe(0);
+      expect((r.world().rights as { id: string }[]).map((x) => x.id.split("/").at(-1)), on).toEqual(left);
+    }
   });
 
   it("not set up: red, in words, with the old server still serving; the new one would pay nothing", () => {
@@ -453,7 +492,7 @@ describe("switched off again", { timeout: 60_000 }, () => {
 
   it("every part that gives the server a right says where, or it could not be taken back", () => {
     for (const p of LIST.parts) {
-      const t = p.name === "vault" || p.name === "copilot" ? "" : text(template(p)), gives = t.includes("'Microsoft.Authorization/roleAssignments@") && /principalId: (?:server\.properties\.principalId|serverPrincipalId)/.test(t);
+      const t = p.name === "vault" || p.name === "copilot" ? "" : templates(p).map(text).join("\n"), gives = t.includes("'Microsoft.Authorization/roleAssignments@") && /principalId: (?:server\.properties\.principalId|serverPrincipalId)/.test(t);
       expect([p.name, Boolean(p.right)]).toEqual([p.name, gives]);
     }
     // Two services keep their own list of who may do what, which no role of Azure's changes: the page says that this stays.
@@ -464,7 +503,7 @@ describe("switched off again", { timeout: 60_000 }, () => {
 
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
-    const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && p.name !== "copilot").map(template)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
+    const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && p.name !== "copilot").flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
     const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
     const wanted = [...new Set(code.match(/\bAZURE_(?:MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
