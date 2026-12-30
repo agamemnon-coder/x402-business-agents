@@ -30,22 +30,22 @@ newest one, and pay it again. So the copy's hours are the payments' hours: one s
 **The copy is asked first, the last checks come after it.** Its answer can take seconds, so nothing waits for it between a last check and the bank.
 Before each payment, conversion, batch and resend the order is: the copy; then whether the company still pays, the platform freeze and Airwallex's
 switches (which count within five seconds); then what Purser always checks last, in the order it always had: the payee's account as Airwallex has it now, the
-signed terms and their window, the holds, the limits, the sanctions list, and the stop. So what changed during the wait is seen: an account changed at Airwallex, a
-window that ended, a stop by a person. A batch asks twice: before its lines are added, and before Airwallex's draft is read back and submitted. One
+signed terms and their window, the holds, the limits, the sanctions list, and the stop. The floor of the balance is judged after the wait too, on what the
+bank says then. So what changed during the wait is seen: an account changed at Airwallex, a window that ended, money that left, a stop by a person. A batch asks twice: before its lines are added, and before Airwallex's draft is read back and submitted. One
 that is refused there has its draft deleted at Airwallex, and its bills are free for a new request.
 
 A payment that a crash or a lost answer left under way is looked up at the bank first. What the bank has is taken over without asking the copy, since nothing is sent.
 Only if it has nothing is the copy asked, and then the checks. **A payment for which the copy was not asked is refused** by the same code that hands
 it to the bank, so a way to pay that is added later cannot leave it out. A file for the company's own bank is not made while the copy says no, and not handed out.
 
-Two things are not looked at again after the wait:
+**If the server stops during the wait,** nothing was sent, and the ledger shows that: a payout's row is written after the wait and before the payout is sent, and
+the step of a conversion says until then that none was sent. The next start judges the payment anew, its floor above all. It pays once, or it closes the payment: the
+money it held is free, and the bill can be paid with a new signature. That also happens when what refuses it at that start is only passing, such as a pause. A batch's
+draft at Airwallex is then deleted. Only what the bank may have stays under way, and is looked up there.
 
-- **The floor of the balance, where Purser judges it when the payment begins:** for a batch, for the first send of an invoice payment in euros, and for the conversion
-  before a payment. Its money is held from then on. What leaves the account outside Purser in those seconds is not seen; the bank refuses what is not there.
-  A supplier payment, a conversion by itself and every resend are judged after the wait.
-- **What waits for its turn.** A company's engine does one action at a time. "Stop all payments" by a signed-in person does not wait for that. The CFO's emergency
-  stop, the pause an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it,
-  only the next. That is at most those 20 seconds, and what the bank itself takes.
+One thing is not seen after the wait: **what waits for its turn.** A company's engine does one action at a time. "Stop all payments" by a signed-in person does not wait for that. The CFO's emergency
+stop, the pause an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it,
+only the next. That is at most those 20 seconds, and what the bank itself takes.
 
 Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. What was held back before the bank is in the
 company's own log too, with the reason (`transfer.held_before_create`, for a conversion by itself `fx.held_before_create`, for a batch `awx_batch.refused_and_deleted`).
