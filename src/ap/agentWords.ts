@@ -27,6 +27,7 @@ export const FINDING_LINES: Record<string, Words> = {
   bank_details_invalid: p("the bank details on the bill are not valid", "de bankgegevens op de rekening kloppen niet"),
   bic_unclear: p("the bank code on the bill is not clearly the one on file", "de bankcode op de rekening is niet duidelijk de code die u kent"),
   no_bank_details: w("the bill names no account to pay to", "op de rekening staat geen rekeningnummer"),
+  einvoice_account: w("only the e-invoice sent with the bill names an account", "alleen de e-factuur die erbij zat noemt een rekeningnummer"),
   new_supplier: w("this supplier is not on file yet", "deze leverancier staat nog niet in uw lijst"),
   payee_blocked: w("this supplier is blocked", "deze leverancier is geblokkeerd"),
   second_look_missing: w("a second check of the text gave no result", "een tweede controle van de tekst gaf geen uitslag"),
