@@ -7,6 +7,7 @@
 
 import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
+import { creditStands } from "../lib/creditNote.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { sameName } from "../policy/fraudCore.js";
 import type { FraudFacts } from "./fraudChecks.js";
@@ -51,9 +52,17 @@ const archived = (rows: readonly Logged[]): boolean => {
   const last = rows.filter((x) => x.event === "ap.status").at(-1);
   return last?.actor === "system" && last.p.to === "rejected" && /^sandbox reset by /.test(last.p.reason ?? "");
 };
-/** Whether a credit note counts for the bill it names: it stands, or it stood before a person refused it or a check blocked it. */
-const counts = (n: Pick<Row, "status">, rows: readonly Logged[]): boolean =>
-  (n.status !== "rejected" && n.status !== "blocked") || (!archived(rows) && rows.some((x) => { const at = x.event === "ap.received" ? x.p.status : x.event === "ap.status" ? x.p.to : undefined; return !!at && at !== "blocked" && at !== "rejected"; }));
+/**
+ * Whether a credit note counts for the bill it names: it stands (creditStands, the rule by which one is accepted and booked:
+ * a test company's block for a real bank account is no reason against it), or it stood before a person refused it or a
+ * check blocked it.
+ */
+const counts = (n: Pick<Row, "status" | "findings_json">, rows: readonly Logged[]): boolean => {
+  const findings = JSON.parse(n.findings_json) as Finding[];
+  // A refused one is asked as it was when it was refused: what the checks had found on it stays with it.
+  const stood = creditStands({ doc_kind: "credit_note", status: n.status === "rejected" ? "blocked" : n.status, findings });
+  return (n.status !== "rejected" && stood) || (!archived(rows) && (stood || rows.some((x) => { const at = x.event === "ap.received" ? x.p.status : x.event === "ap.status" ? x.p.to : undefined; return !!at && at !== "blocked" && at !== "rejected"; })));
+};
 
 const names = (n: Said, bill: Names): boolean =>
   n.doc_kind === "credit_note" && !!n.credits_no && !!n.vendor && n.currency === bill.currency && sameInvoiceNo(n.credits_no, bill.invoice_no) && sameName(n.vendor, bill.vendor);

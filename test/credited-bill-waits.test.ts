@@ -5,8 +5,10 @@
 // company here lets Purser pay up to EUR 500 alone, so a bill that is not held would be paid. No network.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { fraudFacts } from "../src/ap/fraudFacts.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
 import { correctReading, recheck } from "../src/ap/inbox.js";
+import { parseApFallback } from "../src/ap/reading.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
@@ -158,6 +160,24 @@ describe("a credit note that named the bill", { timeout: 120_000 }, () => {
     await waits(e, id, note, "and the first is asked again with it");
     await e.refuse(second);
     await waits(e, id, second, "the second refused");
+  });
+
+  it("in a test company, a note blocked only for its real bank account counts for the bill as it does for the books: accepted and booked, and its bill waits", async () => {
+    // The note prints the supplier's account while that is none of the company's test accounts.
+    let test = true; const e = await engine({ ibanAllowed: () => test }), id = await e.upload(BILL);
+    test = false; const note = await e.upload(`${NOTE("BTX-2026-21")}\nIBAN: DE89 3704 0044 0532 0130 00`); test = true;
+    expect(apInvoice(e.db, note)).toMatchObject({ status: "blocked", doc_kind: "credit_note" });
+    expect(apInvoice(e.db, note)!.findings.filter((f) => f.level === "block").map((f) => f.code)).toEqual(["sandbox_real_iban"]);
+    await e.accept(note);
+    await throughAll(e, id, note, "accepted in a test company");
+    // The same rule, asked without the note's history: a ledger that has none of it.
+    const block = (codes: string[]) => { e.db.prepare("UPDATE ap_invoices SET status = 'blocked', findings_json = ? WHERE id = ?").run(JSON.stringify(codes.map((code) => ({ code, level: "block", detail: "x" }))), note); };
+    const facts = (codes: string[]) => { block(codes); return fraudFacts({ prepare: (q: string) => (q.includes("audit_log") ? { all: () => [], get: () => undefined } : e.db.prepare(q)) } as never, parseApFallback(BILL), null, id).credits.map((x) => x.id); };
+    expect([facts(["sandbox_real_iban"]), facts(["sandbox_real_iban", "possible_fraud"]), facts(["possible_fraud"])]).toEqual([[note], [], []]);
+    block(["sandbox_real_iban"]);
+    await e.refuse(note);
+    await throughAll(e, id, note, "taken out of the books");
+    await endedByOwner(e, id);
   });
 
   it("does not hold for a note that was blocked from the start, one of another bill, or one the sandbox's reset archived", async () => {
