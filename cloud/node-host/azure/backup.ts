@@ -39,8 +39,19 @@ const Kept = z.object({
   since: z.string().datetime(),
   day: z.string(), starts: z.number().int(), done: z.boolean(),
   last: z.object({ set: z.string().regex(SET), at: z.string().datetime(), files: z.number(), bytes: z.number(), databases: z.number().default(0), seconds: z.number() }).nullable(),
+  /** The newest drill as this server last read it, and when that was: for the page about the sandbox (./about.ts). Not there: not read yet. */
+  drill: z.object({ looked_at: z.string().datetime(), at: z.string().datetime().nullable(), passed: z.boolean().nullable() }).optional(),
 });
 type Kept = z.infer<typeof Kept>;
+/** What is kept of it, or null when nothing is yet. Throws when it is not what this program writes. */
+export async function keptBackup(sql: Sql): Promise<Kept | null> {
+  const row = await sql.first<{ state_json: string }>("SELECT state_json FROM azure_backup_state WHERE id = 1");
+  if (!row) return null;
+  let read: ReturnType<typeof Kept.safeParse> | null = null;
+  try { read = Kept.safeParse(JSON.parse(row.state_json)); } catch { /* said below, not in JSON's words: those repeat a part of it */ }
+  if (!read?.success) throw new Error("what is kept of the last backup is not what this program writes");
+  return read.data;
+}
 
 /** The last 02:37 UTC that is not after `now`, as its date. */
 const dueDay = (now: number): string => new Date(Math.floor((now - AT_0237) / DAY) * DAY).toISOString().slice(0, 10);
@@ -76,13 +87,6 @@ export async function startBackup(o: BackupOptions): Promise<Backup> {
   await o.sql.run(TABLE);
   let notBefore = 0, sayAt = 0;
 
-  const kept = async (): Promise<Kept | null> => {
-    const row = await o.sql.first<{ state_json: string }>("SELECT state_json FROM azure_backup_state WHERE id = 1");
-    if (!row) return null;
-    const read = Kept.safeParse(JSON.parse(row.state_json));
-    if (!read.success) throw new Error("what is kept of the last backup is not what this program writes");
-    return read.data;
-  };
   const keep = async (k: Kept): Promise<Kept> => { await o.sql.run("INSERT INTO azure_backup_state (id, state_json) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json", [JSON.stringify(k)]); return k; };
 
   const once = async (had: Kept): Promise<Kept> => {
@@ -109,6 +113,7 @@ export async function startBackup(o: BackupOptions): Promise<Backup> {
     let drill: Awaited<ReturnType<typeof newestDrill>> = null, unread: unknown = null;
     try { drill = await newestDrill(drills); } catch (e) { unread = e ?? new Error("unknown"); }
     if (stopping.signal.aborted) return;
+    if (!unread) await keep({ ...k, drill: { looked_at: new Date(now()).toISOString(), at: drill?.at ?? null, passed: drill?.passed ?? null } });
     const old = (at: string | undefined, late: number): boolean => now() - Date.parse(at ?? k.since) > late;
     logEvent("info", "backup_state", {
       last_backup: k.last?.at ?? null, set: k.last?.set ?? null, files: k.last?.files ?? null, bytes: k.last?.bytes ?? null, seconds: k.last?.seconds ?? null,
@@ -125,7 +130,7 @@ export async function startBackup(o: BackupOptions): Promise<Backup> {
   const look = async (): Promise<void> => {
     const t = now(), day = dueDay(t);
     // None ever: this night's, now.
-    let k = await kept() ?? await keep({ since: new Date(t).toISOString(), day, starts: 0, done: false, last: null });
+    let k = await keptBackup(o.sql) ?? await keep({ since: new Date(t).toISOString(), day, starts: 0, done: false, last: null });
     if (k.day < day) k = { ...k, day, starts: 0, done: false };
     // A clock that was set back waits for the day it had already.
     const due = k.day === day && !k.done && k.starts < STARTS && (k.starts === 0 || t >= notBefore);

@@ -91,6 +91,17 @@ function toAzure(token: TokenSource, fetchFn: Fetch): Fetch {
   };
 }
 
+const Shipped = z.object({ ok: z.boolean(), last_ok_at: z.string().datetime().nullable(), last_attempt_at: z.string().datetime(), backlog: z.number().int().min(0) });
+/** How the last run went and when, for the page about the sandbox (./about.ts); null: there was none yet. Throws when what is kept is not what this program writes. */
+export async function lastShipped(sql: Sql): Promise<z.infer<typeof Shipped> | null> {
+  const row = await sql.first<{ state_json: string }>("SELECT state_json FROM azure_log_state WHERE id = 1");
+  if (!row) return null;
+  let read: ReturnType<typeof Shipped.safeParse> | null = null;
+  try { read = Shipped.safeParse(JSON.parse(row.state_json)); } catch { /* said below */ }
+  if (!read?.success) throw new Error("what is kept of the last run is not what this program writes");
+  return read.data;
+}
+
 /** One run: the next rows after the cursor. Its outcome is kept, and is in the server's log (log_shipping.sent, log_shipping.failed). */
 export async function shipToAzure(o: { target: LogTarget; token: TokenSource; sql: Sql; fetch: Fetch; now: Date }): Promise<ShipState> {
   const { sql } = o;
