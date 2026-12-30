@@ -46,7 +46,7 @@ export interface M365Deps {
   settings: M365Settings; origin: string; sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; proof: TokenSource | null; tell: OwnerNoticeEnv;
   fetch?: Fetch; now?: () => Date;
 }
-export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void>; /** For the notices from Microsoft (./events.ts). */ mailboxes: Mailboxes }
+export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void>; /** For the notices from Microsoft (./events.ts). */ mailboxes: Mailboxes; /** Nothing new is begun from here on: no company's turn, no mail, no file. What is under way is finished. */ halt(): void }
 
 const RUN_TABLE = "CREATE TABLE IF NOT EXISTS m365_runs (tenant_id TEXT PRIMARY KEY, at TEXT NOT NULL, trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID";
 /** Every table that holds something of a company's; a company that is gone from `tenants`, or closed, leaves none of it. */
@@ -114,11 +114,12 @@ export function m365(d: M365Deps): M365 {
   const event = (tenantId: string, kind: string, actor: string, detail: Record<string, string>) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail }, now());
 
   const going = new Map<string, Promise<void>>();
-  /** Whether a run may go on, asked before each mail and each file: this part of the connection is still there, and the platform is not frozen. */
-  const stands = async (tenantId: string, kind: Part): Promise<boolean> => !(await freezeState(sql)).on && connections.stands(tenantId, kind);
+  let halted = false;
+  /** Whether a run may go on, asked before each mail and each file: this part of the connection is still there, the platform is not frozen and the server does not stop. */
+  const stands = async (tenantId: string, kind: Part): Promise<boolean> => !(await freezeState(sql)).on && (await connections.stands(tenantId, kind)) && !halted;
   async function once(tenantId: string): Promise<void> {
     // Also in the middle of a round: the freeze is for every company that comes after it.
-    if ((await freezeState(sql)).on) return;
+    if (halted || (await freezeState(sql)).on) return;
     let trouble: Trouble | null = null, wait = 0;
     /** One thing the company switched on. Its trouble is kept for the page, and is no reason to leave the other undone, unless it is the account's. */
     const part = async (run: () => Promise<void>): Promise<boolean> => {
@@ -136,7 +137,7 @@ export function m365(d: M365Deps): M365 {
       if (!on.includes("mail")) return;
       // Without the company's recorded agreement its own invoices are not taken in, so its mailbox is not read either.
       if (await mail.closed(tenantId)) trouble = "agreement";
-      else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => stands(tenantId, "mail")); });
+      else await withGraph(tenantId, async (g) => { const may = () => stands(tenantId, "mail"); await mail.look(tenantId, g, may); await mail.take(tenantId, g, may); });
     });
     const to = (await files.view(tenantId)).kind;
     if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const may = (kind: Part) => stands(tenantId, kind); await files.paid(tenantId, g, may); await files.workbooks(tenantId, g, may); }));
@@ -153,6 +154,7 @@ export function m365(d: M365Deps): M365 {
     for (const t of M365_TABLES) await sql.run(`DELETE FROM ${t} WHERE tenant_id NOT IN (SELECT id FROM tenants WHERE closed_at IS NULL)`);
     await sql.run("DELETE FROM m365_states WHERE expires_at < ?", [now().getTime()]);
     for (const tenantId of await connections.connected()) {
+      if (halted) return;
       const held = await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [tenantId]);
       if (held && held.not_before > now().getTime()) continue;
       try { await run(tenantId); } catch (e) { logEvent("error", "m365_run_broke", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now()); }
@@ -249,7 +251,7 @@ export function m365(d: M365Deps): M365 {
     },
     round,
   };
-  return { routes, round, run, mailboxes };
+  return { routes, round, run, mailboxes, halt: () => { halted = true; } };
 }
 
 const NOTICES: Record<string, string> = {
@@ -262,7 +264,7 @@ const EVERY_MS = 2 * 60_000;
 
 /**
  * Switches it on in this process, once, before the first request: its tables, its routes among the Worker's, its card on the
- * console's page and its clock. `stop`: no new round, and the one under way is waited for.
+ * console's page and its clock. `stop`: nothing new is begun, whoever calls the round (./events.ts, or the clock here), and what is under way is waited for.
  */
 export async function startM365(o: { settings: M365Settings; bindings: Bindings; proof: TokenSource | null; everyMs?: number; /** False: ./events.ts calls the round. */ clock?: boolean }): Promise<{ mailboxes: Mailboxes; /** Gives it its own clock after all: ./events.ts did not start. */ alone(): void; stop(): Promise<void> }> {
   const b = o.bindings, sql = d1Sql(b.DB);
@@ -282,5 +284,5 @@ export async function startM365(o: { settings: M365Settings; bindings: Bindings;
   }, o.everyMs ?? EVERY_MS); };
   if (o.clock !== false) alone();
   logEvent("info", "m365_on", { proof: "secret" in o.settings.proof ? "secret" : "identity" });
-  return { mailboxes: it.mailboxes, alone, stop: async () => { clearInterval(timer); await under; } };
+  return { mailboxes: it.mailboxes, alone, stop: async () => { clearInterval(timer); it.halt(); await under; } };
 }

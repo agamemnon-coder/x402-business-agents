@@ -161,15 +161,16 @@ export function azureEvents(o: EventsOptions): Events {
     const want = new Map((await mailboxes.list()).map((m) => [m.tenantId, m.folderId]));
     // One that stopped and connects again begins anew, also when Microsoft said no before.
     for (const t of held.keys()) if (!want.has(t)) held.delete(t);
-    for (const r of await sql.all<Row>("SELECT * FROM azure_mailbox_subscriptions")) if (!want.has(r.tenant_id)) await inTurn(() => end(r));
-    for (const [tenantId, folderId] of want) if (await inTurn(() => keep(tenantId, folderId, false))) await mailboxes.look(tenantId);
+    for (const r of await sql.all<Row>("SELECT * FROM azure_mailbox_subscriptions")) if (!halted && !want.has(r.tenant_id)) await inTurn(() => end(r));
+    for (const [tenantId, folderId] of want) if (!halted && await inTurn(() => keep(tenantId, folderId, false)) && !halted) await mailboxes.look(tenantId);
   };
 
-  let looked: number | null = null;
+  let looked: number | null = null, halted = false;
   const tick = async (): Promise<void> => {
     // Neither keeps the other from being done.
     try { await keepAll(); } catch (e) { logEvent("error", "events_keep_failed", { error: words(e) }); }
     const t = now();
+    if (halted) return;
     if (looked !== null && t >= looked && t - looked < SLOW_LOOK_MS) return;
     try { await mailboxes.round(); looked = t; } catch (e) { logEvent("error", "events_round_failed", { error: words(e) }); }
   };
@@ -200,7 +201,7 @@ export function azureEvents(o: EventsOptions): Events {
       const messages = consumer({ bus, read: (x) => Look.safeParse(x).data ?? null, handle: heard }).run(stop.signal);
       // The start of the digest the function has to have (AZURE_EVENTS_STATE_SHA256): when the two differ, no notice is taken.
       logEvent("info", "events_on", { state_digest_begins: createHash("sha256").update(settings.state).digest("hex").slice(0, 8) });
-      return { stop: async () => { stop.abort(); clearInterval(timer); await Promise.all([messages, under]); } };
+      return { stop: async () => { halted = true; stop.abort(); clearInterval(timer); await Promise.all([messages, under]); } };
     },
   };
 }

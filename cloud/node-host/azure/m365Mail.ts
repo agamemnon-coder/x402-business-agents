@@ -171,11 +171,12 @@ export class MailIn {
     });
   }
 
-  /** What came into the folder since the last look, as rows. */
-  async look(tenantId: string, g: Graph): Promise<void> {
+  /** What came into the folder since the last look, as rows. `stands`: asked before each page. */
+  async look(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
     const f = await this.folder(tenantId);
     if (!f) return;
     for (let n = 0; n < PAGES_A_RUN; n++) {
+      if (!(await stands())) return;
       const was = f.next_url;
       let page: Awaited<ReturnType<MailIn["page"]>>;
       try { page = await this.page(g, was && ours(was) ? was : listOf(f.folder_id)); } catch (e) {
@@ -217,6 +218,7 @@ export class MailIn {
           let raw: Uint8Array;
           try {
             if (r.state === "inside" && !(await g.json(`/me/messages/${idIn(r.message_id)}/attachments?$select=name,contentType`, Inside)).value.some((x) => /\.(?:pdf|xml)$/i.test(x.name ?? "") || /^application\/pdf\b/i.test(x.contentType ?? ""))) { await mark("no_file"); continue; }
+            if (r.state === "inside" && !(await stands())) return;
             raw = received(await g.bytes(`/me/messages/${idIn(r.message_id)}/$value`, MAX_MAIL_BYTES - OWN_RESULT.length));
           } catch (e) {
             if (!(e instanceof GraphRefused)) throw e;
