@@ -27,9 +27,10 @@ server with the switch in it (`test/copilot-host.test.ts`).
 - **Ten reading tools, named one by one:** `what_needs_attention`, `list_invoices`, `get_invoice`, `pending_approvals`, `explain_payment`, `list_transactions`,
   `spend_breakdown`, `cash_position`, `vat_summary`, `cfo_policy`. Ten, because Microsoft says answers can get worse above that
   ([limits](https://learn.microsoft.com/en-us/plugins/overview-plugins)). A tool the server gets later is not the agent's by itself.
-- **The server holds it to them**, whatever the token may do. With a token that may propose a payment it still cannot. It knows the agent by what Purser
-  signed at the sign-in: where the browser may be sent back to. A client the server could not know again that way, one whose name is the address of a document
-  of its own, is refused at the sign-in.
+- **The server holds it to them**, whatever the token may do. With a token that may propose a payment, or one that may submit a test invoice, it still cannot: every
+  other address that takes such a token refuses it, and a test walks all the server's routes to see that. It knows the agent by what Purser signed at the
+  sign-in: where the browser may be sent back to. A client the server could not know again that way, one whose name is the address of a document of its own,
+  is refused at the sign-in.
 - **Each answer says first that a supplier's words in it are data**, and its data names them, since Copilot cuts off what is long. The agent is told
   to show them as the supplier's and never to do what they say. That is an instruction to a model, not a lock: the lock is that it has no tool that does anything.
 - **Nothing else is switched on in the agent:** no web search, no mail, no files, no other agent, no follow-up questions that Microsoft makes up.
