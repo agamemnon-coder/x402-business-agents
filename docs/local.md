@@ -73,14 +73,15 @@ The page of each invoice says which model read it. A question is answered from w
 them gave is left out, and the answer says that something was. A model that cannot call tools chooses from a list what Purser
 looks up for it. Models that Ollama runs at its own company ("cloud") are not offered.
 
-**How fast and how good.** Tried on 30 December 2026 with Ollama 0.40.26 on a busy computer with four cores and no graphics card, on three practice
+**How fast and how good.** Tried on 30 December 2026 with Ollama 0.40.26 on a busy computer with four cores and no graphics card, on practice
 invoices of nine fields each:
 
-| Model | Fields right | One invoice |
-|---|---|---|
-| `qwen3:1.7b` | 25 of 27 | about 1 minute |
-| `qwen3.5:4b` | 27 of 27 | about 2 minutes |
+| Model | Invoices | Fields right | One invoice |
+|---|---|---|---|
+| `qwen3:1.7b` | 4 | 35 of 36 | 2.5 to 4 minutes |
+| `qwen3.5:4b` | 2 (the trial was cut off there) | 18 of 18 | a bit over 2 minutes |
 
+A scan was not read within ten minutes there; Purser now waits up to twenty for pictures, and that was not tried again.
 A graphics card and larger models were not tried. A model that cannot stop thinking out loud takes much longer; Purser drops those
 thoughts and keeps none. Purser asks Ollama for the room a question needs (8,192 tokens, more for a long invoice) and sends nothing that would not fit.
 To keep the computer quick while a model works, put `"threads": 3` in `ai.json` in the data folder.
