@@ -134,7 +134,7 @@ async function laptop(): Promise<void> {
   await page.goto(`${ORIGIN}/#/start?c=phone-laptop&k=${made.api_key}&l=nl`); await onWelcome(page, { ten: false }); await page.waitForTimeout(900);
   const out = () => page.evaluate("(()=>{const m=document.querySelector('.appbar').getBoundingClientRect(),all=[...document.querySelectorAll('#tabs > *')].filter((e)=>e.getClientRects().length);return {n:all.length,out:all.filter((e)=>{const r=e.getBoundingClientRect(),i=e.querySelector('.ic');return r.left<m.left+8||r.right>m.right-8||i&&i.getBoundingClientRect().left<m.left+8}).map((e)=>e.textContent),cut:all.filter((e)=>e.scrollWidth>e.clientWidth+2).map((e)=>e.textContent)}})()") as Promise<{ n: number; out: string[]; cut: string[] }>;
   const a = await out(); ok(a.n > 15 && !a.out.length && !a.cut.length, `a Dutch laptop with Windows: all ${a.n} lines of the menu stand in it, whole (${[...a.out, ...a.cut].join(", ")})`); if (shots) await page.screenshot({ path: join(shots, "nl-windows-menu.png") });
-  await page.evaluate("document.querySelector('#tabs a[data-tab=pq]').append(' en nog een heel lang woord erbij')"); const b = await out(); ok(!b.out.length && b.cut.length === 1, "one label that is too long moves none of the others");
+  await page.evaluate("document.querySelector('#tabs a[data-tab=pq]').append(' en nog een heel lang woord erbij')"); const b = await out(); ok(!b.out.length && !b.cut.length, "one label that is too long goes on a second line, and moves none of the others");
   await ctx.close();
 }
 

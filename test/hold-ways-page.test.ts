@@ -103,7 +103,7 @@ describe("which way out the card offers", () => {
       expect(EN.wyPlain({ code: "text_not_read", detail: "the document has text in a script Purser's checks cannot read" })).toBe("");
     });
     it("hidden text reads the same from the device and from the server, and a sender nobody could show is one plain sentence", () => {
-      expect([EN.wyPlain(device), EN.wyPlain(server), DUTCH.wyPlain(server)]).toEqual([WAYS_WORDS.en.p_ink, WAYS_WORDS.en.p_hid, WAYS_WORDS.nl.p_hid]);
+      expect([EN.wyPlain(device), EN.wyPlain(server), DUTCH.wyPlain(server)]).toEqual([WAYS_WORDS.en.p_hid, WAYS_WORDS.en.p_hid, WAYS_WORDS.nl.p_hid]);
       expect(DUTCH.wyPlain({ code: "sender_unverified", detail: "the e-mail it came in could not be shown to come from its sender (fail (spf=fail dkim=none dmarc=fail)): a person checks" })).toBe(WAYS_WORDS.nl.p_mail);
     });
     it("folded on the card; open in the list that is signed, whatever plain words stand above it", () => {

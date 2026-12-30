@@ -172,8 +172,8 @@ const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)retur
 ${/* "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it. */""}
 const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{1,4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{1,4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
-${/* named: the button itself says what this device asks for (fid, ./console.ts). */""}
-const otherWay=(named)=>evEl('p','fine ev-other',(named?'':evw('other_face'))+evw('other_way'));
+${/* On the console the button itself says what this device asks for (fid, ./console.ts): then nothing about Face ID under it. */""}
+const otherWay=()=>evEl('p','fine ev-other',(typeof fid==='function'&&/Android|Windows/.test(navigator.userAgent)?'':evw('other_face'))+evw('other_way'));
 ${/* The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read. */""}
 const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file'),t=e.querySelector('.bt-take');if(t)t.before(s);else e.append(s);return s});
 function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error',short:evw('file_error'),say:evw('file_error')};if(!x)return s.remove();

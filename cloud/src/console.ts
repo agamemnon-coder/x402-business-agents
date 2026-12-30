@@ -1626,7 +1626,7 @@ function payCard(o){
     const say=mine?signSay(signTerms(p),b,{due:i.due_date,again:()=>signTerms(p),frees:mayFree,apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{1,4}/.test(payee.textContent)?[payee]:[])}):null;
     const needs=el('div',''),two=(n)=>el('p','sg-two',[el('b','',t('cs.eng.sign_step',{n})),' '+(n===1?t('cs.eng.step1'):t('cs.eng.step2'))]);
     draw([sealOf(p),lone(),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,p.account_differs?note(t('av.account_differs'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...shown,noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
-      say,earlierNote(p,was),mine?made?two(2):null:two(1),el('div','acts',[b]),mine?otherWay(/Android|Windows/.test(UA)):null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
+      say,earlierNote(p,was),mine?made?two(2):null:two(1),el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
   ${/* The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
      hashes the exact terms itself and shows the amount, the payee and every signed field first. */""}
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
@@ -1679,7 +1679,7 @@ function payCard(o){
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(plainly(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
     await o.moved();${/* The answer stands at the top of the page, whatever the payment was; a file for the bank is still to be taken from this card. */""}
-    if(s.error||s.transfer_status==='FILED')return;if(p.kind!=='payee_add')scrollTo({top:0});else if(supplies)await paysNext()}
+    if(s.error||s.transfer_status==='FILED'||p.kind==='payee_add'&&!supplies)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
   ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
      made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
   async function signOn(p){if(p.needs_two||p.read_first)return;for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
