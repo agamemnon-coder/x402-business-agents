@@ -13,7 +13,7 @@ import { REAL_IBAN_FINDING } from "../lib/holdClear.js";
 import { ibanSha } from "../lib/ibanSha.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
-import { BY_STATEMENT } from "../lib/statementMark.js";
+import { notYetABill } from "../lib/statementMark.js";
 import { ownBankState } from "../payouts/ownBank.js";
 import { compareStatement, type Booked, type Compared } from "./compare.js";
 import { statementDraft, type StatementDraft } from "./draft.js";
@@ -91,11 +91,11 @@ export async function statementView(db: DB, id: string, ask: StatementAsk, now: 
   if (!supplier) return { ...out, as_of: readStatement(text, undefined, now).asOf, stop: "unknown_supplier" };
   out.supplier = supplier;
 
-  const books = apInvoices(db).filter((i) => (i.doc_kind === "invoice" || i.doc_kind === "credit_note") && sameName(i.vendor, supplier)).map((i) => booked(db, i, ask));
+  const books = apInvoices(db).filter((i) => (i.doc_kind === "invoice" || i.doc_kind === "credit_note") && i.id !== id && !notYetABill(i) && sameName(i.vendor, supplier)).map((i) => booked(db, i, ask));
   const numbers = new Set(books.map((b) => invoiceKey(b.no)).filter(Boolean)), read = readStatement(text, (no) => numbers.has(invoiceKey(no)), now), stands = proven(read.lines, text);
   Object.assign(out, { as_of: read.asOf, total: read.total && { cents: read.total.cents }, check: read.check, left_out: read.leftOut + stands.dropped, loose_payments: read.loosePayments, read: stands.lines.length });
   out.other_account = otherAccount(db, text, supplier);
-  const later = apInvoices(db).filter((i) => i.id !== id && i.classified_by === BY_STATEMENT && i.status !== "rejected" && sameName(i.vendor, supplier) && read.asOf && i.issue_date > read.asOf).sort((a, b) => b.issue_date.localeCompare(a.issue_date))[0];
+  const later = apInvoices(db).filter((i) => i.id !== id && notYetABill(i) && i.status !== "rejected" && sameName(i.vendor, supplier) && read.asOf && i.issue_date > read.asOf).sort((a, b) => b.issue_date.localeCompare(a.issue_date))[0];
   if (later) out.newer = { id: later.id, as_of: later.issue_date };
 
   if (read.currencies.length > 1) return { ...out, stop: "mixed_currency" };

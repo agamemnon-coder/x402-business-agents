@@ -51,8 +51,8 @@ import { moneyForPeople } from "./lineFacts.js";
 import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
-import { statementBy } from "../statement/read.js";
-import { BY_STATEMENT } from "../lib/statementMark.js";
+import { isStatement } from "../statement/read.js";
+import { BY_STATEMENT, BY_STATEMENT_OR_BILL } from "../lib/statementMark.js";
 import { statementFiled } from "../statement/ledger.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
@@ -589,16 +589,16 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
   const ownName = deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY;
-  // A statement of account lists invoices and is none (30 Dec 2026): it is filed as "other", so nothing of it is ever paid, booked or
-  // accepted as a credit (../statement/read.ts). Unless anything says that it is a bill as well, a model or a number or a last day of its
-  // own: then code does not choose. It is an invoice, held until a person says that it is one: never paid by itself, never put away.
-  const headed = peppol || noText ? null : statementBy(scan ? scan.transcription : text);
   const readAhead = deps.readInParallel && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
-  const asked = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  const named = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  // A paper with a statement's heading and list (../statement/read.ts; 30 Dec 2026). Called an invoice, by a model or the rules: code does not
+  // choose, it is held until a person says that it is one. Called nothing: it is the statement, and nothing of it is ever paid or booked. A
+  // reminder, a credit note or a receipt stays that, with its own hold.
+  const headed = !peppol && !noText && (named.kind === "invoice" || named.kind === "other") && isStatement(scan ? scan.transcription : text);
   // 24 Dec 2026: "other" by the model or the keyword rules, and plainly a bill by its heading: filed, and held for a person.
-  const doubted = headed === "doubted" || (headed === "sure" && asked.kind === "invoice" && asked.by !== "rules"), statement = headed === "sure" && !doubted;
-  const named = statement ? { kind: "other" as const, by: BY_STATEMENT } : asked;
-  const cls = doubted || (named.kind === "other" && !statement && !scan && !peppol && plainlyABill(text, ownName)) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
+  const cls = named.kind === "other" && !scan && !peppol && plainlyABill(text, ownName) ? { kind: "invoice" as const, by: headed ? BY_STATEMENT_OR_BILL : BY_BILL_WORDS }
+    : headed ? named.kind === "invoice" ? { kind: "invoice" as const, by: BY_STATEMENT_OR_BILL } : { kind: "other" as const, by: BY_STATEMENT } : named;
+  const statement = cls.by === BY_STATEMENT;
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
   const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: readerName(scan.source, scan.model, true) } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };

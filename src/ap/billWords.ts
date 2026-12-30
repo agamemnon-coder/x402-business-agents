@@ -9,6 +9,7 @@ import { namesACompany, skeleton } from "../policy/fraudCore.js";
 import type { Finding } from "./checkerCore.js";
 import { classifyFallback } from "./classify.js";
 import { amountsOn, parseApFallback, totalIsNegative } from "./reading.js";
+import { BY_STATEMENT_OR_BILL } from "../lib/statementMark.js";
 
 /** `classified_by` of a paper filed as an invoice on these words alone. Kept with the invoice, so every check finds the hold again. */
 export const BY_BILL_WORDS = "rules:bill-words";
@@ -16,6 +17,7 @@ export const MAYBE_A_BILL = "maybe_a_bill";
 
 /** The hold on such a paper, on every check, for as long as it is on file; a person's clearance (./holdClearance.ts) answers it. */
 export const billWordsFinding = (classifiedBy: string): Finding | null =>
+  classifiedBy === BY_STATEMENT_OR_BILL ? { code: MAYBE_A_BILL, level: "review", detail: "We think this is a bill. Is it? It also has the heading and the list of a statement of account, so nothing is paid until a person says yes" } :
   classifiedBy === BY_BILL_WORDS ? { code: MAYBE_A_BILL, level: "review", detail: "We think this is a bill. Is it? It does not say so in words Purser is sure of, so nothing is paid until a person says yes" } : null;
 
 const HEAD_LINES = 14, LINE = 400;

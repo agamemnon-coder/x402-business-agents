@@ -46,8 +46,9 @@ export const STATEMENT_WORDS = {
 export const STATEMENT_JS = String.raw`
 ${/* --- A supplier's statement of account (30 Dec 2026) ------------------------------------------------------------------ */""}
 const STL=` + json(STATEMENT_LINK_WORDS) + String.raw`;
-${/** Whether this document is one, as it was filed; and the way to its page. */ ""}
+${/** Whether this document is one, as it was filed; whether it has at least the heading and list of one (then a person says what it is); and the way to its page. */ ""}
 const isStat=(i)=>i.classified_by===` + json(BY_STATEMENT) + String.raw`;
+const maySt=(i)=>/^` + BY_STATEMENT + String.raw`/.test(i.classified_by);
 const statLink=(i,k)=>{const a=el('a','btn',STL[NL?'nl':'en'][k]);a.href='#/invoices/'+encodeURIComponent(i.id)+'/statement';return a};
 ${/** The head of the document's own page: it is no invoice, so no amount "to" anyone. */ ""}
 const statHead=(i)=>el('div','dhead',[el('h1','',STL[NL?'nl':'en'].h),el('p','lede',[i.vendor,i.id].filter(Boolean).join(', ')),el('p','',statLink(i,'go'))]);

@@ -68,7 +68,7 @@ async function payeeView(id){
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
   if(!live())return;
   const R=await threadData().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
-  const got=R?payOf(R,p.name):[],mine=got.filter((i)=>!isStat(i)),stat=got.find(isStat),last=s&&s.last_invoice,tot=s&&s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' + ');
+  const got=R?payOf(R,p.name):[],mine=got.filter((i)=>!isStat(i)),stat=got.find(maySt),last=s&&s.last_invoice,tot=s&&s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' + ');
   const rows=el('div','fr-rows',mine.map((i)=>threadRowLink(i,R.of(i))));
   const inv=mine.length?[s?el('p','lede',[suCount(s),tot?': '+tot:'']):null,rows,R.whole?null:el('p','sub',suw('not_all'))]:s&&s.invoices?[el('p','lede',suCount(s)),last?el('p','',vxLink(last.invoice_id,last.invoice_no||last.invoice_id)):null]:[el('p','sub',suw('p_none'))];
   view().replaceChildren(...[back,holdSaid(),el('div','dhead',[el('div','fr-who',[suSquare(p.name),el('h1','',p.name)]),el('p','lede',suw('p_acct',{l4:p.iban_last4}))]),
