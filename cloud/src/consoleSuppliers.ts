@@ -68,11 +68,11 @@ async function payeeView(id){
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
   if(!live())return;
   const R=await threadData().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
-  const mine=R?payOf(R,p.name):[],last=s&&s.last_invoice,tot=s&&s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' + ');
+  const got=R?payOf(R,p.name):[],mine=got.filter((i)=>!isStat(i)),stat=got.find(isStat),last=s&&s.last_invoice,tot=s&&s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' + ');
   const rows=el('div','fr-rows',mine.map((i)=>threadRowLink(i,R.of(i))));
   const inv=mine.length?[s?el('p','lede',[suCount(s),tot?': '+tot:'']):null,rows,R.whole?null:el('p','sub',suw('not_all'))]:s&&s.invoices?[el('p','lede',suCount(s)),last?el('p','',vxLink(last.invoice_id,last.invoice_no||last.invoice_id)):null]:[el('p','sub',suw('p_none'))];
   view().replaceChildren(...[back,holdSaid(),el('div','dhead',[el('div','fr-who',[suSquare(p.name),el('h1','',p.name)]),el('p','lede',suw('p_acct',{l4:p.iban_last4}))]),
-    payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),el('h2','fr-h',suw('p_inv')),...inv].filter(Boolean))}
+    payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),stat?statLink(stat,'see'):null,el('h2','fr-h',suw('p_inv')),...inv].filter(Boolean))}
 async function suppliersView(){
   const live=running();title(suw('h'));
   const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),engineStatus().then((on)=>on?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null),threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
