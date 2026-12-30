@@ -381,7 +381,14 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   4: anyone who could mail the inbox could otherwise zero a supplier's open invoices). Since 12 Dec (X-PLAN-001, ASVS
   V1.2.4) it also takes the code `POST .../accept-credit-code` shows in the terminal that runs the page (six digits, ten
   minutes, three tries, used once), as a supplier's verification does: the page's form token alone, which any local
-  process can fetch, accepts nothing.
+  process can fetch, accepts nothing. In Purser Cloud a signed-in owner or AP clerk accepts or refuses one on its own page
+  (`POST /v1/engine/invoices/{id}/accept-credit`; refusing is `do-not-pay`).
+- **An accepted credit note is in the books** (30 December): the purchase the other way round, once, with its VAT code: less
+  cost, less VAT to reclaim (reverse-charged: also less VAT owed; foreign VAT on 1515), and the supplier owes it on 2100
+  (`src/ap/books.ts` `accrualEntries`, `src/ledger/feed.ts`). Refused or corrected later, it is taken back; a corrected one
+  waits for a person again. The same credit note under a second id is refused. It changes no payment: a bill is paid in
+  full, as it was signed, and the credit stays open with the supplier until they pay it back or it is set against a bill
+  outside Purser. A bill that is held because a credit note names it stays in the books beside that credit note.
 - **Quarantine (12 December, P11-029):** a file the malware scan refuses (`src/lib/fileScan.ts`, and the signature
   scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
   (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --

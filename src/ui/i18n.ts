@@ -6122,6 +6122,7 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
   // person's own words in them stay as they are; only Purser's own wording is translated.
   journal: [
     ["^(.+) invoice (.+) \\(received\\)$", "$1 factuur $2 (ontvangen)"],
+    ["^(.+) credit note (.+) \\(accepted\\)$", "$1 creditnota $2 (geaccepteerd)"],
     ["^Transfer fee, invoice (.+)$", "Overboekingskosten, factuur $1"],
     ["^Invoice (.+)$", "Factuur $1"],
     ["^Payment of invoice (.+)$", "Betaling van factuur $1"],
@@ -6158,6 +6159,7 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     ["^(.+) invoice (\\S+): foreign VAT to reclaim$", "$1 factuur $2: buitenlandse btw om terug te vragen"],
     ["^(.+) invoice (\\S+): input VAT$", "$1 factuur $2: voorbelasting"],
     ["^(.+) invoice (\\S+)$", "$1 factuur $2"],
+    ["^(.+) credit note (\\S+)$", "$1 creditnota $2"],
     ["^card, merchant category (\\d+)$", "kaart, winkelcategorie $1"],
     ["^opening balance$", "beginsaldo"],
     ["^output VAT$", "af te dragen btw"],

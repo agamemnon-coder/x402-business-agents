@@ -1,6 +1,7 @@
 // The read API: everything the company's apps, its accountant and its ERP connectors ask for, as JSON. Reports are
 // computed by the same functions the runner uses (src/ledger/reports.ts), over the cloud's copy of the ledger.
 
+import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
 import { totalsOf, type TxRow } from "../../src/money/registerShape.js";
@@ -143,7 +144,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
   const credit = new Map<string, number>();
-  for (const r of rows.filter((x) => isCredit(x) && accepted(x) && !["rejected", "blocked"].includes(x.status))) credit.set(`${r.vendor.toLowerCase()}|${r.currency}`, (credit.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
+  for (const r of rows.filter((x) => isCredit(x) && accepted(x) && creditStands({ ...(JSON.parse(x.body_json) as { doc_kind?: string }), status: x.status }))) credit.set(`${r.vendor.toLowerCase()}|${r.currency}`, (credit.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
   const credits: Record<string, number> = {};
   for (const [k, c] of credit) { const used = Math.min(c, owed.get(k) ?? 0); const cur = k.slice(k.lastIndexOf("|") + 1); if (used > 0) credits[cur] = (credits[cur] ?? 0) + used; }
   const openNet = Object.fromEntries(Object.entries(sum(open)).map(([cur, v]) => [cur, v - (credits[cur] ?? 0)]));
@@ -166,7 +167,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
     due_7_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(7))),
     due_30_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(30))),
     overdue_cents: sum(open.filter((r) => r.due_date && r.due_date < today)),
-    waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo").length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor").length, for_a_person: rows.filter((r) => r.status === "needs_review").length },
+    waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo").length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor").length, for_a_person: rows.filter((r) => r.status === "needs_review" && !(isCredit(r) && accepted(r))).length },
     blocked_by_reason: blocked,
     spend_90_days_cents: spend,
   };

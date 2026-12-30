@@ -115,7 +115,7 @@ ${/* Small: one Purser made itself, up to the practice limit, that no check send
 const wlSize=(i)=>!!i.practice&&i.currency==='EUR'&&!isCn(i)&&!checkAsks(i)&&toCents(i.total)<=WL_MAX;
 const wlSmall=(i)=>i.status==='ready'&&wlSize(i);
 const wlBig=(i)=>['ready','waiting_cfo'].includes(i.status)&&!isCn(i)&&!wlSmall(i);
-const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i);
+const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i)&&!cnIn(i);
 ${/* One of the company's own (./consolePaidElsewhere.ts): it has an answer of its own, or a person closed it as paid. */""}
 const wlOwn=(i)=>!i.practice&&(!!ownSays(i)||i.status==='paid_elsewhere'||i.id===wlMarks().own_id);
 ${/* A trap Purser found: a check stopped it. Read from the findings alone, since the engine calls an invoice of its own making "practice" only when nothing was wrong with it.

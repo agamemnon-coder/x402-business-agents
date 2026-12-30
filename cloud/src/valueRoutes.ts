@@ -28,6 +28,7 @@ import { sha256Hex } from "./crypto.js";
 import { supplierKey, withOwn, type OwnAnswer } from "./ownInvoice.js";
 import { checkFigures, HELD_STATUSES, heldByChecks, holdingFindings, loadInvoices, parsedBody, READ_MAX, READ_ROWS, type Invoice, type InvoiceBody, type InvoiceRow } from "./pilotFigures.js";
 import { PRACTICE_ALONE_LIMIT } from "../../src/config/practice.js";
+import { creditStands } from "../../src/lib/creditNote.js";
 import { markedWith } from "../../src/lib/accountForm.js";
 import { ACCOUNT_TOKEN, sameAccountToken } from "../../src/lib/accountToken.js";
 import { requireOwnInvoicesOpen } from "./pilotAgreement.js";
@@ -568,12 +569,12 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
   const { rows: invoices, cut: invoicesCut } = await db.upTo<InvoiceRow>("invoices", {}, { order: ["received_at", "id"], desc: true, max: READ_MAX });
   // The list never holds more than one read gives (SUPPLIERS_MAX, held to by the import).
   const list = await db.select<ListRow>("supplier_list", {}, { order: ["name"], limit: SUPPLIERS_MAX });
-  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; listed: ListRow | null; invoices: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string; last4: string | null; account: string | null } | null }
+  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; listed: ListRow | null; invoices: number; /** Credit notes that stand, and of those the ones nobody accepted yet. */ credits: number; credits_open: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string; last4: string | null; account: string | null } | null }
   const sups = new Map<string, Sup>();
   const sup = (name: string): Sup => {
     const k = key(name);
     let s = sups.get(k);
-    if (!s) { s = { name: clean(name, 200), on_file: false, vendor_id: null, status: "not_on_file", listed: null, invoices: 0, held: 0, paid: 0, unreadable: 0, totals: new Map(), last: null }; sups.set(k, s); }
+    if (!s) { s = { name: clean(name, 200), on_file: false, vendor_id: null, status: "not_on_file", listed: null, invoices: 0, credits: 0, credits_open: 0, held: 0, paid: 0, unreadable: 0, totals: new Map(), last: null }; sups.set(k, s); }
     return s;
   };
   for (const v of vendors) {
@@ -585,6 +586,18 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
   for (const r of invoices) {
     if (!r.vendor) continue;
     const s = sup(r.vendor);
+    const b = parsedBody(r.body_json), credit = b?.doc_kind === "credit_note";
+    // A credit note is no invoice of theirs to pay: counted apart, taken off the total once a person accepted it, and not in
+    // it before. One that was rejected counts nowhere.
+    if (credit) {
+      const stands = creditStands({ doc_kind: "credit_note", status: r.status, findings: b?.findings?.map((f) => ({ code: f.code, level: f.level ?? "" })) }), c = toCents(r.total);
+      if (!stands) continue;
+      s.credits++;
+      if (!b?.credit_accepted_at) { s.credits_open++; continue; }
+      if (c === null || !/^[A-Z]{3}$/.test(r.currency)) s.unreadable++;
+      else { const t = s.totals.get(r.currency) ?? { cents: 0, count: 0 }; t.cents -= c; s.totals.set(r.currency, t); }
+      continue;
+    }
     s.invoices++;
     if (HELD_STATUSES.has(r.status)) s.held++;
     if (r.status === "paid") s.paid++;
@@ -592,7 +605,6 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     if (c === null || !/^[A-Z]{3}$/.test(r.currency)) s.unreadable++;
     else { const t = s.totals.get(r.currency) ?? { cents: 0, count: 0 }; t.cents += c; t.count++; s.totals.set(r.currency, t); }
     if (!s.last || r.received_at > s.last.received_at) {
-      const b = parsedBody(r.body_json);
       s.last = { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), received_at: r.received_at, currency: r.currency, total: r.total, status: r.status, last4: b?.iban_last4?.toUpperCase() ?? null, account: b?.reading?.account_token ?? b?.reading?.account_sha256 ?? null };
     }
   }
@@ -616,9 +628,9 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     .sort((a, b) => (b.last?.received_at ?? "").localeCompare(a.last?.received_at ?? "") || a.name.localeCompare(b.name));
   return {
     items: await Promise.all(all.slice(0, VALUE_LIST_CAP).map(async (s) => ({
-      name: s.name, on_file: s.on_file, vendor_id: s.vendor_id, status: s.status, invoices: s.invoices, held: s.held, paid: s.paid, unreadable_totals: s.unreadable,
+      name: s.name, on_file: s.on_file, vendor_id: s.vendor_id, status: s.status, invoices: s.invoices, credits: s.credits, credits_open: s.credits_open, held: s.held, paid: s.paid, unreadable_totals: s.unreadable,
       listed: s.listed ? { country: s.listed.country, iban_last4: s.listed.iban_last4, account: await account(s), listed_by: names.get(s.listed.imported_by) ?? "a person no longer here", listed_at: s.listed.imported_at } : null,
-      totals: [...s.totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([currency, t]) => ({ currency, cents: t.cents, amount: fromCents(t.cents), count: t.count })),
+      totals: [...s.totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([currency, t]) => ({ currency, cents: t.cents, amount: `${t.cents < 0 ? "-" : ""}${fromCents(Math.abs(t.cents))}`, count: t.count })),
       last_invoice: s.last ? { invoice_id: s.last.invoice_id, invoice_no: s.last.invoice_no, received_at: s.last.received_at, currency: s.last.currency, total: s.last.total, status: s.last.status } : null,
     }))),
     total: all.length, listed: list.length, more: all.length > VALUE_LIST_CAP, read_rows: { vendors: vendors.length, invoices: invoices.length, cap: READ_MAX, partial: vendorsCut || invoicesCut },

@@ -185,6 +185,8 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/recor
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/finder/answers", "POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
   // 24 Dec 2026: "I paid this at my own bank", and opening that bill again (./engine/outsideRoutes.ts). Neither pays.
   "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen",
+  // 30 Dec 2026: a person accepts a credit note they checked with its supplier. It is booked; nothing is paid, and no payment changes.
+  "POST /v1/engine/invoices/{id}/accept-credit",
   // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
   "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
   // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.

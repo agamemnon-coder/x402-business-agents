@@ -7,6 +7,7 @@
 // has no code is left out of the file as a whole and stands on the list "needs a code", with the reason. A code can only
 // name things: no amount, no payee and no approval is read or written here.
 import { z } from "zod";
+import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { AP_CHART, CHART, COST_CENTRE_NAMES, LEDGER_CHART } from "../../src/config/gl.js";
 import { VAT_CODES } from "../../src/ledger/vat.js";
@@ -147,8 +148,8 @@ export interface BillLine {
   own_vat: boolean;
 }
 export interface BookedBill extends Bill { lines: BillLine[] }
-/** Why a bill is left out: a line without a VAT code; a VAT code, or an account, of Purser's that none of the company's stands for. */
-export interface NeedsCode { invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account")[]; codes: string[] }
+/** Why a bill is left out: a line without a VAT code; a VAT code, or an account, of Purser's that none of the company's stands for. `credit`: it is a credit note. */
+export interface NeedsCode { credit?: true; invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account")[]; codes: string[] }
 
 const ACCRUAL = /^ap-accrual\|(.+?)(?:@v\d+)?$/;
 /** Accounts that are not the cost: VAT to reclaim, VAT owed under reverse charge, and what is owed to the supplier. */
@@ -176,32 +177,38 @@ const accountOf = (l: LedgerLineIn, t: CodeTables): string | null => l.own_accou
 const centreOf = (c: string | null, t: CodeTables): string => !c ? "" : t.cost_centre.codes.length === 0 || t.cost_centre.codes.some((x) => x.code === c) ? c : t.cost_centre.map[c] ?? "";
 
 /**
- * Supplier invoices (no credit note, reminder or unread document), issued between two days, oldest first. Their status is
- * not asked: whether a bill is in the books is what the ledger says (standingAccruals), and a blocked or rejected one is not.
+ * Supplier invoices and credit notes (no reminder or unread document), issued between two days, oldest first. Their status is
+ * not asked: whether one is in the books is what the ledger says (standingAccruals), and a blocked or rejected one is not.
  */
+const isCredit = (b: Pick<Bill, "doc_kind">): boolean => b.doc_kind === "credit_note";
+
 async function bills(db: TenantDb, from: string | null, to: string | null): Promise<Bill[]> {
   const rows = await db.select<{ id: string; body_json: string; status: string }>("invoices", {}, { order: ["id"] });
   return rows.map((r) => ({ ...(JSON.parse(r.body_json) as Bill), id: r.id, status: r.status }))
-    .filter((b) => (b.doc_kind ?? "invoice") === "invoice")
+    .filter((b) => isCredit(b) || (b.doc_kind ?? "invoice") === "invoice")
     // One that prints no date goes by its last day to pay; one with neither is in every period, never in none.
     .filter((b) => { const on = b.issue_date || b.due_date || ""; return !on || ((!from || on >= from) && (!to || on <= to)); });
 }
 
 /** The words of a bill's line; a bill that shows no subtotal says that its amount comes from its total. */
-export const billLine = (b: BookedBill): string => `${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})${b.subtotal !== "" ? "" : `; no subtotal on the invoice, so this is its total${amountCents(b.tax ?? "0.00") ? " less VAT" : ""}`}`;
+export const billLine = (b: BookedBill): string => `${b.vendor} ${isCredit(b) ? "credit note" : "invoice"} ${b.invoice_no} (Purser ${b.id})${b.subtotal !== "" ? "" : `; no subtotal on the invoice, so this is its total${amountCents(b.tax ?? "0.00") ? " less VAT" : ""}`}`;
 
 /**
  * The bills in the books, line by line, and those that need a code first. A bill not in the books yet (held for a check)
  * is in neither: there is nothing booked to hand over. It is named (`held`), unless it is rejected or blocked, or is no bill
  * by what was found on it (src/lib/isBill.ts: a receipt, a reminder).
+ *
+ * `credits`: the credit notes a person accepted, apart, so that nobody takes one for a bill to pay. Their lines are a
+ * purchase's with a minus, as they stand in the ledger. One nobody has accepted yet is named (`unaccepted`).
  */
-export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; needs: NeedsCode[]; held: string[] }> {
+export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; credits: BookedBill[]; needs: NeedsCode[]; held: string[]; unaccepted: string[] }> {
   const t = given?.tables ?? await codeTables(db);
   const standing = standingAccruals(given?.ledger ?? await ledgerOf(db));
   const nameOf = new Map(t.account.codes.map((c) => [c.code, c.name] as const));
-  const out: { bills: BookedBill[]; needs: NeedsCode[]; held: string[] } = { bills: [], needs: [], held: [] };
+  const out: Awaited<ReturnType<typeof bookedBills>> = { bills: [], credits: [], needs: [], held: [], unaccepted: [] };
   for (const b of await bills(db, from, to)) {
-    const e = standing.get(b.id);
+    const e = standing.get(b.id), credit = isCredit(b);
+    if (!e && credit) { if (creditStands(b)) out.unaccepted.push(b.id); continue; }
     if (!e) { if (isBill(b) && b.status !== "rejected" && b.status !== "blocked") out.held.push(b.id); continue; }
     const needs = new Set<NeedsCode["needs"][number]>(), codes = new Set<string>();
     const lines: BillLine[] = [];
@@ -220,9 +227,9 @@ export async function bookedBills(db: TenantDb, from: string | null, to: string 
       });
     }
     // The lines must be the whole bill, to the cent; if not, a code is missing somewhere and nothing is made up for it.
-    if (lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== amountCents(b.total)) needs.add("vat");
-    if (needs.size) out.needs.push({ invoice_id: b.id, vendor: b.vendor, invoice_no: b.invoice_no, issue_date: b.issue_date ?? "", currency: b.currency, total: b.total, needs: [...needs], codes: [...codes].sort() });
-    else out.bills.push({ ...b, lines });
+    if (lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== (credit ? -1 : 1) * (amountCents(b.total) ?? NaN)) needs.add("vat");
+    if (needs.size) out.needs.push({ ...(credit ? { credit: true as const } : {}), invoice_id: b.id, vendor: b.vendor, invoice_no: b.invoice_no, issue_date: b.issue_date ?? "", currency: b.currency, total: b.total, needs: [...needs], codes: [...codes].sort() });
+    else (credit ? out.credits : out.bills).push({ ...b, lines });
   }
   return out;
 }
@@ -270,7 +277,7 @@ export async function codesView(db: TenantDb, only = false): Promise<unknown> {
     },
   };
   if (only) return codes;
-  const { needs, bills: ready } = await bookedBills(db, null, null, { tables, ledger });
+  const { needs, bills: ready, credits } = await bookedBills(db, null, null, { tables, ledger });
   const booked = new Set([...standingAccruals(ledger).values()].flatMap((e) => e.lines.map((l) => l.own_account)).filter((a): a is string => !!a));
-  return { ...codes, booked: [...booked].sort(), needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length };
+  return { ...codes, booked: [...booked].sort(), needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length + credits.length };
 }
