@@ -30,8 +30,8 @@ top-level folder is added or removed without this page, so the structure stays a
 | `examples` | 12 | Example apps built on Purser |
 | `LICENSES` | 12 | REUSE licence texts |
 | `integrations` | 11 | The n8n node |
-| `witness-server` | 10 | The key-log cosigning witness |
 | `infra` | 9 | The Azure sandbox: templates and setup |
+| `witness-server` | 10 | The key-log cosigning witness |
 | `ops` | 8 | Go-live scripts for the owner's machines |
 | `contracts` | 7 | Solidity contracts and their ABIs (testnet) |
 | `wasm` | 6 | ML-DSA compiled to WebAssembly (libcrux) |

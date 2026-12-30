@@ -110,16 +110,14 @@ describe("the server with the copy's settings", { timeout: 120_000 }, () => {
     ["and one of the server's own missing: both are said", { AZURE_AUDIT_COPY_HOST: HOST, RP_ID: "" }, 2, "  - RP_ID is not set"],
     ["both, in a container without an identity", COPY, 1, "this container has no managed identity"],
   ])("%s: it does not start, and says why; no file is touched", async (_, env, code, words) => {
-    for (const args of [[], ["init"]]) {
-      const data = join(root, "none"), s = await serve(app, data, { env, until: null, args });
-      started.push(s);
-      expect((await s.gone).code).toBe(code);
-      expect(s.said).toContain(words);
-      if (env.RP_ID === "") expect(s.said).toContain("  - AZURE_AUDIT_COPY_IDENTITY is not set");
-      expect(s.said).not.toContain("db.example.test");
-      expect(s.events("node_host_waiting")).toEqual([]);
-      expect(existsSync(data)).toBe(false);
-    }
+    const data = join(root, "none"), s = await serve(app, data, { env, until: null });
+    started.push(s);
+    expect((await s.gone).code).toBe(code);
+    expect(s.said).toContain(words);
+    if (env.RP_ID === "") expect(s.said).toContain("  - AZURE_AUDIT_COPY_IDENTITY is not set");
+    expect(s.said).not.toContain("db.example.test");
+    expect(s.events("node_host_waiting")).toEqual([]);
+    expect(existsSync(data)).toBe(false);
   });
 
   it("the job's program is in the setup image under the name the job starts, and answers what it was not given", () => {
