@@ -642,7 +642,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
     // The PDF inside it is on file already: a copy of that one, whatever its number and date.
     const inside = peppol?.inside ? pdfInside(db, sha, peppol.inside, again ? asHeld(apInvoice(db, again)?.findings ?? []) : null) : null;
-    if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
+    if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
     if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
@@ -1092,7 +1092,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
       const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
-      if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
+      if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
       if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);

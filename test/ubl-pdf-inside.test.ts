@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { holdAsked } from "../src/ap/holdClearance.js";
 import { recheck } from "../src/ap/inbox.js";
 import { receivePeppol } from "../src/ap/peppol.js";
 import { apInvoice } from "../src/ap/store.js";
@@ -42,10 +43,24 @@ describe("an e-invoice whose PDF is on file already", { timeout: 60_000 }, () =>
     const stays = async (when: string) => { expect(e.of(id), when).toMatchObject({ status: "blocked", findings: expect.arrayContaining([copy]) }); expect(await e.host.propose(id), when).toMatchObject({ ok: false }); expect(e.sent(), when).toBe(0); };
     await stays("as it came in");
     await e.again(id); await stays("checked again");
-    // Its number corrected, and the first one refused: still a copy of a bill a person said no to.
     expect(await e.host.correctInvoice({ person: "u_1", invoice_id: id, fields: { invoice_no: "BTX-9009" } })).toMatchObject({ ok: true }); await stays("corrected");
-    expect(await e.host.rejectInvoice({ person: "u_1", invoice_id: first, reason: "not ours", frees: [] })).toMatchObject({ ok: true });
-    await e.again(id); await stays("the first one refused");
+    // Nor once the first one is paid: then it would be the second payment.
+    e.db.prepare("UPDATE ap_invoices SET status = 'paid' WHERE id = ?").run(first); await e.again(id); await stays("the first one paid");
+  });
+
+  it.each(["before", "after"])("the first one rejected %s it came in: it waits for an owner's look, and then for a signature", async (when) => {
+    const e = await engine(), pdf = Buffer.from(await pdfOf(PAPER)), first = await e.file(pdf, "a.pdf"), no = async () => expect(await e.host.rejectInvoice({ person: "u_1", invoice_id: first, reason: "the amount was wrong", frees: [] })).toMatchObject({ ok: true });
+    if (when === "before") await no();
+    const id = await e.file(Buffer.from(inside(pdf)), "a.xml");
+    if (when === "after") { expect(e.of(id).status).toBe("blocked"); await no(); await e.again(id); }
+    const why = { code: "rejected_before", level: "review", of: first, detail: `the PDF inside this file is that of ${first}, which was rejected before; a person decides whether this one is to be paid` };
+    expect(e.of(id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([why]) }); expect(e.of(id).findings.filter((f) => f.level === "block")).toEqual([]);
+    expect(findingNl(why as never)).toBe(`de pdf in dit bestand is die van ${first}, en die is eerder afgewezen; iemand beslist of deze wel betaald wordt`);
+    expect(await e.host.propose(id)).toMatchObject({ ok: false }); expect(e.sent()).toBe(0);
+    expect(await e.host.clearInvoiceHold({ person: "u_owner", invoice_id: id, note: "compared it with our order", hold_sha256: holdAsked(e.of(id)).hold_sha256 })).toMatchObject({ ok: true });
+    await e.again(id); expect(e.of(id).status).toBe("ready");
+    const r = await e.host.propose(id);
+    expect(r).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } }); expect(r).not.toHaveProperty("alone"); expect(e.sent()).toBe(0);
   });
 
   it("a PDF nobody filed, and general terms that go with every invoice, make no copy", async () => {

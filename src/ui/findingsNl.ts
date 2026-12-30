@@ -211,6 +211,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^The payment reference does not add up\\. The document prints (.+), and it was read as (.+)\\.$", "het betalingskenmerk klopt niet. Op het document staat $1, en er is $2 gelezen"],
   ],
   "finding.rejected_before": [
+    ["^the PDF inside this file is that of (.+), which was rejected before; a person decides whether this one is to be paid$", "de pdf in dit bestand is die van $1, en die is eerder afgewezen; iemand beslist of deze wel betaald wordt"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person \\(([\\s\\S]+)\\)(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen (“$4”); iemand beslist of dit exemplaar anders is"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen; iemand beslist of dit exemplaar anders is"],
   ],

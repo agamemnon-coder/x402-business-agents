@@ -48,7 +48,8 @@ tests: `test/einvoice-intake.test.ts`.
 Of a file inside an e-invoice only the SHA-256 is taken. Where a document with that hash is on file, the e-invoice is a
 second copy of that bill: blocked as a `duplicate`, whatever number, date or amount it names, on arrival and on every later
 check (`src/ap/pdfInside.ts`, `test/ubl-pdf-inside.test.ts`). A paper that was filed and is no bill, such as a supplier's
-general terms, makes no copy. Not covered: the PDF on its own, filed after the e-invoice it is inside of. It is compared
+general terms, makes no copy. Where the first one was rejected, the e-invoice waits for an owner's look instead
+(`rejected_before`), and its payment then takes a signature. Not covered: the PDF on its own, filed after the e-invoice it is inside of. It is compared
 as any bill, by its number, supplier, amount and date.
 
 ## Fixtures and tests
