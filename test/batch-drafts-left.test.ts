@@ -2,7 +2,7 @@
 // hourly reconciliation of the company's engine as Purser Cloud runs it (src/engine/awxActions.ts over EngineHost): the draft is
 // deleted, the payout rows close and the bills are free, once Airwallex may be used again; and what is not a draft any more, or
 // may still be tried again, is left as it is. The case it was found with: Airwallex switched off while a host's copy of the
-// audit log was awaited. Both banks are stand-ins; test money only; no network.
+// audit log was awaited. And a batch whose record never got Airwallex's id, made there or not. Both banks are stand-ins; test money only; no network.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,7 @@ import { EngineHost } from "../src/engine/host.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
 import { finishDrafts, notFoundThere } from "../src/executors/batchDrafts.js";
 import type { OutsidePayouts } from "../src/payouts/outside.js";
+import { replacementRequestId } from "../src/payouts/requestId.js";
 import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -315,5 +316,157 @@ describe("a batch that ended with its draft at Airwallex and was not refused", (
     clock = new Date(w.expires + HOUR);
     expect(await finishDrafts(w.db, { batches: w.batches, rail: w.awx }, now())).toEqual([]);
     expect(w.there()).toEqual(["DRAFTING"]);
+  });
+});
+
+describe("a batch whose record never got the id Airwallex gave it", () => {
+  /** Creating the batch failed and so did the look-up after it. `made`: Airwallex made the draft, and only its answers were lost. */
+  async function lostAtCreate(made: boolean): Promise<World> {
+    const w = await world(), create = w.batches.createBatch.bind(w.batches), find = w.batches.findBatchByRequestId.bind(w.batches);
+    w.batches.createBatch = async (a) => { if (made) await create(a); w.batches.findBatchByRequestId = async () => { throw new Error("away"); }; throw new Error("away"); };
+    await expect(w.pay()).rejects.toThrow("away");
+    w.batches.createBatch = create; w.batches.findBatchByRequestId = find;
+    expect([w.stands(), w.there()]).toEqual([STUCK("CREATING"), made ? ["DRAFTING"] : []]);
+    w.batches.calls.length = 0;
+    return w;
+  }
+  /** The hourly reconciliation, `h` hours past the signed window. */
+  const hour = (w: World, h: number) => { clock = new Date(w.expires + h * HOUR); return w.acts.reconcile(); };
+  const line = (w: World) => (w.db.prepare("SELECT request_id AS r FROM transfers ORDER BY rowid DESC").get() as { r: string }).r;
+  const changing = (w: World) => w.batches.calls.filter((c) => /^(create|add|quote|submit|delete)/.test(c));
+
+  it("made there: left in its window; after it, found by its request id, its draft deleted and its bills free", async () => {
+    const w = await lostAtCreate(true);
+    expect(w.acts.reconcilable()).toBeGreaterThan(0);
+    clock = new Date(w.expires - 1);
+    expect(await w.acts.reconcile()).toMatchObject({ closed_batches: [] });
+    expect([w.stands(), w.batches.calls]).toEqual([STUCK("CREATING"), []]);
+    expect(await hour(w, 0)).toMatchObject({ closed_batches: [w.id] });
+    expect([w.stands(), w.there(), changing(w), w.acts.reconcilable()]).toEqual([FREE, ["CANCELLED"], ["deleteBatch"], 0]);
+    expect(w.db.prepare("SELECT awx_batch_id FROM awx_batches").all()).toEqual([{ awx_batch_id: w.awxId() }]);
+  });
+
+  it("made there, and the deletion's answer is lost: its id was kept before, so the next hour closes it without a second deletion", async () => {
+    const w = await lostAtCreate(true), del = w.batches.deleteBatch.bind(w.batches);
+    w.batches.deleteBatch = async (id) => { await del(id); throw new Error("no answer"); };
+    expect(await hour(w, 1)).toMatchObject({ closed_batches: [] });
+    expect(w.stands()).toEqual(STUCK("DELETING"));
+    expect(await hour(w, 2)).toMatchObject({ closed_batches: [w.id] });
+    expect([w.stands(), changing(w)]).toEqual([FREE, ["deleteBatch"]]);
+  });
+
+  it.each<[string, (w: World) => void]>([
+    ["it carries another batch's hash", (w) => { [...w.batches.batches.values()][0]!.batch.metadata.approval_sha256 = "0".repeat(64); }],
+    ["it is past its draft", (w) => { [...w.batches.batches.values()][0]!.batch.status = "IN_APPROVAL"; }],
+  ])("made there, but %s: nothing is deleted, no bill is free, and a person is told once", async (_, change) => {
+    const w = await lostAtCreate(true);
+    change(w);
+    const there = w.there();
+    for (let h = 1; h <= 3; h++) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect([w.stands().payouts, w.stands().bills, w.there(), changing(w)]).toEqual([["SUBMITTING", "SUBMITTING"], ["waiting_cfo", "waiting_cfo"], there, []]);
+    expect(events(w.db, "awx_batch.draft_left")).toMatchObject([{ batch_id: w.id, status: there[0] }]);
+    expect(w.acts.reconcilable()).toBe(0);
+    // Another batch's id is never kept as this one's.
+    expect(w.db.prepare("SELECT awx_batch_id AS i FROM awx_batches").all()).toEqual([{ i: there[0] === "DRAFTING" ? null : w.awxId() }]);
+  });
+
+  it("never made: closed only once two look-ups after the window, an hour apart, found nothing; each bill needs a new signature", async () => {
+    const w = await lostAtCreate(false);
+    clock = new Date(w.expires - 1);
+    await w.acts.reconcile();
+    // The first counts from the window's end, and one less than an hour after it is not the second.
+    for (const h of [0, 0.5, 0.999]) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect([w.stands(), events(w.db, "awx_batch.not_at_bank")]).toEqual([STUCK("CREATING"), [expect.objectContaining({ batch_id: w.id, at: new Date(w.expires).toISOString() })]]);
+    expect(await hour(w, 1)).toMatchObject({ closed_batches: [w.id] });
+    expect([w.stands(), changing(w), w.acts.reconcilable()]).toEqual([FREE, [], 0]);
+    expect(events(w.db, "awx_batch.never_made")).toMatchObject([{ batch_id: w.id, looked_up_at: [new Date(w.expires).toISOString(), new Date(w.expires + HOUR).toISOString()] }]);
+    expect(events(w.db, "awx_batch.refused_and_deleted")).toEqual([]);
+    // As src/payouts/neverSent.ts closes a payout, so a transfer that shows up after all still stops the bill's next one.
+    expect(w.db.prepare("SELECT DISTINCT failure_type AS f FROM transfers").all()).toEqual([{ f: "closed_unsent" }]);
+    await expect(w.pay()).rejects.toThrow("a new batch and signature are needed");
+  });
+
+  it("a first look-up from while a clock ran ahead counts for nothing", async () => {
+    const w = await lostAtCreate(false);
+    await hour(w, 5);
+    for (const h of [1, 1.5]) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect(w.stands()).toEqual(STUCK("CREATING"));
+    expect(await hour(w, 2)).toMatchObject({ closed_batches: [w.id] });
+  });
+
+  it.each<[string, (w: World) => () => void]>([
+    ["its own", (w) => { const find = w.batches.findBatchByRequestId; w.batches.findBatchByRequestId = async () => { throw new Error("503"); }; return () => { w.batches.findBatchByRequestId = find; }; }],
+    ["a line's", (w) => { const find = w.awx.findTransferByRequestIdStrict; w.awx.findTransferByRequestIdStrict = async () => { throw new Error("503"); }; return () => { w.awx.findTransferByRequestIdStrict = find; }; }],
+    ["its payees'", (w) => { w.awx.payeeUnreadable = true; return () => { w.awx.payeeUnreadable = false; }; }],
+  ])("a look-up that fails (%s) is not one of the two, first or second", async (_, fail) => {
+    const w = await lostAtCreate(false);
+    let back = fail(w);
+    for (let h = 1; h <= 4; h++) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect(events(w.db, "awx_batch.not_at_bank")).toEqual([]);
+    back();
+    expect(await hour(w, 5)).toMatchObject({ closed_batches: [] });
+    back = fail(w);
+    for (let h = 6; h <= 8; h++) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect(w.stands()).toEqual(STUCK("CREATING"));
+    back();
+    expect(await hour(w, 9)).toMatchObject({ closed_batches: [w.id] });
+  });
+
+  it("not found, but none of its payees either, as at another account: no bill is free however often it is asked", async () => {
+    const w = await lostAtCreate(false), read = w.awx.readPayee.bind(w.awx);
+    w.awx.readPayee = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+    for (let h = 1; h <= 4; h++) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect([w.stands(), events(w.db, "awx_batch.not_at_bank")]).toEqual([STUCK("CREATING"), []]);
+    expect(events(w.db, "awx_batch.draft_unsure")).toMatchObject([{ batch_id: w.id, reason: expect.stringContaining("another account") }]);
+    w.awx.readPayee = read;
+    await hour(w, 5);
+    expect(await hour(w, 6)).toMatchObject({ closed_batches: [w.id] });
+  });
+
+  it.each([1, 2])("not found, but at the %i. look-up a line has a transfer: no bill is free, and it is left to a person", async (nth) => {
+    const w = await lostAtCreate(false), find = w.awx.findTransferByRequestIdStrict.bind(w.awx), id = line(w);
+    if (nth === 2) await hour(w, 0);
+    w.awx.findTransferByRequestIdStrict = async (r) => (r === id ? { id: "tr_made_up", requestId: id, status: "SENT", currency: "EUR", amountCents: 1 } as never : find(r));
+    clock = new Date(w.expires + 2 * HOUR);
+    for (let i = 0; i < 2; i++) expect(await finishDrafts(w.db, { batches: w.batches, rail: w.awx }, now())).toEqual([]);
+    expect(w.stands()).toEqual(STUCK("CREATING"));
+    expect(events(w.db, "awx_batch.draft_left")).toMatchObject([{ batch_id: w.id, reason: expect.stringContaining("has a transfer") }]);
+  });
+
+  it("not found, but the bank holds a later attempt of one of its bills: this ledger is behind, and it is left to a person", async () => {
+    const w = await lostAtCreate(false), find = w.awx.findTransferByRequestIdStrict.bind(w.awx), id = replacementRequestId(line(w));
+    w.awx.findTransferByRequestIdStrict = async (r) => (r === id ? { id: "tr_made_up", requestId: id, status: "PAID", currency: "EUR", amountCents: 1 } as never : find(r));
+    for (let h = 0; h <= 3; h++) expect(await hour(w, h)).toMatchObject({ closed_batches: [] });
+    expect(w.stands()).toEqual(STUCK("CREATING"));
+    expect(events(w.db, "awx_batch.draft_left")).toMatchObject([{ batch_id: w.id, reason: expect.stringContaining("a later attempt of this bill") }]);
+  });
+
+  it("found at the second look-up, as a list that lagged behind: its draft is deleted, not left there", async () => {
+    const w = await lostAtCreate(true), find = w.batches.findBatchByRequestId.bind(w.batches);
+    w.batches.findBatchByRequestId = async () => undefined;
+    expect(await hour(w, 0)).toMatchObject({ closed_batches: [] });
+    w.batches.findBatchByRequestId = find;
+    expect(await hour(w, 1)).toMatchObject({ closed_batches: [w.id] });
+    expect([w.stands(), w.there(), events(w.db, "awx_batch.never_made")]).toEqual([FREE, ["CANCELLED"], []]);
+  });
+
+  it.each([true, false])("begun again, or its record moved on, while Airwallex was asked (made there: %s): nothing is deleted or closed", async (made) => {
+    for (const change of ["UPDATE proposals SET status = 'EXECUTING'", "UPDATE awx_batches SET status = 'IN_APPROVAL'"]) {
+      clock = start;
+      const w = await lostAtCreate(made), find = w.batches.findBatchByRequestId.bind(w.batches);
+      if (!made) await hour(w, 0);
+      w.batches.findBatchByRequestId = async (id) => { const b = await find(id); w.db.prepare(change).run(); return b; };
+      clock = new Date(w.expires + 2 * HOUR);
+      expect(await finishDrafts(w.db, { batches: w.batches, rail: w.awx }, now())).toEqual([]);
+      expect([w.stands().payouts, w.there(), changing(w)]).toEqual([["SUBMITTING", "SUBMITTING"], made ? ["DRAFTING"] : [], []]);
+    }
+  });
+
+  it("one under way, as a crash leaves it, is the resume's and not asked about", async () => {
+    const w = await lostAtCreate(false);
+    w.db.prepare("UPDATE proposals SET status = 'EXECUTING'").run();
+    clock = new Date(w.expires + 2 * HOUR);
+    expect(await finishDrafts(w.db, { batches: w.batches, rail: w.awx }, now())).toEqual([]);
+    expect(w.batches.calls).toEqual([]);
   });
 });

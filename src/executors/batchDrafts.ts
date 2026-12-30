@@ -4,7 +4,11 @@
 // Cloud's hourly reconciliation (src/engine/host.ts reconcile) finishes it, whenever Airwallex may be used again:
 //
 //   - a batch Purser refused (its record is DELETING), whatever its window;
-//   - one that ended with its draft there and can run no more: over, and past the expiry inside its signed terms.
+//   - one that ended with its draft there and can run no more: over, and past the expiry inside its signed terms;
+//   - one that ended the same way before Purser had Airwallex's id for it (its record is CREATING: the answer to its creation
+//     was lost, or Airwallex was away). It is looked up by its request id. Found, with this batch's own hash: the id is kept,
+//     and it is one of the second kind. Not found: never made, once two whole look-ups after that expiry, NEVER_SENT_APART_MS
+//     apart, say so (as ../payouts/neverSent.ts closes one payout), and the bank holds no later attempt of its bills.
 //
 // Read first, and deleted only while Airwallex says it is DRAFTING and it carries this batch's own hash; the record says
 // DELETING before that is asked, so a lost answer is finished the next time. A draft that is gone closes as the refusal would
@@ -20,6 +24,8 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { closeAsStale, signedExpiry } from "../policy/approvals.js";
 import { batchLinesOf } from "../policy/batchLines.js";
+import { NEVER_SENT_APART_MS } from "../payouts/neverSent.js";
+import { laterAttemptHeld, ledgerBehindWords } from "../payouts/requestId.js";
 import { secureTimes } from "../time/secureClock.js";
 
 /** What this needs of Airwallex: reads, and the deletion of a draft. */
@@ -28,19 +34,21 @@ export interface DraftRails {
   rail: Pick<AirwallexRail, "findTransferByRequestIdStrict" | "readPayee">;
 }
 
-interface Left { batch_id: string; request_id: string; awx_batch_id: string; status: "DELETING" | "DRAFTING"; batch_sha256: string; detail_json: string | null; terms_json: string; expires_at: string }
+interface Left { batch_id: string; request_id: string; awx_batch_id: string | null; status: "DELETING" | "DRAFTING" | "CREATING"; batch_sha256: string; detail_json: string | null; terms_json: string; expires_at: string }
 export interface DraftLine { transfer_request_id: string; beneficiary_id: string }
 
-/** This file's own words on a batch, by its id at Airwallex: left to a person for good, or not known to be gone and asked about again. */
+/** This file's own words on a batch, by its id at Airwallex, or its request id while Purser has none: left to a person for good, or not known to be gone and asked about again. */
 const LEFT = "awx_batch.draft_left", UNSURE = "awx_batch.draft_unsure";
+/** Of one with no id: a whole look-up found nothing, and the second did too. */
+const NOT_AT_BANK = "awx_batch.not_at_bank", NEVER_MADE = "awx_batch.never_made";
 /** Of the batch's proposal: it ended, and nothing runs it now. */
 const ENDED = "('FAILED', 'EXPIRED', 'NEEDS_REAPPROVAL')";
 
-/** The batches whose draft is still to be deleted, or will be once their window is over. One left to a person is not among them. */
+/** The batches whose draft is still to be looked up or deleted, or will be once their window is over. One left to a person is not among them. */
 export function draftsLeft(db: DB): Left[] {
   return db.prepare(`SELECT a.batch_id, a.request_id, a.awx_batch_id, a.status, a.batch_sha256, a.detail_json, p.terms_json, p.expires_at FROM awx_batches a JOIN proposals p ON p.proposal_id = a.batch_id
-    WHERE a.awx_batch_id IS NOT NULL AND (a.status = 'DELETING' OR (a.status = 'DRAFTING' AND p.status IN ${ENDED}))
-      AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.event = '${LEFT}' AND l.subject = a.awx_batch_id) ORDER BY a.rowid`).all() as Left[];
+    WHERE ((a.status = 'DELETING' AND a.awx_batch_id IS NOT NULL) OR (a.status IN ('DRAFTING', 'CREATING') AND p.status IN ${ENDED}))
+      AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.event = '${LEFT}' AND l.subject = COALESCE(a.awx_batch_id, a.request_id)) ORDER BY a.rowid`).all() as Left[];
 }
 
 /** Whether this is Airwallex's own "not found", by its status and its code: no answer, and any other one, says nothing. */
@@ -67,10 +75,17 @@ export async function notDeleted(rails: DraftRails, requestId: string, lines: re
   return { why: "Airwallex finds neither this batch nor any of its payees: another account may be answering", final: false };
 }
 
+/** When a batch with no id was first looked up and not found, written down now if this is that time. One from while a clock ran ahead counts for nothing. */
+function firstNotThere(db: DB, b: Left, at: Date, now: Date): string {
+  const first = db.prepare("SELECT json_extract(payload_json, '$.at') AS at FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.at') <= ? ORDER BY seq LIMIT 1").get(NOT_AT_BANK, b.request_id, at.toISOString()) as { at: string } | undefined;
+  if (!first) audit(db, "awx-executor", NOT_AT_BANK, b.request_id, { batch_id: b.batch_id, request_id: b.request_id, at: at.toISOString() }, now);
+  return first?.at ?? at.toISOString();
+}
+
 /** A refused batch's record and its lines' payouts, once its draft is gone: nothing of it was paid, and nothing can be. */
-export function closeRefusedBatch(db: DB, batchId: string, requestIds: readonly string[], now: Date): void {
+export function closeRefusedBatch(db: DB, batchId: string, requestIds: readonly string[], now: Date, how: "READ_BACK_DIFFERS" | "closed_unsent" = "READ_BACK_DIFFERS"): void {
   db.transaction(() => {
-    for (const id of requestIds) db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = 'READ_BACK_DIFFERS', updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(now.toISOString(), id);
+    for (const id of requestIds) db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(how, now.toISOString(), id);
     db.prepare("UPDATE awx_batches SET status = 'REFUSED', updated_at = ? WHERE batch_id = ?").run(now.toISOString(), batchId);
   }).immediate();
 }
@@ -80,33 +95,52 @@ export async function finishDrafts(db: DB, rails: DraftRails, now: Date): Promis
   const done: string[] = [], { batches } = rails;
   for (const b of draftsLeft(db)) {
     // The earlier of the clocks: one that runs ahead ends no batch that a person may still try again.
-    if (b.status === "DRAFTING" && !(Date.parse(signedExpiry(b)) <= secureTimes(db, now).waiting.getTime())) continue;
+    const at = secureTimes(db, now).waiting;
+    if (b.status !== "DELETING" && !(Date.parse(signedExpiry(b)) <= at.getTime())) continue;
     const signed = batchLinesOf(db, b.batch_id).map((l) => ({ ...(JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(l.proposal_id) as { terms_json: string }).terms_json) as DraftLine), proposal_id: l.proposal_id }));
     const why = said(b.detail_json) ?? "it ended before it was submitted, and the time to pay it has passed";
-    let is = "not found", doubt: Awaited<ReturnType<typeof notDeleted>> = null;
+    /** Only as it was read, and still ended: one begun or sent since is left alone. */
+    const move = (set: string, ...values: (string | null)[]): boolean => db.prepare(`UPDATE awx_batches SET ${set}, updated_at = ? WHERE batch_id = ? AND status = ? AND awx_batch_id IS ? AND (status = 'DELETING' OR EXISTS (SELECT 1 FROM proposals p WHERE p.proposal_id = batch_id AND p.status IN ${ENDED}))`)
+      .run(...values, now.toISOString(), b.batch_id, b.status, b.awx_batch_id).changes === 1;
+    const deleting = () => move("status = 'DELETING', detail_json = ?", b.detail_json ?? JSON.stringify({ differences: [why] }));
+    let is = "not found", first = "", doubt: Awaited<ReturnType<typeof notDeleted>> = null;
     try {
-      const there = await batches.getBatch(b.awx_batch_id).catch((e: unknown) => { if (notFoundThere(e)) return null; throw e; });
+      const there = b.awx_batch_id ? await batches.getBatch(b.awx_batch_id).catch((e: unknown) => { if (notFoundThere(e)) return null; throw e; }) : await batches.findBatchByRequestId(b.request_id) ?? null;
       if (there) is = there.status;
+      if (there && !b.awx_batch_id && there.metadata.approval_sha256 === b.batch_sha256) {
+        // Kept before anything is deleted: with that answer lost, it is known by its id the next time.
+        if (!move("awx_batch_id = ?, status = 'DRAFTING'", there.id)) continue;
+        audit(db, "awx-executor", "awx_batch.adopted", there.id, { batch_id: b.batch_id, request_id: b.request_id }, now);
+        b.awx_batch_id = there.id; b.status = "DRAFTING";
+      }
       if (there && !(there.id === b.awx_batch_id && there.metadata.approval_sha256 === b.batch_sha256 && (is === "DRAFTING" || is === "CANCELLED"))) {
         doubt = { why: "Purser does not submit this batch any more, and at Airwallex it is not a draft, or not this batch: a person looks at it there", final: true };
       } else if (is !== "DRAFTING") doubt = await notDeleted(rails, b.request_id, signed, there);
-      if (!doubt) {
-        // Before the deletion is asked: with its answer lost, "not found" the next time is this one. Begun or sent since: left alone.
-        if (!db.prepare(`UPDATE awx_batches SET status = 'DELETING', detail_json = ?, updated_at = ? WHERE batch_id = ? AND status = ? AND (status = 'DELETING' OR EXISTS (SELECT 1 FROM proposals p WHERE p.proposal_id = batch_id AND p.status IN ${ENDED}))`)
-          .run(b.detail_json ?? JSON.stringify({ differences: [why] }), now.toISOString(), b.batch_id, b.status).changes) continue;
-        if (is === "DRAFTING") await batches.deleteBatch(b.awx_batch_id);
+      if (!doubt && !b.awx_batch_id) {
+        first = firstNotThere(db, b, at, now);
+        if (!(at.getTime() - Date.parse(first) >= NEVER_SENT_APART_MS)) continue;
+        for (const l of signed) { const later = await laterAttemptHeld(rails.rail, l.transfer_request_id); if (later) { doubt = { why: ledgerBehindWords(later), final: true }; break; } }
+      } else if (!doubt) {
+        // Before the deletion is asked: with its answer lost, "not found" the next time is this one.
+        if (!deleting()) continue;
+        if (is === "DRAFTING") await batches.deleteBatch(b.awx_batch_id!);
       }
     } catch { continue; } // off, or no answer: nothing is known, and no bill is free
+    const subject = b.awx_batch_id ?? b.request_id;
     if (doubt) {
       const event = doubt.final ? LEFT : UNSURE;
-      if (!db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ?").get(event, b.awx_batch_id)) audit(db, "awx-executor", event, b.awx_batch_id, { batch_id: b.batch_id, status: is, reason: `${doubt.why}. Nothing was sent or deleted now, and no bill in it is free` }, now);
+      if (!db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ?").get(event, subject)) audit(db, "awx-executor", event, subject, { batch_id: b.batch_id, status: is, reason: `${doubt.why}. Nothing was sent or deleted now, and no bill in it is free` }, now);
       continue;
     }
-    db.transaction(() => {
-      closeRefusedBatch(db, b.batch_id, signed.map((l) => l.transfer_request_id), now);
-      audit(db, "awx-executor", "awx_batch.refused_and_deleted", b.awx_batch_id, { batch_id: b.batch_id, reason: is === "DRAFTING" ? "its draft was still at Airwallex; deleted while DRAFTING, nothing submitted" : "its draft is gone at Airwallex, and nothing was submitted", differences: [why] }, now);
+    if (!db.transaction((): boolean => {
+      const made = b.awx_batch_id !== null;
+      if (!made && !deleting()) return false;
+      closeRefusedBatch(db, b.batch_id, signed.map((l) => l.transfer_request_id), now, made ? "READ_BACK_DIFFERS" : "closed_unsent");
+      if (made) audit(db, "awx-executor", "awx_batch.refused_and_deleted", subject, { batch_id: b.batch_id, reason: is === "DRAFTING" ? "its draft was still at Airwallex; deleted while DRAFTING, nothing submitted" : "its draft is gone at Airwallex, and nothing was submitted", differences: [why] }, now);
+      else audit(db, "awx-executor", NEVER_MADE, subject, { batch_id: b.batch_id, request_id: b.request_id, reason: "Airwallex was asked twice and has neither this batch nor a payout of its lines", looked_up_at: [first, at.toISOString()], approval_sha256: b.batch_sha256 }, now);
       for (const id of [...signed.map((l) => l.proposal_id), b.batch_id]) closeAsStale(db, id, { error: `refused before submit: ${why}`, awx_batch_id: b.awx_batch_id, batch_id: b.batch_id }, { resuming: true }, now);
-    }).immediate();
+      return true;
+    }).immediate()) continue;
     done.push(b.batch_id);
   }
   return done;

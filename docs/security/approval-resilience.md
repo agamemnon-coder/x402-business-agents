@@ -117,7 +117,10 @@ Each one fails safe: nothing is paid twice. What is still open is named in its i
   payment still `EXECUTING` is never closed. Paying the bill then takes a new request id and a new signature. The closed row
   is looked up hourly for 7 days, and before its bill is planned and before anything of it is sent; a transfer found there
   is flagged, and the bill goes to a person. A new supplier whose create got no answer may be tried again in its signed
-  time as well (the beneficiary is looked up first), and is closed past it. Proof: `test/payout-never-sent.test.ts`; `test/approval-resilience-webhook-reconcile.test.ts` "D. …"; `test/cloud-engine-reconcile.test.ts`.
+  time as well (the beneficiary is looked up first), and is closed past it. The lines of a batch that ended before it was
+  submitted are closed with it, past its signed time: its draft at Airwallex is looked up, also when its id never reached
+  Purser, and deleted while it is one; a batch Airwallex never made is closed after two such look-ups
+  (`src/executors/batchDrafts.ts`). Proof: `test/payout-never-sent.test.ts`; `test/batch-drafts-left.test.ts`; `test/approval-resilience-webhook-reconcile.test.ts` "D. …"; `test/cloud-engine-reconcile.test.ts`.
 - **E. Closed on the runner (2 December).** The reconciliation that finds a payout `PAID` in the ledger and `FAILED`
   or `CANCELLED` at Airwallex writes the same `transfer.recheck_requested` row the webhook writes, once
   (`src/finance/reconcile.ts`); the next follow-up records the return without a person. Nothing is sent again. Purser
