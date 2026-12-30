@@ -108,7 +108,7 @@ sign_in() {
   az account set --subscription "$SUBSCRIPTION" > /dev/null 2> "$WORK/error" || stop "the subscription is not one it may use ($(codes))"
   groups=$(az group list --query "[].name" -o tsv 2> "$WORK/error") || stop "Azure did not say which groups it reaches ($(codes))"
   # Container Apps keeps the address and the balancer of the environment in a group of its own, whose name begins so.
-  [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other"
+  [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other. A role on the whole subscription that reads groups, such as Security Admin, makes it reach more: take that one away from purser-github (infra/azure/services/mail.md, Switching it on, has the one it needs)"
 }
 
 # ---- The parts: what is on beside the server (parts.json, parts.bicep; docs/azure.md, The parts).
@@ -127,7 +127,7 @@ parts_read() {
     def none: . == null or . == "" or . == [];
     [$names | splits("[\\s,]+") | select(. != "")] as $asked | ($list[0].parts | map(.name)) as $known
     | { on: [$known[] | select(. as $n | $asked | index($n))], values: ($values | map_values(if type == "object" then with_entries(select(.value | none | not)) else . end)), unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
-  problems=$(jq -r --slurpfile list "$PARTS_LIST" '
+  problems=$(jq -r --slurpfile list "$PARTS_LIST" --arg ranges "${ALLOWED_RANGES:-}" '
     # The same as the server and the templates ask, no looser: once the new server refuses, the old one is stopped.
     def line($r): type == "string" and test($r.like // ".") and (test("[\r\n]") or ($r.not and test($r.not)) | not);
     def between($min; $max; $whole): type == "number" and . >= $min and . <= $max and (($whole | not) or . == floor);
@@ -141,6 +141,8 @@ parts_read() {
     .on as $on | .values as $v | $list[0].parts as $parts
     | (.unknown[] | "AZURE_PARTS names a part that there is not (\($parts | map(.name) | join(", ")))"),
       (if .twice then "AZURE_PARTS names a part twice" else empty end),
+      # Its questions and its sign-in come from the servers of Microsoft, whose addresses nobody promises: they would all be refused, and nothing here would say so.
+      (if ($on | index("copilot")) and ($ranges | test("[^\\s,]")) then "copilot is on and AZURE_ALLOWED_RANGES lets only some addresses in: Copilot asks from Microsoft\u0027s own, so it would never get an answer. Take one of the two away" else empty end),
       ($v | keys[] | select(. != "companies" and (. as $k | $parts | map(.name) | index($k) == null)) | "AZURE_PARTS_VALUES has values for a part that there is not"),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
@@ -150,8 +152,8 @@ parts_read() {
             ($p.values | to_entries[] | .key as $k | .value as $r | if $mine | has($k) then (if ($mine[$k] | right($r; $mine)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
   [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
   parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
-  # Who gets the e-mails is a parameter of its own, which no deployment shows.
-  parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "" end) },
+  # Who gets the e-mails is a parameter of its own, which no deployment shows. While nobody does it is still an address: the template asks for one.
+  parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
 }
 parameters() { # <template> <parameters as JSON>
@@ -283,6 +285,7 @@ what_if() {
   no_parts
   if [ "$WHAT" != "check the share" ]; then parts_shown; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
   if [ "$WHAT" != "new version" ]; then
+    if [ "$WHAT" = "first start" ]; then keys_fit; fi
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
       not_pushed > "$WORK/setup.image"
       jobs_parameters
@@ -397,7 +400,11 @@ jobs_ready() {
   jobs_parameters
   # Without this, the first start would put the keys in plain when the list of what was made is behind.
   vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "The jobs were not changed"
-  [ -z "$vault" ] || jq -e '.parameters.vaultKey.value != ""' "$WORK/jobs.parameters.json" > /dev/null || stop "there is a key in the HSM, and the newest foundation does not name it: the keys would be made in plain. Start this again; nothing was made"
+  if [ -n "$vault" ] && ! jq -e '.parameters.vaultKey.value != ""' "$WORK/jobs.parameters.json" > /dev/null; then
+    # Off on purpose, the foundation names none: right when nothing is wrapped by it, and never to be got past by starting again when something is.
+    if is_on vault; then stop "there is a key in the HSM, and the newest foundation does not name it: the keys would be made in plain. Start this again; nothing was made"; fi
+    keys_fit
+  fi
   deploy jobs "$WORK/jobs.parameters.json" || stop "the setup jobs were not made"
 }
 
@@ -444,7 +451,32 @@ no_server_yet() {
   if server_there; then stop "the server is there already: a first start is once. Choose \"new version\""; fi
 }
 
-make_keys() { run_job purser-keys 900; }
+# How the six keys that are there already lie in the vault: "plain", "wrapped" or both, into keys-lie. Nothing while there is no vault, or none of them.
+how_keys_lie() {
+  local vaults key code
+  : > "$WORK/keys-lie"
+  vaults=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?!starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "Nothing was made"
+  [ -n "$vaults" ] || return 0
+  only Microsoft.KeyVault/vaults
+  for key in "${KEYS[@]}"; do
+    code=0
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || code=$?
+    case "$code" in 0) ;; 4) continue ;; *) unclear "the key $key" "Nothing was made" ;; esac
+    jq -r 'if (.tags["wrapped-by"] // "") == "" then "plain" else "wrapped" end' "$WORK/key.json" >> "$WORK/keys-lie"
+  done
+}
+# A first start that broke off after the keys were made, and `vault` was added or taken out since: the job makes no key anew, so
+# each repeat would end at a server that is given keys it refuses. Asked in the what-if, so that nothing of it is made first.
+keys_fit() {
+  [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  how_keys_lie
+  if is_on vault; then
+    ! grep -q plain "$WORK/keys-lie" || stop "vault is on, and an earlier start made the server's keys in plain: they are never made anew. Take vault out of AZURE_PARTS and start this again; once the server runs, infra/azure/services/vault.md, Rotation, has the way in for such keys. Nothing was made or changed"
+  else
+    ! grep -q wrapped "$WORK/keys-lie" || stop "vault is off, and an earlier start made the server's keys wrapped by the key in the HSM: nothing opens them without it. Put vault back in AZURE_PARTS and start this again. Nothing was made or changed"
+  fi
+}
+make_keys() { keys_fit; run_job purser-keys 900; }
 check_share() { run_job purser-share-check 3000; }
 # The job looks at the folder itself: one that is made already stays as it is (setup/firstStart.ts). An earlier run on the list
 # says nothing about the share that is there now.

@@ -37,7 +37,7 @@ Beside the server there are eight parts. **All are off.** The first start then m
 |---|---|---|---|---|
 | 1 | [`vault`](../infra/azure/services/vault.md) | The server's six keys lie wrapped by a key in an HSM | 4.6 | Nothing. But decide before the first start: later it is worth less |
 | 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it | 16 | Nothing. Choose who gets the e-mails and the month's budget |
-| 3 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | The first run needs a right on the whole subscription that the deployment does not have, so the owner gives it or applies the template once. After it, look up the scanner's id and run again |
+| 3 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | First a small role on the whole subscription, with the commands on its page. After the run, look up the scanner's id and run again |
 | 4 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
 | 5 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
 | 6 | [`teams`](../infra/azure/services/teams.md) | In Teams: what waits for you, and one message for each payment. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
@@ -142,6 +142,7 @@ Then in GitHub (Settings, Environments, `azure`):
 2. Run `npm run cloud:admin-key` on your own machine. Keep the key it shows. Put the *entry* it prints, with `serial:1` in front, in the
    environment secret `AZURE_ADMIN_KEYS`. It holds hashes; an admin's key itself is refused. Without it nobody can make a company.
 3. If only you should reach it: your address range, as `203.0.113.7/32`, in the environment secret `AZURE_ALLOWED_RANGES`.
+   Not together with the part `copilot`: Copilot asks from Microsoft's own addresses, and the run refuses the two at once.
 4. If the server's keys should be wrapped in an HSM, and that is best decided now: `vault` in the variable `AZURE_PARTS` ([the parts](#the-parts)).
 
 Then Actions, **azure-deploy**, Run workflow, on `main`:
@@ -161,7 +162,9 @@ new version. That is on purpose: two servers on one set of ledgers is the worst 
 
 Before the very first start there is nothing to compare with, so the what-if lists what the templates make instead.
 
-If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is. If Azure refused the
+If the first start breaks off, start it again: what was made is kept, and a data folder that is there is left as it is. **Leave `vault` in `AZURE_PARTS` as it was.** The six keys are made once: in plain without it, wrapped
+with it, and the other way round no server takes them. When it was changed in between, the run says so before the approval. Made in plain and `vault` is on now: take it out, finish the first start, and then go
+[the way in for keys that were in plain](../infra/azure/services/vault.md#rotation). Made wrapped and `vault` is off now: put it back. If Azure refused the
 first server itself, for example because it could not read a key, choose `new version`. If that stops because the versions
 of the server do not add up, delete the Container App in the portal and choose `new version` again: nothing ever ran in it.
 
@@ -257,9 +260,20 @@ To remove everything: in the portal open `purser-azure`, and delete each resourc
 environment, then the rest. Keep the group itself: the deployment's rights are given on it, and are gone with it. Then:
 
 - the group whose name begins with `ME_` disappears with the environment; look that it did, since it costs money;
-- the vault stays "deleted, can be brought back" for 30 days and costs nothing. A new first start within that time is refused for its name:
-  bring it back first (`az keyvault recover`);
+- **a deleted vault keeps its name for as long as it can be brought back**, and nobody can shorten that. It costs nothing. `purser-...`, with the server's keys, can be for 30 days. With `vault` on there is a second one,
+  `purser-kek-...`, with the key that wraps them, and that one can be for **90 days**. A new first start within that time is refused for the name. Bring back what is still there, **both** when both were made, and leave
+  `vault` on or off as it was: `az keyvault list-deleted --query "[].name" -o tsv`, then `az keyvault recover --name <name>` for each;
 - the ledgers are gone for good after 14 days, and without the keys they were unreadable from the first day.
+
+What the parts leave outside that group, and nothing above takes away:
+
+| Part | What stays |
+|---|---|
+| `mail` | The role `Purser mail scanner` of `purser-github` on the whole subscription. [mail.md](../infra/azure/services/mail.md#switching-it-on) has the two commands that take it away |
+| `m365`, `teams` | Each one's registration in Entra, with its secret: delete them there. The Teams app in the Teams admin centre. **The Microsoft 365 licences go on costing 7.00 US dollars a user a month** until they are cancelled at Microsoft |
+| `copilot` | The registration in the Teams developer portal, the app in the admin centre, and a Copilot licence, which also goes on costing |
+| `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |
+| `monitor`, `events`, `vault` | Nothing but what is said above of the second vault |
 
 ## Not proven until it has run
 
@@ -276,5 +290,6 @@ environment, then the rest. Keep the group itself: the deployment's rights are g
 - What it really costs. The budget alert on the subscription is the check on that.
 - **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender publishes its results with the identity `mail.md` looks for, and that GitHub's identity may make what `mail.bicep`
   makes; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say.
+- That Azure is content with the values the parts that are off are given in `parts.bicep`. Whether it looks at them at all when the condition is false, its pages do not say; so they are ones each template would take.
 - That a part's right is gone from the server at once: Azure says that taking a role away can take some minutes to work.
 - That a what-if can look into the parts' templates before they were made once. If it cannot, it says less than it shows here.

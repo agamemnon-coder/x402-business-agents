@@ -1,7 +1,10 @@
 // The parts beside the server of the Azure sandbox: which are on, what they cost, and what is made of them (infra/azure/parts.json,
 // parts.bicep, deploy.sh). Each step runs for real against stand-ins (./support/azureRig.ts); the templates are read as text,
 // and compiled by the workflow. No network. What Azure itself does is known only after a first real run.
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
@@ -108,7 +111,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
 
   it("the look from outside only where the internet reaches the server", () => {
     const r = rig(there(), { fresh: true });
-    r.run("parts_same", { ...all(), SHOWN: "x", ALLOWED_RANGES: "203.0.113.0/24" });
+    r.run("parts_same", { ...all({}, names.filter((n) => n !== "copilot").join(" ")), SHOWN: "x", ALLOWED_RANGES: "203.0.113.0/24" });
     r.run("parts");
     expect((r.world().partsGiven as { open: { value: boolean } }).open.value).toBe(false);
     expect(text("parts.bicep")).toMatch(/site: open \? /);
@@ -133,6 +136,41 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
   });
 });
 
+describe("what the pages tell the owner to do", () => {
+  const page = readFileSync("docs/azure.md", "utf8"), mail = text("services/mail.md");
+  it("the role for the mail's scanner has two rights and no more, on the subscription, and is taken away by the name it was given", () => {
+    const blocks = [...mail.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => m[1]!).filter((b) => b.includes("datascanners") || b.includes("role definition delete")), at = mkdtempSync(join(tmpdir(), "purser-azure-role-"));
+    expect(blocks).toHaveLength(2);
+    // Run as they stand, with an az that writes down what it is asked.
+    writeFileSync(join(at, "az"), `#!/bin/bash\nprintf '%s\\x1f' "$@" >> "${at}/asked"; echo >> "${at}/asked"\ncase "$1 $2" in "account show") echo the-subscription ;; "ad sp") echo the-app ;; esac\n`);
+    chmodSync(join(at, "az"), 0o755);
+    for (const b of blocks) expect(spawnSync("bash", ["-eo", "pipefail", "-c", b], { env: { PATH: `${at}:${process.env.PATH}` } }).status).toBe(0);
+    const asked = readFileSync(join(at, "asked"), "utf8").trimEnd().split("\n").map((l) => l.split("\x1f").slice(0, -1)), of = (words: string) => asked.find((a) => a.join(" ").startsWith(words))!, after = (a: string[], name: string) => a[a.indexOf(name) + 1];
+    const role = JSON.parse(after(of("role definition create"), "--role-definition")!) as { Name: string; Actions: string[]; AssignableScopes: string[] };
+    expect([role.Actions, role.AssignableScopes, Object.keys(role).sort()]).toEqual([["Microsoft.Security/datascanners/read", "Microsoft.Security/datascanners/write"], ["/subscriptions/the-subscription"], ["Actions", "AssignableScopes", "Description", "IsCustom", "Name"]]);
+    for (const [words, who] of [["role assignment create", "--assignee-object-id"], ["role assignment delete", "--assignee"]] as const) expect([after(of(words), "--role"), after(of(words), "--scope"), after(of(words), who)]).toEqual([role.Name, "/subscriptions/the-subscription", "the-app"]);
+    expect(after(of("role definition delete"), "--name")).toBe(role.Name);
+    expect(mail).toMatch(/Do not take Security Admin/);
+    expect(page).not.toMatch(/applies the template once/);
+    rmSync(at, { recursive: true });
+  });
+
+  it("to remove everything: both vaults with the days their templates give them, and what each part leaves outside the group", () => {
+    const gone = page.slice(page.indexOf("## To stop, and to remove everything"), page.indexOf("## Not proven until it has run")), days = (f: string) => /softDeleteRetentionInDays: (\d+)/.exec(text(f))![1]!;
+    expect(gone).toMatch(new RegExp(`\`purser-\\.\\.\\.\`[^.]*for ${days("foundation.bicep")} days`));
+    expect(gone).toMatch(new RegExp(`\`purser-kek-\\.\\.\\.\`[^.]*\\*\\*${days("services/vault.bicep")} days\\*\\*`));
+    expect(gone).toMatch(/\*\*both\*\* when both were made/);
+    const rows = [...gone.matchAll(/^\| ((?:`\w+`(?:, )?)+) \| (.+) \|$/gm)].flatMap((m) => [...m[1]!.matchAll(/`(\w+)`/g)].map((x) => [x[1]!, m[2]!] as const)), row = Object.fromEntries(rows);
+    expect(rows.map(([n]) => n).sort()).toEqual([...names].sort());
+    expect([row.mail, row.m365, row.teams, row.copilot, row.readers]).toEqual([/on the whole subscription/, /licences go on costing/, /registration in Entra/, /licence/, /48 hours/].map((x) => expect.stringMatching(x) as string));
+  });
+
+  it("the pages of Copilot and of the address list each name the other", () => {
+    expect(text("services/copilot.md").match(/AZURE_ALLOWED_RANGES/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(page).toMatch(/environment secret `AZURE_ALLOWED_RANGES`\.\n\s+Not together with the part `copilot`/);
+  });
+});
+
 describe("what is not right changes nothing", { timeout: 60_000 }, () => {
   it.each([
     ["a part that there is not", { PARTS: "vault moniter" }, "AZURE_PARTS names a part that there is not"],
@@ -146,6 +184,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     ["a value of another form", all({ m365: { ...VALUES.m365, proof: "hunter2-hunter2" } }), "m365.proof in AZURE_PARTS_VALUES is not right"],
     ["a key put where an address belongs", all({ monitor: { ...VALUES.monitor, tell: "hunter2-hunter2" } }), "monitor.tell in AZURE_PARTS_VALUES is not right"],
     ["half a model", all({ readers: { ...VALUES.readers, read: { model: "x" } } }), "readers.read in AZURE_PARTS_VALUES is not right"],
+    ["Copilot behind a list of addresses that Microsoft's are not on", { ...all({}, "copilot"), ALLOWED_RANGES: "203.0.113.7/32" }, "copilot is on and AZURE_ALLOWED_RANGES lets only some addresses in"],
     ["companies that are none", all({ companies: ["Bakery Test!"] }), "companies in AZURE_PARTS_VALUES is not a list of short names"],
   ])("%s: refused in words, by name and never by value", (_what, env, why) => {
     const r = rig(there(), { fresh: true });
@@ -156,6 +195,10 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
       expect(visible(o.said)).not.toMatch(/hunter2|moniter|mial|scanner|Bakery/);
     }
     expect([r.calls(), r.gave()]).toEqual(["", ""]);
+  });
+
+  it("Copilot with an empty list of addresses, and the list without Copilot, are both right", () => {
+    for (const env of [{ PARTS: "copilot", ALLOWED_RANGES: " " }, { PARTS: "vault", ALLOWED_RANGES: "203.0.113.7/32" }]) expect(rig(there(), { fresh: true }).run("what_if", env).status).toBe(0);
   });
 
   it("changed between the page that was read and the approval: the job that changes things stops before it changed one", () => {

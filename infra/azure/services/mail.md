@@ -94,9 +94,28 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 ## Switching it on
 
-1. By the subscription's owner, once: register the resource providers `Microsoft.EventGrid` and `Microsoft.Security`, and apply this template the
-   first time, or give who applies it `Microsoft.Security/datascanners/read` and `/write` on the subscription. Microsoft wants those two there, and
-   the deployment's identity has rights on the resource group only.
+1. **One right more for the deployment, by the subscription's owner, before the first run with `mail`.** Microsoft wants
+   [two rights on the whole subscription](https://learn.microsoft.com/azure/defender-for-cloud/defender-for-storage-configure-malware-scan) from whoever switches the scan on, and `purser-github` has rights on the resource
+   group alone. So it gets a role that holds those two and nothing else. In the Cloud Shell of the portal (the button `>_` at the top; choose Bash):
+
+   ```sh
+   SUB=$(az account show --query id -o tsv)
+   APP=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+   az role definition create --role-definition '{ "Name": "Purser mail scanner", "IsCustom": true, "Description": "Reads and makes the scanner of Defender for Storage. Nothing else.", "Actions": ["Microsoft.Security/datascanners/read", "Microsoft.Security/datascanners/write"], "AssignableScopes": ["/subscriptions/'"$SUB"'"] }'
+   az role assignment create --role "Purser mail scanner" --scope "/subscriptions/$SUB" --assignee-object-id "$APP" --assignee-principal-type ServicePrincipal
+   ```
+
+   If the last command does not know the role yet, wait a minute and give it again. **Do not take Security Admin or another ready-made role for it:** that one also reads every resource group of the subscription, and a deployment
+   that reaches more than its own group stops at the sign-in, `stop the server` too. Leave the role for as long as `mail` is on: each `new version` puts the scan's settings there again and may need it again. To take it away:
+
+   ```sh
+   SUB=$(az account show --query id -o tsv)
+   APP=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+   az role assignment delete --role "Purser mail scanner" --scope "/subscriptions/$SUB" --assignee "$APP"
+   az role definition delete --name "Purser mail scanner"
+   ```
+
+   **Not tried yet**, as nothing here was: whether these two are enough shows in the first run. If they are not, it stops at the parts, with Azure's code, and leaves the server that runs alone.
 2. Add `mail` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Defender then makes its scanner's identity. Its object id goes in `mail.scannerPrincipal`
    in `AZURE_PARTS_VALUES`, with who may put mail there (`droppers`, `dropFrom`), and `new version` is run again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
    EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it. **Not tried yet.**
@@ -108,7 +127,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 Take `mail` (and `events`, which needs it) out of `AZURE_PARTS` and run `new version`: the server asks nothing of these services any more. Mail it had taken but not yet filed stays "queued" in
 Purser. To stop the cost, set `isEnabled` of `defenderForStorageSettings` to false, then delete the namespace `purser-mail-...`, the topic
-`purser-mail-scans-...` and the account `pursermail...`. What lies in the drop is gone then.
+`purser-mail-scans-...` and the account `pursermail...`. What lies in the drop is gone then. The role of step 1 is on the subscription and not in the group: take it away with the commands there.
 
 ## Sources
 

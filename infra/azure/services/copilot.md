@@ -49,6 +49,7 @@ do not go on from step 2 without step 1.
   shows both in Chromium, with a page of our own in Microsoft's place. The script refuses to make a package for a live address.
 - **"Still open" takes five questions to the server**, one for each status. In a company with many invoices Copilot may stop halfway. It is told to say so.
 - **A company that lets its keys in from its own addresses only** ([`/v1/security/ip-allowlist`](../../../docs/cloud.md)) shuts Copilot out: the questions come from Microsoft's servers.
+- **So does `AZURE_ALLOWED_RANGES`**, for every company: the questions and the sign-in would not reach the server at all, and nothing here would say so. A run with both set is refused.
 
 ## What a company needs, and what it costs (looked up on 29 December 2026)
 
@@ -72,7 +73,7 @@ In Azure it costs nothing of its own: no new service, no secret, and it runs in 
 
 In a tenant of Purser's **own**, never a school's or an employer's. Made-up invoices only.
 
-1. **Switch it on:** add `copilot` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). That gives the server `PURSER_AZURE_COPILOT=on`. Its log then has a line
+1. **Switch it on:** leave `AZURE_ALLOWED_RANGES` empty, add `copilot` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). That gives the server `PURSER_AZURE_COPILOT=on`. Its log then has a line
    `copilot_on`; without that line, stop here.
 2. **Make a client at Purser.** This needs no key and gives back no secret. Keep the `client_id` from the answer:
 

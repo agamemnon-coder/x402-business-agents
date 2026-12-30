@@ -134,6 +134,8 @@ describe("its steps", { timeout: 60_000 }, () => {
       expect(out.said).toContain(why);
     }
     expect(rig({ groups: "another\npurser-azure" }).run("sign_in").said).toContain("no other");
+    // The role that looks right for the mail's scanner reads every group of the subscription, and would stop the stop as well: its name is in the words.
+    expect(rig({ groups: "NetworkWatcherRG\npurser-azure" }).run("sign_in").said).toMatch(/Security Admin.*mail\.md/);
     expect(rig({ groups: "ME_purser_purser-azure_swedencentral\npurser-azure" }).run("sign_in").status).toBe(0);
     expect(rig({ groups: "ME_purser_purser-azure_swedencentral" }).run("sign_in").status).toBe(1);
     // Azure's tools name objects and subscriptions in what they say when something fails.
@@ -384,11 +386,49 @@ describe("its steps", { timeout: 60_000 }, () => {
       for (const [more, why] of [[{ behind: true }, "the keys would be made in plain"], [{ fails: { "deployment group list": 1 } }, "about the foundation that was made"]] as const) {
         const r = rig(running({ kek: { [V1]: "on" }, ...more } as unknown as World));
         r.run("push_setup");
+        r.run("parts_same", { PARTS: "vault", SHOWN: "x" });
         const out = r.run("jobs_ready");
         expect([out.status, r.world().jobsGiven]).toEqual([1, undefined]);
         expect(out.said).toContain(why);
       }
     });
+    // A first start that broke off after the keys were made, repeated with the part switched the other way: it never came to an end, and said "start it again".
+    it.each([
+      ["made in plain, and vault is on now", "vault", {}, "Take vault out of AZURE_PARTS and start this again"],
+      ["some in plain, some wrapped, and vault is on", "vault", { kek: { [V1]: "on" }, tags: { "session-secret": { "wrapped-by": V1 } } }, "Take vault out of AZURE_PARTS and start this again"],
+      ["made wrapped, and vault is off now", "", { kek: { [V1]: "on" }, behind: true, tags: tagged(V1) }, "Put vault back in AZURE_PARTS and start this again"],
+      ["made wrapped, the key's vault is gone, and vault is off", "", { tags: tagged(V1) }, "Put vault back in AZURE_PARTS and start this again"],
+    ])("a first start is repeated: %s. Refused in words that end it, before the approval and before any key", (_what, PARTS, world, why) => {
+      const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...world } as unknown as World), env = { PARTS, WHAT: "first start" };
+      const shown = r.run("what_if", env);
+      expect([shown.status, shown.said.includes(why)], shown.said).toEqual([1, true]);
+      r.run("parts_same", { PARTS, SHOWN: "x" });
+      const made = r.run("make_keys");
+      expect([made.status, made.said.includes(why)], made.said).toEqual([1, true]);
+      if (PARTS === "" && "kek" in world) { r.run("push_setup"); const jobs = r.run("jobs_ready"); expect([jobs.status, jobs.said.includes(why)], jobs.said).toEqual([1, true]); }
+      expect(r.calls()).not.toMatch(/deployment group create|--method post/);
+      expect(visible(shown.said + made.said)).not.toMatch(SECRETLY);
+    });
+    it.each([
+      ["nothing was made yet", "vault", { keys: {} }], ["nothing was made yet, without it", "", { keys: {} }], ["wrapped, and vault is on", "vault", { kek: { [V1]: "on" }, tags: tagged(V1) }], ["in plain, and it is off", "", {}],
+      ["in plain and off, with a key in the HSM that wrapped none of them", "", { kek: { [V1]: "on" }, behind: true }],
+    ])("a first start goes on: %s", (_what, PARTS, world) => {
+      const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...world } as unknown as World), w = r.run("what_if", { PARTS, WHAT: "first start" });
+      expect(w.status, w.said).toBe(0);
+      r.run("parts_same", { PARTS, SHOWN: "x" });
+      r.run("push_setup");
+      for (const s of ["jobs_ready", "make_keys"]) { const o = r.run(s); expect(o.status, `${s}: ${o.said}`).toBe(0); }
+    });
+    it("how the keys lie is not known: no key is made", () => {
+      for (const fails of [{ "secrets/oauth-token-key": 9 }, { "KeyVault/vaults": 9 }]) {
+        const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, fails } as unknown as World), o = r.run("make_keys");
+        expect([o.status, o.said.includes("Nothing was made")], o.said).toEqual([1, true]);
+        expect(r.calls()).not.toContain("--method post");
+      }
+      const blind = rig({ environment: true, keys: keys() } as unknown as World, { fresh: true }).run("make_keys");
+      expect([blind.status, blind.said.includes("which parts are on was not read")]).toEqual([1, true]);
+    });
+
     it("no answer about the key in the HSM is not \"it is not there\"", () => {
       const { out } = valid({ kek: { [V1]: "on" }, tags: tagged(V1), fails: { "keys/settings-1/versions": 9 } });
       expect(out.status).toBe(1);

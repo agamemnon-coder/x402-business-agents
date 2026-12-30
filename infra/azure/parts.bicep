@@ -12,8 +12,8 @@ param on array
 @description('What each part has to be told, by its name (AZURE_PARTS_VALUES): identifiers and addresses, no key and no person. deploy.sh looked at it before.')
 param values object
 @secure()
-@description('Who gets the monitor\'s e-mails: taken out of the values, so that no deployment shows it. Empty while that part is off.')
-param tell string = ''
+@description('Who gets the monitor\'s e-mails: taken out of the values, so that no deployment shows it. While that part is off, deploy.sh gives an address that is nobody\'s.')
+param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
 param location string = resourceGroup().location
@@ -31,8 +31,13 @@ resource vault 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
   resource word 'secrets' existing = if (contains(on, 'events')) { name: 'azure-events-state' }
 }
 
-// A value that is asked for here is never missing from one that is on: deploy.sh refuses that. The empty ones are for the parts that
-// are off, which Azure reads as well.
+// A value that is asked for here is never missing from one that is on: deploy.sh refuses that, and an empty one is refused by the
+// part's own template. A part that is off is given what its template would take all the same: Azure may look at that too, and does
+// not say. These name nothing and nobody.
+var nothing = {
+  id: '00000000-0000-0000-0000-000000000000'
+  digest: '0000000000000000000000000000000000000000000000000000000000000000'
+}
 module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
   name: 'part-monitor'
   params: {
@@ -43,7 +48,7 @@ module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
     filesAccount: names.files
     tell: tell
     budgetAMonth: values.?monitor.?budgetAMonth ?? 1
-    budgetFrom: values.?monitor.?budgetFrom ?? ''
+    budgetFrom: values.?monitor.?budgetFrom ?? '2027-01-01'
     site: open ? 'https://${names.app}.${environment.properties.defaultDomain}' : ''
   }
 }
@@ -55,7 +60,7 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
     tags: union(tags, { part: 'readers' })
     read: values.?readers.?read ?? {}
     review: values.?readers.?review ?? {}
-    usdPer1000Pages: values.?readers.?usdPer1000Pages ?? 0
+    usdPer1000Pages: values.?readers.?usdPer1000Pages ?? 1
     deploymentType: values.?readers.?deploymentType ?? 'DataZoneStandard'
     appsSubnetId: network::apps.id
     from: values.?readers.?from ?? []
@@ -81,9 +86,9 @@ module mail 'services/mail.bicep' = if (contains(on, 'mail')) {
 module m365 'services/m365.bicep' = if (contains(on, 'm365')) {
   name: 'part-m365'
   params: {
-    directory: values.?m365.?directory ?? ''
-    clientId: values.?m365.?clientId ?? ''
-    proof: values.?m365.?proof ?? ''
+    directory: values.?m365.?directory ?? (contains(on, 'm365') ? '' : nothing.id)
+    clientId: values.?m365.?clientId ?? (contains(on, 'm365') ? '' : nothing.id)
+    proof: values.?m365.?proof ?? (contains(on, 'm365') ? '' : 'secret')
     serverId: server.id
     serverClientId: server.properties.clientId
     serverPrincipalId: server.properties.principalId
@@ -99,7 +104,7 @@ module events 'services/events.bicep' = if (contains(on, 'events')) {
     tags: union(tags, { part: 'events' })
     serverIdentity: names.server
     logsName: names.logs
-    stateDigests: values.?events.?stateDigests ?? []
+    stateDigests: values.?events.?stateDigests ?? (contains(on, 'events') ? [] : [nothing.digest])
     alwaysReady: values.?events.?alwaysReady ?? 0
   }
 }
@@ -107,9 +112,9 @@ module events 'services/events.bicep' = if (contains(on, 'events')) {
 module teams 'services/teams.bicep' = if (contains(on, 'teams')) {
   name: 'part-teams'
   params: {
-    directory: values.?teams.?directory ?? ''
-    clientId: values.?teams.?clientId ?? ''
-    proof: values.?teams.?proof ?? ''
+    directory: values.?teams.?directory ?? (contains(on, 'teams') ? '' : nothing.id)
+    clientId: values.?teams.?clientId ?? (contains(on, 'teams') ? '' : nothing.id)
+    proof: values.?teams.?proof ?? (contains(on, 'teams') ? '' : 'secret')
     messages: values.?teams.?messages ?? true
     botName: 'purser-${uniqueString(resourceGroup().id)}'
     serverId: server.id

@@ -144,6 +144,24 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
       if (l.type === "string" && l.maxLength !== undefined) for (const x of PROBES[at]!.yes) expect(String(x).length, at).toBeLessThanOrEqual(l.maxLength);
       if (l.allowed) expect([at, /^\^\(([\w|]+)\)\$$/.exec(r.like!)?.[1]?.split("|").sort()]).toEqual([at, [...l.allowed].sort()]);
     }
+    // A part that is off is given something each of its limits would take: whether Azure looks at that is not known, and if it
+    // does, no part could be switched on but all of them together. What is given is the last word of its line in parts.bicep.
+    const parts = readFileSync("infra/azure/parts.bicep", "utf8"), nothing = Object.fromEntries([.../var nothing = \{([\s\S]*?)\n\}/.exec(parts)![1]!.matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1]!, m[2]!]));
+    const literal = (s: string): unknown => (s.startsWith("[") ? s.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).map(literal) : s.startsWith("nothing.") ? nothing[s.slice(8)] : s === "{}" ? {} : s.startsWith("'") ? s.slice(1, -1) : JSON.parse(s)), looked: string[] = [];
+    for (const { at, part, key } of RULES.filter((x) => x.part !== "vault" && x.at !== "monitor.tell" && x.at !== "mail.domain")) {
+      const line = new RegExp(`^ +\\w+: values\\.\\?${part}\\.\\?${key} \\?\\? (.+)$`, "m").exec(parts)![1]!, off = literal(new RegExp(`^\\(contains\\(on, '${part}'\\) \\? \\S+ : (.+)\\)$`).exec(line)?.[1] ?? line), l = limits(part, key);
+      if (l.type === "int") { expect(off, at).toBeGreaterThanOrEqual(l.min ?? 0); expect(off, at).toBeLessThanOrEqual(l.max ?? Infinity); }
+      if (l.allowed) expect(l.allowed, at).toContain(off);
+      if (l.minLength !== undefined) expect((off as string | unknown[]).length, at).toBeGreaterThanOrEqual(l.minLength);
+      if (l.maxLength !== undefined) expect((off as string | unknown[]).length, at).toBeLessThanOrEqual(l.maxLength);
+      if (l.min ?? l.max ?? l.allowed ?? l.minLength ?? l.maxLength) looked.push(at);
+    }
+    expect(looked).toEqual(expect.arrayContaining(["monitor.budgetAMonth", "m365.clientId", "m365.proof", "events.stateDigests", "teams.directory", "teams.clientId", "teams.proof", "readers.deploymentType"]));
+    // Who is told is a secret parameter, so its stand-in comes from deploy.sh.
+    const r = rig(world(), { fresh: true });
+    r.run("parts_same", { PARTS: "copilot", SHOWN: "x" });
+    expect(r.run("parts").status).toBe(0);
+    expect((r.world().partsGiven as { tell: { value: string } }).tell.value.length).toBeGreaterThanOrEqual(limits("monitor", "tell").minLength!);
     // They were found: a limit that is written in another way would be passed over in silence.
     expect(limits("events", "alwaysReady")).toMatchObject({ type: "int", min: 0, max: 1 });
     expect(limits("events", "stateDigests")).toMatchObject({ type: "array", minLength: 1, maxLength: 2 });
