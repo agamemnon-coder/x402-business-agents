@@ -23,7 +23,7 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
   const where = () => ({ address: "127.0.0.1", port: pg.port, ca: cert.cert, token });
   const job = (...args: string[]) => auditCopyJob(args, env, where());
   const copies: { close(): void }[] = [];
-  const copy = () => { const c = azureAuditCopy({ host: HOST, ...where() }); copies.push(c); return c; };
+  const copy = () => { const c = azureAuditCopy({ host: HOST, last: async () => () => null, ...where() }); copies.push(c); return c; };
   /** What the database says to a statement: its code, or null when it did it. */
   const says = async (user: string, sql: string, values: string[] = []): Promise<string | null> => {
     const s = await pgSession({ host: HOST, user, database: DATABASE, ...where() });
