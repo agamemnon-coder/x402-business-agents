@@ -25,6 +25,15 @@ export type OAuthProviderName = "airwallex" | "moneybird" | "xero" | "quickbooks
 /** The accounting systems a company connects itself (cloud/src/connect.ts keeps them in books_connections). */
 export const BOOKS_PROVIDERS = ["xero", "quickbooks", "exact"] as const;
 
+/**
+ * The systems a company's own runner calls itself, with a token Purser Cloud hands it (src/lib/cloudTokens.ts): the
+ * payout rail (src/airwallex/client.ts) and the two connectors in src/erp/registry.ts. What only the cloud calls (Xero)
+ * is not in it: the token route gives none.
+ */
+export const RUNNER_PROVIDERS = ["airwallex", "moneybird", "exact"] as const;
+export type RunnerProvider = (typeof RUNNER_PROVIDERS)[number];
+export const isRunnerProvider = (p: string): p is RunnerProvider => (RUNNER_PROVIDERS as readonly string[]).includes(p);
+
 export interface OAuthProvider {
   name: OAuthProviderName;
   authorizeUrl: string;

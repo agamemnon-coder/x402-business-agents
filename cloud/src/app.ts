@@ -92,7 +92,7 @@ import { claudeBudget, keyProgress, keySteps } from "./pilotKeyProgress.js";
 import { ANSWERS, pilotKpis } from "./pilotKpis.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
 import { publicApprovalLog } from "./approvallog/public.js";
-import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
+import { ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, runnerToken, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, replaceSinkCredentials, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
@@ -1322,11 +1322,11 @@ export const ROUTES: Route[] = [
     const b = await body(c, z.object({ code: z.string().min(1).max(512).regex(/^[A-Za-z0-9._~-]+$/), state: z.string().min(16).max(512).regex(/^[A-Za-z0-9._~-]+$/), realm_id: z.string().regex(/^\d{1,20}$/).optional() }).strict(), 4_000);
     return json(201, { connection: await finishConnect(c.env.sql, c.caller!.tenantId, c.caller!.principal, providerOf(c), env, { code: b.code, state: b.state, ...(b.realm_id ? { realmId: b.realm_id } : {}) }, c.now) });
   } },
-  { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
+  { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected Airwallex, Moneybird or Exact Online account, refreshed when needed; for any other provider 403. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
     const refused = await pqSyncGate(c, null);
     if (refused) return refused;
     const env = connectOf(c);
-    return json(200, await accessToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
+    return json(200, await runnerToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
   { method: "DELETE", path: "/v1/connect/{provider}", summary: "Disconnect: Purser removes the company's tokens at once (Moneybird: revoked at Moneybird too). Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings.", need: "admin", run: async (c) => {
     const env = connectOf(c);

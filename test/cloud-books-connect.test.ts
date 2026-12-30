@@ -8,6 +8,7 @@
 // and "Your connections" says, per company, what is connected, not connected or not available.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { challengeOf, OAUTH_PROVIDERS } from "../src/lib/oauth.js";
+import { accessToken } from "../cloud/src/connect.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const TOKEN_KEY = Buffer.alloc(32, 9).toString("base64");
@@ -90,6 +91,9 @@ async function connect(t: TestTenant, provider: string, org: string, realm?: str
   return c.req("POST", `/v1/connect/${provider}/finish`, { key: t.session, body: { code: frag.get("code"), state: frag.get("state"), ...(frag.get("realm_id") ? { realm_id: frag.get("realm_id") } : {}) } });
 }
 
+/** A token as the cloud's own calls take it (books/xero.ts): the route for the runner gives none for Xero. */
+const cloudToken = (t: TestTenant, provider: "xero") => accessToken(c.env.sql, t.id, provider, c.env.connect!, c.clock.now);
+
 /** Two supplier invoices in the company's cloud copy, as a runner's push leaves them. */
 async function seedBills(t: TestTenant, prefix: string) {
   for (const [i, total] of [[1, "121.00"], [2, "60.50"]] as const) {
@@ -142,14 +146,14 @@ describe("each company connects its own Xero", () => {
     expect(rows).toHaveLength(2);
     // v4: under each company's own data key for OAuth tokens (cloud/src/tenantDek.ts, 10 Dec).
     expect(rows.every((r) => r.access_sealed.startsWith("v4.") && !r.access_sealed.includes("xero-access"))).toBe(true);
-    // Company B's sync key gets company B's token only, never A's.
-    const tb = await c.req("GET", "/v1/connect/xero/token", { key: b.key });
-    expect(f.access.get(tb.json.access_token as string)).toBe(ORG_B);
-    expect(tb.json.account).toBe(ORG_B);
+    // Company B's own calls get company B's token only, never A's.
+    const tb = await cloudToken(b, "xero");
+    expect(f.access.get(tb.access_token)).toBe(ORG_B);
+    expect(tb.account).toBe(ORG_B);
     // A sealed token copied into the other company's row does not open there.
     const ra = rows.find((r) => r.tenant_id === a.id)!;
     await c.env.sql.run("UPDATE books_connections SET access_sealed = ? WHERE tenant_id = ? AND provider = 'xero'", [ra.access_sealed, b.id]);
-    expect((await c.req("GET", "/v1/connect/xero/token", { key: b.key })).status).toBe(409);
+    await expect(cloudToken(b, "xero")).rejects.toMatchObject({ status: 409 });
   });
 
   it("a bill still held is not sent, and the answer names it; one that Xero holds already is not named again", async () => {
@@ -191,16 +195,37 @@ describe("each company connects its own Xero", () => {
   it("refreshes a token near its end (rotating the refresh token), and disconnecting revokes it at Xero", async () => {
     await connect(a, "xero", ORG_A);
     const start = c.clock.now;
-    expect((await c.req("GET", "/v1/connect/xero/token", { key: a.key })).json.access_token).toBe("xero-access-2");
+    expect((await cloudToken(a, "xero")).access_token).toBe("xero-access-2");
     c.clock.now = new Date(start.getTime() + 1800_000);
-    expect((await c.req("GET", "/v1/connect/xero/token", { key: a.key })).json.access_token).toBe("xero-access-3");
+    expect((await cloudToken(a, "xero")).access_token).toBe("xero-access-3");
     c.clock.now = start;
     const off = await c.req("DELETE", "/v1/connect/xero", { key: a.session });
     expect(off.json).toMatchObject({ disconnected: true, revoked_at_provider: true });
     expect(f.revoked).toEqual(["xero-refresh-3"]);
-    expect((await c.req("GET", "/v1/connect/xero/token", { key: a.key })).status).toBe(404);
+    await expect(cloudToken(a, "xero")).rejects.toMatchObject({ status: 404 });
     // And it can be connected again.
     expect((await connect(a, "xero", ORG_A)).status).toBe(201);
+  });
+});
+
+describe("a token for the company's runner", () => {
+  it("is given for Exact Online, and refused for what only the cloud calls, connected or not", async () => {
+    await connect(a, "xero", ORG_A);
+    await connect(a, "quickbooks", "", "9130350000000000");
+    await connect(a, "exact", "");
+    c.clock.now = new Date(c.clock.now.getTime() + 3_590_000);
+    const before = f.calls.length;
+    for (const t of [a, b]) for (const p of ["xero", "quickbooks"]) {
+      const r = await c.req("GET", `/v1/connect/${p}/token`, { key: t.key });
+      expect(r.status).toBe(403);
+      expect(r.json.error).toMatch(/Airwallex, Moneybird and Exact Online only/);
+      expect(JSON.stringify(r.json)).not.toMatch(/-(access|refresh)-/);
+    }
+    // Refused before anything is opened or refreshed.
+    expect(f.calls.length).toBe(before);
+    expect((await c.req("GET", "/v1/connect/exact/token", { key: a.key })).json.access_token).toMatch(/^exact-access-/);
+    expect((await c.req("GET", "/v1/connect/exact/token", { key: b.key })).status).toBe(404);
+    expect((await c.req("GET", "/v1/connect/other/token", { key: a.key })).status).toBe(404);
   });
 });
 

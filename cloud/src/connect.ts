@@ -5,7 +5,8 @@
 // company's own account with one click and can disconnect and connect again. Purser Cloud runs the authorization
 // code flow (state, and PKCE where the provider documents it), exchanges the code server side, keeps the tokens sealed
 // per company (cloud/src/sealed.ts), refreshes them one at a time, and hands only a short-lived access token to the
-// company's own runner, which then makes every call for that company with that token. Disconnecting removes the tokens
+// company's own runner, for the systems the runner calls itself (Airwallex, Moneybird, Exact Online), which then makes
+// every call for that company with that token. Disconnecting removes the tokens
 // (and revokes them where the provider documents a revocation endpoint).
 //
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
@@ -15,7 +16,7 @@ import { hmacHex } from "./hmacHex.js";
 import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
-import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
+import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
 import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
@@ -222,7 +223,8 @@ async function endConnection(sql: Sql, tenantId: string, provider: OAuthProvider
 }
 
 /**
- * The access token for this company's own runner (the only place a token leaves the cloud): the sealed one while it has
+ * The access token of this company's connection, for the cloud's own calls and, through runnerToken below (the only place
+ * a token leaves the cloud), for its runner: the sealed one while it has
  * more than a minute left, else a refresh under a lock (one at a time: Airwallex revokes a refresh token that is used
  * twice), with the rotated refresh token sealed at once. A refusal by the provider (4xx, not 429) ends the connection:
  * the owner connects again. A token is only ever opened with this company's id, so a sealed value from another
@@ -282,6 +284,15 @@ export async function accessToken(sql: Sql, tenantId: string, provider: OAuthPro
     throw new ConnectRefused(409, "the connection changed while its token was refreshed; try again");
   }
   return { access_token: t.accessToken, expires_at: t.expiresIn ? new Date(now.getTime() + t.expiresIn * 1000).toISOString() : null, account: r.account_ref };
+}
+
+/**
+ * What GET /v1/connect/{provider}/token answers: a token only for a system the company's runner calls itself
+ * (src/lib/oauth.ts RUNNER_PROVIDERS). Refused before anything is read, opened or refreshed, whatever is connected.
+ */
+export async function runnerToken(sql: Sql, tenantId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): ReturnType<typeof accessToken> {
+  if (!isRunnerProvider(provider)) throw new ConnectRefused(403, `Purser Cloud keeps the ${provider} connection to itself: a runner gets a token for Airwallex, Moneybird and Exact Online only`);
+  return accessToken(sql, tenantId, provider, env, now);
 }
 
 /**

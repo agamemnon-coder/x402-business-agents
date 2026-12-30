@@ -128,7 +128,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/connect/{provider}/start` | admin | Start connecting the company's own `airwallex`, `moneybird`, `xero`, `quickbooks` or `exact` account (a signed-in owner only): the provider's sign-in and consent URL, with `state` and, for Airwallex, PKCE. |
 | `GET /v1/connect/{provider}/callback` | anyone | Where the provider sends the browser back: forwards `code` and `state` to the console in the address's fragment; stores nothing. |
 | `POST /v1/connect/{provider}/finish` | admin | The owner who started it sends `code` and `state`; Purser exchanges the code server side and keeps the tokens sealed (AES-256-GCM) for this company only. |
-| `GET /v1/connect/{provider}/token` | sync | For the company's own runner: a short-lived access token for its connected account, refreshed one at a time when needed. A key gets only its own company's token. |
+| `GET /v1/connect/{provider}/token` | sync | For the company's own runner: a short-lived access token for its connected Airwallex, Moneybird or Exact Online account, refreshed one at a time when needed; any other provider answers 403. A key gets only its own company's token. |
 | `DELETE /v1/connect/{provider}` | admin | Disconnect (a signed-in owner only): the tokens are removed at once; Moneybird's are revoked at Moneybird. Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings. |
 | `POST /v1/connect/airwallex/webhook` | anyone | Airwallex's `partner_connection.disconnected`, signed (`x-timestamp`, `x-signature`; the scheme is unconfirmed for partner webhooks): the connections of the accounts it names end. |
 | `GET /v1/openapi.json` | anyone | This API, as OpenAPI 3.1. |
