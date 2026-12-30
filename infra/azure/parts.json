@@ -72,7 +72,7 @@
     },
     {
       "name": "shield", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
-      "right": "/accounts/purser-shield-", "not_yet": "Microsoft's row azure-content-safety in docs/compliance/third-parties.json is not complete, so no invoice's text may go there",
+      "right": "/accounts/purser-shield-",
       "values": {}
     },
     {

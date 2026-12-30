@@ -29,16 +29,15 @@ const WHOLE = {
   auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
   evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
 };
-/** Cannot be on yet: Microsoft's row for it in the register is not complete (../src/compliance/recordedServices.ts). */
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
-const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE));
+const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE), SHIELD);
 const problems = (run: () => unknown): string[] => { try { run(); return []; } catch (e) { if (!(e instanceof SettingsRefusedHere)) throw e; return e.problems; } };
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
     expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
-    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([["shield", null]]);
+    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
     // The first start answers nobody and reads none of them.
     expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
@@ -56,9 +55,9 @@ describe("the settings of all of them", () => {
     expect(said.join("\n")).not.toContain("hunter2");
   });
 
-  it("the shield, whole: refused until the register says who gets the text; half set: that too, by name; and its key is no setting of the server's", () => {
-    expect(problems(() => readParts(SHIELD))).toEqual([expect.stringContaining("azure-content-safety") as string]);
-    for (const n of Object.keys(SHIELD)) expect(problems(() => readParts({ ...SHIELD, [n]: "" })), n).toEqual(expect.arrayContaining([expect.stringContaining(`${n} is not set`) as string]));
+  it("the shield, whole: on; half set: refused, by name; and the fraud lab's key is no setting of the server's", () => {
+    expect(readParts(SHIELD).shield).toEqual({ endpoint: SHIELD.AZURE_SHIELD_ENDPOINT, identity: ID });
+    for (const n of Object.keys(SHIELD)) expect(problems(() => readParts({ ...SHIELD, [n]: "" })), n).toEqual([expect.stringContaining(`${n} is not set`) as string]);
     expect(problems(() => readParts({ ...WHOLE.fraudlab, AZURE_FRAUDLAB_KEY: SECRET }))).toEqual(["AZURE_FRAUDLAB_KEY is no setting of the fraud lab here"]);
   });
 

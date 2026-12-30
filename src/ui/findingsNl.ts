@@ -235,6 +235,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^a second check of its text gave no result: it did not see the whole text\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst zag niet de hele tekst. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result: there is no text to send\\. .+$", "een tweede controle van de tekst gaf geen uitslag: er is geen tekst om te sturen. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result: it was not asked yet\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de vraag is nog niet gesteld. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: only a made-up company's text may be sent to it\\. .+$", "een tweede controle van de tekst gaf geen uitslag: alleen tekst van een verzonnen bedrijf mag erheen. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result: it was not known whether the company reads without AI\\. .+$", "een tweede controle van de tekst gaf geen uitslag: het was niet bekend of het bedrijf zonder AI leest. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result.*$", "een tweede controle van de tekst gaf geen uitslag. Iemand leest de factuur zelf voordat er iets betaald wordt"],
   ],

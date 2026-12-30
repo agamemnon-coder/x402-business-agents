@@ -455,7 +455,7 @@ describe("recording the agreement", () => {
 // ---- The services that would touch the invoice ---------------------------------------------------------------------------
 
 describe("the third-party register's rows", () => {
-  const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "US", dpf_checked: "2026-11-01: not listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01" };
+  const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "US", dpf_checked: "2026-11-01: not listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01", read_by: "a person" };
   const all = (over: Record<string, TransferRow | undefined> = {}) => new Map<string, TransferRow | undefined>([...["cloudflare", "anthropic", "aws-bedrock", "resend", "twilio"].map((id) => [id, full] as const), ...Object.entries(over)]);
   const gate = (t: TestTenant, rows: ReadonlyMap<string, TransferRow | undefined>, now = new Date("2026-12-01T00:00:00Z")) => requireOwnInvoicesOpen(c.env.sql, t.id, now, rows);
   const alertTo = (t: TestTenant, channel: string) => c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_by, created_at) VALUES (?, ?, ?, 'x', 'u', '2026-11-01T00:00:00.000Z')", [t.id, `al_${channel}`, channel]);
@@ -467,7 +467,7 @@ describe("the third-party register's rows", () => {
     await gate(T, all());
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const holes: [string, Partial<TransferRow>][] = [["the company", { contracting_entity: "not recorded" }], ["its country", { entity_country: "not recorded" }], ["where the data goes", { data_country: "not recorded" }],
-      ["the legal basis of the transfer", { mechanism: "none recorded" }], ["the Data Privacy Framework check", { dpf_checked: "not checked" }], ["a link to its terms", { links: [] }], ["the day it was checked", { checked: "" }]];
+      ["the legal basis of the transfer", { mechanism: "none recorded" }], ["the Data Privacy Framework check", { dpf_checked: "not checked" }], ["a link to its terms", { links: [] }], ["the day it was checked", { checked: "" }], ["who read it", { read_by: "" }]];
     for (const [what, hole] of holes) {
       expect(transferGaps({ ...full, ...hole }), what).toEqual([what]);
       for (const id of ["cloudflare", "anthropic"]) await expect(gate(T, all({ [id]: { ...full, ...hole } })), `${id}: ${what}`).rejects.toMatchObject({ status: 403, code: "transfer_record_missing", message: TRANSFER_MISSING });

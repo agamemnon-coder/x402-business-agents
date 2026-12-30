@@ -33,7 +33,8 @@ if (is("role", "definition", "create")) { w.role = true; keep(); out(); }
 if (is("role", "assignment", "list")) out(w.rights.filter((r) => r.startsWith(of("--assignee") + " " + of("--scope")))[0]);
 if (is("role", "assignment", "create")) { if (w.slow > 0) { w.slow--; keep(); no("(RoleDefinitionDoesNotExist)"); } const r = of("--assignee-object-id") + " " + of("--scope") + " " + of("--role"); w.rights.push(r); keep(); out(r); }
 if (is("role", "assignment", "delete")) { w.rights = w.rights.filter((r) => r !== of("--ids")); keep(); out(); }
-if (is("keyvault", "list")) out(Array.from({ length: w.vaults ?? 1 }, () => vault).join("\n"));
+// As in the real group since the part vault is on: the vault with the wrapping key stands beside the one with the secrets.
+if (is("keyvault", "list")) out([vault.replace("purser-tail", "purser-kek-tail"), ...Array.from({ length: w.vaults ?? 1 }, () => vault)].join("\n"));
 if (is("keyvault", "network-rule", "add")) { w.open.push(of("--ip-address")); keep(); out(); }
 if (is("keyvault", "network-rule", "remove")) { if (w.shutFails) no("(Conflict)"); w.open = w.open.filter((x) => x !== of("--ip-address")); keep(); out(); }
 if (is("rest") && of("--query").endsWith("quotaId")) out(w.kind);
@@ -133,7 +134,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   });
 
   it("the values it prints are taken by the deployment, before and after the scanner is there, and keep the budget's first day", () => {
-    const parts = "vault monitor mail fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
+    const parts = "vault monitor mail shield fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
     const early = owner({}, ["values"], "owner@example.test\n\n\n"), late = owner({ scanner: true, budget: "2026-12-01T00:00:00Z" }, ["values"], "owner@example.test\nproef fraud-lab bakery\n250\n");
     expect(JSON.parse(early.out)).toMatchObject({ companies: ["proef", "fraud-lab"], monitor: { tell: "owner@example.test", budgetAMonth: 300, budgetFrom: expect.stringMatching(/^20\d\d-\d\d-01$/) }, mail: { droppers: [ME] }, evidence: { administrator: ME } });
     expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { scannerPrincipal: SCANNER } });
@@ -177,7 +178,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
 
   it("stops, and says so, without the group, with no vault or two, and with an address that is none; and says when it could not shut the vault", () => {
     expect(owner({ group: false }, ["ready"])).toMatchObject({ status: 1, said: expect.stringContaining("there is no group") });
-    for (const vaults of [0, 2]) expect(owner({ vaults }, ["word"])).toMatchObject({ status: 1, said: expect.stringContaining("not exactly one vault") });
+    for (const vaults of [0, 2]) expect(owner({ vaults }, ["word"])).toMatchObject({ status: 1, said: expect.stringContaining("not exactly one vault for the secrets") });
     expect(owner({}, ["values"], "nobody\n")).toMatchObject({ status: 1, out: "" });
     expect(owner({ shutFails: true }, ["word"]).said).toContain(`may still let ${FROM} in`);
     expect(owner({}, [])).toMatchObject({ status: 2, calls: "", said: expect.stringContaining("bash owner.sh ready") });

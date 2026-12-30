@@ -77,11 +77,15 @@ ready() {
   stop "the role \"$role\" could not be given"
 }
 
+# The vault with the server's secrets. With the part `vault` there are two in the group: the other one holds the key that wraps them,
+# and nothing is ever put there (infra/azure/foundation.bicep).
+the_vault() { az keyvault list --resource-group "$GROUP" --query "[].id" -o tsv | { grep -v '/purser-kek-[^/]*$' || true; }; }
+
 # The vault of the server, open for this shell alone, until the end of the command.
 open_vault() {
   local who id n
-  id=$(az keyvault list --resource-group "$GROUP" --query "[].id" -o tsv)
-  [ "$(grep -c . <<< "$id")" = 1 ] || stop "there is not exactly one vault in $GROUP. The first start makes it"
+  id=$(the_vault)
+  [ "$(grep -c . <<< "$id")" = 1 ] || stop "there is not exactly one vault for the secrets in $GROUP. The first start makes it"
   VAULT=${id##*/}
   who=$(me)
   if [ -z "$(az role assignment list --assignee "$who" --scope "$id" --query "[?roleDefinitionName=='Key Vault Secrets Officer'].id" -o tsv)" ]; then
@@ -206,7 +210,7 @@ values() {
   scanner=$(az ad sp list --display-name StorageDataScanner --query "[?displayName=='StorageDataScanner'].id" -o tsv 2> /dev/null || true)
   [[ "$scanner" =~ ^[0-9a-f-]{36}$ ]] || { scanner=""; say "The mail's scanner is not there yet: after the first run with \`mail\`, give this command once more."; }
   outlook=$(app_called Purser) teams=$(app_called "Purser for Teams")
-  if [ -n "$(az keyvault list --resource-group "$GROUP" --query "[].id" -o tsv)" ]; then
+  if [ -n "$(the_vault)" ]; then
     open_vault
     if is_there azure-events-state; then
       az keyvault secret show --vault-name "$VAULT" --name azure-events-state --query value -o tsv | tr -d '\n' > "$WORK/word"

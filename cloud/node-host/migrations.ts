@@ -3,6 +3,9 @@
 //   - each file is one transaction together with its line on the list: it has run whole, or not at all, also after a crash;
 //   - one that fails refuses the start, and so does a list that does not fit these files: a file changed after it ran, a line
 //     whose file is not here (an older program on a newer database), or tables without a list. None of that is guessed at.
+//   - the first file is no step but the whole schema of the day, for a new database (scripts/cloud-schema.ts): it is
+//     another one in each release. Where it ran, what came after it is in the numbered files, so it is neither compared nor run
+//     again. That those bring an older database to the same tables is held by test/node-host-migrations.test.ts.
 // A file with a number below one that has run is run too, as wrangler does: numbers are given when work starts, not when it lands.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -11,6 +14,8 @@ import { scanSql } from "../../src/db/doSql.js";
 import type { D1Like } from "../src/store.js";
 
 const LIST = "_node_migrations";
+/** The whole schema of the day. Every other file is a step that never changes after it ran. */
+const WHOLE = "0001_init.sql";
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
 /** A file's statements. One ends at the first semicolon after which a new one would begin: not in a text, a comment or a trigger's body. */
@@ -40,7 +45,7 @@ export async function migrate(db: D1Like, dir: string): Promise<string[]> {
   for (const [name, sha256] of ran) {
     const f = files.find((x) => x.name === name);
     if (!f) throw new Error(`the database was made by a newer program: it has run ${name}, which is not here; nothing was changed`);
-    if (f.sha256 !== sha256) throw new Error(`the migration ${name} was changed after it ran here; nothing was changed`);
+    if (f.sha256 !== sha256 && name !== WHOLE) throw new Error(`the migration ${name} was changed after it ran here; nothing was changed`);
   }
   const done: string[] = [];
   for (const f of files.filter((x) => !ran.has(x.name))) {

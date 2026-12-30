@@ -2,7 +2,7 @@
 // parts.bicep, deploy.sh). Each step runs for real against stand-ins (./support/azureRig.ts); the templates are read as text,
 // and compiled by the workflow. No network. What Azure itself does is known only after a first real run.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -202,7 +202,6 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     ["a key put where an address belongs", all({ monitor: { ...VALUES.monitor, tell: "hunter2-hunter2" } }), "monitor.tell in AZURE_PARTS_VALUES is not right"],
     ["half a model", all({ readers: { ...VALUES.readers, read: { model: "x" } } }), "readers.read in AZURE_PARTS_VALUES is not right"],
     ["Copilot behind a list of addresses that Microsoft's are not on", { ...all({}, "copilot"), ALLOWED_RANGES: "203.0.113.7/32" }, "copilot is on and AZURE_ALLOWED_RANGES lets only some addresses in"],
-    ["a part that cannot be on yet", all({}, "vault shield"), "shield cannot be switched on yet: Microsoft's row azure-content-safety"],
     ["the lab's company, not named as made up", all({ companies: ["bakery-test"] }, "fraudlab"), "the company of fraudlab is not in companies"],
     ["the lab without its company", all({ fraudlab: {} }, "fraudlab"), "fraudlab is on and was not given company"],
     ["half a night", all({ fraudlab: { company: "fraud-lab", invoices: 19 } }, "fraudlab"), "fraudlab.invoices in AZURE_PARTS_VALUES is not right"],
@@ -266,7 +265,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the fraud lab's job, and the shield that cannot be on yet", { timeout: 60_000 }, () => {
+describe("the fraud lab's job, and a part that cannot be on yet", { timeout: 60_000 }, () => {
   it("the image with the lab's program is in the registry before the job is made of it, on a new version too, and is not sent twice at a first start", () => {
     const r = rig(there(), { fresh: true });
     r.run("parts_same", { ...all({}, "fraudlab"), SHOWN: "x" });
@@ -287,7 +286,27 @@ describe("the fraud lab's job, and the shield that cannot be on yet", { timeout:
   it("\"not yet\" is said of the shield for as long as the server itself would refuse it, and no longer", () => {
     for (const p of LIST.parts) expect([p.name, Boolean(p.not_yet)]).toEqual([p.name, p.name === "shield" && !fallbackRecorded("azure-content-safety")]);
     expect(readFileSync("docs/azure.md", "utf8").includes("**Cannot be switched on yet**")).toBe(!fallbackRecorded("azure-content-safety"));
-    expect(text("services/shield.md")).toContain("`not_yet`");
+  });
+
+  it("a part that is \"not yet\" is refused with its reason before anything is made, and shown as off; the same list without that word takes it", () => {
+    // Today none is: a list with a made-up one, beside a copy of the script.
+    const at = mkdtempSync(join(tmpdir(), "purser-not-yet-")), script = join(at, "deploy.sh");
+    try {
+      copyFileSync("infra/azure/deploy.sh", script);
+      const list = (more: object): void => writeFileSync(join(at, "parts.json"), JSON.stringify({ ...LIST, parts: [...LIST.parts, { ...part("copilot"), name: "example", what: "A made-up part", ...more }] }));
+      list({ not_yet: "its row in the register is not complete" });
+      const no = rig(there(), { fresh: true, script });
+      for (const step of ["what_if", "parts_same"]) {
+        const o = no.run(step, { ...all({}, "vault example"), SHOWN: "x" });
+        expect([step, o.status]).toEqual([step, 1]);
+        expect(o.said).toContain("example cannot be switched on yet: its row in the register is not complete");
+      }
+      expect([no.calls(), no.gave()]).toEqual(["", ""]);
+      expect(rig(there(), { fresh: true, script }).run("what_if", all({}, "vault")).status).toBe(0);
+      list({});
+      const yes = rig(there(), { fresh: true, script }).run("what_if", all({}, "vault example"));
+      expect(yes.status, yes.said).toBe(0);
+    } finally { rmSync(at, { recursive: true, force: true }); }
   });
 });
 
@@ -355,7 +374,7 @@ describe("switched off again", { timeout: 60_000 }, () => {
     const on = rig(w(), { fresh: true });
     on.run("parts_same", { ...all(), SHOWN: "x" });
     expect(on.run("rights").status).toBe(0);
-    expect([Object.keys(on.world().jobs as object), left(on).filter((x) => /lab|shield/.test(x!))]).toEqual([["purser-fraud-lab"], ["lab-1", "lab-2", "lab-3"]]);
+    expect([Object.keys(on.world().jobs as object), left(on).filter((x) => /lab|shield/.test(x!))]).toEqual([["purser-fraud-lab"], ["lab-1", "lab-2", "lab-3", "shield-1"]]);
     const off = rig(w(), { fresh: true });
     off.run("parts_same", { ...all({}, "monitor mail m365 events readers"), SHOWN: "x" });
     const o = off.run("rights");

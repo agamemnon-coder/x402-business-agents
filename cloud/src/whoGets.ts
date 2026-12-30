@@ -11,7 +11,7 @@
 // new service cannot be left out. Every query carries the tenant id.
 import type { ConnectEnv } from "./connect.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
-import { AZURE, notHere } from "./aiReader.js";
+import { AZURE, notHere, TEXT_CHECK } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
 import { companyClaudeOff, isPilot } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -75,6 +75,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   anthropic: claude,
   // In Cloudflare's place on a host on Azure, and in Anthropic's where its AI reads (./aiReader.ts); a deployment shows only its own.
   [AZURE]: () => "always",
+  // Azure's second check of an invoice's text, on the sandbox there that has it and nowhere else (notHere). A company that reads without AI sends nothing to it.
+  [TEXT_CHECK]: claude,
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
   // Where Cloudflare sends the mail, nothing goes to Resend.
@@ -107,7 +109,6 @@ export const NEVER: Readonly<Record<string, string>> = {
   telegram: "notices to Purser's owner about a pilot request, never a company's data",
   callmebot: "notices to Purser's owner about a pilot request, never a company's data",
   discord: "notices to Purser's owner about a pilot request, never a company's data",
-  "azure-content-safety": "not in use: the product has no way to it, only the separate sandbox on Azure, where it is off",
   elevenlabs: "not in the product: the voice of the demo film",
   sigstore: "public proof of Purser's own releases",
   "crt-sh": PUBLIC_LIST, "cert-spotter": PUBLIC_LIST, "verisign-rdap": PUBLIC_LIST, "blockstream-esplora": PUBLIC_LIST, npm: PUBLIC_LIST,
@@ -117,7 +118,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   "fido-metadata": PUBLIC_LIST, "globalsign-crl": PUBLIC_LIST,
 };
 
-const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock"];
+const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock", TEXT_CHECK];
 const placeOf = (p: Provider): Place => (/created in the EU jurisdiction/.test(p.location) ? "eu_in_part" : p.transfer.data_country === "US" ? "us" : null);
 
 /** Every service that gets, or could get, this company's data, sorted; the register's own words for what and where. */

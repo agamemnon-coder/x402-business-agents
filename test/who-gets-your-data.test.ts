@@ -7,6 +7,10 @@ import { sealField } from "../cloud/src/sealedFields.js";
 import { GOV_WORDS } from "../cloud/src/consoleGov.js";
 import { PUSH_HOSTS } from "../cloud/src/headless/push.js";
 import { NEVER, RULES, whoGets, type Party } from "../cloud/src/whoGets.js";
+import { forgetDeployment, notHere, TEXT_CHECK, useDeployment } from "../cloud/src/aiReader.js";
+import { consolePage } from "../cloud/src/console.js";
+import { receivers } from "../cloud/src/yourData.js";
+import { azureElsewhere } from "../src/azure/elsewhere.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const REG = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; criticality: string; data_shared: { level: string }[]; transfer: { data_country: string } }[] }).providers;
@@ -23,6 +27,33 @@ describe("the lists hold every service of the register", () => {
     for (const [id, why] of Object.entries(NEVER)) expect(why.length, id).toBeGreaterThan(25);
     // A service outside the product gets no rule.
     for (const p of REG.filter((x) => x.criticality === "not-in-product")) expect(NEVER[p.id], p.id).toBeTruthy();
+  });
+});
+
+describe("Azure's second check of an invoice's text", () => {
+  afterEach(() => forgetDeployment());
+  const there = (on: boolean) => { forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null, ["who-a"], on) }); };
+  const both = async () => [groups(await whoGets(c.env.sql, A.id))[TEXT_CHECK], receivers(null).find((r) => r.id === TEXT_CHECK)?.always];
+
+  it("is on no list of the live product, nor of the sandbox while it is off there", async () => {
+    forgetDeployment(); useDeployment({});
+    expect([notHere(TEXT_CHECK), ...await both()]).toEqual([true, undefined, undefined]);
+    expect(consolePage("n", { origin: "https://x.example", rpId: "x.example", mailDomain: "" })).not.toContain(TEXT_CHECK);
+    there(false);
+    expect([notHere(TEXT_CHECK), ...await both()]).toEqual([true, undefined, undefined]);
+  });
+
+  it("switched on there, the company sees that Microsoft gets the text, and what of it, in both languages; reading without AI turns it off", async () => {
+    there(true);
+    expect(await both()).toEqual(["always", true]);
+    const row = (await whoGets(c.env.sql, A.id)).find((p) => p.id === TEXT_CHECK)!;
+    expect(row.name).toMatch(/^Microsoft/);
+    expect(row.data.join()).toMatch(/names and account numbers printed in it/);
+    const page = consolePage("n", { origin: "https://x.example", rpId: "x.example", mailDomain: "" });
+    for (const key of [`"sv_${TEXT_CHECK}":`, `"cs.rec.acc.r.${TEXT_CHECK}":`]) for (const s of ["Looks in the text", "Zoekt in de tekst"]) expect(page).toContain(`${key}"${s}`);
+    await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'x', ?)", [A.id, at]);
+    expect(groups(await whoGets(c.env.sql, A.id))[TEXT_CHECK]).toBe("off");
+    expect(receivers("off").find((r) => r.id === TEXT_CHECK)).toMatchObject({ always: false });
   });
 });
 
