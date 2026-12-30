@@ -113,17 +113,6 @@ describe("the catalogue, GET /v1/connections", () => {
     }
   });
 
-  it("has the console's words for every group and label, in Dutch and English", () => {
-    const keyOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    const keys = [...CONNECTION_GROUPS.map((g) => `cs.cx.group.${keyOf(g)}`), ...new Set(all.map((c) => `cs.cx.kind.${keyOf(c.kind)}`))];
-    const page = ["cs.cx.kind.planned", "cs.cx.more", "cs.cx.needs", "cs.cx.here.connected", "cs.cx.here.not_connected", "cs.cx.here.not_available",
-      "cs.cx.sum.here", "cs.cx.sum.live", "cs.cx.sum.test", "cs.cx.sum.file", "cs.cx.sum.built", "cs.cx.sum.planned", "cs.nav.connections", "cs.cxp.lede", "cs.cxp.setup", "cs.cxp.setup_sub", "cs.cxp.setup_sub_reader"];
-    for (const k of [...keys, ...page, "cs.cx.title", "cs.cx.lede", "cs.cx.hub", "cs.cx.guide", "cs.cx.rule"]) {
-      expect({ k, en: k in MESSAGES.en, nl: k in MESSAGES.nl }).toEqual({ k, en: true, nl: true });
-    }
-    expect(MESSAGES.nl["cs.cx.title" as keyof typeof MESSAGES.nl]).toBe("Alle koppelingen");
-  });
-
   it("gives every connection a unique id, what a company needs, the company's own rows it stands on, and a record that is a file", async () => {
     const ids = [...all.map((c) => c.id), ...cat.planned.map((p) => p.id)];
     expect(new Set(ids).size).toBe(ids.length);
@@ -358,7 +347,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   });
 
   it("says each row's work in at most eight words, in English and in Dutch", () => {
-    for (const lang of ["en", "nl"] as const) for (const id of [...everything.map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
+    for (const lang of ["en", "nl"] as const) for (const id of [...everything.filter((c) => !inProduct.has(c.id)).map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
       const w = (MESSAGES[lang] as Record<string, string>)[`cs.cx.short.${id}`];
       expect({ lang, id, ok: !!w && w.split(/\s+/).length <= 8 }).toEqual({ lang, id, ok: true });
     }

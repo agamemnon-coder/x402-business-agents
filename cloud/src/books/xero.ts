@@ -29,7 +29,7 @@
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
-import { XERO_SAID } from "../connectWords.js";
+import { MESSAGES } from "../../../src/ui/i18n.js";
 import { billLine, bookedBills, type BookedBill } from "../bookCodes.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
@@ -94,13 +94,16 @@ export function xeroBill(b: BookedBill): Record<string, unknown> {
   };
 }
 
+/** Why a bill was not sent, or not yet, by its code. What Xero itself says about a bill stays in its own words. */
+type Why = "taken" | "unseen" | "no_answer" | "refused" | "slow";
+
 export interface XeroPushResult {
   organisation: string;
   status: "draft";
   pushed: { invoice_id: string; xero_invoice_id: string }[];
   already: number;
-  /** `why`: the code of Purser's own reason (../connectWords.ts); absent when it is what Xero said. */
-  failed: { invoice_id: string; reason: string; why?: keyof typeof XERO_SAID }[];
+  /** `why`: the code of Purser's own reason (the words: src/ui/i18n.ts cs.conn.xero_why); absent when it is what Xero said. */
+  failed: { invoice_id: string; reason: string; why?: Why }[];
   /** Bills not sent because Xero has one of the same number and supplier with another amount: a person decides which is right. */
   other_amount: { invoice_id: string; xero_invoice_id: string; in_purser: string; in_xero: string }[];
   /** Bills not sent because Purser still holds them (../connections.ts bills): named, so nobody takes the push for the whole. */
@@ -164,7 +167,7 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   const todo = all.filter((b) => !isDone(b.id));
   const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], other_amount: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
   const key = (id: string) => ({ provider: "xero", organisation: org, invoice_id: id });
-  const no = (id: string, why: keyof typeof XERO_SAID) => out.failed.push({ invoice_id: id, reason: XERO_SAID[why], why });
+  const no = (id: string, why: Why) => out.failed.push({ invoice_id: id, reason: MESSAGES.en[`cs.conn.xero_why.${why}`], why });
   let i = 0;
   for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
     const b = todo[i]!, row = mine.get(b.id);

@@ -475,31 +475,14 @@ ol.stepper li.done .n .ic { display: inline-flex; }
   .signed-out .auth { max-width: 460px; }
   .signed-out .trust { grid-column: 2; grid-row: 5; margin: 0; padding: 18px 40px 0; }
 }
-#view > .panel + .panel, #view > .panel + .split2, #view > .split2 + .panel, #view > .note-info + .panel, #view > .panel + .cx-setup-h { margin-top: 16px; }
+#view > .panel + .panel, #view > .panel + .split2, #view > .split2 + .panel, #view > .note-info + .panel { margin-top: 16px; }
 #view > .head + .panel { margin-top: 4px; }
 @keyframes cxflash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } to { box-shadow: var(--shadow); } }
 .flash { animation: cxflash 1.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 2px solid var(--accent); outline-offset: 2px; } }
-.cx-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin: 14px 0 6px; }
-.cx-stat { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cx-stat b { font-size: 22px; letter-spacing: -.01em; line-height: 1.15; }
-.cx-stat span { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
-.cx-stat.here { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
-.cx-stat.here b { color: var(--accent); }
-.cx-stat.ok b { color: var(--ok); } .cx-stat.tmoney b { color: var(--accent); } .cx-stat.warn b { color: var(--warn); } .cx-stat.plan b { color: var(--muted); }
 @media (min-width: 901px) and (max-width: 1599px) { .co .aw .aww { display: none; } .co .aw { padding-left: 6px; } }
-.cx-links { margin: 10px 0 0; }
-.cx-jump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.cx-jump button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 12px; padding: 5px 11px; text-align: left; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.cx-jump button:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
 .connections h2.sub-h, #view > .panel[id] { scroll-margin-top: 16px; }
 @media (min-width: 901px) { .connections h2.sub-h, #view > .panel[id] { scroll-margin-top: 124px; } }
-ul.cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr)); gap: 10px; margin-top: 2px; }
-ul.cx-grid > li.cx-card { display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 12px 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; transition: border-color .15s, box-shadow .15s; }
-ul.cx-grid > li.cx-card:hover { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 16px -10px rgba(16,24,40,.22); }
-li.cx-card.on { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); box-shadow: inset 3px 0 0 var(--ok); }
-li.cx-card.planned { border-style: dashed; background: transparent; }
-.cx-top { display: flex; gap: 11px; align-items: flex-start; }
 .cx-mark { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 750; font-size: 12.5px; letter-spacing: -.01em; background: var(--sunken); color: var(--text); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .cx-mark.cx-logos { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 7px; background: #fff; border-color: rgba(16,24,40,.10); }
 .cx-logos img { display: block; width: 24px; height: 24px; object-fit: contain; }
@@ -507,36 +490,14 @@ li.cx-card.planned { border-style: dashed; background: transparent; }
 .cx-logos.n3 { width: 72px; } .cx-logos.n3 img { width: 17px; height: 17px; }
 .cx-logos.wide { width: 84px; padding: 0 9px; } .cx-logos.wide img { width: 100%; height: 24px; }
 .cx-logos img.k-visa { width: 60px; height: 38px; object-fit: cover; }
-@media (max-width: 640px) { .cx-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .cx-stat { padding: 8px 9px; border-radius: 10px; } .cx-stat b { font-size: 18px; } .cx-stat span { font-size: 11.5px; } }
 .cx-mark.ic-mark { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .cx-mark.cx-letters { background: var(--sunken); color: var(--muted); }
-h2.sub-h .cx-n { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 12px; font-weight: 650; vertical-align: 2px; letter-spacing: 0; }
 .connections h2.sub-h { font-size: 15px; letter-spacing: -.005em; margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); }
-.cx-jump button .num { margin-left: 6px; color: var(--muted); font-weight: 600; }
 .cx-mark.g-rails { background: var(--awx-soft); color: var(--awx); } .cx-mark.g-ai { background: var(--claude-soft); color: var(--claude); }
 .cx-mark.g-api, .cx-mark.g-no_code { background: var(--accent-soft); color: var(--accent); } .cx-mark.g-accounting { background: var(--ok-soft); color: var(--ok); }
-.cx-nm { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.cx-nm b { font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pill.tmoney { background: var(--accent-soft); color: var(--accent); } .pill.plan { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
-.cx-what { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
-.cx-more { font-size: 13px; color: var(--muted); }
-.cx-more summary { cursor: pointer; color: var(--accent); font-weight: 600; width: max-content; }
-.cx-more p { margin: 6px 0 0; line-height: 1.45; }
-.cx-here { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; flex-wrap: wrap; }
-.cx-here i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-.cx-here.connected { color: var(--ok); } .cx-here.connected i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
-.cx-here.not_connected { color: var(--text); } .cx-here.not_connected i { background: var(--accent); }
-.cx-here.not_available { color: var(--muted); }
 .cx-needs { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .cx-needs b { color: var(--text); font-weight: 650; }
-.cx-acts { margin-top: auto; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13.5px; }
-.cx-acts .btn { height: 34px; padding: 0 13px; font-size: 13.5px; }
-.cx-setup-h { margin: 28px 0 10px; }
-.cx-setup-h h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.01em; }
-.cx-setup-h p { margin: 0; }
-a.cx-pointer { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); }
-a.cx-pointer > div { flex: 1; min-width: 0; } a.cx-pointer p { margin: 2px 0 0; }
-a.cx-pointer:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .startc { padding: 18px 20px; margin: 16px 0; }
 .startc .dh h2 { margin: 0; font-size: 17px; } .startc .dh p { margin: 2px 0 0; }
 .st-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 14px; }
@@ -547,9 +508,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 .st-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; } .st-b b { font-size: 14px; } .st-b .sub { font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .awpill.down { background: var(--sunken); color: var(--muted); } .awpill.down i { background: var(--faint); } .awpill.down i::after { display: none; }
 .awov:has(.awpill.down) { border-color: var(--border); }
-@media (max-width: 640px) {
-  ul.cx-grid > li.cx-card { padding: 13px; }
-}`;
+`;
 
 // The menu's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS): each group's name over its pages (none over
 // Home), each page's name from the catalogue (data-t, so Dutch re-words it). Hidden until the company has them: Claude
