@@ -56,6 +56,7 @@ import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
+import { openCredits, withCredits } from "./fraudFacts.js";
 import { asHeld } from "./holdClearance.js";
 import { payeeAtBankFinding } from "../policy/payeeAtBank.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
@@ -159,6 +160,12 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   if (inv.doc_kind !== "invoice") throw new Error(`${id} is a ${inv.doc_kind.replace(/_/g, " ")}, not an invoice: it is never paid on its own`);
   const stands = inv.findings.filter((f) => f.level !== "warn");
   if (stands.length) throw new Error(`${id} is still held: ${stands.map((f) => f.detail).join("; ")}`);
+  // Whatever a check left out, a bill that a credit note names is not paid before an owner carried on with that note.
+  const credits = openCredits(db, inv);
+  if (credits.length) {
+    setStatus(db, id, "needs_review", "system", { findings: withCredits(inv.findings, credits), reason: "a credit note names this bill" }, now);
+    throw new Error(`${id} is held: ${credits.map((f) => f.detail).join("; ")}`);
+  }
   // Its PDF could not be read when it was to be checked again (recheck, just before this).
   if (opinionOwed(db, id)) throw new Error(`${id} waits: a second check of its text is switched on and was not made yet; try again in a minute`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
@@ -421,7 +428,9 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
   // Nor was one that was ready before a second opinion on its words was switched on (./textOpinion.ts; the live product has none).
-  if (older || opinionOwed(db, id)) await recheck(db, { now: () => now }, [id]);
+  // Nor one that a credit note names since: the note came while an earlier request for its payment waited.
+  const bill = apInvoice(db, id), credited = bill?.status === "ready" && openCredits(db, bill).length > 0;
+  if (older || credited || opinionOwed(db, id)) await recheck(db, { now: () => now }, [id]);
   const { inv, text, plan } = await preparePayment(db, id, now, agents.from);
   // KIT11_AP_AGENTS=on: the engine plans as always, then the Payer agent proposes the rail, the day and the currency on
   // that plan, and code enforces it (src/ap/payerAgent.ts). The plan is filed only when the enforced proposal pays today
@@ -594,10 +603,12 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       // 22 Dec 2026 (src/ap/correct.ts): the invoice it was compared with was corrected meanwhile, and what a person said of
       // the pair ended with that: checked again before it can be ready. What the Checker said of it stands (src/ap/inbox.ts recheck).
       const other = held ? null : comparedWithCorrected(db, inv.id);
-      if (other) {
+      // 30 Dec 2026: the same for a credit note that came while this request waited: it holds the bill from the moment the request is over.
+      const credits = openCredits(db, apInvoice(db, inv.id) ?? inv);
+      if (other || (credits.length && !held)) {
         const back = db.transaction(() => {
           close();
-          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), ...(moved ? [moved] : [])], reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: withCredits([...asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings).filter((f) => !moved || f.code !== moved.code), ...(moved ? [moved] : [])], credits), reason: `${pid} ${was.toLowerCase()}; ${other ? `${other}, the invoice it was compared with, was corrected` : `credit note ${credits[0]!.of} names this bill`}: checked again` }, now);
         }).immediate();
         clearStaleNote(db, inv.id);
         const [next] = await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
@@ -610,7 +621,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
         // Not sent because the payee at Airwallex was another account, or could not be read (src/policy/payeeAtBank.ts): a
         // person looks, and that finding goes with the bill whatever else holds it.
-        const mine: ApInvoiceRow["findings"] = [...(apInvoice(db, inv.id)?.findings ?? inv.findings).filter((f) => !moved || f.code !== moved.code), ...(moved ? [moved] : [])];
+        const mine: ApInvoiceRow["findings"] = withCredits([...(apInvoice(db, inv.id)?.findings ?? inv.findings).filter((f) => !moved || f.code !== moved.code), ...(moved ? [moved] : [])], credits);
         const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
         // The same for a bill its supplier collects itself, where the notice came after it was filed (src/policy/debitHold.ts):
         // it goes back with that as its finding, so a person reads why and can release it.

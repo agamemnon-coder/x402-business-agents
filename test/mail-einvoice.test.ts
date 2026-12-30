@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
-import { ingestDocument, ingestEmail, MAX_EMAIL_ATTACHMENTS, type InboxDeps, type IngestResult, type LeftOut } from "../src/ap/inbox.js";
+import { correctReading, ingestDocument, ingestEmail, recheck, MAX_EMAIL_ATTACHMENTS, type InboxDeps, type IngestResult, type LeftOut } from "../src/ap/inbox.js";
 import { apInvoices } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { findingNl } from "../src/ui/i18n.js";
 import { mailSummary } from "../cloud/src/mailLeft.js";
 import type { Blobs, Sql } from "../cloud/src/store.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
@@ -119,6 +120,31 @@ describe("a PDF and an e-invoice in one mail", () => {
     expect(apInvoices(db)[0]).toMatchObject({ invoice_no: NO, status: "ready", total: "797.30" });
     expect(apInvoices(db)[0]!.read_by).not.toBe("peppol-ubl");
     expect(events("ap.einvoice_beside_pdf")).toHaveLength(2);
+  });
+
+  it("only the e-invoice names an account: the bill says so, and the account is used and shown nowhere", async () => {
+    const bare = PAGE.replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX\n", ""), pdf: File = ["invoice.pdf", "application/pdf", await pdfOf(bare)];
+    const raw = mailOf([pdf, xml(UBL)]); await take(raw);
+    const said = { code: "einvoice_account", level: "warn", detail: "the e-invoice in the same mail names a bank account, and this document shows none. Purser does not use that account. Check it with the supplier on a number you already had" };
+    const bill = () => { const all = apInvoices(db); expect(all).toHaveLength(1); return all[0]!; };
+    expect(bill().findings.filter((f) => f.code === "einvoice_account")).toEqual([said]);
+    expect(bill()).toMatchObject({ iban_last4: "", reading: { iban: "", account_number: "" } }); expect(["ready", "waiting_cfo"]).not.toContain(bill().status);
+    expect(findingNl(said as never)).toBe("de e-factuur in dezelfde mail noemt een rekeningnummer, en dit document niet. Purser gebruikt dat nummer niet. Vraag het de leverancier op een nummer dat je al had");
+    const everything = JSON.stringify([bill(), db.prepare("SELECT meta_json FROM ap_documents").all(), db.prepare("SELECT payload_json FROM audit_log").all(), db.prepare("SELECT * FROM payee_adds").all()]);
+    expect(everything).not.toMatch(/DE8937|\b3000\b/);
+    // Said once, also when the mail comes again and on a later check; over once a person typed the account from the supplier.
+    await take(raw); await recheck(db, { now: () => now }, [bill().id]);
+    expect(bill().findings.filter((f) => f.code === "einvoice_account")).toEqual([said]);
+    await correctReading(db, { now: () => now }, bill().id, { by: "u_1", actor: "human", fields: { iban: IBAN } });
+    expect(codes(bill())).not.toContain("einvoice_account"); expect(bill().status).not.toBe("ready");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
+  it("no such sentence where the page has the account, or neither has one", async () => {
+    const bare = PAGE.replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX\n", "");
+    await take(mailOf([["invoice.pdf", "application/pdf", await pdfOf(PAGE)], xml(UBL)])); expect(codes(apInvoices(db)[0]!)).not.toContain("einvoice_account");
+    db.prepare("DELETE FROM ap_invoices").run(); db.prepare("DELETE FROM ap_documents").run();
+    await take(mailOf([["invoice.pdf", "application/pdf", await pdfOf(bare)], xml(UBL.replace(/<cac:PayeeFinancialAccount>[\s\S]*?<\/cac:PayeeFinancialAccount>/, ""))])); expect(apInvoices(db).flatMap(codes)).not.toContain("einvoice_account");
   });
 
   it("the same number with another account or another amount is not taken for the same: it is filed too, and held", async () => {

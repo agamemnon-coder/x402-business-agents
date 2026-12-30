@@ -272,6 +272,15 @@ export function deviceFindings(meta: Record<string, string> | undefined): Findin
 }
 
 /**
+ * An e-invoice that was set aside beside the PDF of the same bill (ingestEmail) names an account and the PDF shows none (30
+ * Dec 2026). Only that it does is kept with the PDF (meta einvoice_account), never the account: nothing is paid from there,
+ * and a person who looks for the account knows where one stands. Over once the bill has an account.
+ */
+export function einvoiceAccountFinding(meta: Record<string, string> | undefined, r: ApReading): Finding | null {
+  return meta?.einvoice_account === "yes" && !r.iban && !r.account_number ? { code: "einvoice_account", level: "warn", detail: "the e-invoice in the same mail names a bank account, and this document shows none. Purser does not use that account. Check it with the supplier on a number you already had" } : null;
+}
+
+/**
  * A page that is a picture with its text in an invisible layer under it (a searchable scan, src/ap/pdfHidden.ts). The
  * layer is what was read; the picture is what a person sees, and nothing here shows they say the same. The agent
  * never pays it alone (src/ap/checkerCore.ts codeRequires): the CFO is told to compare the terms with the page.
@@ -621,7 +630,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (partly) findings.push(partly);
     // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
     const was = again ? apInvoice(db, again) : null;
-    if (was) findings.push(...keptCredits(db, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
+    if (was) findings.push(...keptCredits(db, was.id, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
@@ -631,6 +640,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
     findings.push(...deviceFindings(again || known ? keptMeta(db, bytes) : meta));
+    const elsewhere = einvoiceAccountFinding(again || known ? keptMeta(db, bytes) : undefined, reading);
+    if (elsewhere) findings.push(elsewhere);
     const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
@@ -642,7 +653,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
     // The PDF inside it is on file already: a copy of that one, whatever its number and date.
     const inside = peppol?.inside ? pdfInside(db, sha, peppol.inside, again ? asHeld(apInvoice(db, again)?.findings ?? []) : null) : null;
-    if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
+    if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
     if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
@@ -907,6 +918,14 @@ function sameBill(inv: ApInvoiceRow, e: StructuredResult): boolean {
   return both(a.iban, b.iban) || both(a.vat_id, b.vat_id) || sameName(a.vendor, b.vendor);
 }
 
+/** The bill says that only the e-invoice beside it names an account: kept once with its document, and checked again where it waits. */
+async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: StructuredResult): Promise<void> {
+  const meta = keptMeta(db, null, bill.doc_sha256);
+  if (bill.reading.iban || bill.reading.account_number || !(e.reading.iban || e.reading.account_number) || meta.einvoice_account) return;
+  db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, einvoice_account: "yes" }), bill.doc_sha256);
+  await recheckUnsent(db, { ...deps, agents: false }, [bill.id]);
+}
+
 /**
  * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject, and then
  * each e-invoice (30 Dec 2026), read and checked as the upload of the same file. One that is the bill of a PDF in the same
@@ -972,7 +991,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       continue;
     }
     const same = bills.find((x) => sameBill(x, read));
-    if (same) { audit(db, "system", "ap.einvoice_beside_pdf", same.id, { invoice_id: same.id, doc_sha256: same.doc_sha256, einvoice_sha256: createHash("sha256").update(a.bytes).digest("hex"), from: sender }); continue; }
+    if (same) { audit(db, "system", "ap.einvoice_beside_pdf", same.id, { invoice_id: same.id, doc_sha256: same.doc_sha256, einvoice_sha256: createHash("sha256").update(a.bytes).digest("hex"), from: sender }); await tellAccount(db, deps, same, read); continue; }
     if (taken.length + i >= MAX_EMAIL_ATTACHMENTS) { opts.left?.push({ n, why: "too_many" }); continue; }
     try {
       const r = await ingestDocument(db, deps, { ...about, bytes: a.bytes, filename: name, mime: a.mime }, 1, { resumeUnread: true });
@@ -1084,7 +1103,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.
-      findings.push(...keptCredits(db, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
+      findings.push(...keptCredits(db, inv.id, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
@@ -1092,7 +1111,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
       const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
-      if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
+      if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
       if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
@@ -1106,6 +1125,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (letThrough) findings.push(letThrough);
       // Nor what the person's own device found in the PDF its values are from.
       findings.push(...deviceFindings(keptMeta(db, null, inv.doc_sha256)));
+      const elsewhere = einvoiceAccountFinding(keptMeta(db, null, inv.doc_sha256), inv.reading);
+      if (elsewhere) findings.push(elsewhere);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.

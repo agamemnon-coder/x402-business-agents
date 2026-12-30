@@ -11,7 +11,8 @@ import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
 import { sameName } from "../policy/fraudCore.js";
 import type { Finding, HistoryInvoice, InvoiceCase } from "./checkerCore.js";
-import { dayForms, moneyForPeople } from "./lineFacts.js";
+import { creditedFinding } from "./creditFinding.js";
+import { dayForms } from "./lineFacts.js";
 import { periodsDiffer, servicePeriods } from "./period.js";
 import { cleanText, parseApFallback, realDate } from "./reading.js";
 
@@ -79,9 +80,7 @@ export function fraudChecks(c: InvoiceCase, found: readonly Finding[], sameParty
   if (says) out.push({ code: "offer_not_invoice", level: "review", detail: `This looks like an offer or a pro forma: "${says}". Check whether you ordered it before you pay. A person decides.` });
 
   // 3. The supplier cancelled this bill, or a part of it, with a credit note. Purser never lowers the amount by itself.
-  for (const n of c.known?.credits ?? []) {
-    out.push({ code: "credited_by_note", level: "review", of: n.id, detail: `Credit note ${n.id}${MONEY.test(n.total) ? ` (${moneyForPeople(n.currency, n.total)})` : ""} from this supplier names this bill. Check how much is still owed before you pay: carrying on pays the full ${moneyForPeople(r.currency, r.total)}.` });
-  }
+  for (const n of c.known?.credits ?? []) out.push(creditedFinding(n, r));
 
   // 4. Another supplier said, when called back, that this account is not theirs. Not once it is on file for this supplier:
   // then a person called this supplier and the CFO signed it. Said once: the checker's own account_denied is the same fact.

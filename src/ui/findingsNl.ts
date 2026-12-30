@@ -211,6 +211,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^The payment reference does not add up\\. The document prints (.+), and it was read as (.+)\\.$", "het betalingskenmerk klopt niet. Op het document staat $1, en er is $2 gelezen"],
   ],
   "finding.rejected_before": [
+    ["^the PDF inside this file is that of (.+), which was rejected before; a person decides whether this one is to be paid$", "de pdf in dit bestand is die van $1, en die is eerder afgewezen; iemand beslist of deze wel betaald wordt"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person \\(([\\s\\S]+)\\)(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen (“$4”); iemand beslist of dit exemplaar anders is"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen; iemand beslist of dit exemplaar anders is"],
   ],
@@ -253,6 +254,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^the document has (.+): the agent never pays it alone, .+$", "op dit document staat ⟦$1⟧. De agent betaalt hem nooit zelf; de CFO laat het lezen en beslist"],
     ["^a line with words cut off that the checks cannot weigh$", "een regel met afgekapte woorden die de controles niet kunnen wegen"],
   ],
+  "finding.einvoice_account": [["^the e-invoice in the same mail names a bank account, and .+$", "de e-factuur in dezelfde mail noemt een rekeningnummer, en dit document niet. Purser gebruikt dat nummer niet. Vraag het de leverancier op een nummer dat je al had"]],
   "finding.text_under_picture": [["^the page is a picture with its text in an invisible layer under it .+$", "de pagina is een afbeelding met de tekst in een onzichtbare laag eronder, zoals een scanner dat maakt: gelezen is die laag, een mens ziet de afbeelding. De agent betaalt hem nooit zelf; de CFO vergelijkt de leverancier, de rekening en het bedrag met de pagina"]],
   "finding.totals_mismatch": [
     ["^the lines add up to (.+) \\((.+) with the VAT, shipping and discount lines printed\\), the total says (.+); .+$", "de regels zijn samen $1 ($2 met de regels voor btw, verzending en korting erbij), en het totaal zegt $3; iemand controleert welk bedrag je moet betalen"],
