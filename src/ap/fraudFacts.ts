@@ -3,13 +3,13 @@
 //
 // A credit note that named a bill keeps naming it: also once a person refused the note, took it out of the books or
 // corrected it. Only an owner's passkey over that very reason ends it for the bill (./holdClearance.ts). Two do not count: a
-// note that was blocked from the day it came in (a second copy of one, a suspected fraud), and one the sandbox's reset
-// archived. One blocked only for its number counts for a bill that the paper with that number does not name.
+// note that was blocked from the day it came in as something worse than a copy or a wrong sum (a suspected fraud), and one the
+// sandbox's reset archived. A second copy adds nothing to the first, but only where that first one counts itself.
 
 import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { creditStands } from "../lib/creditNote.js";
-import { sameInvoiceNo } from "../lib/invoiceKey.js";
+import { invoiceKeyLoose, sameInvoiceNo } from "../lib/invoiceKey.js";
 import { sameName } from "../policy/fraudCore.js";
 import { creditedFinding, creditHead } from "./creditFinding.js";
 import type { FraudFacts } from "./fraudChecks.js";
@@ -69,16 +69,22 @@ const counts = (n: Pick<Row, "status" | "findings_json">, rows: readonly Logged[
 const names = (n: Said, bill: Names): boolean =>
   n.doc_kind === "credit_note" && !!n.credits_no && !!n.vendor && n.currency === bill.currency && sameInvoiceNo(n.credits_no, bill.invoice_no) && sameName(n.vendor, bill.vendor);
 
+/** What a credit note may be blocked for and still say that its bill was credited: its number is on file, or its amounts do not add up. */
+const STILL_SAYS = new Set(["duplicate", "sum_mismatch"]);
+
 /**
- * A credit note blocked for its number alone still says something of the bill it names, unless what it has the number of
- * names that same bill: then it is a second copy of a note, and that one counts.
+ * A credit note blocked for its number or its sums alone still says something of the bill it names. Only a second copy adds
+ * nothing: the paper that has its number names that same bill, came first, and counts for it itself. Asked of that one in the
+ * same way, always of an earlier one, so of all that carry a number at least one counts.
  */
-function copyCounts(db: DB, n: Row, rows: readonly Logged[], bill: Names): boolean {
+function blockedCounts(db: DB, n: Row, rows: readonly Logged[], bill: Names): boolean {
   const blocks = (JSON.parse(n.findings_json) as Finding[]).filter((f) => f.level === "block" && f.code !== "sandbox_real_iban");
-  if ((n.status !== "blocked" && n.status !== "rejected") || archived(rows) || !blocks.length || !blocks.every((f) => f.code === "duplicate" && !!f.of)) return false;
-  return blocks.every((f) => {
-    const o = db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(f.of) as Row | undefined;
-    return !!o && !versions(o, log(db, o.id)).some((v) => names(v, bill));
+  if ((n.status !== "blocked" && n.status !== "rejected") || archived(rows) || !blocks.length || !blocks.every((f) => STILL_SAYS.has(f.code))) return false;
+  return !blocks.some((f) => {
+    const o = f.code === "duplicate" && f.of && f.of < n.id ? db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(f.of) as Row | undefined : undefined;
+    if (!o) return false;
+    const its = log(db, o.id);
+    return versions(o, its).some((v) => names(v, bill)) && (counts(o, its) || blockedCounts(db, o, its, bill));
   });
 }
 
@@ -89,7 +95,7 @@ function creditsOf(db: DB, bill: Names, selfId: string | null): { id: string; cu
   return (db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE doc_kind = 'credit_note' ORDER BY received_at, id`).all() as Row[]).flatMap((n) => {
     if (n.id === selfId || !(names(n, bill) || fixed.has(n.id))) return [];
     const rows = log(db, n.id), said = versions(n, rows).find((v) => names(v, bill));
-    return said && (counts(n, rows) || copyCounts(db, n, rows, bill)) ? [{ id: n.id, currency: said.currency, total: said.total }] : [];
+    return said && (counts(n, rows) || blockedCounts(db, n, rows, bill)) ? [{ id: n.id, currency: said.currency, total: said.total }] : [];
   });
 }
 
@@ -115,7 +121,7 @@ export function creditedBills(db: DB, note: Pick<ApInvoiceRow, "id">): string[] 
   const fixed = corrected(db);
   return (db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE doc_kind = 'invoice' AND status IN ('ready', 'needs_review', 'needs_vendor') ORDER BY received_at, id`).all() as Row[])
     // A bill under a corrected number is still the one it was first read as (src/ap/correct.ts STAYS).
-    .filter((b) => b.id !== n.id && (fixed.has(b.id) ? versions(b, log(db, b.id)) : [b]).some((v) => said.some((x) => names(x, v)) && (stood || copyCounts(db, n, rows, v)))).map((b) => b.id);
+    .filter((b) => b.id !== n.id && (fixed.has(b.id) ? versions(b, log(db, b.id)) : [b]).some((v) => said.some((x) => names(x, v)) && (stood || blockedCounts(db, n, rows, v)))).map((b) => b.id);
 }
 
 /**
@@ -149,6 +155,31 @@ export function keptCredits(db: DB, billId: string, before: readonly Finding[], 
   const kept = before.filter((f) => f.code === "credited_by_note" && !!f.of && !found.some((x) => x.code === f.code && x.of === f.of) && !archived(log(db, f.of)))
     .map((f) => ({ ...f, detail: f.detail.replace(/(: carrying on pays the full ).+\.$/, `$1${pays}.`) }));
   return [...kept, ...creditFindings(db, billId).filter((f) => ![...found, ...kept].some((x) => x.code === f.code && x.of === f.of))];
+}
+
+/** A bill that a credit note may name. */
+export interface CreditNamed { id: string; invoice_no: string; vendor: string; linked: string | null; findings_json: string }
+/** The read of every bill's number, for creditNamed (a test counts it). */
+export const CREDIT_NAMED = "SELECT id, invoice_no FROM ap_invoices WHERE doc_kind = 'invoice'";
+/**
+ * The bills with a number that some credit note names or named, whatever the supplier: few in any ledger, so what is dear
+ * (comparing suppliers' names, reading the audit log) is asked of these alone. A corrected bill counts under each number it had.
+ */
+export function creditNamed(db: DB): CreditNamed[] {
+  // A ledger without an inbox (a runner that only pays) has no credit notes.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get()) return [];
+  const notes = db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE doc_kind = 'credit_note'`).all() as Row[];
+  if (!notes.length) return [];
+  const fixed = corrected(db), said = (r: Row): Said[] => (fixed.has(r.id) ? versions(r, log(db, r.id)) : [r]);
+  const keys = new Set(notes.flatMap(said).flatMap((v) => (v.credits_no ? [invoiceKeyLoose(v.credits_no)] : [])));
+  if (!keys.size) return [];
+  const one = db.prepare(`SELECT ${COLUMNS}, proposal_id AS linked FROM ap_invoices WHERE id = ?`), out: CreditNamed[] = [];
+  for (const b of db.prepare(`${CREDIT_NAMED} ORDER BY received_at, id`).all() as { id: string; invoice_no: string }[]) {
+    if (!fixed.has(b.id) && !keys.has(invoiceKeyLoose(b.invoice_no))) continue;
+    const r = one.get(b.id) as Row & { linked: string | null };
+    if (said(r).some((v) => keys.has(invoiceKeyLoose(v.invoice_no)))) out.push({ id: r.id, invoice_no: r.invoice_no, vendor: r.vendor, linked: r.linked, findings_json: r.findings_json });
+  }
+  return out;
 }
 
 /** The bills that wait because this credit note names them, for its own page: not one an owner carried on with. */

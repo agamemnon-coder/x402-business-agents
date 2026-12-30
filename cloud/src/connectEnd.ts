@@ -58,11 +58,11 @@ export async function leftAtProvider(sql: Sql, tenantId: string, provider: OAuth
  * The cron's step, company by company, each statement bound to the one it is about (money-path rule 4): asks again where it
  * is time, one row at a time and each claimed first, so two runs never ask with the same token at once. A row past its days
  * loses its token; what it says goes SAY_DAYS later. A provider that does not answer is asked no more in this run. A closed
- * company's too. Only ends connections, so it also runs during the platform freeze.
+ * company's too; one that was erased has no row left (./privacy.ts PURGE_ACCESS_TABLES). Only ends connections, so it also runs during the platform freeze.
  */
 export async function endLeftConnections(sql: Sql, env: ConnectEnv | undefined, now: Date): Promise<{ asked: number; ended: number; given_up: number }> {
   const out = { asked: 0, ended: 0, given_up: 0 }, ms = now.getTime(), said = new Date(ms - SAY_DAYS * DAY_MS).toISOString(), due: Kept[] = [];
-  for (const { id } of await sql.all<{ id: string }>("SELECT id FROM tenants ORDER BY id")) {
+  for (const { id } of await sql.all<{ id: string }>("SELECT id FROM tenants WHERE name NOT IN ('[purged]', '[swept]') ORDER BY id")) {
     for (const r of await sql.all<Omit<Kept, "token_sealed"> & { token_sealed: string | null; given_up_at: string | null }>("SELECT tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since, given_up_at FROM oauth_revocations WHERE tenant_id = ?", [id])) {
       if (r.token_sealed === null) { if (r.given_up_at !== null && r.given_up_at < said) await sql.run("DELETE FROM oauth_revocations WHERE tenant_id = ? AND provider = ? AND given_up_at < ?", [id, r.provider, said]); }
       else if (r.keep_until <= ms) out.given_up += (await sql.run("UPDATE oauth_revocations SET token_sealed = NULL, given_up_at = ? WHERE tenant_id = ? AND provider = ? AND token_sealed IS NOT NULL AND keep_until <= ?", [now.toISOString(), id, r.provider, ms])).changes;

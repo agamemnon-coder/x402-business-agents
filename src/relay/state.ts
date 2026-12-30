@@ -19,6 +19,7 @@ import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { creditWarnings } from "../policy/creditHold.js";
+import { creditNamed } from "../ap/fraudFacts.js";
 import { directDebitWarnings } from "../policy/debitHold.js";
 
 export interface RelayProposal {
@@ -158,11 +159,13 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
         ? [`Code found a line aimed at the AI in the document behind this proposal, and ignored it: "${planted.get(x.sha256)}"`] : []));
     } catch { return []; }
   };
+  // The bills a credit note may mean, read once for all that wait (src/policy/creditHold.ts).
+  const named = creditNamed(db);
   const lineWarnings = (p: PRow): Record<string, string[]> | null => {
     if (p.kind !== BATCH_KIND) return null;
     const out = batchLinesOf(db, p.proposal_id).map((l): [string, string[]] => {
       const q = db.prepare("SELECT evidence_json, terms_json FROM proposals WHERE proposal_id = ?").get(l.proposal_id) as { evidence_json: string | null; terms_json: string } | undefined;
-      return [l.proposal_id, [...(q ? plantedIn(q) : []), ...cloneHoldWarnings(db, l.proposal_id), ...creditWarnings(db, l.proposal_id).map((f) => f.detail)]];
+      return [l.proposal_id, [...(q ? plantedIn(q) : []), ...cloneHoldWarnings(db, l.proposal_id), ...creditWarnings(db, l.proposal_id, named).map((f) => f.detail)]];
     }).filter(([, w]) => w.length);
     return out.length ? Object.fromEntries(out) : null;
   };
@@ -175,7 +178,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     // A bill its supplier collects itself (src/policy/debitHold.ts).
     ...directDebitWarnings(db, p.proposal_id),
     // A credit note that names it and came after it was filed (src/policy/creditHold.ts); a batch says it at the line.
-    ...(p.kind === BATCH_KIND ? [] : creditWarnings(db, p.proposal_id).map((f) => f.detail))];
+    ...(p.kind === BATCH_KIND ? [] : creditWarnings(db, p.proposal_id, named).map((f) => f.detail))];
     let canonical = p.terms_json;
     let group = p.proposal_id;
     let advice: RelayProposal["agent_advice"];

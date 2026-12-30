@@ -3,9 +3,10 @@
 // every way that checks the bill again leaves it held; Pay on it declines and nothing is paid. Then the way out: the owner's
 // clearance, after which the payment takes a signature and is never paid alone, and which no later check undoes. The
 // company here lets Purser pay up to EUR 500 alone, so a bill that is not held would be paid. No network.
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import { fraudFacts } from "../src/ap/fraudFacts.js";
+import { CREDIT_NAMED, creditNamed, fraudFacts } from "../src/ap/fraudFacts.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
 import { autopilotPass, type AutopilotDeps } from "../src/ap/autopilot.js";
 import { correctReading, recheck } from "../src/ap/inbox.js";
@@ -52,6 +53,17 @@ async function engine(sandbox?: { ibanAllowed(iban: string): boolean }) {
   return e;
 }
 type Engine = Awaited<ReturnType<typeof engine>>;
+/** One more row like this one, with a document and fields of its own and nothing in the audit log: what no upload can make at will. */
+function rowLike(db: DB, id: string, over: Record<string, string | null>): void {
+  const copy = (table: string, key: string, of: string, own: Record<string, string | null>) => {
+    const all = (db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((c) => c.name);
+    db.prepare(`INSERT INTO ${table} (${all.join(", ")}) SELECT ${all.map((c) => (c in own ? "?" : c)).join(", ")} FROM ${table} WHERE ${key} = ?`).run(...all.filter((c) => c in own).map((c) => own[c]!), of);
+  };
+  const sha = createHash("sha256").update(over.id!).digest("hex"), { doc_sha256 } = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE id = ?").get(id) as { doc_sha256: string };
+  copy("ap_documents", "sha256", doc_sha256, { sha256: sha });
+  copy("ap_invoices", "id", id, { ...over, doc_sha256: sha });
+}
+const SUSPECT = { code: "possible_fraud", level: "block", detail: "x" };
 const holds = (db: DB, id: string) => apInvoice(db, id)!.findings.filter((f) => f.level === "review").map((f) => f.code);
 const sent = (db: DB) => (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
 
@@ -212,11 +224,40 @@ describe("a credit note that named the bill", { timeout: 120_000 }, () => {
     expect(apInvoice(e.db, id)!.status).toBe("ready");
   });
 
-  it("does not hold for a note of another bill, one blocked for more than its number, or one the sandbox's reset archived", async () => {
-    const e = await engine({ ibanAllowed: () => true }), note = await e.upload(NOTE("BTX-2026-77")), wrong = await e.upload(NOTE("BTX-2026-21").replace("Total credit", "Subtotal EUR 10.00\nVAT 19% EUR 1.90\nTotal credit"));
-    // Its number is the first one's, and its amounts do not add up.
-    expect(apInvoice(e.db, wrong)).toMatchObject({ status: "blocked", doc_kind: "credit_note", credits_no: "BTX-2026-21" });
-    expect(apInvoice(e.db, wrong)!.findings.filter((f) => f.level === "block").map((f) => f.code).sort()).toEqual(["duplicate", "sum_mismatch"]);
+  /** The same note with a net amount and VAT that are not its total: read badly, or written wrong. */
+  const wrong = (text: string) => text.replace("Total credit", "Subtotal EUR 10.00\nVAT 19% EUR 1.90\nTotal credit");
+  const blocks = (e: Engine, id: string) => apInvoice(e.db, id)!.findings.filter((f) => f.level === "block").map((f) => f.code).sort();
+
+  it.each(["alone", "and then sent again in order", "and then sent again, wrong once more"])("a note whose amounts do not add up, %s: the bill waits, and is not paid", async (then) => {
+    const e = await engine(), first = await e.upload(wrong(NOTE("BTX-2026-21")));
+    expect([apInvoice(e.db, first)!.status, blocks(e, first)]).toEqual(["blocked", ["sum_mismatch"]]);
+    const again = then === "alone" ? null : await e.upload(then.endsWith("order") ? NOTE("BTX-2026-21") : `${wrong(NOTE("BTX-2026-21"))}\nSent again`);
+    if (again) expect(blocks(e, again)).toContain("duplicate");
+    const id = await e.upload(BILL);
+    // One reason, however often it was sent.
+    expect(apInvoice(e.db, id)!.findings.filter((f) => f.code === "credited_by_note").map((f) => f.of)).toEqual([first]);
+    await expect(e.pay(id)).rejects.toThrow();
+    expect([apInvoice(e.db, id)!.status, sent(e.db)]).toEqual(["needs_review", 0]);
+    await e.refuse(first); if (again) await e.refuse(again);
+    await recheck(e.db, { now: e.now }, [id]);
+    expect([apInvoice(e.db, id)!.status, [...new Set(holds(e.db, id))], sent(e.db)]).toEqual(["needs_review", ["credited_by_note"], 0]);
+    await endedByOwner(e, id);
+  });
+
+  it("a note that has the number of one that does not count is no copy of it: it counts itself", async () => {
+    const e = await engine(), another = await e.upload(NOTE("BTX-2026-77", "CN-2026-001"));
+    // The first is one that never counted: a suspected fraud.
+    rowLike(e.db, another, { id: "AP-0000", invoice_no: "CN-2026-004", credits_no: "BTX-2026-21", status: "blocked", findings_json: JSON.stringify([SUSPECT]) });
+    const again = await e.upload(NOTE("BTX-2026-21"));
+    expect(apInvoice(e.db, again)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: "AP-0000" })]) });
+    const id = await e.upload(BILL);
+    expect(apInvoice(e.db, id)!.findings.filter((f) => f.code === "credited_by_note").map((f) => f.of)).toEqual([again]);
+    await expect(e.pay(id)).rejects.toThrow(); expect(sent(e.db)).toBe(0);
+  });
+
+  it("does not hold for a note of another bill, one that is a suspected fraud, or one the sandbox's reset archived", async () => {
+    const e = await engine({ ibanAllowed: () => true }), note = await e.upload(NOTE("BTX-2026-77"));
+    rowLike(e.db, note, { id: "AP-0900", credits_no: "BTX-2026-21", status: "blocked", findings_json: JSON.stringify([{ code: "duplicate", level: "block", of: note, detail: "x" }, SUSPECT]) });
     expect(holds(e.db, await e.upload(BILL))).toEqual([]);
     expect(await e.host.sandboxReset("u_owner")).toMatchObject({ ok: true, archived: expect.arrayContaining([note]) });
     expect(holds(e.db, await e.upload(as("BTX-2026-77", 2)))).toEqual([]);
@@ -316,6 +357,18 @@ describe("a credit note that comes while a request for the bill's payment waits"
     expect(seen.terms_sha256).toBe(b.proposal.terms_sha256);
     expect(seen.batch_card!.lines.map((l) => l.warnings.some((w) => w.includes(`redit note ${note}`)))).toEqual([true, false]);
     expect(seen.other_language!.warnings.join("\n")).toContain(`Creditnota ${note}`);
+  });
+
+  it("in a large ledger: only the bills whose number a credit note names are looked at, and the list is read once for a whole batch", async () => {
+    const e = await engine(), id = await e.upload(BILL), other = await e.upload(as("BTX-2026-31", 2)), b = await e.host.proposeBatch([id, other]);
+    if (!b.ok) throw new Error(b.reason);
+    const note = await e.upload(NOTE("BTX-2026-21"));
+    for (let i = 0; i < 1500; i++) rowLike(e.db, other, { id: `AP-X${i}`, invoice_no: `LX-${i}`, proposal_id: null });
+    expect(creditNamed(e.db).map((x) => x.id)).toEqual([id]);
+    let reads = 0; const prepare = e.db.prepare.bind(e.db);
+    (e.db as { prepare: typeof prepare }).prepare = ((sql: string) => { if (sql.includes(CREDIT_NAMED)) reads++; return prepare(sql); }) as typeof prepare;
+    expect(e.host.proposal(b.proposal.id)!.batch_card!.lines.map((l) => l.warnings.some((w) => w.includes(`redit note ${note}`)))).toEqual([true, false]);
+    expect(reads).toBe(1);
   });
 
   it.each(Object.keys(ENDS))("an ordinary bill whose request %s is ready again, and is paid as before", async (end) => {

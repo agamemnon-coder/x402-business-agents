@@ -34,7 +34,7 @@ import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/s
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { acceptCreditNote, creditCounts, creditUnverified } from "../ap/credits.js";
-import { creditNow, heldByCredit } from "../ap/fraudFacts.js";
+import { creditNamed, creditNow, heldByCredit, type CreditNamed } from "../ap/fraudFacts.js";
 import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
@@ -1780,9 +1780,11 @@ export class EngineHost {
     // 24 Dec 2026: and a new supplier, one of whose earlier invoices does not open: its account was not compared.
     const unread = p.kind === "payee_add" && ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? unreadAccountTold(this.deps.db, p.proposal_id) : null;
     // 30 Dec 2026: a credit note that names this bill and came after it was filed (src/policy/creditHold.ts). A batch says it at the line.
-    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id) : [];
+    // The bills that may be meant are read once for the whole view: a batch asks for each line, in two languages.
+    const named = creditNamed(this.deps.db);
+    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id, named) : [];
     const saidIn = (lang: "en" | "nl") => {
-      const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
+      const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang, named) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
       return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...(unread ? [findingWords(unread, lang)] : []), ...strays(lang), ...noted(lang), ...credits.map((f) => findingWords(f, lang)), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
@@ -1804,13 +1806,13 @@ export class EngineHost {
    * possible copy, a line on the bank's statement that may be this bill, and what the checks found on its invoice (a scan, say).
    * Terms that are not what their hash covers, the batch's or a line's: a problem, so no button.
    */
-  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl"): BatchCard {
+  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl", named: readonly CreditNamed[]): BatchCard {
     const lines = Array.isArray(terms.lines) ? terms.lines as { terms_sha256?: unknown; terms?: unknown }[] : [];
     const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
       const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...thrownFileWarnings(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, lang), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
-      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id).map((f) => findingWords(f, lang)), ...found] };
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id, named).map((f) => findingWords(f, lang)), ...found] };
     }) };
   }
 
