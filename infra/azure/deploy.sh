@@ -127,7 +127,7 @@ parts_read() {
     | { on: [$known[] | select(. as $n | $asked | index($n))], values: $values, unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
   problems=$(jq -r --slurpfile list "$PARTS_LIST" '
     def right($r): ($r.like // ".") as $like
-      | if $r.is == "text" then type == "string" and test($like) elif $r.is == "list" then type == "array" and length > 0 and all(.[]; type == "string" and test($like))
+      | if $r.is == "text" then type == "string" and test($like) elif $r.is == "list" then type == "array" and all(.[]; type == "string" and test($like))
         elif $r.is == "number" then type == "number" and . >= 0 elif $r.is == "switch" then type == "boolean"
         else type == "object" and (.model | type) == "string" and (.version | type) == "string" and (.reasoning | type) == "boolean" and (.input_usd_per_million | type) == "number" and (.output_usd_per_million | type) == "number" end;
     .on as $on | .values as $v | $list[0].parts as $parts
@@ -139,7 +139,7 @@ parts_read() {
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),
           (if ($mine | type) != "object" then "\($p.name) in AZURE_PARTS_VALUES is not an object" else
             ($mine | keys[] | select(. as $k | $p.values | has($k) | not) | "\($p.name) was given a value that it does not know"),
-            ($p.values | to_entries[] | .key as $k | .value as $r | if ($mine | has($k)) then (if ($mine[$k] | right($r)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
+            ($p.values | to_entries[] | .key as $k | .value as $r | if ($mine | has($k)) and ([$mine[$k]] | inside([null, "", []]) | not) then (if ($mine[$k] | right($r)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
   [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
   parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
   # Who gets the e-mails is a parameter of its own, which no deployment shows.
@@ -193,8 +193,10 @@ part_secrets() {
     ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$name" "$API_VAULT" "$WORK/secret.json" || code=$?
     [ "$code" != 5 ] || unclear "the secret $name" "The server that runs was not touched"
     [ "$code" = 0 ] || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
-  done < <(jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | select(.secret) | select(.name as $n | $p.on | index($n)) | select(($p.values[.name].proof // "secret") == "secret") | .secret' "$PARTS_LIST")
+  done < <(secret_names)
 }
+# The secrets that the parts that are on need: of the two with a proof of who they are, only where that is a secret.
+secret_names() { jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | select(.secret) | select(.name as $n | $p.on | index($n)) | select(($p.values[.name].proof // "secret") == "secret") | .secret' "$PARTS_LIST"; }
 
 # Makes what is on, while the server that runs still does, and keeps what the new one has to be given.
 parts() {
@@ -286,6 +288,7 @@ what_if() {
       part_secrets
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
+      [ -z "$(secret_names)" ] || stop "a part that is on needs a secret that is put in the vault by hand ($(secret_names | paste -sd ' ' -)), and there is no vault before the first start. Take that part out of AZURE_PARTS for now"
       planned parts "The parts" "$(jq -c .on "$WORK/on.json")"
     fi
     say "The server below is shown without the settings of these parts: they are known once the parts are made."

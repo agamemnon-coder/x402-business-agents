@@ -117,6 +117,17 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect(w.status, w.said).toBe(0);
     expect(w.said).toContain("### The parts\n\nCannot be compared yet: what it stands on is not there. It makes:\n\n- 1 × Microsoft.Insights/actionGroups\n");
     expect(w.said).not.toContain("Microsoft.ServiceBus");
+    // There is no vault yet to have a secret in, so a part that needs one is refused before anything is made.
+    const early = rig({} as World, { fresh: true }).run("what_if", { ...all({}, "vault m365"), WHAT: "first start" });
+    expect([early.status, early.said.includes("(m365-client-secret), and there is no vault before the first start")]).toEqual([1, true]);
+    expect(rig({} as World, { fresh: true }).run("what_if", { ...all({ m365: { ...VALUES.m365, proof: "identity" } }, "vault m365"), WHAT: "first start" }).status).toBe(0);
+  });
+
+  it("the values on the page are of the form that is taken, with the empty ones in it", () => {
+    const sample = /```json\n([\s\S]*?)```/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.replace(/<(?:object|tenant|application) id>/g, GUID).replace("<SHA-256 of the word>", "ab".repeat(32));
+    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1" } }), { fresh: true }).run("what_if", { PARTS: names.join(" "), PARTS_VALUES: sample.replaceAll('{ "...": "" }', model) });
+    expect(o.status, o.said).toBe(0);
+    expect(o.said).not.toContain("no invoice will be taken in");
   });
 });
 
