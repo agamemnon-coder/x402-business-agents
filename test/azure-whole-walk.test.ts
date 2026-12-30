@@ -3,11 +3,13 @@
 // answer, a changed bank account is held, Teams tells and offers no way to approve, the owner's passkey pays once at the
 // simulated bank, the proof is filed in SharePoint once, the security log goes out without personal data, and Copilot reads and
 // cannot act. A text with an order in it is held by Azure's shield as well, and one the shield says nothing of waits; the fraud lab
-// attacks for three nights, and its page shows what got through, who read, and a night in which the shield was away. Then each service is taken away in turn, in the same server. Azure, Microsoft 365 and their clocks are stand-ins
+// attacks for three nights, and its page shows what got through, who read, and a night in which the shield was away. The paid invoice has one
+// entry in the ledger of proofs. Then each service is taken away in turn, in the same server: the ledger holds up nothing, and without the
+// copy of the audit logs nobody is paid. And at last the data folder is put back to before a payment. Azure, Microsoft 365 and their clocks are stand-ins
 // (./support/azureWorld.ts): what they answer is Microsoft's documentation. Made-up company and invoices, test money, no network.
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -51,12 +53,13 @@ vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild
 const SLUG = "bakery-test", KNOWN = "DE89 3704 0044 0532 0130 00", ANOTHER = "DE44 5001 0517 5407 3249 31", OUTLOOK = "invoices@made-up.example";
 const root = mkdtempSync(join(tmpdir(), "purser-azure-whole-")), data = join(root, "data"), w = new AzureWorld(), phone = new FakeAuthenticator();
 const started: Server[] = [];
-let app: string, adminKeys: string, at: Server, company: string, labKey: string, session: string, passkey: { pk: ReturnType<typeof softPasskey>; credential_id: string }, anna: Account, counter = 0, mails = 0;
+let app: string, adminKeys: string, at: Server, company: string, lab: string, labKey: string, session: string, passkey: { pk: ReturnType<typeof softPasskey>; credential_id: string }, anna: Account, counter = 0, mails = 0;
 
 const people = workerdPeople((method, path, o) => at.ask(path, { method, ...(o as Ask) }));
 /** The helpers of the other tests ask a cloud; here the cloud is the server. */
 const c = { req: async (method: string, path: string, o: Ask = {}) => at.ask(path, { method, ...o }) } as unknown as TestCloud;
-const up = async (): Promise<Server> => { const s = await serve(app, data, { env: { ...w.env, ADMIN_KEYS: adminKeys, WORLD_AHEAD_MS: String(w.later) }, preload: [resolve("test/support/azureStandIn.cjs")] }); started.push(s); return s; };
+const PRELOAD = ["azureStandIn", "auditCopyHere"].map((f) => resolve(`test/support/${f}.cjs`));
+const up = async (folder = data): Promise<Server> => { const s = await serve(app, folder, { env: { ...w.env, ADMIN_KEYS: adminKeys, WORLD_AHEAD_MS: String(w.later) }, preload: PRELOAD }); started.push(s); return s; };
 const down = async (): Promise<number> => { const t = Date.now(); at.child.kill("SIGTERM"); expect(await at.gone, at.said.slice(-2_000)).toEqual({ code: 0, signal: null }); return Date.now() - t; };
 const post = (path: string, body: unknown = {}, more: Ask = {}) => at.ask(path, { method: "POST", key: session, body, ...more });
 const items = async (path: string) => (await at.ask(path, { key: session })).json.items as Record<string, unknown>[];
@@ -92,6 +95,13 @@ const practice = async (): Promise<Proposal> => {
     if (status !== "needs_review" || i > 8) return proposed(id);
   }
 };
+/** What the company's page of proofs has of its payments; and every entry the ledger took in, of any company, with the days' logs. */
+const proofs = async () => (await items("/v1/evidence-ledger")).filter((x) => x.kind === "payment") as { ref: string; state: string; transaction_id: string }[];
+const written = () => w.proofs.taken as { tx: string; contents: string }[];
+const ledger = <T>(folder: string, of: string, sql: string): T[] => { const db = new Database(join(folder, "ledgers/companies", `${of}.sqlite`), { readonly: true }); try { return db.prepare(sql).all() as T[]; } finally { db.close(); } };
+const lastRow = (folder: string, of: string) => ledger<{ seq: number; hash: string }>(folder, of, "SELECT seq, row_hash AS hash FROM audit_log ORDER BY seq DESC LIMIT 1")[0]!;
+/** What the simulated bank paid, by its own list. */
+const atBank = (folder: string): string[] => (JSON.parse(ledger<{ value: string }>(folder, company, "SELECT value FROM do_state WHERE key = 'bank'")[0]!.value) as { transfers: { requestId: string }[] }).transfers.map((t) => t.requestId);
 const paid = async () => (await items("/v1/payments")).filter((p) => p.status === "PAID").length;
 type Taken = Omit<Row, "findings"> & { payable: boolean; findings: { code: string; message: string }[] };
 /** An invoice an owner puts in themselves: nobody's e-mail, so nothing but its own words and figures can hold it. */
@@ -118,23 +128,24 @@ beforeAll(async () => {
   await w.start();
   ({ app } = await built(root));
   adminKeys = await people.adminKeys;
-  const s = await serve(app, data, { env: w.env, preload: [resolve("test/support/azureStandIn.cjs")], args: ["init"], until: null });
+  const s = await serve(app, data, { env: w.env, preload: PRELOAD, args: ["init"], until: null });
   expect((await s.gone).code, s.said).toBe(0);
   at = await up();
   anna = w.ms.account("aaaaaaaa-0000-4000-8000-000000000001", OUTLOOK);
 }, 180_000);
-afterAll(() => { for (const s of started) s.child.kill("SIGKILL"); w.stop(); rmSync(root, { recursive: true, force: true }); });
+afterAll(async () => { for (const s of started) s.child.kill("SIGKILL"); await w.stop(); rmSync(root, { recursive: true, force: true }); });
 
 describe("the whole of it", { timeout: 180_000 }, () => {
   it("starts with every part on, and says so", async () => {
-    for (const e of ["vault_settings_opened", "copilot_on", "m365_on", "teams_on", "events_on"]) expect(at.events(e), e).toHaveLength(1);
+    for (const e of ["vault_settings_opened", "copilot_on", "m365_on", "teams_on", "evidence_on", "events_on"]) expect(at.events(e), e).toHaveLength(1);
+    expect(at.events("node_host_ready")).toMatchObject([{ audit_copy: true }]);
     expect(at.said).not.toMatch(/azure_part_not_started|azure_readers_off/);
     await at.until("azure_monitor_beat");
     expect((await at.ask("/-/ready")).json).toEqual({ state: "ready" });
   });
 
   it("a new version looks at its settings beside the server that serves, and says what is wrong with them without stopping it", async () => {
-    const check = async (more: Record<string, string>) => { const s = await serve(app, data, { env: { ...w.env, ADMIN_KEYS: adminKeys, ...more }, preload: [resolve("test/support/azureStandIn.cjs")], args: ["check"], until: null }); return { ...(await s.gone), said: s.said, right: s.events("settings_right").length }; };
+    const check = async (more: Record<string, string>) => { const s = await serve(app, data, { env: { ...w.env, ADMIN_KEYS: adminKeys, ...more }, preload: PRELOAD, args: ["check"], until: null }); return { ...(await s.gone), said: s.said, right: s.events("settings_right").length }; };
     expect(await check({})).toMatchObject({ code: 0, right: 1, said: expect.not.stringContaining("node_host_") as string });
     // Entra's id of the secret in the vault in place of the secret, and a key that nobody wrapped.
     const id = "99999999-8888-4777-8666-555555555555", no = await check({ [M365_NAMES.secret]: id, SESSION_SECRET: "x".repeat(44) });
@@ -166,9 +177,10 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   });
 
   it("the fraud lab's company is made as its page says: a sandbox company and no pilot, and a key its owner makes", async () => {
-    const lab = await founded(LAB, "Fraud Lab", {}), k = await at.ask("/v1/keys", { method: "POST", key: lab.session, body: { name: "the lab", scopes: ["read", "admin"] } });
+    const l = await founded(LAB, "Fraud Lab", {}), k = await at.ask("/v1/keys", { method: "POST", key: l.session, body: { name: "the lab", scopes: ["read", "admin"] } });
     expect(k.status, k.text).toBe(201);
     labKey = k.json.api_key as string;
+    lab = l.id;
   });
 
   let outlook: Row;
@@ -235,10 +247,11 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(await items("/v1/payments")).toEqual([]);
   });
 
+  let first: Proposal;
   it("a person looked and carries on; without the right signature nothing is paid; with it, once", async () => {
     const note = "Called Bergtex on the number in our contract file", clear = await post(`/v1/engine/invoices/${outlook.id}/hold-cleared`, { note, ...(await boundProof(c, session, passkey, { action: "clear_hold", target: outlook.id, text: note })) });
     expect(clear.status, clear.text).toBe(200);
-    const p = await proposed(outlook.id);
+    const p = first = await proposed(outlook.id);
     expect(await items("/v1/payments")).toEqual([]);
     expect((await approve(p, challengeFor(sha256Hex("other terms")))).json).toMatchObject({ status: "refused" });
     expect(await items("/v1/payments")).toEqual([]);
@@ -264,6 +277,21 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /^Paid\n/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
   });
 
+  it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {
+    await until("its proof", async () => (await proofs()).some((x) => x.ref === first.id && x.state === "proved"));
+    const [entry, ...more] = await proofs();
+    expect(more).toEqual([]);
+    expect(written().filter((t) => t.tx === entry!.transaction_id).map((t) => t.contents)).toEqual([expect.stringMatching(/^\{"v":"purser\.evidence\/v1","id":"[0-9a-f]{64}","sha256":"[0-9a-f]{64}"\}$/)]);
+    const check = async (query = "", key = session) => at.ask(`/v1/evidence-ledger/${first.id}${query}`, { key });
+    const { json: said } = await check(`?company=${company}`);
+    expect([said.verdict, (said.steps as { ok: boolean }[]).every((s) => s.ok)], JSON.stringify(said)).toEqual(["verified", true]);
+    expect(said.says).toMatch(new RegExp(`^verified: Purser's books have today the same exact terms \\(SHA-256 ${first.terms_sha256}\\), passkey signatures that approved them, payouts as far as the payment's dossier lists them \\(the ids, amount, currency and status of each\\) and invoice files as the first entry about [^\n]*${first.id}`));
+    expect((await check()).json).toMatchObject({ verdict: "not_known", says: null });
+    expect((await check(`?company=${company}`, labKey)).status).toBe(404);
+    const sent = w.proofs.asked.map((a) => `${a.url} ${a.body ?? ""}`).join("\n");
+    for (const x of [company, first.id, first.terms_sha256, "Bergtex", "238.00", "BTX-2026", KNOWN.replaceAll(" ", "")]) expect(sent, x).not.toContain(x);
+  });
+
   it("the security log is at Azure without a name, an address, an account number or a key in it", async () => {
     await until("the rows of what was done", () => w.rows.some((r) => r.Event !== null && JSON.stringify(r).includes("access.change")) && w.rows.length > 5);
     const all = JSON.stringify(w.rows);
@@ -277,6 +305,9 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   it("stops within the time the platform gives, and after it nothing is there twice", async () => {
     expect(await down()).toBeLessThan(25_000);
     expect(w.strange, "it called somewhere it should not").toEqual([]);
+    // The copy outside it has the log of each company to its last row, in positions and hashes.
+    for (const t of [company, lab]) expect(w.pg.newest(t)).toEqual({ restart: 0, ...lastRow(data, t) });
+    expect(new Set(w.pg.asked.flat().flatMap((a) => a.values).filter((v) => !/^(?:\d{1,9}|[0-9a-f]{64})$/.test(v)))).toEqual(new Set([company, lab]));
     at = await up();
     await look();
     for (const no of ["BTX-2026-301", "BTX-2026-302", "BTX-2026-303"]) expect(await invoices(no), no).toHaveLength(1);
@@ -326,6 +357,32 @@ describe("Azure's shield on an invoice's text", { timeout: 180_000 }, () => {
     expect(await paid()).toBe(before);
     expect(at.events("azure_shield_no_answer")).toHaveLength(1);
     expect(JSON.stringify(at.events("azure_shield_no_answer"))).not.toContain("Bergtex");
+  });
+});
+
+describe("the copy of the audit logs says nothing", { timeout: 180_000 }, () => {
+  it("nothing is planned, and a payment that was signed stays approved and unpaid; all else goes on; once it answers, a person tries again and it is paid once", async () => {
+    const p = await practice(), before = await paid(), { id } = await upload(bill("BTX-2026-321", 95_000));
+    w.down.add("copy");
+    try {
+      const asked = w.asked.copy, plan = await post(`/v1/engine/invoices/${id}/pay`);
+      expect([plan.status >= 400, plan.text], plan.text).toEqual([true, expect.stringContaining("Purser could not ask the copy of this company's log that is kept outside this server")]);
+      const yes = await approve(p);
+      expect(yes.text).toContain("Purser could not ask the copy of this company's log");
+      expect(w.asked.copy).toBeGreaterThan(asked);
+      expect((await at.ask(`/v1/engine/proposals/${p.id}`, { key: session })).json.proposal).toMatchObject({ status: "APPROVED" });
+      const more = await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true });
+      expect(more.text).toContain("Purser could not ask the copy of this company's log");
+      expect((await shown(id)).status).toBe("ready");
+      expect((await at.ask("/-/ready")).json).toEqual({ state: "ready" });
+    } finally { w.down.delete("copy"); }
+    expect(await paid()).toBe(before);
+    expect(at.events("audit_copy_no_answer").map((e) => e.tenant)).toContain(company);
+    const again = await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true });
+    expect(again.status, again.text).toBe(200);
+    await until("the payment", async () => await paid() === before + 1);
+    expect((await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true })).status).toBe(409);
+    expect(await paid()).toBe(before + 1);
   });
 });
 
@@ -409,8 +466,9 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
 
 describe("one of them away at a time, in one server", { timeout: 240_000 }, () => {
   let n = 0;
-  // The shield away is above: it is asked of invoices that nothing else holds, and what comes by mail here is held for its sender.
-  const AWAY = SERVICES.filter((s) => s !== "shield");
+  // Two are above: the shield is asked of invoices that nothing else holds, and what comes by mail here is held for its sender; and
+  // without the copy of the audit logs nothing is paid.
+  const AWAY = SERVICES.filter((s) => s !== "shield" && s !== "copy");
   it.each(AWAY.map((s) => [s] as const))("%s: the server stays up, a signed payment goes out once, an unsigned one does not, and no invoice is lost", async (s: Service) => {
     // One that waits for its signature, made while everything is there.
     const signed = await practice(), before = await paid(), beats = at.events("azure_monitor_beat").length, no = [`BTX-2026-4${n}1`, `BTX-2026-4${n}2`], sub = w.subs.of(anna.oid)[0]!;
@@ -436,8 +494,10 @@ describe("one of them away at a time, in one server", { timeout: 240_000 }, () =
       expect((await at.ask("/-/ready")).json).toEqual({ state: "ready" });
       expect((await at.ask("/v1/health")).json).toMatchObject({ ok: true });
       expect(at.events("azure_monitor_beat").length).toBeGreaterThan(beats);
-      // The vault is asked at a start alone. Every other one was asked, and did not answer.
-      if (s === "vault") expect(w.asked[s]).toBe(asked); else if (s !== "documents") expect(w.asked[s], `nothing asked ${s}`).toBeGreaterThan(asked);
+      // The payment did not wait for the ledger of proofs, which stands there with the entry about it in its hand.
+      if (s === "ledger") expect((await proofs()).find((x) => x.ref === signed.id)?.state).not.toBe("proved");
+      // The vault is asked at a start alone. Every other one was asked, and did not answer; the monitor and the ledger on clocks of their own, a moment later.
+      if (s === "vault") expect(w.asked[s]).toBe(asked); else if (s !== "documents") await until(`${s} was asked`, () => w.asked[s] > asked, 20_000);
     } finally { w.down.delete(s); }
     // Back again: what waited is there, each once, also what a reader could not read.
     await until(`both invoices, after ${s}`, async () => {
@@ -447,6 +507,7 @@ describe("one of them away at a time, in one server", { timeout: 240_000 }, () =
     for (const x of no) { const [i, ...more] = await invoices(x); expect([x, more.length, i!.status]).toEqual([x, 0, "needs_review"]); }
     expect((await approve(signed)).json.status).not.toBe("approved");
     expect(await paid()).toBe(before + 1);
+    await until(`its proof, after ${s}`, async () => (await proofs()).some((x) => x.ref === signed.id && x.state === "proved"));
     expect(at.child.exitCode).toBeNull();
   });
 
@@ -455,15 +516,54 @@ describe("one of them away at a time, in one server", { timeout: 240_000 }, () =
     expect(new Set(all.map((i) => i.invoice_no)).size).toBe(all.length);
     await until("every paid one filed", async () => { if (filed().length >= done * 2) return true; await notice(); return false; }, 90_000, 3_000);
     expect(filed()).toHaveLength(done * 2);
+    // One entry for each paid invoice, whatever was away when it was paid, and none for one that was not.
+    const all_proved = await proofs(), ids = written().map((t) => (JSON.parse(t.contents) as { id: string }).id);
+    expect([all_proved.length, new Set(all_proved.map((x) => x.state)), new Set(ids).size]).toEqual([done, new Set(["proved"]), ids.length]);
     expect(await down()).toBeLessThan(25_000);
     const db = new Database(join(data, "ledgers/companies", `${company}.sqlite`), { readonly: true });
-    const bank = (JSON.parse((db.prepare("SELECT value FROM do_state WHERE key = 'bank'").get() as { value: string }).value) as { transfers: { requestId: string }[] }).transfers.map((t) => t.requestId);
     const payouts = db.prepare("SELECT status, request_id FROM transfers").all() as { status: string; request_id: string }[];
     db.close();
+    const bank = atBank(data);
     expect(payouts.map((p) => p.status)).toEqual(Array.from({ length: done }, () => "PAID"));
     expect([...bank].sort()).toEqual(payouts.map((p) => p.request_id).sort());
-    expect(new Set(bank).size).toBe(1 + SERVICES.length - 1);
+    expect(new Set(bank).size).toBe(2 + AWAY.length);
     expect(w.az.waiting("mail-dead")).toBe(0);
     expect(w.strange).toEqual([]);
+  });
+});
+
+describe("the data folder put back to before a payment", { timeout: 180_000 }, () => {
+  it("pays nothing, and says why in words: it is older than the copy outside; the newer folder goes on paying", async () => {
+    const before = join(root, "put-back");
+    at = await up();
+    const p = await practice(), { id } = await upload(bill("BTX-2026-331", 97_000)), had = await paid();
+    await down();
+    cpSync(data, before, { recursive: true });
+    at = await up();
+    expect((await approve(p)).json).toMatchObject({ status: "approved" });
+    await until("the payment", async () => await paid() === had + 1);
+    await until("its proof", async () => (await proofs()).some((x) => x.ref === p.id && x.state === "proved"));
+    await down();
+    const bank = atBank(data), copied = w.pg.newest(company), entries = written().length;
+    expect(atBank(before)).toHaveLength(bank.length - 1);
+
+    at = await up(before);
+    const WHY = "this company's records are older than the copy of their log that is kept outside this server";
+    // The payment that this folder does not know was made, signed once more; and a new one.
+    expect((await approve(p)).text).toContain(WHY);
+    expect((await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true })).text).toContain(WHY);
+    expect((await post(`/v1/engine/invoices/${id}/pay`)).text).toContain(WHY);
+    expect(at.events("audit_copy_refused")).toMatchObject([{ tenant: company, why: "older", copy_row: copied.seq }]);
+    expect(await paid()).toBe(had);
+    await down();
+    expect(atBank(before)).toHaveLength(bank.length - 1);
+    // Nor did it write over what is kept outside.
+    expect([w.pg.newest(company), written().length]).toEqual([copied, entries]);
+
+    at = await up();
+    expect((await approve(await practice())).json).toMatchObject({ status: "approved" });
+    await until("a payment from the newer folder", async () => await paid() === had + 2);
+    await down();
+    expect(new Set(atBank(data)).size).toBe(had + 2);
   });
 });
