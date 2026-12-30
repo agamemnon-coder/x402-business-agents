@@ -288,6 +288,8 @@ another machine out, for as long as both machines and the network work. What it 
   inside one region, and only one subnet is let in; on the disk they are encrypted by Azure.
 - **Who may deploy can read the keys.** The role Contributor on the group can list a container app's secrets, and can start a program that prints
   them. GitHub's identity has that role: the approval in the environment `azure` is what stands in front of it, and so is your own account.
+- **Both vaults let in Azure's own services besides the one subnet.** Azure's management makes and lists what is in them, and comes in that way. A service on [Microsoft's list](https://learn.microsoft.com/azure/key-vault/general/overview-vnet-service-endpoints#trusted-services)
+  passes the fence, and still needs a role on the vault; the only roles there are those of the server, the setup jobs and the deployment.
 - **The registry is on the internet.** A firewall for it needs the Premium registry, about 46 euro a month. It takes only a sign-in of Azure's.
 - **No backups yet.** The container is there and nothing writes in it. Deleted shares can be brought back for 14 days; a file that was damaged
   or deleted inside the share cannot. **A share or a folder that is put back to an earlier day pays again what was paid since**, unless `auditCopy` is on: then it pays nothing, and says why.
@@ -333,7 +335,7 @@ What the parts leave outside that group, and nothing above takes away:
 - That Container Apps fills in a key from a vault that only its own subnet may reach. Microsoft's pages say the call leaves through that subnet;
   people have [reported](https://learn.microsoft.com/en-us/answers/questions/5509977/) it failing with a vault that is closed altogether. If it fails, the deployment
   says so before any payment exists.
-- That Azure's management gives the list of what lies in a vault, by name, and an empty one for a new vault. The first start and every new version look there for the keys, and for the parts' secrets.
+- That Azure's management gives the list of what lies in a vault, by name, and an empty one for a new vault. The first start on real Azure (30 December 2026) showed that a vault's fence stops the management too unless it is let in, against what Microsoft's page says; since then it is. The first start and every new version look there for the keys, and for the parts' secrets.
   Microsoft [describes the list](https://github.com/Azure/azure-rest-api-specs/blob/main/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2024-11-01/secrets.json) and says that it is meant for deployments; what it answers about one secret that is not there it does not say, so that is not asked. If it is
   otherwise, the first start stops before the keys are made ("about the list of secrets in the vault"), and starting again does not help: the script has to be changed. Until then what was made costs about 33 euro a month.
 - That the share passes its check, and how it is mounted.

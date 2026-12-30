@@ -172,6 +172,16 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect(share.calls()).not.toMatch(/foundation\.json|app\.json/);
   });
 
+  it("the vault's fence is slow to let Azure's management in: the foundation is asked again, three times more at most, and for nothing else", () => {
+    const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*foundation\.json/g)!.length;
+    const slow = rig({ ...running(), fence: 2 } as never), out = slow.run("foundation");
+    expect(out.status, out.said).toBe(0); expect(asked(slow)).toBe(3);
+    const shut = rig({ ...running(), fence: 9 } as never), no = shut.run("foundation");
+    expect(no.status).not.toBe(0); expect(no.said).toContain("the foundation was not made"); expect(asked(shut)).toBe(4);
+    const other = rig({ ...running(), refuses: true } as never);
+    expect(other.run("foundation").status).not.toBe(0); expect(asked(other)).toBe(1);
+  });
+
   it("a new version: images by digest, the old server gone first, then the new one, healthy and of this commit", () => {
     const r = rig(running());
     for (const step of ["foundation", "push_server", "app_valid", "stop_old", "app", "healthy"]) { const out = r.run(step); expect(out.status, `${step}: ${out.said}`).toBe(0); }
@@ -554,7 +564,11 @@ describe("the templates", () => {
     const f = of("foundation");
     expect(f.match(/allowSharedKeyAccess: false/g)).toHaveLength(2);
     expect(f.match(/minimumTlsVersion: 'TLS1_2'/g)).toHaveLength(2);
-    expect(f.match(/networkAcls: onlyApps/g)).toHaveLength(3);
+    expect(f.match(/networkAcls: onlyApps\n/g)).toHaveLength(2);
+    // The vault lets Azure's own management in as well, which makes and lists what is in it; the two storage accounts nobody else.
+    expect(f.match(/networkAcls: onlyAppsAndAzure\n/g)).toHaveLength(1);
+    expect(f).toContain("var onlyAppsAndAzure = union(onlyApps, { bypass: 'AzureServices' })");
+    expect(/^var onlyApps = \{\n {2}bypass: 'None'\n {2}defaultAction: 'Deny'\n {2}ipRules: \[\]\n/m.test(f)).toBe(true);
     for (const s of ["enablePurgeProtection: true", "adminUserEnabled: false", "disableLocalAuth: true", "defaultAction: 'Deny'"]) expect(f).toContain(s);
     for (const t of ["foundation", "jobs", "app", "shared"]) expect(of(t), t).not.toMatch(/listKeys|sharedKey:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?!' \/\/ (?:AcrPull|Key Vault Secrets (?:User|Officer)|Storage Blob Data Contributor))/);
   });

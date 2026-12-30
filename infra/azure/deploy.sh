@@ -365,7 +365,14 @@ what_if() {
 
 foundation() {
   [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
-  deploy foundation "$WORK/foundation.parameters.json" || stop "the foundation was not made; what is there stays, and the same run can be started again"
+  local n
+  for ((n = 1; ; n++)); do
+    deploy foundation "$WORK/foundation.parameters.json" && break
+    # A vault's fence takes a while to let in who it was just told to let in. Applied again, the template changes nothing else.
+    [[ $n -lt 4 && " $(codes) " == *" ForbiddenByFirewall "* ]] || stop "the foundation was not made; what is there stays, and the same run can be started again"
+    echo "The vault does not let Azure's management in yet: once more in a while"
+    sleep "$((POLL * 6))"
+  done
   say "- Foundation in place"
 }
 

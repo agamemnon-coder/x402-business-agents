@@ -52,6 +52,10 @@ var onlyApps = {
   ipRules: []
   virtualNetworkRules: [{ id: network::apps.id }]
 }
+// A vault lets in Azure's own management as well (30 Dec 2026, the first start on real Azure): to make a key and to say what lies
+// in a vault, that comes in through the vault's own fence as "KeyVault/ManagementPlane", and with 'None' it is refused
+// (ForbiddenByFirewall), whatever Microsoft's page says of templates. Whoever comes in this way still needs a role.
+var onlyAppsAndAzure = union(onlyApps, { bypass: 'AzureServices' })
 
 // ---- The ledgers' share: NFS 4.1 on SSD, in one data centre. Never SMB: SQLite's locks do not hold there.
 
@@ -137,8 +141,8 @@ resource vault 'Microsoft.KeyVault/vaults@2024-11-01' = {
     enableSoftDelete: true
     softDeleteRetentionInDays: 30
     enablePurgeProtection: true
-    publicNetworkAccess: 'Enabled' // to the subnet above only
-    networkAcls: onlyApps
+    publicNetworkAccess: 'Enabled' // to the subnet above, and Azure's own management
+    networkAcls: onlyAppsAndAzure
   }
 }
 

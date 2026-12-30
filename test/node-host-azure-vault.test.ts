@@ -453,7 +453,7 @@ describe("the secrets they are kept as", () => {
 
 it("its template: made in an HSM, 3072 bits, for wrapping alone; one role on each key; closed to all but one subnet; not to be purged", () => {
   const t = readFileSync("infra/azure/services/vault.bicep", "utf8"), roles = t.match(/roleDefinitionId: .*/g)!;
-  for (const s of ["name: 'premium'", "kty: 'RSA-HSM'", "keySize: 3072", "keyOps: ['wrapKey', 'unwrapKey']", "exportable: false", "enableRbacAuthorization: true", "enablePurgeProtection: true", "bypass: 'None'", "defaultAction: 'Deny'", "ipRules: []"]) expect(t).toContain(s);
+  for (const s of ["name: 'premium'", "kty: 'RSA-HSM'", "keySize: 3072", "keyOps: ['wrapKey', 'unwrapKey']", "exportable: false", "enableRbacAuthorization: true", "enablePurgeProtection: true", "bypass: 'AzureServices'", "defaultAction: 'Deny'", "ipRules: []"]) expect(t).toContain(s);
   expect(roles).toHaveLength(2);
   expect(roles.every((r) => r.includes("wrapAndUnwrap"))).toBe(true);
   expect(t.match(/scope: keys\[i\]/g)).toHaveLength(2);
