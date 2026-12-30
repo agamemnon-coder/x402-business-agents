@@ -11,7 +11,7 @@ const Kept = z.object({
   model: z.object({ name: z.string().min(1).max(200), tools: z.boolean().nullable(), vision: z.boolean(), thinks: z.enum(["off", "always", "no"]), context: z.number().nullable(), size: z.string().nullable() }),
 });
 
-/** The longest one question may take; for a model that cannot stop thinking, twice that. */
+/** The longest one question may take; twice that for a model that cannot stop thinking, and for pages as pictures. */
 const MOST_MS = 10 * 60_000;
 export type Work = "read" | "ask" | "try";
 export interface Busy { what: Work; model: string; since: number }
@@ -43,7 +43,7 @@ export class LocalAi {
   ask(what: Work, q: Question, ai: Chosen | null = this.now): Promise<Said & { ms: number }> {
     const mine = this.line.then(async () => {
       if (!ai) throw new AiFailed("unavailable", "no model is chosen");
-      const stop = new AbortController(), since = Date.now(), most = ai.model.thinks === "always" ? 2 * MOST_MS : MOST_MS;
+      const stop = new AbortController(), since = Date.now(), most = ai.model.thinks === "always" || q.messages.some((m) => m.images?.length) ? 2 * MOST_MS : MOST_MS;
       this.running = { what, model: ai.model.name, since, stop };
       const late = setTimeout(() => { stop.abort(new AiFailed("unavailable", `it took longer than ${most / 60_000} minutes`)); }, most);
       try { return { ...(await ask(ai, q, stop.signal)), ms: Date.now() - since }; } finally { clearTimeout(late); this.running = null; }

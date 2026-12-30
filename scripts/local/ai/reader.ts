@@ -16,6 +16,7 @@ import { audit } from "../../../src/audit/log.js";
 
 import { EXPENSE_ACCOUNTS, type Asker } from "../../../src/ap/read.js";
 import { apInstruction, ApReadingSchema, ibanValid, parseApFallback, readingCheck, type ApReading } from "../../../src/ap/reading.js";
+import { referenceIn } from "../../../src/ap/paymentRef.js";
 import { pdfText } from "../../../src/ap/pdfText.js";
 import { SCAN_MAX_BYTES, SCAN_MAX_PAGES, scanInstruction, ScanReadingSchema } from "../../../src/ap/scan.js";
 import { SecondReadingSchema } from "../../../src/ap/secondReader.js";
@@ -46,7 +47,7 @@ const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest(
  * The forms the instruction asks for, as the schema says them too: a program that holds a model to its schema then lets it
  * write nothing else. Without them a small model wrote {"value": "453.50"} where the amount was to stand.
  */
-const FORMS: Readonly<Record<string, string>> = Object.fromEntries([...["subtotal", "tax", "total"].map((k) => [k, "^(-?[0-9]{1,9}[.][0-9]{2})?$"]), ...["issue_date", "due_date"].map((k) => [k, "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"]), ["currency", "^([A-Z]{3})?$"], ["iban", "^([A-Z]{2}[0-9]{2}[A-Z0-9]{10,30})?$"], ["gl_account", `^(${Object.keys(EXPENSE_ACCOUNTS).join("|")})?$`]]);
+const FORMS: Readonly<Record<string, string>> = Object.fromEntries([...["subtotal", "tax", "total"].map((k) => [k, "^(-?[0-9]{1,9}[.][0-9]{2})?$"]), ...["issue_date", "due_date"].map((k) => [k, "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"]), ["currency", "^([A-Z]{3})?$"], ["reference", "^([A-Za-z0-9+*/. -]*[0-9][A-Za-z0-9+*/. -]*)?$"], ["iban", "^([A-Z]{2}[0-9]{2}[A-Z0-9]{10,30})?$"], ["gl_account", `^(${Object.keys(EXPENSE_ACCOUNTS).join("|")})?$`]]);
 
 /** Whether a day stands in a text, in figures or with the name of its month in one of the languages of the invoices. */
 export function printedDay(iso: string, text: string): boolean {
@@ -65,20 +66,25 @@ const squeezed = (s: string): string => s.replace(/[\s.-]+/g, "").toUpperCase();
 /**
  * A small model fills every field it is shown. What the document does not print, or the instruction asks for only where there
  * is no IBAN, is left empty, and an amount is written as asked. A bank code, VAT number or reference that it leaves out and
- * code reads on the paper is code's: an account on file is compared with its bank code too. A due date the
+ * code reads on the paper is code's: an account on file is compared with its bank code too. The checks do not
+ * compare the reference, and a payment carries it: so the one the paper labels as such is the one that counts, and what is
+ * only words, or holds the supplier's name, is the name on the account and no reference. A due date the
  * invoice does not give is left empty. The amount, the account, the number and the dates are not touched beyond that:
  * those are the checks' to judge.
  */
 export function cleaned(r: ApReading, text: string): ApReading {
-  const has = squeezed(text), own = parseApFallback(text), printed = (k: "vat_id" | "bic" | "reference"): string => (r[k] && has.includes(squeezed(r[k])) ? r[k] : own[k]), money = (s: string): string => (/^-?\d+\.\d{2}$/.test(s.trim()) ? s.trim() : readAmount(s.trim()) ?? s), iban = squeezed(r.iban);
+  const has = squeezed(text), own = parseApFallback(text), printed = (k: "vat_id" | "bic" | "reference"): string => (r[k] && has.includes(squeezed(r[k])) ? r[k] : own[k]), name = squeezed(r.vendor), isName = !/\d/.test(r.reference) || (name.length > 3 && squeezed(r.reference).includes(name)), money = (s: string): string => (/^-?\d+\.\d{2}$/.test(s.trim()) ? s.trim() : readAmount(s.trim()) ?? s), iban = squeezed(r.iban);
   const account = /\b(\d{4})\b/.exec(r.gl_account)?.[1] ?? "";
-  return { ...r, due_date: due(r, text), iban, currency: r.currency.trim().toUpperCase(), subtotal: money(r.subtotal), tax: money(r.tax), total: money(r.total), vat_id: printed("vat_id"), bic: printed("bic"), reference: printed("reference"), gl_account: Object.hasOwn(EXPENSE_ACCOUNTS, account) ? account : "",
+  return { ...r, due_date: due(r, text), iban, currency: r.currency.trim().toUpperCase(), subtotal: money(r.subtotal), tax: money(r.tax), total: money(r.total), vat_id: printed("vat_id"), bic: printed("bic"), reference: referenceIn(text) || (isName ? own.reference : printed("reference")), gl_account: Object.hasOwn(EXPENSE_ACCOUNTS, account) ? account : "",
     ...(ibanValid(iban) ? { account_number: "", routing_type: "", routing_value: "", bank_country: "" } : {}) };
 }
 
+/** What the instruction leaves open, and small models fill in: "t.n.v." and the name behind it became the reference. */
+const CLOSER = "reference: only the number or code that the invoice asks to be put with the payment, never a name; an empty string when it asks for none.";
+
 /** The question about a document's words, as src/claude/reader.ts asks it: the words are data between two marks. */
 export const textQuestion = (text: string): Question => ({
-  messages: [{ role: "system", content: RULES }, { role: "user", content: `${apInstruction(EXPENSE_ACCOUNTS)}\n\n<document>\n${untagged(redactSecrets(text))}\n</document>` }],
+  messages: [{ role: "system", content: RULES }, { role: "user", content: `${apInstruction(EXPENSE_ACCOUNTS)}\n${CLOSER}\n\n<document>\n${untagged(redactSecrets(text))}\n</document>` }],
   schema: schemaOf(ApReadingSchema), answer: ANSWER,
 });
 function schemaOf(s: z.ZodType): Record<string, unknown> {
@@ -128,7 +134,7 @@ export class LocalReader {
     } else if (ai.model.vision && read.pages <= SCAN_MAX_PAGES && bytes.length <= SCAN_MAX_BYTES) {
       const images = await pagesOf(bytes, SCAN_MAX_PAGES);
       if (images.length === read.pages) for (const order of ["forward", "reverse"] as const) {
-        const got = await this.one("read", ai, ScanReadingSchema, { messages: [{ role: "system", content: RULES }, { role: "user", content: scanInstruction(EXPENSE_ACCOUNTS, order), images }], schema: schemaOf(ScanReadingSchema), answer: SCAN_ANSWER + SCAN_PAGE * images.length });
+        const got = await this.one("read", ai, ScanReadingSchema, { messages: [{ role: "system", content: RULES }, { role: "user", content: `${scanInstruction(EXPENSE_ACCOUNTS, order)}\n${CLOSER}`, images }], schema: schemaOf(ScanReadingSchema), answer: SCAN_ANSWER + SCAN_PAGE * images.length });
         answers.set(`scan:${order}`, got);
         if (!("value" in got)) break;
       }

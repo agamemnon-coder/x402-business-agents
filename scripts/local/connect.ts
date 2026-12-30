@@ -11,7 +11,7 @@
 
 /** The model on this computer: what is there, one button for each, a try-out, and how to stop. */
 const OWN_AI = String.raw`
-  const own=(en,nl)=>NL?nl:en;
+  const own=(en,nl)=>NL?nl:en,apart=(e)=>{e.style.display='block';e.style.marginTop='24px';return e};
   const aiBox=el('div','');aiBox.id='own-ai';const aiSaid=el('div','');aiSaid.setAttribute('role','status');let aiState=null,aiTimer=null;
   const aiCan=(m)=>[own('reads invoices','leest facturen'),m.vision?own('reads scans','leest scans'):own('no scans','geen scans'),own('answers questions','beantwoordt vragen')].concat(m.thinks==='always'?[own('thinks first, so it is slower','denkt eerst na, dus trager')]:[]).join(' · ');
   const aiDo=async(b,path,o)=>{b.disabled=true;aiSaid.replaceChildren();try{return await api(path,o)}catch(e){if(e instanceof Expired)throw e;aiSaid.replaceChildren(note(e.message,'bad'));return null}finally{b.disabled=false}};
@@ -31,7 +31,7 @@ const OWN_AI = String.raw`
   function aiDraw(s){aiState=s;const c=s.chosen,again=btn(own('Look again','Kijk opnieuw'),'','refresh-cw');again.id='ai-again';again.onclick=async()=>{const n=await aiDo(again,'/local/ai');if(n)aiDraw(n)};
     const other=()=>{const i=el('input','field');i.placeholder='http://127.0.0.1:1234/v1';i.maxLength=300;i.id='ai-other';const go=btn(own('Look there','Kijk daar'));const out=el('div','');
       go.onclick=async()=>{const f=await aiDo(go,'/local/ai/look',{method:'POST',body:{base:i.value||i.placeholder}});if(f)out.replaceChildren(f.models.length?el('ul','plain tokens',f.models.map((m)=>aiRow(f,m))):note(own('It answers, and it has no model that is loaded or downloaded.','Het antwoordt, en er is geen model geladen of gedownload.')))};
-      return el('details','',[el('summary','',own('Another program, or another address','Een ander programma, of een ander adres')),el('p','sub',own('LM Studio (Developer, Start server) and every program that speaks the same language. Only on this computer.','LM Studio (Developer, Start server) en elk programma dat dezelfde taal spreekt. Alleen op deze computer.')),el('div','form-row',[fld(own('Address','Adres'),i),el('div','',[go])]),out])};
+      return apart(el('details','',[el('summary','',own('Another program, or another address','Een ander programma, of een ander adres')),el('p','sub',own('LM Studio (Developer, Start server) and every program that speaks the same language. Only on this computer.','LM Studio (Developer, Start server) en elk programma dat dezelfde taal spreekt. Alleen op deze computer.')),el('div','form-row',[fld(own('Address','Adres'),i),el('div','',[go])]),out]))};
     const kids=[el('h2','',own('The AI on this computer','De AI op deze computer')),el('p','',own('A model you run yourself can read your invoices and answer questions about your books. Nothing leaves this computer. It never approves or pays: only you do.','Een model dat je zelf draait kan je facturen lezen en vragen over je boekhouding beantwoorden. Er gaat niets van deze computer af. Goedkeuren of betalen doet het nooit: dat doe alleen jij.'))];
     if(c){
       const ask=btn(own('Ask a question','Stel een vraag'),'primary','sparkles');ask.id='ai-ask';ask.onclick=()=>{const b=document.getElementById('pask-fab');if(b)b.click()};
@@ -42,7 +42,7 @@ const OWN_AI = String.raw`
         el('div','row2 wrap-row',[ask,put,t,off])]));
     }
     const list=s.found.flatMap((f)=>f.models.filter((m)=>!(c&&c.base===f.base&&c.model.name===m.name)).map((m)=>aiRow(f,m))),ollama=s.found.find((f)=>f.kind==='ollama'),away=s.found.flatMap((f)=>f.away);
-    if(list.length)kids.push(el('b','',c?own('Or another one','Of een andere'):own('Found on this computer','Gevonden op deze computer')),el('ul','plain tokens',list));
+    if(list.length)kids.push(apart(el('b','',c?own('Or another one','Of een andere'):own('Found on this computer','Gevonden op deze computer'))),el('ul','plain tokens',list));
     else if(ollama&&!c){const cmd='ollama pull qwen3.5:4b';kids.push(note(own('Ollama is running, and it has no model yet. Type this in a terminal (about 3 GB), then look again:','Ollama draait, en heeft nog geen model. Typ dit in een terminal (ongeveer 3 GB) en kijk opnieuw:')),el('code','cmd',cmd),el('div','row2',[copyBtn(cmd),again]))}
     else if(!c)kids.push(note(own('No program with models answers on this computer now. Is Ollama installed? Start it, then look again.','Er antwoordt nu geen programma met modellen op deze computer. Heb je Ollama? Start het en kijk opnieuw.')),el('div','row2',[again]));
     if(c&&!s.found.some((f)=>f.base===c.base))kids.push(note(own('Its program does not answer now, so Purser’s own reader reads. Start the program again.','Het programma antwoordt nu niet, dus Purser leest zelf. Start het programma weer.'),'bad'));
@@ -82,7 +82,7 @@ const TOKEN = ";if(!r.can_submit)out.replaceChildren(lmStudio(r,out.firstChild))
  * three things are, in the place of the question to write to Purser's maker, whom a note from here does not reach.
  */
 const PAGE = String.raw`
-{const own=(en,nl)=>NL?nl:en,bar=el('div','once');bar.id='ai-busy';bar.hidden=true;bar.setAttribute('role','status');
+{const mine=document.querySelector('#tabs a[data-tab=claude]');if(mine)for(const n of mine.childNodes)if(n.nodeType===3)n.textContent=tabName('claude');const own=(en,nl)=>NL?nl:en,bar=el('div','once');bar.id='ai-busy';bar.hidden=true;bar.setAttribute('role','status');
 Object.assign(bar.style,{position:'fixed',left:'50%',bottom:'84px',transform:'translateX(-50%)',zIndex:60,width:'max-content',maxWidth:'calc(100vw - 32px)',flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:'8px 14px',margin:'0',borderStyle:'solid',boxShadow:'0 8px 28px rgba(12,27,42,.18)'});
 const said=el('span',''),stop=btn(own('Do not wait','Niet wachten'));stop.id='ai-stop';stop.onclick=()=>{stop.disabled=true;api('/local/ai/stop',{method:'POST'}).catch(()=>{}).finally(()=>{stop.disabled=false})};bar.append(said,stop);document.body.append(bar);
 const what={read:own(' reads your invoice',' leest je factuur'),ask:own(' looks up your answer',' zoekt je antwoord op'),try:own(' reads a practice invoice',' leest een oefenfactuur')};

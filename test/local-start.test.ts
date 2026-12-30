@@ -203,6 +203,8 @@ describe("what it is made of", () => {
     expect(page).not.toContain("Cloudflare");
     // Nor Claude as the one that reads or answers here, and no pilot on the first page.
     for (const s of ["AI read it. Purser's checks let it through.", "AI las hem. De controles van Purser lieten hem door.", "Welcome to Purser", "Welkom bij Purser", "Everything you do here stays on this computer."]) expect(page).toContain(s);
+    for (const s of ["show('pilot',false)", "if(k==='claude')return NL?'Je AI':'Your AI';", "sub==='claude'?tabName(sub):sub)", "Purser on your own computer never pays a real account", "Purser op je eigen computer betaalt nooit een echte rekening"]) { expect(page).toContain(s); expect(live).not.toContain(s); }
+    expect(page).not.toMatch(/A pilot never pays|Een pilot betaalt|the pilot needs none|de pilot heeft ze niet nodig/);
     expect(page).not.toMatch(/Claude (?:read|las|reads|leest) (?:it|hem|the invoice|de factuur)|Welcome to your pilot|Welkom bij je pilot|Open my pilot/);
     for (const nl of [true, false]) {
       const data = await yourData(c.env.sql, t.id, true, nl), all = data.processors as { id: string; group: string }[];

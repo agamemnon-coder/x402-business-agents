@@ -37,7 +37,11 @@ const RIGHT: readonly (readonly [RegExp, string])[] = [
   [/Welcome to your pilot/g, "Welcome to Purser"], [/Welkom bij je pilot/g, "Welkom bij Purser"], [/Open my pilot/g, "Open Purser"], [/Open mijn pilot/g, "Open Purser"], [/"pass":"Purser[ -]pilot"/g, '"pass":"Purser"'],
   [/Purser counts the steps you take here, to see whether the pilot works\. No names, suppliers or amounts\./g, "Everything you do here stays on this computer."],
   [/Purser telt welke stappen je hier zet, om te zien of de pilot werkt\. Zonder namen, leveranciers of bedragen\./g, "Alles wat je hier doet blijft op deze computer."],
-  [/A pilot never pays a real bank account/g, "Purser never pays a real bank account here"], [/Een pilot betaalt nooit een echte rekening/g, "Purser betaalt hier nooit een echte rekening"],
+  [/A pilot never pays a real bank account/g, "Purser on your own computer never pays a real account"], [/Een pilot betaalt nooit een echte rekening/g, "Purser op je eigen computer betaalt nooit een echte rekening"],
+  [/None of them can approve a payment, and the pilot needs none\./g, "None of them can approve a payment, and you need none to begin."], [/Geen ervan keurt een betaling goed, en de pilot heeft ze niet nodig\./g, "Geen ervan keurt een betaling goed, en je hebt er geen nodig om te beginnen."],
+  // So its page is not in the menu, and the page for one's AI is named after that (cloud/src/consoleShell.ts tabName and the line on top).
+  [/show\('pilot',[^)]*\)/g, "show('pilot',false)"], [/function tabName\(k\)\{/g, "$&if(k==='claude')return NL?'Je AI':'Your AI';"], [/t\('cs\.cx\.own'\):sub\)/g, "t('cs.cx.own'):sub==='claude'?tabName(sub):sub)"],
+  [/"claude":"Claude","cl_h":"Claude and your AI"/g, '"claude":"Your AI","cl_h":"Your AI"'], [/"claude":"Claude","cl_h":"Claude en je AI"/g, '"claude":"Je AI","cl_h":"Je AI"'],
   [/\bCloudflare\b/g, "Purser"], [/\bD1\b/g, "SQLite"],
 ];
 const NONE = "scripts/local.ts";

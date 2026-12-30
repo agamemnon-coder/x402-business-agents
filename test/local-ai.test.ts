@@ -190,6 +190,13 @@ describe("it reads an invoice", () => {
     const r = cleaned({ ...PLUMBER, total: "€ 548,74", bic: "ABNANL2A", account_number: "0123456789", routing_type: "cnaps", routing_value: "1", bank_country: "NL", reference: "INVENTED-1", gl_account: "6900 Other supplier invoices", currency: "eur" }, "WL-2026-0418 NL02 ABNA 0123 4567 89 NL000000000B01");
     expect(r).toMatchObject({ total: "548.74", bic: "", account_number: "", routing_type: "", routing_value: "", bank_country: "", reference: "", gl_account: "6900", currency: "EUR", vat_id: "NL000000000B01" });
     expect(cleaned({ ...PLUMBER, gl_account: "9999" }, "").gl_account).toBe("");
+    // The name on the account is no reference, though the paper prints it; the number the paper gives for it is.
+    const paper = "Factuurnummer: WL-2026-0418\nTotaal € 5,00\nBetalingskenmerk: 5000 0567 8901 2345\nop NL02 ABNA 0123 4567 89 t.n.v. Waterland Loodgieters B.V.";
+    expect(cleaned({ ...PLUMBER, reference: "t.n.v. Waterland Loodgieters B.V." }, paper).reference).toBe("5000056789012345");
+    expect(cleaned({ ...PLUMBER, reference: "WL-2026-0418" }, paper).reference).toBe("5000056789012345");
+    const bare = paper.replace(/Betalingskenmerk.*\n/, "");
+    expect(cleaned({ ...PLUMBER, reference: "WL-2026-0418" }, bare).reference).toBe("WL-2026-0418");
+    for (const [vendor, reference] of [["Waterland Loodgieters B.V.", "t.n.v. Waterland Loodgieters B.V."], ["Studio 54 B.V.", "t.n.v. Studio 54 B.V."]] as const) expect(cleaned({ ...PLUMBER, vendor, reference }, `${bare}\n${reference}`).reference, reference).toBe("WL-2026-0418");
     // A due date: printed, or what the term in days gives; any other is a guess.
     const on = (due_date: string, text: string) => cleaned({ ...PLUMBER, due_date }, text).due_date;
     for (const text of ["Vervaldatum 17-12-2026", "due December 17, 2026", "Due: 17 Dec 2026", "Fällig am: 17.12.2026", "le 17 décembre 2026", "2026-12-17", "12/17/2026", "binnen 14 dagen"]) expect(on("2026-12-17", text), text).toBe("2026-12-17");

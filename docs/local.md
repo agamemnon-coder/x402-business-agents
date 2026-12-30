@@ -50,7 +50,7 @@ A model you run yourself can read your invoices and answer questions about your 
 another program that speaks the same language. Nothing leaves your computer. It never approves or pays: that takes you.
 
 1. Start Ollama. Has it no model yet? Type `ollama pull qwen3.5:4b` in a terminal (about 3 GB); any other model works the same way.
-2. In Purser: **Connections**, then **Connect your AI**. Under **The AI on this computer** stand the models that are there, and what each
+2. In Purser: **Connections**, then the tab **Your AI**. Under **The AI on this computer** stand the models that are there, and what each
    can do. **Try it** has one read a few practice invoices and says how many fields were right and how long it took.
 3. Press **Use this one**. From then on:
    - **Put in an invoice** (or the page **Invoices**, **Upload**): the model reads your PDF. A bar says that it is at work, and has a button for not waiting.
@@ -81,7 +81,7 @@ invoices of nine fields each:
 | `qwen3:1.7b` | 25 of 27 | about 1 minute |
 | `qwen3.5:4b` | 27 of 27 | about 2 minutes |
 
-A graphics card makes it seconds. Larger models were not tried. A model that cannot stop thinking out loud takes much longer; Purser drops those
+A graphics card and larger models were not tried. A model that cannot stop thinking out loud takes much longer; Purser drops those
 thoughts and keeps none. Purser asks Ollama for the room a question needs (8,192 tokens, more for a long invoice) and sends nothing that would not fit.
 To keep the computer quick while a model works, put `"threads": 3` in `ai.json` in the data folder.
 
