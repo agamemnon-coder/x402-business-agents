@@ -20,25 +20,38 @@ export function connector(blockList: BlockList, connectMs = 10_000) {
     const secure = to.protocol === "https:", host = to.hostname.replace(/^\[(.+)\]$/, "$1");
     const socket = tcp({ host, port: Number(to.port) || (secure ? 443 : 80), blockList, noDelay: true, keepAlive: true } as NetConnectOpts);
     const name = to.servername || host;
-    const s = secure ? tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, ALPNProtocols: ["http/1.1"] }) : socket;
     let told = false;
-    const tell = (e: Error | null): void => { if (told) return; told = true; clearTimeout(timer); if (e) { socket.destroy(); done(e, null); } else done(null, s); };
+    const tell = (e: Error | null, made: Socket = socket): void => { if (told) return; told = true; clearTimeout(timer); if (e) { socket.destroy(); done(e, null); } else done(null, made); };
     const timer = setTimeout(() => { tell(new Error("no connection in time")); }, connectMs);
-    s.once(secure ? "secureConnect" : "connect", () => { tell(null); });
     socket.once("error", tell);
-    if (secure) s.once("error", tell);
+    // TLS begins on a connection that is there. A name with two addresses gets a new connection under the same socket when the
+    // first does not answer, or is refused here; with TLS already on it, that ends the whole process (Node 22, a segmentation
+    // fault), and anybody can give his name two addresses.
+    socket.once("connect", () => {
+      if (!secure) { tell(null); return; }
+      const s = tls({ socket, ...(isIP(name) ? {} : { servername: name }), host: name, rejectUnauthorized: true, minVersion: "TLSv1.2", ALPNProtocols: ["http/1.1"] });
+      s.once("secureConnect", () => { tell(null, s); });
+      s.once("error", tell);
+    });
   };
 }
 
 /** Node's fetch keeps the thing that makes its connections under this name; there is no other way to it without a package. */
 const AGENT = Symbol.for("undici.globalDispatcher.1");
 
-/** Puts every fetch of this process behind that. Throws where this Node has no such place: then nothing starts. */
-export async function onlyPublicAddresses(blockList: BlockList = PRIVATE): Promise<void> {
+/**
+ * Puts every fetch of this process behind that, and tries it: a call to `probe`, over plain http and over TLS, has to be
+ * refused by this very rule. Throws where this Node has no such place or does not keep to it: then nothing starts.
+ */
+export async function onlyPublicAddresses(blockList: BlockList = PRIVATE, probe: string | null = "127.0.0.1:65535"): Promise<void> {
   // The first fetch puts it there; this one asks nobody.
   await (await fetch("data:,")).arrayBuffer();
   const g = globalThis as unknown as Record<symbol, { constructor: new (o: object) => object } | undefined>;
   const Agent = g[AGENT]?.constructor;
   if (Agent?.name !== "Agent") throw new Error("this version of Node does not let this server choose where its calls go; it does not start");
   g[AGENT] = new Agent({ connect: connector(blockList) }) as never;
+  if (probe !== null) for (const scheme of ["http", "https"]) {
+    const said = await fetch(`${scheme}://${probe}/`, { signal: AbortSignal.timeout(5_000) }).then(() => null, (e: unknown) => (e as { cause?: { code?: unknown } }).cause?.code);
+    if (said !== "ERR_IP_BLOCKED") throw new Error("this version of Node does not keep this server's calls away from this machine; it does not start");
+  }
 }
