@@ -41,12 +41,15 @@ address. A real address needs what is not built here:
 |---|---|---|
 | Only a clean mail is read | Defender's own message **and** the tag on the blob say "No threats found" | The server's identity can read a blob only where the tag says so, and can write no tag |
 | Only the version that was scanned | Read with `If-Match` on the ETag Defender names, and held to its SHA-256 when it gives one | |
-| Not for ever, not lost | Nine attempts, as at Cloudflare, then the queue `mail-dead` | After ten hand-outs Service Bus puts it there itself; kept 14 days |
+| Not for ever, not lost | Nine attempts, as at Cloudflare, then the queue `mail-dead`. Once an hour a clean mail that was given up while the store or the database was away is tried again | After ten hand-outs Service Bus puts it there itself; kept 14 days |
 | Nobody else | A token of the managed identity, no key | No shared keys. The drop answers the server's subnet, Defender, and what you name. A dropper can write there, and read and delete nothing |
 
 A mail that is infected, not scanned, changed or refused stays in the drop, unread, for a person. The server's log says it as an error, with the
 company and the start of the file name's SHA-256 (`printf northwind/test-1.eml | sha256sum`), and counts once an hour what has lain there
-longer than an hour (`mail_drop_waits`). After 14 days Azure deletes it. To try one of these again, put it there again under a new name.
+longer than an hour (`mail_drop_waits`). With `monitor` on, an e-mail says so too (`needs-a-look`). After 14 days Azure deletes it. To try one of these again, put it there again under a new name.
+
+A clean mail that was not refused is tried again without you: once an hour, for as long as it lies there. Only when Defender's own message called that very version clean,
+which the server wrote down when the message came, and the tag still says so. A file with a clean tag for which no message ever came is only counted.
 
 That does not help for a mail Purser took and gave up later, when the engine stayed away or refused it: Purser knows a mail by its bytes, so the
 same file is the same mail and is not filed. The log says `mail_drop_refused_before`, the file stays, and the company's list of mail to look at has it as refused.
@@ -59,7 +62,8 @@ Upload the invoice in Purser, or send it as a new message.
 | `mail_drop_no_company`, `mail_drop_too_large`, `mail_drop_refused` | The name is no company's; over 25 MB; or the Worker refused it, with its reason |
 | `mail_drop_taken`, `mail_drop_had_already` | Purser has it now; or had this very mail, waiting or done. The file is gone from the drop |
 | `mail_drop_refused_before` | Purser had this very mail and marked it refused. Not filed again |
-| `mail_drop_waits`, `mail_drop_not_listed` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused or never handed on. Or the drop could not be counted this hour |
+| `mail_drop_waits`, `mail_drop_not_listed` | How many files lie there, a line for each verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused or never handed on. Or the drop could not be counted this hour |
+| `mail_drop_not_handed_on` | The hourly try of a clean mail failed. It is tried again an hour later |
 | `azure_mail_not_followed` | A mail was filed, and the copy of the record that Teams and Copilot read could not follow at once, or the platform was frozen in that moment. The next act in the company brings it along |
 | `azure_message_dead`, `azure_queue_failed` | A message was given up (look in `mail-dead`); a queue does not answer |
 

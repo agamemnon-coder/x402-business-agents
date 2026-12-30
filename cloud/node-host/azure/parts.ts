@@ -13,9 +13,9 @@
 //                     the mail, and last the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
 //                     work in begins when everything that deals with it is there
 //
-// WHAT A PART CANNOT DO. None is asked before a payment, so none can make one pass or hold one up. One that does not start is said
-// (azure_part_not_started) and the server goes on without it, with one exception: Copilot. Its part only takes rights away from
-// a token, and without it that token would have them. One that fails later says so in its own words and tries again.
+// WHAT A PART CANNOT DO. None is asked before a payment, so none can make one pass or hold one up. One that does not start is said,
+// once an hour (azure_part_not_started), and the server goes on without it, with one exception: Copilot. Its part only takes
+// rights away from a token, and without it that token would have them. One that fails later says so in its own words and tries again.
 //
 // A NEW PART: its settings in readParts, its start in startParts at the place its needs give it, its module in
 // infra/azure/parts.bicep, its line in infra/azure/parts.json. Four follow: Prompt Shields belong to who reads (elsewhere);
@@ -54,6 +54,8 @@ export interface PartsSettings {
 
 /** What each part refuses its settings with: every one has the problems in words. */
 const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused, CopilotSettingsRefused] as const;
+/** How often a part that did not start is said again: its alarm is over once its lines stay away (infra/azure/services/monitor/look.kql). */
+const SAID_AGAIN_MS = 3_600_000;
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
 const OF_A_PART = /^AZURE_(?:MAIL|EVENTS|MONITOR)_|^AZURE_READERS(?:_IDENTITY)?$/;
 
@@ -140,7 +142,10 @@ export function azureParts(p: PartsSettings): Parts {
       const running: { stop(): Promise<void> }[] = [];
       const begin = async <T extends { stop(): Promise<void> }>(part: string, start: () => T | Promise<T>): Promise<T | null> => {
         try { const t = await start(); running.push(t); return t; } catch (e) {
-          logEvent("error", "azure_part_not_started", { part, error: e });
+          const say = (): void => { logEvent("error", "azure_part_not_started", { part, error: e }); };
+          say();
+          const again = setInterval(say, SAID_AGAIN_MS);
+          running.push({ stop: async () => { clearInterval(again); } });
           return null;
         }
       };

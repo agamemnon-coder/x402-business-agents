@@ -204,6 +204,15 @@ var rules = [
     query: loadTextContent('monitor/untold.kql')
     says: 'A security alarm did not reach you by Purser\'s own push, or the security log does not reach Azure. Read the security log in Purser.'
   }
+  {
+    name: 'needs-a-look'
+    severity: 2
+    window: 'PT2H'
+    every: 'PT15M'
+    split: ['event', 'about']
+    query: loadTextContent('monitor/look.kql')
+    says: 'Something is left lying. mail_drop_waits: files in the mail drop for more than an hour, by verdict; not_taken is a clean mail whose invoice is NOT in Purser, and Azure deletes it after 14 days. azure_message_dead: a message was given up. azure_part_not_started: that part of the server is off until the next start. infra/azure/services/mail.md and docs/azure.md say what to do.'
+  }
 ]
 
 resource logAlarms 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = [

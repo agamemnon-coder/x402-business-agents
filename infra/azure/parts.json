@@ -9,7 +9,7 @@
       "values": { "keys": { "is": "list", "like": "^[a-z][a-z0-9-]{1,40}$" } }
     },
     {
-      "name": "monitor", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it", "euro": [15, 15], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
+      "name": "monitor", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it", "euro": [16, 16], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
       "right": "/dataCollectionRules/purser-security-log$",
       "values": {
         "tell": { "is": "text", "like": "^[^@\\s,]+@[^@\\s,]+\\.[^@\\s,]+( *, *[^@\\s,]+@[^@\\s,]+\\.[^@\\s,]+)*$", "must": true },

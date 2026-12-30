@@ -14,6 +14,7 @@ import type { Bindings } from "../../src/worker.js";
 import { engineStubs, type EngineNamespace } from "../../src/engine/client.js";
 import { placementLookup } from "../../src/engine/placement.js";
 import { logEvent } from "../../src/log.js";
+import { oncePerDb } from "../../src/oncePerDb.js";
 import { freezeState } from "../../src/platformFreeze.js";
 import { d1Sql, type Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
@@ -21,7 +22,7 @@ import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { isLiveHost, SettingsRefusedHere } from "../settings.js";
 import { BUS_RESOURCE, serviceBusQueue, type Call } from "./mailBus.js";
 import { consumer } from "./mailConsumer.js";
-import { CONTAINER, mailDrop, readScanResult, STORAGE_RESOURCE } from "./mailDrop.js";
+import { CONTAINER, mailDrop, readScanResult, STORAGE_RESOURCE, type CleanNotes } from "./mailDrop.js";
 
 /** As infra/azure/services/mail.bicep names them. */
 export const QUEUES = { inbox: "mail-inbox", scans: "mail-scans", dead: "mail-dead" } as const;
@@ -77,6 +78,22 @@ async function mailKnown(b: Bindings, company: string, sha256: string): Promise<
   return tenant ? (await new TenantDb(sql, tenant.id).one<{ status: string }>("inbound_mail", { sha256 }))?.status ?? null : null;
 }
 
+const cleanTable = oncePerDb(["CREATE TABLE IF NOT EXISTS azure_mail_clean (file TEXT NOT NULL, etag TEXT NOT NULL, sha256 TEXT, at INTEGER NOT NULL, PRIMARY KEY (file, etag)) WITHOUT ROWID"]);
+/** Azure deletes what lies in the drop after 14 days (infra/azure/services/mail.bicep): a word on it is of no use after that. */
+const CLEAN_KEPT_MS = 15 * 86_400_000;
+/** What Defender said of a file that waits, in the cloud's database, so a restart forgets none (./mailDrop.ts). No name and no company in it. */
+function cleanNotes(sql: Sql, now: () => number): CleanNotes {
+  return {
+    add: async (v) => {
+      await cleanTable(sql);
+      await sql.run("DELETE FROM azure_mail_clean WHERE at < ?", [now() - CLEAN_KEPT_MS]);
+      await sql.run("INSERT INTO azure_mail_clean (file, etag, sha256, at) VALUES (?, ?, ?, ?) ON CONFLICT (file, etag) DO UPDATE SET sha256 = excluded.sha256", [v.file, v.etag, v.sha256, now()]);
+    },
+    of: async (file, etag) => { await cleanTable(sql); return await sql.first<{ file: string; etag: string; sha256: string | null }>("SELECT file, etag, sha256 FROM azure_mail_clean WHERE file = ? AND etag = ?", [file, etag]); },
+    remove: async (file, etag) => { await sql.run("DELETE FROM azure_mail_clean WHERE file = ? AND etag = ?", [file, etag]); },
+  };
+}
+
 /**
  * The cloud's own copy of the company's record follows a mail that was filed. The Worker leaves that to the next one who acts in
  * the console; here Teams, Copilot and the filing in SharePoint read that copy, and an invoice that came by itself would wait for it.
@@ -102,12 +119,13 @@ export function azureMail(o: AzureMailOptions): AzureMail {
       },
     },
     start: (worker, b) => {
-      const stop = new AbortController();
-      const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), known: (company, sha256) => mailKnown(b, company, sha256), ...more });
-      const sweep = (): void => { drop.sweep().catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }); };
+      const stop = new AbortController(), sql = d1Sql(b.DB);
+      const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), known: (company, sha256) => mailKnown(b, company, sha256), clean: cleanNotes(sql, o.now ?? Date.now), ...more });
+      let under: Promise<unknown> | null = null;
+      const sweep = (): void => { under ??= drop.sweep(stop.signal).catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }).finally(() => { under = null; }); };
       sweep();
       const hourly = setInterval(sweep, SWEEP_MS);
-      const sql = d1Sql(b.DB), engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(sql))(company);
+      const engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(sql))(company);
       const both = Promise.all([
         consumer({ bus: scans, read: readScanResult, handle: (m) => drop.take(m) }).run(stop.signal),
         consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: async (m) => {
@@ -118,7 +136,7 @@ export function azureMail(o: AzureMailOptions): AzureMail {
           if (done && of) await followed({ sql, engine }, of);
         } }).run(stop.signal),
       ]);
-      return { stop: async () => { stop.abort(); clearInterval(hourly); await both; } };
+      return { stop: async () => { stop.abort(); clearInterval(hourly); await Promise.all([both, under]); } };
     },
   };
 }

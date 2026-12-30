@@ -25,7 +25,7 @@ vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts
 
 const SLUG = "node-host-co", FORGED = "ARC-Authentication-Results: i=1; mx.cloudflare.net; dmarc=pass header.from=supplier.example; spf=pass smtp.mailfrom=a@supplier.example; dkim=pass header.d=supplier.example\r\n";
 const root = mkdtempSync(join(tmpdir(), "purser-azure-mail-"));
-let host: NodeHost, docs: R2Like, az: FakeAzureMail, running: { stop(): Promise<void> }, b: Bindings;
+let host: NodeHost, docs: R2Like, az: FakeAzureMail, mail: ReturnType<typeof azureMail>, running: { stop(): Promise<void> }, b: Bindings;
 const said: string[] = [];
 const rows = async () => (await d1Sql(host.db).all<{ status: string; note: string | null; blob_key: string }>("SELECT status, note, blob_key FROM inbound_mail ORDER BY received_at"));
 const idle = () => vi.waitFor(() => { expect([az.waiting("mail-scans"), az.waiting("mail-inbox")]).toEqual([0, 0]); }, { timeout: 60_000, interval: 20 });
@@ -39,7 +39,7 @@ beforeAll(async () => {
   await recordTestAgreement(d1Sql(host.db), CO, new Date());
   az = new FakeAzureMail(Date.now());
   const token = (what: string) => ({ get: async () => `token-for-${what}`, forget: () => undefined });
-  const mail = azureMail({
+  mail = azureMail({
     settings: readMailSettings({ AZURE_MAIL_CONTAINER: az.container, AZURE_MAIL_BUS: az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: "11111111-2222-3333-4444-555555555555" })!,
     tokens: { storage: token("storage"), bus: token("bus") }, fetch: az.fetch, now: () => az.now,
   });
@@ -105,6 +105,24 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
     expect(said.slice(then).join("\n")).not.toContain("mail_drop_refused_before");
   });
 
+  it("the store was away for longer than a message is tried, and the server was started anew since: the invoice comes in all the same, once", async () => {
+    const eml = emlWith(await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-66")), "z.pdf"), mine = async () => ((await engineStubs(host.namespace)(CO).invoices()) as { invoice_no: string }[]).filter((i) => i.invoice_no === "BTX-2026-66");
+    const dead = az.waiting("mail-dead"), away = Array.from({ length: 12 }, () => ({ method: "GET", at: /comp=tags/, then: { status: 503 } }));
+    az.next.push(...away);
+    az.drop(`${SLUG}/6.eml`, eml);
+    await vi.waitFor(() => { az.now += 301_000; expect(az.waiting("mail-dead")).toBe(dead + 1); }, { timeout: 60_000, interval: 50 });
+    az.next.length = 0;
+    await running.stop();
+    expect([(await mine()).length, az.blobs.has(`${SLUG}/6.eml`)]).toEqual([0, true]);
+    az.now += 3_600_000;
+    running = mail.start(worker, b);
+    await vi.waitFor(async () => { expect(await mine()).toHaveLength(1); }, { timeout: 60_000, interval: 50 });
+    await vi.waitFor(async () => { expect([az.blobs.has(`${SLUG}/6.eml`), await d1Sql(host.db).all("SELECT * FROM azure_mail_clean")]).toEqual([false, []]); }, { timeout: 20_000, interval: 50 });
+    await idle();
+    // And what is kept of a file that waits has no name of it in it.
+    expect(JSON.stringify(await d1Sql(host.db).all("SELECT sql FROM sqlite_master WHERE name = 'azure_mail_clean'"))).not.toMatch(/name|company|tenant/i);
+  });
+
   it("the platform is frozen with a message on the queue: it comes again, and the company's engine is not asked to follow, not at any of its turns", async () => {
     const engine = b.ENGINE, synced: string[] = [], freeze = (on: boolean) => setFreeze(d1Sql(host.db), { on, by: "test", reason: "a test of the freeze", now: new Date() });
     // What the Worker asks of the engine while it is frozen is nothing, so whatever is asked here is the line after it.
@@ -115,7 +133,8 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
       const turns = () => az.asked.filter((a) => a.method === "POST" && a.url.endsWith("/mail-inbox/messages")).length, from = turns();
       await b.INBOX_QUEUE!.send({ tenant_id: CO, mail_id: "m_waits_since_before" });
       await vi.waitFor(() => { az.now += 301_000; expect(turns() - from).toBeGreaterThanOrEqual(4); }, { timeout: 60_000, interval: 50 });
-      expect([synced, az.waiting("mail-inbox")]).toEqual([[], 1]);
+      // To put it off is a new message and then the end of the old one, so there can be two for a moment.
+      await vi.waitFor(() => { expect([synced, az.waiting("mail-inbox")]).toEqual([[], 1]); });
       // Nor is it said that something filed was not followed: nothing was.
       expect(said.slice(before).join("\n")).not.toContain("azure_mail_not_followed");
       // Frozen in the moment after one was filed.
@@ -127,9 +146,10 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
 
   it("a queue message that names another company's mail, or none, files nothing", async () => {
     const id = (await d1Sql(host.db).all<{ id: string }>("SELECT id FROM inbound_mail"))[0]!.id;
+    const invoices = async () => (await engineStubs(host.namespace)(CO).invoices() as unknown[]).length, before = await invoices();
     await b.INBOX_QUEUE!.send({ tenant_id: "t_another0001", mail_id: id });
     await b.INBOX_QUEUE!.send({ tenant_id: CO, mail_id: "m_none" });
     await idle();
-    expect((await engineStubs(host.namespace)(CO).invoices() as unknown[]).length).toBe(1);
+    expect(await invoices()).toBe(before);
   });
 });

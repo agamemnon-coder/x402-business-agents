@@ -8,7 +8,7 @@ one line that it is alive. Azure reads those lines, looks at the server from out
 
 ```text
 security_log ──► Logs Ingestion API (one rule, the server's identity) ──► PurserSecurity_CL
-the server's own lines ──► Container Apps ──► ContainerAppConsoleLogs ──► six alarms ──┐
+the server's own lines ──► Container Apps ──► ContainerAppConsoleLogs ──► seven alarms ─┐
 /-/ready ◄── five places outside ──► Application Insights ──► one alarm ───────────────┼──► e-mail
 the share's size, once an hour ──► one alarm;  the month's cost, once a day ──► budget ┘
 ```
@@ -29,6 +29,7 @@ the share's size, once an hour ──► one alarm;  the month's cost, once a da
 | `no-sign-of-life` | No line of life for 15 minutes. It is only written when the cloud's database answers | server | every 5 min |
 | `alarm-keeps-failing` | One company's alarm, which finishes its payments, failed four times or more over about ten minutes | company | every 15 min |
 | `nobody-was-told` | Purser's own push for a security alarm has nowhere to go, or keeps failing; or this log does not reach Azure | kind of alarm | every 15 min |
+| `needs-a-look` | Mail lay in the drop for an hour and was not taken; the drop could not be counted twice in a row; a message was given up; a part of the server did not start | verdict, queue or part | every 15 min |
 | `down-from-outside` | Three of five places do not get 200 from `/-/ready`, or the certificate ends within a week | server | every 5 min |
 | `disk-fills` | The ledgers' share is more than four fifths full | share | every hour |
 | the budget | 80% and 100% of the month's amount is spent, or Azure expects more than 100% | month | once a day |
@@ -38,15 +39,16 @@ the third column is there: a payment that waits for a person does not keep the n
 refused. The e-mail names the company, and for a payment the request id the bank knows it by. What still shares an alarm: at one company the payments after the twenty
 oldest (`more than 20`), two security alarms of the same kind, and a full disk, which is the same disk for everyone.
 
-**A second e-mail says that the lines stay away, not that all is well.** Azure sends it 25 to 45 minutes after the last one, for `nobody-was-told` after about two and a
+**A second e-mail says that the lines stay away, not that all is well.** Azure sends it 25 to 45 minutes after the last one, for `nobody-was-told` and `needs-a-look` after about two and a
 half hours. A stuck payment, a refused ledger and an alarm that fails are said again about every five minutes for as long as they are so, and their alarms stay up. But:
 
+- `needs-a-look` for a message that was given up ends by itself, since that is said once. What lies in the drop and a part that is not there are said once an hour, and their alarms stay up.
 - `disk-full` ends when nothing more was refused for want of room. That can be because nothing more was written. Look at the disk.
 - Every alarm on the log except `no-sign-of-life` ends when the server itself falls silent. After a "resolved", see whether `no-sign-of-life` rings.
 
 The queries are in `monitor/`, and `test/azure-monitor-alarms.test.ts` asks each of
 lines the server's own code wrote, with lines beside them that must not ring, and counts the e-mails when one fault stands for a day and another begins. That test reads the queries with a small stand-in for Azure's query
-language. Microsoft's own parser (`@kusto/language-service-next` 12.4.1) was asked on 29 December 2026 and found nothing wrong in them; ask it
+language. Microsoft's own parser (`@kusto/language-service-next` 12.4.1) was asked on 30 December 2026 and found nothing wrong in the seven; ask it
 again after a change, because the template lets Azure take a query unread (the table is not there before the first line).
 
 ## What is sent
@@ -80,13 +82,13 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 | | A month |
 |---|---|
-| Four alarms on the log every 5 minutes, 1.3673 each; two every 15 minutes, 0.4558 each | 6.38 |
+| Four alarms on the log every 5 minutes, 1.3673 each; three every 15 minutes, 0.4558 each | 6.84 |
 | Five places that look every 15 minutes: 14,600 times 0.0006. Every 5 minutes it is 26.28 | 8.76 |
 | The log. 5 GB a month are free, then 2.7255 a GB; the workspace takes 0.16 GB a day at most, so it stays under that | 0 |
 | Keeping it longer than 31 days, 0.0235 a GB | a few cents |
 | Each further alarm that stands at the same time under one rule: 0.1367 at every 5 minutes, 0.0456 at every 15; the first is in the rule's price | 0 when all is well |
 | Alarms on measured values (ten are free), e-mails, the budget | 0 |
-| **Together** | **about 15** |
+| **Together** | **about 16** |
 
 ## What it does not protect
 
@@ -128,7 +130,7 @@ A stuck payment: do not pay it by hand. The server asks the bank again by itself
 
 ## Switching it off
 
-Disable the rules `purser-*` in the portal first, or `no-sign-of-life` rings. Then take `monitor` out of `AZURE_PARTS` and run `new version`: the server asks no ledger and sends nothing. To stop the cost, delete the six log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
+Disable the rules `purser-*` in the portal first, or `no-sign-of-life` rings. Then take `monitor` out of `AZURE_PARTS` and run `new version`: the server asks no ledger and sends nothing. To stop the cost, delete the seven log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
 The server's own lines still go to the workspace: that is `foundation.bicep`'s.
 
 ## Sources

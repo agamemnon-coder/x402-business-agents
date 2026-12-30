@@ -98,6 +98,18 @@ describe("as the server runs them", () => {
     await run.stop();
   }, 30_000);
 
+  it("one that did not start is said again once an hour, so its alarm stays up, until the server stops", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    broken = /m365_/;
+    const run = await only("m365").start(world()), times = () => events("azure_part_not_started").length;
+    expect(times()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+    expect(times()).toBe(3);
+    await run.stop();
+    await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+    expect(times()).toBe(3);
+  });
+
   it("the notices do not start: the mailboxes are looked at by their own clock, every two minutes, or no invoice would come in", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     broken = /azure_mailbox_subscriptions/;

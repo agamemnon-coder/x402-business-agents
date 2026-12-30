@@ -36,7 +36,7 @@ Beside the server there are eight parts. **All are off.** The first start then m
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
 | 1 | [`vault`](../infra/azure/services/vault.md) | The server's six keys lie wrapped by a key in an HSM | 4.6 | Nothing. But decide before the first start: later it is worth less |
-| 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it | 15 | Nothing. Choose who gets the e-mails and the month's budget |
+| 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it | 16 | Nothing. Choose who gets the e-mails and the month's budget |
 | 3 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | The first run needs a right on the whole subscription that the deployment does not have, so the owner gives it or applies the template once. After it, look up the scanner's id and run again |
 | 4 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
 | 5 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
@@ -45,7 +45,7 @@ Beside the server there are eight parts. **All are off.** The first start then m
 | 8 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
 
 Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all eight on, 91 to 143. Each page has how its price is made up.
+53 to 100 ([below](#what-it-costs-a-month)). With all eight on, 92 to 144. Each page has how its price is made up.
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then one at a time, each tried
 before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers last: they change who reads every invoice.

@@ -6,6 +6,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumer } from "../cloud/node-host/azure/mailConsumer.js";
+import { serviceBusQueue } from "../cloud/node-host/azure/mailBus.js";
+import { mailDrop, readScanResult } from "../cloud/node-host/azure/mailDrop.js";
 import { azureMonitor, type CompanyLedger } from "../cloud/node-host/azure/monitor.js";
 import { STREAM } from "../cloud/node-host/azure/monitorLog.js";
 import { NodeHost } from "../cloud/node-host/host.js";
@@ -17,6 +20,7 @@ import { engineStubs } from "../cloud/src/engine/client.js";
 import { logEvent } from "../cloud/src/log.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { alarmRules } from "../src/lib/securityEvents.js";
+import { FakeAzureMail } from "./support/fakeAzureMail.js";
 import { kql, type Row } from "./support/kql.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
@@ -95,8 +99,8 @@ async function healthy(): Promise<At[]> {
 }
 
 describe("the template", () => {
-  it("has the six alarms that read the log, and every query file belongs to one", () => {
-    expect(RULES.map((r) => r.name).sort()).toEqual(["alarm-keeps-failing", "disk-full", "ledger-refused", "no-sign-of-life", "nobody-was-told", "payment-stuck"]);
+  it("has the seven alarms that read the log, and every query file belongs to one", () => {
+    expect(RULES.map((r) => r.name).sort()).toEqual(["alarm-keeps-failing", "disk-full", "ledger-refused", "needs-a-look", "no-sign-of-life", "nobody-was-told", "payment-stuck"]);
     expect(readdirSync(`${DIR}/monitor`).map((f) => `monitor/${f}`).sort()).toEqual(RULES.map((r) => r.file).sort());
     // Looked at more often than its window is long: no line falls between two looks.
     for (const r of RULES) expect(r.every, r.name).toBeLessThanOrEqual(r.window / 2);
@@ -104,7 +108,7 @@ describe("the template", () => {
 
   it("each rule has an alarm of its own for each value it is split on; where one fault could hide another it is split", () => {
     expect(Object.fromEntries(RULES.map((r) => [r.name, r.split]))).toEqual({
-      "payment-stuck": ["company", "payment"], "ledger-refused": ["company"], "alarm-keeps-failing": ["company"], "nobody-was-told": ["event", "about"],
+      "payment-stuck": ["company", "payment"], "ledger-refused": ["company"], "alarm-keeps-failing": ["company"], "nobody-was-told": ["event", "about"], "needs-a-look": ["event", "about"],
       // One server, and one disk.
       "no-sign-of-life": [], "disk-full": [],
     });
@@ -389,6 +393,41 @@ describe("nobody was told", () => {
     sql.close();
     expect(ring([...fine, ...every(line("log_shipping.failed"), 1, 6)])).toEqual([]);
     expect(ring([...fine, ...every(line("log_shipping.failed"), 1, 6, 11)])).toEqual(["nobody-was-told"]);
+  });
+});
+
+describe("something is left lying", () => {
+  const of = (event: string, more: Record<string, unknown> = {}): string => said.find((l) => { const x = JSON.parse(l) as Record<string, unknown>; return x.event === event && Object.entries(more).every(([k, v]) => x[k] === v); }) ?? (() => { throw new Error(`nothing said ${event} ${JSON.stringify(more)}`); })();
+  /** The drop with one infected file and one clean mail nobody took, both an hour old, and a message that was given up. */
+  async function drop(): Promise<void> {
+    const az = new FakeAzureMail(NOW), token = (what: string) => ({ get: async () => `token-for-${what}`, forget: () => undefined });
+    const d = mailDrop({ container: az.container, domain: "mail.invalid", token: token("storage"), fetch: az.fetch, now: () => az.now, email: async () => { throw new Error("the database is away"); }, known: async () => null, clean: { add: async () => undefined, of: async () => null, remove: async () => undefined } });
+    az.drop("northwind/bad.eml", "x", "Malicious"); az.drop("northwind/good.eml", "y");
+    const scans = consumer({ bus: serviceBusQueue({ host: az.host, queue: "mail-scans", dead: "mail-dead", token: token("bus"), fetch: az.fetch, now: () => az.now }), read: readScanResult, handle: (m) => d.take(m), steady: () => az.now });
+    for (let i = 0; i < 24; i++) { await scans.one(); az.now += 301_000; }
+    await d.sweep();
+  }
+
+  it("a clean mail that was not taken, a message given up and a part that did not start each ring, each by itself", async () => {
+    const fine = await healthy();
+    await drop();
+    logEvent("error", "azure_part_not_started", { part: "m365", error: new Error("the disk is gone") });
+    for (const l of [of("mail_drop_waits", { verdict: "not_taken" }), of("azure_message_dead"), of("azure_part_not_started")]) expect(ring([...fine, ...every(l, 1)]), l).toEqual(["needs-a-look"]);
+    // An infected file that nobody removes stands for days; the invoice that comes after it has an e-mail of its own.
+    const m = mails([...again(of("mail_drop_waits", { verdict: "infected" }), 0, 60, 3 * DAY), ...again(of("mail_drop_waits", { verdict: "not_taken" }), DAY, 60, 3 * DAY), [90, of("azure_message_dead")], ...again(of("azure_part_not_started"), 200, 60, 3 * DAY)], 3 * DAY, { rules: ["needs-a-look"], lag: 2 });
+    expect(m.filter(([, , what]) => what === "fired").map(([, alarm]) => alarm)).toEqual(["needs-a-look mail_drop_waits/infected", "needs-a-look azure_message_dead/mail-scans", "needs-a-look azure_part_not_started/m365", "needs-a-look mail_drop_waits/not_taken"]);
+    // Only what is said once is over by itself.
+    expect(m.filter(([, , what]) => what === "resolved").map(([, alarm]) => alarm)).toEqual(["needs-a-look azure_message_dead/mail-scans"]);
+  });
+
+  it("mail that is on its way, or tried again, does not; nor a drop that could not be counted once, but twice", async () => {
+    const fine = await healthy();
+    await drop();
+    logEvent("info", "mail_drop_taken", { file: "x" });
+    for (const l of [of("azure_message_failed"), of("mail_drop_taken"), of("mail_drop_infected")]) expect(ring([...fine, ...every(l, 1, 2, 3)]), l).toEqual([]);
+    logEvent("error", "mail_drop_not_listed", { error: "no answer" });
+    expect(ring([...fine, ...every(of("mail_drop_not_listed"), 1)])).toEqual([]);
+    expect(ring([...fine, ...every(of("mail_drop_not_listed"), 1, 61)])).toEqual(["needs-a-look"]);
   });
 });
 
