@@ -21,16 +21,25 @@ PostgreSQL, where rows are only added. **A ledger that is older than its copy pl
 | The ledger's new rows do not verify | No payment, and they are not copied |
 | The server's own role could change the copy, or one of the tables' refusals is off | No payment: such a copy proves nothing |
 | The copy does not answer, or not clearly, when a payment is planned or begins | No payment until it does. One that was approved stays approved, and a person tries again. All else goes on |
-| It answered when the payment began, and falls silent right before the bank | It is asked up to three times, some 20 seconds in all when it is quite silent. Still nothing: nothing is sent, and **that payment is over**. It needs a new request and a new signature. A restart of the database server at that moment does this |
+| It answered when the payment began, and falls silent right before the bank | It is asked up to three times, within 20 seconds in all. Its turn behind other companies that stand at their bank counts in those 20 seconds, so many at once can mean fewer tries. Still nothing: nothing is sent, and **that payment is over**. It needs a new request and a new signature. A restart of the database server at that moment does this |
 | The copy is behind, or empty | It is filled up, and payments go on |
 
 **Why no answer stops payments.** A payment made without the copy is one no copy knows of. An older ledger put back after that would look like the
 newest one, and pay it again. So the copy's hours are the payments' hours: one small server without a standby.
 
-**What changes during the wait counts.** Right before the bank the copy is asked first, since that can take seconds. Then, just before anything is sent:
-whether the platform is frozen, the company closed, a pilot past its last day, or payments stopped.
+**What changes during the wait counts, with one exception.** Right before the bank the copy is asked first, since that can take seconds. Everything
+that was asked before that wait is then asked again, just before anything is sent: whether the platform is frozen, Airwallex switched off (which counts within five
+seconds), the company closed, a pilot past its last day, or all payments stopped by a person; and last the signed payment itself: the window the
+CFO signed for, its approval, the payee's account, the limits, the holds and the sanctions list. A payment whose window ends while the copy is awaited is
+not sent, and needs a new signature. A batch held back right before its submission stays at Airwallex as a draft that nobody submitted: a person deletes it there,
+and until then its bills count as under way.
 
-Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`.
+The exception: a company's engine does one action at a time. "Stop all payments" by a signed-in person does not wait for that. The CFO's emergency stop, the pause
+an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it, only the next.
+That is at most those 20 seconds, and what the bank itself takes.
+
+Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. What was held back right before the bank is in the
+company's own log too, with the reason (`transfer.held_before_create`).
 
 ## The pieces
 
@@ -39,6 +48,7 @@ Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_no
 | `auditCopy.bicep`, `auditCopy-owner.bicep` | The server, its own subnet, who reaches it, and who administers it |
 | `auditCopy-job.bicep` | The job that makes the tables, and lets a company go on after a restore |
 | `cloud/node-host/azure/auditCopy.ts` | The settings, the comparison and the copying |
+| `cloud/node-host/azure/auditCopyLast.ts` | What is asked of the signed payment once more after the wait |
 | `cloud/node-host/azure/auditCopyPg.ts` | A small client of PostgreSQL's protocol |
 | `cloud/node-host/azure/auditCopySql.ts`, `auditCopySetup.ts` | Every statement there is, and the job's program |
 | `cloud/src/engine/auditCopied.ts` | The place in the engine. Without a copy it does nothing |
