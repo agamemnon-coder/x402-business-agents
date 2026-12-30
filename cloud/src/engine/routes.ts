@@ -645,9 +645,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
         else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }
-        // Filed. The lists and the invoice's own page read the cloud's copy, so it is synced here for whoever sent it in, as after a
-        // correction: a page that leads on to the invoice at once (#/own) found none before (30 Dec 2026). Its failure never unsays the filing.
-        const s = r.kind === "duplicate_document" ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
+        // Filed. Who may not ask for a sync (the clerk) gets it here, as after a correction; its failure never unsays the filing.
+        const s = r.kind === "duplicate_document" || c.caller!.scopes.has("admin") ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
         // What the file says besides what it shows (src/lib/hiddenData.ts): the kinds, to who sent it in, never the data.
         const hidden = r.kind === "duplicate_document" ? null : hiddenNotice(bytes);
         return json(200, { ...r, ...(s?.error ? { error: s.error } : {}), ...(hidden ? { hidden } : {}) });
@@ -851,7 +850,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return json(200, { invoice: out.invoice });
     }) },
     // The two ways out of a held invoice (22 Dec 2026; docs/security/fraud-defense.md "8. The two ways out of a hold").
-    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. Said of a credit note, it takes the note out of the books where it was accepted, and a bill the note named stays held until an owner clears that with their passkey (/hold-cleared). 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");

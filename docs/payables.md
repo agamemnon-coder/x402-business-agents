@@ -388,7 +388,8 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   (`src/ap/books.ts` `accrualEntries`, `src/ledger/feed.ts`). Refused or corrected later, it is taken back; a corrected one
   waits for a person again. The same credit note under a second id is refused. It changes no payment: a bill is paid in
   full, as it was signed, and the credit stays open with the supplier until they pay it back or it is set against a bill
-  outside Purser. A bill that is held because a credit note names it stays in the books beside that credit note.
+  outside Purser. A bill that is held because a credit note names it stays in the books beside that credit note. Refusing or correcting
+  the note does not end that hold: an owner does, with their passkey, and the payment then takes its own signature.
 - **Quarantine (12 December, P11-029):** a file the malware scan refuses (`src/lib/fileScan.ts`, and the signature
   scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
   (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --

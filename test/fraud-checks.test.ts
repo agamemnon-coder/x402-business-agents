@@ -439,10 +439,16 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(held(e.db, id)).toEqual(["ready", []]);
   });
 
-  it("a credit note a person rejected holds nothing", async () => {
-    const e = await engine();
-    await rejectApInvoice(e.db, await e.upload(NOTE("BTX-2026-21")), "not from this supplier", {}, e.now());
-    expect(held(e.db, await e.upload(SMALL))).toEqual(["ready", []]);
+  // Every way it is checked again, and the way out: test/credited-bill-waits.test.ts.
+  it("a credit note a person rejected holds the bill it names, until an owner ends that; then a signature", async () => {
+    const e = await engine(), note = await e.upload(NOTE("BTX-2026-21"));
+    await rejectApInvoice(e.db, note, "not from this supplier", {}, e.now());
+    const id = await e.upload(SMALL);
+    expect(held(e.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
+    expect(await e.host.propose(id)).toMatchObject({ ok: false });
+    expect((await e.clear(id)).cleared).toBe(true);
+    expect(await e.host.propose(id)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
+    expect(sent(e.db)).toBe(0);
   });
 
   it("a denied account on another supplier's bill: held, and clearing it opens only the new-supplier step", async () => {
