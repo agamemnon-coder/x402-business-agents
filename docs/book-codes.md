@@ -20,11 +20,12 @@ yours stands for is **missing**, not filled in.
 A bill goes into the files from its **booked lines**, one row per line. The VAT rate is the one of the line's VAT code;
 it is never worked out by dividing VAT by net. A bill is left out as a whole, and stands on the list with the reason, when
 
-- a line has no VAT code (for example 9% and 21% on one line), or the lines are not the bill's total to the cent;
+- a line has no VAT code (for example 9% and 21% on one line), or the lines are not the bill's total to the cent (`sum`);
 - your list has no VAT code, or no account, for one a line uses.
 
 The export answers with `x-purser-left-out` (how many) and `x-purser-needs-code` (which of Purser's codes). A bill that is
-not in the books yet, because a check holds it, is in neither: there is nothing booked to hand over.
+not in the books yet, because a check holds it, is in neither: there is nothing booked to hand over. `x-purser-not-in-file` names
+both, and everything else a file leaves out ([connections.md](connections.md#accounting-exports-format-exports)).
 
 ## Change booking
 
@@ -104,5 +105,6 @@ Twinfield takes this as CSV; any file import with ledger codes for Moneybird or 
 - Foreign VAT is booked to be reclaimed from that country. There is no code yet that makes it part of the cost.
 - A supplier's next bill follows the account a person chose in Purser's chart, not yet your own account beneath it, nor
   `P21N` or `P9N`: those are chosen per bill.
-- Credit notes are in the journals, not in the bills files, and their booking is not changed here.
+- A credit note a person accepted is booked and goes along in the bills files with a minus; its booking is changed here like a
+  bill's. One nobody accepted is in no ledger and no file. QuickBooks' file takes none ([connections.md](connections.md#accounting-exports-format-exports)).
 - The journals written by a self-hosted runner's own CSV sink get no row for a changed booking.

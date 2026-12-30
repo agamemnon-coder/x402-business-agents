@@ -147,9 +147,9 @@ export interface BillLine {
   /** Whether `vat_code` is the company's own. */
   own_vat: boolean;
 }
-export interface BookedBill extends Bill { lines: BillLine[] }
-/** Why a bill is left out: a line without a VAT code; a VAT code, or an account, of Purser's that none of the company's stands for. `credit`: it is a credit note. */
-export interface NeedsCode { credit?: true; invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account")[]; codes: string[] }
+export interface BookedBill extends Bill { lines: BillLine[]; /** The ledger entry it was read from. */ entry_id: number }
+/** Why a bill is left out: a line without a VAT code; lines that are not its total (`sum`); a VAT code, or an account, of Purser's that none of the company's stands for. `credit`: it is a credit note. */
+export interface NeedsCode { credit?: true; invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account" | "sum")[]; codes: string[] }
 
 const ACCRUAL = /^ap-accrual\|(.+?)(?:@v\d+)?$/;
 /** Accounts that are not the cost: VAT to reclaim, VAT owed under reverse charge, and what is owed to the supplier. */
@@ -166,6 +166,19 @@ export function standingAccruals(entries: readonly LedgerEntryIn[]): Map<string,
   for (const e of entries) {
     const id = e.reverses === null && !back.has(e.entry_id) ? ACCRUAL.exec(e.source_key ?? "")?.[1] : undefined;
     if (id) out.set(id, e);
+  }
+  return out;
+}
+
+/**
+ * The entries that book a purchase, each with its bill or credit note: the accrual, one posted again after a change, and the
+ * entry that took one back. In a package that has the bills themselves these would book every purchase a second time.
+ */
+export function purchaseEntries(entries: readonly LedgerEntryIn[]): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const e of entries) {
+    const id = e.reverses === null ? ACCRUAL.exec(e.source_key ?? "")?.[1] : out.get(e.reverses);
+    if (id) out.set(e.entry_id, id);
   }
   return out;
 }
@@ -200,13 +213,16 @@ export const billLine = (b: BookedBill): string => `${b.vendor} ${isCredit(b) ? 
  *
  * `credits`: the credit notes a person accepted, apart, so that nobody takes one for a bill to pay. Their lines are a
  * purchase's with a minus, as they stand in the ledger. One nobody has accepted yet is named (`unaccepted`).
+ *
+ * `given.only`: an earlier file again: these documents and no other, each from the entry that booked it then.
  */
-export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; credits: BookedBill[]; needs: NeedsCode[]; held: string[]; unaccepted: string[] }> {
+export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[]; only?: ReadonlyMap<string, number> }): Promise<{ bills: BookedBill[]; credits: BookedBill[]; needs: NeedsCode[]; held: string[]; unaccepted: string[] }> {
   const t = given?.tables ?? await codeTables(db);
-  const standing = standingAccruals(given?.ledger ?? await ledgerOf(db));
+  const ledger = given?.ledger ?? await ledgerOf(db), only = given?.only, byId = only && new Map(ledger.map((e) => [e.entry_id, e] as const));
+  const standing = only ? new Map([...only].flatMap(([id, n]) => { const e = byId!.get(n); return e ? [[id, e] as const] : []; })) : standingAccruals(ledger);
   const nameOf = new Map(t.account.codes.map((c) => [c.code, c.name] as const));
   const out: Awaited<ReturnType<typeof bookedBills>> = { bills: [], credits: [], needs: [], held: [], unaccepted: [] };
-  for (const b of await bills(db, from, to)) {
+  for (const b of (await bills(db, from, to)).filter((x) => !only || only.has(x.id))) {
     const e = standing.get(b.id), credit = isCredit(b);
     if (!e && credit) { if (creditStands(b)) out.unaccepted.push(b.id); continue; }
     if (!e) { if (isBill(b) && b.status !== "rejected" && b.status !== "blocked") out.held.push(b.id); continue; }
@@ -226,21 +242,21 @@ export async function bookedBills(db: TenantDb, from: string | null, to: string 
         net_cents: l.debit_cents - l.credit_cents - (v?.notClaimed ? charged : 0), vat_cents: charged, claimed: v?.notClaimed ? "no" : v?.foreign ? "abroad" : "yes",
       });
     }
-    // The lines must be the whole bill, to the cent; if not, a code is missing somewhere and nothing is made up for it.
-    if (lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== (credit ? -1 : 1) * (amountCents(b.total) ?? NaN)) needs.add("vat");
+    // The lines must be the whole bill, to the cent; if not, nothing is made up for it.
+    if (!needs.has("vat") && lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== (credit ? -1 : 1) * (amountCents(b.total) ?? NaN)) needs.add("sum");
     if (needs.size) out.needs.push({ ...(credit ? { credit: true as const } : {}), invoice_id: b.id, vendor: b.vendor, invoice_no: b.invoice_no, issue_date: b.issue_date ?? "", currency: b.currency, total: b.total, needs: [...needs], codes: [...codes].sort() });
-    else (credit ? out.credits : out.bills).push({ ...b, lines });
+    else (credit ? out.credits : out.bills).push({ ...b, lines, entry_id: e.entry_id });
   }
   return out;
 }
 
-/** The ledger's entries between two days in the company's codes, and what stands in the way: codes of ours none of theirs stands for. */
-export async function bookedEntries(db: TenantDb, from: string | null, to: string | null): Promise<{ entries: { entry: LedgerEntryIn; lines: { account: string; vat_code: string; cost_centre: string; line: LedgerLineIn }[] }[]; left_out: number; missing: string[] }> {
+/** The ledger's entries between two days in the company's codes, and what stands in the way: codes of ours none of theirs stands for. `take`: which of them. */
+export async function bookedEntries(db: TenantDb, from: string | null, to: string | null, given?: { ledger?: LedgerEntryIn[]; take?: (entryId: number) => boolean }): Promise<{ entries: { entry: LedgerEntryIn; lines: { account: string; vat_code: string; cost_centre: string; line: LedgerLineIn }[] }[]; left_out: number[]; missing: string[] }> {
   const t = await codeTables(db);
   const missing = new Set<string>();
-  let left = 0;
+  const left: number[] = [];
   const entries: Awaited<ReturnType<typeof bookedEntries>>["entries"] = [];
-  for (const entry of (await ledgerOf(db)).filter((e) => (!from || e.posting_date >= from) && (!to || e.posting_date <= to))) {
+  for (const entry of (given?.ledger ?? await ledgerOf(db)).filter((e) => (given?.take?.(e.entry_id) ?? true) && (!from || e.posting_date >= from) && (!to || e.posting_date <= to))) {
     let ok = true;
     const lines = entry.lines.map((line) => {
       const account = accountOf(line, t);
@@ -249,7 +265,7 @@ export async function bookedEntries(db: TenantDb, from: string | null, to: strin
       if (vat === null) { ok = false; missing.add(line.vat_code!); }
       return { account: account ?? "", vat_code: vat ?? "", cost_centre: centreOf(line.cost_centre, t), line };
     });
-    if (ok) entries.push({ entry, lines }); else left += 1;
+    if (ok) entries.push({ entry, lines }); else left.push(entry.entry_id);
   }
   return { entries, left_out: left, missing: [...missing].sort() };
 }

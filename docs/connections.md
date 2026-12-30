@@ -69,9 +69,9 @@ pie showData
 | Read API (REST) and its OpenAPI | live | read | `/v1/openapi.read.json` (the read API alone), `/v1/openapi.json` (everything) |
 | Webhooks: `payment.paid`, `approval.needed`, `books.closed` | live | notify | `POST /v1/webhook` (an owner sets the address) |
 | Slack and Microsoft Teams messages | built, not tested live | notify | `POST /v1/chat-hooks/{slack,teams}` (Connections, Slack and Teams); below |
-| Xero: bills and manual journals (CSV) | format export | export | `/v1/export/csv/xero/bills`, `/v1/export/csv/xero/journals` |
+| Xero: bills and manual journals (CSV) | format export | export | `/v1/export/csv/xero/bills` beside `/v1/export/csv/xero/journals`, or `/v1/export/csv/xero/all` alone |
 | QuickBooks Online: bills (CSV) | format export | export | `/v1/export/csv/quickbooks/bills` |
-| Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills`, `/v1/export/csv/exact/journals` |
+| Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills` beside `/v1/export/csv/exact/journals`, or `/v1/export/csv/exact/all` alone |
 | Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Settings (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
 | Xero (API): draft bills | built, not tested live | export | each company connects in Settings (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
 | QuickBooks Online (API): connect only | built, not tested live | export | `/v1/connect/quickbooks/start`; bills push planned: [quickbooks-plan.md](integrations/quickbooks-plan.md) |
@@ -150,26 +150,55 @@ Microsoft Teams (an Adaptive Card 1.5 in a message, for a workflow's "post card"
 
 ## Accounting exports (format exports)
 
-`GET /v1/export/csv/{format}/{kind}` with a read-scoped key, optionally `from` and `to` (days; issue day for bills,
-posting day for journals). RFC 4180 CSV: comma, CRLF, decimal dot; a cell that would start a spreadsheet formula is
-prefixed with `'`. A file holds the bills that Purser's own books hold: never a credit note, a receipt, a reminder, an
-unreadable document, or a rejected or blocked invoice. A bill without a printed subtotal goes out at its total (less the
-VAT, when that was read), and its line says so. What a file does not hold is named, on the page and in the answer's
-`x-purser-left-out` header: bills that are still held (`held`), bills whose amounts do not add up to their total (`sum`),
-and ledger entries that are not in euros in Xero's journals (`currency`). Since 22 December
-2026 the bills files have one row per booked line, in the company's own accounts and VAT codes when it keeps a list; a
-bill with a line that has no code is left out and listed ([book-codes.md](book-codes.md)). Each file follows the
-product's published import page as read on 13 November 2026 (Exact again on 22 December); check the first import against your own company's
-settings (tax codes, journals, supplier codes are set per company and are left for the import to map).
+Books, **Files for your bookkeeping** (`#/books/files`, `cloud/src/bookFiles.ts`): choose the package, what goes in and which
+ones; the page says what will be in the file and what will not, with the reason, before it is made. Who does the books (an
+owner, the accountant or the AP clerk, signed in) makes a file; everyone who may read can download an earlier one.
+
+**Nothing goes in twice.**
+
+- **Bills** is the purchase journal: invoices and accepted credit notes, one row per booked line. **Journals** is everything
+  else: the entries that book those purchases are left out, also one that took a purchase back. **All** is the whole ledger as
+  journals, only for a package without a purchase journal, and never beside the bills.
+- The default is what no earlier file for the same package held. A period (issue day for bills, posting day for journals)
+  leaves that out too, unless a person ticks that it goes in again, for a file that was never imported. A bill that went along
+  as a bill is not in a later "all" for that package, nor the other way round; what went to Xero through its link is not in
+  Xero's file.
+- Every file is kept as a record (`book_exports`): who, when, what was in it by id, and its SHA-256. Asked for again it is made
+  from the same ledger entries and handed out only when it is the same to the byte; otherwise the answer is that it changed.
+- Purser does not see what happened in the package. Two packages, or two administrations in one package, are kept apart by
+  the choice of package only.
+
+**What is not in a file is named**, on the page and in the answer's `x-purser-not-in-file` header (JSON, per reason how many
+and the first twenty ids): `held` (a check still stops it), `unaccepted` (a credit note nobody accepted yet), `code` (a line
+without a code), `sum` (lines that are not the total to the cent), `currency` (entries not in euros in Xero's journals, which
+name no currency), `format` (credit notes QuickBooks' file cannot carry), `bills` (purchases, in the journals), `before` (in an
+earlier file), `sent` (went to Xero through the link), `changed` (booked otherwise since an earlier file) and `gone` (in an
+earlier file, no longer in the books). The last two are for a person to put right in the package: Purser never sends them again
+by itself. `x-purser-left-out` is only the number of bills or entries that need a code, and `x-purser-needs-code` names the
+codes ([book-codes.md](book-codes.md)). A receipt, a reminder, an unreadable document and a rejected or blocked invoice are no
+bill, so they are not named.
+
+**For a program:** `GET /v1/export/csv/{format}/{kind}` with a read-scoped key, optionally `from` and `to`: the same formats
+and the same rule between `bills`, `journals` and `all`. It keeps no record and knows of no earlier file: the program keeps
+its own.
+
+RFC 4180 CSV: comma, CRLF, decimal dot; a cell that would start a spreadsheet formula is prefixed with `'`. A bill without a
+printed subtotal goes out at its total (less the VAT, when that was read), and its line says so. The rows carry the company's own
+accounts and VAT codes when it keeps a list. **A credit note** has a minus on its amounts. Xero's page asks for exactly that ("If
+your item is a credit note, add the price as a negative amount"). QuickBooks' page says "Discounts and credit notes are not
+supported", so there they are named and entered by hand. Exact's import page and template say nothing about one; Exact's API
+takes the amounts of a purchase credit note as negative, and the file does the same: check that on the first import. Each file
+follows the product's published import page as read on 13 November 2026 (Exact again on 22 December; all three again on 30
+December). None was imported in a real administration here: check the first import against your own company's settings.
 
 | Format | Kind | Columns, and what to know |
 |---|---|---|
-| Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds your own VAT code, or the rate of the booked VAT code (e.g. `21%`) while you keep no list. The page names the fields; the template file needs a Xero login, so compare its headers once. |
-| Xero | journals | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; euros only (the file has no currency column: an entry in another currency is left out and named), 300 lines per file. |
-| QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
+| Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds your own VAT code, or the rate of the booked VAT code (e.g. `21%`) while you keep no list. The page names the fields; the template file needs a Xero login, so compare its headers once. Xero makes one bill of all rows with the same number, also from two suppliers, so a number that is twice in a file gets the supplier behind it (or the id), and Xero advises at most 500 items per file. |
+| Xero | journals, all | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; euros only (the file has no currency column: an entry in another currency is left out and named), 300 lines per file. `journals` leaves the purchases out; `all` has them. |
+| QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No credit notes: QuickBooks takes none in this file. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
 | Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier `Code` are left for your administration. |
-| Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; for a package without a file of its own (Twinfield, SnelStart). |
-| Exact Online | journals | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. |
+| Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Document, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; `Document` is invoice or credit note, whose amounts have a minus; for a package without a file of its own (Twinfield, SnelStart). |
+| Exact Online | journals, all | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. The day's column is `Boekdatum`, as in the template read on 30 December (Purser wrote `Boekingsdatum` before). |
 
 **Moneybird** has no CSV import for purchase invoices or journal entries (its help centre: they arrive as documents, by
 UBL or Peppol, or through the API), so there is no Moneybird file; the runner's Moneybird connector posts them through

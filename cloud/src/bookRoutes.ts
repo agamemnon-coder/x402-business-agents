@@ -6,7 +6,9 @@
 import { z } from "zod";
 import type { Caller } from "./auth.js";
 import { booksPerson, codeTables, codesView, ImportCodes, importCodes, SaveCodes, saveCodes } from "./bookCodes.js";
+import { fileAgain, FileRefused, filesMade, makeFile, MakeFile, previewFile } from "./bookFiles.js";
 import type { EngineApi } from "./engine/api.js";
+import { BadRequest } from "./read.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface BookCtx { db: TenantDb | null; now: Date; caller: Caller | null; url: URL; params: string[]; env: { engine?: (tenantId: string) => EngineApi } }
@@ -25,7 +27,7 @@ const BookingLine = z.object({
 export const ChangeBooking = z.object({ reason: z.string().trim().min(1).max(200), from_bill: z.boolean().optional(), lines: z.array(BookingLine).min(1).max(100) }).strict();
 
 /** The request bodies the OpenAPI document shows (cloud/src/app.ts BODIES). */
-export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
+export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/books/files": MakeFile, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
 
 /** Each person's name now, for the ids in a booking's history; an erased person is said as such. */
 async function namesOf(db: TenantDb, ids: string[]): Promise<Record<string, string>> {
@@ -45,7 +47,29 @@ export function bookRoutes<C extends BookCtx>(kit: BookKit<C>): BookRoute<C>[] {
     const names = await namesOf(c.db!, b.changes.map((x) => x.by));
     return kit.json(200, { ...b, changes: b.changes.map((x) => ({ ...x, by: names[x.by] })) });
   };
+  // A file that is refused is said with its code: the page tells "nothing new" from "changed since".
+  const refusable = async (run: () => Promise<Response>): Promise<Response> => {
+    try { return await run(); } catch (e) { if (e instanceof FileRefused) return kit.json(e.code === "not_found" ? 404 : 409, { error: e.message, code: e.code }); throw e; }
+  };
+  const asked = (q: URLSearchParams): MakeFile => {
+    const r = MakeFile.safeParse({ ...Object.fromEntries(["format", "what", "scope", "from", "to"].flatMap((k) => { const v = q.get(k); return v ? [[k, v]] : []; })), ...(q.get("again") === "true" ? { again: true } : {}) });
+    if (!r.success) throw new BadRequest(`${String(r.error.issues[0]!.path[0] ?? "the question")}: ${r.error.issues[0]!.message}`);
+    return r.data;
+  };
   return [
+    { method: "GET", path: "/v1/books/files", summary: "The files people made for the bookkeeping package, newest first (at most 20, more beyond): { files: [{ n, at, by, format, what, scope, from, to, bills, credits, entries, name, left }], formats (what each package takes) }. left: what was not in it, per reason { n, ids }. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await filesMade(c.db!, (ids) => namesOf(c.db!, ids))) },
+    { method: "GET", path: "/v1/books/files/preview", summary: "What a file would hold, without making it: ?format= (xero, quickbooks, exact, lines) &what= (bills: bills and credit notes; journals: without the purchases, for beside bills; all: the whole ledger as journals, only for a package without a purchase journal) &scope= (new: what no earlier file for this package held; period, with from and to) &again=true (a period only: also what an earlier file held). Answers { bills, credits, entries, first (no file was made for this package yet), left (per reason { n, ids }: held, unaccepted, code, sum, currency, format, bills, before, changed, gone), names }. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await previewFile(c.db!, asked(c.url.searchParams))) },
+    { method: "POST", path: "/v1/books/files", summary: "Make a file for the bookkeeping package (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { format, what, scope, from?, to?, again? } as in the preview. Who, when and what was in it are kept, so the next file leaves it out; the file itself is not kept. 409 nothing_new when it would be empty, 409 busy when someone made one at the same moment. Answers { n, files }; download it at /v1/books/files/{n}/file.", need: "books", run: (c) => refusable(async () => {
+      const { n } = await makeFile(c.db!, c.caller!, await kit.body(c, MakeFile, 1_000), c.now);
+      return kit.json(200, { n, ...(await filesMade(c.db!, (ids) => namesOf(c.db!, ids)) as object) });
+    }) },
+    { method: "GET", path: "/v1/books/files/{n}/file", summary: "An earlier file again as CSV, made from the ledger entries it was made of: byte for byte the same (its SHA-256 is compared), or 409 changed when a bill, a supplier or a code in it was changed since. x-purser-not-in-file: what was not in it then.", need: "read", run: (c) => refusable(async () => {
+      if (!/^\d{1,9}$/.test(c.params[0]!)) return kit.err(404, "no such file in this company");
+      const f = await fileAgain(c.db!, Number(c.params[0]));
+      return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${f.name}"`, ...(f.left === "{}" ? {} : { "x-purser-not-in-file": f.left }), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }) },
     { method: "GET", path: "/v1/books/codes", summary: "The company's own codes: its ledger accounts, cost centres and VAT codes (own), which of Purser's each stands for (own.*.map: Purser's code to the company's), Purser's codes to choose from (ours), and the bills left out of the export files because a line needs a code (needs, at most 100; needs_total): vat, no VAT code on the line; your_vat or your_account, a code of Purser's (codes) none of the company's stands for. ready: the bills that are complete. booked: the accounts of the company's that a booked bill stands on. With ?only=codes, own and ours alone, without reading the books. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await codesView(c.db!, c.url.searchParams.get("only") === "codes")) },
     { method: "POST", path: "/v1/books/codes", summary: "Save one kind of the company's codes as a whole (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { kind (account, cost_centre or vat), codes: [{ code, name }], map: [{ ours, theirs }] }. One code may stand for several of Purser's, one of Purser's for one code only. Any wrong row refuses all of it (400). It changes how files name things and nothing in the books.", need: "books", run: async (c) =>

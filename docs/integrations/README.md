@@ -277,10 +277,10 @@ or Make app.
 
 | Connection | Label | Quickstart | Guide |
 |---|---|---|---|
-| Xero | format export | `GET /v1/export/csv/xero/bills` or `/journals` with a read key; import the file in Xero. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| Xero | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/xero/bills` with `/journals` beside it (or `/all` alone) and a read key. Import the file in Xero. | [connections.md](../connections.md#accounting-exports-format-exports) |
 | Xero (API) | built, not tested live | With the owner's Xero OAuth app: `npx tsx src/cli/workplace.ts xero-tenants`, then `books xero --dry-run`. | [workplace.md](workplace.md) |
-| QuickBooks Online | format export | `GET /v1/export/csv/quickbooks/bills`; QuickBooks maps the columns at import. No journals yet. | [connections.md](../connections.md#accounting-exports-format-exports) |
-| Exact Online (CSV) | format export | `GET /v1/export/csv/exact/bills` or `/journals`: Exact's own import templates. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| QuickBooks Online | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/quickbooks/bills`. QuickBooks maps the columns at import and takes no credit notes. No journals yet. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| Exact Online (CSV) | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/exact/bills` with `/journals` beside it (or `/all` alone): Exact's own import templates. | [connections.md](../connections.md#accounting-exports-format-exports) |
 | Xero bills (connected in Purser Cloud) | built, not tested live | Each company: Connections, **Connect Xero**, pick its organisation; then **Send bills to Xero (drafts)**. Drafts only, never authorised or paid in Xero. | [owner-setup.md](owner-setup.md#16-xero) |
 | QuickBooks Online (API) | built, not tested live | Each company: Connections, **Connect QuickBooks**. Connect flow only; sending bills is planned. | [quickbooks-plan.md](quickbooks-plan.md) |
 | Exact Online (API) | built, not tested live | Each company: Connections, **Connect Exact Online**; its runner sets `ERP_EXACT_OAUTH=on`. `npm run erp -- sync --connector exact --dry-run` shows the requests and sends nothing. | [erp.md](../erp.md#exact-online), [owner-setup.md](owner-setup.md#18-exact-online) |

@@ -117,6 +117,8 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/export": "data.export",
   "POST /v1/export/staged": "data.export",
   "GET /v1/export/csv/{format}/{kind}": "data.export",
+  "POST /v1/books/files": "data.export",
+  "GET /v1/books/files/{n}/file": "data.export",
   "GET /v1/export/download/{id}/{part}": "data.export",
   // Everything in one file: the register, and the engine's whole record (22 Dec 2026; data.access before, see monthlyDigest.ts).
   "GET /v1/transactions/export.csv": "data.export",

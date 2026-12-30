@@ -73,8 +73,8 @@ describe("who does the books, and what that right never reaches", () => {
     expect(((await c.req("GET", `/v1/engine/invoices/${id}/booking`, { key: t.key })).json.changes as unknown[])).toEqual([]);
   });
 
-  it("opens three routes and no other: an accountant cannot approve, file a payment, upload, or manage", async () => {
-    expect(ROUTES.filter((r) => r.need === "books").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/engine/invoices/{id}/booking"]);
+  it("opens four routes and no other: an accountant cannot approve, file a payment, upload, or manage", async () => {
+    expect(ROUTES.filter((r) => r.need === "books").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/books/files", "POST /v1/engine/invoices/{id}/booking"]);
     const a = await addPerson(c, "acme", t.session, "accountant", "Ada Accountant");
     const id = await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
     for (const [m, p, b] of [["POST", `/v1/engine/invoices/${id}/pay`, undefined], ["POST", "/v1/engine/proposals/P-0001/approve", { terms_sha256: "0".repeat(64), credential: {} }], ["POST", "/v1/engine/passkey/start", undefined], ["POST", `/v1/engine/invoices/${id}/notes`, { text: "x" }], ["POST", "/v1/engine/documents", { filename: "a.pdf", base64: "AA==" }], ["POST", "/v1/users", { display_name: "X", role: "viewer" }]] as const) expect((await c.req(m, p, { key: a.session, body: b })).status, p).toBe(403);
@@ -244,7 +244,7 @@ describe("the files for the bookkeeping, from the booked lines", () => {
     const at = (h: string) => exact.rows[1]![exact.rows[0]!.indexOf(h)];
     expect([at("Grootboekrekening"), at("BTW-code"), at("BTW-percentage"), at("Bedrag"), at("BTW-bedrag")]).toEqual(["4600", "VHN", "21", "121.00", "21.00"]);
     const plain = await csvOf("/v1/export/csv/lines/bills");
-    expect(plain.rows[1]!.slice(5)).toEqual(["1", "4600", "Catering", "CC300", "VHN", "21", "100.00", "21.00", "no", id]);
+    expect(plain.rows[1]!.slice(5)).toEqual(["1", "4600", "Catering", "CC300", "VHN", "21", "100.00", "21.00", "no", "invoice", id]);
     // The ledger: the first entry, the one that took it back, and the new one, all three still there; input VAT is nil.
     const journal = (await c.req("GET", `/v1/books/invoices/${id}/journal`, { key: t.key })).json.items as { entry_id: number; reverses: number | null; lines: { account: string; debit_cents: number; own_account?: string }[] }[];
     expect(journal).toHaveLength(3);
@@ -317,7 +317,7 @@ describe("the files for the bookkeeping, from the booked lines", () => {
     const r = await csvOf("/v1/export/csv/xero/bills");
     expect([r.rows.length, r.left, r.needs]).toEqual([1, "1", "6200,P21"]);
     // The journals follow the same rule: Purser's 2100 in the company's books would be another account.
-    const j = await csvOf("/v1/export/csv/xero/journals");
+    const j = await csvOf("/v1/export/csv/xero/all");
     expect(j.rows).toHaveLength(1);
     expect(j.needs).toContain("2100");
   });

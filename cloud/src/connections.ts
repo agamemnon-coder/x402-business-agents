@@ -11,7 +11,8 @@
 
 import { isClosingKey } from "../../src/ledger/reports.js";
 import { csvCell } from "../../src/lib/csv.js";
-import { billLine, bookedBills, bookedEntries, type BillLine, type BookedBill } from "./bookCodes.js";
+import { billLine, bookedBills, bookedEntries, ledgerOf, purchaseEntries, type BillLine, type BookedBill } from "./bookCodes.js";
+import type { LedgerEntryIn } from "./chains.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -84,35 +85,63 @@ const csv = (header: string[], rows: (string | number | null | undefined)[][]) =
 const dmy = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
 const cents = (c: number) => (c / 100).toFixed(2);
 
-export const CSV_FORMATS = { xero: ["bills", "journals"], quickbooks: ["bills"], exact: ["bills", "journals"], lines: ["bills"] } as const;
+/** What each package takes. `journals` leaves the purchases out, for beside `bills`; `all` is the whole ledger, for a package without a purchase journal. */
+export const CSV_FORMATS = { xero: ["bills", "journals", "all"], quickbooks: ["bills"], exact: ["bills", "journals", "all"], lines: ["bills"] } as const;
 export type CsvFormat = keyof typeof CSV_FORMATS;
-/** What a file does not hold for another reason than a code, so nobody takes it for the whole: bills still held, entries in another currency. */
-export interface LeftOut { held: string[]; currency: string[] }
+/**
+ * What a file does not hold, by reason, so nobody takes it for the whole: bills still held; credit notes nobody accepted; a line
+ * without a code; lines that are not the total; an entry in another currency; a credit note the package's file cannot carry;
+ * purchases that are in the bills file. And of a file a person makes (./bookFiles.ts): what was in an earlier one, what changed
+ * since, what is no longer in the books, and what went to the package through its link already.
+ */
+export type LeftOut = Partial<Record<"held" | "unaccepted" | "code" | "sum" | "currency" | "format" | "bills" | "before" | "changed" | "gone" | "sent", string[]>>;
 /** The same for a header (x-purser-not-in-file): per reason how many, and the first twenty ids. Null when nothing was left out. */
 export function leftOutHeader(l: LeftOut): string | null {
   const said = Object.entries(l).filter(([, ids]) => ids.length).map(([why, ids]) => [why, { n: ids.length, ids: ids.slice(0, 20).map((x: string) => x.replace(/[^\w.-]/g, "_").slice(0, 60)) }]);
   return said.length ? JSON.stringify(Object.fromEntries(said)) : null;
 }
-/** A file, how many bills (or journal entries) are not in it because a line needs a code (./bookCodes.ts), and what else is not. */
-export interface CsvFile { text: string; left_out: number; missing: string[]; named: LeftOut }
+/** A file, how many bills (or journal entries) are not in it because a line needs a code (./bookCodes.ts), what else is not, and what is. */
+export interface CsvFile { text: string; left_out: number; missing: string[]; named: LeftOut; bills: BookedBill[]; credits: BookedBill[]; entries: number[] }
+
+/** QuickBooks Online's import of bills: "Discounts and credit notes are not supported. Total bill amount should be 0 or greater" (its help page, read 30 Dec 2026). */
+const NO_CREDITS: ReadonlySet<CsvFormat> = new Set(["quickbooks"]);
+
+/**
+ * Xero makes one bill of every row with the same number, "even if the contact's name is different" (its help page, read 30 Dec
+ * 2026). So a number that stands on two documents in this file gets its supplier behind it, and the id where that is not enough.
+ */
+function numbersApart(all: readonly BookedBill[]): (b: BookedBill) => string {
+  const key = (s: string) => s.trim().toLowerCase(), count = (of: (b: BookedBill) => string) => { const m = new Map<string, number>(); for (const b of all) m.set(key(of(b)), (m.get(key(of(b))) ?? 0) + 1); return (b: BookedBill) => m.get(key(of(b)))! > 1; };
+  const long = (b: BookedBill) => `${b.invoice_no} (${b.vendor})`, twice = count((b) => b.invoice_no), still = count(long);
+  return (b) => (!twice(b) ? b.invoice_no : still(b) ? `${b.invoice_no} (${b.id})` : long(b));
+}
+
+/** Which of the company's documents, or entries, a file is made of: all of them, or the ones a person's own file names (./bookFiles.ts). */
+export interface Pick { bill?: (b: BookedBill) => boolean; entry?: (entryId: number) => boolean; only?: ReadonlyMap<string, number>; ledger?: LedgerEntryIn[] }
 
 /**
  * One file: the header row each product documents, one row per booked line, with the company's own accounts and VAT
  * codes where it keeps a list. The VAT rate is the VAT code's own; a bill with a line that has no code is not in the file.
  */
-export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null): Promise<CsvFile> {
-  const { bills, needs, held } = await bookedBills(db, from, to);
+export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null, pick: Pick = {}): Promise<CsvFile> {
+  const booked = await bookedBills(db, from, to, { ...(pick.ledger ? { ledger: pick.ledger } : {}), ...(pick.only ? { only: pick.only } : {}) }), { needs, held, unaccepted } = booked;
+  const take = (l: BookedBill[]) => l.filter((b) => pick.bill?.(b) ?? true), bills = take(booked.bills), credits = NO_CREDITS.has(format) ? [] : take(booked.credits);
+  // A credit note stands in the same file with a minus: that is how Xero's page asks for one, and how Exact takes one through its
+  // API; its import page says nothing about it.
+  const all = [...bills, ...credits];
   const what = billLine;
   // The company's code, else the rate the code stands for, else Purser's code ("PRC_EU"): never a figure worked out from the
   // amounts. VAT that is not Dutch input VAT keeps its code (P21N, PF_DE19): a bare "21%" would be claimed back on import.
   const tax = (l: BillLine) => (l.own_vat || l.rate === null || l.claimed !== "yes" ? l.vat_code : `${l.rate}%`);
-  const rows = (row: (b: BookedBill, l: BillLine, n: number) => (string | number)[]) => bills.flatMap((b) => b.lines.map((l, i) => row(b, l, i + 1)));
-  const file = (header: string[], r: (string | number)[][]): CsvFile => ({ text: csv(header, r), left_out: needs.length, missing: [...new Set(needs.flatMap((n) => n.codes))].sort(), named: { held, currency: [] } });
+  const rows = (row: (b: BookedBill, l: BillLine, n: number) => (string | number)[]) => all.flatMap((b) => b.lines.map((l, i) => row(b, l, i + 1)));
+  const file = (header: string[], r: (string | number)[][]): CsvFile => ({ text: csv(header, r), left_out: needs.length, missing: [...new Set(needs.flatMap((n) => n.codes))].sort(), bills, credits, entries: [],
+    named: { held, unaccepted, code: needs.filter((n) => n.needs.join() !== "sum").map((n) => n.invoice_id), sum: needs.filter((n) => n.needs.join() === "sum").map((n) => n.invoice_id), format: NO_CREDITS.has(format) ? take(booked.credits).map((b) => b.id) : [] } });
   if (format === "xero") {
     // Xero, "Import bills and credit notes": one row per line, grouped by InvoiceNumber; dates DD/MM/YYYY; amounts
     // tax-exclusive here (choose "Tax exclusive" at import).
+    const no = numbersApart(all);
     return file(["*ContactName", "*InvoiceNumber", "*InvoiceDate", "*DueDate", "Description", "*Quantity", "*UnitAmount", "*AccountCode", "*TaxType", "TaxAmount", "Currency"],
-      rows((b, l) => [b.vendor, b.invoice_no, dmy(b.issue_date ?? ""), dmy(b.due_date), what(b), 1, cents(l.net_cents), l.account, tax(l), cents(l.vat_cents), b.currency]));
+      rows((b, l) => [b.vendor, no(b), dmy(b.issue_date ?? ""), dmy(b.due_date), what(b), 1, cents(l.net_cents), l.account, tax(l), cents(l.vat_cents), b.currency]));
   }
   if (format === "quickbooks") {
     // QuickBooks Online, "Import bills": the columns are mapped in its import screen; these are its required ones.
@@ -122,8 +151,8 @@ export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | n
   if (format === "lines") {
     // Not a product's format: every booked line in plain columns, for a bookkeeper whose package reads no such file
     // (Moneybird, SnelStart, Twinfield, Nmbrs Accounting that was Yuki; docs/book-codes.md says why for each).
-    return file(["Supplier", "Invoice number", "Invoice date", "Due date", "Currency", "Line", "Account", "Account name", "Cost centre", "VAT code", "VAT rate", "Net", "VAT", "VAT may be claimed back", "Purser"],
-      rows((b, l, n) => [b.vendor, b.invoice_no, b.issue_date ?? "", b.due_date, b.currency, n, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? "" : l.rate, cents(l.net_cents), cents(l.vat_cents), l.vat_cents ? l.claimed : "", b.id]));
+    return file(["Supplier", "Invoice number", "Invoice date", "Due date", "Currency", "Line", "Account", "Account name", "Cost centre", "VAT code", "VAT rate", "Net", "VAT", "VAT may be claimed back", "Document", "Purser"],
+      rows((b, l, n) => [b.vendor, b.invoice_no, b.issue_date ?? "", b.due_date, b.currency, n, l.account, l.account_name, l.cost_centre, l.vat_code, l.rate === null ? "" : l.rate, cents(l.net_cents), cents(l.vat_cents), l.vat_cents ? l.claimed : "", b.doc_kind === "credit_note" ? "credit note" : "invoice", b.id]));
   }
   // Exact Online, "Inkoopboekingen" import template, its columns verbatim; dates year-month-day (Exact's D2), decimal dot
   // (N1). Bedrag is with VAT, as in the template's own example row (365.33, of which BTW-bedrag 58.33 at 19%).
@@ -136,13 +165,21 @@ const BASE = "EUR";
 /**
  * The ledger's entries between two days as journals: Xero manual journals (debit +, credit −) or Exact memoriaal. Xero's
  * file has no column for a currency: an entry in another one is left out and named, never written as if it were euros.
+ *
+ * `purchases` "left_out": without the entries that book a bill or a credit note, which are in the bills file; they are named
+ * by the bill (`bills`). "in": the whole ledger, for a package without a purchase journal. The two are never one file's default.
  */
-export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null): Promise<CsvFile> {
-  const { entries, left_out, missing } = await bookedEntries(db, from, to);
-  const rows: (string | number)[][] = [];
-  const named: LeftOut = { held: [], currency: [] };
+export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null, purchases: "left_out" | "in", pick: Pick = {}): Promise<CsvFile> {
+  const ledger = pick.ledger ?? await ledgerOf(db), bought = purchases === "in" ? new Map<number, string>() : purchaseEntries(ledger);
+  const { entries, left_out, missing } = await bookedEntries(db, from, to, { ledger, take: (n) => !bought.has(n) && (pick.entry?.(n) ?? true) });
+  const rows: (string | number)[][] = [], held: number[] = [];
+  const apart = new Set(ledger.filter((e) => (!from || e.posting_date >= from) && (!to || e.posting_date <= to) && (pick.entry?.(e.entry_id) ?? true)).flatMap((e) => bought.get(e.entry_id) ?? []));
+  const named: LeftOut & { currency: string[] } = { bills: [...apart].sort(), code: left_out.map(String), currency: [] };
+  // The whole ledger stands in for the bills file: then it says too which bills are not in the books yet.
+  if (purchases === "in" && !pick.entry) { const b = await bookedBills(db, from, to, { ledger }); Object.assign(named, { held: b.held, unaccepted: b.unaccepted }); }
   for (const { entry: e, lines } of entries) {
     if (format === "xero" && lines.some((l) => l.line.currency !== BASE)) { named.currency.push(String(e.entry_id)); continue; }
+    held.push(e.entry_id);
     lines.forEach((l, i) => {
       const amount = cents(l.line.debit_cents - l.line.credit_cents);
       if (format === "xero") rows.push([i === 0 ? `${e.description} (Purser entry ${e.entry_id})` : "", i === 0 ? dmy(e.posting_date) : "", e.description, l.account, l.vat_code, amount]);
@@ -150,9 +187,9 @@ export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: 
     });
   }
   // Xero, "Add, import and post manual journals": Narration and Date on a journal's first row only; debits positive.
-  if (format === "xero") return { text: csv(["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount"], rows), left_out, missing, named };
+  if (format === "xero") return { text: csv(["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount"], rows), left_out: left_out.length, missing, named, bills: [], credits: [], entries: held };
   // Exact Online, "Memoriaalboekingen" import template, its columns verbatim; one Bedrag, debit positive, credit negative.
-  return { text: csv(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Valuta", "Wisselkoers", "Boekingsdatum", "Grootboekrekening", "Omschrijving", "Onze ref.", "Bedrag", "Aantal", "BTW-code", "BTW-percentage", "BTW-bedrag", "Opmerkingen", "Project", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving", "Code", "Naam"], rows), left_out, missing, named };
+  return { text: csv(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Valuta", "Wisselkoers", "Boekdatum", "Grootboekrekening", "Omschrijving", "Onze ref.", "Bedrag", "Aantal", "BTW-code", "BTW-percentage", "BTW-bedrag", "Opmerkingen", "Project", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving", "Code", "Naam"], rows), left_out: left_out.length, missing, named, bills: [], credits: [], entries: held };
 }
 
 /**

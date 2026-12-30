@@ -124,7 +124,7 @@ describe("the journals", () => {
     const x = await csv("xero/journals");
     expect(x.text).toContain("Software"); expect(x.text).not.toMatch(/US supplier paid|1850\.00/);
     expect(x.left.currency!.n).toBeGreaterThanOrEqual(1);
-    const e = await journalsCsv(new TenantDb(c.env.sql, t.id), "exact", "2026-11-03", "2026-11-03");
+    const e = await journalsCsv(new TenantDb(c.env.sql, t.id), "exact", "2026-11-03", "2026-11-03", "left_out");
     expect(e.text).toMatch(/USD.*US supplier paid/); expect(leftOutHeader(e.named)).toBeNull();
   });
 });
