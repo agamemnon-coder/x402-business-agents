@@ -97,7 +97,7 @@ So about 4.60 euro, and twice that in the month of a rotation. A key of 2048 bit
 - **RSA falls to a large quantum computer.** Somebody who keeps the wrapped keys today could open them then. Key Vault Premium now also lists
   [symmetric keys](https://learn.microsoft.com/azure/key-vault/keys/about-keys) (`oct-HSM`), which would end this and the point on who wrapped;
   the price page does not name them yet.
-- **The vault has a public address.** Only the one subnet is let in. A private endpoint costs more, and the server refuses to call private addresses.
+- **The vault has a public address.** Only the one subnet is let in, and Azure's own services, since its management makes the key; they still need a role. A private endpoint costs more, and the server refuses to call private addresses.
 
 ## To switch it off
 

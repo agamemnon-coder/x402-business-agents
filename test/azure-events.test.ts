@@ -538,6 +538,16 @@ describe("the server hears", () => {
     expect(events()).toContain("info events_on");
     expect(JSON.stringify(said)).not.toContain(STATE);
   });
+  it("stopped while it makes one of its subscriptions: no other is made, no mailbox is looked at, and no round begins", async () => {
+    const x = world(); for (const t of ["t_a", "t_b", "t_c"]) x.connect(t);
+    let run: { stop(): Promise<void> } | null = null, over: Promise<void> | null = null;
+    const door = x.ms.door;
+    x.ms.door = async (what, r) => { await new Promise((ok) => { setImmediate(ok); }); over ??= run!.stop(); return door(what, r); };
+    run = await x.it.start();
+    await vi.waitFor(() => { expect(over).not.toBeNull(); });
+    await over;
+    expect([x.ms.calls.length, x.looked, x.rounds]).toEqual([1, [], []]);
+  });
 });
 
 describe("the function as it is deployed", () => {

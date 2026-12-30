@@ -172,6 +172,42 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect(share.calls()).not.toMatch(/foundation\.json|app\.json/);
   });
 
+  it("each sign-in forgets the one before it, and asks for the registry's own token while GitHub's is still good", () => {
+    const r = rig(running()); expect(r.run("sign_in").status).toBe(0);
+    const calls = r.calls().split("\n"), at = (word: string) => calls.findIndex((l) => l.startsWith(word));
+    expect(at("az account clear")).toBeGreaterThan(-1); expect(at("az account clear")).toBeLessThan(at("az login"));
+    expect(at("az account get-access-token --resource https://containerregistry.azure.net")).toBeGreaterThan(at("az login"));
+    expect(at("az account get-access-token")).toBeLessThan(at("az group list"));
+    // Without it the run goes on: the push asks for it once more, and says what is wrong.
+    const none = rig({ ...running(), fails: { "get-access-token": 1 } } as never), out = none.run("sign_in");
+    expect(out.status, out.said).toBe(0); expect(out.said).toContain("::warning::no token for the registry yet");
+  });
+
+  it("a vault left shut by a first start that broke off: the what-if says so and goes on, and the keys are looked at after the foundation", () => {
+    const r = rig({ shut: true, changes: [] } as never), shown = r.run("what_if", { WHAT: "first start" });
+    expect(shown.status, shown.said).toBe(0); expect(shown.said).toContain("still shut for Azure's own management");
+    const early = rig({ shut: true } as never).run("make_keys", { WHAT: "" }); expect(early.status).not.toBe(0); expect(early.said).toContain("ForbiddenByFirewall");
+    expect(r.run("foundation", { WHAT: "" }).status).toBe(0);
+    expect(r.calls().includes("purser-tail123/secrets?")).toBe(false);
+  });
+
+  it("a new identity that Azure does not see yet: the server is asked for again, three times more at most, and for no other refusal", () => {
+    const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*app\.json/g)!.length;
+    const ready = (more: object) => { const r = rig({ ...running(), ...more } as never); for (const s of ["foundation", "push_server"]) expect(r.run(s).status, s).toBe(0); return r; };
+    const late = ready({ unseen: 2 }), out = late.run("app_valid"); expect(out.status, out.said).toBe(0); expect(asked(late)).toBe(3);
+    const never = ready({ unseen: 9 }), no = never.run("app_valid"); expect(no.status).not.toBe(0); expect(no.said).toContain("The one that runs was not touched"); expect(asked(never)).toBe(4);
+  });
+
+  it("the vault's fence is slow to let Azure's management in: the foundation is asked again, three times more at most, and for nothing else", () => {
+    const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*foundation\.json/g)!.length;
+    const slow = rig({ ...running(), fence: 2 } as never), out = slow.run("foundation");
+    expect(out.status, out.said).toBe(0); expect(asked(slow)).toBe(3);
+    const shut = rig({ ...running(), fence: 9 } as never), no = shut.run("foundation");
+    expect(no.status).not.toBe(0); expect(no.said).toContain("the foundation was not made"); expect(asked(shut)).toBe(4);
+    const other = rig({ ...running(), refuses: true } as never);
+    expect(other.run("foundation").status).not.toBe(0); expect(asked(other)).toBe(1);
+  });
+
   it("a new version: images by digest, the old server gone first, then the new one, healthy and of this commit", () => {
     const r = rig(running());
     for (const step of ["foundation", "push_server", "app_valid", "stop_old", "app", "healthy"]) { const out = r.run(step); expect(out.status, `${step}: ${out.said}`).toBe(0); }
@@ -287,7 +323,7 @@ describe("its steps", { timeout: 60_000 }, () => {
     half.run("push_server");
     expect(half.run("app_valid").status).toBe(0);
     // Asked again, the job looks at the folder itself: an old run on the list says nothing about a share that was made anew.
-    expect([half.run("first_start").status, half.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
+    expect([half.run("first_start").status, half.calls().match(/purser-first-start\/start\?/g)]).toEqual([0, ["purser-first-start/start?"]]);
     const fresh = rig({ jobs: { "purser-first-start": [] } } as unknown as World);
     expect([fresh.run("first_start").status, fresh.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
   });
@@ -477,6 +513,36 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect(w.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
   });
 
+  it("the new server looks at its settings before the old one is stopped, with exactly what it will be given; one that would not start leaves the old one alone", () => {
+    const r = rig(running());
+    for (const s of ["push_server", "app_valid"]) expect(r.run(s).status, s).toBe(0);
+    const { checkGiven, app } = r.world() as World & { checkGiven: Record<string, { value: unknown }> };
+    expect(checkGiven.serve).toEqual({ value: false });
+    expect(app!.revisions).toEqual({ "purser--r11-1": { active: true, replicas: 1, health: "Healthy" } });
+    expect(r.calls()).toMatch(/--name purser-settings-check-12-1 /);
+    expect(r.calls()).not.toContain("purser-app-");
+    for (const s of ["stop_old", "app"]) expect(r.run(s).status, s).toBe(0);
+    const { serve: _no, ...same } = checkGiven;
+    expect(r.world().app!.given).toEqual(same);
+
+    for (const [more, why] of [[{ jobEnds: "Failed" }, "did not succeed (Failed). The new server would not start with these settings, or could not be tried. The one that runs was not touched"], [{ refusesStart: true }, "Azure refused to start the job purser-settings-check"]] as const) {
+      const no = rig(running(more as unknown as World));
+      no.run("push_server");
+      const out = no.run("app_valid");
+      expect([out.status, out.said.includes(why)], out.said).toEqual([1, true]);
+      expect(no.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
+      expect(visible(out.said)).not.toMatch(SECRETLY);
+    }
+  });
+
+  it("the look is the new server's own: its image, settings, keys and identity, without ledgers, a lease of time or an address", () => {
+    const t = readFileSync("infra/azure/app.bicep", "utf8"), check = /^resource check [\s\S]*?\n}/m.exec(t)![0], app = /^resource app [\s\S]*?\n}/m.exec(t)![0];
+    for (const same of ["image: image", "env: settings", "secrets: secrets", "userAssignedIdentities: { '${server.id}': {} }"]) for (const one of [check, app]) expect(one).toContain(same);
+    expect(check).toContain("args: ['main.mjs', 'check']");
+    expect(check).not.toMatch(/volume|ingress|cronExpression/);
+    expect(app).toMatch(/^resource app 'Microsoft\.App\/containerApps@[\d-]+' = if \(serve\) \{/);
+  });
+
   it("not healthy, another version that answers, or two at once: red, in words", () => {
     const after = (world: World) => { const r = rig(world); for (const s of ["push_server", "app_valid", "stop_old", "app"]) r.run(s); return r.run("healthy"); };
     expect(after(running({ newHealth: "Unhealthy" })).said).toContain("the new server is not healthy (Unhealthy, Failed)");
@@ -524,7 +590,11 @@ describe("the templates", () => {
     const f = of("foundation");
     expect(f.match(/allowSharedKeyAccess: false/g)).toHaveLength(2);
     expect(f.match(/minimumTlsVersion: 'TLS1_2'/g)).toHaveLength(2);
-    expect(f.match(/networkAcls: onlyApps/g)).toHaveLength(3);
+    expect(f.match(/networkAcls: onlyApps\n/g)).toHaveLength(2);
+    // The vault lets Azure's own management in as well, which makes and lists what is in it; the two storage accounts nobody else.
+    expect(f.match(/networkAcls: onlyAppsAndAzure\n/g)).toHaveLength(1);
+    expect(f).toContain("var onlyAppsAndAzure = union(onlyApps, { bypass: 'AzureServices' })");
+    expect(/^var onlyApps = \{\n {2}bypass: 'None'\n {2}defaultAction: 'Deny'\n {2}ipRules: \[\]\n/m.test(f)).toBe(true);
     for (const s of ["enablePurgeProtection: true", "adminUserEnabled: false", "disableLocalAuth: true", "defaultAction: 'Deny'"]) expect(f).toContain(s);
     for (const t of ["foundation", "jobs", "app", "shared"]) expect(of(t), t).not.toMatch(/listKeys|sharedKey:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?!' \/\/ (?:AcrPull|Key Vault Secrets (?:User|Officer)|Storage Blob Data Contributor))/);
   });

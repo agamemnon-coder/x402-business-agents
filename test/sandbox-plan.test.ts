@@ -75,6 +75,7 @@ describe("a plan, then one at a time", () => {
     if (seed) expect(given).toBe(seed); else expect(given).toMatch(/^p\d{8}-/);
     // The day turns over between the plan and the filing: the papers stay what was shown.
     if (!seed) c.clock.now = new Date(c.clock.now.getTime() + 86_400_000);
+    const found = new Map<number, string[]>();
     for (const item of plan) {
       const r = await ask({ pack, n, seed: given, at: item.k });
       expect(r.status, JSON.stringify(r.json)).toBe(201); expect(r.json.not_filed).toEqual([]);
@@ -87,9 +88,24 @@ describe("a plan, then one at a time", () => {
       expect({ vendor: v.vendor, no: v.invoice_no, issue: v.issue_date, due: v.due_date, currency: v.currency, total: Number(v.total) })
         .toEqual({ vendor: item.supplier.name, no: item.invoice_no, issue: item.issue_date, due: item.due_date, currency: item.currency, total });
       if (v.reading) expect({ subtotal: Math.abs(Number(v.reading.subtotal)), reference: v.reading.reference }).toEqual({ subtotal: Math.abs(Number(item.subtotal)), reference: item.reference });
-      if (item.after) expect(f!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
+      found.set(item.k, f!.invoice!.findings);
+      // About once in a thousand runs the pack before this one drew the first one's number: that first one is then the copy, and
+      // blocked, and nothing is left for this one to be a copy of (the test below).
+      if (item.after && !found.get(item.after)!.includes("duplicate")) expect(f!.invoice!.findings.filter((x) => /^(?:possible_)?duplicate$/.test(x)), "sent twice: for certain or as it seems, by what this seed draws").not.toEqual([]);
     }
   }, 120_000);
+
+  it("a number an earlier bill has already: the second one is blocked, so its bill under a new number is the only one of the two that can be paid", async () => {
+    const T = await c.tenant("planner-numbers", { sandbox: true }), of = (r: { json: { filed: Filed[] } }) => r.json.filed[0]!.invoice!;
+    // The one on the 8th and the other a day later both draw BER-2026-0966, for two amounts (looked for among thousands, 30 Dec 2026).
+    const now = c.clock.now; c.clock.now = new Date("2026-11-08T12:00:00Z");
+    expect((await ask({ pack: "mixed", n: 10, seed: "p20261108-805" }, T)).status).toBe(201);
+    c.clock.now = new Date("2026-11-09T12:00:00Z");
+    const plan = (await ask({ pack: "month_end", n: 5, plan: true, seed: "mine-1" }, T)).json.plan as PlannedInvoice[], copy = plan.find((x) => x.after !== null)!;
+    const first = of(await ask({ pack: "month_end", n: 5, seed: "mine-1", at: copy.after! }, T) as never), again = of(await ask({ pack: "month_end", n: 5, seed: "mine-1", at: copy.k }, T) as never);
+    expect([first.status, first.findings.includes("duplicate")]).toEqual(["blocked", true]); expect(again.status).toBe("ready");
+    c.clock.now = now;
+  }, 60_000);
 
   it("asked twice, also at the same moment, it is the same invoice, filed and counted once", async () => {
     const p = await ask({ pack: "mixed", n: 5, plan: true }), body = { pack: "mixed", n: 5, seed: p.json.seed as string, at: 1 }, before = await made(), had = (await views()).length;

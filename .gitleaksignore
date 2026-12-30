@@ -752,3 +752,8 @@ af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732
 afb761a2592079e398505ac1223083fd9c6bfd71:cloud/src/engine/hostWorker.ts:generic-api-key:568
 d20dc49526aca05c482a50a0baf72ad903af22c3:infra/azure/services/m365.bicep:generic-api-key:26
 199b4d884c11ae29be53d39126b1e00693871d87:infra/azure/services/teams.bicep:generic-api-key:37
+# Three more, checked by hand: Azure's public id of the role Key Vault Secrets User, PostgreSQL's own refusal in base64, and
+# the receipt of a real ledger as Microsoft publishes it.
+471b9b7f6dd4ad92c3f898ee33a545e2de96bb7c:infra/azure/services/fraudLab.bicep:generic-api-key:32
+77bcf6421b8d4938f54db075d9b08b1786b8e054:test/fixtures/postgres-16-audit-copy.json:generic-api-key:10
+d6139d07c6f269141cea1636ddbe86b3fc86899b:test/fixtures/azure-ledger-receipt.json:generic-api-key:12

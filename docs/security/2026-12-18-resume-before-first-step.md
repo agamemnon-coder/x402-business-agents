@@ -24,9 +24,15 @@ The first version checked money steps alone. The money-path review found that a 
 no step of its own (the batch writes the lines' payout rows and sends them as one); a resume would have closed a line
 whose money was at Airwallex. The batch-line and payout-row checks closed that before merge.
 
+**Since 30 December 2026** a step that began is no such record by itself (`nothingUnanswered` in
+[src/policy/outsideRecord.ts](../../src/policy/outsideRecord.ts)): on a host that waits for an answer right before the bank, the
+process can end after the step began and before anything was sent, and such a payment stayed `EXECUTING` with its money held. The
+payout's row is always written before the payout is sent, so without that row nothing went out, and a conversion's step says
+until it is sent that it was not. With a payout row, or a conversion sent and not answered, it is resolved as before.
+
 ## What a person should know
 
-A resumed payment with no outside record is closed whatever refused it, also a temporary refusal such as the CFO's
+A resumed payment of which nothing went out is closed whatever refused it, also a temporary refusal such as the CFO's
 pause or the emergency stop during an incident. Nothing was sent; paying it is a new proposal and a new signature.
 
 ## Tests

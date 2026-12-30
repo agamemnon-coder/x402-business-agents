@@ -49,6 +49,7 @@ import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
 import { documentText } from "./docText.js";
 import { NOT_READ_IN_FULL, notReadInFull, TextNotInFull } from "./textBounds.js";
+import { opinionOwed } from "./textOpinion.js";
 import type { Asker } from "./read.js";
 import { reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
@@ -158,6 +159,8 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   if (inv.doc_kind !== "invoice") throw new Error(`${id} is a ${inv.doc_kind.replace(/_/g, " ")}, not an invoice: it is never paid on its own`);
   const stands = inv.findings.filter((f) => f.level !== "warn");
   if (stands.length) throw new Error(`${id} is still held: ${stands.map((f) => f.detail).join("; ")}`);
+  // Its PDF could not be read when it was to be checked again (recheck, just before this).
+  if (opinionOwed(db, id)) throw new Error(`${id} waits: a second check of its text is switched on and was not made yet; try again in a minute`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
@@ -417,7 +420,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
-  if (older) await recheck(db, { now: () => now }, [id]);
+  // Nor was one that was ready before a second opinion on its words was switched on (./textOpinion.ts; the live product has none).
+  if (older || opinionOwed(db, id)) await recheck(db, { now: () => now }, [id]);
   const { inv, text, plan } = await preparePayment(db, id, now, agents.from);
   // KIT11_AP_AGENTS=on: the engine plans as always, then the Payer agent proposes the rail, the day and the currency on
   // that plan, and code enforces it (src/ap/payerAgent.ts). The plan is filed only when the enforced proposal pays today

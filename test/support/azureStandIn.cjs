@@ -3,6 +3,7 @@
 // In the built server's own process, for test/azure-whole-walk.test.ts: every fetch that leaves this machine goes to WORLD_STANDIN
 // instead, a server of the test's own (./azureWorld.ts), and never to a network. And its slow clocks run sixty times as fast:
 // what a part does each minute it does each second. The lease, the crons and every other clock below a minute stay as they are.
+// `own`: whether the call was made with a certificate of its own choice to trust (../../cloud/node-host/azure/evidenceLedger.ts).
 // WORLD_AHEAD_MS: its clock is that far ahead, so what waits ten minutes is not waited for here.
 "use strict";
 const { request } = require("node:http");
@@ -31,6 +32,6 @@ globalThis.fetch = async (input, init = {}) => {
     });
     q.on("error", () => { lost(signal?.aborted ? signal.reason : undefined); });
     signal?.addEventListener("abort", () => { q.destroy(); lost(signal.reason); }, { once: true });
-    q.end(JSON.stringify({ url, method: init.method ?? "GET", headers: Object.fromEntries(new Headers(init.headers)), body, redirect: init.redirect }));
+    q.end(JSON.stringify({ url, method: init.method ?? "GET", headers: Object.fromEntries(new Headers(init.headers)), body, redirect: init.redirect, own: init.dispatcher !== undefined }));
   });
 };

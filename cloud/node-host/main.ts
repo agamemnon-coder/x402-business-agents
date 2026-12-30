@@ -3,6 +3,8 @@
 //
 //   node main.mjs init   once, by the operator: makes the data folder's files, runs the migrations and ends (exit 0). Refused
 //                        where there is anything of a host already. It serves nothing, so it cannot be left on in a deployment
+//   node main.mjs check  reads the settings and the keys as it would to serve, says what is wrong with them, and ends: 0 when they
+//                        are right, 2 when not. It touches no data folder and no lease, so it may run beside the server that serves
 //   node main.mjs        serves. A data folder that is empty, not there, or not whole is refused: a disk that was not mounted
 //                        looks like that. If init failed in a migration, this goes on with it
 //
@@ -68,14 +70,15 @@ function dailyKept(db: D1Like): Pick<CronsOptions, "kept" | "keep"> {
 }
 
 async function main(what: string[]): Promise<void> {
-  const create = what[0] === "init";
-  if (what.length > 1 || (what.length && !create)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once\n"); process.exit(2); }
+  const create = what[0] === "init", check = what[0] === "check";
+  if (what.length > 1 || (what.length && !create && !check)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once; node main.mjs check looks at the settings\n"); process.exit(2); }
   // Before the vault is asked for the keys: that call too goes to a public address or nowhere.
   await onlyPublicAddresses();
   const { s, parts } = await settingsOrExit(!create), here = dirname(realpathSync(process.argv[1]!));
   // Before the environment is cleared: what the managed identity is asked with is in it.
   const blob = s.lease && blobLease({ url: s.lease.blob, token: managedIdentity({ resource: "https://storage.azure.com/", clientId: s.lease.identity }) });
   const azure = parts && azureParts(parts);
+  if (check) { logEvent("info", "settings_right", {}); process.exit(0); }
   keepOnly(process.env, s);
   // One promise nobody waited for ends a Node process; in the Worker it ends nothing. Logged, and the host goes on.
   process.on("unhandledRejection", (e) => { logEvent("error", "unhandled_rejection", { error: words(e) }); });
@@ -98,7 +101,7 @@ async function main(what: string[]): Promise<void> {
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
   const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
   const start = () => NodeHost.start({
-    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(azure ? { ELSEWHERE: azure.elsewhere } : {}) }, onFileFailed: () => { http.failed(); },
+    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(azure ? { ELSEWHERE: azure.elsewhere, ...(azure.opinion ? { TEXT_OPINION: azure.opinion } : {}), ...(azure.auditCopy ? { AUDIT_COPY: azure.auditCopy } : {}) } : {}) }, onFileFailed: () => { http.failed(); },
     prepare: async (db) => {
       docs = diskFiles(join(s.dataDir, "files"), { create });
       const ran = await migrate(db, join(here, "migrations"));
@@ -147,7 +150,7 @@ async function main(what: string[]): Promise<void> {
   await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();
   http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), mayGoOn);
   const crons = startCrons({ ...dailyKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
-  logEvent("info", "node_host_ready", {});
+  logEvent("info", "node_host_ready", { audit_copy: azure.auditCopy !== null });
 
   const stop = async (): Promise<void> => {
     logEvent("info", "node_host_stopping", {});

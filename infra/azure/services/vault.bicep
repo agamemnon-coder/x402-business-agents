@@ -43,7 +43,7 @@ resource vault 'Microsoft.KeyVault/vaults@2024-11-01' = {
     enablePurgeProtection: true
     publicNetworkAccess: 'Enabled' // to the subnet below only: a rule for a subnet needs it
     networkAcls: {
-      bypass: 'None'
+      bypass: 'AzureServices' // Azure's management makes the keys below, and with 'None' the vault refuses it too (../foundation.bicep)
       defaultAction: 'Deny'
       ipRules: []
       virtualNetworkRules: [{ id: subnetId }]

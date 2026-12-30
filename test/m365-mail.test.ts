@@ -354,6 +354,31 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     expect((await rows()).map((r) => r.state)).toEqual(["filed", "filed", "filed"]);
     expect([(await invoices()).length, (await invoices(B)).length]).toEqual([2, 1]);
   });
+  it.each([
+    ["its own clock's round, at the list of what is new", "/delta", 0, () => m.round()], ["its own clock's round, at the second mail", "m2/$value", 1, () => m.round()],
+    ["the round the notices bring along, at the second mail", "m2/$value", 1, () => m.mailboxes.round()], ["the look a notice asks for, at the second mail", "m2/$value", 1, () => m.mailboxes.look(A.id)],
+  ] as const)("the server stops in the middle of %s: Microsoft is asked nothing more, and at the next start each comes in once", async (_what, at, before, go) => {
+    const ben = ms.account("bbbbbbbb-0000-4000-8000-000000000002", "bills@made-up.example"), upB = await stepUpHeaders(c, B.session, B.ownerPasskey);
+    await connect(c, ms, B, ben);
+    expect((await c.req("POST", "/v1/m365/mail", { key: B.session, headers: upB, body: { folder_id: "f-invoices" } })).status).toBe(200);
+    for (const [i, id] of ["m1", "m2", "m3"].entries()) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id, file: [PDF.en, PDF.nl, PDF.en][i]! }) });
+    let asked = -1;
+    // The other company's turn may be the first: nothing is in its folder.
+    ms.wrong = (_m, u) => { if (asked < 0 && u.pathname.endsWith(at)) { m.halt(); asked = ms.calls.length; } return null; };
+    await go();
+    expect(asked).toBeGreaterThan(0);
+    expect(ms.calls).toHaveLength(asked);
+    expect([(await invoices()).length, read("m3")]).toEqual([before, 0]);
+    // Nor does another call begin anything, not even a new token for the old one.
+    minutes(61);
+    await m.round(); await m.mailboxes.look(A.id); await m.mailboxes.look(B.id); await m.run(A.id);
+    expect(ms.calls).toHaveLength(asked);
+    ms.wrong = null;
+    m.off(); m = await withM365(c, ms);
+    await m.round();
+    expect((await rows()).map((r) => r.state)).toEqual(["filed", "filed", "filed"]);
+    expect(await invoices()).toHaveLength(2);
+  });
   it("stopped by an owner in the middle: the same", async () => {
     for (const id of ["m1", "m2", "m3"]) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id }) });
     ms.wrong = (_m, u) => { if (u.pathname.includes("m1")) void c.env.sql.run("DELETE FROM m365_folders WHERE tenant_id = ?", [A.id]); return null; };

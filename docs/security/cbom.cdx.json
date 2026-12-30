@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:7df43e4d-7747-5f30-acde-b97cf315d2f9",
+  "serialNumber": "urn:uuid:31a1cba3-7da0-5f5d-8fb6-f17b6cd7bbad",
   "version": 1,
   "metadata": {
     "component": {
@@ -121,6 +121,9 @@
           },
           {
             "location": "src/ap/read.ts"
+          },
+          {
+            "location": "src/ap/textOpinion.ts"
           },
           {
             "location": "src/ap/xsd.ts"

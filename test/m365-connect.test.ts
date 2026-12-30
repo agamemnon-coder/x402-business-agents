@@ -263,6 +263,21 @@ it("switched on in a process: its tables, its routes, its card and its words, un
   } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; ROUTES.push(...m.routes); }
 });
 
+it("stopped as a part of the server, with the notices driving its clock: their round begins no company's turn any more", async () => {
+  m.off();
+  const file = new Database(":memory:"), n = ROUTES.length, turns: string[] = [], d1 = fileD1(file, () => {});
+  file.exec("CREATE TABLE tenants (id TEXT, closed_at TEXT); CREATE TABLE platform_freeze (id INTEGER)");
+  try {
+    const on = await startM365({ settings: SETTINGS, proof: null, clock: false, bindings: { DB: { ...d1, prepare: (q: string) => { if (/SELECT not_before FROM m365_runs/.test(q)) turns.push(q); return d1.prepare(q); } }, ORIGIN, OAUTH_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64"), ENGINE: {} } as never });
+    file.exec("INSERT INTO tenants VALUES ('t_a', NULL); INSERT INTO m365_connections (tenant_id, status, directory, person, parts, connected_by, connected_at, version) VALUES ('t_a', 'connected', 'd', 'p', 'mail', 'u', '2026-12-30', 'v')");
+    await on.mailboxes.round();
+    expect(turns).toHaveLength(1);
+    await on.stop();
+    await on.mailboxes.round();
+    expect(turns).toHaveLength(1);
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; ROUTES.push(...m.routes); }
+});
+
 it("its routes are the Worker's in every way, and gone when the part is off", () => {
   expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/m365")).length).toBe(9);
   m.off();
