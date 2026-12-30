@@ -9,8 +9,8 @@ import { TRICK_NAMES, TRICKS, type Trick } from "./fraudLabInvoices.js";
 import type { End, Night, Sent, Why } from "./fraudLabRecord.js";
 
 export type NightRead = Night & { broken: boolean };
-/** How long after its hour a night may still be on its way: Azure starts a job within minutes, and it ends itself after twelve. */
-const NIGHT_IS_DUE_MS = 3 * 3_600_000, MAY_RUN_MS = 20 * 60_000;
+/** How long after its hour a night may still be on its way: Azure starts a job within minutes and stops it after thirty (infra/azure/services/fraudLab-job.bicep). */
+const NIGHT_IS_DUE_MS = 3 * 3_600_000, MAY_RUN_MS = 30 * 60_000;
 export const NIGHTS = 30;
 const DAY = 86_400_000;
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);

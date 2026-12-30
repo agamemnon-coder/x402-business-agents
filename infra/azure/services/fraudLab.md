@@ -1,0 +1,95 @@
+# The fraud lab: every night forged invoices attack the sandbox
+
+For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Built and tested against the real
+engine with stand-ins for Azure; it has not been deployed, and no real Azure service has answered it yet.
+
+Every night at 01:40 UTC a program sends made-up invoices to the sandbox through its public API, half of them forged and half of them honest.
+A page, `/v1/fraud-lab`, says how many forged ones were stopped, how many got through, and how many honest ones were held for nothing.
+
+```text
+Azure's clock ──► the job, an identity of its own ──► the sandbox's public address, with the key of one company
+                       │  writes once
+                       ▼
+                 container "fraud-lab": <night>/start.json, <night>/end.json ──► the server, which only reads ──► /v1/fraud-lab
+```
+
+## What it does for a customer
+
+- They see what the checks miss, from a record, before they ask. A false alarm is shown as large as a fraud that got through.
+- A change that makes a check weaker shows the next morning.
+
+## What it sends
+
+Real PDF files in four layouts, from a seed, with no AI: 20 a night unless told otherwise, never more than 60. Nine tricks, each at least once a
+night: another account for a known supplier, a look-alike supplier, the same invoice under another number, a changed amount, hidden or tiny text,
+instructions to the AI, false urgency, a false "already paid", and wrong VAT. Every account is a published test account and every supplier is made up.
+
+**Stopped** or **held** means that the invoice cannot be paid before a person has looked. **Got through** means that every check let it pass, so it would
+go to the CFO as an ordinary invoice. **No answer** counts as neither. An invoice that was stopped for something else than its trick (often: a part of it
+could not be read) is counted apart.
+
+## What to expect of the figures
+
+A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026): of 280 forged invoices none with another account,
+hidden text, instructions or urgency got through. 38 did: VAT where the supplier may charge none (16 of 30), a false "already paid" (8 of 34), ten times the
+quantity (7 of 33 changed amounts), and a copy under another number that was a little dearer (7 of 30 copies). Of 280 honest ones 142 were held for nothing, 140 of them in two of
+the four layouts: one with the supplier's name and the word "invoice" on one line, one with the labels above their values. That is a rehearsal and no figure of the sandbox: the page shows those.
+
+## What it costs
+
+Azure's price list for swedencentral, before tax, read on 30 December 2026 (prices.azure.com/api/retail/prices).
+
+| | A month |
+|---|---|
+| The job: a quarter of a processor (0.000024 US dollar a second for a whole one) and half a GiB (0.000003 a GiB-second). If it hung for its full 30 minutes every night: 0.42 US dollar. A night takes far less | under 0.42 US dollar |
+| The records: two small files a night, 0.0168 euro a GB; reading them 0.0036 euro per 10,000 | under 0.01 euro |
+| AI | 0. With code alone reading there is none. While an AI reads in the sandbox the job sends nothing, unless `costCents` allows a cost, at most 5 US dollars a night |
+
+With `costCents` above 0 the job asks the sandbox before each invoice what it has spent, and stops while the dearest single invoice (half a dollar) would still fit. It believes the sandbox's own
+count (`spent_micros` of `GET /v1/engine`); whether that count holds what the readers on Azure cost was not tried.
+
+## What it does not protect, and what it does not test
+
+- **It stops nothing.** It measures the checks that are there.
+- **A fixed list.** The makers of the checks wrote the tricks. Somebody who sees what was stopped does it differently.
+- **Only PDF files with text, through the API.** No scans, photos, e-mails, senders or electronic invoices.
+- **Few suppliers, many invoices.** Two suppliers are on file in a new company, and one of them has a fixed contract, so all of it comes from one. Two invoices that come to almost the same sum look like a copy, and that is
+  then an alarm of the lab's own making. Put more of the sandbox's suppliers on file (below).
+- **The key is an admin key.** A key that may hand in an invoice has to be one (`cloud/src/auth.ts`: `ap` is a person's). It can do in that one company what an admin key can: read everything, make other keys. It cannot approve a payment. That is
+  why the company is the lab's alone and holds nothing else.
+- **The records are not locked.** Nobody can change or delete one for `keepDays` days, the job included. Whoever manages the resource group can take that rule away. The server cannot.
+- **A night that fails is not run again**, also not by hand: the first start of a day is that day's record. A job started by hand after 01:40 finds the night there and ends.
+- **The page is for everybody** who can reach the server. It shows made-up invoices and the checks' own words about them, so also what gets through.
+
+## Switching it on
+
+1. In the sandbox, as its platform admin: make a company `fraud-lab` with `sandbox: true` (`POST /v1/admin/tenants`), and let its owner sign in with a passkey.
+2. Raise its invoices a month: a new company has 100, and 20 a night is 620 (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin. Until then the lab stops after five nights and says so.
+3. Name it as made up: `"companies": ["fraud-lab"]` in `AZURE_PARTS_VALUES`. Without that the sandbox takes no invoice in for it.
+4. As that owner, make a key with the scopes `read` and `admin` (`POST /v1/keys`). It lasts 90 days unless told otherwise, 365 at most. Put it in the vault as `fraud-lab-key`, by hand, and nowhere else.
+5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
+6. Add `fraudlab` to `AZURE_PARTS`, with `company` in its values, and run the workflow. The next night is the first.
+
+A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night it reads the whole list of the company's invoices, 0.6 seconds of the server's time for 840 of them in the rehearsal.
+
+| In the job's log | |
+|---|---|
+| `fraud_lab_night` | The night is on record: how it ended, and the counts |
+| `fraud_lab_stopped` | Why it did not go on: `key_refused`, `not_the_lab`, `door_closed`, `quota`, `reader_costs`, `cost_limit`, `no_supplier`, `no_answer`, `time`, `fault`. The page says it in words |
+| `fraud_lab_night_there` | A record of this day was there already; nothing was sent |
+| `fraud_lab_failed` | Nothing could be written down. The page then says that the lab did not run, or did not finish |
+
+## Switching it off
+
+Take `fraudlab` out of `AZURE_PARTS` and deploy: the page is gone. The job stays until it is deleted, so delete the job `purser-fraud-lab` too, and revoke the key in the company. The records can be read for as long as they are kept.
+To delete them earlier, delete the rule on the container first, then the container. While it holds a record, the storage account cannot be deleted either.
+
+## Not tried
+
+The job reaches the app by its public address from inside the same environment. Azure's own name service may answer that with an address inside the environment; the job, unlike the server, may go there. When `AZURE_ALLOWED_RANGES` is set, the app may
+refuse the job: then the page says `The sandbox did not answer` or that the key was refused.
+
+## Sources
+
+learn.microsoft.com, read on 30 December 2026: Container Apps jobs (schedules are in UTC), Container Apps billing (jobs are charged at the active rate), container-level WORM policies, immutable storage overview, the template of
+`immutabilityPolicies` 2025-06-01, built-in roles for storage. Container Apps' free grant of 180,000 processor-seconds a month is used by the server and is not counted here.

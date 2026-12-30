@@ -97,7 +97,7 @@ export function blobNights(o: BlobNightsOptions): NightStore {
       // Whether an earlier try of this very call may have been taken without a word of it.
       let maybe = false;
       for (let n = 0; ; n++) {
-        let status = 0, why: Error;
+        let status: number, why: Error;
         try {
           const r = await ask(night, part, { method: "PUT", body: text, headers: { "x-ms-blob-type": "BlockBlob", "if-none-match": "*", "content-type": "application/json" } });
           await r.body?.cancel().catch(() => undefined);

@@ -11,7 +11,7 @@
 import { logEvent } from "../../src/log.js";
 import { ROUTES } from "../../src/app.js";
 import { randomToken } from "../../src/crypto.js";
-import { managedIdentity, type TokenSource } from "../managedIdentity.js";
+import type { TokenSource } from "../managedIdentity.js";
 import { dueNight, labHeaders, labPage, nightsAt, type NightRead } from "./fraudLabPage.js";
 import { blobNights, nightOnRecord, type Fetch, type NightStore } from "./fraudLabRecord.js";
 import type { FraudLabSettings } from "./fraudLabSettings.js";
@@ -21,9 +21,6 @@ type Route = (typeof ROUTES)[number];
 export const LAB_PATH = "/v1/fraud-lab";
 /** The records are looked at again after so long, and after a look that failed: however many ask for the page. */
 const LOOK_AGAIN_MS = 5 * 60_000, AFTER_A_FAILURE_MS = 30_000, AT_ONCE = 6;
-
-/** Asked before the environment is emptied (../main.ts): the managed identity is reached with what is in it. */
-export const fraudLabToken = (s: FraudLabSettings): TokenSource => managedIdentity({ resource: "https://storage.azure.com/", clientId: s.identity });
 
 /** The nights, from the store: one that has ended never changes, so it is asked for once. */
 export function labNights(store: NightStore, now: () => Date): () => Promise<readonly NightRead[] | null> {
@@ -64,7 +61,10 @@ export function fraudLabRoute(o: { store: NightStore; now?: () => Date }): Route
   } };
 }
 
-/** Adds the page to the Worker's routes. Called once, before the first request. */
+/**
+ * Adds the page to the Worker's routes. Called once, before the first request. `token`: the server's managed identity for
+ * https://storage.azure.com/, made before the environment is emptied (../main.ts), since what it is asked with is in there.
+ */
 export function startFraudLab(o: { settings: FraudLabSettings; token: TokenSource; fetch?: Fetch; now?: () => Date }): { stop(): Promise<void> } {
   const route = fraudLabRoute({ store: blobNights({ url: o.settings.records, token: o.token, ...(o.fetch ? { fetch: o.fetch } : {}) }), ...(o.now ? { now: o.now } : {}) });
   if (ROUTES.some((r) => r.path === LAB_PATH)) throw new Error("the fraud lab's page is there already");

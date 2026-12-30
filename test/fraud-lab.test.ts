@@ -1,12 +1,13 @@
 // The fraud lab's own rules, each by what it refuses (cloud/node-host/azure/fraudLab*.ts): where it may go, whose company it may
 // touch, what it may send and spend, that a night is written once, and that what is not known is never counted as stopped or
 // shown as 0. The sandbox and Azure's storage are stand-ins; a whole night against the real engine: test/fraud-lab-night.test.ts.
+import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { labNights } from "../cloud/node-host/azure/fraudLab.js";
 import { looksLike, NIGHT, nightOf, suppliersOnFile, TRICK_NAMES } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { fraudLabJob } from "../cloud/node-host/azure/fraudLabJob.js";
-import { count, labPage, type NightRead } from "../cloud/node-host/azure/fraudLabPage.js";
+import { count, dueNight, labPage, type NightRead } from "../cloud/node-host/azure/fraudLabPage.js";
 import { blobNights, End, nightOnRecord, type NightStore } from "../cloud/node-host/azure/fraudLabRecord.js";
 import { ONE_MOST_MICROS, runNight } from "../cloud/node-host/azure/fraudLabRun.js";
 import { originRefused, readFraudLabJobSettings, readFraudLabSettings } from "../cloud/node-host/azure/fraudLabSettings.js";
@@ -50,7 +51,7 @@ describe("where it may go", () => {
     }
   });
   it("nor to any other than the address Azure gave the app", () => {
-    for (const o of ["https://example.com", "https://azurecontainerapps.io", "https://purser.azurecontainerapps.io.evil.test", "https://evil.test/?x=.azurecontainerapps.io", APP.replace("https", "http"), `${APP}/`, `${APP}:444`, APP.replace("https://", "https://a@"), "http://10.0.0.1", "http://localhost.evil.test", "x"]) expect(originRefused(o), o).not.toBeNull();
+    for (const o of ["https://example.com", "https://azurecontainerapps.io", "https://purser.azurecontainerapps.io.evil.test", `${APP}.evil.test`, "https://evil.test/?x=.azurecontainerapps.io", APP.replace("https", "http"), `${APP}/`, `${APP}:444`, APP.replace("https://", "https://a@"), "http://10.0.0.1", "http://localhost.evil.test", "x"]) expect(originRefused(o), o).not.toBeNull();
     for (const o of [APP, "http://localhost:8080", "http://127.0.0.1:8080"]) expect(originRefused(o), o).toBeNull();
   });
   it("the run asks it again: with a live address nothing is sent and nothing is written", async () => {
@@ -294,5 +295,29 @@ describe("the page", () => {
     expect(await cold()).toBeNull();
     const n = asked; await cold(); expect(asked).toBe(n);
     down = false; t += 31_000; expect(await cold()).toHaveLength(30);
+  });
+});
+
+describe("its templates (infra/azure/services/fraudLab*.bicep)", () => {
+  const bicep = (f: string): string => readFileSync(`infra/azure/services/${f}.bicep`, "utf8");
+  it("the job and the server are given exactly the settings that each reads", () => {
+    const names = (s: string): string[] => [...s.matchAll(/name: '(AZURE_FRAUDLAB_[A-Z]+)'/g)].map((m) => m[1]!), known: Record<string, string> = { ...JOB, AZURE_FRAUDLAB_INVOICES: "20", AZURE_FRAUDLAB_COST: "0" };
+    const env = (s: string) => Object.fromEntries(names(s).map((n) => [n, known[n]]));
+    expect(readFraudLabJobSettings(env(bicep("fraudLab-job")))).toMatchObject({ invoices: 20, costCents: 0 });
+    expect(names(bicep("fraudLab-job")).sort()).toEqual(Object.keys(known).sort());
+    expect(readFraudLabSettings(env(bicep("fraudLab")))).not.toBeNull();
+  });
+  it("the server gets the right to read the records and no other; nobody may change one; the key is the job's alone", () => {
+    const s = bicep("fraudLab"), rights = s.split(/^resource /m).filter((r) => r.includes("'Microsoft.Authorization/roleAssignments@")).map((r) => [/principalId: (\w+)/.exec(r)![1], /scope: ([\w:]+)/.exec(r)![1], /, role\.(\w+)\)\n/.exec(r)![1]]);
+    expect(rights).toEqual([["server", "nights", "readBlobs"], ["attacker", "nights", "writeBlobs"], ["attacker", "vault::key", "readSecrets"], ["attacker", "registry", "pullImages"]]);
+    expect(s).toMatch(/immutabilityPeriodSinceCreationInDays: keepDays/);
+    expect(s).toContain("publicAccess: 'None'");
+  });
+  it("it runs in the hours before the page misses it, once, and is not tried again", () => {
+    const [, minute, hour] = /cronExpression: '(\d+) (\d+) \* \* \*'/.exec(bicep("fraudLab-job"))!, starts = Date.parse(`2026-12-30T${hour!.padStart(2, "0")}:${minute}:00Z`);
+    // While it may still be on its way, the night that is due is the one before; an hour and a half later it is this one.
+    expect(dueNight(new Date(starts + 15 * 60_000))).toBe("2026-12-29");
+    expect(dueNight(new Date(starts + 90 * 60_000))).toBe("2026-12-30");
+    expect(bicep("fraudLab-job")).toContain("replicaRetryLimit: 0");
   });
 });
