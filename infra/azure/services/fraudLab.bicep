@@ -1,6 +1,6 @@
 // The fraud lab's records and who may do what with them (cloud/node-host/azure/fraudLab.ts; infra/azure/services/fraudLab.md):
-// one container in the storage account that is there already, an identity for the nightly job, and four rights. The job itself is
-// fraudLab-job.bicep. It makes no service that costs a fixed sum.
+// one container in the storage account that is there already, an identity for the nightly job, four rights, and the job itself
+// (fraudLab-job.bicep). It makes no service that costs a fixed sum.
 //
 // The server may read the records and nothing else, so it cannot improve its own figures. The job may write them, and the
 // container's rule lets nobody change or delete a file for as long as `keepDays` says, the job included.
@@ -24,6 +24,25 @@ param serverIdentity string
 @minValue(31)
 @maxValue(3650)
 param keepDays int = 365
+@description('The setup image, by its digest: the lab\'s program is in it.')
+param image string
+@description('The environment of the server and the jobs.')
+param environmentName string
+@description('The address Azure gave the server\'s app, without https: what the lab attacks.')
+param host string
+@description('The short name of the company made for the lab alone.')
+@minLength(2)
+param company string
+@description('How many invoices a night, an even number.')
+@minValue(18)
+@maxValue(60)
+param invoices int = 20
+@description('The most that a night may cost in AI, in US cents. 0: it sends nothing while an AI reads in the sandbox.')
+@minValue(0)
+@maxValue(500)
+param costCents int = 0
+@description('Whether the second check of an invoice\'s text (shield.bicep) is on in the sandbox.')
+param shield bool = false
 
 // Built-in roles (learn.microsoft.com/azure/role-based-access-control/built-in-roles, read 30 Dec 2026).
 var role = {
@@ -103,14 +122,32 @@ resource jobPulls 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 var records = '${blobs.properties.primaryEndpoints.blob}${nights.name}'
 
+// Every night. Nothing starts it in between but a person.
+resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = { name: environmentName }
+module job 'fraudLab-job.bicep' = {
+  name: 'part-fraudlab-job'
+  // It takes its image and its key with the two rights before it can be made.
+  dependsOn: [jobPulls, jobReadsItsKey]
+  params: {
+    location: location
+    tags: tags
+    image: image
+    registryServer: registry.properties.loginServer
+    environmentId: environment.id
+    host: host
+    company: company
+    invoices: invoices
+    costCents: costCents
+    shield: shield
+    records: records
+    attackerId: attacker.id
+    attackerClientId: attacker.properties.clientId
+    keyUrl: vault::key.properties.secretUriWithVersion
+  }
+}
+
 @description('The server\'s two settings: it shows the page, and only reads.')
 output settings array = [
   { name: 'AZURE_FRAUDLAB_RECORDS', value: records }
   { name: 'AZURE_FRAUDLAB_IDENTITY', value: server.properties.clientId }
 ]
-@description('For fraudLab-job.bicep.')
-output records string = records
-output attackerId string = attacker.id
-output attackerClientId string = attacker.properties.clientId
-@description('Where the key lies, with its version. Never the key.')
-output keyUrl string = vault::key.properties.secretUriWithVersion

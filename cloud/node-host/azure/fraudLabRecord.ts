@@ -46,7 +46,9 @@ export const End = z.object({
   /** done: all were sent. cut_short: some were. failed: nothing was measured. */
   result: z.enum(["done", "cut_short", "failed"]), why: z.enum(WHYS).nullable(),
   /** Who reads in the sandbox: code alone, or an AI besides. */
-  reader: z.enum(["code", "ai"]).nullable(), asked: Count, sent: z.array(Sent).max(NIGHT.most),
+  reader: z.enum(["code", "ai"]).nullable(),
+  /** There when Azure's second check of an invoice's text (./shield.ts) was on in the sandbox. */
+  shield: z.literal(true).optional(), asked: Count, sent: z.array(Sent).max(NIGHT.most),
 }).strict().refine((e) => (e.result === "done" ? e.why === null && e.sent.length === e.asked && e.reader !== null : e.why !== null && (e.result === "failed") === (e.sent.length === 0)), "the end does not fit what was sent")
   .refine((e) => new Set(e.sent.map((s) => s.ref)).size === e.sent.length, "an invoice stands in it twice");
 export type End = z.infer<typeof End>;

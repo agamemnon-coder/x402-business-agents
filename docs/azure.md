@@ -18,7 +18,7 @@ Everything is in one resource group, `purser-azure`, in Sweden Central.
 | Piece | What it is | Who reaches it |
 |---|---|---|
 | Container App `purser` | The server: one container, 1 vCPU and 2 GiB, never two | The internet over https, or only the ranges in `AZURE_ALLOWED_RANGES` |
-| Three jobs | The keys, the check of the share, the first start. They do nothing until the workflow starts them | Nobody |
+| Four jobs | The keys, the check of the share, the first start, and a new server's look at its settings before the old one is stopped. They do nothing until the workflow starts them | Nobody |
 | File share `ledgers` | NFS 4.1 on SSD, 32 GiB: the ledgers, the cloud's database, the documents | One subnet |
 | Blob containers `lease`, `backups` | The lease that says which server may write; a place for backups, which nothing writes yet | One subnet, with the server's identity |
 | Key Vault | The six keys, each at a fixed version, and the hashes of the admin's keys | One subnet, with the server's identity |
@@ -31,7 +31,7 @@ Azure keeps the public addresses and the load balancer of the environment in a r
 
 ## The parts
 
-Beside the server there are eight parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+Beside the server there are ten parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
 
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
@@ -43,12 +43,15 @@ Beside the server there are eight parts. **All are off.** The first start then m
 | 6 | [`teams`](../infra/azure/services/teams.md) | In Teams: what waits for you, and one message for each payment. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
 | 7 | [`copilot`](../infra/azure/services/copilot.md) | Ask Microsoft 365 Copilot how the invoices stand. It only reads | 0, and perhaps a Copilot licence at Microsoft, 18.20 a user | Nothing in Azure. After the run, a client at Purser, a registration at Microsoft, the package |
 | 8 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
+| 9 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | **Cannot be switched on yet**: Microsoft's row for it in the register of third parties comes first. Then nothing |
+| 10 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
 
 Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all eight on, 92 to 144. Each page has how its price is made up.
+53 to 100 ([below](#what-it-costs-a-month)). With all ten on, 92 to 145. Each page has how its price is made up.
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then one at a time, each tried
-before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers last: they change who reads every invoice.
+before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
+the sandbox as it is in that night, so it is also right to have it on before those two, and to look at its page after each.
 
 ### Switching a part on
 
@@ -61,14 +64,15 @@ In GitHub: Settings, Environments, `azure`.
 
    ```json
    {
-     "companies": ["bakery-test"],
+     "companies": ["bakery-test", "fraud-lab"],
      "vault": { "keys": ["settings-1"] },
      "monitor": { "tell": "owner@example.test", "budgetAMonth": 150, "budgetFrom": "2027-01-01" },
      "mail": { "scannerPrincipal": "<object id>", "droppers": ["<object id>"], "dropFrom": ["203.0.113.7"], "domain": "mail.invalid" },
      "m365": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret" },
      "events": { "stateDigests": ["<SHA-256 of the word>"], "alwaysReady": 0 },
      "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },
-     "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" }
+     "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" },
+     "fraudlab": { "company": "fraud-lab", "invoices": 20, "costCents": 0 }
    }
    ```
 
@@ -83,23 +87,26 @@ In GitHub: Settings, Environments, `azure`.
    server that runs still runs, and then changes the server. What you approved is what is made: when the list or the values were changed in between, the run stops.
 
 A name or a value that is not right stops the run before anything is asked of Azure, and says which one, without repeating it: the run asks no less than the server and the templates do (`test/azure-parts-values.test.ts`).
-The server looks once more, and with a part that is half set or wrong it does not start. **By then the one before is stopped, and nobody is served and no payment is finished until the next run is right.** Two things only the server sees:
-what lies in the vault under a secret's name, where Entra's id of a secret is easily taken for the secret itself; and, once the readers may be asked, whether one could cost more than one action may spend.
+Two things only the server can see: what lies in the vault under a secret's name, where Entra's id of a secret is easily taken for the secret itself; and, once the readers may be asked, whether one could cost more than one action may
+spend. So **before the server that runs is stopped, the new one looks at its settings and its keys**: the job `purser-settings-check`, with its image, its settings and its identity, and without ledgers or a lease. With a part that is half
+set or wrong it ends there, the run is red, and the old server goes on. What was wrong is in the log a few minutes later, by name and never by value (`ContainerAppConsoleLogs | where JobName == "purser-settings-check"`). It cannot see
+whether Microsoft still takes a secret that has the right form, and it does not look at `fraud-lab-key`, which only the lab's own job is given.
 
-**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`. The vault answers one subnet only. In the portal, at the vault under Networking, let your own
-address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these three parts cannot be on at the very first start, when there is no vault yet.
+**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. In the portal, at the vault under Networking, let your own
+address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these four parts cannot be on at the very first start, when there is no vault yet.
 
 ### Switching a part off
 
 Take its name out of `AZURE_PARTS` and run `new version`. The new server is not given its settings, so it asks nothing of it any more, and the run takes the server's rights for it away. **What was made for it stays, and goes on
-costing money**: Azure deletes nothing by itself, and this deployment is not allowed to. The next what-if names what is left. Each part's page says under "Switching it off" what to delete in the portal. The vault is the exception: take the wrapping off
+costing money**: Azure deletes nothing by itself, and this deployment does not either, with one exception: the lab's nightly job, which would go on attacking the sandbox, and what its own identity may do. The next what-if names what is left. Each part's page says under "Switching it off" what to delete in the portal. The vault is the exception: take the wrapping off
 first, as [its page](../infra/azure/services/vault.md) says, or no server starts again.
 
 ### What a part cannot do
 
-- **Approve or pay.** No message in Teams, no mail, no answer in Copilot and no reader does. Above its limit a payment needs the CFO's passkey in Purser, whatever is on.
+- **Approve or pay.** No message in Teams, no mail, no answer in Copilot, no reader and no shield does. Above its limit a payment needs the CFO's passkey in Purser, whatever is on.
 - **Take the server down when it fails.** One that does not answer says so in the log and is tried again; one that does not start is said (`azure_part_not_started`) and the server goes on without it. Copilot is the one
   exception: its part only takes rights away from a token, so without it the server does not start. Tried with each part failing in turn, on stand-ins: `test/azure-whole-walk.test.ts`.
+- **End a hold.** The shield can add one and never takes one away, and when it says nothing the invoice waits for a person.
 - **Hold up a stop.** All of them together have the ten seconds that requests have; then the engines have twelve to finish a payment. Azure gives sixty.
 
 ## What it costs a month
@@ -291,6 +298,8 @@ What the parts leave outside that group, and nothing above takes away:
 | `mail` | The role `Purser mail scanner` of `purser-github` on the whole subscription. [mail.md](../infra/azure/services/mail.md#switching-it-on) has the two commands that take it away |
 | `m365`, `teams` | Each one's registration in Entra, with its secret: delete them there. The Teams app in the Teams admin centre. **The Microsoft 365 licences go on costing 7.00 US dollars a user a month** until they are cancelled at Microsoft |
 | `copilot` | The registration in the Teams developer portal, the app in the admin centre, and a Copilot licence, which also goes on costing |
+| `shield` | The name of its account, for the same 48 hours |
+| `fraudlab` | Nothing outside the group. Inside it, the storage account cannot be deleted while a night's record is kept: [fraudLab.md](../infra/azure/services/fraudLab.md#switching-it-off) says how |
 | `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |
 | `monitor`, `events`, `vault` | Nothing but what is said above of the second vault |
 
@@ -313,5 +322,6 @@ What the parts leave outside that group, and nothing above takes away:
 - **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender publishes its results with the identity `mail.md` looks for, and that GitHub's identity may make what `mail.bicep`
   makes; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say.
 - That Azure is content with the values the parts that are off are given in `parts.bicep`. Whether it looks at them at all when the condition is false, its pages do not say; so they are ones each template would take.
+- That the look at the settings gets the keys from the vault as the server does: it is a job and not an app, and Azure fills in a job's secrets in its own way. If it cannot, a new version stops there, with the old server still running.
 - That a part's right is gone from the server at once: Azure says that taking a role away can take some minutes to work.
 - That a what-if can look into the parts' templates before they were made once. If it cannot, it says less than it shows here.

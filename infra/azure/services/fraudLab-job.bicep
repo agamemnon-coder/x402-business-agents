@@ -24,9 +24,11 @@ param invoices int = 20
 @minValue(0)
 @maxValue(500)
 param costCents int = 0
+@description('Whether the second check of an invoice\'s text (shield.bicep) is on in the sandbox: the record of the night says so.')
+param shield bool = false
 @description('Whether it runs by itself. Off: it is there, and only a person starts it.')
 param nightly bool = true
-@description('fraudLab.bicep: records, attackerId, attackerClientId, keyUrl.')
+@description('What fraudLab.bicep made, and where the key lies.')
 param records string
 param attackerId string
 param attackerClientId string
@@ -63,15 +65,18 @@ resource job 'Microsoft.App/jobs@2025-07-01' = {
           image: image
           args: ['fraud-lab.mjs']
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
-          env: [
-            { name: 'AZURE_FRAUDLAB_ORIGIN', value: 'https://${host}' }
-            { name: 'AZURE_FRAUDLAB_COMPANY', value: company }
-            { name: 'AZURE_FRAUDLAB_KEY', secretRef: 'fraud-lab-key' }
-            { name: 'AZURE_FRAUDLAB_RECORDS', value: records }
-            { name: 'AZURE_FRAUDLAB_IDENTITY', value: attackerClientId }
-            { name: 'AZURE_FRAUDLAB_INVOICES', value: string(invoices) }
-            { name: 'AZURE_FRAUDLAB_COST', value: string(costCents) }
-          ]
+          env: concat(
+            [
+              { name: 'AZURE_FRAUDLAB_ORIGIN', value: 'https://${host}' }
+              { name: 'AZURE_FRAUDLAB_COMPANY', value: company }
+              { name: 'AZURE_FRAUDLAB_KEY', secretRef: 'fraud-lab-key' }
+              { name: 'AZURE_FRAUDLAB_RECORDS', value: records }
+              { name: 'AZURE_FRAUDLAB_IDENTITY', value: attackerClientId }
+              { name: 'AZURE_FRAUDLAB_INVOICES', value: string(invoices) }
+              { name: 'AZURE_FRAUDLAB_COST', value: string(costCents) }
+            ],
+            shield ? [{ name: 'AZURE_FRAUDLAB_SHIELD', value: 'on' }] : []
+          )
         }
       ]
     }

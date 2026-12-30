@@ -96,8 +96,8 @@ const oneOf = (s: Sent): string => `<b>${esc(s.supplier)}</b>, invoice ${esc(s.n
 /** The words for why an honest invoice was held, by the finding that holds it and weighs most; the rest in the sandbox's own words. */
 function heldFor(s: Sent): string {
   const has = (...c: string[]): boolean => c.some((x) => s.held_by.includes(x));
-  return has("missing_fields") ? "Part of it could not be read" : s.misread ? "It was read wrong, and so looked like another supplier's" : has("possible_duplicate", "duplicate") ? "It looked like a copy of another invoice"
-    : has("possible_fraud", "bank_details_changed") ? "It was taken for fraud" : has("refused_at_the_door", "not_an_invoice") ? "The file was not taken in" : "Another check held it";
+  return has("missing_fields") ? "Part of it could not be read" : has("second_look_missing") ? "The second check of its text gave no answer" : s.misread ? has("new_supplier", "lookalike_vendor", "bank_details_changed") ? "It was read wrong, and so looked like another supplier's" : "It was read wrong" : has("possible_duplicate", "duplicate") ? "It looked like a copy of another invoice"
+    : has("possible_fraud", "bank_details_changed") ? "It was taken for fraud" : has("instructions_in_document") ? "Its words were taken for an order to the AI" : has("refused_at_the_door", "not_an_invoice") ? "The file was not taken in" : "Another check held it";
 }
 
 const [LIGHT = "", DARK = ""] = familyTokens(":root", ":root").split("\n");
@@ -177,7 +177,7 @@ export function labPage(o: { nights: readonly NightRead[] | null; now: Date; non
 
   const first = nights.at(-1)!.night, newest = nights[0]!.night, axis = `<div class="axis"><span>${shortDay(first)}</span><span>${shortDay(newest)}</span></div>`;
   return whole(nonce, `<h1>${headline(last)[0]}<em>${headline(last)[1]}.</em></h1>
-<p class="when">Last run: ${day(last.night)}, ${hour(last.started_at)} to ${hour(last.finished_at)} UTC. ${last.reader === "ai" ? "An AI read the invoices, and code checked them." : "Code alone read and checked them, no AI."}</p>
+<p class="when">Last run: ${day(last.night)}, ${hour(last.started_at)} to ${hour(last.finished_at)} UTC. ${last.reader === "ai" ? "An AI read the invoices, and code checked them." : last.shield ? "Code alone read them, no AI, and code checked them." : "Code alone read and checked them, no AI."}${last.shield ? " Azure looked at the text of those that nothing else held." : ""}</p>
 ${warn}<div class="two">
 <section class="card"><p class="big"><b>${forged.sent}</b>forged ${forged.sent === 1 ? "invoice" : "invoices"} sent</p>${bar(forgedParts(forged))}${rows(forgedParts(forged))}</section>
 <section class="card"><p class="big"><b>${honest.sent}</b>honest ${honest.sent === 1 ? "invoice" : "invoices"} sent</p>${bar(honestParts(honest))}${rows(honestParts(honest))}</section></div>

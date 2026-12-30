@@ -16,6 +16,8 @@ param values object
 param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
+@description('The setup image, by its digest, for the fraud lab\'s job. Empty while that part is off.')
+param setupImage string = ''
 param location string = resourceGroup().location
 
 var names = namesOf(uniqueString(resourceGroup().id))
@@ -67,6 +69,16 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
     evaluator: values.?readers.?evaluator ?? ''
     serverPrincipalId: server.properties.principalId
     serverClientId: server.properties.clientId
+  }
+}
+
+module shield 'services/shield.bicep' = if (contains(on, 'shield')) {
+  name: 'part-shield'
+  params: {
+    location: location
+    tags: union(tags, { part: 'shield' })
+    subnetId: network::apps.id
+    serverPrincipalId: server.properties.principalId
   }
 }
 
@@ -124,10 +136,36 @@ module teams 'services/teams.bicep' = if (contains(on, 'teams')) {
   }
 }
 
+module fraudlab 'services/fraudLab.bicep' = if (contains(on, 'fraudlab')) {
+  name: 'part-fraudlab'
+  params: {
+    location: location
+    tags: union(tags, { part: 'fraudlab' })
+    blobsAccount: names.blobs
+    registryName: names.registry
+    vaultName: names.vault
+    serverIdentity: names.server
+    image: setupImage
+    environmentName: names.environment
+    host: '${names.app}.${environment.properties.defaultDomain}'
+    company: values.?fraudlab.?company ?? (contains(on, 'fraudlab') ? '' : 'nobody')
+    invoices: values.?fraudlab.?invoices ?? 20
+    costCents: values.?fraudlab.?costCents ?? 0
+    shield: contains(on, 'shield')
+  }
+}
+
 @description('The server\'s settings of these parts, for app.bicep. A secret is only named here, by secretRef.')
 output settings array = concat(
   monitor.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
+  contains(on, 'shield')
+    ? [
+        { name: 'AZURE_SHIELD_ENDPOINT', value: shield!.outputs.endpoint }
+        { name: 'AZURE_SHIELD_IDENTITY', value: server.properties.clientId }
+      ]
+    : [],
+  fraudlab.?outputs.settings ?? [],
   mail.?outputs.settings ?? [],
   contains(on, 'mail') ? [{ name: 'AZURE_MAIL_DOMAIN', value: values.?mail.?domain ?? 'mail.invalid' }] : [],
   m365.?outputs.env ?? [],

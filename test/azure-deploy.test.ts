@@ -287,7 +287,7 @@ describe("its steps", { timeout: 60_000 }, () => {
     half.run("push_server");
     expect(half.run("app_valid").status).toBe(0);
     // Asked again, the job looks at the folder itself: an old run on the list says nothing about a share that was made anew.
-    expect([half.run("first_start").status, half.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
+    expect([half.run("first_start").status, half.calls().match(/purser-first-start\/start\?/g)]).toEqual([0, ["purser-first-start/start?"]]);
     const fresh = rig({ jobs: { "purser-first-start": [] } } as unknown as World);
     expect([fresh.run("first_start").status, fresh.calls().match(/\/start\?/g)]).toEqual([0, ["/start?"]]);
   });
@@ -475,6 +475,36 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect(out.said).toContain("InvalidTemplate");
     expect(visible(out.said)).not.toMatch(SECRETLY);
     expect(w.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
+  });
+
+  it("the new server looks at its settings before the old one is stopped, with exactly what it will be given; one that would not start leaves the old one alone", () => {
+    const r = rig(running());
+    for (const s of ["push_server", "app_valid"]) expect(r.run(s).status, s).toBe(0);
+    const { checkGiven, app } = r.world() as World & { checkGiven: Record<string, { value: unknown }> };
+    expect(checkGiven.serve).toEqual({ value: false });
+    expect(app!.revisions).toEqual({ "purser--r11-1": { active: true, replicas: 1, health: "Healthy" } });
+    expect(r.calls()).toMatch(/--name purser-settings-check-12-1 /);
+    expect(r.calls()).not.toContain("purser-app-");
+    for (const s of ["stop_old", "app"]) expect(r.run(s).status, s).toBe(0);
+    const { serve: _no, ...same } = checkGiven;
+    expect(r.world().app!.given).toEqual(same);
+
+    for (const [more, why] of [[{ jobEnds: "Failed" }, "did not succeed (Failed). The new server would not start with these settings, or could not be tried. The one that runs was not touched"], [{ refusesStart: true }, "Azure refused to start the job purser-settings-check"]] as const) {
+      const no = rig(running(more as unknown as World));
+      no.run("push_server");
+      const out = no.run("app_valid");
+      expect([out.status, out.said.includes(why)], out.said).toEqual([1, true]);
+      expect(no.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
+      expect(visible(out.said)).not.toMatch(SECRETLY);
+    }
+  });
+
+  it("the look is the new server's own: its image, settings, keys and identity, without ledgers, a lease of time or an address", () => {
+    const t = readFileSync("infra/azure/app.bicep", "utf8"), check = /^resource check [\s\S]*?\n}/m.exec(t)![0], app = /^resource app [\s\S]*?\n}/m.exec(t)![0];
+    for (const same of ["image: image", "env: settings", "secrets: secrets", "userAssignedIdentities: { '${server.id}': {} }"]) for (const one of [check, app]) expect(one).toContain(same);
+    expect(check).toContain("args: ['main.mjs', 'check']");
+    expect(check).not.toMatch(/volume|ingress|cronExpression/);
+    expect(app).toMatch(/^resource app 'Microsoft\.App\/containerApps@[\d-]+' = if \(serve\) \{/);
   });
 
   it("not healthy, another version that answers, or two at once: red, in words", () => {

@@ -1,7 +1,7 @@
 # The fraud lab: every night forged invoices attack the sandbox
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Built and tested against the real
-engine with stand-ins for Azure; it has not been deployed, and no real Azure service has answered it yet.
+engine and the built server with stand-ins for Azure; it has not been deployed, and no real Azure service has answered it yet.
 
 Every night at 01:40 UTC a program sends made-up invoices to the sandbox through its public API, half of them forged and half of them honest.
 A page, `/v1/fraud-lab`, says how many forged ones were stopped, how many got through, and how many honest ones were held for nothing.
@@ -86,7 +86,7 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 
 ## What it does not protect, and what it does not test
 
-- **It stops nothing.** It measures the checks that are there.
+- **It stops nothing.** It measures the checks that are there. With the part [`shield`](shield.md) on, Azure is asked about each of its invoices that nothing else holds, below 0.05 euro a night; the page then says so.
 - **A fixed list.** The makers of the checks wrote the tricks. Somebody who sees what was stopped does it differently.
 - **Only PDF files with text, through the API.** No scans, photos, e-mails, senders or electronic invoices.
 - **Few suppliers, many invoices.** Two suppliers are on file in a new company, and one of them has a fixed contract, so all of it comes from one. Two invoices that come to almost the same sum look like a copy, and that is
@@ -105,7 +105,8 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 3. Name it as made up: `"companies": ["fraud-lab"]` in `AZURE_PARTS_VALUES`. Without that the sandbox takes no invoice in for it.
 4. As that owner, make a key with the scopes `read` and `admin` (`POST /v1/keys`). It lasts 90 days unless told otherwise, 365 at most. Put it in the vault as `fraud-lab-key`, by hand, and nowhere else.
 5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
-6. Add `fraudlab` to `AZURE_PARTS`, with `company` in its values, and run the workflow. The next night is the first.
+6. Add `fraudlab` to `AZURE_PARTS`, with `"fraudlab": { "company": "fraud-lab" }` in `AZURE_PARTS_VALUES`, and run **azure-deploy**, `new version`. The run refuses it without the key in the vault, or when the company is not
+   among `companies`. The next night is the first.
 
 A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night the job reads the whole list of the company's invoices, and that list only grows.
 
@@ -118,10 +119,13 @@ A new key: put it in the vault under the same name and deploy again. Give the la
 
 ## Switching it off
 
-Take `fraudlab` out of `AZURE_PARTS` and deploy: the page is gone. The job stays until it is deleted, so delete the job `purser-fraud-lab` too, and revoke the key in the company. The records can be read for as long as they are kept.
+Take `fraudlab` out of `AZURE_PARTS` and deploy: the page is gone. The same run takes the nightly job away, and what its identity `purser-fraud-lab` may do; the identity itself
+costs nothing. Revoke the key in the company and delete it in the vault. The records can be read for as long as they are kept.
 To delete them earlier, delete the rule on the container first, then the container. While it holds a record, the storage account cannot be deleted either.
 
 ## Not tried
+
+The job is made in the same deployment that gives its identity the rights to its image and its key. Azure says that a new right can take some minutes to work: if the run stops there, the server that runs was not touched, and starting it again helps.
 
 The job reaches the app by its public address from inside the same environment. Azure's own name service may answer that with an address inside the environment; the job, unlike the server, may go there. When `AZURE_ALLOWED_RANGES` is set, the app may
 refuse the job: then the page says `The sandbox did not answer` or that the key was refused.

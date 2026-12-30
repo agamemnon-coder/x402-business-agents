@@ -413,7 +413,7 @@ describe("the page", () => {
 describe("its templates (infra/azure/services/fraudLab*.bicep)", () => {
   const bicep = (f: string): string => readFileSync(`infra/azure/services/${f}.bicep`, "utf8");
   it("the job and the server are given exactly the settings that each reads", () => {
-    const names = (s: string): string[] => [...s.matchAll(/name: '(AZURE_FRAUDLAB_[A-Z]+)'/g)].map((m) => m[1]!), known: Record<string, string> = { ...JOB, AZURE_FRAUDLAB_INVOICES: "20", AZURE_FRAUDLAB_COST: "0" };
+    const names = (s: string): string[] => [...s.matchAll(/name: '(AZURE_FRAUDLAB_[A-Z]+)'/g)].map((m) => m[1]!), known: Record<string, string> = { ...JOB, AZURE_FRAUDLAB_INVOICES: "20", AZURE_FRAUDLAB_COST: "0", AZURE_FRAUDLAB_SHIELD: "on" };
     const env = (s: string) => Object.fromEntries(names(s).map((n) => [n, known[n]]));
     expect(readFraudLabJobSettings(env(bicep("fraudLab-job")))).toMatchObject({ invoices: 20, costCents: 0 });
     expect(names(bicep("fraudLab-job")).sort()).toEqual(Object.keys(known).sort());

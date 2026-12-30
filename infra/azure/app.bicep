@@ -1,5 +1,6 @@
 // The server: one container of cloud/node-host/Dockerfile, never two. .github/workflows/azure-deploy.yml stops the one that runs
-// before it applies this, because the new one is ready only once the old one has let go of the lease.
+// before it applies this, because the new one is ready only once the old one has let go of the lease. Before that it applies it once
+// with `serve` false: then a job looks at the settings, and what is wrong with them is known while the old one still serves.
 import { keyNames, namesOf, settingsOf, tags } from 'shared.bicep'
 
 @description('The server\'s image, by its digest.')
@@ -21,6 +22,8 @@ param partSecrets array = []
 param adminKeys string = ''
 @description('Address ranges that may reach it, as 203.0.113.0/24. Empty: the whole internet, behind the server\'s own sign-in.')
 param allowed array = []
+@description('False: only the look at the settings is made, and no server. The workflow does that first, while the old one still runs.')
+param serve bool = true
 param location string = resourceGroup().location
 
 var names = namesOf(uniqueString(resourceGroup().id))
@@ -39,7 +42,68 @@ resource admins 'Microsoft.KeyVault/vaults/secrets@2024-11-01' = if (!empty(admi
   properties: { value: adminKeys, contentType: 'ADMIN_KEYS: hashes, no key' }
 }
 
-resource app 'Microsoft.App/containerApps@2025-07-01' = {
+// Each at the version the server began with: a value put in its place later is never used (deploy.sh key_versions).
+var secrets = concat(
+  map(keyNames, key => { name: key, keyVaultUrl: keyUrls[key], identity: server.id }),
+  empty(adminKeys)
+    ? []
+    : [{ name: 'admin-keys', keyVaultUrl: admins!.properties.secretUriWithVersion, identity: server.id }],
+  partSecrets
+)
+var settings = concat(
+  settingsOf(
+    '${names.app}.${environment.properties.defaultDomain}',
+    '${blobs.properties.primaryEndpoints.blob}lease/host',
+    server.properties.clientId,
+    vaultKey
+  ),
+  [
+    { name: 'GIT_SHA', value: commit }
+    // Where the environment's own proxy calls from: the ranges Container Apps keeps for itself, and its subnet. Nobody
+    // else can reach the container. The proxy writes the caller at the end of x-forwarded-for, and that one is taken.
+    {
+      name: 'PURSER_TRUSTED_PROXIES'
+      value: '100.100.0.0/17,100.100.128.0/19,100.100.160.0/19,100.100.192.0/19,10.80.0.0/26'
+    }
+  ],
+  map(keyNames, key => { name: toUpper(replace(key, '-', '_')), secretRef: key }),
+  empty(adminKeys) ? [] : [{ name: 'ADMIN_KEYS', secretRef: 'admin-keys' }],
+  partSettings
+)
+
+// The new server's own look at its settings and its keys (node main.mjs check), exactly those it will be given. The workflow runs it
+// before it stops the server that serves: it has no ledger, no lease and no address, so it may run beside that one.
+resource check 'Microsoft.App/jobs@2025-07-01' = {
+  name: 'purser-settings-check'
+  location: location
+  tags: tags
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${server.id}': {} } }
+  properties: {
+    environmentId: environment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      replicaRetryLimit: 0
+      replicaTimeout: 300
+      registries: [{ server: registry.properties.loginServer, identity: server.id }]
+      secrets: secrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'settings-check'
+          image: image
+          args: ['main.mjs', 'check']
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: settings
+        }
+      ]
+    }
+  }
+}
+
+resource app 'Microsoft.App/containerApps@2025-07-01' = if (serve) {
   name: names.app
   location: location
   tags: tags
@@ -53,14 +117,7 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
       activeRevisionsMode: 'Multiple'
       maxInactiveRevisions: 10
       registries: [{ server: registry.properties.loginServer, identity: server.id }]
-      // Each at the version the server began with: a value put in its place later is never used (deploy.sh key_versions).
-      secrets: concat(
-        map(keyNames, key => { name: key, keyVaultUrl: keyUrls[key], identity: server.id }),
-        empty(adminKeys)
-          ? []
-          : [{ name: 'admin-keys', keyVaultUrl: admins!.properties.secretUriWithVersion, identity: server.id }],
-        partSecrets
-      )
+      secrets: secrets
       ingress: {
         external: true
         targetPort: 8080
@@ -85,26 +142,7 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
           image: image
           resources: { cpu: json('1.0'), memory: '2Gi' }
           volumeMounts: [{ volumeName: 'ledgers', mountPath: '/data', subPath: 'purser' }]
-          env: concat(
-            settingsOf(
-              '${names.app}.${environment.properties.defaultDomain}',
-              '${blobs.properties.primaryEndpoints.blob}lease/host',
-              server.properties.clientId,
-              vaultKey
-            ),
-            [
-              { name: 'GIT_SHA', value: commit }
-              // Where the environment's own proxy calls from: the ranges Container Apps keeps for itself, and its subnet. Nobody
-              // else can reach the container. The proxy writes the caller at the end of x-forwarded-for, and that one is taken.
-              {
-                name: 'PURSER_TRUSTED_PROXIES'
-                value: '100.100.0.0/17,100.100.128.0/19,100.100.160.0/19,100.100.192.0/19,10.80.0.0/26'
-              }
-            ],
-            map(keyNames, key => { name: toUpper(replace(key, '-', '_')), secretRef: key }),
-            empty(adminKeys) ? [] : [{ name: 'ADMIN_KEYS', secretRef: 'admin-keys' }],
-            partSettings
-          )
+          env: settings
           probes: [
             // Five minutes to answer at all; three minutes of silence is a restart, since reading a large ledger answers nobody.
             {

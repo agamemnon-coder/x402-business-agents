@@ -6,35 +6,40 @@
 //
 // THE ORDER
 //   before all else   the vault opens the server's own keys (./vault.ts): the settings are read from what it opened
-//   before the files  who reads the invoices, and who keeps the data: one answer, given to the engines and to the Worker
+//   before the files  who reads the invoices, and who keeps the data: one answer, given to the engines and to the Worker. And who
+//                     is asked for one more opinion on an invoice's text: given to the engines alone
 //   with the lease    the monitor, so the log of whatever starts after it reaches Azure
 //                     Copilot, Microsoft 365, Teams: they change the Worker's routes and its page, so before the first
-//                     request. Teams after Microsoft 365: it adds its card to that one's
+//                     request. Teams after Microsoft 365: it adds its card to that one's. Then the fraud lab's page
 //                     the mail, and last the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
 //                     work in begins when everything that deals with it is there
 //
-// WHAT A PART CANNOT DO. None is asked before a payment, so none can make one pass or hold one up. One that does not start is said,
-// once an hour (azure_part_not_started), and the server goes on without it, with one exception: Copilot. Its part only takes
-// rights away from a token, and without it that token would have them. One that fails later says so in its own words and tries again.
+// WHAT A PART CANNOT DO. None can make a payment pass. One can hold an invoice back: the shield (./shield.ts), whose silence is a hold
+// too. The others are not asked before a payment. One that does not start is said, once an hour (azure_part_not_started), and the
+// server goes on without it, with one exception: Copilot. Its part only takes rights away from a token, and without it that token
+// would have them. One that fails later says so in its own words and tries again.
 //
 // A NEW PART: its settings in readParts, its start in startParts at the place its needs give it, its module in
-// infra/azure/parts.bicep, its line in infra/azure/parts.json. Four follow: Prompt Shields belong to who reads (elsewhere);
-// the copy of the audit chain that can refuse a payment belongs to the engines' environment, before the files are opened, and
-// there it has to refuse when it does not know; the proof ledger and the fraud lab start after Teams.
+// infra/azure/parts.bicep, its line in infra/azure/parts.json. Two follow: the copy of the audit chain that can refuse a payment
+// belongs to the engines' environment, before the files are opened, and there it has to refuse when it does not know; the proof
+// ledger starts after Teams.
 import { PILOT_CLAUDE_CAPS } from "../../src/pilotReads.js";
 import type { Elsewhere } from "../../src/aiReader.js";
 import { logEvent } from "../../src/log.js";
 import type { Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
+import type { TextOpinion } from "../../../src/ap/textOpinion.js";
 import { azureElsewhere } from "../../../src/azure/elsewhere.js";
 import { readersFor, type AzureReaders } from "../../../src/azure/readers.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { MADE_UP, readSettings, SettingsRefusedHere, type Settings } from "../settings.js";
 import { CopilotSettingsRefused, readCopilotSettings } from "./copilotSettings.js";
 import { azureEvents, eventsToken, readEventsSettings, type EventsSettings } from "./events.js";
+import { readFraudLabSettings, type FraudLabSettings } from "./fraudLabSettings.js";
 import { M365SettingsRefused, readM365Settings, GUID, type M365Settings } from "./m365Settings.js";
 import { azureMail, mailTokens, readMailSettings, type AzureMail, type MailHandlers, type MailSettings } from "./mail.js";
 import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, type MonitorSettings } from "./monitor.js";
+import { promptShield, readShieldSettings, shieldToken, type ShieldSettings } from "./shield.js";
 import { readTeamsSettings, TeamsSettingsRefused, type TeamsSettings } from "./teamsSettings.js";
 
 type Env = Record<string, string | undefined>;
@@ -42,12 +47,15 @@ type Env = Record<string, string | undefined>;
 export interface PartsSettings {
   /** What AZURE_READERS says (../../../src/azure/settings.ts), and the identity that may ask them. */
   readers: { text: string; identity: string } | null;
+  shield: ShieldSettings | null;
   monitor: MonitorSettings | null;
   copilot: boolean;
   m365: M365Settings | null;
   teams: TeamsSettings | null;
   mail: MailSettings | null;
   events: EventsSettings | null;
+  /** The page's; the attack itself is a job of its own (./fraudLabJob.ts). */
+  fraudlab: FraudLabSettings | null;
   /** The companies the owner says are made up: only those take invoices in here (../../src/pilotAgreement.ts). */
   madeUp: readonly string[];
 }
@@ -57,7 +65,7 @@ const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused
 /** How often a part that did not start is said again: its alarm is over once its lines stay away (infra/azure/services/monitor/look.kql). */
 const SAID_AGAIN_MS = 3_600_000;
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
-const OF_A_PART = /^AZURE_(?:MAIL|EVENTS|MONITOR)_|^AZURE_READERS(?:_IDENTITY)?$/;
+const OF_A_PART = /^AZURE_(?:MAIL|EVENTS|MONITOR|SHIELD|FRAUDLAB)_|^AZURE_READERS(?:_IDENTITY)?$/;
 
 function readReaders(env: Env): PartsSettings["readers"] {
   const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
@@ -90,8 +98,8 @@ export function readParts(env: Env): PartsSettings {
     }
   };
   const p = {
-    readers: read(readReaders), monitor: read(readMonitorSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
-    mail: read(readMailSettings), events: read(readEventsSettings), madeUp: read(readMadeUp) ?? [],
+    readers: read(readReaders), shield: read(readShieldSettings), monitor: read(readMonitorSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
+    mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), madeUp: read(readMadeUp) ?? [],
   };
   // No part looks at a name that is almost its own (AZURE_MIAL_BUS), so it is looked for here.
   for (const n of Object.keys(env).sort()) if (n.startsWith("AZURE_") && env[n]?.trim() && !OF_A_PART.test(n)) problems.push(`${n} is no setting of this server`);
@@ -120,6 +128,8 @@ export interface PartsStart {
 export interface Parts {
   /** Who reads and who keeps the data. The one function, for the engines' environment and for the Worker's bindings both. */
   elsewhere: () => Elsewhere;
+  /** One more opinion on an invoice's text, for the engines' environment (../../../src/ap/textOpinion.ts). Null: nobody is asked. */
+  opinion: TextOpinion | null;
   /** What the parts give the Worker. */
   bindings: Partial<Pick<Bindings, "INBOX_QUEUE" | "MAIL_DOMAIN">>;
   /** Once, with the lease, before the page is made and the first request is served. */
@@ -133,11 +143,13 @@ export function azureParts(p: PartsSettings): Parts {
   // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
   const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp);
+  const opinion = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) });
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
-  const tokens = { monitor: p.monitor && monitorToken(p.monitor), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof) };
+  const tokens = { monitor: p.monitor && monitorToken(p.monitor), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof),
+    fraudlab: p.fraudlab && managedIdentity({ resource: "https://storage.azure.com/", clientId: p.fraudlab.identity }) };
 
   return {
-    elsewhere, bindings: mail?.bindings ?? {},
+    elsewhere, opinion, bindings: mail?.bindings ?? {},
     start: async ({ worker, bindings, sql, ledgers }) => {
       const running: { stop(): Promise<void> }[] = [];
       const begin = async <T extends { stop(): Promise<void> }>(part: string, start: () => T | Promise<T>): Promise<T | null> => {
@@ -149,12 +161,13 @@ export function azureParts(p: PartsSettings): Parts {
           return null;
         }
       };
-      const { monitor, m365, teams, events } = p;
+      const { monitor, m365, teams, fraudlab, events } = p;
       if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers }).start());
       // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
       if (p.copilot) (await import("./copilot.js")).startCopilot();
       const boxes = m365 && await begin("m365", async () => (await import("./m365.js")).startM365({ settings: m365, bindings, proof: tokens.m365, clock: !events }));
       if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams }));
+      if (fraudlab) await begin("fraudlab", async () => (await import("./fraudLab.js")).startFraudLab({ settings: fraudlab, token: tokens.fraudlab! }));
       if (mail) await begin("mail", () => mail.start(worker, bindings));
       if (events && boxes) {
         const heard = await begin("events", () => azureEvents({ settings: events, token: tokens.events!, sql, mailboxes: boxes.mailboxes }).start());

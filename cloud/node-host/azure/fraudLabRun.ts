@@ -18,7 +18,7 @@ import { End, Start, type Fetch, type NightStore, type Sent, type Why } from "./
 import { originRefused, type FraudLabJobSettings } from "./fraudLabSettings.js";
 
 export interface RunDeps {
-  settings: Pick<FraudLabJobSettings, "origin" | "company" | "key" | "invoices" | "costCents">;
+  settings: Pick<FraudLabJobSettings, "origin" | "company" | "key" | "invoices" | "costCents"> & Partial<Pick<FraudLabJobSettings, "shield">>;
   store: NightStore;
   fetch?: Fetch;
   now?: () => Date;
@@ -129,7 +129,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
     const idOf = new Map(fates.flatMap(({ i, fate }) => (fate.at === "in" ? [[i.ref, fate.id] as const] : [])));
     for (const { i, fate } of fates) sent.push(judged(i, fate, fate.at === "in" ? views.get(fate.id) : undefined, i.after ? idOf.get(i.after) : undefined));
   }
-  const end: End = End.parse({ v: 1, night, seed, started_at: start.at, finished_at: now().toISOString(), result: why === null ? "done" : sent.length ? "cut_short" : "failed", why, reader, asked: s.invoices, sent });
+  const end: End = End.parse({ v: 1, night, seed, started_at: start.at, finished_at: now().toISOString(), result: why === null ? "done" : sent.length ? "cut_short" : "failed", why, reader, ...(s.shield ? { shield: true } : {}), asked: s.invoices, sent });
   if (await store.put(night, "end", JSON.stringify(end)) === "there") throw new Error("another end of this night is on record already");
   return { night, ran: true, end };
 

@@ -37,7 +37,10 @@ for every optional service: no invoice's text goes to a company the register doe
 
 The same change that completes the row says `optional` in it instead of `not-in-product`, says `true` in `src/compliance/recordedServices.ts`, and moves the
 service from `NEVER` to `RULES` in `cloud/src/whoGets.ts`, for this sandbox only: otherwise its companies would not see on their own page that Microsoft gets
-the text.
+the text. It also takes `not_yet` out of the line for `shield` in [parts.json](../parts.json): until then a run with `shield` in `AZURE_PARTS` is refused before anything is
+made, and says why.
+
+After that, to switch it on: add `shield` to the variable `AZURE_PARTS` and run **azure-deploy**, `new version` ([docs/azure.md](../../../docs/azure.md#the-parts)). It needs no value and no secret.
 
 ## What leaves
 
@@ -83,12 +86,13 @@ There is a free tier (`sku: 'F0'`): 5,000 records a month, then it stops answeri
   asked about again by themselves.
 - **An invoice for a real account number in a pilot** is blocked just after its text was sent, not before.
 - **An invoice that already waits for the CFO** when this is switched on is not asked about. One that is ready is, at the moment it is to be paid.
+- **An invoice that was checked while its company read without AI** is not asked about later, also when the company turns AI on before it is paid. Purser's own checks decided on it.
 - **The resource has a public address.** Only the one subnet is let in. A private endpoint costs more, and the server refuses to call private addresses.
 - **Who may deploy** can let keys in again, or read what is sent with a program of their own.
 
 ## To switch it off
 
-Take both settings away and deploy. Nothing is sent from then on. What was already said stays: an invoice it holds is held until a person looks. Then
+Take `shield` out of `AZURE_PARTS` and deploy: the server is not given the two settings any more, and its right on the resource is taken away. Nothing is sent from then on. What was already said stays: an invoice it holds is held until a person looks. Then
 delete the resource whose name begins with `purser-shield-`. Deleted before that, every new invoice waits for a person. Azure keeps the name of a
 deleted resource for 48 hours.
 

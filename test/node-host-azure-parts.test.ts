@@ -25,15 +25,18 @@ const WHOLE = {
   teams: { [TEAMS_NAMES.tenant]: ID, [TEAMS_NAMES.client]: ID, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot" },
   mail: { AZURE_MAIL_CONTAINER: "https://pursermailtest.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-test.servicebus.windows.net", AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: ID },
   events: { AZURE_EVENTS_URL: "https://purser-events-x.azurewebsites.net", AZURE_EVENTS_BUS: "purser-mail-test.servicebus.windows.net", AZURE_EVENTS_IDENTITY: ID, AZURE_EVENTS_STATE: WORD },
+  fraudlab: { AZURE_FRAUDLAB_RECORDS: "https://purserblobstest.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: ID },
 };
+/** Cannot be on yet: Microsoft's row for it in the register is not complete (../src/compliance/recordedServices.ts). */
+const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
 const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE));
 const problems = (run: () => unknown): string[] => { try { run(); return []; } catch (e) { if (!(e instanceof SettingsRefusedHere)) throw e; return e.problems; } };
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
-    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
+    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([["shield", null]]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
     // The first start answers nobody and reads none of them.
     expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
@@ -49,6 +52,12 @@ describe("the settings of all of them", () => {
     const said = problems(() => readAll({ ...SETTINGS, SESSION_SECRET: "", ...ALL, AZURE_MAIL_BUS: SECRET, AZURE_MIAL_DOMAIN: SECRET, AZURE_MONITOR_RULE: SECRET, [COPILOT_NAME]: SECRET, [TEAMS_NAMES.tenant]: SECRET, [M365_NAMES.client]: SECRET, AZURE_EVENTS_STATE: SECRET, AZURE_READERS: `{"openai": "${SECRET}"}`, [MADE_UP]: `Bakery ${SECRET}!` }, { serves: true }));
     for (const n of ["SESSION_SECRET", "AZURE_MAIL_BUS", "AZURE_MIAL_DOMAIN is no setting of this server", "AZURE_MONITOR_RULE", COPILOT_NAME, TEAMS_NAMES.tenant, M365_NAMES.client, "AZURE_EVENTS_STATE", "AZURE_READERS", MADE_UP]) expect(said.join("\n"), n).toContain(n);
     expect(said.join("\n")).not.toContain("hunter2");
+  });
+
+  it("the shield, whole: refused until the register says who gets the text; half set: that too, by name; and its key is no setting of the server's", () => {
+    expect(problems(() => readParts(SHIELD))).toEqual([expect.stringContaining("azure-content-safety") as string]);
+    for (const n of Object.keys(SHIELD)) expect(problems(() => readParts({ ...SHIELD, [n]: "" })), n).toEqual(expect.arrayContaining([expect.stringContaining(`${n} is not set`) as string]));
+    expect(problems(() => readParts({ ...WHOLE.fraudlab, AZURE_FRAUDLAB_KEY: SECRET }))).toEqual(["AZURE_FRAUDLAB_KEY is no setting of the fraud lab here"]);
   });
 
   it("notices of mailboxes there are none of; readers that would never be asked", () => {
@@ -78,7 +87,8 @@ describe("as the server runs them", () => {
   afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("all but Copilot, in their order, and all of them stop", async () => {
-    const run = await only("readers", "monitor", "m365", "teams", "mail", "events").start(world());
+    const run = await only("readers", "monitor", "m365", "teams", "fraudlab", "mail", "events").start(world());
+    expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(1);
     expect(said.map((l) => String(l.event)).filter((e) => /_on$|_off$|_beat$/.test(e) && e !== "azure_monitor_beat")).toEqual(["azure_readers_off", "m365_on", "teams_on", "events_on"]);
     expect(events("azure_part_not_started")).toEqual([]);
     // Teams keeps the card of Microsoft 365, so it came after it.
@@ -87,6 +97,7 @@ describe("as the server runs them", () => {
     const t = Date.now();
     await run.stop();
     expect(Date.now() - t).toBeLessThan(5_000);
+    expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(0);
   }, 30_000);
 
   it("one that does not start is said, with the others running and the server going on", async () => {
@@ -143,6 +154,8 @@ describe("as the server runs them", () => {
     expect(events("azure_readers_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
     expect(a.elsewhere().reader).toBeNull();
     expect(a.elsewhere().named("Cloudflare")).toBe("Microsoft Azure");
+    // Nor is anybody asked for another opinion on a text: the shield is not on.
+    expect(a.opinion).toBeNull();
     // One function, asked twice: the Worker and the engines are given the same one (../cloud/src/aiReader.ts refuses two).
     expect(a.elsewhere).toBe(a.elsewhere);
   });

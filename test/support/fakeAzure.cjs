@@ -46,6 +46,8 @@ if (line.startsWith("deployment group")) {
   const template = after("--template-file");
   if (args[2] === "create" && template.endsWith("app.json")) {
     const p = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
+    // The look at the settings alone (app.bicep, serve): a job, and no server.
+    if (p.serve?.value === false) { w.checkGiven = p; w.jobs = { ...w.jobs, "purser-settings-check": w.jobs?.["purser-settings-check"] ?? [] }; done(); }
     w.app ??= { revisions: {} };
     w.app.given = p;
     // What Azure would do if nobody had stopped the old one.
@@ -64,6 +66,7 @@ if (args[0] === "rest") {
   if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
   if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
   let m;
+  if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }
   // Two at a time where the test wants pages, with an address for the next as Azure writes it.
   const list = (all) => { const from = Number(/skip=(\d+)/.exec(after("--url"))?.[1] ?? 0), size = w.pages ?? 1_000; done({ value: all.slice(from, from + size), nextLink: from + size < all.length ? w.nextLink ?? `https://management.azure.com${SUB}/providers/${path}?api-version=x&skip=${from + size}` : null }); };
   // A deployment inside Azure goes on by itself, whoever started it: after so many questions it has made its server.
@@ -86,16 +89,16 @@ if (args[0] === "rest") {
   if (/vaults\/purser-tail123\/secrets$/.test(path)) list(w.listed ?? Object.keys(w.keys ?? {}).filter((name) => w.keys[name]).map((name) => ({ name })));
   if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notInVault(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` }, tags: w.tags?.[m[1]] }); }
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-server") done({ properties: { principalId: w.principal ?? "33333333-3333-4333-8333-333333333333" } });
+  if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab") { if (!w.lab) notFound(); done({ properties: { principalId: w.lab } }); }
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
-  if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }
-  if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
+  if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-${w.jobs[m[1]].length}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();
     const value = JSON.parse(JSON.stringify(w.jobs[m[1]])), last = w.jobs[m[1]].at(-1);
     if (last?.name.endsWith("-new")) last.properties.status = w.jobEnds ?? "Succeeded";
     list(value);
   }
-  if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
+  if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); if (method === "delete") { delete w.jobs[m[1]]; done(); } done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
   if (!w.app) notFound();
   if (/containerApps\/purser$/.test(path) && w.app.changing) { if (--w.app.changing === 0 && w.app.then) w.app.revisions[w.app.then] = { active: true, replicas: 1, health: "Healthy" }; done({ properties: { provisioningState: "InProgress" } }); }
   if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", template: { containers: [{ env: w.app.given?.vaultKey ? [{ name: "PURSER_AZURE_VAULT_KEY", value: w.app.given.vaultKey.value }] : [] }] }, configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });

@@ -1,5 +1,5 @@
 {
-  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT; and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
+  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT; and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
   "read_on": "2026-12-29",
   "source": "https://prices.azure.com/api/retail/prices",
   "server": { "euro": [53, 100], "providers": ["App", "ContainerRegistry", "ContainerService", "Insights", "KeyVault", "ManagedIdentity", "Network", "OperationalInsights", "Storage"] },
@@ -68,6 +68,20 @@
         "deploymentType": { "is": "text", "like": "^(DataZoneStandard|Standard)$" },
         "from": { "is": "list", "like": "^(?!0\\.|10\\.|127\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)(([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(/([89]|[12][0-9]|30))?$" },
         "evaluator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" }
+      }
+    },
+    {
+      "name": "shield", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-shield-", "not_yet": "Microsoft's row azure-content-safety in docs/compliance/third-parties.json is not complete, so no invoice's text may go there",
+      "values": {}
+    },
+    {
+      "name": "fraudlab", "what": "Every night made-up forged invoices attack the sandbox, and a page says how many got through", "euro": [0, 1], "page": "services/fraudLab.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
+      "right": "/containers/fraud-lab$", "secret": "fraud-lab-key",
+      "values": {
+        "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
+        "invoices": { "is": "number", "whole": true, "even": true, "min": 18, "max": 60 },
+        "costCents": { "is": "number", "whole": true, "min": 0, "max": 500 }
       }
     }
   ]
