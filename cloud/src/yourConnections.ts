@@ -6,7 +6,7 @@
 import type { ConnectEnv } from "./connect.js";
 import { CONNECT_PROVIDERS, lapsesSoon } from "./connect.js";
 import { leftAtProvider } from "./connectEnd.js";
-import { NOT_OFFERED } from "./connectWords.js";
+import { NOT_OFFERED, PROVIDER_NAME } from "./connectWords.js";
 import type { OidcEnv } from "./oidc.js";
 import { IDPS } from "./oidc.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
@@ -22,7 +22,7 @@ export interface YourConnection {
   lapses_at?: string;
 }
 
-const NAMES: Record<string, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks Online", exact: "Exact Online", google: "Google", microsoft: "Microsoft", github: "GitHub", apple: "Apple" };
+const NAMES: Record<string, string> = { ...PROVIDER_NAME, google: "Google", microsoft: "Microsoft", github: "GitHub", apple: "Apple" };
 
 export async function yourConnections(sql: Sql, a: { tenantId: string; userId: string | null; now: Date; connect: ConnectEnv | undefined; oidc: OidcEnv | undefined; mailDomain: string | undefined }): Promise<{ rule: string; items: YourConnection[] }> {
   const db = new TenantDb(sql, a.tenantId);

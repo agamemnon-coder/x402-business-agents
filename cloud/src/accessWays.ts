@@ -8,6 +8,7 @@
 // (./sealedFields.ts): `mark` holds ids and dates only, never the stored text, or a key rotation would say that the
 // list changed. A new table that lets someone in or sends data out is listed here, or left out with a reason, in
 // test/access-review-ways.test.ts, which reads every table. Every query carries the tenant id.
+import { PROVIDER_NAME } from "./connectWords.js";
 import { named } from "./aiReader.js";
 import { csvQuoted } from "../../src/lib/csv.js";
 import { targetsOf, maskStored } from "./alerts.js";
@@ -21,7 +22,7 @@ export interface ReviewLink { kind: "invite" | "auditor_link" | "chat_link" | "a
 export interface ReviewOutlet { kind: "webhook" | "slack" | "teams" | "alert" | "push" | "evidence" | "connected"; id: string; name: string; to: string; by: string | null; since: string; mark: string }
 
 const hostOf = (url: string): string => { try { return new URL(url).host; } catch { return "***"; } };
-const PRODUCT: Record<string, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks Online", exact: "Exact Online" };
+const PRODUCT: Record<string, string> = PROVIDER_NAME;
 const CHANNEL: Record<string, string> = { email: "E-mail", whatsapp: "WhatsApp", slack: "Slack", teams: "Microsoft Teams", ntfy: "ntfy" };
 
 /** Links, invites and signed delegations that work now: none revoked, used, or past its end. */

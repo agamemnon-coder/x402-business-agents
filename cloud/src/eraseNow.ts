@@ -1,6 +1,7 @@
 // A person erased, whole: the database's part (./privacy.ts eraseUser), who hears of it, and their approval keys in the
 // company's engine. One function for an owner's press (./app.ts, POST /v1/users/{id}/erase) and for the removal of a CFO
 // whose 72 hours are over (./cfoGone.ts), which the five-minute job carries out here (landLeaves).
+import type { ConnectEnv } from "./connect.js";
 import { mailedBy, type Deployment } from "./whoGets.js";
 import { CFO_GONE, cfoAddresses, dueLeaves, endLeave, LEAVE_LATE_MS, CFO_GONE_WAIT_MS, tellCfo, tellErasedCfo, type Leave } from "./cfoGone.js";
 import { maskTarget } from "./alerts.js";
@@ -13,16 +14,16 @@ import { eraseUser, legalHold, PrivacyRefused } from "./privacy.js";
 import type { Blobs } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
-interface EraseEnv extends OwnerNoticeEnv { blobs: Blobs; engine?: ((tenantId: string) => EngineApi) | undefined }
+interface EraseEnv extends OwnerNoticeEnv { blobs: Blobs; engine?: ((tenantId: string) => EngineApi) | undefined; connect?: ConnectEnv | undefined }
 export type Erased = Awaited<ReturnType<typeof eraseUser>>;
 
 /** Which services this deployment sends with; a bank the engine does not name within three seconds counts as one. */
-export async function deploymentFor(env: Pick<EraseEnv, "alerts" | "engine">, tenantId: string): Promise<Deployment> {
+export async function deploymentFor(env: Pick<EraseEnv, "alerts" | "engine" | "connect">, tenantId: string): Promise<Deployment> {
   const ask = async (): Promise<boolean> => { const engine = env.engine?.(tenantId); return engine ? (await engine.airwallex()).airwallex.on : true; };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const bank = await Promise.race([ask().catch(() => true), new Promise<boolean>((yes) => { timer = setTimeout(() => yes(true), 3_000); })]);
   clearTimeout(timer);
-  return { mail: mailedBy(env.alerts), bank };
+  return { mail: mailedBy(env.alerts), bank, ...(env.connect ? { connect: env.connect } : {}) };
 }
 
 /**

@@ -32,7 +32,7 @@ type Stmt = { sql: string; params: SqlValue[] };
 
 /** The row that keeps what is needed to ask again; without a token (it did not open) only that a person has to do it. */
 export async function keepToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, account: string | null, token: string | null, now: Date): Promise<Stmt> {
-  const sealed = token === null ? null : await seal(sql, await ringOf(env), tenantId, token, aadOf(tenantId, provider, "revoke")).catch(() => null);
+  const sealed = token === null ? null : await ringOf(env).then((ring) => seal(sql, ring, tenantId, token, aadOf(tenantId, provider, "revoke"))).catch(() => null);
   const iso = now.toISOString();
   return {
     sql: `INSERT INTO oauth_revocations (tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since, given_up_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)

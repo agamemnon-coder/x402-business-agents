@@ -8,6 +8,7 @@ import { aadOf, sealKeyring } from "../cloud/src/sealed.js";
 import { resealAll } from "../cloud/src/sealedFields.js";
 import { sealUnderDek } from "../cloud/src/tenantDek.js";
 import { OAUTH_PROVIDERS, type OAuthProviderName } from "../src/lib/oauth.js";
+import { closeTenant, offboardEndedPilot, offboardTenant, purgeExpired } from "../cloud/src/privacy.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const TOKEN_KEY = Buffer.alloc(32, 11).toString("base64");
@@ -186,7 +187,7 @@ describe("what is kept", () => {
     expect((await seen(a, "moneybird")).at_provider).toMatchObject({ state: "given_up" });
   });
 
-  it("goes with the company, and its data key stays while it is there", async () => {
+  it("its data key stays while it is there, and it goes with the company's data", async () => {
     await connected(a, "moneybird");
     await off(a, "moneybird");
     await resealAll(c.env.sql, c.clock.now);
@@ -194,8 +195,9 @@ describe("what is kept", () => {
     asked = [];
     await run();
     expect(asked).toHaveLength(1);
-    const { closeTenant } = await import("../cloud/src/privacy.js");
     await closeTenant(c.env.sql, a.id, c.clock.now);
+    later(40 * DAY);
+    await purgeExpired(c.env.sql, c.env.blobs, c.clock.now);
     expect(await kept()).toEqual([]);
   });
 });
@@ -283,5 +285,60 @@ describe("Xero: one login, several organisations", () => {
     expect((await seen(a, "xero")).at_provider).toMatchObject({ state: "given_up" });
     later(DAY);
     expect((await run()).asked).toBe(0);
+  });
+});
+
+describe("closing a company", () => {
+  const close = (t: TestTenant) => closeTenant(c.env.sql, t.id, c.clock.now, false, { connect: c.env.connect! });
+  const connectionsLeft = () => c.env.sql.all("SELECT tenant_id, provider FROM oauth_connections UNION SELECT tenant_id, provider FROM books_connections");
+  const closed = async (t: TestTenant) => !!(await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [t.id]))!.closed_at;
+
+  it("asks each provider to end its connection, as a disconnect does, and names those that only a person can end", async () => {
+    for (const p of ["moneybird", "quickbooks", "exact"] as const) await connected(a, p);
+    await connected(b, "moneybird");
+    answers = 200;
+    expect((await close(a)).connections_left).toEqual(["Exact Online"]);
+    expect(asked.map((x) => x.token).sort()).toEqual([`${a.id}-moneybird-refresh`, `${a.id}-quickbooks-refresh`]);
+    expect(await closed(a)).toBe(true);
+    expect(await connectionsLeft()).toEqual([{ tenant_id: b.id, provider: "moneybird" }]);
+    expect(await kept()).toEqual([]);
+  });
+
+  it("closes in any case: a provider that does not confirm is asked again afterwards, for its days and no longer", async () => {
+    await connected(a, "moneybird");
+    answers = "nothing";
+    expect((await close(a)).connections_left).toEqual(["Moneybird"]);
+    expect(await closed(a)).toBe(true);
+    expect(await connectionsLeft()).toEqual([]);
+    expect(await kept()).toMatchObject([{ tenant_id: a.id, provider: "moneybird" }]);
+    later(DAY); answers = 200;
+    expect(await run()).toEqual({ asked: 1, ended: 1, given_up: 0 });
+    expect(await kept()).toEqual([]);
+  });
+
+  it("closes also where connecting is switched off, where the key is unusable, and with nothing connected", async () => {
+    await connected(a, "moneybird"); await connected(b, "moneybird");
+    expect((await closeTenant(c.env.sql, a.id, c.clock.now)).connections_left).toEqual(["Moneybird"]);
+    c.env.connect!.tokenKey = "not a key";
+    expect((await close(b)).connections_left).toEqual(["Moneybird"]);
+    expect([await closed(a), await closed(b)]).toEqual([true, true]);
+    expect(asked).toEqual([]);
+    expect(await connectionsLeft()).toEqual([]);
+    expect((await close(await c.tenant("company-c"))).connections_left).toBeUndefined();
+  });
+
+  it("a closing that is refused ends no connection and asks nobody", async () => {
+    await connected(a, "moneybird");
+    const t = { tenantId: a.id, by: a.owner, exportId: "x_none", now: c.clock.now, deployment: { connect: c.env.connect! } };
+    await expect(offboardTenant(c.env.sql, { ...t, confirm: "company-a" })).rejects.toThrow(/export first/);
+    expect(await offboardEndedPilot(c.env.sql, { tenantId: a.id, endedBefore: c.clock.now.toISOString(), now: c.clock.now, deployment: { connect: c.env.connect! } })).toBeNull();
+    expect(asked).toEqual([]);
+    expect((await seen(a, "moneybird")).status).toBe("connected");
+    expect(await kept()).toEqual([]);
+  });
+
+  it("over the route: the answer says what is left", async () => {
+    await connected(a, "exact");
+    expect((await c.req("POST", "/v1/close", { key: a.session })).json).toMatchObject({ connections_left: ["Exact Online"] });
   });
 });

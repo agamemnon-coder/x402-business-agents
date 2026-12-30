@@ -20,13 +20,13 @@ import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
 import { askToEnd, KEEP_DAYS, keepToEnd, leftAtProvider, nothingToEnd, type AtProvider } from "./connectEnd.js";
-import { NOT_OFFERED } from "./connectWords.js";
+import { NOT_OFFERED, PROVIDER_NAME } from "./connectWords.js";
 import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
 import { openPlatform, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyUnavailable, openForTenant, sealForTenant } from "./tenantKeys.js";
-import type { Sql } from "./store.js";
+import type { Sql, SqlValue } from "./store.js";
 
 export interface ConnectEnv {
   /** AES-256 key (base64, 32 bytes) that seals the tokens: a Worker secret (OAUTH_TOKEN_KEY). */
@@ -332,6 +332,37 @@ export async function runnerToken(sql: Sql, tenantId: string, provider: OAuthPro
 }
 
 /**
+ * The token that asks the provider to end a connection; null where the provider has no way to ask, or when the token does not
+ * open here (the company's own key refuses): then only the page says what to do.
+ */
+async function tokenToAsk(sql: Sql, env: ConnectEnv, r: Row): Promise<string | null> {
+  const field = r.refresh_sealed ? "refresh" : "access", sealed = r.refresh_sealed ?? r.access_sealed;
+  if (!OAUTH_PROVIDERS[r.provider].revokeUrl || !sealed) return null;
+  return ringOf(env).then((key) => unseal(sql, key, r.tenant_id, sealed, aadOf(r.tenant_id, r.provider, field))).catch(() => null);
+}
+
+/** How long closing a company waits for its providers; what they have not confirmed by then is asked again by the cron. */
+const CLOSING_ASKS_MS = 25_000;
+/**
+ * The connections of a company that closes (./privacy.ts). `stmts` go in the closing's own write: what is needed to ask each
+ * provider, so a closing that is refused ends no connection. `ask`, right after it, asks them all, never fails, and names
+ * those that have not confirmed or that only a person can end; the company is closed in any case.
+ */
+export async function closingEnds(sql: Sql, env: ConnectEnv | undefined, tenantId: string, now: Date): Promise<{ stmts: { sql: string; params: SqlValue[] }[]; ask: () => Promise<string[]> }> {
+  const rows = (await Promise.all(CONNECT_PROVIDERS.map((p) => rowOf(sql, tenantId, p)))).filter((r): r is Row => r?.status === "connected");
+  const asked = env ? rows.filter((r) => OAUTH_PROVIDERS[r.provider].revokeUrl) : [];
+  const stmts = await Promise.all(asked.map(async (r) => keepToEnd(sql, env!, tenantId, r.provider, r.account_ref, await tokenToAsk(sql, env!, r), now)));
+  return { stmts, ask: async () => {
+    const left = new Set(rows.map((r) => r.provider));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const all = Promise.all(asked.map(async (r) => { if ((await askToEnd(sql, env!, tenantId, r.provider, now).catch(() => "later")) === "ended") left.delete(r.provider); }));
+    await Promise.race([all, new Promise((ok) => { timer = setTimeout(ok, CLOSING_ASKS_MS); })]);
+    clearTimeout(timer);
+    return [...left].map((p) => PROVIDER_NAME[p]);
+  } };
+}
+
+/**
  * Disconnects: the connection ends in Purser at once and its tokens go, in one write with what is needed to ask the
  * provider again (./connectEnd.ts), so a stop half way loses nothing. Then the provider is asked to end it too, where it
  * documents an endpoint: Moneybird and Intuit end this connection by its token, Xero by its organisation. Airwallex and
@@ -341,21 +372,18 @@ export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProv
   // Works even when the provider's application is no longer configured: then only Purser's side ends now.
   const r = await rowOf(sql, tenantId, provider);
   if (!r || r.status !== "connected") return { disconnected: false, revoked_at_provider: false, note: null };
-  const p = OAUTH_PROVIDERS[provider], sealedToken = r.refresh_sealed ?? r.access_sealed;
-  // A token that does not open here (the company's own key refuses) can't ask for anything: then only the page says what to do.
-  const token = p.revokeUrl && sealedToken ? await ringOf(env).then((key) => unseal(sql, key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"))).catch(() => null) : null;
+  const p = OAUTH_PROVIDERS[provider], token = await tokenToAsk(sql, env, r);
   await sql.batch([endStatement(tenantId, provider, "owner", now), ...(p.revokeUrl ? [await keepToEnd(sql, env, tenantId, provider, r.account_ref, token, now)] : [])]);
   const revoked = p.revokeUrl !== null && token !== null && (await askToEnd(sql, env, tenantId, provider, now)) === "ended";
   logEvent("info", "oauth_disconnected", { tenant: tenantId, provider, revoked }, now);
-  const names: Record<OAuthProviderName, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks", exact: "Exact Online" };
   const left = revoked ? null : (await leftAtProvider(sql, tenantId, provider, { reason: "owner", at: now.toISOString() }, now))?.state;
   const note = provider === "airwallex"
     ? "Purser no longer holds a token for this account. Also remove Purser under connected apps in Airwallex's own settings: Airwallex documents no way for an app to end the connection itself."
     : provider === "exact"
       ? "Purser no longer holds a token. Exact Online documents no revocation for apps: also remove Purser under the app permissions in Exact Online's security centre."
       : revoked ? null : left === "trying"
-        ? `The connection is ended in Purser. ${names[provider]} did not confirm it yet: Purser asks again by itself for ${KEEP_DAYS} days, and you can also remove Purser in ${names[provider]}'s settings.`
-        : `The connection is ended in Purser. ${names[provider]} did not confirm it: also remove Purser in ${names[provider]}'s settings.`;
+        ? `The connection is ended in Purser. ${PROVIDER_NAME[provider]} did not confirm it yet: Purser asks again by itself for ${KEEP_DAYS} days, and you can also remove Purser in ${PROVIDER_NAME[provider]}'s settings.`
+        : `The connection is ended in Purser. ${PROVIDER_NAME[provider]} did not confirm it: also remove Purser in ${PROVIDER_NAME[provider]}'s settings.`;
   return { disconnected: true, revoked_at_provider: revoked, note };
 }
 

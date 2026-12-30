@@ -622,7 +622,7 @@ export default {
     // two weeks later (one whose request has no answer yet waits, and the owner is told so), and the receipts of those whose data is gone.
     const pilotEnds = async () => {
       try {
-        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine, connect: env.connect }, new Date());
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
