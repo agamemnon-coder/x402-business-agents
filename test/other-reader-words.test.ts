@@ -222,6 +222,22 @@ describe("who gets the data", () => {
     expect([up.status, up.json.code]).toEqual([403, "transfer_record_missing"]);
   });
 
+  it("open for a made-up company alone: named by the sandbox's owner, and made as a sandbox company", async () => {
+    const own = testCloud(), M = await own.tenant("made-up", { sandbox: true, agreement: false }), N = await own.tenant("not-named", { sandbox: true }), P = await own.tenant("made-up-plain"), now = own.clock.now, { sql } = own.env;
+    try {
+      const on = (names: string[]) => { forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(READER, names) }); };
+      on(["made-up", "made-up-plain"]);
+      await expect(requireOwnInvoicesOpen(sql, M.id, now)).resolves.toBeUndefined();
+      // Not named, or named and with real account numbers in it: closed as every company there.
+      for (const t of [N, P]) await expect(requireOwnInvoicesOpen(sql, t.id, now), t.id).rejects.toMatchObject({ code: "transfer_record_missing" });
+      on([]);
+      await expect(requireOwnInvoicesOpen(sql, M.id, now)).rejects.toMatchObject({ code: "transfer_record_missing" });
+      // On the live product there is no such list: a sandbox company of that name has no agreement, and stays closed.
+      forgetDeployment(); useDeployment({});
+      await expect(requireOwnInvoicesOpen(sql, M.id, now)).rejects.toMatchObject({ code: "agreement_missing" });
+    } finally { own.close(); }
+  });
+
   it("the register's row may not say that it is not in use once it is recorded as whole", () => {
     const row = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string }[] }).providers.find((p) => p.id === AZURE);
     if (fallbackRecorded(AZURE)) expect(JSON.stringify(row)).not.toMatch(/No company uses it|once switched on|is planned/); else expect(JSON.stringify(row)).toMatch(/No company uses it/);

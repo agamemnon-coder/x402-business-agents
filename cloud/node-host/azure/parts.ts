@@ -1,0 +1,162 @@
+// Everything of Azure's and Microsoft's this server can have, in one place (../main.ts): their settings, and the order in which
+// they start and stop. Each part has a page in infra/azure/services/; docs/azure.md has the list, the prices and the switches.
+//
+// A part is off when none of its settings is there. Half set, wrong or misspelled: the server does not start, and names every
+// problem of every part at once, never a value.
+//
+// THE ORDER
+//   before all else   the vault opens the server's own keys (./vault.ts): the settings are read from what it opened
+//   before the files  who reads the invoices, and who keeps the data: one answer, given to the engines and to the Worker
+//   with the lease    the monitor, so the log of whatever starts after it reaches Azure
+//                     Copilot, Microsoft 365, Teams: they change the Worker's routes and its page, so before the first
+//                     request. Teams after Microsoft 365: it adds its card to that one's
+//                     the mail, and last the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
+//                     work in begins when everything that deals with it is there
+//
+// WHAT A PART CANNOT DO. None is asked before a payment, so none can make one pass or hold one up. One that does not start is said
+// (azure_part_not_started) and the server goes on without it, with one exception: Copilot. Its part only takes rights away from
+// a token, and without it that token would have them. One that fails later says so in its own words and tries again.
+//
+// A NEW PART: its settings in readParts, its start in startParts at the place its needs give it, its module in
+// infra/azure/parts.bicep, its line in infra/azure/parts.json. Four follow: Prompt Shields belong to who reads (elsewhere);
+// the copy of the audit chain that can refuse a payment belongs to the engines' environment, before the files are opened, and
+// there it has to refuse when it does not know; the proof ledger and the fraud lab start after Teams.
+import { PILOT_CLAUDE_CAPS } from "../../src/pilotReads.js";
+import type { Elsewhere } from "../../src/aiReader.js";
+import { logEvent } from "../../src/log.js";
+import type { Sql } from "../../src/store.js";
+import type { Bindings } from "../../src/worker.js";
+import { azureElsewhere } from "../../../src/azure/elsewhere.js";
+import { readersFor, type AzureReaders } from "../../../src/azure/readers.js";
+import { managedIdentity, type TokenSource } from "../managedIdentity.js";
+import { MADE_UP, readSettings, SettingsRefusedHere, type Settings } from "../settings.js";
+import { CopilotSettingsRefused, readCopilotSettings } from "./copilotSettings.js";
+import { azureEvents, eventsToken, readEventsSettings, type EventsSettings } from "./events.js";
+import { M365SettingsRefused, readM365Settings, GUID, type M365Settings } from "./m365Settings.js";
+import { azureMail, mailTokens, readMailSettings, type AzureMail, type MailHandlers, type MailSettings } from "./mail.js";
+import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, type MonitorSettings } from "./monitor.js";
+import { readTeamsSettings, TeamsSettingsRefused, type TeamsSettings } from "./teamsSettings.js";
+
+type Env = Record<string, string | undefined>;
+
+export interface PartsSettings {
+  /** What AZURE_READERS says (../../../src/azure/settings.ts), and the identity that may ask them. */
+  readers: { text: string; identity: string } | null;
+  monitor: MonitorSettings | null;
+  copilot: boolean;
+  m365: M365Settings | null;
+  teams: TeamsSettings | null;
+  mail: MailSettings | null;
+  events: EventsSettings | null;
+  /** The companies the owner says are made up: only those take invoices in here (../../src/pilotAgreement.ts). */
+  madeUp: readonly string[];
+}
+
+/** What each part refuses its settings with: every one has the problems in words. */
+const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused, CopilotSettingsRefused] as const;
+/** The settings that begin so are read by a part, which refuses the ones it does not know. */
+const OF_A_PART = /^AZURE_(?:MAIL|EVENTS|MONITOR)_|^AZURE_READERS(?:_IDENTITY)?$/;
+
+function readReaders(env: Env): PartsSettings["readers"] {
+  const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
+  if (!text && !identity) return null;
+  const problems: string[] = [];
+  if (!text) problems.push("AZURE_READERS is not set, and AZURE_READERS_IDENTITY is (the two readers: src/azure/settings.ts)");
+  if (!identity) problems.push("AZURE_READERS_IDENTITY is not set, and AZURE_READERS is (the client id of the server's managed identity)");
+  else if (!GUID.test(identity)) problems.push("AZURE_READERS_IDENTITY is not the client id of a managed identity");
+  // Read once here with nobody to ask, for what is wrong with it.
+  if (text) try { theReaders(text, () => ({ get: () => Promise.reject(new Error("not asked here")), forget: () => undefined })); } catch (e) { problems.push((e as Error).message); }
+  if (problems.length) throw new SettingsRefusedHere(problems);
+  return { text, identity };
+}
+const theReaders = (text: string, tokens: (audience: string) => TokenSource): AzureReaders => readersFor({ AZURE_READERS: text }, tokens, { actionMicros: PILOT_CLAUDE_CAPS.action_micros });
+
+function readMadeUp(env: Env): readonly string[] {
+  const all = (env[MADE_UP] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!all.every((s) => /^[a-z0-9][a-z0-9-]{1,40}$/.test(s))) throw new SettingsRefusedHere([`${MADE_UP} is not a list of companies' short names (bakery-test, garage-test)`]);
+  return all;
+}
+
+/** The settings of every part, or a SettingsRefusedHere with every problem at once. */
+export function readParts(env: Env): PartsSettings {
+  const problems: string[] = [];
+  const read = <T>(of: (env: Env) => T): T | null => {
+    try { return of(env); } catch (e) {
+      if (!REFUSALS.some((R) => e instanceof R)) throw e;
+      problems.push(...(e as SettingsRefusedHere).problems);
+      return null;
+    }
+  };
+  const p = {
+    readers: read(readReaders), monitor: read(readMonitorSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
+    mail: read(readMailSettings), events: read(readEventsSettings), madeUp: read(readMadeUp) ?? [],
+  };
+  // No part looks at a name that is almost its own (AZURE_MIAL_BUS), so it is looked for here.
+  for (const n of Object.keys(env).sort()) if (n.startsWith("AZURE_") && env[n]?.trim() && !OF_A_PART.test(n)) problems.push(`${n} is no setting of this server`);
+  // Asked of the names: where Microsoft 365 is half set, that is what is said.
+  if (p.events && !p.m365 && !Object.keys(env).some((n) => n.startsWith("PURSER_AZURE_M365_") && env[n]?.trim())) problems.push("AZURE_EVENTS_* is set and PURSER_AZURE_M365_* is not: there is no mailbox to hear of");
+  if (problems.length) throw new SettingsRefusedHere(problems);
+  return p;
+}
+
+/** The server's own settings and those of its parts, with every problem of both at once. For the first start (../main.ts init) no part is read: it answers nobody. */
+export function readAll(env: Env, o: { serves: boolean }): { s: Settings; parts: PartsSettings | null } {
+  const problems: string[] = [];
+  const read = <T>(of: () => T): T | null => { try { return of(); } catch (e) { if (!(e instanceof SettingsRefusedHere)) throw e; problems.push(...e.problems); return null; } };
+  const s = read(() => readSettings(env, o)), parts = o.serves ? read(() => readParts(env)) : null;
+  if (problems.length || !s) throw new SettingsRefusedHere(problems);
+  return { s, parts };
+}
+
+export interface PartsStart {
+  worker: MailHandlers;
+  /** The Worker's, whole: they are the ones a mail is taken in with. */
+  bindings: Bindings;
+  sql: Sql;
+  ledgers: () => CompanyLedger[];
+}
+export interface Parts {
+  /** Who reads and who keeps the data. The one function, for the engines' environment and for the Worker's bindings both. */
+  elsewhere: () => Elsewhere;
+  /** What the parts give the Worker. */
+  bindings: Partial<Pick<Bindings, "INBOX_QUEUE" | "MAIL_DOMAIN">>;
+  /** Once, with the lease, before the page is made and the first request is served. */
+  start(o: PartsStart): Promise<{ /** Nothing new is begun; over when what is under way is. How long that may take is the caller's to say. */ stop(): Promise<void> }>;
+}
+
+/** Before the environment is emptied (../settings.ts keepOnly): the managed identity is asked with what is in it. */
+export function azureParts(p: PartsSettings): Parts {
+  const entra = (proof: M365Settings["proof"]): TokenSource | null => ("identity" in proof ? managedIdentity({ resource: "api://AzureADTokenExchange", clientId: proof.identity }) : null);
+  const readers = p.readers && theReaders(p.readers.text, (resource) => managedIdentity({ resource, clientId: p.readers!.identity }));
+  // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
+  if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
+  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp);
+  const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
+  const tokens = { monitor: p.monitor && monitorToken(p.monitor), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof) };
+
+  return {
+    elsewhere, bindings: mail?.bindings ?? {},
+    start: async ({ worker, bindings, sql, ledgers }) => {
+      const running: { stop(): Promise<void> }[] = [];
+      const begin = async <T extends { stop(): Promise<void> }>(part: string, start: () => T | Promise<T>): Promise<T | null> => {
+        try { const t = await start(); running.push(t); return t; } catch (e) {
+          logEvent("error", "azure_part_not_started", { part, error: e });
+          return null;
+        }
+      };
+      const { monitor, m365, teams, events } = p;
+      if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers }).start());
+      // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
+      if (p.copilot) (await import("./copilot.js")).startCopilot();
+      const boxes = m365 && await begin("m365", async () => (await import("./m365.js")).startM365({ settings: m365, bindings, proof: tokens.m365, clock: !events }));
+      if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams }));
+      if (mail) await begin("mail", () => mail.start(worker, bindings));
+      if (events && boxes) {
+        const heard = await begin("events", () => azureEvents({ settings: events, token: tokens.events!, sql, mailboxes: boxes.mailboxes }).start());
+        // The notices bring the mailboxes' clock along. Without them the mailboxes need their own, or no invoice comes in.
+        if (!heard) boxes.alone();
+      }
+      return { stop: async () => { await Promise.allSettled(running.map((r) => r.stop())); } };
+    },
+  };
+}

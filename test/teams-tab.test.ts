@@ -1,18 +1,15 @@
 // Purser's tab in Microsoft Teams: who may read what waits, with what, for how long, and how it ends (cloud/node-host/azure/teams.ts,
 // teamsToken.ts, teamsTies.ts, teamsView.ts, teamsTab.ts, teamsSettings.ts). The refusals first. Microsoft is a stand-in
 // (./support/fakeTeams.ts); no network.
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEAMS_NAMES, readTeamsSettings, TeamsSettingsRefused } from "../cloud/node-host/azure/teamsSettings.js";
 import { TEAMS_JS } from "../cloud/node-host/azure/teamsTab.js";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import type { TabAnswer } from "../cloud/node-host/azure/teamsView.js";
-import { readSettings, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { ANNA, audit, BORIS, FakeTeams, invoice, TEAMS_APP, TEAMS_DIRECTORY, TEAMS_SETTINGS, tie, withTeams } from "./support/fakeTeams.js";
-import { SETTINGS } from "./support/nodeHttpHost.js";
 
 let c: TestCloud, ms: FakeTeams, t: Awaited<ReturnType<typeof withTeams>>, A: TestTenant, B: TestTenant;
 beforeEach(async () => {
@@ -49,17 +46,6 @@ describe("its settings", () => {
     expect(e).toBeInstanceOf(TeamsSettingsRefused);
     expect(e!.message).toContain(words);
     for (const value of ["a-made-up-client-secret", TEAMS_APP, TEAMS_DIRECTORY, "graph"]) expect(e!.message).not.toContain(value);
-  });
-});
-
-describe("whether a server switches it on", () => {
-  const file = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), SAID = "No server switches it on yet";
-  it("the pages say that none does as long as none does, and not a day longer", () => {
-    const starts = /\bstartTeams\(/.test(file("cloud/node-host/main.ts"));
-    let known = true;
-    try { readSettings({ ...SETTINGS, [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: "a-made-up-client-secret", [TEAMS_NAMES.notices]: "bot" }); } catch (e) { known = !(e instanceof SettingsRefusedHere && e.problems.some((p) => p.includes("PURSER_AZURE_TEAMS_"))); }
-    expect(known, "main.ts and settings.ts know this part together, or neither does").toBe(starts);
-    for (const f of ["infra/azure/services/teams.md", "integrations/teams/README.md"]) expect(file(f).includes(SAID), f).toBe(!starts);
   });
 });
 

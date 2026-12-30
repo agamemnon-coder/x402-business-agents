@@ -31,7 +31,7 @@ import { transferCheckOld, transferGaps, type TransferRow } from "../../src/comp
 import { randomToken } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { logEvent } from "./log.js";
-import { PilotRefused } from "./pilot.js";
+import { companyMode, PilotRefused } from "./pilot.js";
 import { companyClaudeOff } from "./pilotReads.js";
 import type { Sql } from "./store.js";
 import { missingAgreements, providerName } from "./subprocessorAgreements.js";
@@ -279,7 +279,13 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
   if (isDemoTenant(tenantId)) return { state: "open", old: [] };
   // Where another company keeps the data (./aiReader.ts), neither the agreement nor an owner's consent names who gets the invoice: closed, whatever is on record.
-  if (elsewhere()) return { state: "transfer_record_missing", provider: keeperRow(), gaps: ["its name in the agreement and the consent"], old: [] };
+  // Open only for a made-up company: one its host's owner named as that, and a sandbox company, which takes test accounts alone (./pilot.ts).
+  const there = elsewhere();
+  if (there && there.madeUp.length) {
+    const slug = (await sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [tenantId]))?.slug;
+    if (slug && there.madeUp.includes(slug) && (await companyMode(sql, tenantId))?.sandbox) return { state: "open", old: [] };
+  }
+  if (there) return { state: "transfer_record_missing", provider: keeperRow(), gaps: ["its name in the agreement and the consent"], old: [] };
   if (isTryTenant(tenantId)) return { state: "open", old: [] };
   const agreement = await agreementOf(sql, tenantId);
   if (!agreement) return { state: "agreement_missing", old: [] };

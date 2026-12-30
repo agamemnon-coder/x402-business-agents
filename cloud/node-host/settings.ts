@@ -11,6 +11,9 @@ import { resolve } from "node:path";
 import { ENGINE_MODE } from "../src/engine/client.js";
 import { RP_HOSTS } from "../src/hostOrigin.js";
 import type { Bindings } from "../src/worker.js";
+import { COPILOT_NAME } from "./azure/copilotSettings.js";
+import { M365_NAMES } from "./azure/m365Settings.js";
+import { TEAMS_NAMES } from "./azure/teamsSettings.js";
 
 /** Each made with `openssl rand -base64 32`, new for this deployment, and none of them ever one of the live cloud's. */
 export const SECRETS = {
@@ -30,8 +33,12 @@ const HANDED_ON = ["ORIGIN", "RP_ID", "ADMIN_KEYS", "ADMIN_MAIL", "SECURITY_ALAR
   "SESSION_SECRET_PREVIOUS", "OAUTH_TOKEN_KEY_PREVIOUS", "OAUTH_TOKEN_KEY_NEXT", "OAUTH_TOKEN_KEY_NEXT_ID", "PURSER_DEK_PQ_KEY_PREVIOUS", "PURSER_DEK_PQ_KEY_NEXT", "PURSER_DEK_PQ_KEY_NEXT_ID",
   "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS", "PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS", "PURSER_SEALING_KEYS_LOST"] as const satisfies readonly (keyof Bindings)[];
 
-/** This host's own. */
-const OWN = ["PORT", "PURSER_HOST_ADDRESS", "PURSER_DATA_DIR", "PURSER_TRUSTED_PROXIES", "PURSER_HOST_IN_EU", "PURSER_LEASE_BLOB", "PURSER_LEASE_IDENTITY"] as const;
+/** The made-up companies of this sandbox (./azure/parts.ts). */
+export const MADE_UP = "PURSER_AZURE_MADE_UP_COMPANIES";
+
+/** This host's own. The last line's are its parts' (./azure/parts.ts reads and checks them; those that begin with AZURE_ too). */
+const OWN = ["PORT", "PURSER_HOST_ADDRESS", "PURSER_DATA_DIR", "PURSER_TRUSTED_PROXIES", "PURSER_HOST_IN_EU", "PURSER_LEASE_BLOB", "PURSER_LEASE_IDENTITY",
+  ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP] as const;
 
 /**
  * Fixed, whatever the environment says: test money, no demo company, and no file or data key read that is less protected

@@ -1,22 +1,14 @@
 // The Copilot agent through the Node host's own start (cloud/node-host/main.ts), as a program in a process of its own: with
 // PURSER_AZURE_COPILOT on, a token given to an agent at Microsoft is held to its ten tools; without it the routes are left alone; any
-// other word keeps the server from starting. The host is built with the lines of ./support/copilotWiring.ts, or with its own once it
-// has them; and until it has them, the page says so. Made-up keys, no network.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+// other word keeps the server from starting. Made-up keys, no network.
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { COPILOT_NAME, COPILOT_TOOLS, MICROSOFT_RETURN } from "../cloud/node-host/azure/copilotSettings.js";
-import { readSettings, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { ask, consentOf, form, VERIFIER } from "./support/copilotDesk.js";
-import { wiringPlugin } from "./support/copilotWiring.js";
-import { built, init, serve, SETTINGS, type Server } from "./support/nodeHttpHost.js";
+import { built, init, serve, type Server } from "./support/nodeHttpHost.js";
 import { workerdPeople } from "./support/workerdPeople.js";
-
-vi.mock("esbuild", async (real) => {
-  const e = await real<typeof import("esbuild")>();
-  return { ...e, build: (o: import("esbuild").BuildOptions) => e.build({ ...o, plugins: [wiringPlugin, ...(o.plugins ?? [])] }) };
-});
 
 const root = mkdtempSync(join(tmpdir(), "purser-copilot-host-")), data = join(root, "data"), started: Server[] = [];
 let app: string, at: Server, adminKeys: string, agent: string;
@@ -64,14 +56,5 @@ describe("the server's own switch", { timeout: 120_000 }, () => {
     expect((await s.gone).code).toBe(2);
     expect(s.said).toContain(`${COPILOT_NAME} is on, or not set`);
     expect(s.said).not.toContain("a-value");
-  });
-});
-
-describe("the page with the owner's steps", () => {
-  it("says that the switch is not there exactly as long as this repository's server refuses it", () => {
-    const text = readFileSync("infra/azure/services/copilot.md", "utf8"), takes = (env: Record<string, string>): boolean => { try { readSettings(env); return true; } catch (e) { if (e instanceof SettingsRefusedHere) return false; throw e; } };
-    expect(takes(SETTINGS)).toBe(true);
-    // Once the server takes it, these three have to go from the page; before that, each has to stand: at the top, at its promises, at step 1.
-    expect(text.split("**Not joined yet.**")).toHaveLength(takes({ ...SETTINGS, [COPILOT_NAME]: "on" }) ? 1 : 4);
   });
 });

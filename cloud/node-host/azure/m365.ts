@@ -29,8 +29,9 @@ import { d1Sql, type Blobs, type Sql } from "../../src/store.js";
 import type { EngineApi } from "../../src/engine/api.js";
 import { alertsOf, type Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
+import type { Mailboxes } from "./events.js";
 import { M365_CARD_JS } from "./m365Card.js";
-import { CONNECTION_TABLES, Connections, PARTS, type Part } from "./m365Connection.js";
+import { CONNECTION_TABLES, Connections, isPart, PARTS, type Part } from "./m365Connection.js";
 import { FILE_TABLES, FilesOut } from "./m365Files.js";
 import { Graph, GRAPH_ID, GraphRefused, type Fetch } from "./m365Graph.js";
 import { MAIL_TABLES, mailFolders, MailIn } from "./m365Mail.js";
@@ -45,7 +46,7 @@ export interface M365Deps {
   settings: M365Settings; origin: string; sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; proof: TokenSource | null; tell: OwnerNoticeEnv;
   fetch?: Fetch; now?: () => Date;
 }
-export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void> }
+export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void>; /** For the notices from Microsoft (./events.ts). */ mailboxes: Mailboxes }
 
 const RUN_TABLE = "CREATE TABLE IF NOT EXISTS m365_runs (tenant_id TEXT PRIMARY KEY, at TEXT NOT NULL, trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID";
 /** Every table that holds something of a company's; a company that is gone from `tenants`, or closed, leaves none of it. */
@@ -232,7 +233,20 @@ export function m365(d: M365Deps): M365 {
       return new Response(bytes as BodyInit, { status: 200, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="purser-${month}.xlsx"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     } },
   ];
-  return { routes, round, run };
+  const mailboxes: Mailboxes = {
+    list: async () => (await sql.all<{ tenant_id: string; folder_id: string; parts: string }>("SELECT c.tenant_id, f.folder_id, c.parts FROM m365_connections c JOIN tenants t ON t.id = c.tenant_id JOIN m365_folders f ON f.tenant_id = c.tenant_id WHERE c.status = 'connected' AND t.closed_at IS NULL ORDER BY c.tenant_id"))
+      .filter((r) => r.parts.split(" ").filter(isPart).includes("mail")).map((r) => ({ tenantId: r.tenant_id, folderId: r.folder_id })),
+    token: (t, o) => connections.token(t, o),
+    look: async (t) => {
+      // One that goes on may have asked for the new mails already: the look that was asked for begins after it.
+      await going.get(t)?.catch(() => undefined);
+      const held = await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [t]);
+      if ((held && held.not_before > now().getTime()) || (await freezeState(sql)).on) return;
+      await run(t);
+    },
+    round,
+  };
+  return { routes, round, run, mailboxes };
 }
 
 const NOTICES: Record<string, string> = {
@@ -247,7 +261,7 @@ const EVERY_MS = 2 * 60_000;
  * Switches it on in this process, once, before the first request: its tables, its routes among the Worker's, its card on the
  * console's page and its clock. `stop`: no new round, and the one under way is waited for.
  */
-export async function startM365(o: { settings: M365Settings; bindings: Bindings; proof: TokenSource | null; everyMs?: number }): Promise<{ stop(): Promise<void> }> {
+export async function startM365(o: { settings: M365Settings; bindings: Bindings; proof: TokenSource | null; everyMs?: number; /** False: ./events.ts calls the round. */ clock?: boolean }): Promise<{ mailboxes: Mailboxes; /** Gives it its own clock after all: ./events.ts did not start. */ alone(): void; stop(): Promise<void> }> {
   const b = o.bindings, sql = d1Sql(b.DB);
   await useSealingKeys(b, sql).ready();
   const engine = engineStubs(b.ENGINE as EngineNamespace, placementLookup(sql));
@@ -259,10 +273,11 @@ export async function startM365(o: { settings: M365Settings; bindings: Bindings;
   for (const r of ["POST /v1/m365/finish", "DELETE /v1/m365", "POST /v1/m365/mail", "POST /v1/m365/files"]) SECURITY_ROUTES[r] = "access.change";
   SECURITY_ROUTES["GET /v1/m365/workbook/{month}"] = "data.export";
   MORE_IN_CONSOLE.connections = M365_CARD_JS;
-  let under: Promise<void> | null = null;
-  const timer = setInterval(() => {
+  let under: Promise<void> | null = null, timer: ReturnType<typeof setInterval> | undefined;
+  const alone = (): void => { timer ??= setInterval(() => {
     under ??= it.round().catch((e: unknown) => { logEvent("error", "m365_round_failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }).finally(() => { under = null; });
-  }, o.everyMs ?? EVERY_MS);
+  }, o.everyMs ?? EVERY_MS); };
+  if (o.clock !== false) alone();
   logEvent("info", "m365_on", { proof: "secret" in o.settings.proof ? "secret" : "identity" });
-  return { stop: async () => { clearInterval(timer); await under; } };
+  return { mailboxes: it.mailboxes, alone, stop: async () => { clearInterval(timer); await under; } };
 }

@@ -13,9 +13,10 @@ const KEEPS = /(Runs Purser and keeps your data|Keeps everything Purser holds fo
 /** The end of the row about deleted e-mail, about copies that nothing makes there. */
 const COPIES = / (?:The backups keep a deleted message|De back-ups bewaren een verwijderd bericht)[^"]*/g;
 
-export function azureElsewhere(reader: Elsewhere["reader"]): () => Elsewhere {
+/** `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
+export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = []): () => Elsewhere {
   const it: Elsewhere = {
-    reader,
+    reader, madeUp,
     named: (text) => {
       const t = text.replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
         .replace(KEEPS, reader ? "$1, and its AI reads the invoices until your company turns that off" : "$1").replace(BEWAART, reader ? "$1, en de AI ervan leest de facturen tot je bedrijf dat uitzet" : "$1")

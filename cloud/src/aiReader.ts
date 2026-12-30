@@ -13,6 +13,8 @@ export const AZURE = "microsoft-azure";
 export interface Elsewhere {
   /** The reader in Claude's place, or null where Claude reads there too. */
   reader: OtherReader | null;
+  /** The companies there that are made up, by their short names: their invoices are nobody's, so no agreement is asked (./pilotAgreement.ts). */
+  madeUp: readonly string[];
   /** A sentence of ours with the right names in it. */
   named(text: string): string;
   /** What is true of copies there, for the row about backups. */

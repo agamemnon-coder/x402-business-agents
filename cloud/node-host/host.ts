@@ -21,6 +21,7 @@ import type { HostEnv } from "../src/engine/hostWorker.js";
 import type { CompanyEngine, EngineAnswer } from "../src/engine/object.js";
 import { logEvent } from "../src/log.js";
 import { d1Sql, type D1Like } from "../src/store.js";
+import type { CompanyLedger } from "./azure/monitor.js";
 import { fileD1 } from "./d1.js";
 import { LeaseKeeper, type LeaseOptions, type LeaseStore } from "./lease.js";
 import { LedgerRefused, openLedgerFile } from "./ledgerFile.js";
@@ -229,6 +230,15 @@ export class NodeHost {
     this.companies.set(id, live);
     this.arm(live);
     return live;
+  }
+
+  /** Every company this host has a file for, for a read only (./azure/monitor.ts); null where its file is not open here: refused, held, or failed. */
+  ledgers(): CompanyLedger[] {
+    if (this.over) throw new Error(this.over);
+    return (this.list.prepare("SELECT name FROM files WHERE name <> 'cloud' ORDER BY name").all() as { name: string }[]).map(({ name }) => {
+      const s = this.companies.get(name)?.storage;
+      return { company: name, read: s?.open ? (query) => s.sql.exec(query).toArray() : null };
+    });
   }
 
   private isListed(name: string): boolean { return this.list.prepare("SELECT 1 FROM files WHERE name = ?").get(name) !== undefined; }
