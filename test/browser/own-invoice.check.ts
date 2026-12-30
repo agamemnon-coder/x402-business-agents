@@ -22,6 +22,7 @@ import { makePasskey, onWelcome } from "./pilotEnter.js";
 import { TRY_DEMO_DEFAULTS, withoutPqRequirement } from "../../src/policy/companyDefaults.js";
 import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
+import { inScript } from "../support/inScript.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
 const shots = process.argv[2] ?? "", langs = process.argv[3] ? [process.argv[3] as "en" | "nl"] : (["nl", "en"] as const), SLOW = Number(process.env.CHECK_SLOW ?? 1);
@@ -76,7 +77,7 @@ async function onPhone(lang: "en" | "nl", [width, height]: (typeof PHONES)[numbe
   const words = async (x: string) => (await page.innerText(x)).replace(/\s+/g, " "), shot = async (name: string) => { for (const colorScheme of ["dark", "light"] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(500); ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `phone ${width}x${height} ${name} fits, ${colorScheme}, ${lang}`); if (shots) await page.screenshot({ path: join(shots, `${lang}-m${height}-${name}-${colorScheme}.png`) }); } };
   const box = (sel: string) => page.locator(sel).first().boundingBox(), above = async (sel: string) => { const b = await box(sel), nav = (await box("#btabs"))?.y ?? height; return !!b && b.y >= 0 && b.y + b.height <= nav; };
   /** Seen: in view, and nothing lies over it (its top, its middle and its bottom answer as itself). */
-  const free = async (sel: string) => await above(sel) && await page.evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}),r=e.getBoundingClientRect();return [r.top+2,r.top+r.height/2,r.bottom-2].every((y)=>{const at=document.elementFromPoint(r.left+Math.min(20,r.width/2),y);return !!at&&(e.contains(at)||at.contains(e))})})()`) as boolean, tall = height > 760, at = `phone ${width}x${height}`;
+  const free = async (sel: string) => await above(sel) && await page.evaluate(`(()=>{const e=document.querySelector(${inScript(sel)}),r=e.getBoundingClientRect();return [r.top+2,r.top+r.height/2,r.bottom-2].every((y)=>{const at=document.elementFromPoint(r.left+Math.min(20,r.width/2),y);return !!at&&(e.contains(at)||at.contains(e))})})()`) as boolean, tall = height > 760, at = `phone ${width}x${height}`;
   /** The button: in reach at once on the tall one; under what was found on the others, and all of it in view once one is there. */
   const reach = async () => { if (!tall) { await page.locator("#own-go").scrollIntoViewIfNeeded(); await page.waitForTimeout(200); } return await free("#own-go") && await above("#own-ok"); };
   await page.addInitScript(`if(self.origin!=='null')localStorage.setItem('purser.cloud.language','${lang}')`); await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page, { ten: false }); await makePasskey(page);

@@ -18,6 +18,7 @@ import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
 import { pilotPack, planOf } from "../../src/sandbox/generator.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
+import { inScript } from "../support/inScript.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
 const PORT = 8400 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
@@ -46,8 +47,6 @@ let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const browser = await chromium.launch(), errors: string[] = [];
 const names = ["Bergtex Textil GmbH", "Duinwater Levering N.V.", "Stockline Data GmbH", "Kvistlund Papir ApS", "Moorgate Freight Ltd"];
-/** A value as a script may hold it: what could end the script or a line of it is written as a code. */
-const inScript = (v: unknown): string => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 /** What the server would plan: papers, the first three of one supplier's country, the third with another account. */
 const planned = (n: number) => names.slice(0, n).map((name, i) => ({ k: i + 1, key: `p-${i + 1}`, supplier: { name, city: "Haarlem", country: "NL", vat_id: `NL81234567${i}B01` }, invoice_no: `2026-51${i}`, issue_date: "2026-12-17", due_date: "2027-01-16", currency: "EUR",
   lines: [{ description: "Cotton fabric, 12 metres", net: "200.00" }, { description: "Transport", net: "52.00" }], subtotal: "252.00", tax: "52.92", total: i === 3 ? "655.34" : "304.92", account_ending: i === 2 ? "4931" : "3000", reference: "", after: null }));

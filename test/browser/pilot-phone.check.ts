@@ -17,6 +17,7 @@ import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { ownPdf, plumber } from "../fakes/ownInvoices.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 import { onWelcome } from "./pilotEnter.js";
+import { inScript } from "../support/inScript.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
 const shots = process.argv[2] ?? "", langs = process.argv[3] ? [process.argv[3] as "en" | "nl"] : (["en", "nl"] as const), SLOW = Number(process.env.CHECK_SLOW ?? 1);
@@ -54,8 +55,8 @@ async function walk(lang: "en" | "nl"): Promise<void> {
   const { ctx, page } = await phone(), words = async (s: string, p: Page = page) => (await p.innerText(s)).replace(/\s+/g, " ");
   const shot = async (name: string, p: Page = page) => { ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${name} fits, ${tag}`); if (shots) await p.screenshot({ path: join(shots, `${tag}-${name}.png`) }); };
   /** All of it in view: above the tab bar, and nothing over it. */
-  const inView = (s: string, p: Page = page) => p.evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(s)});if(!e)return false;const r=e.getBoundingClientRect(),n=document.querySelector('#btabs'),f=n&&n.getBoundingClientRect(),floor=f&&f.height?f.top:innerHeight,at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>0&&r.top>=0&&r.bottom<=floor+1&&!!at&&(e.contains(at)||at.contains(e))})()`) as Promise<boolean>;
-  const to = async (h: string, s: string) => { await page.evaluate(`(()=>{if(location.hash===${JSON.stringify(h)})route();else location.hash=${JSON.stringify(h)}})()`); await page.waitForTimeout(250); await page.waitForSelector(s); await page.waitForTimeout(700); };
+  const inView = (s: string, p: Page = page) => p.evaluate(`(()=>{const e=document.querySelector(${inScript(s)});if(!e)return false;const r=e.getBoundingClientRect(),n=document.querySelector('#btabs'),f=n&&n.getBoundingClientRect(),floor=f&&f.height?f.top:innerHeight,at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>0&&r.top>=0&&r.bottom<=floor+1&&!!at&&(e.contains(at)||at.contains(e))})()`) as Promise<boolean>;
+  const to = async (h: string, s: string) => { await page.evaluate(`(()=>{if(location.hash===${inScript(h)})route();else location.hash=${inScript(h)}})()`); await page.waitForTimeout(250); await page.waitForSelector(s); await page.waitForTimeout(700); };
 
   // --- Inside another app: where to open it, on the first page; the link on the button is whole, and nothing used it up. ---
   const link = await firm(`phone-${lang}`), app = await phone({ userAgent: P.app });

@@ -6,6 +6,7 @@ import { SIGNIN_WORDS } from "../cloud/src/consoleSignIn.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
+import { inScript } from "./support/inScript.js";
 
 const ORIGIN = "https://app.example", RPID = "app.example";
 const settle = async () => { for (let n = 0; n < 40; n++) await new Promise((r) => setTimeout(r, 0)); };
@@ -117,7 +118,7 @@ describe.each(["en", "nl"] as const)("the link of an invite (%s)", (lang) => {
   /** The start page as the link opens it; what the server says of its key; what was asked. */
   const opened = (says: PageAnswer, o: Partial<PageRun> = {}) => {
     const asked: string[] = [], bodies: string[] = [];
-    const p = open<{ view: FakeElement; start(): void; at(): string[] }>(`({view:view(),at:()=>[location.hash,siKeep],start:()=>startView(new URLSearchParams(${JSON.stringify(LINK + lang)}))})`, { lang, ...o, answer: (m, path, body) => {
+    const p = open<{ view: FakeElement; start(): void; at(): string[] }>(`({view:view(),at:()=>[location.hash,siKeep],start:()=>startView(new URLSearchParams(${inScript(LINK + lang)}))})`, { lang, ...o, answer: (m, path, body) => {
       asked.push(`${m} ${path}`); if (body) bodies.push(body);
       return path === "/v1/me" ? says : path === "/v1/auth/challenge" ? ok({ challenge: "AAAA", challenge_id: "c1" }) : no(404, "none");
     } });

@@ -7,6 +7,7 @@ import { CO_WORDS } from "../cloud/src/consoleCompany.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
+import { inScript } from "./support/inScript.js";
 
 type J = Record<string, unknown>;
 const ORIGIN = "https://app.example", ANDROID = "Mozilla/5.0 (Linux; Android 14) Chrome/140.0.0.0 Mobile Safari/537.36", M = MESSAGES as Record<"en" | "nl", Record<string, string>>;
@@ -37,7 +38,7 @@ describe.each(["en", "nl"] as const)("a practice payment on its card (%s)", (lan
   const ENG: J = { my_passkey: { credential_id: "AA", label: "iPhone" }, my_passkeys: [{ credential_id: "AA", label: "iPhone", kind: "classical" }], cancel_window: { minutes: 0 }, alert_channels: 0 };
   const bytes = new Uint8Array([1]).buffer, CREDENTIAL = { rawId: new Uint8Array([0]).buffer, response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes }, getClientExtensionResults: () => ({}) };
   const card = async (get: () => Promise<unknown>, over: J = {}, settled: J = {}) => {
-    const c = open<{ box: FakeElement; tops: unknown[] }>(`(()=>{const tops=[];window.scrollTo=(x)=>{tops.push(x)};ME={kind:'session',scopes:['read','approve'],user:{},tenant:{}};return {tops,box:payCard({inv:{id:'AP-1',status:'waiting_cfo',currency:'EUR',proposal:${JSON.stringify({ ...P, ...over })}},eng:${JSON.stringify(ENG)},approve:true,write:false,moved:async()=>{tops.push('moved')}})}})()`, lang, {
+    const c = open<{ box: FakeElement; tops: unknown[] }>(`(()=>{const tops=[];window.scrollTo=(x)=>{tops.push(x)};ME={kind:'session',scopes:['read','approve'],user:{},tenant:{}};return {tops,box:payCard({inv:{id:'AP-1',status:'waiting_cfo',currency:'EUR',proposal:${inScript({ ...P, ...over })}},eng:${inScript(ENG)},approve:true,write:false,moved:async()=>{tops.push('moved')}})}})()`, lang, {
       credentials: { get }, answer: (m, path) => path === "/v1/engine/proposals/P-1" ? ok({ proposal: { ...P, ...over } }) : path.endsWith("/terms") ? ok({ canonical: "{}", payee_on_file: null }) : path.endsWith("/wraps") ? ok({ company_id: null, legs: [] }) : m === "POST" && path.endsWith("/approve") ? ok({ status: "approved", message: "Approved.", terms_sha256: P.terms_sha256, settled }) : path === "/v1/engine" ? ok(ENG) : { status: 404, json: { error: "none" } },
     });
     await settle();
@@ -57,7 +58,7 @@ describe.each(["en", "nl"] as const)("a practice payment on its card (%s)", (lan
   });
   it("where that line stands alone, it names the passcode and the second key itself", () => { expect(M[lang]["cs.eng.cancelled"]).toMatch(lang === "nl" ? /toegangscode.*tweede sleutel/ : /passcode.*second key/); });
   it("says nothing of a second key on a practice payment, and does on any other", () => {
-    const f = open<(plain: boolean) => FakeElement>(`(plain)=>payKeys(${JSON.stringify(ENG)},null,plain)`, lang);
+    const f = open<(plain: boolean) => FakeElement>(`(plain)=>payKeys(${inScript(ENG)},null,plain)`, lang);
     expect(f(true).textContent).toBe(lang === "nl" ? "Je tekent met Face ID." : "You sign with Face ID."); expect(f(false).textContent).toMatch(/post-(quantum|kwantum)/);
   });
   it("no offer to pay a practice invoice or a practice copy from the company's own bank; another one has it", () => {
