@@ -9,7 +9,7 @@ import { cfosBeside, keepOldPasskeyStmt, STOP_CHALLENGE, stopAsCfo } from "./cfo
 import { deploymentFor, eraseNow } from "./eraseNow.js";
 import { edgeKey } from "./netKey.js";
 import type { Decoys } from "../../src/decoys/door.js";
-import { decoyBook } from "./decoyBook.js";
+import { decoyBook, noteTried } from "./decoyBook.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { BROWSER_REPORTS_PATH, withBaseline } from "./baseHeaders.js";
@@ -3178,9 +3178,9 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
     request_id: requestId, method: req.method, route: pattern, status: res.status, ms: Date.now() - started, tenant: audit.tenant ?? null,
     caller: audit.admin ? `platform:${audit.admin}` : audit.actor ?? null, ip: truncatedIp(req.headers.get("cf-connecting-ip")) });
   // Sign-ins, refusals, limits, the admin's actions and access changes (./securityAudit.ts); the console's pages are not.
-  // A login phrase from a decoy, tried here: the same alarm as any planted key's. The answer is what it was.
-  if (env.decoys && !audit.atEdge && !audit.honeytoken) { const phrase = await env.decoys.phraseIn(req); if (phrase) { audit.honeytoken = phrase; audit.decoy = true; } }
-  if (times && (audit.atEdge || audit.decoy || pattern !== "console")) await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))(), times);
+  // A login phrase from a decoy, tried here: a row of its own beside the request's. The answer is what it was.
+  if (env.decoys && !audit.atEdge) await noteTried(env.sql, env.decoys, req, pattern, res.status, (env.now ?? (() => new Date()))());
+  if (times && (audit.atEdge || pattern !== "console")) await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))(), times);
   // What the request added to the company's history (security events, checkpoints its engine signed) to its outside
   // copies, after the answer (./evidenceSink.ts): the signed webhook and the evidence sink. Where the Worker cannot wait
   // after the answer, the daily job sends it.

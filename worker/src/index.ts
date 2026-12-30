@@ -443,7 +443,7 @@ export class RelayObject extends DurableObject<Env> implements DecoyRpc {
   private decoys?: DecoyDesk;
   private decoyDesk(): DecoyDesk {
     const relay = this.relayDesk();
-    return (this.decoys ??= new DecoyDesk(this.ctx.storage.sql, { note: (...a) => { relay.note(...a); }, env: this.env as unknown as Record<string, unknown>, fetch: (url, init) => fetch(url, init) }));
+    return (this.decoys ??= new DecoyDesk(this.ctx.storage.sql, { note: (...a) => { relay.note(...a); } }));
   }
   async decoyGiven(g: Given): Promise<{ address: number; all: number }> { return this.decoyDesk().given(g); }
   async decoyPhrase(a: { phrase: string; network: string; path: string }): Promise<void> { return this.decoyDesk().phrase(a); }

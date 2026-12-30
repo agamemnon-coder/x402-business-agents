@@ -1,8 +1,9 @@
 // Purser Cloud's side of the decoys (../../src/decoys/door.ts): the count, in the counters that every rate limit here is kept
 // in (rate_hits), and one row in the security log for a network in an hour: which path it asked first and how many pages it
 // was given. Written after the answer, for the first page of an address in an hour and then each ten, so a page itself
-// waits for no database. No alarm comes of it: the owner's phone hears only of a phrase that is used (./app.ts handle).
-import type { Book } from "../../src/decoys/door.js";
+// waits for no database. A login phrase from a page that is tried is a row too. No alarm comes of either, and no push: anybody can
+// fetch a page and try what is in it, and what a stranger can set off at will is for the log alone (./alarmPush.ts).
+import type { Book, Decoys } from "../../src/decoys/door.js";
 import { linesOf } from "../../src/decoys/hours.js";
 import { windowStart } from "../../src/lib/securityEvents.js";
 import { bump } from "./auth.js";
@@ -26,4 +27,10 @@ export async function tellDecoys(sql: Sql, now: Date): Promise<{ rows: number; p
   const lines = linesOf(over.map((r) => ({ counter: r.bucket.slice(HOURLY.length), startSec: r.window_start, pages: r.count })));
   for (const l of lines) await recordSecurityEvent(sql, { kind: "decoy.followed", ip: l.network, route: "decoy", detail: l.detail }, now);
   return { rows: lines.length, pages: lines.reduce((n, l) => n + l.pages, 0) };
+}
+
+/** A request that tries a phrase from a page: its own row beside whatever else is noted of that request, so a phrase sent along hides nothing. */
+export async function noteTried(sql: Sql, decoys: Decoys, req: Request, route: string, status: number, now: Date): Promise<void> {
+  const phrase = await decoys.phraseIn(req);
+  if (phrase) await recordSecurityEvent(sql, { kind: "decoy.tried", ip: req.headers.get("cf-connecting-ip"), route, status, detail: { phrase_id: phrase } }, now);
 }

@@ -53,10 +53,9 @@ knows a login phrase the other gave out). A program that asks for a file a carel
 pages that lead to more of them, at most 500 a day for one address and 20,000 for everybody. To switch it off at once:
 `wrangler secret put PURSER_DECOYS_STOP`, with anything in it. On the Node host both are settings of the server, read when it
 starts. The security log has one `decoy.followed` row for a network in an hour, once the hour is over: the path it asked first
-and how many pages it got; no alarm. A phrase from a decoy that somebody tries is a `honeytoken.used` event like any planted
-key's, and is told to your phone without a list: from the cloud through `OPERATOR_NTFY_URL`, from the site through the uptime
-channels, at most once an hour. It means that a program read a decoy and tried what it found, not that anything was read
-that is real. Whoever has read this code can set that push off, once an hour; the stop ends it.
+and how many pages it got; no alarm. A phrase from a decoy that somebody tries is a
+`decoy.tried` row beside the request's own: no alarm, no push, and nothing on the health page, because anybody can fetch a decoy
+and try what is in it. It means that a program read a decoy and tried what it found, not that anything real was read.
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
 `/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
