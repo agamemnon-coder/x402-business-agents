@@ -174,8 +174,8 @@ function ownDoc(pick,said){
   return {el:box,near(){if(f.style.transformOrigin&&${NARROW})box.classList.add('near')},async take(file,only){name.textContent=String(file.name||'').slice(0,120);box.classList.add('taken');if(only){wait.lastChild.textContent=owi('s_later');return}t0=setTimeout(()=>answer(ownTake({failed:'read'})),17000);buf=await file.arrayBuffer().catch(()=>null);if(!buf)return answer(ownTake({failed:'read'}));send()},
     mark(k,l){if(sent)post({type:'mark',k,label:k==='hidden'?owi(l):''})}}}
 ${/* The running part, in one place: Purser seen at work (./consoleLive.ts). The paper is what was sent; the events are followed from just before it. */""}
-${/* The invoice's own page and the lists read the cloud's copy, and the end of this one leads there with one press: asked for here, as the other upload does (30 Dec 2026: the page said "no invoice"). Who may not ask got it with the upload. Filed stays filed. */""}
-const ownListed=async()=>{if((ME&&ME.scopes||[]).includes('admin'))try{await engineCall('/v1/engine/sync',{method:'POST'})}catch(e){if(e instanceof Expired)throw e}};
+${/* The invoice's own page and the lists read the cloud's copy, and the end of this one leads there with one press: asked for here, as the other upload does (30 Dec 2026: the page said "no invoice"). Who may not ask got it with the upload, and is told no here. Filed stays filed. */""}
+const ownListed=()=>engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});
 const ownRun=(o)=>liveRun({plan:async()=>({items:o.items.map((x)=>x.sheet),next:(await api('/v1/engine/events?after=now').catch((e)=>{if(e instanceof Expired)throw e;return {next:null}})).next}),file:o.file,done:o.done,paper:o.paper});
 ${/* The paper as this device read it: who it is from, its number and the end of its account, where they were found (own: { vendor, no, end }, in this page's memory and nowhere else). */""}
 const ownSeen=(i,own)=>({...i,vendor:own.vendor||i.vendor,invoice_no:own.no||i.invoice_no,...(own.end?{account_ending:own.end}:{})});
