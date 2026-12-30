@@ -76,11 +76,12 @@ In GitHub: Settings, Environments, `azure`.
 
    ```sh
    curl -fsSLo owner.sh https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/infra/azure/owner.sh
+   bash owner.sh look
    bash owner.sh ready
    bash owner.sh values
    ```
 
-   `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh word` makes the
+   `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory. `bash owner.sh word` makes the
    word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
 3. Environment **secret** `AZURE_PARTS_VALUES`: what the parts have to be told, as one piece of JSON. It is a secret because it names people and directories; no key and no password belongs in it.

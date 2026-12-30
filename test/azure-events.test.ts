@@ -230,7 +230,7 @@ describe("the outer door, as the template has it", () => {
   });
   it("no key and no password opens the storage account or the place the package is put", () => {
     expect([given("allowSharedKeyAccess"), given("allowBlobPublicAccess"), given("publicAccess")]).toEqual([["false"], ["false"], ["'None' } }"]]);
-    for (const [r, name] of [["noScmPassword", "scm"], ["noFtpPassword", "ftp"]]) expect(bicep).toContain(`resource ${r} 'basicPublishingCredentialsPolicies' = { name: '${name}', properties: { allow: false } }`);
+    for (const [r, name] of [["noScmPassword", "scm"], ["noFtpPassword", "ftp"]]) expect(bicep).toMatch(new RegExp(`resource ${r} 'basicPublishingCredentialsPolicies' = \\{\\s*name: '${name}',?\\s+properties: \\{ allow: false \\}`));
   });
   it("the function's identity may send to this one queue and use its own storage account, and nothing else", () => {
     const roles = [...bicep.matchAll(/^resource (\w+) 'Microsoft\.Authorization\/roleAssignments@/gm)].map((m) => m[1]!);

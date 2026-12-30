@@ -250,7 +250,7 @@ parts() {
     [ -s "$WORK/setup.image" ] || push_setup
     setup_image "$(cat "$WORK/setup.image")"
   fi
-  deploy parts "$WORK/parts.parameters.json" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
+  deploy_seen parts "$WORK/parts.parameters.json" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
   for ((n = 1; n <= TRIES; n++)); do
     if az deployment group show --resource-group "$GROUP" --name "purser-parts-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
       jq '{ settings: .settings.value, secrets: .secrets.value }' "$WORK/outputs.json" > "$WORK/made.json"
@@ -398,12 +398,15 @@ deploy() { # <template> <parameters or nothing> <another name than the template'
 
 # The first time a job or the server is made, Azure may not see its identity yet and says that it cannot read the keys with it
 # (azure-container-apps issue 1174: about one in three first times, and never later). Asked again a little later, it can.
-deploy_app() { # <parameters> <another name than the template's, or nothing>
+# The same for a part whose job is given a secret of the vault by an identity made in that same deployment (`fraudlab`), and for a
+# right given to an identity that the directory does not have everywhere yet (PrincipalNotFound). And for two pieces that are asked
+# for right after what they stand on: a rule after its table, and the administrator after the database.
+deploy_seen() { # <template> <parameters> <another name than the template's, or nothing>
   local n
   for ((n = 1; ; n++)); do
-    deploy app "$1" "${2:-}" && return 0
-    [ "$n" -lt 4 ] && grep -qE 'Unable to get value using Managed identity|IdentityDoesNotExist' "$WORK/error" || return 1
-    echo "Azure does not see the new identity yet: once more in a while"
+    deploy "$1" "$2" "${3:-}" && return 0
+    [ "$n" -lt 4 ] && grep -qE 'Unable to get value using Managed identity|IdentityDoesNotExist|PrincipalNotFound|InvalidOutputTable|AadAuthOperationCannotBePerformedWhenServerIsNotAccessible' "$WORK/error" || return 1
+    echo "Azure does not see everything new yet: once more in a while"
     sleep "$((POLL * 3))"
   done
 }
@@ -688,7 +691,7 @@ app_valid() {
   app_parameters "$(cat "$WORK/server.image")"
   az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none > /dev/null 2> "$WORK/error" || stop "Azure would refuse the new server ($(codes)). The one that runs was not touched"
   jq '.parameters.serve = { value: false }' "$WORK/app.parameters.json" > "$WORK/check.parameters.json"
-  deploy_app "$WORK/check.parameters.json" settings-check || stop "the look at the new server's settings could not be made. The one that runs was not touched"
+  deploy_seen app "$WORK/check.parameters.json" settings-check || stop "the look at the new server's settings could not be made. The one that runs was not touched"
   run_job purser-settings-check 900 "The new server would not start with these settings, or could not be tried. The one that runs was not touched"
 }
 
@@ -753,7 +756,7 @@ stop_old() {
 }
 
 app() {
-  deploy_app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
+  deploy_seen app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
 }
 
 healthy() {

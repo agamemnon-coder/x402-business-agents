@@ -21,7 +21,7 @@ import { MONITOR_RESOURCE, shipToAzure } from "./monitorLog.js";
 export interface MonitorSettings { endpoint: string; rule: string; identity: string }
 
 const SETTINGS = {
-  AZURE_MONITOR_ENDPOINT: ["endpoint", "the rule's own address: https://<name>.<region>.ingest.monitor.azure.com", /^https:\/\/[a-z0-9][a-z0-9-]{1,100}(?:\.[a-z0-9-]{1,40})?\.ingest\.monitor\.azure\.com$/],
+  AZURE_MONITOR_ENDPOINT: ["endpoint", "the rule's own address: https://<name>-<region>.logs.z1.ingest.monitor.azure.com", /^https:\/\/[a-z0-9][a-z0-9-]{1,100}(?:\.[a-z0-9-]{1,40}){0,3}\.ingest\.monitor\.azure\.com$/],
   AZURE_MONITOR_RULE: ["rule", "the data collection rule's immutable id: dcr- and 32 characters", /^dcr-[0-9a-f]{32}$/],
   AZURE_MONITOR_IDENTITY: ["identity", "the client id of the server's managed identity", /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i],
 } as const satisfies Record<string, readonly [keyof MonitorSettings, string, RegExp]>;
