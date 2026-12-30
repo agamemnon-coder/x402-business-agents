@@ -38,7 +38,7 @@ const Kept = z.object({
   /** Since when this part has been on here: nothing is late before that. */
   since: z.string().datetime(),
   day: z.string(), starts: z.number().int(), done: z.boolean(),
-  last: z.object({ set: z.string().regex(SET), at: z.string().datetime(), files: z.number(), bytes: z.number(), databases: z.number(), seconds: z.number() }).nullable(),
+  last: z.object({ set: z.string().regex(SET), at: z.string().datetime(), files: z.number(), bytes: z.number(), databases: z.number().default(0), seconds: z.number() }).nullable(),
 });
 type Kept = z.infer<typeof Kept>;
 

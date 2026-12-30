@@ -7,6 +7,7 @@ import type { Book, Decoys } from "../../src/decoys/door.js";
 import { linesOf, TRIED_A_DAY } from "../../src/decoys/hours.js";
 import { truncatedIp, windowStart } from "../../src/lib/securityEvents.js";
 import { bump } from "./auth.js";
+import { logEvent } from "./log.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import type { Sql } from "./store.js";
 
@@ -33,6 +34,9 @@ export async function tellDecoys(sql: Sql, now: Date): Promise<{ rows: number; p
  * for a network in an hour and TRIED_A_DAY for everybody; not of the kinds whose used-up rows are an alarm (./securityLog.ts), for whoever read a page could set that off. */
 export async function noteTried(sql: Sql, decoys: Decoys, req: Request, route: string, status: number, now: Date): Promise<void> {
   const phrase = await decoys.phraseIn(req), ip = req.headers.get("cf-connecting-ip");
-  if (!phrase || (await bump(sql, `${TRIED}${truncatedIp(ip)}`, windowStart(now, HOUR_SEC), 1)) !== 1 || (await bump(sql, `${TRIED}all`, windowStart(now, DAY_SEC), 1)) > TRIED_A_DAY) return;
-  await recordSecurityEvent(sql, { kind: "decoy.tried", ip, route, status, detail: { phrase_id: phrase } }, now);
+  if (!phrase) return;
+  try {
+    if ((await bump(sql, `${TRIED}${truncatedIp(ip)}`, windowStart(now, HOUR_SEC), 1)) !== 1 || (await bump(sql, `${TRIED}all`, windowStart(now, DAY_SEC), 1)) > TRIED_A_DAY) return;
+    await recordSecurityEvent(sql, { kind: "decoy.tried", ip, route, status, detail: { phrase_id: phrase } }, now);
+  } catch (e) { logEvent("warn", "decoy_not_counted", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now); } // The request has its answer all the same.
 }

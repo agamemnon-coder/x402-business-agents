@@ -47,11 +47,11 @@ const NAME = `(?:maandelijks |uw |your |monthly |customer |supplier )?(?:rekenin
 const TITLE = new RegExp(`^${NAME}${DAY_OR_NO}$`, "u"), TITLE_LAST = new RegExp(`\\b(?:b\\.?v\\.?|n\\.?v\\.?|ltd\\.?|limited|gmbh|v\\.?o\\.?f\\.?) ${NAME}${DAY_OR_NO}$`, "u");
 /** Its own name as another paper: then it is that paper, whatever it lists. */
 const OTHER_PAPER = /^\W*(?:(?:tax|vat|btw|verzamel|pro-?forma)[ -]?)?(?:invoice|factuur|rechnung|credit ?-?(?:note|nota|factuur|invoice)|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|kwitantie|receipt)(?: ?(?:nr|no|number|nummer)\b\.?)?\W*(?:[\p{L}\d./-]*\d[\p{L}\d./-]*)?$/u;
-/** What only a paper that asks for one payment prints: its own number, and the day that payment is due. In a list each stands with an amount, or more than once. */
-const OWN_NO = /(?<!\p{L})(?:factuur|invoice|rechnung)s?[ -]?(?:nummer|number|nr|no)?\.?\W{0,4}((?=[\p{L}./-]{0,20}\d)[\p{L}\d./-]{3,40})/gu;
-const OWN_DUE = /(?<!\p{L})(?:verval(?:datum|dag)|uiterste betaaldatum|(?:payment )?due(?: date| on| by)?|(?:te betalen|betaalbaar) (?:voor|uiterlijk|op))\W{0,4}(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\.? \p{L}{3,9}\.? \d{4})/gu;
-/** Names that a bill has for its own lines too ("Factuuroverzicht december"): alone they do not settle it (../ap/inbox.ts). */
-const VAGUE = /factuur-?overzicht|invoice statement|^(?:your |monthly )?statement(?! of )/;
+/** What a bill prints of itself: a number after its name, and the day it is to be paid by. On a statement, outside its list, either is a reason to ask. */
+const OWN_NO = /(?<!\p{L})(?:factuur|invoice|rechnung|nota|bill|rekening)s?[ -]?(?:nummer|number|num|nr|no)?\.?[^\p{L}\d]{0,4}(?:(\p{L}{1,8})[ ./#-]{0,2})?(\d[\p{L}\d./-]{0,40}(?: \d{3,8}(?![\d.,]))?)/gu;
+/** Words before a day or a year; other letters ("INV 2041") are the number's own. */
+const NO_PREFIX = /^(?:date|datum|dated|van|of|per|op|on|tot|to|from|en|and|voor|for|in|jan\p{L}*|feb\p{L}*|m(?:aart|arch|ei|ay|rt|ar)|apr\p{L}*|jun\p{L}*|jul\p{L}*|aug\p{L}*|sep\p{L}*|o[kc]t\p{L}*|nov\p{L}*|dec\p{L}*)$/u;
+const OWN_DUE = /(?<!\p{L})(?:verval(?:datum|dag)|uiterste betaaldatum|(?:payment )?due(?: date| on| by)?|(?:te betalen|betaalbaar) (?:voor|uiterlijk|op))[^\p{L}\d]{0,4}(?:\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\.? \p{L}{3,9}\.? \d{4})/u;
 const BANK = /\bbank ?(?:statement|afschrift)|rekeningafschrift/;
 
 /** The columns of its table that hold money, in the order they are printed. */
@@ -240,24 +240,19 @@ export function proven(lines: readonly StatementLine[], text: string): { lines: 
 /** Whether a document is a statement of account: its heading says so, nothing in the heading says it is another paper, and it is a list: a numbered line with an amount, or more than one that could not be read. */
 export function isStatement(text: string): boolean { return statementBy(text) !== null; }
 
-/** The same, and how sure its heading is: "named" by a word that no bill uses for itself, or "vague". Null: it is none. */
-export function statementBy(text: string): "named" | "vague" | null {
+/** The same, and whether anything beside its list says that it is a bill as well: "doubted" is for a person to say. Null: it is none. */
+export function statementBy(text: string): "sure" | "doubted" | null {
   const top = linesOf(text).filter((l) => l.trim()).slice(0, HEAD).map(fold), at = top.findIndex((l) => TITLE.test(l) || TITLE_LAST.test(l));
-  if (at < 0 || top.some((l) => BANK.test(l)) || top.slice(0, Math.max(at + 1, 12)).some((l) => OTHER_PAPER.test(l) && !amountsOn(l).length) || asksForOne(text)) return null;
+  if (at < 0 || top.some((l) => BANK.test(l)) || top.slice(0, Math.max(at + 1, 12)).some((l) => OTHER_PAPER.test(l) && !amountsOn(l).length)) return null;
   const r = readStatement(text);
   if (!r.lines.length && r.leftOut < 2) return null;
-  return top.some((l) => (TITLE.test(l) || TITLE_LAST.test(l)) && !VAGUE.test(l)) ? "named" : "vague";
+  const listed = new Set(r.lines.map((l) => l.at));
+  return linesOf(text).some((l, n) => /\d/.test(l) && !listed.has(n) && billsItself(fold(l))) ? "doubted" : "sure";
 }
 
-/** Whether it prints one number of its own, or one day to pay by, on a line without an amount: a bill, whatever it lists and whatever else it is headed. */
-function asksForOne(text: string): boolean {
-  const own = new Set<string>(), due = new Set<string>();
-  for (const line of linesOf(text)) {
-    if (!/\d/.test(line)) continue;
-    const l = fold(line);
-    if (amountsOn(l).length) continue;
-    for (const m of l.matchAll(OWN_NO)) { const no = m[1]!.replace(/[./-]+$/, ""); if (!/^(?:(?:19|20)\d\d|\d{1,4}[./-]\d{1,2}[./-]\d{1,4})$/.test(no)) own.add(no); }
-    for (const m of l.matchAll(OWN_DUE)) due.add(m[1]!);
-  }
-  return own.size === 1 || due.size === 1;
+/** Whether this line, which is none of the list, gives a bill's own number or its last day. What was paid on another bill is neither. */
+function billsItself(l: string): boolean {
+  if (OWN_DUE.test(l)) return true;
+  if (PAYMENT.test(l) || accountsPrinted(l).length) return false;
+  return [...l.matchAll(OWN_NO)].some(([, letters, no = ""]) => no.replace(/\D/g, "").length >= 3 && ((!!letters && !NO_PREFIX.test(letters)) || !/^(?:(?:19|20)\d\d|\d{1,4}[./-]\d{1,2}[./-]\d{1,4})[./-]*$/.test(no)));
 }

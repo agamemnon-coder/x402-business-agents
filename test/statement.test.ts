@@ -53,10 +53,19 @@ const everything = (db: DB) => Object.fromEntries((db.prepare("SELECT name FROM 
 const nos = (l: readonly { no: string }[]) => l.map((i) => i.no);
 
 describe("a statement is never something to pay", () => {
-  it("sent as if it were an invoice, with a model that says so and reads one: filed as another paper, and nothing makes it payable", async () => {
+  it("a model that calls it an invoice, and reads one, does not make it payable: it is held with the question, and nothing pays it before a person's yes", async () => {
     const { db, file } = ledger();
     for (const [i, title] of ["REKENINGOVERZICHT", "STATEMENT OF ACCOUNT", "Openstaande facturen"].entries()) {
       const inv = await file(statement({ rows: [[`TL-900${i}`, "2026-11-03", 12100]], title }), eager("121.00", `TL-900${i}`));
+      expect([inv.doc_kind, inv.status, inv.findings.map((f) => f.code)]).toEqual(["invoice", "needs_review", expect.arrayContaining(["maybe_a_bill"])]);
+      await expect(payApInvoice(db, {} as never, inv.id, now())).rejects.toThrow(/not ready to pay/);
+    }
+    expect(db.prepare("SELECT count(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+  });
+  it("where nobody calls it an invoice: filed as another paper, and nothing makes it payable", async () => {
+    const { db, file } = ledger();
+    for (const [i, title] of ["REKENINGOVERZICHT", "STATEMENT OF ACCOUNT", "Openstaande facturen"].entries()) {
+      const inv = await file(statement({ rows: [[`TL-900${i}`, "2026-11-03", 12100]], title }));
       expect([inv.doc_kind, inv.classified_by, inv.status, inv.total, inv.iban_last4, inv.reading.iban, inv.invoice_no]).toEqual(["other", BY_STATEMENT, "needs_review", "", "", "", ""]);
       await expect(clearReasons(db, { now }, inv.id, { by: "u_owner1", actor: "human", note: "it is fine to pay", hold_sha256: holdAsked(inv).hold_sha256 })).rejects.toThrow(/not an invoice to pay/);
       expect(() => acceptCreditNote(db, inv.id, "u_owner1", "called them")).toThrow(/not a credit note/);
@@ -67,26 +76,32 @@ describe("a statement is never something to pay", () => {
     }
     expect(db.prepare("SELECT count(*) AS n FROM proposals").get()).toEqual({ n: 0 });
   });
-  it("a bill whose number and day stand on one line, over a list with a statement's name, stays a bill to pay, whoever reads it", async () => {
-    const papers = [
-      [SUPPLIER, "FACTUUR 2026-0412 Datum: 01-12-2026", "Aan: Northwind B.V.", "Factuuroverzicht december 2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`],
-      [SUPPLIER, "Invoice statement", "Invoice number 2026-0412 Invoice date 01-12-2026 Due 31-12-2026", "Date Job no Description Amount", "01-12-2026 30412 Delivery Rotterdam 12.50", "02-12-2026 30418 Delivery Utrecht 14.50", "Total due EUR 27.00", `IBAN ${IBAN}`],
-      [SUPPLIER, "Factuuroverzicht december", "Vervaldatum: 31-12-2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`],
-    ];
-    for (const p of papers) {
-      expect(isStatement(p.join("\n")), p[1]).toBe(false);
-      const { file } = ledger(), inv = await file(p.join("\n"), eager("27.00", "2026-0412"));
-      // A number that a model gives and the paper does not print is not taken.
-      expect([inv.doc_kind, inv.total, inv.invoice_no], p[1]).toEqual(["invoice", "27.00", p.join().includes("2026-0412") ? "2026-0412" : ""]);
+  /** A paper with a list under a statement's name, and what else it prints. */
+  const listed = (title: string, ...more: string[]) => [SUPPLIER, ...more, "Aan: Northwind B.V.", title, "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`].join("\n");
+  it.each([
+    ["Factuuroverzicht december 2026", ["FACTUUR 2026-0412 Datum: 01-12-2026"]], ["Rekeningoverzicht december 2026", ["Factuur 2026 0412 van 01-12-2026"]],
+    ["Openstaande facturen", ["Factuur 2026-0412 van 01-12-2026", "Vervangt factuur 2026-0398 van 12-11-2026"]], ["Rekeningoverzicht", ["Notanummer 2026-0412 Notadatum 01-12-2026"]],
+    ["Rekeningoverzicht", ["Factuur 2026-0412 Te betalen € 27,00"]], ["Statement of account", ["Invoice INV 2041 dated 01-12-2026"]], ["Invoice statement", ["Invoice number 2026-0412 Invoice date 01-12-2026 Due 31-12-2026"]],
+    ["Factuuroverzicht", ["Vervaldatum: 31-12-2026"]],
+  ])("a bill with a list called %s and %j is never put away: held as an invoice until a person says that it is one", async (title, more) => {
+    for (const reader of [parser, eager("27.00", "2026-0412")]) {
+      const { db, file } = ledger(), inv = await file(listed(title, ...more), reader);
+      expect([inv.doc_kind, inv.status, inv.findings.map((f) => f.code)]).toEqual(["invoice", "needs_review", expect.arrayContaining(["maybe_a_bill"])]);
+      expect(correctionRefused(db, inv, now())).toBeNull();
     }
   });
-  it("under a name that a bill also uses, a model that says invoice is heard: held, with the question, and a person can say yes", async () => {
-    const paper = [SUPPLIER, "Factuuroverzicht december 2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`].join("\n");
-    const { db, file } = ledger(), inv = await file(paper, eager("27.00", "2026-0412"));
-    expect([inv.doc_kind, inv.status, inv.findings.map((f) => f.code)]).toEqual(["invoice", "needs_review", expect.arrayContaining(["maybe_a_bill"])]);
-    expect(correctionRefused(db, inv, now())).toBeNull();
-    // Without a model nobody says otherwise.
-    expect((await ledger().file(paper)).classified_by).toBe(BY_STATEMENT);
+  it.each([
+    ["the last invoice named above the list", ["Laatste factuur TL-9002"]], ["a day to pay by", ["Vervaldatum: 31-12-2026"]], ["one invoice in a note", ["Let op: factuur TL-9001 is vervallen"]],
+  ])("a statement with %s is asked about, and never ready to pay", async (_what, more) => {
+    const paper = [SUPPLIER, "Rekeningoverzicht", "Datum: 30-11-2026", ...more, "Factuurnummer Datum Bedrag", "TL-9001 03-11-2026 € 121,00", "TL-9002 10-11-2026 € 79,00", "Totaal € 200,00", `IBAN ${IBAN}`].join("\n");
+    for (const reader of [parser, eager("200.00", "TL-9002")]) {
+      const { db, file, look } = ledger(), inv = await file(paper, reader);
+      expect([inv.status, inv.findings.map((f) => f.code)]).toEqual(["needs_review", expect.arrayContaining(["maybe_a_bill"])]);
+      expect(inv.proposal_id ?? null).toBeNull();
+      // Beside the books it is the statement that it is, whatever it was filed as.
+      expect((await look(inv.id)).stop).toBe("");
+      expect(db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+    }
   });
   it("a bill stays a bill, also one that speaks of a statement or lists what is open under it", async () => {
     const { file } = ledger();

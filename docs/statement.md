@@ -29,7 +29,8 @@ digit in it is a wrong question to a supplier, and code can prove what it read w
   paid. With a running balance, the balance before and after a line must prove its amount. A line that can be read in two
   ways is left out and counted. `proven` keeps only a line whose number and amount stand on that very line of the text.
 - `src/statement/compare.ts` matches by the number (`invoiceKey`). The same number written another way (`sameInvoiceNo`), or
-  another number for the same amount on nearly the same day, is a question and never a match.
+  another number for the same amount on nearly the same day, is a question and never a match. Of invoices of one same amount it holds
+  the 40 nearest in days beside a number; past those it asks nothing.
 - `src/statement/draft.ts` writes the question. It holds numbers, days and amounts, and no other word of the statement.
 - `src/statement/ledger.ts` runs it in the company's own engine, each time it is asked, and writes nothing at all.
 - `cloud/src/statement.ts` is the route (`GET /v1/statements/{id}`), `cloud/src/consoleStatement.ts` the page.
@@ -37,14 +38,14 @@ digit in it is a wrong question to a supplier, and code can prove what it read w
 ## What it may not do
 
 It makes no invoice, payment, supplier or booking, and ends no hold. As a statement comes in (`src/ap/inbox.ts`), code
-files it as "other", whatever words it uses and whatever a model says, so it cannot be paid, corrected into an invoice or
-accepted as a credit note. Before, the word "creditnota" or "factuur" in its list could file it as one.
+files it as "other", so it cannot be paid, corrected into an invoice or accepted as a credit note. Before, the word
+"creditnota" or "factuur" in its list could file it as one.
 
-The other way round weighs more: a bill that is put away as a statement is not paid. So a paper that prints one invoice
-number of its own, or one day to pay by, is never a statement, whatever it is headed. And under a name that a bill also has
-for its own lines ("Factuuroverzicht december", "Invoice statement", "Statement"), a model that calls it an invoice is heard: it is
-an invoice then, held with the question whether it is one. No amount and no bank
-account of it is kept with it in the ledger; the document itself is kept as every document is. That it names another
+**Where there is any doubt a person is asked.** A bill can have a list with a statement's name on it, and a bill that is put away is not
+paid. So when a model calls the paper an invoice, or when it prints a number or a last day of payment of its own beside the
+list, it is filed as an invoice and held (`maybe_a_bill`): never paid by itself, and never put away. Some statements and some
+bills wait for that one answer. No amount and no bank
+account of it is kept with it in the ledger then; the document itself is kept as every document is. That it names another
 account is said; the account itself is not shown.
 
 ## When it says that it cannot
