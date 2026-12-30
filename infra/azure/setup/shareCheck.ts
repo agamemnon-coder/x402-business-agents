@@ -22,8 +22,8 @@
 //   node share-check.mjs <folder> --alone                both of them in one process (the tests, a disk of this machine)
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { blobLease } from "../../../cloud/node-host/blobLease.js";
 import { NodeHost } from "../../../cloud/node-host/host.js";
@@ -245,7 +245,7 @@ async function first(dir: string, t: Talk, folder: string): Promise<void> {
   const due = await child("sign", signed).until(/^\d+$/);
   for (const at of ["before", "after"]) {
     const of = join(dir, `paid-${at}`);
-    cpSync(signed, of, { recursive: true });
+    bring(signed, of);
     const c = child("pay", of, `${at},${due}`);
     await c.until(/AT THE BANK/);
     t.tell(`at-the-bank-${at}`, { due });
@@ -278,6 +278,25 @@ function refused(path: string, when: string): void {
   let why = "";
   try { ledger(path, true).db.close(); } catch (e) { why = words(e); }
   must(/another process holds it/.test(why), `${when}, the ledger was not refused as held by another${why ? `: ${why}` : ": it opened"}`);
+}
+
+/** A folder as this machine reads it from the share: each file opened anew and read to its end, as SQLite reads it. */
+function bring(from: string, to: string): void {
+  for (const e of readdirSync(from, { recursive: true, withFileTypes: true })) {
+    const at = join(e.parentPath, e.name), there = join(to, relative(from, at));
+    if (e.isDirectory()) mkdirSync(there, { recursive: true });
+    else { mkdirSync(dirname(there), { recursive: true }); writeFileSync(there, readFileSync(at), { flush: true }); }
+  }
+}
+/** What this machine finds in a ledger the other one has open: whether it opens, and if not, what is wrong with its bytes. */
+function found(of: string, copy: string): { rows: Payout[] | null; more: Said } {
+  const file = join("data", "companies", `${CO}.sqlite`);
+  try { return { rows: payouts(copy), more: {} }; } catch (e) {
+    const b = readFileSync(join(copy, file)), pages = b.length >= 32 ? b.readUInt32BE(28) : 0;
+    let zero = 0;
+    for (let at = 0; at < b.length; at += 4096) if (b.subarray(at, at + 4096).every((x) => x === 0)) zero++;
+    return { rows: null, more: { why: words(e), code: String((e as { cause?: { code?: unknown } }).cause?.code ?? "none"), bytes: b.length, bytes_on_share: statSync(join(of, file)).size, bytes_by_header: pages * 4096, empty_pages: zero } };
+  }
 }
 
 async function second(dir: string, t: Talk): Promise<void> {
@@ -319,8 +338,19 @@ async function second(dir: string, t: Talk): Promise<void> {
   for (const at of ["before", "after"]) {
     const of = join(dir, `paid-${at}`), copy = join(dir, `left-${at}`), { due } = await t.hear(`at-the-bank-${at}`);
     // A copy, while the process still stands at the bank: opening the file itself would be refused, and later prove less.
-    cpSync(of, copy, { recursive: true });
-    const [left, ...others] = payouts(copy);
+    bring(of, copy);
+    const first = found(of, copy);
+    if (!first.rows) {
+      // It failed; whether it is right a while later tells a file that is broken from one that this machine saw too early.
+      say("read", { ok: false, at, ...first.more });
+      for (const after of [1_000, 10_000]) { await wait(after); rmSync(copy, { recursive: true, force: true }); bring(of, copy); const again = found(of, copy); say("read_again", { ok: again.rows !== null, at, waited_ms: after, ...again.more }); }
+      throw new Error(String(first.more.why));
+    }
+    // The system's own way to copy a folder in one call, which gave a damaged ledger here on 30 Dec 2026. Told, and no part of the verdict: the server never copies a ledger so.
+    cpSync(of, `${copy}-by-call`, { recursive: true });
+    const call = found(of, `${copy}-by-call`);
+    say("copy_call", { ok: call.rows !== null, at, ...call.more });
+    const [left, ...others] = first.rows;
     must(others.length === 0 && left?.status === "SUBMITTING" && left.transfer_id === null, `at the bank, ${at} it took the payment in: the payout row was not on the share as SUBMITTING`);
     t.tell(`seen-${at}`);
     await t.hear(`killed-${at}`);

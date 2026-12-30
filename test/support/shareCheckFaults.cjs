@@ -6,6 +6,8 @@
 //                         closed and all of it is sent. An fsync that does nothing looks like this from another machine, and like
 //                         nothing at all from the same one, or once the process has ended
 //   SHARE_FAULT=no-lock   a ledger that is open does not stay locked
+//   SHARE_FAULT=short     a file longer than a mebibyte is read by another machine only as far as that
+//   SHARE_FAULT=short-call  the same, but only for the system's own call that copies a folder
 "use strict";
 const Database = require("better-sqlite3");
 const { SHARE_FAULT: fault } = process.env, mode = process.argv[2];
@@ -32,4 +34,10 @@ if (fault === "unsent" && mode === "--write") {
 if (fault === "no-lock" && mode === "--hold") {
   const { prepare } = Database.prototype;
   Database.prototype.prepare = function (sql) { const s = prepare.call(this, sql); if (sql.startsWith("INSERT")) setImmediate(() => { this.close(); }); return s; };
+}
+if ((fault === "short" || fault === "short-call") && !mode.startsWith("--")) {
+  const fs = require("node:fs"), { join } = require("node:path"), MIB = 1_048_576, ledger = /[\\/]paid-[^\\/]+[\\/]data[\\/]companies[\\/][^\\/]+\.sqlite$/;
+  if (fault === "short") { const { readFileSync } = fs; fs.readFileSync = (p, ...more) => { const b = readFileSync(p, ...more); return ledger.test(String(p)) && b.length > MIB ? b.subarray(0, MIB) : b; }; }
+  else { const { cpSync } = fs; fs.cpSync = (from, to, o) => { cpSync(from, to, o); for (const e of fs.readdirSync(join(to, "data/companies"))) if (e.endsWith(".sqlite")) fs.truncateSync(join(to, "data/companies", e), MIB); }; }
+  require("node:module").syncBuiltinESMExports();
 }

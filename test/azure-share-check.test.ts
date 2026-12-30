@@ -25,7 +25,7 @@ describe("the check of the file share", { timeout: 240_000 }, () => {
   it("two processes pass every part together, and on one machine that is not enough: exit 3, and the server gets no folder", async () => {
     const dir = share(), both = await Promise.all([run([dir]), run([dir])]);
     const parts = both.flatMap((b) => b.lines).filter((l) => l.ok).map((l) => l.part).sort();
-    expect(parts, JSON.stringify(both)).toEqual(["commits", "lease", "lock", "mount", "payment", "sent"]);
+    expect(parts, JSON.stringify(both)).toEqual(["commits", "copy_call", "copy_call", "lease", "lock", "mount", "payment", "sent"]);
     expect(both.map((b) => [b.code, b.lines.at(-1)])).toEqual(both.map(() => [3, expect.objectContaining({ part: "verdict", passed: true, machines: 1 })]));
     expect(existsSync(join(dir, "purser"))).toBe(false);
   });
@@ -37,6 +37,21 @@ describe("the check of the file share", { timeout: 240_000 }, () => {
     expect(said.map((l) => l.passed)).toEqual([false, false]);
     expect(said.map((l) => l.why).join()).toContain(why);
     expect(readdirSync(dir)).toEqual(["run-alone"]);
+  });
+
+  it("a ledger the other machine reads only in part is refused, with what is wrong in its bytes and whether that passes", async () => {
+    const { code, lines } = await run([share(), "--alone"], { SHARE_FAULT: "short" });
+    expect(code).toBe(1);
+    const read = lines.find((l) => l.part === "read") as unknown as Record<string, unknown>;
+    expect(read).toMatchObject({ ok: false, at: "before", code: "SQLITE_CORRUPT", bytes: 1_048_576, why: expect.stringContaining("it is damaged") });
+    expect(Number(read.bytes_on_share)).toBeGreaterThan(1_048_576); expect(read.bytes_by_header).toBe(read.bytes_on_share);
+    expect(lines.filter((l) => l.part === "read_again").map((l) => l.ok)).toEqual([false, false]);
+    expect(lines.filter((l) => l.part === "verdict").map((l) => l.passed)).toEqual([false, false]); expect(lines.map((l) => l.part)).not.toContain("payment");
+  });
+
+  it("a fault of the system's call that copies a folder is told, and is not the share's: the server never copies a ledger so", async () => {
+    const { code, lines } = await run([share(), "--alone"], { SHARE_FAULT: "short-call" });
+    expect([code, lines.filter((l) => l.part === "copy_call").map((l) => l.ok), lines.some((l) => l.part === "payment" && l.ok)]).toEqual([0, [false, false], true]);
   });
 
   it("a kill alone would not have found a commit that never left the machine: that part passes, and the frozen one does not", async () => {

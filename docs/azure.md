@@ -340,7 +340,10 @@ What the parts leave outside that group, and nothing above takes away:
   Microsoft [describes the list](https://github.com/Azure/azure-rest-api-specs/blob/main/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2024-11-01/secrets.json) and says that it is meant for deployments; what it answers about one secret that is not there it does not say, so that is not asked. If it is
   otherwise, the first start stops before the keys are made ("about the list of secrets in the vault"), and starting again does not help: the script has to be changed. Until then what was made costs about 33 euro a month.
 - That the share passes its check. The first one, on 30 December 2026, did not: Container Apps had mounted it `soft`, so a write that is not
-  answered in time is given up. The templates ask for `hard` since ([`mountOptions`](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/containerapps#volume)); that Azure does it is what the next check shows.
+  answered in time is given up. The templates ask for `hard` since ([`mountOptions`](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/containerapps#volume)); Azure does it: the second check, the same day, found it mounted `hard` and passed the
+  kills, the frozen writers, the lock and the lease. It then read the ledger of a payment that stood at the bank, over the system's call that copies
+  a folder, and found it damaged. Whether the share or that call was the cause is not known yet: since then the check reads the ledger as SQLite does, tries
+  the call beside it, and says how long each was.
 - That going back to an older version by hand works.
 - That a version can be stopped while it has all the traffic, and how soon its container is gone.
 - From which addresses Container Apps' proxy calls the server. Microsoft documents the ranges it keeps for itself, and that the last address in

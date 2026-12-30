@@ -561,7 +561,8 @@ describe("its steps", { timeout: 60_000 }, () => {
       "    at Object.<anonymous> (/app/share-check.mjs:12:3)", "::error::not a line of ours", { part: "no event", why: "not shown" },
       { event: "share_check", part: "verdict", passed: false, by: "second", why: `the lease at https://${name}/lease/x of ${name} (10.0.1.4, 99999999-aaaa-4bbb-8ccc-dddddddddddd) did not\n::error::answer`, key: "not-shown" },
     ];
-    const r = rig({ jobs, jobEnds: "Failed", saidAfter: 2, jobSaid } as never), out = r.run("check_share"), said = visible(out.said);
+    // The first line first, and the one that says why only later.
+    const r = rig({ jobs, jobEnds: "Failed", saidAfter: 2, saidParts: [1, 1], jobSaid } as never), out = r.run("check_share"), said = visible(out.said);
     expect([out.status, out.said.includes("the job purser-share-check did not succeed (Failed)")]).toEqual([1, true]);
     expect(said).toContain("- event: share_check, part: mount, ok: true, type: nfs4, options: rw,hard,vers=4.1\n");
     expect(said).toContain("- event: share_check, part: verdict, passed: false, by: second, why: the lease at <address> of <address> (<address>, <id>) did not ::error::answer\n");
