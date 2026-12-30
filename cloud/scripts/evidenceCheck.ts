@@ -58,8 +58,7 @@ async function listStep(p: Proof, noted: string, d: CheckDeps): Promise<Step> {
     const first = list?.find((e) => readEntry(e.contents)?.id === p.entry.id);
     return firstStep(p, p.receipt.transactionId, first ? { sha256: readEntry(first.contents)!.sha256, tx: first.transaction } : null);
   } catch (e) {
-    // It answered, and said no. Without an answer, Microsoft is asked whether it is still the ledger that was noted.
-    if (!(e instanceof LedgerAway) || e.status) return open(heard(e));
+    // Microsoft is asked whether it is still the ledger that was noted: with another certificate no connection to it comes about.
     try {
       const today = fingerprint(await certificateOf(p.ledger, d.fetch));
       return open(today === noted ? heard(e) : `the ledger ${p.ledger} has another certificate today (${today ?? ""}) than the one you noted. Microsoft built it up again after a disaster, or another ledger was put in its place`);

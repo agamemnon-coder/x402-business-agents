@@ -614,9 +614,9 @@ describe("once, whatever breaks off", () => {
   it("a check right after a disaster gives the true reason: what the ledger lost in it is not called false, and what it holds is verified at once", async () => {
     for (const n of [1, 2]) { await invoice(c, books, A, n); await ev.round(); }
     l.recover(1);
-    expect(await verdict(A, "P-1001")).toBe("verified");
     const r = (await ev.check(A.id, "P-1002", A.id))!;
     expect([r.verdict, r.steps.at(-1)]).toEqual(["not_known", { what: "receipt", ok: null, says: "the ledger lost it in a disaster" }]);
+    expect(await verdict(A, "P-1001")).toBe("verified");
     after(1); await ev.round();
     expect([await verdict(A, "P-1002"), l.writes()]).toEqual(["verified", 3]);
   });

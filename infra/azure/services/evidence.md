@@ -36,9 +36,9 @@ The table is about a payment that was written, and that somebody wants to rewrit
 
 | Who | Purser's own check | The check on your computer |
 |---|---|---|
-| **writes in the database, and nowhere else** | Never verified: not verified, not known, or no such proof | Never verified: not verified |
-| **controls Purser's server** | Not caught: it is their server's answer | Never verified: not verified, or not known when the ledger's list cannot be read |
-| **controls the server and can put another ledger in the place of this one** | Not caught | Never verified: not verified, or not known when they first wrote a second entry in the true ledger |
+| **writes in the database, and nowhere else** | Never verified: not verified, not known, or no such proof | Never verified: not verified, or not known |
+| **controls Purser's server** | Not caught: it is their server's answer | Never verified: not verified, or not known |
+| **controls the server and can put another ledger in the place of this one** | Not caught | Never verified: not verified, or not known |
 | **Microsoft, together with whoever controls the server** | Not caught | Not caught |
 
 Each cell has one test, which reads it from this page (`test/azure-evidence.test.ts`). Another ledger can be put in this one's place by an owner of the subscription; by setting another name, also by
@@ -46,7 +46,7 @@ whoever controls the server.
 
 **What `verified` says** is one sentence, and the answer gives it whole: that Purser's books (or the dossier you gave) have the same exact terms, signatures, payout (its ids, amount, currency and status) and invoice files
 as the first entry about this payment of this company in the ledger with this certificate. Nothing else in a dossier is compared. So it does not say that the payment was right or that a bank moved
-money, when it was (a receipt holds an order and no time), or that nothing was left out. What was false before it was written, in the first minutes or during an outage, stays false.
+money, when it was (a receipt holds an order and no time), or that nothing was left out. What was false before it was written, in the first minutes, during an outage, or before what a disaster lost is written again, stays false.
 
 **A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now.
 
