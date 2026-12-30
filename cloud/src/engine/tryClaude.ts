@@ -23,6 +23,7 @@ export interface TryClaudeEnv extends AiChainEnv { ENGINE_CLAUDE?: string; KIT11
  * company whose mode cannot be read is not taken for a pilot (the demo's switches apply: fail closed).
  */
 export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): ReturnType<typeof claudeAccess> {
+  if (env.OTHER_READER?.access) return env.OTHER_READER.access;
   // Whether the company is a pilot, as last read: every reservation reads it (below) before a reader is made, so the
   // reader's models follow it. Not read yet, or not readable: the demo's fast pair.
   // 21 Dec 2026: the pilot in 5 minutes (../try/pilotFiveCompany.ts) reads as a pilot does, in the pilot's pool and

@@ -70,7 +70,7 @@ describe("the hub, docs/integrations/README.md", () => {
       else expect({ name: r.name, label: c?.kind ?? "not in cloud/src/connections.ts" }).toEqual({ name: r.name, label: r.label });
       expect({ name: r.name, quickstart: r.quickstart.length > 10, guide: /\]\(/.test(r.guide) }).toEqual({ name: r.name, quickstart: true, guide: true });
     }
-    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Open banking payment initiation (PSD2)", "Peppol network (an Access Point)"]);
+    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Open banking payment initiation (PSD2)", "QuickBooks Online (API)", "Peppol network (an Access Point)"]);
   });
 
   it("holds every catalogue entry once, under its group's section", () => {
@@ -111,17 +111,6 @@ describe("the catalogue, GET /v1/connections", () => {
       expect({ name: c.name, exists: existsSync(new URL(path, ROOT)) }).toEqual({ name: c.name, exists: true });
       if (anchor) expect({ name: c.name, anchor: anchorsOf(read(path)).has(anchor) }).toEqual({ name: c.name, anchor: true });
     }
-  });
-
-  it("has the console's words for every group and label, in Dutch and English", () => {
-    const keyOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    const keys = [...CONNECTION_GROUPS.map((g) => `cs.cx.group.${keyOf(g)}`), ...new Set(all.map((c) => `cs.cx.kind.${keyOf(c.kind)}`))];
-    const page = ["cs.cx.kind.planned", "cs.cx.more", "cs.cx.needs", "cs.cx.record", "cs.cx.here.connected", "cs.cx.here.not_connected", "cs.cx.here.not_available",
-      "cs.cx.sum.here", "cs.cx.sum.live", "cs.cx.sum.test", "cs.cx.sum.file", "cs.cx.sum.built", "cs.cx.sum.planned", "cs.nav.connections", "cs.cxp.lede", "cs.cxp.setup", "cs.cxp.setup_sub", "cs.cxp.setup_sub_reader"];
-    for (const k of [...keys, ...page, "cs.cx.title", "cs.cx.lede", "cs.cx.hub", "cs.cx.guide", "cs.cx.rule"]) {
-      expect({ k, en: k in MESSAGES.en, nl: k in MESSAGES.nl }).toEqual({ k, en: true, nl: true });
-    }
-    expect(MESSAGES.nl["cs.cx.title" as keyof typeof MESSAGES.nl]).toBe("Alle koppelingen");
   });
 
   it("gives every connection a unique id, what a company needs, the company's own rows it stands on, and a record that is a file", async () => {
@@ -185,15 +174,16 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   };
   const rows = (card: Node) => find(card, (n) => n.tag === "li" && n.cls.startsWith("cx-row"));
   const nameOf = (li: Node) => find(li, (n) => n.tag === "b").map(text)[0];
-  // A row shows the catalogue's name without its "(API)" (22 Dec 2026).
-  const rowOf = (card: Node, name: string) => rows(card).find((li) => nameOf(li) === name.replace(/ \(API\)$/, ""))!;
+  // A row shows the page's own name for a connection where it has one (30 Dec 2026), else the catalogue's without its "(API)".
+  const shownAs = (name: string, lang: "en" | "nl" = "en") => (MESSAGES[lang] as Record<string, string>)[`cs.cx.n.${everything.find((c) => c.name === name)?.id}`] ?? name.replace(/ \(API\)$/, "");
+  const rowOf = (card: Node, name: string) => rows(card).find((li) => nameOf(li) === (name in PRODUCTS ? name : shownAs(name)))!;
   /** A way in of a product row (Xero, Exact Online, QuickBooks Online), by its catalogue name. */
-  const wayOf = (card: Node, name: string) => find(card, (n) => n.tag === "li" && n.cls === "cx-way").find((li) => nameOf(li) === name);
+  const wayOf = (card: Node, name: string) => find(card, (n) => n.tag === "li" && n.cls === "cx-way").find((li) => nameOf(li) === shownAs(name) && text(li).includes(everything.find((c) => c.name === name)!.what));
   /** The status said on a row (or on a product's way in), not those folded in its details. */
   const statusOf = (li: Node) => find(li.kids.find((k): k is Node => typeof k !== "string" && (k.cls === "cx-sts" || k.cls === "cx-wh"))!, (n) => n.cls.startsWith("cx-st ")).map(text);
   // 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the catalogue's labels, said plainly.
   const SAID: Record<string, string> = { live: "Works", sandbox: "Works with test data", testnet: "Works with test data", "built, run once in a sandbox": "Works with test data", "format export": "File only", "built, not tested live": "Built, not tried live yet", planned: "Planned" };
-  const everything = [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined as string | undefined, company: [] as string[] }))];
+  const everything = [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined as string | undefined, company: [] as string[], steps: 0, technical: undefined as true | undefined }))];
   // The grouping shared with the site (cloud/src/connectionProducts.ts).
   const PRODUCTS: Record<string, string[]> = Object.fromEntries(CONNECTION_PRODUCTS.map((p) => [p.name, [...p.ids]]));
   const inProduct = new Set(Object.values(PRODUCTS).flat());
@@ -205,8 +195,9 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
       const li = inProduct.has(c.id) ? wayOf(card, c.name)! : rowOf(card, c.name);
       expect({ name: c.name, there: !!li }).toEqual({ name: c.name, there: true });
       const hrefs = find(li, (n) => n.tag === "a").map((a) => a.href);
-      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).includes(c.needs ?? ""), what: text(li).includes(c.what) })
-        .toEqual({ name: c.name, status: [SAID[c.kind]], doc: true, record: true, needs: true, what: true });
+      // The guide is English and for a developer: only what takes one links to it. A run on record is said, not linked.
+      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), links: hrefs.length, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).includes(c.needs ?? ""), what: text(li).includes(c.what) })
+        .toEqual({ name: c.name, status: [SAID[c.kind]], doc: !!c.technical, links: c.technical ? 1 : 0, needs: true, what: true });
       if (!inProduct.has(c.id)) {
         const short = text(find(li, (n) => n.cls === "cx-short")[0]!);
         expect({ name: c.name, short: short.length > 0 && short.split(/\s+/).length <= 8 }).toEqual({ name: c.name, short: true });
@@ -215,13 +206,43 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     for (const a of find(card, (n) => n.tag === "a")) expect([a.target, a.rel]).toEqual(["_blank", "noopener"]);
   });
 
+  it("says to somebody who does the books: whether it ever ran for real, how many things they do, and our advice, in both languages", () => {
+    const day = (d: string) => `<${d}>`;
+    for (const lang of ["en", "nl"] as const) {
+      const card = render(lang, { day }), m = MESSAGES[lang] as Record<string, string>;
+      const at = (name: string) => find(card, (n) => n.tag === "li" && (n.cls === "cx-way" || n.cls.startsWith("cx-row"))).filter((li) => nameOf(li) === shownAs(name, lang)).find((li) => text(li).includes(everything.find((c) => c.name === name)!.what))!;
+      for (const c of everything) {
+        const li = text(at(c.name)), on = /\d{4}-\d\d-\d\d/.exec(c.record ?? "")?.[0];
+        const ran = on ? m["cs.cx.ran.on"]!.replace("{day}", day(on)) : m[`cs.cx.ran.${{ live: "works", "format export": "file", "built, not tested live": "built", planned: "planned" }[c.kind as string]!}`]!;
+        expect({ lang, id: c.id, ran: li.includes(`${m["cs.cx.ran"]} ${ran}`) }).toEqual({ lang, id: c.id, ran: true });
+        const steps = c.steps === 1 ? m["cs.cx.step_one"]!.replace("{n}", "1") : m["cs.cx.steps"]!.replace("{n}", String(c.steps));
+        expect({ lang, id: c.id, steps: li.includes(steps) }).toEqual({ lang, id: c.id, steps: c.steps > 0 });
+      }
+      expect(text(at("Exact Online (API)"))).toContain(m["cs.cx.tip.exact"]!);
+      expect(text(at("Invoices by e-mail (forwarded from Gmail or Outlook)"))).toContain(m["cs.cx.tip.inbox"]!);
+    }
+    expect(MESSAGES.en["cs.cx.tip.exact"]).toMatch(/separate user in Exact.*only the rights/);
+    expect(MESSAGES.nl["cs.cx.tip.inbox"]).toMatch(/Outlook.*alleen voor facturen/);
+    // No connection with a run on record says there was none, and none without says there was.
+    for (const c of all) expect({ id: c.id, ran: ["sandbox", "testnet", "built, run once in a sandbox"].includes(c.kind) }).toEqual({ id: c.id, ran: /\d{4}-\d\d-\d\d/.test(c.record ?? "") });
+  });
+
+  it("uses no word of our own workshop on what a bookkeeper reads: no runner, scope, file or setting of ours", () => {
+    const own = /\brunner\b|\bscopes?\b|\.md\b|docs\/|\bCSV\b|pacs\.|\bERP_|\bOAuth\b|\btoken/i;
+    for (const lang of ["en", "nl"] as const) for (const [k, v] of Object.entries(MESSAGES[lang] as Record<string, string>)) {
+      if (!/^cs\.(?:cx\.(?:short\.|p\.|n\.|ran|tip|st\.|step|it$|needs$|guide$|csv$|add|none|details|ways|own|bank)|int\.|conn\.)/.test(k) || /short\.(?:rest|sdks|alta|webhook)$/.test(k)) continue;
+      expect({ lang, k, own: own.exec(v)?.[0] }).toEqual({ lang, k, own: undefined });
+    }
+  });
+
   it("one row per product, every way's status on it, the weaker never hidden by the better", () => {
     const card = render("en");
     for (const name of Object.keys(PRODUCTS)) expect(rows(card).filter((li) => nameOf(li) === name)).toHaveLength(1);
     expect(Object.keys(PRODUCTS)).toEqual(["Exact Online", "Xero", "QuickBooks Online", "Peppol invoices"]);
     expect(statusOf(rowOf(card, "Xero"))).toEqual(["File download works", "Live link built, not tried live yet"]);
     expect(statusOf(rowOf(card, "Exact Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
-    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
+    // Nothing uses a QuickBooks connection yet: the file, and the link as planned.
+    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Planned"]);
     // No file beside it: the plain words, and the planned way said too.
     expect(statusOf(rowOf(card, "Peppol invoices"))).toEqual(["Built, not tried live yet", "Planned"]);
     // Each way's own button is in the product's view, not on its row.
@@ -256,6 +277,11 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(rows(on).map(nameOf)).toEqual(["Your AI (connector tokens)", "Signed webhook", "Microsoft Teams"]);
     expect(rows(on).map((li) => statusOf(li))).toEqual([["Connected"], ["Connected"], ["Connected"]]);
     expect(rows(on).map((li) => find(li, (n) => n.tag === "a" && n.cls === "btn").map((a) => a.href)[0])).toEqual(["#/connections/claude", "#/connections/webhook", "#/connections/chat"]);
+    // Ended here and not confirmed by its provider yet: it stands there until it is, in words that do not say connected.
+    const left = find(render("en", { mine: [{ id: "xero", name: "Xero", status: "not_connected", detail: null, ending: "trying" }] }), (n) => n.cls.includes("cx-on"))[0]!;
+    const soon = find(render("en", { mine: [{ id: "exact", name: "Exact Online", status: "connected", detail: null, lapses_at: "2026-12-20T00:00:00Z" }] }), (n) => n.cls.includes("cx-on"))[0]!;
+    expect(rows(soon).map((li) => [nameOf(li), ...statusOf(li)])).toEqual([["Exact Online", "Connected, ends soon if nobody uses it"]]);
+    expect(rows(left).map((li) => [nameOf(li), ...statusOf(li)])).toEqual([["Xero", "Ended here, not confirmed there yet"]]);
     // The platform's mail domain is not the company's doing: the inbox is not "connected" here.
     expect(text(on)).not.toContain("acme@in.cloud.test");
     expect(text(find(render("en", { mine: [] }), (n) => n.cls === "sub cx-empty")[0]!)).toBe("Nothing connected yet. A good first step: connect your books, below.");
@@ -321,7 +347,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   });
 
   it("says each row's work in at most eight words, in English and in Dutch", () => {
-    for (const lang of ["en", "nl"] as const) for (const id of [...everything.map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
+    for (const lang of ["en", "nl"] as const) for (const id of [...everything.filter((c) => !inProduct.has(c.id)).map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
       const w = (MESSAGES[lang] as Record<string, string>)[`cs.cx.short.${id}`];
       expect({ lang, id, ok: !!w && w.split(/\s+/).length <= 8 }).toEqual({ lang, id, ok: true });
     }

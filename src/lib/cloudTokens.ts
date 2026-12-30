@@ -1,5 +1,5 @@
 // The runner's side of the accounts a company connected to Purser by OAuth (docs/real-customers.md): its own Airwallex
-// account and its Moneybird administration. Purser Cloud holds the refresh token, sealed for this company; the runner
+// account and its Moneybird or Exact Online administration. Purser Cloud holds the refresh token, sealed for this company; the runner
 // asks the cloud with its own sync key for a short-lived access token (GET /v1/connect/{provider}/token) and makes every
 // call for this company with it. The cloud answers a key only with its own company's token, so a runner can never get
 // another company's. The token is held in memory only: never written, never logged.
@@ -10,7 +10,7 @@
 // In src/cloudsync/connections.ts until 2 December (which re-exports all of it, so its importers are unchanged); here so
 // the Airwallex client (src/airwallex/client.ts fromEnv) does not import the cloud sync (test/money-core-boundary.test.ts).
 
-import type { OAuthProviderName } from "./oauth.js";
+import type { RunnerProvider } from "./oauth.js";
 import type { AirwallexConfig } from "../airwallex/client.js";
 import type { TokenProvider } from "../erp/auth.js";
 import type { CloudTarget } from "../cloudsync/client.js";
@@ -43,7 +43,7 @@ export interface CloudTokens extends TokenProvider {
  * A token provider for one company's connected account, from Purser Cloud. `expectAccount` pins the Airwallex account:
  * a token the cloud says is for any other account is refused (the runner pays only from the account it knows).
  */
-export function cloudTokens(t: CloudTarget, provider: OAuthProviderName, o: { now?: () => number; expectAccount?: string } = {}): CloudTokens {
+export function cloudTokens(t: CloudTarget, provider: RunnerProvider, o: { now?: () => number; expectAccount?: string } = {}): CloudTokens {
   const now = o.now ?? Date.now;
   let held: { token: string; until: number; account: string | null } | null = null;
   let signer: ChannelSigner | undefined;

@@ -100,7 +100,7 @@ function askWhy(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why
   return {alone:false,why:pmw(L?'n_rule':'n_none')}}
 ${/** Whether something holds this invoice now: the checks, two invoices that look like one, or a request the engine refuses to
  *  have signed. x: the engine's view of it; p: its request. Then no sentence says that every check passed. Pure. */""}
-const openHold=(i,x,p)=>['needs_review','needs_vendor','blocked'].includes(i.status)||!['paid','rejected'].includes(i.status)&&!!(x&&x.same_invoice&&x.same_invoice.held||p&&(p.copy_held||p.supplier_collects||p.payee_frozen));
+const openHold=(i,x,p)=>!cnIn(i)&&['needs_review','needs_vendor','blocked'].includes(i.status)||!['paid','rejected'].includes(i.status)&&!!(x&&x.same_invoice&&x.same_invoice.held||p&&(p.copy_held||p.supplier_collects||p.payee_frozen));
 ${/** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. What was
  *  signed, sent and paid is the thread's answer (th, ./consoleTrace.ts threadOf), never decided a second time here. */ ""}
 function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin});const s=i.status,n=threadStop(th),[,,sign,paid]=th.steps,open=s==='waiting_cfo'&&!twin,ag=open&&p?ppAgain(p.again):'',way=open?wayOf(p,eng):null;
@@ -112,7 +112,7 @@ function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin})
   if(i.own_bank)return obState(i.own_bank)+'.';if(th.stand)return td('ls_'+th.stand)+'.';
   if(paid==='done')return pmw('left');if(paid==='back')return pmw(s==='rejected'?'back_no':'back');if(n===3)return paid==='bank'?pmw('sent'):paid==='failed'?pmw('failed'):tcw('p_unknown');
   if(ownSays(i))return ownSays(i)==='hold'?pmw('held',{why:heldWhy(i)}):oww(ownSays(i)).replace(/\.?$/,'.');
-  if(s==='paid_elsewhere')return pmw('outside');if(s==='rejected'||n===2&&sign==='refused')return paid==='unknown'?tcw('p_unknown'):pmw('rejected');
+  if(cnIn(i))return td('f_credit')+'.';if(s==='paid_elsewhere')return pmw('outside');if(s==='rejected'||n===2&&sign==='refused')return paid==='unknown'?tcw('p_unknown'):pmw('rejected');
   if(n===1&&th.twin&&['ready','waiting_cfo'].includes(s))return th.twin==='c_frozen'?pmw('held',{why:tcw('c_frozen')}):pmw(th.twin==='c_debit'?'debit':'twin');
   if(s==='waiting_cfo')return sign==='wait'?pmw(th.part?'seal_second':'waiting_cfo'):ag?pmw(ag):th.over?tcw('s_over'):sign!=='done'?pmw('seal_unknown'):th.by==='alone'?td('at_alone')+'.':th.by!=='you'?pmw('approved'):p&&p.kind===OB_KIND?obw('cooling'):pmw('cooling');
   if(s==='ready')return pmw('ready');if(newSup(i))return pmw('fresh');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
@@ -121,7 +121,7 @@ ${/** That sentence with what the thread read (its row, who may sign). Until the
 function headSays(i,p,twin,bank,eng){const th=threadOfHead(i,p,twin);return th?payState(i,p,twin,bank,eng,th):''}
 function detailTop(i,p,twin,bank,eng,copy){
   const late=i.due_date&&i.due_date<today,open=!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
-  const h=el('h1','',(copy?t('cs.copy.h')+': ':'')+pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:maI(i)||'–',payee:i.vendor||t('unknown_supplier')}));
+  const h=el('h1','',(copy?t('cs.copy.h')+': ':'')+pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:(isCn(i)?ma(i.currency,i.total):maI(i))||'–',payee:i.vendor||t('unknown_supplier')}));
   return el('div','dhead',[h,el('p','lede',[el('span','dst',headSays(i,p,twin,bank,eng)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 ${/** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */""}
 function happenedOf(i,evs,x){

@@ -124,7 +124,7 @@ describe("who may correct an invoice through the cloud", () => {
 
 describe("the card's own script", () => {
   const toCents = (v: unknown) => { const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(v || "")); if (!m) return 0; const n = Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0")); return m[1] ? -n : n; };
-  const page = (lang: "en" | "nl") => runInNewContext(`const L=${JSON.stringify({ lang, m: {}, data: {} })};${I18N_JS};${FIX_JS};({fxChanged,fxNow,inC,maI,fixSaid,fxw,fixPlace})`, { toCents, document: {}, location: { hash: "" } }) as {
+  const page = (lang: "en" | "nl") => runInNewContext(`const L=${JSON.stringify({ lang, m: {}, data: {} })};${I18N_JS};const cnIn=()=>false;${FIX_JS};({fxChanged,fxNow,inC,maI,fixSaid,fxw,fixPlace})`, { toCents, document: {}, location: { hash: "" } }) as {
     fxChanged(was: object, typed: object): Record<string, string>; fxNow(i: object, mine: object): Record<string, string>; inC(i: object): number; maI(i: object): string; fixSaid(f: object): [string, string]; fxw(k: string, v?: object): string; fixPlace(mine: object, may: boolean): string | null;
   };
   const inv = { vendor: "Bergtex", invoice_no: "B-1", issue_date: "2026-11-02", due_date: "", currency: "EUR", total: "119.00" }, mine = { reading: { subtotal: "100.00", tax: "19.00", bic: "" } };

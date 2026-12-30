@@ -35,7 +35,7 @@ const COLUMNS = {
   alert_targets: ["id", "channel", "target", "created_at", "created_by"],
   alert_deliveries: ["id", "event_key", "invoice_id", "channel", "target_id", "target_mask", "status", "attempts", "http_status", "provider_ref", "created_at", "updated_at"],
   chat_hooks: ["id", "url", "created_at", "created_by", "consecutive_failures", "last_attempt_at", "last_status", "disabled_at"],
-  books_pushes: ["provider", "invoice_id", "remote_id", "pushed_at", "pushed_by"],
+  books_pushes: ["provider", "organisation", "invoice_id", "remote_id", "pushed_at", "pushed_by"],
   identity_links: ["provider", "issuer", "subject", "user_id", "email", "account", "linked_at"],
   evidence_sinks: ["id", "endpoint", "bucket", "region", "prefix", "access_key_id", "credential", "created_at", "created_by", "seq", "head", "last_attempt_at", "last_status", "last_key", "consecutive_failures"],
   awx_accounts: ["id", "account_id", "status", "business_name", "country_code", "created_at", "created_by", "updated_at", "event_at", "request_id", "attempt", "consent_by", "consent_at", "consent_terms"],
@@ -59,6 +59,8 @@ const COLUMNS = {
   supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],
   // The company's own accounts, cost centres and VAT codes (22 Dec; ./bookCodes.ts): one kind is replaced as a whole.
   book_codes: ["kind", "theirs", "ours", "name", "updated_at", "updated_by"],
+  book_export_codes: ["kind", "key", "name", "code", "updated_at", "updated_by"],
+  book_exports: ["n", "at", "by_user", "format", "what", "scope", "from_day", "to_day", "bills", "credits", "entries", "sha256", "items_json", "left_json"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored
@@ -137,7 +139,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
 // pilot_feedback (24 Dec 2026): what a person wrote to Purser about the pilot is not bookkeeping; it goes with their erasure.
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes", "pilot_next"]);
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes", "book_export_codes", "pilot_next"]);
 
 /** Longer than an invite's redemption takes, from its being marked used to its passkey's commit. */
 const REDEEMING_MS = 5 * 60_000;

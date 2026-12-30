@@ -1,5 +1,6 @@
 // The charts and figure badges on the Markdown pages (26 Nov 2026, the owner: "graphs", from committed records only):
 // each figure is counted again here from its record, so a chart cannot drift from what it plots.
+import { connectionsCatalogue } from "../cloud/src/connections.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shieldsForm } from "../src/ui/ownBadges.js";
@@ -75,6 +76,9 @@ describe("the docs' charts plot their records", () => {
     const n = (s: string) => rows.filter((r) => r === s).length;
     expect(n("live") + n("format export") + n("built, not tested live") + n("built, run once in a sandbox")).toBe(rows.length);
     for (const s of ["live", "format export", "built, not tested live", "built, run once in a sandbox"]) expect(md).toContain(`  "${s}" : ${n(s)}\n`);
+    // The page's table is not the whole list, and says how long that is.
+    const cat = connectionsCatalogue("");
+    expect(md).toContain(`(${cat.connections.length} connections, ${cat.money.length} payment rails and ${cat.planned.length} planned)`);
     expect(md).toContain(`/badge/connections-${rows.length}_%C2%B7_${n("live")}_live-`);
   });
 

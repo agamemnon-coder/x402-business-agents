@@ -97,6 +97,8 @@ const EVENT_WORDS: Record<string, string> = {
   "claude.asking": "Claude was asked",
   "azure.read": "Azure's AI answered",
   "azure.asking": "Azure's AI was asked",
+  "own_ai.read": "The AI on this computer answered",
+  "own_ai.asking": "The AI on this computer was asked",
   "claude.fallback": "Purser's code read it; no model answer was used",
   "claude.capped": "Claude was not asked; Purser's code read and decided",
   "ap.checker_decided": "The Checker agent decided",

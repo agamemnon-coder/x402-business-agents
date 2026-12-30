@@ -1,4 +1,4 @@
-/* global require, process, setImmediate */
+/* global require, process */
 /* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS preload, loaded by node --require without a transform */
 // Makes a disk of this machine behave as a bad file share, in the processes the share check starts (test/azure-share-check.test.ts):
 //   SHARE_FAULT=lost      a commit is said to be done and is not kept
@@ -32,8 +32,11 @@ if (fault === "unsent" && mode === "--write") {
   spawn(process.execPath, ["-e", bring, String(process.pid), own, share], { stdio: ["ignore", "inherit", "inherit"], env: {} }).unref();
 }
 if (fault === "no-lock" && mode === "--hold") {
-  const { prepare } = Database.prototype;
-  Database.prototype.prepare = function (sql) { const s = prepare.call(this, sql); if (sql.startsWith("INSERT")) setImmediate(() => { this.close(); }); return s; };
+  // Let go before the process says that it holds: a moment later, a slow machine would still find a lock that works.
+  const { prepare } = Database.prototype, fs = require("node:fs"), { writeSync } = fs, open = new Set();
+  Database.prototype.prepare = function (sql) { open.add(this); return prepare.call(this, sql); };
+  fs.writeSync = (fd, ...said) => { if (fd === 1) { for (const db of open) db.close(); open.clear(); } return writeSync(fd, ...said); };
+  require("node:module").syncBuiltinESMExports();
 }
 if ((fault === "short" || fault === "short-call") && !mode.startsWith("--")) {
   const fs = require("node:fs"), { join } = require("node:path"), MIB = 1_048_576, ledger = /[\\/]paid-[^\\/]+[\\/]data[\\/]companies[\\/][^\\/]+\.sqlite$/;

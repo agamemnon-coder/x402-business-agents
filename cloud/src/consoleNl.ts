@@ -13,6 +13,8 @@
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
+import { BOOK_FILES_NL } from "./consoleBookFiles.js";
+import { CREDIT_NL } from "./consoleCredit.js";
 import { NO_DECISION, NO_PROPOSAL } from "../../src/lib/noProposal.js";
 import { ORDERS_NL } from "./consoleOrders.js";
 import { ACCOUNT_DIFFERS_NL } from "./consoleBatchOut.js";
@@ -155,15 +157,15 @@ export const CONNECTIONS_NL: Readonly<Record<string, { name?: string; what: stri
   "xero-runner": { what: "Stuurt je leveranciers en journaalposten naar Xero. De posten komen aan als concept, zodat je boekhouder ze controleert.", needs: "Je meldt je eigen app aan bij Xero en draait Purser op je eigen computer. Elke stap staat in de handleiding." },
   "quickbooks-csv": { what: "Je inkoopfacturen als bestand, in de kolommen die QuickBooks vraagt.", needs: "Je downloadt een bestand in Purser, bij Boeken, en importeert het in QuickBooks. Controleer de eerste keer de btw-codes." },
   "exact-csv": { what: "Je inkoopboekingen en memoriaalboekingen als bestanden, in de kolommen van de import van Exact.", needs: "Je downloadt een bestand in Purser, bij Boeken, en importeert het in Exact. Controleer de eerste keer de btw-codes." },
-  exact: { what: "Stuurt je inkoopfacturen en memoriaalposten naar je eigen Exact Online.", needs: "Purser moet eerst zijn app aanmelden bij Exact. Daarna druk je op Koppel Exact Online, log je in, geef je toestemming en draai je Purser op je eigen computer." },
+  exact: { what: "Stuurt de facturen die je klaarzet om te betalen naar je eigen Exact Online.", needs: "Purser moet eerst zijn app aanmelden bij Exact. Daarna druk je op Koppel Exact Online, log je in, geef je toestemming en draai je Purser op je eigen computer." },
   xero: { name: "Xero-facturen (gekoppeld in Purser Cloud)", what: "Stuurt je inkoopfacturen als concept naar Xero. Purser keurt daar nooit een factuur goed en betaalt er nooit een.", needs: "Purser moet eerst zijn app aanmelden bij Xero. Daarna druk je op Koppel Xero, kies je je organisatie, stuur je de facturen en controleer je ze daar." },
-  quickbooks: { what: "Koppelt je QuickBooks Online aan Purser. Facturen versturen staat gepland; tot dan download je het bestand.", needs: "Purser moet eerst zijn app aanmelden bij Intuit, de maker van QuickBooks. Daarna druk je op Koppel QuickBooks en log je in." },
-  moneybird: { what: "Stuurt je inkoopfacturen en memoriaalposten naar Moneybird, met de pdf.", needs: "Je maakt een sleutel in Moneybird en draait Purser op je eigen computer. Koppelen zonder sleutel kan zodra Purser zijn app bij Moneybird aanmeldt." },
+  quickbooks: { what: "Stuurt je inkoopfacturen rechtstreeks naar QuickBooks Online. Gepland, niet gebouwd.", needs: "Je gebruikt tot dan het bestand: download het in Purser, bij Boeken, en importeer het in QuickBooks." },
+  moneybird: { what: "Stuurt de facturen die je klaarzet om te betalen naar Moneybird, met hun pdf en betaling.", needs: "Je maakt een sleutel in Moneybird en draait Purser op je eigen computer. Koppelen zonder sleutel kan zodra Purser zijn app bij Moneybird aanmeldt." },
   "bc-odoo": { name: "Business Central en Odoo (API)", what: "Stuurt je leveranciers, inkoopfacturen en journaalposten naar Business Central of Odoo.", needs: "Je draait Purser op je eigen computer, met toegang tot je systeem. Eerst doe je een proefrun: die toont wat er verstuurd zou worden en verstuurt niets." },
-  "peppol-ubl": { name: "Peppol-facturen (UBL, BIS Billing 3.0)", what: "Leest een Peppol-factuur of -creditnota uit het bestand en controleert die als een pdf.", needs: "Je voegt het bestand toe aan je inbox in Purser, net als een pdf. Purser heeft er nog nooit een ontvangen via het Peppol-netwerk." },
+  "peppol-ubl": { name: "Peppol-facturen (UBL, BIS Billing 3.0)", what: "Leest een Peppol-factuur of -creditnota uit het bestand en controleert die als een pdf.", needs: "Je voegt het bestand toe in Purser, of mailt het naar je factuuradres. Purser heeft er nog nooit een ontvangen via het Peppol-netwerk." },
   iso20022: { what: "Schrijft één betaalde factuur als een standaard bankbericht. Geen bank heeft het verstuurd: je eigen systemen lezen ermee wat er betaald is.", needs: "Je draait Purser op je eigen computer en geeft het commando uit de handleiding." },
   "slack-teams": { name: "Berichten in Slack en Microsoft Teams", what: "Plaatst een bericht in je kanaal als een betaling wacht, als er betaald is of als de boeken sluiten. Goedkeuren kan daar niemand.", needs: "Je maakt een webhook in Slack of Teams, plakt die in Purser bij Slack en Teams en drukt op Stuur een test." },
-  inbox: { name: "Facturen per e-mail (doorgestuurd uit Gmail of Outlook)", what: "Leest de facturen die je doorstuurt uit Gmail of Outlook. Is de afzender niet te controleren, dan kijkt eerst een mens.", needs: "Purser moet eerst zijn mailadres instellen. Daarna kopieer je je eigen adres bij Instellingen en maak je een doorstuurregel." },
+  inbox: { name: "Facturen per e-mail (doorgestuurd uit Gmail of Outlook)", what: "Leest de pdf's en e-facturen die je doorstuurt uit Gmail of Outlook. Is de afzender niet te controleren, dan kijkt eerst een mens.", needs: "Purser moet eerst zijn mailadres instellen. Daarna kopieer je je eigen adres bij Instellingen en maak je een doorstuurregel." },
   "sign-in": { name: "Inloggen met Google, Microsoft, GitHub en Apple", what: "Je logt in met een account dat je al hebt, alleen om te lezen. Goedkeuren vraagt nog steeds je passkey.", needs: "Purser moet zich eerst aanmelden bij Google, Microsoft, GitHub en Apple. Daarna koppelt iedereen het eigen account bij Instellingen, met de passkey." },
   alerts: { name: "Goedkeuringsmeldingen (e-mail, Slack, Teams)", what: "Meldt dat een betaling wacht: hoeveel, aan wie, waarom en waar je kijkt. Goedkeuren vanuit een melding kan niemand.", needs: "Je kiest bij Meldingen wie het hoort. Voor e-mail moet Purser eerst zijn dienst instellen." },
   workplace: { name: "Google Workspace en Microsoft 365", what: "Haalt facturen op uit Gmail, Google Drive, Outlook en OneDrive en schrijft een lijst naar Google Sheets.", needs: "Je meldt je eigen app aan bij Google of Microsoft en draait Purser op je eigen computer. Elke stap staat in de handleiding." },
@@ -352,7 +354,7 @@ const ASK_NL = "(Jouw pilot in het menu, dan Meld een probleem)";
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
-  ...BOOK_CODES_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
+  ...BOOK_CODES_NL, ...BOOK_FILES_NL, ...CREDIT_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.

@@ -5,11 +5,15 @@
 // (src/ap/changeBooking.ts); this file only says who asks.
 import { z } from "zod";
 import type { Caller } from "./auth.js";
-import { booksPerson, codeTables, codesView, ImportCodes, importCodes, SaveCodes, saveCodes } from "./bookCodes.js";
+import { booksPerson, codeTables, codesView, ImportCodes, importCodes, SaveCodes, saveCodes, SavePackageCodes, savePackageCodes } from "./bookCodes.js";
+import { codesOfPackage, fileAgain, FileRefused, filesMade, makeFile, MakeFile, previewFile } from "./bookFiles.js";
+import { oneUbl } from "./bookUbl.js";
 import type { EngineApi } from "./engine/api.js";
+import { BadRequest } from "./read.js";
+import type { Blobs, Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export interface BookCtx { db: TenantDb | null; now: Date; caller: Caller | null; url: URL; params: string[]; env: { engine?: (tenantId: string) => EngineApi } }
+export interface BookCtx { db: TenantDb | null; now: Date; caller: Caller | null; url: URL; params: string[]; env: { engine?: (tenantId: string) => EngineApi; blobs: Blobs; sql: Sql } }
 export interface BookKit<C extends BookCtx> { json(status: number, body: unknown): Response; err(status: number, error: string): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
 export interface BookRoute<C extends BookCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "books"; run: (c: C) => Promise<Response> }
 
@@ -25,7 +29,7 @@ const BookingLine = z.object({
 export const ChangeBooking = z.object({ reason: z.string().trim().min(1).max(200), from_bill: z.boolean().optional(), lines: z.array(BookingLine).min(1).max(100) }).strict();
 
 /** The request bodies the OpenAPI document shows (cloud/src/app.ts BODIES). */
-export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
+export const BOOK_BODIES: Record<string, z.ZodType> = { "POST /v1/books/codes": SaveCodes, "POST /v1/books/codes/import": ImportCodes, "POST /v1/books/files": MakeFile, "POST /v1/books/files/codes": SavePackageCodes, "POST /v1/engine/invoices/{id}/booking": ChangeBooking };
 
 /** Each person's name now, for the ids in a booking's history; an erased person is said as such. */
 async function namesOf(db: TenantDb, ids: string[]): Promise<Record<string, string>> {
@@ -45,7 +49,45 @@ export function bookRoutes<C extends BookCtx>(kit: BookKit<C>): BookRoute<C>[] {
     const names = await namesOf(c.db!, b.changes.map((x) => x.by));
     return kit.json(200, { ...b, changes: b.changes.map((x) => ({ ...x, by: names[x.by] })) });
   };
+  const company = async (c: C) => (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "";
+  const made = (c: C) => ({ blobs: c.env.blobs, company: () => company(c) });
+  // A file that is refused is said with its code: the page tells "nothing new" from "changed since".
+  const refusable = async (run: () => Promise<Response>): Promise<Response> => {
+    try { return await run(); } catch (e) { if (e instanceof FileRefused) return kit.json(e.code === "not_found" ? 404 : 409, { error: e.message, code: e.code }); throw e; }
+  };
+  const asked = (q: URLSearchParams): MakeFile => {
+    const r = MakeFile.safeParse({ ...Object.fromEntries(["format", "what", "scope", "from", "to"].flatMap((k) => { const v = q.get(k); return v ? [[k, v]] : []; })), ...(q.get("again") === "true" ? { again: true } : {}) });
+    if (!r.success) throw new BadRequest(`${String(r.error.issues[0]!.path[0] ?? "the question")}: ${r.error.issues[0]!.message}`);
+    return r.data;
+  };
   return [
+    { method: "GET", path: "/v1/books/files", summary: "The files people made for the bookkeeping package, newest first (at most 20, more beyond): { files: [{ n, at, by, format, what, scope, from, to, bills, credits, entries, name, left }], formats (what each package takes) }. left: what was not in it, per reason { n, ids }. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await filesMade(c.db!, (ids) => namesOf(c.db!, ids))) },
+    { method: "GET", path: "/v1/books/files/preview", summary: "What a file would hold, without making it: ?format= (xero, quickbooks, exact, lines, or ubl: UBL files in a ZIP, bills only) &what= (bills: bills and credit notes; journals: without the purchases, for beside bills; all: the whole ledger as journals, only for a package without a purchase journal) &scope= (new: what no earlier file for this package held; period, with from and to) &again=true (a period only: also what an earlier file held). Answers { bills, credits, entries, first (no file was made for this package yet), left (per reason { n, ids }: held, unaccepted, code, sum, currency, format, bills, before, changed, gone, supplier, form), names, also (how many of these were in a file for another package, by package), asks (the codes the package needs and nobody filled in: { journal, suppliers }) }. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await previewFile(c.db!, asked(c.url.searchParams))) },
+    { method: "POST", path: "/v1/books/files", summary: "Make a file for the bookkeeping package (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { format, what, scope, from?, to?, again? } as in the preview. Who, when and what was in it are kept, so the next file leaves it out; the file itself is not kept. 409 nothing_new when it would be empty, 409 journal_code while Exact's journal has no code (POST /v1/books/files/codes), 409 too_big for more than one ZIP holds, 409 busy when someone made one at the same moment. Answers { n, files }; download it at /v1/books/files/{n}/file.", need: "books", run: (c) => refusable(async () => {
+      const { n } = await makeFile(c.db!, c.caller!, await kit.body(c, MakeFile, 1_000), c.now, made(c));
+      return kit.json(200, { n, ...(await filesMade(c.db!, (ids) => namesOf(c.db!, ids)) as object) });
+    }) },
+    { method: "GET", path: "/v1/books/files/codes", summary: "What the company's bookkeeping package calls its journals and suppliers, asked once and filled in every file after: { journal: { purchase, memorial }, suppliers: [{ name, code }] }. Exact Online's import refuses a row without them. Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await codesOfPackage(c.db!)) },
+    { method: "POST", path: "/v1/books/files/codes", summary: "Keep those codes (a signed-in person who does the books; a key is refused, 403): { journals: { purchase?, memorial? }, suppliers: [{ name, code }] }, only what is named; an empty code takes one away. They change what a file says and nothing in the books. Any code that does not read refuses all of it (400).", need: "books", run: async (c) => {
+      await savePackageCodes(c.db!, c.caller!, await kit.body(c, SavePackageCodes, 120_000), c.now);
+      return kit.json(200, await codesOfPackage(c.db!));
+    } },
+    { method: "GET", path: "/v1/books/files/{n}/file", summary: "An earlier file again, a CSV or the ZIP of UBL files, made from the ledger entries it was made of: byte for byte the same (its SHA-256 is compared), or 409 changed when a bill, a supplier or a code in it was changed since. x-purser-not-in-file: what was not in it then.", need: "read", run: (c) => refusable(async () => {
+      if (!/^\d{1,9}$/.test(c.params[0]!)) return kit.err(404, "no such file in this company");
+      const f = await fileAgain(c.db!, Number(c.params[0]), made(c));
+      return new Response(typeof f.bytes === "string" ? f.bytes : new Uint8Array(f.bytes), { status: 200, headers: { "content-type": f.type, "content-disposition": `attachment; filename="${f.name}"`, ...(f.left === "{}" ? {} : { "x-purser-not-in-file": f.left }), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }) },
+    { method: "GET", path: "/v1/invoices/{id}/ubl", summary: "One booked invoice or credit note as a UBL 2.1 file (Peppol BIS Billing 3.0 as far as Purser knows its fields) with the supplier's own PDF inside, to upload or mail to a bookkeeping package. Purser made it and is not the supplier: the file says so, carries no bank account, and is blocked when it comes back in. It keeps no record that it was handed over (POST /v1/books/files does, format ubl). 409 not_booked while it is not in the books or a line needs a code, 409 no_ubl without a day, a number or a VAT rate Purser knows. x-purser-pdf: whether the PDF is in it.", need: "read", run: async (c) => {
+      const id = c.params[0]!;
+      if (!(await c.db!.one("invoices", { id }))) return kit.err(404, "no such invoice");
+      const f = await oneUbl(c.db!, c.env.blobs, await company(c), id);
+      if (!f) return kit.json(409, { error: "this document is not in the books yet, or a line of it needs a code first", code: "not_booked" });
+      if ("no" in f) return kit.json(409, { error: "this document has no day, no number or no VAT rate Purser knows, so it is not made into a UBL file", code: "no_ubl" });
+      return new Response(f.text, { status: 200, headers: { "content-type": "application/xml; charset=utf-8", "content-disposition": `attachment; filename="${f.name}"`, "x-purser-pdf": String(f.pdf), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    } },
     { method: "GET", path: "/v1/books/codes", summary: "The company's own codes: its ledger accounts, cost centres and VAT codes (own), which of Purser's each stands for (own.*.map: Purser's code to the company's), Purser's codes to choose from (ours), and the bills left out of the export files because a line needs a code (needs, at most 100; needs_total): vat, no VAT code on the line; your_vat or your_account, a code of Purser's (codes) none of the company's stands for. ready: the bills that are complete. booked: the accounts of the company's that a booked bill stands on. With ?only=codes, own and ours alone, without reading the books. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await codesView(c.db!, c.url.searchParams.get("only") === "codes")) },
     { method: "POST", path: "/v1/books/codes", summary: "Save one kind of the company's codes as a whole (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { kind (account, cost_centre or vat), codes: [{ code, name }], map: [{ ours, theirs }] }. One code may stand for several of Purser's, one of Purser's for one code only. Any wrong row refuses all of it (400). It changes how files name things and nothing in the books.", need: "books", run: async (c) =>

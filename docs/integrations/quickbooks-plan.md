@@ -1,9 +1,10 @@
 # QuickBooks Online: the plan for "bills to QuickBooks"
 
-Status (20 Nov 2026): the **connect flow is built, not tested live**. Each company's owner connects its own QuickBooks
-Online company in Purser Cloud (Settings, "Connect QuickBooks"; OAuth2); Purser keeps the tokens sealed for that company,
-refreshes them and disconnects them (`cloud/src/connect.ts`, `test/cloud-books-connect.test.ts`). It has not yet run against an Intuit
-sandbox company. **Sending bills is planned, not built.** Until it is, a company imports the QuickBooks CSV (`GET /v1/export/csv/quickbooks/bills`).
+Status (30 Dec 2026): **planned, not built.** The connect flow (OAuth2; the tokens sealed for the company) exists in
+`cloud/src/connect.ts` and has not yet run against an Intuit sandbox company. While nothing sends a bill, Purser does not
+offer it: `POST /v1/connect/quickbooks/start` answers 409 and says to use the file (`cloud/src/connectWords.ts`,
+`test/cloud-books-connect.test.ts`). A company that connected before still sees the connection and disconnects it. Until
+bills go by themselves, a company imports the QuickBooks CSV (`GET /v1/export/csv/quickbooks/bills`).
 
 Why it waits: a QuickBooks bill cannot be made from names alone the way a Xero bill can. It needs the id of an
 existing vendor and of an expense account, so a push has to look them up (and make a missing vendor) first.
@@ -25,8 +26,8 @@ the company's own access token and the realmId Purser keeps per company:
    draft state, so Purser sends it as an open, unpaid bill and **never** a BillPayment: paying stays the CFO's passkey
    in Purser.
 4. **Once only.** `books_pushes` (provider `quickbooks`) and Intuit's `requestid` query parameter (idempotent retries).
-5. **Route and button.** `POST /v1/connect/quickbooks/bills`, the same shape as Xero's; "Send bills to QuickBooks" in
-   Settings beside the connection.
+5. **Route and button.** `POST /v1/connect/quickbooks/bills`, the same shape as Xero's; "Send bills to QuickBooks"
+   beside the connection. Then QuickBooks leaves `NOT_OFFERED` in `cloud/src/connectWords.ts`, and is offered again.
 6. **Tests.** A stand-in shaped like those pages; two companies with two realms, neither reaching the other's; then a
    run against an Intuit sandbox company before the label changes.
 

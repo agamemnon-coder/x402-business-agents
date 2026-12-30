@@ -41,6 +41,7 @@ import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { ruleAtApproval } from "./ruleAtApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
+import { creditedAloneRefusal } from "./creditHold.js";
 import { signedBeforeRelease } from "./debitHold.js";
 import { personName } from "../lib/personName.js";
 import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
@@ -304,7 +305,8 @@ export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean; m
 /**
  * Why a payment that code approved to be paid alone may not go out, or null: the Payer or the Checker is paused (by the
  * CFO, or by Sentinel Guard), or was paused at some moment since that approval, a pause lifted in between included. Such
- * an approval pays nothing any more: the invoice is paid again on a new proposal. A payment a person signed is not
+ * an approval pays nothing any more: the invoice is paid again on a new proposal. The same once a credit note names the
+ * bill (./creditHold.ts). A payment a person signed is not
  * touched. Asked by the execution guard and, through signerStopped, right before every create at the bank.
  */
 export function pausedSinceApproval(db: DB, proposalId: string): string | null {
@@ -313,6 +315,8 @@ export function pausedSinceApproval(db: DB, proposalId: string): string | null {
   const now = aloneAgentPaused(db);
   const name = now === "checker" ? "Checker" : "Payer";
   if (now) return `the ${name} agent is paused, and this payment was approved by code to be paid alone: nothing is sent; a person decides`;
+  const credited = creditedAloneRefusal(db, proposalId);
+  if (credited) return `${credited}, and this payment was approved by code: nothing is sent on that approval`;
   if (alonePauseTouched(db, a.created_at)) return "the Payer or Checker agent was paused after code approved this payment to be paid alone: nothing is sent on that approval; pay the invoice again";
   return null;
 }

@@ -20,10 +20,23 @@
 //   com.intuit.quickbooks.accounting; the company (realmId) comes back on the redirect; no PKCE is documented.
 // - Exact Online (support.exactonline.com, "Step 3. Get and use access tokens"): authorize and token on
 //   start.exactonline.nl/api/oauth2; access token 600 s, refreshed only in its last 30 s; no scopes, no PKCE.
+// How long a connection lasts that nobody uses (read 30 Dec 2026; each use starts the term again): Exact Online 30 days
+//   ("Step 3. Get/use access tokens": "If the app is not used in 30 days, you must make a new authorization request"),
+//   Xero 60 days (its "standard authorization code flow", token expiry), Airwallex 90 days (above; its answer says when).
+//   Moneybird's tokens do not expire for now (above).
 
 export type OAuthProviderName = "airwallex" | "moneybird" | "xero" | "quickbooks" | "exact";
 /** The accounting systems a company connects itself (cloud/src/connect.ts keeps them in books_connections). */
 export const BOOKS_PROVIDERS = ["xero", "quickbooks", "exact"] as const;
+
+/**
+ * The systems a company's own runner calls itself, with a token Purser Cloud hands it (src/lib/cloudTokens.ts): the
+ * payout rail (src/airwallex/client.ts) and the two connectors in src/erp/registry.ts. What only the cloud calls (Xero)
+ * is not in it: the token route gives none.
+ */
+export const RUNNER_PROVIDERS = ["airwallex", "moneybird", "exact"] as const;
+export type RunnerProvider = (typeof RUNNER_PROVIDERS)[number];
+export const isRunnerProvider = (p: string): p is RunnerProvider => (RUNNER_PROVIDERS as readonly string[]).includes(p);
 
 export interface OAuthProvider {
   name: OAuthProviderName;
@@ -41,6 +54,8 @@ export interface OAuthProvider {
   clientAuth?: "body" | "basic";
   /** Revocation takes a JSON body { token } (Intuit) instead of a form. */
   revokeJson?: boolean;
+  /** The days after which the provider ends a connection that is not used, by its own page; null: it says no such term. */
+  unusedDays: number | null;
   /** Refresh when the access token has less than this left (default 60 s; Exact refuses a refresh before its last 30 s). */
   freshMs?: number;
 }
@@ -65,6 +80,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderName, OAuthProvider> = {
     pkce: true,
     scopes: AIRWALLEX_SCOPES,
     accountField: "account_id",
+    unusedDays: 90,
   },
   moneybird: {
     name: "moneybird",
@@ -74,6 +90,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderName, OAuthProvider> = {
     pkce: false,
     scopes: MONEYBIRD_SCOPES,
     accountField: null,
+    unusedDays: null,
   },
   xero: {
     name: "xero",
@@ -83,6 +100,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderName, OAuthProvider> = {
     pkce: true,
     scopes: ["offline_access", "accounting.invoices", "accounting.contacts"],
     accountField: null,
+    unusedDays: 60,
     clientAuth: "basic",
   },
   quickbooks: {
@@ -93,6 +111,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderName, OAuthProvider> = {
     pkce: false,
     scopes: ["com.intuit.quickbooks.accounting"],
     accountField: null,
+    unusedDays: null,
     clientAuth: "basic",
     revokeJson: true,
   },
@@ -104,6 +123,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderName, OAuthProvider> = {
     pkce: false,
     scopes: [],
     accountField: null,
+    unusedDays: 30,
     freshMs: 25_000,
   },
 };
@@ -233,6 +253,7 @@ export async function revokeToken(f: typeof fetch, p: OAuthProvider, c: OAuthCli
     method: "POST",
     headers: { "content-type": p.revokeJson ? "application/json" : "application/x-www-form-urlencoded", accept: "application/json", ...(basic ? { authorization: basicAuth(c) } : {}) },
     body: p.revokeJson ? JSON.stringify({ token }) : new URLSearchParams(basic ? { token } : { client_id: c.clientId, client_secret: c.clientSecret, token }).toString(),
+    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
   });
   if (!res.ok) throw new OAuthRefused(res.status, "", `${p.name} revoke`);
   return true;

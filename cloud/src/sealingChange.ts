@@ -45,7 +45,7 @@ export interface SealingKeyReport {
 
 const SELF_SEALED: readonly (readonly [string, string])[] = [
   ...Object.entries(SEALED_FIELDS), ["oauth_connections", "access_sealed"], ["oauth_connections", "refresh_sealed"],
-  ["books_connections", "access_sealed"], ["books_connections", "refresh_sealed"], ["oauth_states", "verifier_sealed"],
+  ["books_connections", "access_sealed"], ["books_connections", "refresh_sealed"], ["oauth_revocations", "token_sealed"], ["oauth_states", "verifier_sealed"],
 ];
 
 /** Values the old key (`id`) sealed itself: v2 names its key, v1 does not and counts. One of a third key opens with neither and waits for nothing here. */

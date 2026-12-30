@@ -558,15 +558,18 @@ CREATE TABLE IF NOT EXISTS books_connections (
 );
 
 -- Supplier invoices sent to a connected accounting system as draft bills (cloud/src/books/xero.ts): one row per invoice
--- and system, so a second push never makes a second bill. remote_id: the system's own id for the bill.
+-- and organisation of that system, written before the bill is sent. organisation: the system's own id of it, '' for a bill
+-- sent before this was kept. remote_id: the system's own id for the bill; null while no answer to the sending is known, and
+-- '' when it was refused.
 CREATE TABLE IF NOT EXISTS books_pushes (
   tenant_id TEXT NOT NULL,
   provider TEXT NOT NULL,
+  organisation TEXT NOT NULL DEFAULT '',
   invoice_id TEXT NOT NULL,
-  remote_id TEXT NOT NULL,
+  remote_id TEXT,
   pushed_at TEXT NOT NULL,
   pushed_by TEXT NOT NULL,
-  PRIMARY KEY (tenant_id, provider, invoice_id)
+  PRIMARY KEY (tenant_id, provider, organisation, invoice_id)
 );
 
 -- Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): a person links their own identity to their own membership
@@ -942,3 +945,14 @@ CREATE TABLE IF NOT EXISTS note_answers (tenant_id TEXT NOT NULL, note_id TEXT N
 -- 0159_own_read_consents.sql; cloud/src/ownReadConsent.ts): one row for each company and person, with the version, the language
 -- and the committed SHA-256 of the words, when, and when and by whom it was withdrawn. No word of any invoice.
 CREATE TABLE IF NOT EXISTS own_read_consents (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, text_version TEXT NOT NULL, language TEXT NOT NULL CHECK (language IN ('en', 'nl')), text_sha256 TEXT NOT NULL CHECK (length(text_sha256) = 64), given_at TEXT NOT NULL, withdrawn_at TEXT, withdrawn_by TEXT, PRIMARY KEY (tenant_id, user_id));
+-- A connection ended in Purser that its provider has not confirmed yet (30 Dec 2026, 0160_oauth_revocations.sql;
+-- cloud/src/connectEnd.ts): the token that asks for the end, sealed for this one use, until the provider confirms or
+-- keep_until; then token_sealed is gone and given_up_at says when. account_ref: the account there (Xero's organisation), as
+-- in the connection. One row per company and provider.
+CREATE TABLE IF NOT EXISTS oauth_revocations (tenant_id TEXT NOT NULL, provider TEXT NOT NULL CHECK (provider IN ('airwallex', 'moneybird', 'xero', 'quickbooks', 'exact')), account_ref TEXT, token_sealed TEXT, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, keep_until INTEGER NOT NULL, since TEXT NOT NULL, given_up_at TEXT, PRIMARY KEY (tenant_id, provider), CHECK ((token_sealed IS NULL) = (given_up_at IS NOT NULL)));
+-- The files a person made for the company's bookkeeping package (30 Dec 2026, 0162_book_exports.sql; cloud/src/bookFiles.ts):
+-- who, when, for which package, what was in it by id, and the file's SHA-256. The file itself is not kept.
+CREATE TABLE IF NOT EXISTS book_exports (tenant_id TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), at TEXT NOT NULL, by_user TEXT NOT NULL, format TEXT NOT NULL CHECK (format IN ('xero', 'quickbooks', 'exact', 'lines', 'ubl')), what TEXT NOT NULL CHECK (what IN ('bills', 'journals', 'all')), scope TEXT NOT NULL CHECK (scope IN ('new', 'period')), from_day TEXT, to_day TEXT, bills INTEGER NOT NULL DEFAULT 0, credits INTEGER NOT NULL DEFAULT 0, entries INTEGER NOT NULL DEFAULT 0, sha256 TEXT NOT NULL CHECK (length(sha256) = 64), items_json TEXT NOT NULL, left_json TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (tenant_id, n));
+-- What the company's bookkeeping package calls a journal and a supplier, asked once (30 Dec 2026, 0163_book_export_codes.sql;
+-- cloud/src/bookFiles.ts). A supplier's name can be a person's.
+CREATE TABLE IF NOT EXISTS book_export_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('journal', 'supplier')), key TEXT NOT NULL, name TEXT NOT NULL, code TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, key));

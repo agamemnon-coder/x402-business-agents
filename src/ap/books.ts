@@ -15,6 +15,7 @@ import { VAT_CODES, vatOn } from "../ledger/vat.js";
 import { signedTermsRefusal } from "../ledger/termsLock.js";
 import { liveRequestId } from "../payouts/follow.js";
 import { HOW_WORDS, paidElsewhereOf } from "../policy/paidOutside.js";
+import { creditCounts } from "./credits.js";
 import type { ApInvoiceRow, StoredCoding } from "./store.js";
 import { apInvoices } from "./store.js";
 import { paymentDay } from "../vault/data.js";
@@ -58,13 +59,17 @@ const MONEY = /^\d+\.\d{2}$/;
  * Whether an invoice belongs in the books: checked clean (ready, waiting or paid), clean but for a currency paid by
  * hand, or clean but waiting for its new supplier to be verified (needs_vendor: the invoice is owed from the day it came
  * in, so it is accrued; paying it still waits for the supplier check and the CFO. The CFO review, 14 Nov: ZV-4471 was
- * open on the payables list but not on the balance sheet).
+ * open on the payables list but not on the balance sheet). So does one that is held only because its supplier credited it: the
+ * bill and its credit note stand in the books beside each other, or the credit would be less cost than there ever was. A credit note belongs in them once a person accepted it and
+ * for as long as it is not rejected or blocked, whatever its checks say (src/ap/credits.ts creditCounts): its status never
+ * becomes one that is paid.
  */
-export function bookable(inv: Pick<ApInvoiceRow, "status" | "findings" | "total">): boolean {
+export function bookable(inv: Pick<ApInvoiceRow, "status" | "findings" | "total"> & Partial<Pick<ApInvoiceRow, "doc_kind" | "currency" | "credit_accepted_at">>): boolean {
+  if (inv.doc_kind === "credit_note") return creditCounts({ ...inv, currency: inv.currency ?? "", credit_accepted_at: inv.credit_accepted_at ?? null });
   if (!MONEY.test(inv.total)) return false;
   if (inv.status === "ready" || inv.status === "waiting_cfo" || inv.status === "paid" || inv.status === "paid_elsewhere") return true;
   if (inv.status === "needs_vendor") return inv.findings.every((f) => f.level === "warn" || f.level === "wait");
-  return inv.status === "needs_review" && inv.findings.every((f) => f.level === "warn" || f.code === "currency_not_paid" || f.code === "country_not_paid");
+  return inv.status === "needs_review" && inv.findings.every((f) => f.level === "warn" || f.code === "currency_not_paid" || f.code === "country_not_paid" || f.code === "credited_by_note");
 }
 
 const line = (inv: ApInvoiceRow, event: ApEntry["event"], date: string, account: string, debitCents: number, creditCents: number, memo: string, currency = inv.currency): ApEntry => ({
@@ -181,15 +186,25 @@ function codedEntries(inv: ApInvoiceRow, c: StoredCoding, date: string, memo: st
 }
 
 /**
- * The invoice as received: expense (net) and input VAT on the debit side, the supplier's claim on the credit side.
+ * What a bill or a credit note is booked as when it comes in. A credit note is the same purchase the other way round: less
+ * cost, less VAT to reclaim (and, reverse-charged, less VAT owed), and the supplier owes it back on 2100. Its own amounts are
+ * kept as the document has them, without a minus; the sides are what turns.
+ */
+export function accrualEntries(inv: ApInvoiceRow): ApEntry[] {
+  const es = purchaseEntries(inv);
+  return inv.doc_kind === "credit_note" ? es.map((e) => ({ ...e, debit: e.credit, credit: e.debit, ...(e.vat_cents === undefined ? {} : { vat_cents: -e.vat_cents }) })) : es;
+}
+
+/**
+ * The document booked as a purchase: expense (net) and input VAT on the debit side, the supplier's claim on the credit side.
  * An invoice the Coder coded (KIT11_AP_AGENTS=on, src/ap/coderAgent.ts) is booked from that coding, line group by
  * line group; any other exactly as before: its net to the row's own account.
  */
-export function accrualEntries(inv: ApInvoiceRow): ApEntry[] {
+export function purchaseEntries(inv: ApInvoiceRow): ApEntry[] {
   const total = toCents(inv.total);
   const tax = MONEY.test(inv.tax) && toCents(inv.tax) > 0 && toCents(inv.tax) < total ? toCents(inv.tax) : 0;
   const date = inv.issue_date || inv.received_at.slice(0, 10);
-  const memo = `${inv.vendor} invoice ${inv.invoice_no}`;
+  const memo = `${inv.vendor} ${inv.doc_kind === "credit_note" ? "credit note" : "invoice"} ${inv.invoice_no}`;
   const coding = bookedCoding(inv);
   if (coding) return codedEntries(inv, coding, date, memo);
   // Only VAT at a Dutch rate is Dutch input VAT (1510, box 5b). Any other VAT (a German supplier's 19%, with or without

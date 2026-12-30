@@ -45,7 +45,7 @@ import { askBankWords, clearCheckWords, clearHoldWords, closeDifferenceWords, gi
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { withOwn, withoutAccountHash } from "../ownInvoice.js";
-import { outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
+import { AcceptCreditBody, outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
@@ -287,7 +287,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
   "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/import": PoList,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing, "POST /v1/engine/stopped-files/{id}/let-in": LetIn, "POST /v1/engine/stopped-files/{id}/delete": Nothing,
-  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/accept-credit": AcceptCreditBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -850,7 +850,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return json(200, { invoice: out.invoice });
     }) },
     // The two ways out of a held invoice (22 Dec 2026; docs/security/fraud-defense.md "8. The two ways out of a hold").
-    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. Said of a credit note, it takes the note out of the books where it was accepted, and a bill the note named stays held until an owner clears that with their passkey (/hold-cleared). 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");

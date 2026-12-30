@@ -6,7 +6,7 @@
 // manages; it never pays: a payment is approved on the CFO's phone with Face ID, through the runner's approval flow.
 
 import { OVERVIEW_PLUS_CSS, OVERVIEW_PLUS_JS } from "./consoleOverviewPlus.js";
-import { named } from "./aiReader.js";
+import { connectPiece, named } from "./aiReader.js";
 import { CONSOLE_LOOK, flatten } from "./consoleLook.js";
 import { ASK_BUTTON_JS } from "./ask/page.js";
 import { SIGNIN_JS } from "./consoleSignIn.js";
@@ -88,6 +88,8 @@ import { FINDER_CSS, FINDER_JS } from "./consoleFinder.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { ORDERS_JS } from "./consoleOrders.js";
 import { BOOK_CODES_CSS, BOOK_CODES_JS } from "./consoleBookCodes.js";
+import { BOOK_FILES_CSS, BOOK_FILES_JS } from "./consoleBookFiles.js";
+import { CREDIT_CSS, CREDIT_JS } from "./consoleCredit.js";
 import { BATCH_OUT_JS } from "./consoleBatchOut.js";
 import { STOPPED_JS, STOPPED_LINE_JS } from "./consoleStopped.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
@@ -238,7 +240,7 @@ label.check input { margin-top: 3px; } .form-row label.check { display: flex; fo
 .table td.r.acts { white-space: normal; text-align: right; }
 .table td.r.acts .btn { margin: 2px 0; }
 .panel h2.sub-h { margin-top: 22px; }
-.panel > .row2 { margin-top: 14px; }
+:is(.panel, .xs) > .row2 { margin-top: 14px; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--bad-soft); color: var(--bad); } .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .split2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
 @media (max-width: 900px) { .split2 { grid-template-columns: minmax(0, 1fr); } }
@@ -475,31 +477,14 @@ ol.stepper li.done .n .ic { display: inline-flex; }
   .signed-out .auth { max-width: 460px; }
   .signed-out .trust { grid-column: 2; grid-row: 5; margin: 0; padding: 18px 40px 0; }
 }
-#view > .panel + .panel, #view > .panel + .split2, #view > .split2 + .panel, #view > .note-info + .panel, #view > .panel + .cx-setup-h { margin-top: 16px; }
+#view > .panel + .panel, #view > .panel + .split2, #view > .split2 + .panel, #view > .note-info + .panel { margin-top: 16px; }
 #view > .head + .panel { margin-top: 4px; }
 @keyframes cxflash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } to { box-shadow: var(--shadow); } }
 .flash { animation: cxflash 1.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 2px solid var(--accent); outline-offset: 2px; } }
-.cx-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin: 14px 0 6px; }
-.cx-stat { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cx-stat b { font-size: 22px; letter-spacing: -.01em; line-height: 1.15; }
-.cx-stat span { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
-.cx-stat.here { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
-.cx-stat.here b { color: var(--accent); }
-.cx-stat.ok b { color: var(--ok); } .cx-stat.tmoney b { color: var(--accent); } .cx-stat.warn b { color: var(--warn); } .cx-stat.plan b { color: var(--muted); }
 @media (min-width: 901px) and (max-width: 1599px) { .co .aw .aww { display: none; } .co .aw { padding-left: 6px; } }
-.cx-links { margin: 10px 0 0; }
-.cx-jump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.cx-jump button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 12px; padding: 5px 11px; text-align: left; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.cx-jump button:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
 .connections h2.sub-h, #view > .panel[id] { scroll-margin-top: 16px; }
 @media (min-width: 901px) { .connections h2.sub-h, #view > .panel[id] { scroll-margin-top: 124px; } }
-ul.cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr)); gap: 10px; margin-top: 2px; }
-ul.cx-grid > li.cx-card { display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 12px 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; transition: border-color .15s, box-shadow .15s; }
-ul.cx-grid > li.cx-card:hover { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 16px -10px rgba(16,24,40,.22); }
-li.cx-card.on { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); box-shadow: inset 3px 0 0 var(--ok); }
-li.cx-card.planned { border-style: dashed; background: transparent; }
-.cx-top { display: flex; gap: 11px; align-items: flex-start; }
 .cx-mark { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 750; font-size: 12.5px; letter-spacing: -.01em; background: var(--sunken); color: var(--text); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .cx-mark.cx-logos { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 7px; background: #fff; border-color: rgba(16,24,40,.10); }
 .cx-logos img { display: block; width: 24px; height: 24px; object-fit: contain; }
@@ -507,36 +492,14 @@ li.cx-card.planned { border-style: dashed; background: transparent; }
 .cx-logos.n3 { width: 72px; } .cx-logos.n3 img { width: 17px; height: 17px; }
 .cx-logos.wide { width: 84px; padding: 0 9px; } .cx-logos.wide img { width: 100%; height: 24px; }
 .cx-logos img.k-visa { width: 60px; height: 38px; object-fit: cover; }
-@media (max-width: 640px) { .cx-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .cx-stat { padding: 8px 9px; border-radius: 10px; } .cx-stat b { font-size: 18px; } .cx-stat span { font-size: 11.5px; } }
 .cx-mark.ic-mark { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .cx-mark.cx-letters { background: var(--sunken); color: var(--muted); }
-h2.sub-h .cx-n { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 12px; font-weight: 650; vertical-align: 2px; letter-spacing: 0; }
 .connections h2.sub-h { font-size: 15px; letter-spacing: -.005em; margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); }
-.cx-jump button .num { margin-left: 6px; color: var(--muted); font-weight: 600; }
 .cx-mark.g-rails { background: var(--awx-soft); color: var(--awx); } .cx-mark.g-ai { background: var(--claude-soft); color: var(--claude); }
 .cx-mark.g-api, .cx-mark.g-no_code { background: var(--accent-soft); color: var(--accent); } .cx-mark.g-accounting { background: var(--ok-soft); color: var(--ok); }
-.cx-nm { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.cx-nm b { font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pill.tmoney { background: var(--accent-soft); color: var(--accent); } .pill.plan { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
-.cx-what { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
-.cx-more { font-size: 13px; color: var(--muted); }
-.cx-more summary { cursor: pointer; color: var(--accent); font-weight: 600; width: max-content; }
-.cx-more p { margin: 6px 0 0; line-height: 1.45; }
-.cx-here { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; flex-wrap: wrap; }
-.cx-here i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-.cx-here.connected { color: var(--ok); } .cx-here.connected i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
-.cx-here.not_connected { color: var(--text); } .cx-here.not_connected i { background: var(--accent); }
-.cx-here.not_available { color: var(--muted); }
 .cx-needs { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .cx-needs b { color: var(--text); font-weight: 650; }
-.cx-acts { margin-top: auto; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13.5px; }
-.cx-acts .btn { height: 34px; padding: 0 13px; font-size: 13.5px; }
-.cx-setup-h { margin: 28px 0 10px; }
-.cx-setup-h h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.01em; }
-.cx-setup-h p { margin: 0; }
-a.cx-pointer { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); }
-a.cx-pointer > div { flex: 1; min-width: 0; } a.cx-pointer p { margin: 2px 0 0; }
-a.cx-pointer:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .startc { padding: 18px 20px; margin: 16px 0; }
 .startc .dh h2 { margin: 0; font-size: 17px; } .startc .dh p { margin: 2px 0 0; }
 .st-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 14px; }
@@ -547,9 +510,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 .st-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; } .st-b b { font-size: 14px; } .st-b .sub { font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .awpill.down { background: var(--sunken); color: var(--muted); } .awpill.down i { background: var(--faint); } .awpill.down i::after { display: none; }
 .awov:has(.awpill.down) { border-color: var(--border); }
-@media (max-width: 640px) {
-  ul.cx-grid > li.cx-card { padding: 13px; }
-}`;
+`;
 
 // The menu's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS): each group's name over its pages (none over
 // Home), each page's name from the catalogue (data-t, so Dutch re-words it). Hidden until the company has them: Claude
@@ -632,6 +593,7 @@ ${/* Who decided, without the key's id. The demo's payments were signed with a k
 const whoSaid=(by)=>/virtual test passkey/.test(by)?t('cs.demo_cfo'):String(by||'').replace(/ \((?:passkey|signed) .*$/,'').replace(/ \([^)]*\)$/,'');
 ${/* One name for one state, in the list, its filters, Home and Welcome: stopped by a check, or waiting for a signature. */""}
 const stWord=(s,words)=>['needs_review','needs_vendor','blocked'].includes(s)?td('f_held'):s==='waiting_cfo'?t('filter.waiting_cfo'):statusWords(s,words);
+const cnChip=(i)=>cnIn(i)?el('span','st paid',[ic('circle-check'),td('f_credit')]):null;
 const newChip=(i)=>newSup(i)?el('span','st needs_vendor',[ic('users'),td('f_new')]):null;
 ${/* A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none). */""}
 let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el('label','',text);l.htmlFor=ctrl.id;return el('div','',[l,ctrl])};
@@ -747,9 +709,7 @@ async function stepUp(){
 }
 function saveFile(blob,name){const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name);return r}
-${/* What an accounting file does not hold (x-purser-not-in-file, cloud/src/connections.ts), said under its button: never a file that looks whole and is not. */""}
 const idsOf=(ids,n)=>({n,ids:ids.slice(0,20).join(', ')+(n>Math.min(20,ids.length)?' …':'')});
-const leftOut=(r)=>{let o={};try{o=JSON.parse(r.headers.get('x-purser-not-in-file')||'{}')}catch(e){}const v=(k)=>idsOf(o[k].ids,o[k].n);return [o.held&&t('cs.csv.left_held',v('held')),o.currency&&t('cs.csv.left_currency',v('currency'))].filter(Boolean).map((x)=>note(x,'bad'))};
 ${/* A page of the console; or the approval page a session ended on (./sessionWarn.ts returnAfterSignIn), on this origin only. */""}
 const go=(h)=>{if(APPROVE_PATH.test(h))location.assign(h);else if(location.hash===h)route();else location.hash=h};
 
@@ -1180,7 +1140,7 @@ const ENG_BATCH=20;
 const fileType=(f)=>{if(f.type)return ENG_TYPES[f.type]?f.type:'';for(const k in ENG_TYPES)if(ENG_TYPES[k].test(f.name||''))return k;return ''};
 const readBase64=(f)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result||'');ok(s.slice(s.indexOf(',')+1))};r.onerror=()=>no(r.error);r.readAsDataURL(f)});
 function uploadRow(o){
-  const said=el('div','');said.setAttribute('role','status');
+  const said=el('div','xs');said.setAttribute('role','status');
   const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
@@ -1256,12 +1216,12 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
   ${/* Why it is not paid, and what a person does about it; nothing where nothing is left to do. */""}
-  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
-  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||newChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open||cnIn(i)?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||newChip(i)||cnChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 ${/* Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list. */""}
 let BOOKED={};
-const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
+const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)&&!cnIn(i)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i)&&!cnIn(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
 async function invoicesView(q,embed){
   const live=running();if(!embed)title(t('nav.invoices'));
   ${/* Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov). */""}
@@ -1560,7 +1520,7 @@ function payCard(o){
   ${/* A paid or rejected invoice has nothing to act on here. */""}
   if(['paid','paid_elsewhere','rejected'].includes(i.status)||ownSays(i))return null;
   const box=el('section','card panel pay');box.id='pay';
-  const said=el('div','');said.setAttribute('role','status');
+  const said=el('div','xs');said.setAttribute('role','status');
   ${/* The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign. */""}
   let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng,p.pq_large,p.practice_now):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
     const by=p.cosigned_by||[];seal.so(by.length>0,by.some((k)=>myIds().includes(k)));return seal};
@@ -1925,13 +1885,8 @@ function journalTable(items,empty,newest){
     for(const l of e.lines||[])tb.append(el('tr','ln',[el('td',''),el('td','',[el('span','acn k'+String(l.account).charAt(0),String(l.account)),(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')]),jl(el('td','r',l.debit_cents?mc(l.currency,l.debit_cents):''),t('cs.debit')),jl(el('td','r',l.credit_cents?mc(l.currency,l.credit_cents):''),t('cs.credit'))]))}
   if(!es.length)tb.append(el('tr','',[el('td','',empty),el('td',''),el('td',''),el('td','')]));
   tbl.append(tb);return el('div','scroll',tbl)}
-${/* The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports. */""}
-function exportsCard(){
-  const box=el('section','flat exports');const out=el('div','');out.setAttribute('role','status');
-  const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal'],['lines','bills',bkw('lines_file')]];
-  const row=el('div','row2 wrap-row');
-  for(const [f,k,label] of files){const b=btn(label,'','download');b.onclick=async()=>{b.disabled=true;try{out.replaceChildren(...leftOut(await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')))}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};row.append(b)}
-  box.append(el('h2','',t('cs.books.exports')),el('p','sub',t('cs.books.exports_sub')),row,codesLine(),out);return box}
+${/* The files for a bookkeeping package have a page of their own (./consoleBookFiles.ts), where nothing goes in twice. */""}
+function exportsCard(){const go=el('a','btn',[bfw('open'),' ',ic('arrow-right')]);go.href='#/books/files';return el('section','flat exports',[el('p','sub',bfw('lede')),el('div','row2',go),codesLine()])}
 const ext=(href,label)=>{const a=el('a','ext',[label,' ',ic('external-link')]);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
 const shortHash=(h)=>String(h||'').slice(0,10)+'…'+String(h||'').slice(-6);
 
@@ -1984,9 +1939,9 @@ async function claudeCard(m,owner){
     try{if(lap.checked){const n=name.value.trim(),k=await api('/v1/security/device-read-keys',{method:'POST',body:{name:n,device:n.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,64)}});name.value='';lap.checked=false;
         out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',k.api_key),el('div','row2',[copyBtn(k.api_key)]),el('p','sub',t('cs.claude.laptop_next',{device:k.device}))]));return}
       const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked,...(sub.checked?{submit:true}:{})}});name.value='';prop.checked=false;sub.checked=false;await draw();connState(true).catch(()=>{});
-      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))]),...(r.openapi_url?[el('b','',t('cs.claude.openapi')),el('code','cmd',r.openapi_url)]:[])]))}
+      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))]),...(r.openapi_url?[el('b','',t('cs.claude.openapi')),el('code','cmd',r.openapi_url)]:[])]))__CONNECT_TOKEN__}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{mk.disabled=false}};
-  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,subLab,lapLab,out,note(t('cs.claude.keeps')));
+  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,subLab,lapLab,out,note(t('cs.claude.keeps')));__CONNECT_CARD__
   card.replaceChildren(...kids);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;
@@ -2554,6 +2509,8 @@ ${/* stands for this company and a button only where the console really connects
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
 ${/* 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
    (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it. */""}
+${/* A day in words. Its own, small: the one other screens share would bring their file along. */""}
+const cxDay=(d)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d));
 const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];
 async function connectionsView(q,one){const onPage=running();
   const at0=q&&q.get&&q.get('at');
@@ -2578,7 +2535,8 @@ async function connectionsView(q,one){const onPage=running();
   const go=(label,icon,fn,cls)=>{const b=btn(label,cls||'',icon);b.onclick=fn;return b};
   const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id});
   const nav=(hash,label)=>{const a=el('a','btn',[label,' ',ic('arrow-right')]);a.href=hash;return a};
-  const csv=(f,k,label)=>{let said=[];const say=(b,ns)=>{for(const n of said)n.remove();said=ns;b.after(...ns)};return go(label,'download',async(e)=>{const b=e.currentTarget;b.disabled=true;try{say(b,leftOut(await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')))}catch(x){if(!(x instanceof Expired))say(b,[note(x.message,'bad')])}finally{b.disabled=false}})};
+  ${/* A file is made on its own page, which knows what an earlier one held. */""}
+  const csv=(f)=>nav('#/books/files?f='+f,bfw('open'));
   const copyText=(text,label)=>go(label,'copy',async(e)=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){}});
   const ACT={
     airwallex:()=>offers('airwallex')&&owner?to('connect',t('cs.cx.connect')):nav('#/airwallex',t('cs.cx.see_awx')),
@@ -2588,8 +2546,8 @@ async function connectionsView(q,one){const onPage=running();
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
     webhook:()=>may?to('webhook'):null,
-    'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
-    xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
+    'xero-csv':()=>csv('xero'),'quickbooks-csv':()=>csv('quickbooks'),'exact-csv':()=>csv('exact'),
+    xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
     'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,
     inbox:()=>m.inbox?copyText(m.inbox,t('cs.cx.copy_inbox')):null,
@@ -2604,6 +2562,7 @@ async function connectionsView(q,one){const onPage=running();
     if(!onPage())return;view().replaceChildren(back,card);
     try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
     if(card.hidden){card.hidden=false;card.replaceChildren(el('h2','',t('cs.nav.connections')),note(t('cs.cx.here.not_available')))}
+    const h=card.querySelector('h2');if(h)CRUMB=h.textContent;
     return;
   }
   const cat=await api('/v1/connections');await connState().catch((e)=>{if(e instanceof Expired)throw e});
@@ -2612,28 +2571,41 @@ async function connectionsView(q,one){const onPage=running();
   let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
   let own=null;if(CFG.engine&&!m.demo){try{const a=(await api('/v1/engine/own-account')).account;own={set:a.set,last4:a.iban_last4,action:may?to('own-bank',t(a.set?'cs.cx.own_change':'cs.cx.own_do')):null}}catch(e){if(e instanceof Expired)throw e}}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,day:cxDay,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
   if(!onPage())return;view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);__MORE_CONNECTIONS__
   scrollToAt(q);
   ${/* Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The
      owner signs in at Airwallex or Moneybird and agrees there; Purser keeps the tokens sealed and never shows them. */""}
   async function drawConn(){
     const r=await api('/v1/connect');
-    const offered=(r.connections||[]).filter(x=>x.offered);
+    const offered=(r.connections||[]).filter(x=>x.offered||x.status==='connected'||x.at_provider);
     if(!r.switched_on||!offered.length){conn.hidden=true;return}
     conn.hidden=false;const msg=el('div','');const kids=[el('h2','',t('cs.conn.title')),el('p','',t('cs.conn.lede'))];
-    for(const x of offered){
+    ${/* What works or is connected first; each says the same as on the overview (cxFacts), the account's own page adds the button. */""}
+    const cat=await api('/v1/connections'),of=(p)=>[...cat.money,...cat.connections].find((c)=>c.id===p),kind=(p)=>CX_STATUS[cxSlug((of(p)||{}).kind)]||'built';
+    const rank=(x)=>(x.status==='connected'?0:10)+(x.offered?0:5)+CX_RANK[kind(x.provider)];
+    for(const x of offered.sort((a,b)=>rank(a)-rank(b))){
       const rows=[[t('cs.conn.status'),el('span','pill'+(x.status==='connected'?' ok':x.ended_reason==='refused'?' warn':''),tk('cs.conn.status.'+x.status,x.status))]];
       if(x.account)rows.push([t('cs.awx.account'),x.account,'mono']);
       if(x.connected_at&&x.status==='connected')rows.push([t('cs.awx.since'),stamp(x.connected_at)]);
       kids.push(el('h2','sub-h',tk('cs.conn.name.'+x.provider,x.provider)),dl(rows));
+      if(x.status!=='connected'&&of(x.provider))kids.push(...cxFacts(of(x.provider),kind(x.provider),t,tk,el,{day:cxDay,how:t('cs.conn.how',{name:tk('cs.conn.name.'+x.provider,x.provider)})}),of(x.provider).technical?el('p','',t('cs.conn.own')):null);
+      ${/* The provider ends what nobody uses: said some days before, and after it, with the way to go on. */""}
+      const ends=x.lapses_at?Date.parse(x.lapses_at)-Date.now():Infinity;let again=false;
+      if(ends<864e6){again=true;kids.push(note(t(ends>0?'cs.conn.lapses':'cs.conn.lapsed',{name:tk('cs.conn.name.'+x.provider,x.provider),day:cxDay(x.lapses_at)}),'warn'))}
       ${/* Xero: the company's supplier invoices as draft bills in its own organisation; a person approves them in Xero. */""}
-      if(x.status==='connected'&&x.provider==='xero'){const px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');px.onclick=async()=>{px.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body:{}});msg.replaceChildren(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length,remaining:o.remaining}),o.failed.length?'bad':'ok'),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+f.reason,'bad')),...(o.held&&o.held.length?[note(t('cs.conn.xero_held',idsOf(o.held,o.held.length)),'bad')]:[]))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{px.disabled=false}};kids.push(el('div','row2',[px]),note(t('cs.conn.xero_drafts')))}
-      if(x.status==='connected'){const d=btn(t('cs.conn.disconnect'),'','x');d.onclick=async()=>{d.disabled=true;try{const o=await api('/v1/connect/'+x.provider,{method:'DELETE'});await drawConn();if(o.note)conn.append(note(o.note))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));d.disabled=false}};kids.push(el('div','row2',[d]))}
-      else{const g=btn(tk('cs.conn.connect.'+x.provider,x.provider),'primary','shield-check');g.onclick=async()=>{g.disabled=true;try{const o=await api('/v1/connect/'+x.provider+'/start',{method:'POST'});location.assign(o.url)}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));g.disabled=false}};kids.push(el('div','row2',[g]))}
+      if(x.status==='connected'&&x.provider==='xero'){const said=el('div','xs'),row=(...x)=>el('div','row2',x),px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');const send=async(b,body)=>{b.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body});const wait=(o.other_amount||[]).length+(o.in_file||[]).length;said.replaceChildren(row(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length+wait,remaining:o.remaining}),o.failed.length?'bad':wait?'warn':'ok')),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+tk('cs.conn.xero_why.'+f.why,f.reason),'bad')),...(o.other_amount||[]).map(f=>note(t('cs.conn.xero_other',{id:f.invoice_id,ours:f.in_purser,theirs:f.in_xero}),'warn')),...(o.held&&o.held.length?[note(t('cs.conn.xero_held',idsOf(o.held,o.held.length)),'bad')]:[]),...inFile(o.in_file||[]),...(o.credits&&o.credits.length?[row(note(t('cs.conn.xero_credits',idsOf(o.credits,o.credits.length))))]:[]))}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
+        ${/* What came of it stands under its own button. Bills an earlier file held: a note per file with its day, and the one other way for exactly these. */""}
+        const inFile=(l)=>[...new Set(l.map(f=>f.file))].flatMap(n=>{const of=l.filter(f=>f.file===n),ids=of.map(f=>f.invoice_id),go=btn(t('cs.conn.xero_after_all'),'','arrow-up-right');go.onclick=()=>send(go,{after_all:ids});return [row(note(t(of[0].journals?'cs.conn.xero_in_journals':'cs.conn.xero_in_file',{day:cxDay(of[0].made_at),...idsOf(ids,ids.length)}),'warn')),row(go)]});
+        px.onclick=()=>send(px,{});kids.push(row(px),row(note(t('cs.conn.xero_drafts'))),said)}
+      ${/* Ended here and not confirmed by the provider: what Purser still does, and what a person can do there. */""}
+      if(x.at_provider){const a=x.at_provider,say={name:tk('cs.conn.name.'+x.provider,x.provider),since:cxDay(a.since),until:a.until?cxDay(a.until):''};kids.push(el('div','row2',[note(t('cs.conn.left.'+a.state,say)+' '+t('cs.conn.do.'+x.provider),a.state==='trying'?'info':'warn')]))}
+      if(!x.offered&&tk('cs.conn.unused.'+x.provider,''))kids.push(note(t('cs.conn.unused.'+x.provider)));
+      if(x.status==='connected'){const d=btn(t('cs.conn.disconnect'),'','x');d.onclick=async()=>{d.disabled=true;try{await api('/v1/connect/'+x.provider,{method:'DELETE'});await drawConn()}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));d.disabled=false}};kids.push(el('div','row2',[d]))}
+      if(x.offered&&(again||x.status!=='connected')){const g=btn(again?t('cs.conn.again'):tk('cs.conn.connect.'+x.provider,x.provider),'primary','shield-check');g.onclick=async()=>{g.disabled=true;try{const o=await api('/v1/connect/'+x.provider+'/start',{method:'POST'});location.assign(o.url)}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));g.disabled=false}};kids.push(el('div','row2',[g]))}
     }
     if(connNote){msg.replaceChildren(note(connNote[0],connNote[1]));connNote=null}
-    kids.push(note(t('cs.conn.keeps')),msg);conn.replaceChildren(...kids);
+    kids.push(el('div','row2',[note(t('cs.conn.keeps'))]),msg);conn.replaceChildren(...kids.filter(Boolean));
   }
   ${/* Koppelingen: where the accounting link stands (GET /v1/integrations), from the results the runner's ERP sync wrote
      in the audit log. The cloud holds no Moneybird token and calls no ERP; a person connects it on the runner. */""}
@@ -2924,8 +2896,9 @@ async function route(anew){
     const bo=/^\/batch\/(P-\d{4,12})(?:\/(P-\d{4,12}))?$/.exec(path);
     if(bo&&CFG.engine){await batchOutView(bo[1],bo[2]);shell();return}
     if(path==='/books/codes'){await codesView();shell();crumbSay(run);return}
+    if(path==='/books/files'){await bookFilesView(q);shell();crumbSay(run);return}
     const cxf=/^\/connections\/([a-z-]{2,20})$/.exec(path);
-    if(cxf){await connectionsView(q,cxf[1]);shell();return}
+    if(cxf){await connectionsView(q,cxf[1]);shell();crumbSay(run);return}
     ${/* Records (./consoleRecords.ts): its pages by their tab. */""}
     const rcf=/^\/records(?:\/([a-z]{2,20}))?$/.exec(path);
     if(rcf){await recordsView(q,rcf[1]||'access');shell();navCountOnce();
@@ -3236,11 +3209,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + FOOL_JS + REPORT_JS + FOUNDER_JS + OWN_INVOICE_JS + OPENING_JS + LIVE_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + FOOL_JS + REPORT_JS + FOUNDER_JS + OWN_INVOICE_JS + OPENING_JS + LIVE_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + OWN_INVOICE_CSS + FAST_CSS + HUB_CSS + CLOSING_CSS + FOOL_CSS + REPORT_CSS + FOUNDER_CSS + OPENING_CSS + LIVE_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + BOOK_FILES_CSS + CREDIT_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + OWN_INVOICE_CSS + FAST_CSS + HUB_CSS + CLOSING_CSS + FOOL_CSS + REPORT_CSS + FOUNDER_CSS + OPENING_CSS + LIVE_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -3262,7 +3235,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__CONNECT_CARD__", () => connectPiece("card")).replace("__CONNECT_TOKEN__", () => connectPiece("token")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
     // The tables of words of the first file that say Face ID go through fid() above, each right after it stands. One's own invoice loads later and asks for itself (./consoleOwn.ts owi).
     .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W|HO_W|BLC_W|BO_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
   return `<!doctype html>
@@ -3273,7 +3246,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
 <style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
-<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}
+<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}${connectPiece("page")}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
 }

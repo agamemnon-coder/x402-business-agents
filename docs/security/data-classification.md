@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![512 tables, each once, by protection level](../assets/badges/tables-512_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 281 tables](../assets/badges/Restricted-281_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![516 tables, each once, by protection level](../assets/badges/tables-516_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 37 tables](../assets/badges/Secret-37_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 282 tables](../assets/badges/Restricted-282_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 197 tables](../assets/badges/Internal-197_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 281
-  "Internal" : 195
-  "Secret" : 36
+  "Restricted" : 282
+  "Internal" : 197
+  "Secret" : 37
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 512 tables, each named once; Restricted 281, Internal 195, Secret 36; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 516 tables, each named once; Restricted 282, Internal 197, Secret 37; none Public.</sub>
 
 ### Secret
 
@@ -77,6 +77,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `task_tokens` | Secret | `token_sha256` | Task tokens: one agent, one task mandate, at most 24 hours; each token's SHA-256 only (never the token), its mandate, status and expiry (src/policy/taskTokens.ts); runner SQLite, and a Cloud company's engine SQLite (its Durable Object) once a token is checked there |
 | `chat_hooks` | Secret | `url` | Slack and Teams incoming-webhook URLs, one per company and product (a webhook URL is a credential; only its host is ever shown; sealed at rest); D1 (cloud) |
 | `books_connections`, `oidc_states` | Secret | `access_sealed`, `account_ref`, `refresh_sealed` | Accounting connections' sealed OAuth tokens (Xero, QuickBooks, Exact) and OIDC sign-in states (state hash, nonce, PKCE verifier, browser hash); D1 (cloud) |
+| `oauth_revocations` | Secret | `account_ref`, `token_sealed` | Since 30 December: a connection ended in Purser that its provider has not confirmed: the token that asks for the end, sealed for this one use and kept 7 days at most (cloud/src/connectEnd.ts); D1 (cloud) |
 | `try_companies`, `try_salts`, `ts_worlds` | Secret | `addr`, `balance`, `ip`, `salt`, `token_hash`, `visitor_sha256` | The hands-on demo's visitor-token hashes and the day's address salt; D1 (purser-try); relay DO |
 | `try_second_invites` | Secret | `token_sha256`, `mark_sha256`, `session_sha256`, `credential_id` | The hands-on demo's one-time second-approver invites: hashes of the token, the CFO's browser mark and the second session, never the values; 10 minutes; D1 (purser-try) |
 | `headless_push_subs` | Secret | `endpoint`, `p256dh`, `auth`, `user_id` | Headless Purser: the CFO app's Web Push subscriptions (the push service's address and its keys); the payload names no amount; D1 (cloud) |
@@ -94,7 +95,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `push_subs` | Secret | `auth`, `endpoint`, `p256dh` | Web push subscriptions (endpoint and its keys); relay DO |
 | `alert_targets`, `alert_targets_with_ntfy` | Secret | `target` | Alert targets: phone numbers, e-mail addresses, Slack or Teams webhook URLs and ntfy topic URLs (a webhook URL or topic is a credential; shown masked; sealed at rest; `alert_targets_with_ntfy` exists only inside migration 0027 while the table is copied); D1 (cloud) |
 | `users`, `users_with_clerk`, `credentials`, `sessions`, `challenges`, `tenants`, `awx_accounts`, `security_settings` | Restricted | `account_id`, `business_name`, `display_name`, `email`, `ip`, `name`, `user_agent` | People and their access: names, e-mail, roles, passkeys' public keys, sessions, sign-in challenges (`users_with_clerk`: users copied once by cloud/migrations/0017_ap_clerk.sql to widen the role, then renamed back to `users`); D1 (cloud), relay DO |
-| `identity_links`, `identity_links_next`, `recovery_requests`, `engine_passkey_trust`, `books_pushes` | Restricted | `email`, `subject`, `account` | A person's linked Google, Microsoft or GitHub account (provider subject and e-mail, and how the account is called there; `_next` is that table's name for the moment its migration rebuilds it), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
+| `identity_links`, `identity_links_next`, `recovery_requests`, `engine_passkey_trust`, `books_pushes`, `books_pushes_next` | Restricted | `email`, `subject`, `account` | A person's linked Google, Microsoft or GitHub account (provider subject and e-mail, and how the account is called there; `_next` is that table's name for the moment its migration rebuilds it), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
 | `engine_passkey_vouches`, `engine_gateway_keys` | Restricted | none | Since 26 December: the signature with which one approval key let another in, and which approval keys the bank gateway has heard of: credential ids, public by nature, and times (src/engine/host.ts, cloud/src/engine/proofForGateway.ts); the company's own engine |
 | `security_log`, `security_events`, `sec_log`, `sec_counts`, `erasures` | Restricted | `ip`, `subject` | Security logs and events: who, the network, the route; D1 (cloud), relay DO |
 | `hits`, `try_hits`, `ts_hits` | Restricted | `ip` | Addresses seen by the demo and the relay, cut or kept for limits; relay DO |
@@ -168,6 +169,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `bank_statements`, `bank_statement_entries` | Restricted | `iban_last4`, `iban_sha256`, `amount_cents`, `expected_amount_cents`, `remittance` | camt.053 reconciliation (src/payouts/statementRecon.ts): a bank statement imported (its hash, message id, the own account's last four, who imported it: a user or key id) and each of its lines matched to a bank file payout or flagged (the EndToEndId, the amount booked and the amount signed, the counterparty's last four and the SHA-256 of its account, the remittance text as the bank gave it, the outcome); no full IBAN; runner SQLite, engine DO, kept with the books |
 | `ap_booking_changes` | Restricted | `before_json`, `coding_json`, `changed_by`, `reason` | Each change of how a bill is booked (src/ap/changeBooking.ts): the lines before and after, who, when and why; append-only; runner SQLite, engine DO, kept with the books |
 | `book_codes` | Internal | `name` | The company's own ledger accounts, cost centres and VAT codes, their names, and which of Purser's codes each stands for (cloud/src/bookCodes.ts), and who last changed them (an id); D1 (cloud) |
+| `book_export_codes` | Internal | `name` | The code of a journal and of each supplier in the company's own bookkeeping package (cloud/src/bookFiles.ts), with the supplier's name, and who last changed it (an id); D1 (cloud) |
+| `book_exports` | Internal | `by_user` | The files made for the bookkeeping package (cloud/src/bookFiles.ts): who, when, which package and period, the ids of what was in it and the file's SHA-256, never the file; D1 (cloud) |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
 | `headless_auditor_links` | Internal | `label`, `created_by` | Headless Purser: an auditor's read-only link (its label and end; the token is never stored); D1 (cloud) |

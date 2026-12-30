@@ -185,6 +185,8 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/recor
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/finder/answers", "POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
   // 24 Dec 2026: "I paid this at my own bank", and opening that bill again (./engine/outsideRoutes.ts). Neither pays.
   "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen",
+  // 30 Dec 2026: a person accepts a credit note they checked with its supplier. It is booked; nothing is paid, and no payment changes.
+  "POST /v1/engine/invoices/{id}/accept-credit",
   // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
   "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
   // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.
@@ -196,7 +198,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
   "POST /v1/engine/payment-stop",
   // How a bill is booked and the company's own codes (22 Dec, ./bookRoutes.ts): records, with who and why; no money.
-  "POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/engine/invoices/{id}/booking",
+  // A file for the bookkeeping package (30 Dec 2026, ./bookFiles.ts): a record of what was handed over, so nothing is booked twice.
+  "POST /v1/books/files", "POST /v1/books/files/codes", "POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/engine/invoices/{id}/booking",
   // 24 Dec 2026: the company's own record of data breaches (./incidents.ts): the route itself admits only an owner or the CFO.
   "POST /v1/incidents", "POST /v1/incidents/{id}/lines",
   // 24 Dec 2026: what one person made less strict (./looseningWait.ts). Starting it takes the second person's own passkey over that very change, checked in the route; stopping it keeps the stricter setting.

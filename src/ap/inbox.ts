@@ -47,7 +47,8 @@ import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./book
 import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, endedNote, enforceAgain, recordChecked, recordEnded, runChecker, standingWords, statusAfter, withWords, wordsOn, type AskedBy, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { FROM_LEDGER } from "./fraudChecks.js";
-import { creditedBills } from "./fraudFacts.js";
+import { moneyForPeople } from "./lineFacts.js";
+import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
@@ -63,7 +64,7 @@ import { cleanText, parseApFallback } from "./reading.js";
 import { SECOND_ACCOUNT_FINDING } from "../lib/oneIban.js";
 import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
-import { fromCents } from "../lib/money.js";
+import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
@@ -75,7 +76,8 @@ import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
 import { SEEN_WHYS, type HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText, paperText } from "./docText.js";
-import { looksLikeXml } from "./peppol.js";
+import { looksLikeXml, PeppolRefused } from "./peppol.js";
+import { pdfInside } from "./pdfInside.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
@@ -270,6 +272,15 @@ export function deviceFindings(meta: Record<string, string> | undefined): Findin
 }
 
 /**
+ * An e-invoice that was set aside beside the PDF of the same bill (ingestEmail) names an account and the PDF shows none (30
+ * Dec 2026). Only that it does is kept with the PDF (meta einvoice_account), never the account: nothing is paid from there,
+ * and a person who looks for the account knows where one stands. Over once the bill has an account.
+ */
+export function einvoiceAccountFinding(meta: Record<string, string> | undefined, r: ApReading): Finding | null {
+  return meta?.einvoice_account === "yes" && !r.iban && !r.account_number ? { code: "einvoice_account", level: "warn", detail: "the e-invoice in the same mail names a bank account, and this document shows none. Purser does not use that account. Check it with the supplier on a number you already had" } : null;
+}
+
+/**
  * A page that is a picture with its text in an invisible layer under it (a searchable scan, src/ap/pdfHidden.ts). The
  * layer is what was read; the picture is what a person sees, and nothing here shows they say the same. The agent
  * never pays it alone (src/ap/checkerCore.ts codeRequires): the CFO is told to compare the terms with the page.
@@ -302,8 +313,8 @@ export function senderFinding(senderAuth: string | undefined): Finding | null {
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
 }
 
-/** Every way in calls this. A PDF is filed and read; an e-mail's PDFs are each filed; anything else is refused. */
-/** The most PDFs filed from one e-mail; the rest are refused with the reason (a mail of thousands costs thousands of reads). */
+/** Every way in calls this. A PDF or an e-invoice is filed and read; an e-mail's are each filed; anything else is refused. */
+/** The most documents filed from one e-mail; the rest are refused with the reason (a mail of thousands costs thousands of reads). */
 export const MAX_EMAIL_ATTACHMENTS = 20;
 
 /**
@@ -617,6 +628,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
     if (partly) findings.push(partly);
+    // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
+    const was = again ? apInvoice(db, again) : null;
+    if (was) findings.push(...keptCredits(db, was.id, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
@@ -626,6 +640,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
     findings.push(...deviceFindings(again || known ? keptMeta(db, bytes) : meta));
+    const elsewhere = einvoiceAccountFinding(again || known ? keptMeta(db, bytes) : undefined, reading);
+    if (elsewhere) findings.push(elsewhere);
     const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
@@ -635,6 +651,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+    // The PDF inside it is on file already: a copy of that one, whatever its number and date.
+    const inside = peppol?.inside ? pdfInside(db, sha, peppol.inside, again ? asHeld(apInvoice(db, again)?.findings ?? []) : null) : null;
+    if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
     if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
@@ -884,8 +903,33 @@ async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"
   await recheckUnsent(db, deps, ended.map((h) => h.invoice_id));
 }
 
+/** A plain decimal in cents, or null: compared, never booked or paid. */
+const centsOf = (s: string): number | null => { try { return s ? toCents(s) : null; } catch { return null; } };
 /**
- * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. What the
+ * Whether an e-invoice is the bill that a PDF of the same mail was read as: the same kind, number, currency and total, no
+ * other account, and the same supplier by its account, its VAT number or its name. Anything else is another document: it is
+ * filed too, and the checks compare the two as they compare any two bills.
+ */
+function sameBill(inv: ApInvoiceRow, e: StructuredResult): boolean {
+  const a = inv.reading, b = e.reading, both = (x: string, y: string) => !!x && !!y && x === y;
+  const total = centsOf(a.total);
+  if (inv.doc_kind !== e.invoice.kind || !a.invoice_no || !sameInvoiceNo(a.invoice_no, b.invoice_no) || !both(a.currency, b.currency) || total === null || total !== centsOf(b.total)) return false;
+  if (a.iban && b.iban ? a.iban !== b.iban : a.account_number && b.account_number && a.account_number !== b.account_number) return false;
+  return both(a.iban, b.iban) || both(a.vat_id, b.vat_id) || sameName(a.vendor, b.vendor);
+}
+
+/** The bill says that only the e-invoice beside it names an account: kept once with its document, and checked again where it waits. */
+async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: StructuredResult): Promise<void> {
+  const meta = keptMeta(db, null, bill.doc_sha256);
+  if (bill.reading.iban || bill.reading.account_number || !(e.reading.iban || e.reading.account_number) || meta.einvoice_account) return;
+  db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, einvoice_account: "yes" }), bill.doc_sha256);
+  await recheckUnsent(db, { ...deps, agents: false }, [bill.id]);
+}
+
+/**
+ * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject, and then
+ * each e-invoice (30 Dec 2026), read and checked as the upload of the same file. One that is the bill of a PDF in the same
+ * mail is not filed again: there is one invoice, read from the page a person sees. What the
  * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
  * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
  */
@@ -906,13 +950,17 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   let stopped: { error: unknown; away: boolean } | null = null;
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
+  /** What is kept of the mail with each document it files. */
+  const about = {
+    source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}),
+    meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+  };
   mail.attachments.slice(taken.length).forEach((_, i) => opts.left?.push({ n: taken.length + i + 1, why: "too_many" }));
   for (const [i, a] of taken.entries()) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
     try {
       results.push(await ingestDocument(db, deps, {
-        bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
-        meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+        ...about, bytes: a.bytes, filename: a.filename, mime: a.mime, ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         // The same mail tried again after its first try was stopped: what it had filed gets its invoice now.
       }, 1, { resumeUnread: true }));
     } catch (e) {
@@ -922,6 +970,39 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       if (why && !stopped?.away) stopped = { error: e, away: why === "away" };
       opts.left?.push({ n: i + 1, why: whyLeft((e as Error).message, a.filename) });
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
+    }
+  }
+  // The e-invoices (UBL, or KSeF's own) after the PDFs, within the same number a mail may file. Other XML is no invoice and
+  // stays among the files that are not looked at; an e-invoice that can't be read is on record, and told where nothing was filed.
+  const bills = results.map((r) => (r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null)).filter((x): x is ApInvoiceRow => !!x);
+  for (const [i, a] of mail.xml.entries()) {
+    if (!looksLikeXml(a.bytes)) continue;
+    const n = mail.attachments.length + i + 1, name = a.filename;
+    const refused = (e: Error, why = whyLeft(e.message, name)) => {
+      if (!results.length) opts.left?.push({ n, why });
+      audit(db, "system", "ap.attachment_refused", null, { filename: name.slice(0, 200), reason: e.message.slice(0, 300), from: sender });
+    };
+    let read: StructuredResult;
+    try {
+      if (a.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${name} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
+      read = receiveStructured(a.bytes, { filed: true });
+    } catch (e) {
+      if (!(e instanceof PeppolRefused && e.code === "not_structured")) refused(e as Error, e instanceof PeppolRefused ? "not_invoice" : undefined);
+      continue;
+    }
+    const same = bills.find((x) => sameBill(x, read));
+    if (same) { audit(db, "system", "ap.einvoice_beside_pdf", same.id, { invoice_id: same.id, doc_sha256: same.doc_sha256, einvoice_sha256: createHash("sha256").update(a.bytes).digest("hex"), from: sender }); await tellAccount(db, deps, same, read); continue; }
+    if (taken.length + i >= MAX_EMAIL_ATTACHMENTS) { opts.left?.push({ n, why: "too_many" }); continue; }
+    try {
+      const r = await ingestDocument(db, deps, { ...about, bytes: a.bytes, filename: name, mime: a.mime }, 1, { resumeUnread: true });
+      results.push(r);
+      const of = r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null;
+      if (of) bills.push(of);
+    } catch (e) {
+      if (e instanceof DocUnopenable) throw e;
+      const why = fileRefusal((e as Error).message);
+      if (why && !stopped?.away) stopped = { error: e, away: why === "away" };
+      refused(e as Error);
     }
   }
   // An invoice in a Word file or a zip is not opened, and not lost without a word: kept apart, for a person to see.
@@ -972,7 +1053,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
     const doc = db.prepare("SELECT path, text_chars, mime FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number; mime: string };
     let text: string;
-    let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice"> | null = null;
+    let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice" | "inside"> | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false, whole: string | undefined;
     /** The amounts were read and the rest of the words is not: why. `gone`: none of its words are read any more. */
@@ -1021,12 +1102,16 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, inv.classified_by === "rules") : [];
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
+      // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.
+      findings.push(...keptCredits(db, inv.id, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
       }
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+      const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
+      if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
       if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
@@ -1040,6 +1125,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (letThrough) findings.push(letThrough);
       // Nor what the person's own device found in the PDF its values are from.
       findings.push(...deviceFindings(keptMeta(db, null, inv.doc_sha256)));
+      const elsewhere = einvoiceAccountFinding(keptMeta(db, null, inv.doc_sha256), inv.reading);
+      if (elsewhere) findings.push(elsewhere);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.
@@ -1156,7 +1243,11 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
 export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
   const partners = storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
   // The invoices it was compared with are asked about again at once; what the Checker said of one stands (recheck).
-  return recheck(db, { ...deps, agents: false }, [id, ...partners]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
+  return recheck(db, { ...deps, agents: false }, [id, ...partners]).then(async (all) => {
+    // A corrected credit note: the bill it names now is held at once, and the one it named before stays held.
+    await recheckUnsent(db, { ...deps, agents: false }, creditedBills(db, { id }));
+    return all.find((x) => x.id === id) ?? apInvoice(db, id)!;
+  });
 }
 
 /**

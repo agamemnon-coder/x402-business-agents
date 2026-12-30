@@ -159,7 +159,7 @@ const LEFT_OUT: Record<string, string> = {
   ...Object.fromEntries(["challenges", "oauth_codes", "oauth_states", "oidc_states", "sync_channel_nonces", "pending_changes"].map((t) => [t, SHORT])),
   ...Object.fromEntries(["key_uses", "guard_actions", "guard_baselines", "guard_canaries", "guard_incidents", "guard_log", "guard_proposals", "guard_runs", "keylog_anchors", "keylog_heads", "approval_log_anchors", "approval_log_leaves", "file_seal_state", "paper_seal_state", "account_mark_state", "tenant_deks", "closing_keys", "engine_checkpoint_keys", "engine_file_keys", "approval_key_revocations", "device_revocations"].map((t) => [t, GUARD])),
   ...Object.fromEntries(["try_companies", "try_resv", "try_second_invites"].map((t) => [t, "the public demo's companies only, which end by themselves"])),
-  ...Object.fromEntries(["alert_targets_with_ntfy", "identity_links_next", "inbound_mail_next", "key_uses_next", "tenant_deks_0045", "users_with_clerk"].map((t) => [t, "a migration's own step: renamed to the table it replaces"])),
+  ...Object.fromEntries(["alert_targets_with_ntfy", "identity_links_next", "inbound_mail_next", "books_pushes_next", "key_uses_next", "tenant_deks_0045", "users_with_clerk"].map((t) => [t, "a migration's own step: renamed to the table it replaces"])),
   agent_delegations: "a sub-agent spends only inside its passport's limits, and ends with it: the passport is listed",
   agent_cards: "a test card an agent may ask to use, inside its passport: no way to read, and nothing leaves by it",
   card_actions: OWN, card_designs: SETTING, card_reads: OWN,
@@ -171,6 +171,7 @@ const LEFT_OUT: Record<string, string> = {
   sign_in_places: "from which browser and country a listed person signed in: it opens nothing, a new one asks for the passkey again (cloud/src/newPlace.ts)",
   session_places: "where a listed person's session was signed in; the session itself ends within a day (cloud/src/newPlace.ts)",
   approval_browsers: "on which browser a payment was signed, as a mark: it opens and approves nothing (cloud/src/sameBrowser.ts)",
+  oauth_revocations: "a connection the company ended: what is kept only asks the provider to end it too, and goes within days (cloud/src/connectEnd.ts)",
   key_renewals: "the hash of the next secret of an API key, which is listed: it opens nothing until the key itself takes it",
   sync_channel_keys: "the public keys of the company's own runner: it pushes with an API key, which is listed",
   // 25 Dec 2026, with the governance and the engine's feed.
@@ -178,6 +179,8 @@ const LEFT_OUT: Record<string, string> = {
     "finder_answers", "incident_entries", "mail_ends", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_answers", "note_answers", "own_read_consents", "pilot_next"].map((t) => [t, OWN])),
   cfo_old_passkeys: "a CFO's passkey an owner removed: it signs nobody in and approves nothing, it only stops what takes the CFO's place (cloud/src/cfoStop.ts)",
   book_codes: SETTING,
+  book_export_codes: SETTING,
+  book_exports: "which files were made for the bookkeeping package, by whom: a record, it opens nothing (cloud/src/bookFiles.ts)",
   headless_delegation_proofs: "the signature under a delegation, which is listed: public data that opens nothing",
   pilot_leak_contacts: "whom Purser calls when the company's data may have leaked: a person does, and nothing is sent there by itself",
 };

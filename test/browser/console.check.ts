@@ -474,7 +474,7 @@ await page.goto(`${ORIGIN}/#/connections/integrations`);
 await page.waitForSelector("#integrations dl", { timeout: 20_000 });
 await settle();
 const ints = await page.innerText("#integrations");
-ok(ints.includes(tr("nl", "cs.int.title")) && ints.includes("Moneybird") && ints.includes(tr("nl", "cs.int.status.not_connected")) && ints.includes("documents"), "the Dutch settings show the Koppelingen card: Moneybird, niet gekoppeld, and how to connect it");
+ok(ints.includes(tr("nl", "cs.int.title")) && ints.includes("Moneybird") && ints.includes(tr("nl", "cs.int.status.not_connected")) && ints.includes(tr("nl", "cs.int.how")), "the Dutch settings show the Koppelingen card: Moneybird, niet gekoppeld, and how to connect it");
 if (shots) await page.locator("#integrations").screenshot({ path: join(shots, "16-koppelingen.png") });
 const tallPills = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pill")].filter((p) => p.getBoundingClientRect().height > 32).map((p) => p.textContent));
 ok(tallPills.length === 0, `every role and status pill stays on one line${tallPills.length ? ` (${tallPills.join(", ")})` : ""}`);

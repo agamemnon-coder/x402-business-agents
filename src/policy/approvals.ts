@@ -55,6 +55,7 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
+import { creditedAloneRefusal } from "./creditHold.js";
 import { refusedBefore } from "./refusedBefore.js";
 import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
 import { outsideRefusal } from "./paidOutside.js";
@@ -425,6 +426,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (outside) return no(`${p.proposal_id}: ${outside}`);
     // Nor once a person released a collected bill, on this copy of it or on another: the CFO signs it with that known.
     if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
+    // 30 Dec 2026: nor a bill that a credit note names, carried on with or not (./creditHold.ts).
+    const credited = creditedAloneRefusal(db, p.proposal_id);
+    if (credited) return no(`${p.proposal_id}: ${credited}`);
     // 24 Dec 2026: nor a bill of which a person refused a payment before (./refusedBefore.ts).
     const refused = refusedBefore(db, terms as Parameters<typeof refusedBefore>[1]);
     if (refused) return no(`${p.proposal_id}: ${refused.status === "SUPERSEDED" ? `you took this out of a batch (${refused.proposal_id}), so you decide` : `a payment of this bill was refused before (${refused.proposal_id}), so a person signs it`}`);

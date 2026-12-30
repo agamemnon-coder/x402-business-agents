@@ -33,22 +33,7 @@ export const UNUSED_WORDS: ReadonlySet<string> = new Set([
   "cs.dash.decisions_fallback_demo",
   "cs.trust_works",
   "cs.sign_in", "cs.sign_in_passkey", "cs.sign_in_lede",
-
   "cs.last_update",
-
-
-  "cs.cx.title", "cs.cx.lede", "cs.cx.rule",
-  "cs.cx.group.rails", "cs.cx.group.ai", "cs.cx.group.api", "cs.cx.group.no_code", "cs.cx.group.accounting",
-  "cs.cx.group.more", "cs.cx.kind.live", "cs.cx.kind.sandbox", "cs.cx.kind.testnet", "cs.cx.kind.format_export",
-  "cs.cx.kind.built_not_tested_live", "cs.cx.kind.built_run_once_in_a_sandbox", "cs.cxp.setup", "cs.cxp.setup_sub",
-  "cs.cx.sum.here", "cs.cx.sum.live", "cs.cx.sum.test", "cs.cx.sum.file",
-  "cs.cx.sum.built", "cs.cx.sum.planned", "cs.cx.kind.planned", "cs.cx.more", "cs.cx.here.connected",
-  "cs.cx.here.not_connected",
-
-
-
-
-
   "av.title", "av.trusted",
   "av.loading", "av.noscript", "av.not_found", "av.back", "av.amount", "av.total", "av.currency",
   "av.payee", "av.account", "av.invoice", "av.vendor", "av.expires", "av.kind", "av.reference", "av.payments",

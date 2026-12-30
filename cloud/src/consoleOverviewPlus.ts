@@ -147,7 +147,7 @@ async function overviewNext(){
   ${/* Another page was opened while these were read: this one is not drawn over it (22 Dec 2026). */""}
   if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
-  const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
+  const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status)&&!cnIn(i));
   const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status));
   const sumOf=(xs)=>xs.reduce((n,i)=>n+inC(i),0);
   ${/* The header: the page's name, the company and the day its figures stand at (the demo's own end, else today).

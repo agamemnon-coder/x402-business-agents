@@ -153,7 +153,7 @@ export function changeBooking(db: DB, invoiceId: string, a: { by: string; actor:
       }
       const inv = apInvoice(db, invoiceId);
       if (!inv) throw new BookingRefused(`no invoice ${invoiceId.slice(0, 40)}`);
-      if (inv.doc_kind === "credit_note" || !bookable(inv)) throw new BookingRefused("this bill is not in the books");
+      if (!bookable(inv)) throw new BookingRefused("this bill is not in the books");
       // Its supplier's VAT number is not known then, which decides what a line may say.
       if (inv.unopened) throw new BookingRefused("what was read of this bill does not open now: try again once it does");
       const locked = bookingRefusal(db, inv);

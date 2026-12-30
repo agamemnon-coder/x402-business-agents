@@ -39,7 +39,7 @@ import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { tellAnnounced } from "./announcedTold.js";
 import { runMailEnds } from "./mailEnds.js";
-import { otherReader, useDeployment, type Placed } from "./aiReader.js";
+import { elsewhere, otherReader, useDeployment, type Placed } from "./aiReader.js";
 import { pruneAgreements, useBedrockSetting, useMailSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -73,6 +73,7 @@ import { pruneBaselines } from "./guardBaselines.js";
 import { startDue } from "./looseningWait.js";
 import { landLeaves } from "./eraseNow.js";
 import type { ConnectEnv } from "./connect.js";
+import { endLeftConnections } from "./connectEnd.js";
 import type { OidcEnv } from "./oidc.js";
 import type { AlertProviders } from "./alerts.js";
 import { mailOf } from "./mailOut.js";
@@ -477,7 +478,7 @@ function envOf(b: Bindings): CloudEnv {
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     // With Claude unreachable, a Workers AI model may answer the chat, labelled (./ask/fallback.ts), where the owner set it.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : {}),
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : elsewhere()?.ask ? { askModel: elsewhere()!.ask } : {}),
     ai: (refused) => aiStatus(b, { refused, claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on" || !!otherReader(), key: !!b.KIT11_ANTHROPIC_API_KEY || !!otherReader() },
@@ -572,6 +573,14 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // Connections ended in Purser that their provider has not confirmed (./connectEnd.ts): asked again. Only ends access,
+    // so also during the platform freeze.
+    const leftConnections = async () => {
+      try {
+        const r = await endLeftConnections(env.sql, env.connect, new Date());
+        if (r.asked || r.given_up) logEvent(r.given_up ? "warn" : "info", "oauth_ends_asked", r);
+      } catch (e) { logEvent("error", "oauth_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The approval keys of companies that closed while their engine was away (./closing.ts): only removes, so also
     // during the platform freeze.
     const closedKeys = async () => {
@@ -613,7 +622,7 @@ export default {
     // two weeks later (one whose request has no answer yet waits, and the owner is told so), and the receipts of those whose data is gone.
     const pilotEnds = async () => {
       try {
-        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine, connect: env.connect }, new Date());
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
@@ -633,7 +642,7 @@ export default {
       await edge("key_models_error", async () => { asked = (await readKeyModels(env.sql, env.outbound!, new Date(), {}, "again")) !== null; });
       if (!asked) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }, "again"));
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await leftConnections(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
     // The daily run (Purser Cloud) or the hourly one, the only one of purser-try, whose guard passes here and nowhere else.
     // Cloudflare ends a run at 15 minutes, so the jobs that open every company's engine or read much come after the guard. Only
     // this goes before it: the wipe of the visitors' companies, due every hour whatever else happens, and what starts by itself
@@ -662,6 +671,7 @@ export default {
     if (!frozen) await drip();
     await recoveryRevocations();
     await closedKeys();
+    await leftConnections();
     // An emergency act nobody looked back on within three days (./platformActs.ts): it only tells, so also while the freeze
     // it is about still stands, and before the alarms go out.
     await edge("look_backs_failed", () => alarmLookBacks(env.sql, new Date()));

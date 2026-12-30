@@ -23,5 +23,5 @@ export const READ_FROM_SCAN_SQL = "read_by LIKE '%-scan:%'";
 export const readerName = (source: string, model: string | null | undefined, scan = false): string => `${source}${scan ? "-scan" : ""}:${model}`;
 /** The model in such a name, or in a note's author (ap_invoices.review_by): what stands after the first colon. */
 export const modelIn = (by: string): string => by.slice(by.indexOf(":") + 1);
-/** Whose AI it is, in words for a person. */
-export const aiName = (by: string): string => (by.startsWith("claude") ? "Claude" : by.startsWith("azure") ? "Azure OpenAI" : "an AI model");
+/** Whose AI it is, in words for a person. "own": a model on their own computer (scripts/local/ai/), whose name stands beside it. */
+export const aiName = (by: string): string => (by.startsWith("claude") ? "Claude" : by.startsWith("azure") ? "Azure OpenAI" : by.startsWith("own") ? "AI" : "an AI model");

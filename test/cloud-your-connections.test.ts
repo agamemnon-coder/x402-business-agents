@@ -65,7 +65,11 @@ describe("your connections", () => {
     await insert("books_connections", { tenant_id: t.id, provider: "exact", status: "connected" });
     await insert("identity_links", { tenant_id: t.id, provider: "google", issuer: "https://accounts.google.com", subject: "s1", user_id: t.owner, linked_at: "2026-11-01T00:00:00Z" });
     const mine = await yourConnections(c.env.sql, { tenantId: t.id, userId: t.owner, now: NOW, connect, oidc, mailDomain: undefined });
-    expect(["airwallex", "moneybird", "xero", "quickbooks", "exact"].map((p) => status(mine.items, p).status)).toEqual(["connected", "not_connected", "connected", "not_connected", "not_available"]);
+    expect(["airwallex", "moneybird", "xero", "quickbooks", "exact"].map((p) => status(mine.items, p).status)).toEqual(["connected", "not_connected", "connected", "not_available", "not_available"]);
+    // QuickBooks is not offered (nothing uses it), and one connected before still shows, to be disconnected.
+    await insert("books_connections", { tenant_id: t.id, provider: "quickbooks", status: "connected" });
+    const again = await yourConnections(c.env.sql, { tenantId: t.id, userId: t.owner, now: NOW, connect, oidc, mailDomain: undefined });
+    expect(status(again.items, "quickbooks").status).toBe("connected");
     expect(status(mine.items, "sign_in_google")).toMatchObject({ status: "connected", detail: "reads only; the passkey approves" });
     expect(status(mine.items, "sign_in_microsoft").status).toBe("not_connected");
     expect(status(mine.items, "sign_in_apple")).toMatchObject({ status: "not_available", detail: null });

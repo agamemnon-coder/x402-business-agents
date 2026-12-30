@@ -7,6 +7,7 @@
 // has no code is left out of the file as a whole and stands on the list "needs a code", with the reason. A code can only
 // name things: no amount, no payee and no approval is read or written here.
 import { z } from "zod";
+import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { AP_CHART, CHART, COST_CENTRE_NAMES, LEDGER_CHART } from "../../src/config/gl.js";
 import { VAT_CODES } from "../../src/ledger/vat.js";
@@ -131,6 +132,33 @@ export async function importCodes(db: TenantDb, caller: Caller, b: z.infer<typeo
   return { ...saved, added, renamed };
 }
 
+// ---- What the package calls a journal and a supplier -------------------------------------------------------------------
+
+/** Exact's own words for the two journals a file goes into: the purchase journal, and the general one. */
+export const JOURNAL_KEYS = ["purchase", "memorial"] as const;
+export type JournalKey = (typeof JOURNAL_KEYS)[number];
+export interface PackageCodes { journal: Partial<Record<JournalKey, string>>; supplier: (name: string) => string; suppliers: { name: string; code: string }[] }
+const supplierKey = (name: string): string => name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
+
+export async function packageCodes(db: TenantDb): Promise<PackageCodes> {
+  const rows = await db.select<{ kind: string; key: string; name: string; code: string }>("book_export_codes", {}, { order: ["kind", "key"] });
+  const by = new Map(rows.filter((r) => r.kind === "supplier").map((r) => [r.key, r.code] as const));
+  return { journal: Object.fromEntries(rows.filter((r) => r.kind === "journal").map((r) => [r.key, r.code])), supplier: (name) => by.get(supplierKey(name)) ?? "", suppliers: rows.filter((r) => r.kind === "supplier").map((r) => ({ name: r.name, code: r.code })) };
+}
+
+const Code = z.string().max(40);
+/** Only what is named changes; an empty code takes it away. Nothing else can be said: no amount, no account, no payee. */
+export const SavePackageCodes = z.object({ journals: z.object({ purchase: Code.optional(), memorial: Code.optional() }).strict().optional(), suppliers: z.array(z.object({ name: z.string().trim().min(1).max(200), code: Code }).strict()).max(500).optional() }).strict();
+
+export async function savePackageCodes(db: TenantDb, caller: Caller, b: z.infer<typeof SavePackageCodes>, now: Date): Promise<{ saved: number }> {
+  const by = booksPerson(caller), at = now.toISOString(), rows = new Map<string, { kind: string; key: string; name: string; code: string }>();
+  for (const [key, code] of Object.entries(b.journals ?? {})) rows.set(`journal|${key}`, { kind: "journal", key, name: key, code: code.trim() });
+  for (const s of b.suppliers ?? []) { const key = supplierKey(s.name); rows.set(`supplier|${key}`, { kind: "supplier", key, name: tidy(s.name), code: s.code.trim() }); }
+  for (const r of rows.values()) if (r.code && !THEIRS.test(r.code)) throw new BadRequest(`${JSON.stringify(r.code.slice(0, 40))} is not a code: up to 20 letters, digits, spaces and . _ / -, starting with a letter or a digit; nothing was saved`);
+  await db.apply([db.callerGuard(caller, at), ...[...rows.values()].flatMap((r) => [db.delete("book_export_codes", { kind: r.kind, key: r.key }), ...(r.code ? [db.insert("book_export_codes", { ...r, updated_at: at, updated_by: by })] : [])])]);
+  return { saved: rows.size };
+}
+
 // ---- The bills as booked ----------------------------------------------------------------------------------------------
 
 export interface Bill { id: string; vendor: string; invoice_no: string; issue_date?: string; due_date: string; currency: string; subtotal?: string; tax?: string; total: string; gl_account?: string; doc_kind?: string; status: string; findings?: { code: string; level: string; cleared?: string }[] }
@@ -145,10 +173,12 @@ export interface BillLine {
   claimed: "yes" | "no" | "abroad";
   /** Whether `vat_code` is the company's own. */
   own_vat: boolean;
+  /** Purser's own VAT code of the line, whatever the company calls it. */
+  ours: string;
 }
-export interface BookedBill extends Bill { lines: BillLine[] }
-/** Why a bill is left out: a line without a VAT code; a VAT code, or an account, of Purser's that none of the company's stands for. */
-export interface NeedsCode { invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account")[]; codes: string[] }
+export interface BookedBill extends Bill { lines: BillLine[]; /** The ledger entry it was read from. */ entry_id: number }
+/** Why a bill is left out: a line without a VAT code; lines that are not its total (`sum`); a VAT code, or an account, of Purser's that none of the company's stands for. `credit`: it is a credit note. */
+export interface NeedsCode { credit?: true; invoice_id: string; vendor: string; invoice_no: string; issue_date: string; currency: string; total: string; needs: ("vat" | "your_vat" | "your_account" | "sum")[]; codes: string[] }
 
 const ACCRUAL = /^ap-accrual\|(.+?)(?:@v\d+)?$/;
 /** Accounts that are not the cost: VAT to reclaim, VAT owed under reverse charge, and what is owed to the supplier. */
@@ -169,6 +199,19 @@ export function standingAccruals(entries: readonly LedgerEntryIn[]): Map<string,
   return out;
 }
 
+/**
+ * The entries that book a purchase, each with its bill or credit note: the accrual, one posted again after a change, and the
+ * entry that took one back. In a package that has the bills themselves these would book every purchase a second time.
+ */
+export function purchaseEntries(entries: readonly LedgerEntryIn[]): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const e of entries) {
+    const id = e.reverses === null ? ACCRUAL.exec(e.source_key ?? "")?.[1] : out.get(e.reverses);
+    if (id) out.set(e.entry_id, id);
+  }
+  return out;
+}
+
 /** A ledger line's account in the company's own chart: booked there by a person, else the one that stands for ours; null when it keeps a chart and none does. */
 const accountOf = (l: LedgerLineIn, t: CodeTables): string | null => l.own_account ?? t.account.map[l.account] ?? (t.account.codes.length ? null : l.account);
 
@@ -176,32 +219,41 @@ const accountOf = (l: LedgerLineIn, t: CodeTables): string | null => l.own_accou
 const centreOf = (c: string | null, t: CodeTables): string => !c ? "" : t.cost_centre.codes.length === 0 || t.cost_centre.codes.some((x) => x.code === c) ? c : t.cost_centre.map[c] ?? "";
 
 /**
- * Supplier invoices (no credit note, reminder or unread document), issued between two days, oldest first. Their status is
- * not asked: whether a bill is in the books is what the ledger says (standingAccruals), and a blocked or rejected one is not.
+ * Supplier invoices and credit notes (no reminder or unread document), issued between two days, oldest first. Their status is
+ * not asked: whether one is in the books is what the ledger says (standingAccruals), and a blocked or rejected one is not.
  */
+const isCredit = (b: Pick<Bill, "doc_kind">): boolean => b.doc_kind === "credit_note";
+
 async function bills(db: TenantDb, from: string | null, to: string | null): Promise<Bill[]> {
   const rows = await db.select<{ id: string; body_json: string; status: string }>("invoices", {}, { order: ["id"] });
   return rows.map((r) => ({ ...(JSON.parse(r.body_json) as Bill), id: r.id, status: r.status }))
-    .filter((b) => (b.doc_kind ?? "invoice") === "invoice")
+    .filter((b) => isCredit(b) || (b.doc_kind ?? "invoice") === "invoice")
     // One that prints no date goes by its last day to pay; one with neither is in every period, never in none.
     .filter((b) => { const on = b.issue_date || b.due_date || ""; return !on || ((!from || on >= from) && (!to || on <= to)); });
 }
 
 /** The words of a bill's line; a bill that shows no subtotal says that its amount comes from its total. */
-export const billLine = (b: BookedBill): string => `${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})${b.subtotal !== "" ? "" : `; no subtotal on the invoice, so this is its total${amountCents(b.tax ?? "0.00") ? " less VAT" : ""}`}`;
+export const billLine = (b: BookedBill): string => `${b.vendor} ${isCredit(b) ? "credit note" : "invoice"} ${b.invoice_no} (Purser ${b.id})${b.subtotal !== "" ? "" : `; no subtotal on the invoice, so this is its total${amountCents(b.tax ?? "0.00") ? " less VAT" : ""}`}`;
 
 /**
  * The bills in the books, line by line, and those that need a code first. A bill not in the books yet (held for a check)
  * is in neither: there is nothing booked to hand over. It is named (`held`), unless it is rejected or blocked, or is no bill
  * by what was found on it (src/lib/isBill.ts: a receipt, a reminder).
+ *
+ * `credits`: the credit notes a person accepted, apart, so that nobody takes one for a bill to pay. Their lines are a
+ * purchase's with a minus, as they stand in the ledger. One nobody has accepted yet is named (`unaccepted`).
+ *
+ * `given.only`: an earlier file again: these documents and no other, each from the entry that booked it then.
  */
-export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; needs: NeedsCode[]; held: string[] }> {
+export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[]; only?: ReadonlyMap<string, number> }): Promise<{ bills: BookedBill[]; credits: BookedBill[]; needs: NeedsCode[]; held: string[]; unaccepted: string[] }> {
   const t = given?.tables ?? await codeTables(db);
-  const standing = standingAccruals(given?.ledger ?? await ledgerOf(db));
+  const ledger = given?.ledger ?? await ledgerOf(db), only = given?.only, byId = only && new Map(ledger.map((e) => [e.entry_id, e] as const));
+  const standing = only ? new Map([...only].flatMap(([id, n]) => { const e = byId!.get(n); return e ? [[id, e] as const] : []; })) : standingAccruals(ledger);
   const nameOf = new Map(t.account.codes.map((c) => [c.code, c.name] as const));
-  const out: { bills: BookedBill[]; needs: NeedsCode[]; held: string[] } = { bills: [], needs: [], held: [] };
-  for (const b of await bills(db, from, to)) {
-    const e = standing.get(b.id);
+  const out: Awaited<ReturnType<typeof bookedBills>> = { bills: [], credits: [], needs: [], held: [], unaccepted: [] };
+  for (const b of (await bills(db, from, to)).filter((x) => !only || only.has(x.id))) {
+    const e = standing.get(b.id), credit = isCredit(b);
+    if (!e && credit) { if (creditStands(b)) out.unaccepted.push(b.id); continue; }
     if (!e) { if (isBill(b) && b.status !== "rejected" && b.status !== "blocked") out.held.push(b.id); continue; }
     const needs = new Set<NeedsCode["needs"][number]>(), codes = new Set<string>();
     const lines: BillLine[] = [];
@@ -215,25 +267,25 @@ export async function bookedBills(db: TenantDb, from: string | null, to: string 
       const charged = v && !v.reverse ? l.vat_cents ?? 0 : 0;
       lines.push({
         account: account ?? "", account_name: (l.own_account || t.account.codes.length ? nameOf.get(account ?? "") : ACCOUNT_NAMES[l.account]) ?? "", cost_centre: centreOf(l.cost_centre, t),
-        vat_code: vat ?? "", own_vat: !!v && Object.hasOwn(t.vat.map, v.code), rate: v && !v.reverse && v.rate > 0 ? v.rate : null,
+        vat_code: vat ?? "", ours: v?.code ?? "", own_vat: !!v && Object.hasOwn(t.vat.map, v.code), rate: v && !v.reverse && v.rate > 0 ? v.rate : null,
         net_cents: l.debit_cents - l.credit_cents - (v?.notClaimed ? charged : 0), vat_cents: charged, claimed: v?.notClaimed ? "no" : v?.foreign ? "abroad" : "yes",
       });
     }
-    // The lines must be the whole bill, to the cent; if not, a code is missing somewhere and nothing is made up for it.
-    if (lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== amountCents(b.total)) needs.add("vat");
-    if (needs.size) out.needs.push({ invoice_id: b.id, vendor: b.vendor, invoice_no: b.invoice_no, issue_date: b.issue_date ?? "", currency: b.currency, total: b.total, needs: [...needs], codes: [...codes].sort() });
-    else out.bills.push({ ...b, lines });
+    // The lines must be the whole bill, to the cent; if not, nothing is made up for it.
+    if (!needs.has("vat") && lines.reduce((s, l) => s + l.net_cents + l.vat_cents, 0) !== (credit ? -1 : 1) * (amountCents(b.total) ?? NaN)) needs.add("sum");
+    if (needs.size) out.needs.push({ ...(credit ? { credit: true as const } : {}), invoice_id: b.id, vendor: b.vendor, invoice_no: b.invoice_no, issue_date: b.issue_date ?? "", currency: b.currency, total: b.total, needs: [...needs], codes: [...codes].sort() });
+    else (credit ? out.credits : out.bills).push({ ...b, lines, entry_id: e.entry_id });
   }
   return out;
 }
 
-/** The ledger's entries between two days in the company's codes, and what stands in the way: codes of ours none of theirs stands for. */
-export async function bookedEntries(db: TenantDb, from: string | null, to: string | null): Promise<{ entries: { entry: LedgerEntryIn; lines: { account: string; vat_code: string; cost_centre: string; line: LedgerLineIn }[] }[]; left_out: number; missing: string[] }> {
+/** The ledger's entries between two days in the company's codes, and what stands in the way: codes of ours none of theirs stands for. `take`: which of them. */
+export async function bookedEntries(db: TenantDb, from: string | null, to: string | null, given?: { ledger?: LedgerEntryIn[]; take?: (entryId: number) => boolean }): Promise<{ entries: { entry: LedgerEntryIn; lines: { account: string; vat_code: string; cost_centre: string; line: LedgerLineIn }[] }[]; left_out: number[]; missing: string[] }> {
   const t = await codeTables(db);
   const missing = new Set<string>();
-  let left = 0;
+  const left: number[] = [];
   const entries: Awaited<ReturnType<typeof bookedEntries>>["entries"] = [];
-  for (const entry of (await ledgerOf(db)).filter((e) => (!from || e.posting_date >= from) && (!to || e.posting_date <= to))) {
+  for (const entry of (given?.ledger ?? await ledgerOf(db)).filter((e) => (given?.take?.(e.entry_id) ?? true) && (!from || e.posting_date >= from) && (!to || e.posting_date <= to))) {
     let ok = true;
     const lines = entry.lines.map((line) => {
       const account = accountOf(line, t);
@@ -242,7 +294,7 @@ export async function bookedEntries(db: TenantDb, from: string | null, to: strin
       if (vat === null) { ok = false; missing.add(line.vat_code!); }
       return { account: account ?? "", vat_code: vat ?? "", cost_centre: centreOf(line.cost_centre, t), line };
     });
-    if (ok) entries.push({ entry, lines }); else left += 1;
+    if (ok) entries.push({ entry, lines }); else left.push(entry.entry_id);
   }
   return { entries, left_out: left, missing: [...missing].sort() };
 }
@@ -270,7 +322,7 @@ export async function codesView(db: TenantDb, only = false): Promise<unknown> {
     },
   };
   if (only) return codes;
-  const { needs, bills: ready } = await bookedBills(db, null, null, { tables, ledger });
+  const { needs, bills: ready, credits } = await bookedBills(db, null, null, { tables, ledger });
   const booked = new Set([...standingAccruals(ledger).values()].flatMap((e) => e.lines.map((l) => l.own_account)).filter((a): a is string => !!a));
-  return { ...codes, booked: [...booked].sort(), needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length };
+  return { ...codes, booked: [...booked].sort(), needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length + credits.length };
 }

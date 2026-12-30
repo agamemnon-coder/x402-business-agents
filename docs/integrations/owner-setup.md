@@ -5,8 +5,8 @@
 Purser can now talk to many systems, but a few things you, as the owner of the platform, have to arrange **once**:
 create accounts with Google, Microsoft, GitHub, Apple, Xero, Intuit (QuickBooks) and Exact, fill in the right return addresses
 (redirect URIs), and put the keys you get there into Cloudflare as secrets with `wrangler secret put` (never in git,
-never in a chat). After that, **each customer company itself** does the rest with one click in Purser Cloud,
-Settings: "Connect Xero", paste its own Slack or Teams webhook, link its own Google, Microsoft, GitHub or Apple account to sign
+never in a chat). After that, **each customer company itself** does the rest in Purser Cloud,
+Connections: "Connect Xero", with a sign-in and a consent at Xero, paste its own Slack or Teams webhook, link its own Google, Microsoft, GitHub or Apple account to sign
 in. Each company sees and uses only its own connections; "Your connections" shows per connection: connected, not
 connected, or not available yet (then you have not set it up yet).
 
@@ -28,7 +28,7 @@ Two parts:
 
 1. **One-time platform setup (Purser does this once).** You, as the operator of Purser Cloud, register an app at each
    provider and put its keys in the Worker. Until you do, that connection says "not available yet" for every company.
-2. **What each customer does in Purser Cloud (one click).** Each company connects its own systems in Settings. Nothing
+2. **What each customer does in Purser Cloud (a few steps for each connection).** Each company connects its own systems in Settings. Nothing
    the platform sets up gives one company access to another's.
 
 `<origin>` below is the deployed Purser Cloud address, the Worker's `ORIGIN` (for example `https://cloud.purser.example`).
@@ -159,7 +159,7 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 | Set | `XERO_OAUTH_CLIENT_ID`, `XERO_OAUTH_CLIENT_SECRET` (secrets), with 1.0. |
 | Cost | Building and testing against the free **Demo Company** costs nothing. Since 2026 Xero charges developers by tier, by the number of connected organisations, with a small free tier (check current price at developer.xero.com). |
 | Review / time | Beyond the free tier's connection limit, and to be listed on the **Xero App Store**, Xero's app partner certification (weeks). |
-| What Purser does then | Each company clicks "Connect Xero" and picks its own organisation; "Send bills to Xero (drafts)" sends its supplier invoices as DRAFT bills, once each. Purser never authorises or pays a bill in Xero. OAuth2 with PKCE; the tokens are sealed per company, refreshed, and removed when the owner disconnects, at any time. |
+| What Purser does then | Each company clicks "Connect Xero" and picks its own organisation; "Send bills to Xero (drafts)" sends its supplier invoices as DRAFT bills, without the PDF (that needs the wider right `accounting.attachments`, which Purser does not ask for). What was sent is kept per organisation, and after a lost answer Purser first looks at Xero for the bill: Xero itself remembers a request [for 6 minutes only](https://developer.xero.com/documentation/guides/idempotent-requests/idempotency). Purser never authorises or pays a bill in Xero. OAuth2 with PKCE; the tokens are sealed per company, refreshed, and removed when the owner disconnects, at any time. |
 | Label | built, not tested live: tested with a stand-in shaped like Xero's documentation. To change it: connect a Xero Demo Company, send bills, check them in Xero, record the run. |
 
 ### 1.7 QuickBooks Online (Intuit)
@@ -170,8 +170,8 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 | Redirect URI | `<origin>/v1/connect/quickbooks/callback` (in both Development and Production settings). |
 | Set | `QUICKBOOKS_OAUTH_CLIENT_ID`, `QUICKBOOKS_OAUTH_CLIENT_SECRET` (secrets). |
 | Cost | Free to register; Intuit's App Partner Program meters some API use on paid tiers (check current price). Listing on the **QuickBooks App Store** is a separate review. |
-| What Purser does then | Each company clicks "Connect QuickBooks"; Purser keeps that company's tokens and its company id. Sending bills is **planned** ([quickbooks-plan.md](quickbooks-plan.md)); until then the QuickBooks CSV export. |
-| Label | connect flow built, not tested live; bills push planned. |
+| What Purser does then | Nothing yet: sending bills is **planned** ([quickbooks-plan.md](quickbooks-plan.md)), and Purser offers no connection it would not use. A company downloads the QuickBooks file. |
+| Label | planned. There is no need to register this app before it is built. |
 
 ### 1.8 Exact Online
 
@@ -219,7 +219,7 @@ Airwallex (connect, `AIRWALLEX_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/
 or Resend with `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
 [real-customers.md](../real-customers.md) and [cloud.md](../cloud.md).
 
-## Part 2: what each customer does in Purser Cloud (one click)
+## Part 2: what each customer does in Purser Cloud
 
 Each company's owner, signed in with their passkey, in **Settings**. "Your connections" at the top shows each one as
 connected, not connected, or not available yet (the platform has not done Part 1 for it).
@@ -234,8 +234,8 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Approval alerts | Connections, Alerts: an e-mail address, WhatsApp number, or a Slack or Teams webhook for "a payment waits". | Twilio / Resend for those channels |
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
-| QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |
-| Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. | 1.0, 1.8 |
+| QuickBooks Online | Books, **QuickBooks Online · bills**: download the file and import it in QuickBooks. | none |
+| Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. Best with a separate Exact user that has only the rights it needs. Exact ends a connection that nobody uses for 30 days. | 1.0, 1.8 |
 | Moneybird, Airwallex | Settings, Connect. | as before |
 | Sign in with Google, Microsoft, GitHub, Apple | Each **person**: accept the invite with it, or Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: the provider's button on the sign-in page, **read only**; Face ID raises the same session. **Unlink** at any time. | 1.2, 1.3, 1.4, 1.4b |
 

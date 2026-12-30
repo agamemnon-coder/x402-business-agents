@@ -182,7 +182,8 @@ export interface ClaudeUse {
   /** True: the log holds more than was read (READ_MAX), so this counts the newest calls only. */
   partial: boolean;
 }
-export const USE_EVENTS = ["claude.read", "claude.fallback", "agent.run"] as const;
+/** own_ai.read: a model on the person's own computer (scripts/local/ai/reader.ts), which no log of the live product has. */
+export const USE_EVENTS = ["claude.read", "claude.fallback", "agent.run", "own_ai.read"] as const;
 /** What one row of the log says Claude used; null when no call was answered (no key, a cap). Pure. */
 export function callsOf(r: { event: string; payload_json: string }): { what: "read" | "decide"; calls: number; tokens: number; input: number; output: number; cost_usd_micros: number; ms: number } | null {
   let j: unknown; try { j = JSON.parse(r.payload_json); } catch { return null; }

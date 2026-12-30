@@ -8,7 +8,7 @@ Purser can read an incoming Peppol invoice or credit note and file it in the pay
 |---|---|---|
 | Strict XML reader | `src/ap/xmlStrict.ts` | No DTD (a `<!DOCTYPE` anywhere is refused), so no external or internal entity, no XXE and no entity expansion; only XML's five entities and numeric character references; UTF-8 only (a fatal decoder; a declared other encoding or UTF-16 is refused); no processing instructions; caps on size (8 MB for Peppol), depth (32), elements (20,000) and attributes (16 per element), refused past them, never truncated; well-formed or nothing; names resolved to namespace URIs, so other prefixes cannot change what is read. |
 | UBL reader and business rules | `src/ap/peppol.ts` | A UBL `Invoice-2` or `CreditNote-2` in BIS 3.0; its fields taken from their UBL places (no model reads anything); the rules below checked in code; a plain-text rendering for the checks that read words. |
-| Into the inbox | `src/ap/inbox.ts` (`ingestDocument`) | An XML document is read as Peppol; one that is not readable UBL is refused before anything is filed. The XML is kept as it came (by its SHA-256, `application/xml`), read by `peppol-ubl`, checked like a PDF (supplier and account on file, duplicates, splits, limits, the words of its notes), and every broken rule holds it for a person. A credit note is filed as one and never paid. Checked again later (`recheck`), and at payment time, the same rules apply (`src/ap/docText.ts`). |
+| Into the inbox | `src/ap/inbox.ts` (`ingestDocument`) | An XML document is read as Peppol; one that is not readable UBL is refused before anything is filed. The XML is kept as it came (by its SHA-256, `application/xml`), read by `peppol-ubl`, checked like a PDF (supplier and account on file, duplicates, splits, limits, the words of its notes), and every broken rule holds it for a person. A credit note is filed as one and never paid. Checked again later (`recheck`), and at payment time, the same rules apply (`src/ap/docText.ts`). A file Purser made itself for a bookkeeping package ([ubl-for-bookkeeping.md](ubl-for-bookkeeping.md)) is blocked as a copy. By mail (`ingestEmail`, since 30 December 2026) it goes the same way, with the mail's sender and words checked too; beside the PDF of the same bill it is not filed a second time. |
 | A check from the command line | `npm run peppol:check -- <file.xml>` | Reads one or more files, prints the fields Purser takes, each rule broken and what would hold it. Files nothing. |
 
 ### The rules checked
@@ -42,6 +42,20 @@ settles other sums (`Rozliczenie`: charges, deductions, another amount to pay; `
 Ministry's validation, FA(3), and fetching invoices from KSeF itself (that needs the company's KSeF token or certificate
 and the KSeF API: planned, not built). Fixture: `fixtures/ksef/handcrafted-fa2-invoice.xml` (made by hand, labelled);
 tests: `test/einvoice-intake.test.ts`.
+
+## A PDF inside that is on file already
+
+Of a file inside an e-invoice only the SHA-256 is taken. Where a document with that hash is on file, the e-invoice is a
+second copy of that bill: blocked as a `duplicate`, whatever number, date or amount it names, on arrival and on every later
+check (`src/ap/pdfInside.ts`, `test/ubl-pdf-inside.test.ts`). A paper that was filed and is no bill, such as a supplier's
+general terms, makes no copy. Where the first one was rejected, the e-invoice waits for an owner's look instead
+(`rejected_before`), and its payment then takes a signature. Not covered: the PDF on its own, filed after the e-invoice it is inside of. It is compared
+as any bill, by its number, supplier, amount and date.
+
+## Set aside beside its PDF
+
+In one mail, an e-invoice of the same bill as a PDF is not filed again: the bill is read from the page a person sees. Where
+only the e-invoice names a bank account, the bill says so (`einvoice_account`). The account is not kept, shown or used.
 
 ## Fixtures and tests
 

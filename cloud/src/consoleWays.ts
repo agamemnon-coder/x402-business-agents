@@ -14,6 +14,7 @@ export const WAYS_WORDS = {
     h: "Why Purser stopped this", now: "What to do now", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
     clear: "Look at the reasons above. If you checked them and it is right, carry on. The payment still needs its own signature.",
     own_clear: "Look at the reasons above. If you checked them and it is right, carry on. Purser never pays this one: you do, at your own bank.",
+    cr_refused: "Credit note {id} named this bill and was refused on {day}. The bill still waits until an owner checks it and carries on with their passkey.", cr_corrected: "Credit note {id} named this bill and was corrected on {day}. The bill still waits until an owner checks it and carries on with their passkey.",
     clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
     clear_read: "An owner can carry on with this, with their passkey.",
     fixed: "Compare what was changed with the document. If it is right, carry on. The payment then always needs its own signature.",
@@ -47,6 +48,7 @@ export const WAYS_WORDS = {
     h: "Waarom Purser dit tegenhoudt", now: "Wat je nu doet", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
     clear: "Bekijk de redenen hierboven. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
     own_clear: "Bekijk de redenen hierboven. Heb je ze nagekeken en klopt het, ga dan door. Purser betaalt deze nooit: dat doe je bij je eigen bank.",
+    cr_refused: "Creditnota {id} noemde deze factuur en is geweigerd op {day}. De factuur wacht nog tot een eigenaar hem nakijkt en doorgaat met een passkey.", cr_corrected: "Creditnota {id} noemde deze factuur en is verbeterd op {day}. De factuur wacht nog tot een eigenaar hem nakijkt en doorgaat met een passkey.",
     clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
     clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
     fixed: "Vergelijk wat er is aangepast met het document. Klopt het, ga dan door. De betaling vraagt daarna altijd haar eigen handtekening.",
@@ -152,11 +154,13 @@ function waysCard(v,o){
   ${/* Only a new supplier: the way itself is the payment's card (./awxActUi.ts awxSupplier); saying no is the quiet second under it. */""}
   if(quiet){if(!acts.length)return null;box.className='ways ways-q';box.replaceChildren(...acts,no);return box}
   box.replaceChildren(...[why.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
-    why.length?el('ul','ways-why',why.map((r)=>el('li','',el('span','',wyReason(r,h.clear))))):null,
+    why.length?el('ul','ways-why',why.map((r)=>el('li','',el('span','',[...wyReason(r,h.clear),...wyCredit(v,r)])))):null,
     el('h2','ways-now',own?oww(own):wyw('now')),lead,call,
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}
+${/** Under the reason that a credit note names this bill: what a person did with that note since, and who ends the wait. Nothing for any other. Pure but for the elements. */""}
+const wyCredit=(v,r)=>r.code==='credited_by_note'?(v.credited_by||[]).filter((c)=>c.id===r.of).map((c)=>el('p','fine',wyw('cr_'+c.is,{id:c.id,day:nb(day(c.at))}))):[];
 ${/** The words a check quotes from a bill or its mail; '' when it quotes nothing. Pure. */""}
 const waysQuote=(r)=>(/"([^"]{12,})"/.exec(String(r.detail||''))||[])[1]||'';
 ${/** On a phone the document is under the card: one tap to it. */""}

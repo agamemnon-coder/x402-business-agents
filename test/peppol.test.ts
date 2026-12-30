@@ -329,7 +329,11 @@ describe("attached files (BG-24): data beside the invoice, never opened", () => 
     const r = receivePeppol(withFiles(...files));
     expect(r.reading).toMatchObject({ invoice_no: "BTX-2026-PE-001", total: "797.30", iban: "DE89370400440532013000" });
     // Not its name, not its address, not a word from inside it: nothing about it reaches the reading, the text or a finding.
-    expect(r).toEqual(receivePeppol(INVOICE));
+    // Only its hash goes along, by which a PDF on file already is known again (src/ap/pdfInside.ts).
+    const { inside, ...rest } = r;
+    const held = files.filter((f) => f.includes("EmbeddedDocumentBinaryObject"));
+    expect(inside ?? []).toEqual(held.map(() => expect.stringMatching(/^[0-9a-f]{64}$/)));
+    expect(rest).toEqual(receivePeppol(INVOICE));
   });
 
   it("the inbox files one invoice, the XML's own, and no model is told of the files", async () => {

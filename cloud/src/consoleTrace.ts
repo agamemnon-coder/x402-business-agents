@@ -75,7 +75,7 @@ function threadOf(i,x,o){
   const who=()=>{if(more.stand)return {by:more.stand==='alone'?'alone':'other'};if(pr&&pr.signed_note&&pr.terms_sha256)return {by:'you',sha:pr.terms_sha256};if(a.decision!=='APPROVED')return a.required===false&&a.method==='within_limit'?{by:'alone'}:{};
     return a.required===false?{by:'alone'}:a.method==='passkey'&&a.terms_sha256?{by:'you',sha:a.terms_sha256}:{by:'other'}};
   ${/* Said no to, or taken back, before anybody signed: {as, by, at} from the engine's own record. Never a signature. */""}
-  const said=o&&o.withdrawn||i.withdrawn||null,out=s==='paid_elsewhere',mine=ownPay(i),isHeld=['needs_review','needs_vendor','blocked'].includes(s)&&!mine,no=pr&&(pr.copy_held?'c_twin':pr.supplier_collects?'c_debit':pr.payee_frozen?'c_frozen':'')||'',hold=!!(o&&o.held)||!!no,going=(st==='EXECUTING'||st==='EXECUTED')&&pr.kind!=='bank_file_payment',over=/^(EXPIRED|SUPERSEDED|NEEDS_REAPPROVAL)$/.test(st),known=isHeld||mine||out||['ready','waiting_cfo','bank_file','rejected','paid'].includes(s);
+  const said=o&&o.withdrawn||i.withdrawn||null,out=s==='paid_elsewhere'||cnIn(i),mine=ownPay(i),isHeld=['needs_review','needs_vendor','blocked'].includes(s)&&!mine&&!out,no=pr&&(pr.copy_held?'c_twin':pr.supplier_collects?'c_debit':pr.payee_frozen?'c_frozen':'')||'',hold=!!(o&&o.held)||!!no,going=(st==='EXECUTING'||st==='EXECUTED')&&pr.kind!=='bank_file_payment',over=/^(EXPIRED|SUPERSEDED|NEEDS_REAPPROVAL)$/.test(st),known=isHeld||mine||out||['ready','waiting_cfo','bank_file','rejected','paid'].includes(s);
   let sign=N,paid=N,more={};
   if(s==='paid'){sign=D;paid=paidOf(i,x)==='back'?'back':D}
   else if(s==='ready')paid=N;

@@ -287,7 +287,7 @@ describe("what ends it, and what keeps it from starting", { timeout: 120_000 }, 
     expect(await init(bad, data)).toMatchObject({ code: 1, said: expect.stringContaining("the migration 0100_bad.sql failed") as string });
     expect((await init(app, data)).code).toBe(1);
     const s = await up(data);
-    expect(s.events("migrations_ran")).toMatchObject([{ last: "0159_own_read_consents.sql" }]);
+    expect(s.events("migrations_ran")).toMatchObject([{ last: "0163_book_export_codes.sql" }]);
     s.child.kill("SIGTERM");
     expect((await s.gone).code).toBe(0);
   });

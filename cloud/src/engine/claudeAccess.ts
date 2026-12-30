@@ -64,7 +64,10 @@ export const BUSY_WAIT = { tries: 25, ms: 800 } as const;
  * place under the same reservation, caps, switches and choice of the company; the agents are Claude's, so they do not
  * run beside it, and code decides alone.
  */
-export type OtherReader = (db: DB, budget: Budget, on: { stop?: AiStop }) => Asker;
+export type OtherReader = ((db: DB, budget: Budget, on: { stop?: AiStop }) => Asker) & {
+  /** A reader on the person's own computer (scripts/local/ai/reader.ts) costs nobody anything: it brings its own access, which no cap or allowance counts (./tryClaude.ts). */
+  access?: ClaudeAccess;
+};
 export function claudeAccess(o: {
   other?: OtherReader | undefined;
   engineClaude: string | undefined;

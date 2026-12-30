@@ -4,7 +4,7 @@ export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
   document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
-  shell: 222_700, // 30 Dec 2026, was 222,200: what a person does with an honest bill that is held for its words all the same. Before: 30 Dec 2026, was 221,600: how many lines were not understood, a sender nobody could show, the way out said again where the short line stands alone, and a link that was replaced. Before: 29 Dec 2026, was 221,200: that page too; it saves every pilot a request before the first thing they see. Before: 28 Dec 2026, was 219,900: a new supplier is one short form and one button, on the payment's own card (./awxActUi.ts awxSupplier). Before, was 215,800: what makes the portal answer at once (./consoleFast.ts): a page's requests beside each other, its last answers drawn first, the press seen on the button. 2,000 bytes once, for one to three trips to the server less on every page. Before, was what was answered under a note, in the feedback window every page has (../noteAnswers.ts), and whether it was opened. Before, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
+  shell: 222_800, // 30 Dec 2026, was 222,700: the sentence that only the e-invoice beside a bill names an account. Before, was 222,200: what a person does with an honest bill that is held for its words all the same. Before: 30 Dec 2026, was 221,600: how many lines were not understood, a sender nobody could show, the way out said again where the short line stands alone, and a link that was replaced. Before: 29 Dec 2026, was 221,200: that page too; it saves every pilot a request before the first thing they see. Before: 28 Dec 2026, was 219,900: a new supplier is one short form and one button, on the payment's own card (./awxActUi.ts awxSupplier). Before, was 215,800: what makes the portal answer at once (./consoleFast.ts): a page's requests beside each other, its last answers drawn first, the press seen on the button. 2,000 bytes once, for one to three trips to the server less on every page. Before, was what was answered under a note, in the feedback window every page has (../noteAnswers.ts), and whether it was opened. Before, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
   /** The shell's stylesheet. */
   look: 40_700, // 30 Dec 2026, was 40,650: a menu no label can move. Before: 29 Dec 2026, later, was 40,400: a phone with the browser's own bars in view (390x664, 360x560), where the button has to be in sight. Before, was 38,900: the first page of a pilot is small enough now to come with the shell, its own styles with it (../consoleWelcome.ts). Before: 28 Dec 2026, was 38,200: "I have seen enough" and the end report (../consoleReport.ts), and the marks of one's own invoice. Before, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
@@ -25,8 +25,13 @@ export const PORTAL_BUDGET = {
     // to take it back (../ownReadConsent.ts), all on the screen where it is decided.
     // 29 December 2026, later: the names a test stands in for are a word and a number, so two tests are never taken for one another (131 bytes over 18,700).
     // And last: the tick under what was found on a small phone, a scan that says Purser can read it too, and the words for a device without Face ID (was 18,900).
-    ownView: 19_300,
-    agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
+    ownView: 19_400,
+    agentsView: 32_500, booksView: 23_000,
+    // 30 December 2026 (was 21,500): each connection says whether it ever ran for real, how many things one does and our advice;
+    // and a connection that ends by not being used, or that its provider has not confirmed ended, says so with what to do.
+    // Later that day (was 21,800): the bills that were in a file for Xero, with its day and the button to send them after all,
+    // and the credit notes, which go in that file.
+    connectionsView: 23_700,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
     // 29 December 2026: Home says to a pilot with nothing in it what to start with, and lays its agents beside what happened: 210 bytes.
@@ -46,7 +51,8 @@ export const PORTAL_BUDGET = {
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
-    invoiceView: 62_400, suppliersView: 17_000, payeeView: 16_000,
+    // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
+    invoiceView: 62_900, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same

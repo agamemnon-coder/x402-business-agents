@@ -24,6 +24,7 @@ import { syncLedger } from "../ledger/feed.js";
 import { scanRefusal } from "../lib/fileRefusal.js";
 import { redactSecrets } from "../lib/redact.js";
 import { toCents } from "../lib/money.js";
+import { creditedAloneRefusal } from "../policy/creditHold.js";
 import { resuming } from "../policy/approvals.js";
 import { checkpoint } from "../policy/saga.js";
 import { withOrigin } from "../provenance/origin.js";
@@ -495,6 +496,8 @@ async function proposals(ctx: Ctx): Promise<number> {
       if (!gate || !withinAloneLimit(terms, limit)) continue;
       // A payment of an invoice whose earlier payment failed waits for the CFO: the gate never sends it again.
       if (failedBefore(db, p.proposal_id, terms)) continue;
+      // So does one whose bill a credit note names (src/policy/creditHold.ts).
+      if (creditedAloneRefusal(db, p.proposal_id)) continue;
       moved += await step(ctx, p.proposal_id, "approve within the limit", async () => {
         gate.approve(db, p.proposal_id, ctx.now());
         return { outcome: "done", detail: `${p.proposal_id} is within ${limit!.currency} ${limit!.amount}, approved by ${gate.name}` };

@@ -6,8 +6,9 @@
 //     line with the best first step; nothing about a company for a reader who may not see its rows;
 //   - "Add a connection": Your books, Your bank, Your AI, then "More" folded (chat, e-mail and alerts; developers;
 //     sign-in; payment rails). One row per connection: its mark, its name, what it does in at most eight words, its
-//     status in plain words, and a button only where the console really does something (o.action, cloud/src/console.ts);
-//     the rest (what it does in full, what it needs, its guide and its run record) folds open under "Details".
+//     status in plain words, how many steps it takes, and a button only where the console really does something (o.action,
+//     cloud/src/console.ts); the rest folds open under "Details" (cxFacts): what it does in full, whether it ever ran for
+//     real and when, what you do, and the guide only where it takes a developer (30 Dec 2026: for somebody who does the books).
 // The statuses are the catalogue's labels said plainly, never dropped and never better than they are (CX_STATUS): Works
 // (live), Works with test data (sandbox, testnet, run once in a sandbox), Built, not tried live yet, File only, Planned;
 // a connected one says Connected and, where it is not live, its label beside it. Inside a group what works comes first.
@@ -61,6 +62,13 @@ ${/* Your AI: these first; the others, never tried live, in one closed fold that
 const CX_AI_FIRST=['mcp','claude','chatgpt'];
 ${/* A row's title without the catalogue's "(API)": the row's status and details say how it connects. */""}
 const cxName=(n)=>String(n||'').replace(/ \(API\)$/,'');
+${/* What a connection is, for somebody who does the books: what it does, whether it ever ran for real (with the day of the */""}
+${/* run on record), how many things you do yourself and which, and one piece of advice where there is one. The guide is */""}
+${/* English and for a developer, so only what takes one links to it. Also on the page where an account is connected. */""}
+function cxFacts(x,k,t,tk,el,o){const day=/\d{4}-\d\d-\d\d/.exec(x.record||''),tip=tk('cs.cx.tip.'+x.id,''),n=x.steps||0;
+  return [el('p','',x.what),el('p','',[el('b','',t('cs.cx.ran')+' '),day&&o&&o.day?t('cs.cx.ran.on',{day:o.day(day[0])}):t('cs.cx.ran.'+k)]),
+    (o&&o.how)||x.needs?el('p','cx-needs',[el('b','',(o&&o.how?cxSteps(3,t)+': ':n?cxSteps(n,t)+': ':t('cs.cx.needs')+' ')),(o&&o.how)||x.needs]):null,tip?el('p','cx-tip',[el('b','',t('cs.cx.tip')+' '),tip]):null]}
+const cxSteps=(n,t)=>t(n===1?'cs.cx.step_one':'cs.cx.steps',{n:String(n)});
 function cxGroup(id){for(const [k,ids] of [...CX_GROUPS,...CX_MORE])if(ids.includes(id))return k;return 'dev'}
 function connectionsViewOf(cat,t,tk,el,o){
   o=o||{};const mine=o.mine||null;
@@ -76,18 +84,18 @@ function connectionsViewOf(cat,t,tk,el,o){
   const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
   ${/* A wordmark cannot be read in a small square and may not be cut: it stands where the name is, whole; the square says what it is. */""}
   const word=(x)=>(CX_LOGO[x.id]||[]).find((k)=>(k==='airwallex'||k==='alta')&&o.logos&&o.logos[k]);
-  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=cxName(x.name);i.decoding='async';b.ariaHidden='true';return [el('span','cx-logos cx-word',[i]),b]};
+  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',nm(x));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=nm(x);i.decoding='async';b.ariaHidden='true';return [el('span','cx-logos cx-word',[i]),b]};
   ${/* The status on the row itself: in words, with a dot that only repeats them. */""}
   const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
   const rows=[];
   const keep=(li,words)=>{rows.push([li,words.join(' ').toLowerCase()]);return li};
-  const refs=(x)=>el('p','cx-refs',[link(x.doc,t('cs.cx.guide')),x.record?' · ':null,link(x.record,t('cs.cx.record'))]);
-  const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
+  const facts=(it)=>[...cxFacts(it.x,statusOf(it),t,tk,el,o),it.x.technical?el('p','cx-refs',[t('cs.cx.it')+' ',link(it.x.doc,t('cs.cx.guide'))]):null];
+  const nm=(x)=>tk('cs.cx.n.'+x.id,cxName(x.name));
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),st!=='planned'&&x.steps?el('span','cx-short cx-steps',' · '+cxSteps(x.steps,t)):null,el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(it)])]),
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
-    return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
+    return keep(li,[x.name,nm(x),short,t('cs.cx.st.'+st),x.what])};
   ${/* A product with several ways in: one row, every way's status on it, each way with its own button in its view. */""}
   const product=([pid,own,ids])=>{const name=tk('cs.cx.p.'+pid,own);
     const ways=ids.map((id)=>items.find((it)=>it.x.id===id)).filter(Boolean);if(!ways.length)return null;
@@ -95,10 +103,10 @@ function connectionsViewOf(cat,t,tk,el,o){
     ${/* A file beside a live link: "File download works. Live link built, not tried live yet." Each way's own state, the weakest included. */""}
     const hasFile=sts.includes('file');
     const lines=[...new Set(sts.map((k)=>k==='file'?'file_works':k==='built'&&hasFile?'link_built':k))];
-    const view=el('ul','plain cx-ways',ways.map((it)=>el('li','cx-way',[el('div','cx-wh',[el('b','',it.x.name),said(statusOf(it),true),el('span','cx-act',[o.action?o.action(it.x):null])]),...facts(it.x)])));
+    const view=el('ul','plain cx-ways',ways.map((it)=>el('li','cx-way',[el('div','cx-wh',[el('b','',nm(it.x)),said(statusOf(it),true),el('span','cx-act',[o.action?o.action(it.x):null])]),...facts(it)])));
     const li=el('li','cx-row cx-product',[tile(pid,CX_LOGO[pid]||CX_LOGO[ids[0]],CX_ICON[ids[0]],CX_MARK[ids[0]]||name.slice(0,2)),el('div','cx-tx',[el('b','',name),el('span','cx-short',tk('cs.cx.short.p.'+pid,'')),
       el('details','cx-d',[el('summary','',t('cs.cx.ways',{n:String(ways.length)})),view])]),el('span','cx-sts',lines.map((k)=>said(k))),el('div','cx-act','')]);
-    return {li:keep(li,[name,...ways.map((it)=>it.x.name+' '+it.x.what),...lines.map((k)=>t('cs.cx.st.'+k))]),rank:Math.min(...sts.map((k)=>CX_RANK[k])),i:Math.min(...ways.map((it)=>it.i))}};
+    return {li:keep(li,[name,...ways.map((it)=>it.x.name+' '+nm(it.x)+' '+it.x.what),...lines.map((k)=>t('cs.cx.st.'+k))]),rank:Math.min(...sts.map((k)=>CX_RANK[k])),i:CX_GROUPS[0][1].indexOf(ids[0])}};
   const merged=new Set(CX_PRODUCTS.flatMap((p)=>p[2]));
   const sorted=(list)=>list.slice().sort((a,b)=>CX_RANK[statusOf(a)]-CX_RANK[statusOf(b)]||a.i-b.i);
   ${/* Search: rows that match stay, groups with none left go, and the folds open while there is a query. */""}
@@ -106,12 +114,12 @@ function connectionsViewOf(cat,t,tk,el,o){
   const none=el('p','sub cx-none',t('cs.cx.no_match'));none.hidden=true;
   const kids=[el('div','cx-find',[search]),none];
   ${/* Connected: the company's own rows, connected; a reader who may not see them is told that, and nothing more. */""}
-  const on=mine?mine.filter((r)=>r.status==='connected'&&CX_MINE[r.id]):[];
+  const on=mine?mine.filter((r)=>(r.status==='connected'||r.ending)&&CX_MINE[r.id]):[],how=(r)=>r.ending?'ending':r.lapses_at?'lapsing':'connected';
   const connSec=el('section','cx-sec cx-on',[el('h2','cx-h',t('cs.cx.connected')),
     !mine?el('p','sub cx-empty',t('cs.cx.mine_owner')):!on.length?el('p','sub cx-empty',t('cs.cx.none')):
     el('ul','plain cx-rows',on.map((r)=>{const c=CX_MINE[r.id],name=tk('cs.cx.mine.'+r.id,r.name);
       return keep(el('li','cx-row',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
-        el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
+        el('span','cx-sts',[said(how(r))]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.'+how(r))])}))]);
   kids.push(connSec);
   ${/* Your bank says the bank this company's payments really run on (o.bank, the footer's own choice). */""}
   const own=o.own||null;
@@ -126,8 +134,8 @@ function connectionsViewOf(cat,t,tk,el,o){
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
     const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
-    ${/* Products and single rows, in one order: what works first, then the catalogue's. */""}
-    const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
+    ${/* Products and single rows, in one order: what works first, then the books' own order above, else the catalogue's. */""}
+    const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:k==='books'?CX_GROUPS[0][1].indexOf(it.x.id):it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
     if(k==='bank'&&own)all.unshift({li:ownRow()});
     if(!all.length)return null;
     let list=all,later=[];
@@ -135,13 +143,12 @@ function connectionsViewOf(cat,t,tk,el,o){
     const ul=(l)=>el('ul','plain cx-rows',l.map((e)=>e.li||row(e.it)));
     const other=later.length?el('details','cx-fold cx-other',[el('summary','',[el('span','',t('cs.cx.ai_more')),el('span','sub',t('cs.cx.ai_more_sub'))]),ul(later)]):null;
     if(other)folds.push(other);
-    const h=el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),inside=[groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other];
+    const h=el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),inside=[groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other,k==='dev'?el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]):null];
     const s=el('section','cx-g'+(sub?' sub':''),sub?[h,...inside]:[door(h,items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id),inside)]);sections.push(s);return s};
   const main=CX_GROUPS.map(([k])=>group(k,false));
   const moreSubs=CX_MORE.map(([k])=>group(k,true)).filter(Boolean);
   const fold=door(el('h3','cx-gh',t('cs.cx.g.more')),CX_MORE.flatMap(([k])=>items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id)),moreSubs);
   kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),el('p','cx-said',t('cs.cx.add_sub')),...main,fold]));
-  kids.push(el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]));
   search.oninput=()=>{
     const q=String(search.value||'').trim().toLowerCase();
     for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);

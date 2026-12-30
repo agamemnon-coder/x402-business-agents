@@ -92,7 +92,7 @@ import { claudeBudget, keyProgress, keySteps } from "./pilotKeyProgress.js";
 import { ANSWERS, pilotKpis } from "./pilotKpis.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
 import { publicApprovalLog } from "./approvallog/public.js";
-import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
+import { ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, runnerToken, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, replaceSinkCredentials, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
@@ -148,7 +148,7 @@ import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from ".
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, stepUpPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
 import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, NO_SUCH_COMPANY, removeIdentity, startOidc, startSignIn, unlink, type IdpName, type OidcEnv } from "./oidc.js";
-import { pushBillsToXero } from "./books/xero.js";
+import { pushBillsToXero, XERO_AFTER_ALL_MAX } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
@@ -1293,8 +1293,8 @@ export const ROUTES: Route[] = [
     ownerOnly(c);
     return json(200, { account: await refreshAccount(c.env.sql, c.caller!.tenantId, p, c.now) });
   } },
-  { method: "GET", path: "/v1/connect", summary: "The accounts the company connected by OAuth (Airwallex, Moneybird): status, the Airwallex account id, scopes and when; never a token.", need: "admin", run: async (c) =>
-    json(200, await connections(c.env.sql, c.caller!.tenantId, c.env.connect)) },
+  { method: "GET", path: "/v1/connect", summary: "The accounts the company connected by OAuth: status, the account's id at the provider, scopes and when, and after a disconnect what the provider has not confirmed yet (at_provider: trying, given_up or by_hand); never a token.", need: "admin", run: async (c) =>
+    json(200, await connections(c.env.sql, c.caller!.tenantId, c.env.connect, c.now)) },
   { method: "POST", path: "/v1/connect/{provider}/start", summary: "Start connecting the company's own account (airwallex or moneybird) for the signed-in owner: returns the provider's sign-in and consent URL (state, and PKCE where the provider takes it).", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
@@ -1322,23 +1322,23 @@ export const ROUTES: Route[] = [
     const b = await body(c, z.object({ code: z.string().min(1).max(512).regex(/^[A-Za-z0-9._~-]+$/), state: z.string().min(16).max(512).regex(/^[A-Za-z0-9._~-]+$/), realm_id: z.string().regex(/^\d{1,20}$/).optional() }).strict(), 4_000);
     return json(201, { connection: await finishConnect(c.env.sql, c.caller!.tenantId, c.caller!.principal, providerOf(c), env, { code: b.code, state: b.state, ...(b.realm_id ? { realmId: b.realm_id } : {}) }, c.now) });
   } },
-  { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
+  { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected Airwallex, Moneybird or Exact Online account, refreshed when needed; for any other provider 403. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
     const refused = await pqSyncGate(c, null);
     if (refused) return refused;
     const env = connectOf(c);
-    return json(200, await accessToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
+    return json(200, await runnerToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "DELETE", path: "/v1/connect/{provider}", summary: "Disconnect: Purser removes the company's tokens at once (Moneybird: revoked at Moneybird too). Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings.", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/connect/{provider}", summary: "Disconnect: the connection ends in Purser at once and its tokens go. Moneybird, Xero and QuickBooks are asked to end it too; one that does not confirm is asked again by itself for 7 days (GET /v1/connect, at_provider). Airwallex and Exact Online document no revocation for apps: the owner also removes Purser there.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     return json(200, await disconnect(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, held, remaining }.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to?, after_all? } (issue days; ids). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number, supplier, amount and currency); one with another amount is not sent and named in other_amount. A bill that was in an earlier file for Xero (/v1/books/files) is looked up too: there, it counts as arrived; not there, it is not sent but named in in_file with the file and its day, until a call names it in after_all: then only the bills named are sent, each looked up first. Accepted credit notes are named in credits: they go in the file for Xero. At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, other_amount, in_file, credits, held, remaining }.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
-    const b = await body(c, z.object({ from: day, to: day }).strict(), 1_000);
-    return json(200, await pushBillsToXero(c.env.sql, env, { tenantId: c.caller!.tenantId, by: c.caller!.principal, from: b.from ?? null, to: b.to ?? null, now: c.now }));
+    const b = await body(c, z.object({ from: day, to: day, after_all: z.array(z.string().min(1).max(80)).min(1).max(XERO_AFTER_ALL_MAX).optional() }).strict(), 20_000);
+    return json(200, await pushBillsToXero(c.env.sql, env, { tenantId: c.caller!.tenantId, by: c.caller!.principal, from: b.from ?? null, to: b.to ?? null, ...(b.after_all ? { afterAll: b.after_all } : {}), now: c.now }));
   } },
   { method: "POST", path: "/v1/connect/airwallex/webhook", summary: "Airwallex's partner_connection.disconnected webhook (signed: x-timestamp, x-signature): the connections of the accounts it names end.", need: "public", run: async (c) => {
     const env = connectOf(c);
@@ -1355,7 +1355,7 @@ export const ROUTES: Route[] = [
   // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
   { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => { const r = json(200, openApi(c.env.origin)); r.headers.set("cache-control", "public, max-age=300"); return r; } },
   { method: "GET", path: "/v1/openapi.read.json", summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin, { readOnly: true })) },
-  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, credit notes a person accepted with a minus (not in QuickBooks' file, which takes none), or ledger journals (xero, exact: kind journals leaves out the entries that book those bills and credit notes, so the two files stand side by side; kind all is the whole ledger, only for a package without a purchase journal and never beside bills) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). x-purser-not-in-file (JSON) names everything that is not in the file, per reason { n, ids (the first 20) }: held, unaccepted (credit notes nobody accepted), code, sum (lines that are not the total), currency, format (credit notes this file cannot carry) and bills (purchases, in the journals). It keeps no record: a file made in Purser Cloud (POST /v1/books/files) knows what an earlier one held. A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
     const [format, kind] = c.params as [string, string];
     // Own keys only: "__proto__" or "constructor" is a path segment the route table lets through.
     const allowed = Object.hasOwn(CSV_FORMATS, format) ? (CSV_FORMATS as Record<string, readonly string[]>)[format] : undefined;
@@ -1363,7 +1363,7 @@ export const ROUTES: Route[] = [
     if (!allowed.includes(kind)) return err(404, `${format} exports ${allowed.join(" and ")}`);
     const day = (k: string) => { const v = c.url.searchParams.get(k); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequest(`${k} must be a day like 2026-11-30`); return v || null; };
     const from = day("from"), to = day("to");
-    const f = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
+    const f = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to, kind === "all" ? "in" : "left_out");
     const named = leftOutHeader(f.named);
     return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "x-purser-left-out": String(f.left_out), "x-purser-needs-code": f.missing.join(","), ...(named ? { "x-purser-not-in-file": named } : {}), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },

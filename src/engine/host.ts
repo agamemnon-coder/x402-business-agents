@@ -33,6 +33,8 @@ import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
+import { acceptCreditNote, creditCounts, creditUnverified } from "../ap/credits.js";
+import { creditNamed, creditNow, heldByCredit, type CreditNamed } from "../ap/fraudFacts.js";
 import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
@@ -49,6 +51,7 @@ import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latest
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { deviceBoundOn, deviceBoundRefusal, keysThatMayApprove } from "../policy/deviceBound.js";
 import { LAST_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
+import { creditWarnings } from "../policy/creditHold.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { paidElsewhereSql } from "../policy/paidOutside.js";
 import { actOutside, outsideView, type OutsideAct, type OutsideResult, type OutsideView } from "../ap/paidElsewhere.js";
@@ -580,6 +583,8 @@ export interface InvoiceView {
    * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
    */
   hold?: HoldAsked & { refusal: string | null };
+  /** 30 Dec 2026: credit notes that still hold this bill though a person refused one, or corrected it so that it names this bill no more: which, and when. */
+  credited_by?: { id: string; is: "refused" | "corrected"; at: string }[];
   /**
    * 22 Dec 2026: the supplier says it collects this bill itself, and no person released that: its words, and the latest
    * notice (a release is of exactly that one). Also on an invoice that waits for its signature, where the mail came later.
@@ -613,7 +618,9 @@ export interface InvoiceView {
   /** 24 Dec 2026: whether a person closed it as paid another way, and whether they can (src/ap/paidElsewhere.ts). */
   outside?: OutsideView;
   /** 22 Dec 2026: a credit note, and the number of the invoice it credits ("" when it names none). Its amounts are money owed back: shown and added as a minus, never paid. */
-  credit_note?: { of: string };
+  /** accepted: when a person accepted it (src/ap/credits.ts); can: whether a person can accept it now. */
+  /** holds: the bills that wait because of it; refusing it ends none of those waits. */
+  credit_note?: { of: string; accepted: string | null; can: boolean; holds?: string[] };
   /**
    * 22 Dec 2026 (src/ap/correct.ts): what a person may do about the reading, and did. can: it may be corrected now; unread:
    * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
@@ -1014,7 +1021,7 @@ export class EngineHost {
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
     passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string; /** Its model is reported unsafe: it approves nothing new (src/passkey/modelStatus.ts). */ model_stopped?: ModelStopped; /** The approval key that confirmed it, in its cooling-off, is of such a model by now. */ confirmer_stopped?: true; /** No post-quantum key can be bound to it (src/passkey/pqLeg.ts legRefusal), where payments need one. */ no_leg?: true }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
-    reader: "claude" | "azure" | "parser";
+    reader: "claude" | "azure" | "own" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
     agents: "live" | "code";
     /**
@@ -1398,7 +1405,14 @@ export class EngineHost {
     // One reading of the ledger for the whole list, not one for each invoice.
     const all = apInvoices(this.deps.db), held = heldBills(this.deps.db), naming = namingIndex(all), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
     const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
-    return all.map((i) => this.view(i, held, naming, links, history));
+    const named = this.namedOnce();
+    return all.map((i) => this.view(i, held, naming, links, history, named));
+  }
+
+  /** The bills whose number a credit note names (../ap/fraudFacts.ts), read when something first asks for them and then kept: one view, or one list of them, reads them once at most. */
+  private namedOnce(): () => readonly CreditNamed[] {
+    let named: CreditNamed[] | undefined;
+    return () => (named ??= creditNamed(this.deps.db));
   }
 
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
@@ -1462,7 +1476,7 @@ export class EngineHost {
     try { return accountMark(this.deps.db, ibanSha(inv.reading.iban)); } catch (e) { if (e instanceof AccountsHeld) return null; throw e; }
   }
 
-  private view(inv: ApInvoiceRow, held?: readonly Held[], naming?: ReadonlyMap<string, string[]>, links?: CopyLinks, history?: ReturnType<typeof ledgerHistory>): InvoiceView {
+  private view(inv: ApInvoiceRow, held?: readonly Held[], naming?: ReadonlyMap<string, string[]>, links?: CopyLinks, history?: ReturnType<typeof ledgerHistory>, named?: () => readonly CreditNamed[]): InvoiceView {
     const same = this.sameInvoice(inv, naming), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: !inv.unopened && inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
@@ -1472,11 +1486,12 @@ export class EngineHost {
       checks_passed: checksPassed(inv),
       doc_sha256: inv.doc_sha256,
       ...((o) => (o ? { text_opinion: o } : {}))(opinionKept(this.deps.db, inv.doc_sha256)),
-      proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held) : null,
+      proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv)),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
+      ...((c) => (c.length ? { credited_by: c } : {}))(HELD.has(inv.status) ? inv.findings.flatMap((f) => (f.code === "credited_by_note" && f.of && !f.cleared ? creditNow(this.deps.db, inv.id, f.of) ?? [] : [])) : []),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv, links)),
@@ -1485,7 +1500,7 @@ export class EngineHost {
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(inv.status === "needs_vendor" && !inv.unopened ? { new_supplier: this.newSupplierOf(inv, held) } : {}),
       ...(this.deps.sandbox && !inv.unopened && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
-      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "", accepted: creditCounts(inv) ? inv.credit_accepted_at : null, can: creditUnverified(inv) && !inv.unopened, ...((h) => (h.length ? { holds: h } : {}))(heldByCredit(this.deps.db, inv.id)) } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
       ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),
@@ -1724,7 +1739,7 @@ export class EngineHost {
     return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
   }
 
-  proposal(id: string, collected?: readonly Held[]): ProposalView | null {
+  proposal(id: string, collected?: readonly Held[], named: () => readonly CreditNamed[] = this.namedOnce()): ProposalView | null {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string; expires_at: string } | undefined;
     if (!p) return null;
@@ -1771,10 +1786,12 @@ export class EngineHost {
       ? nearSuppliers(shownTerms.vendor, (this.deps.db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' ORDER BY name").all() as { name: string }[]).map((r) => r.name)).slice(0, 3) : [];
     // 24 Dec 2026: and a new supplier, one of whose earlier invoices does not open: its account was not compared.
     const unread = p.kind === "payee_add" && ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? unreadAccountTold(this.deps.db, p.proposal_id) : null;
+    // 30 Dec 2026: a credit note that names this bill and came after it was filed (src/policy/creditHold.ts). A batch says it at the line.
+    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id, named()) : [];
     const saidIn = (lang: "en" | "nl") => {
-      const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
+      const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang, named) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...(unread ? [findingWords(unread, lang)] : []), ...strays(lang), ...noted(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...(unread ? [findingWords(unread, lang)] : []), ...strays(lang), ...noted(lang), ...credits.map((f) => findingWords(f, lang)), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
@@ -1794,13 +1811,13 @@ export class EngineHost {
    * possible copy, a line on the bank's statement that may be this bill, and what the checks found on its invoice (a scan, say).
    * Terms that are not what their hash covers, the batch's or a line's: a problem, so no button.
    */
-  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl"): BatchCard {
+  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl", named: () => readonly CreditNamed[]): BatchCard {
     const lines = Array.isArray(terms.lines) ? terms.lines as { terms_sha256?: unknown; terms?: unknown }[] : [];
     const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
       const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...thrownFileWarnings(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, lang), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
-      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...found] };
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id, named()).map((f) => findingWords(f, lang)), ...found] };
     }) };
   }
 
@@ -4147,6 +4164,8 @@ export class EngineHost {
       try {
         const next = await rejectApInvoice(db, inv.id, a.reason, {}, this.now());
         audit(db, "human", "ap.do_not_pay", inv.id, { by: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
+        // A credit note that stood in the books is out of them with the same press, not at some next sync.
+        if (inv.credit_accepted_at) await this.settle(null);
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
@@ -4192,6 +4211,22 @@ export class EngineHost {
     });
   }
 
+  /**
+   * A person accepts a credit note they checked with its supplier (src/ap/credits.ts): it goes into the books and is set
+   * against what that supplier is owed. It pays nothing and changes no payment. Refusing one is doNotPay, like any document.
+   */
+  acceptCredit(a: { person: string; invoice_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, inv = apInvoice(db, a.invoice_id);
+      if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no such invoice in this company" };
+      try {
+        const next = acceptCreditNote(db, inv.id, a.person, a.note, this.now());
+        await this.settle(null);
+        return { ok: true as const, invoice: this.view(next), already: !!inv.credit_accepted_at };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
   /** A person who does the books changes a bill's account, cost centre and VAT code (src/ap/changeBooking.ts); then the books follow. */
   changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[]; from_bill?: boolean }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
     return this.act(async () => {
@@ -4207,7 +4242,7 @@ export class EngineHost {
   booking(a: { invoice_id: string }): BookingView | null {
     const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
     if (!inv) return null;
-    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
+    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
   }
 
   /** A person closes a bill as paid another way, or opens it again (src/ap/paidElsewhere.ts). Neither pays anything. */

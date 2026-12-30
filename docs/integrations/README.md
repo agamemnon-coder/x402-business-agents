@@ -36,7 +36,7 @@ label here is stronger than its record.
 **Setting it up.** Each company connects its own systems in Purser Cloud, Connections (each card shows what is
 connected, not connected, or not available yet). What the platform registers once (OAuth apps, redirect URIs, secrets,
 costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail or Outlook:
-[email-forwarding.md](email-forwarding.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
+[email-forwarding.md](email-forwarding.md). A booked invoice as a UBL file for Moneybird, e-Boekhouden and others, without a link: [ubl-for-bookkeeping.md](ubl-for-bookkeeping.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
 
 ## What you can build today
 
@@ -124,7 +124,7 @@ run on record?**
 | Zapier and Make | ![READY](badges/ready.svg) | built, not tested live | Recipes on the HTTP modules ([no-code.md](no-code.md)); not run in Zapier or Make. |
 | n8n | ![READY](badges/ready.svg) | built, not tested live | On npm as `n8n-nodes-purser` since 1 Dec (the tarball's node and credential load as n8n loads them); not yet tried in an n8n instance ([n8n](#n8n)). |
 | Xero | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, the runner's API and the Purser Cloud connect; needs Xero's OAuth app ([owner-setup.md](owner-setup.md#16-xero)). |
-| QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; built, not tested live | CSV export and the connect flow; sending bills is planned ([quickbooks-plan.md](quickbooks-plan.md)). |
+| QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; planned | CSV export. Sending bills is planned, and connecting is not offered until then ([quickbooks-plan.md](quickbooks-plan.md)). |
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
 | Business Central and Odoo | ![READY](badges/ready.svg) | built, not tested live | The runner's connectors; need a sandbox or trial ([erp.md](../erp.md)). |
 | Slack and Microsoft Teams | ![READY](badges/ready.svg) | built, not tested live | Needs a company's own webhook URL; no real channel has received a post ([setup](#slack-and-microsoft-teams-approval-notifications)). |
@@ -277,12 +277,12 @@ or Make app.
 
 | Connection | Label | Quickstart | Guide |
 |---|---|---|---|
-| Xero | format export | `GET /v1/export/csv/xero/bills` or `/journals` with a read key; import the file in Xero. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| Xero | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/xero/bills` with `/journals` beside it (or `/all` alone) and a read key. Import the file in Xero. | [connections.md](../connections.md#accounting-exports-format-exports) |
 | Xero (API) | built, not tested live | With the owner's Xero OAuth app: `npx tsx src/cli/workplace.ts xero-tenants`, then `books xero --dry-run`. | [workplace.md](workplace.md) |
-| QuickBooks Online | format export | `GET /v1/export/csv/quickbooks/bills`; QuickBooks maps the columns at import. No journals yet. | [connections.md](../connections.md#accounting-exports-format-exports) |
-| Exact Online (CSV) | format export | `GET /v1/export/csv/exact/bills` or `/journals`: Exact's own import templates. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| QuickBooks Online | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/quickbooks/bills`. QuickBooks maps the columns at import and takes no credit notes. No journals yet. | [connections.md](../connections.md#accounting-exports-format-exports) |
+| Exact Online (CSV) | format export | Books, Files for your bookkeeping; or `GET /v1/export/csv/exact/bills` with `/journals` beside it (or `/all` alone): Exact's own import templates. | [connections.md](../connections.md#accounting-exports-format-exports) |
 | Xero bills (connected in Purser Cloud) | built, not tested live | Each company: Connections, **Connect Xero**, pick its organisation; then **Send bills to Xero (drafts)**. Drafts only, never authorised or paid in Xero. | [owner-setup.md](owner-setup.md#16-xero) |
-| QuickBooks Online (API) | built, not tested live | Each company: Connections, **Connect QuickBooks**. Connect flow only; sending bills is planned. | [quickbooks-plan.md](quickbooks-plan.md) |
+| QuickBooks Online (API) | planned | Not offered yet: Purser would do nothing with the connection. Use the QuickBooks file. | [quickbooks-plan.md](quickbooks-plan.md) |
 | Exact Online (API) | built, not tested live | Each company: Connections, **Connect Exact Online**; its runner sets `ERP_EXACT_OAUTH=on`. `npm run erp -- sync --connector exact --dry-run` shows the requests and sends nothing. | [erp.md](../erp.md#exact-online), [owner-setup.md](owner-setup.md#18-exact-online) |
 | Moneybird (API) | built, run once in a sandbox | `npm run erp -- sync --connector moneybird --dry-run`, then `--live` with the runner's Moneybird token. | [moneybird.md](../moneybird.md) |
 | Business Central and Odoo (API) | built, not tested live | `npm run erp -- sync --connector bc --dry-run` (or `--connector odoo`). | [erp.md](../erp.md) |

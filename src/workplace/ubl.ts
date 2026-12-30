@@ -9,6 +9,7 @@
 // Invoice or CreditNote in its OASIS namespace.
 
 import { einvoiceDebit } from "../policy/directDebit.js";
+import { copyOf } from "../lib/ublCopy.js";
 import { isPdf } from "../ap/pdfText.js";
 import { MAX_DOCUMENT_BYTES } from "../ap/inbox.js";
 import { clean, decodeBase64, WorkplaceError } from "./http.js";
@@ -87,6 +88,9 @@ export function readUbl(bytes: Uint8Array): UblInvoice {
   const ns = new RegExp(`${escapeRegExp(nsAttr)}\\s*=\\s*"([^"]*)"`).exec(root[3] ?? "")?.[1];
   if (ns !== NS[kind]) throw new WorkplaceError("invalid", `the root ${kind} is not in the UBL namespace ${NS[kind]}`);
 
+  // The PDF in Purser's own copy for a bookkeeping package is an invoice it has already: not taken in a second time.
+  const copied = copyOf([xml.replace(/<(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject[^<]*</g, "<")]);
+  if (copied) throw new WorkplaceError("invalid", `this file was made by Purser from the supplier's invoice (${copied}), for the bookkeeping; it is not taken in again`);
   let pdf: UblInvoice["pdf"] = null;
   const objects = /<(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject(\s[^<>]*)?>([^<]*)<\/(?:[A-Za-z_][\w.-]*:)?EmbeddedDocumentBinaryObject>/g;
   for (let m = objects.exec(xml), n = 0; m && n < 20; m = objects.exec(xml), n++) {
