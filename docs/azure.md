@@ -4,9 +4,12 @@
 on Cloudflare: other keys, another address, another database, and passkeys made at one do not work at the other. The program is the
 [Node host](node-host.md). The templates are in `infra/azure/`, and one workflow, `.github/workflows/azure-deploy.yml`, applies them by hand.
 
-**State on 29 December 2026: written and tested here, never run on Azure.** The templates compile and pass Bicep's linter; the deployment's
-steps, the lease and the check of the share ran against stand-ins and on a local disk. What only a real run can show is
-[at the end](#not-proven-until-it-has-run).
+**State on 30 December 2026: written and tested here, never run on Azure, nor any part of it in a real Microsoft 365.** The templates compile and pass
+Bicep's linter; the deployment's steps, the lease and the check of the share ran against stand-ins and on a local disk, and so did an invoice's whole way with every part on. What only a
+real run can show is [at the end](#not-proven-until-it-has-run).
+
+**In this page:** [the parts, their prices and their switches](#the-parts) · [what it costs](#what-it-costs-a-month) · [to deploy](#to-deploy) · [keys](#keys) ·
+[what is not protected](#what-is-not-protected) · [to stop](#to-stop-and-to-remove-everything)
 
 ## What runs where
 
@@ -26,8 +29,71 @@ Everything is in one resource group, `purser-azure`, in Sweden Central.
 
 Azure keeps the public addresses and the load balancer of the environment in a resource group of its own, whose name begins with `ME_`.
 
-Later services each get a file of their own that uses these: PostgreSQL and private endpoints a subnet, the models and Service Bus a role
-for the server's identity, Defender and alerts the workspace.
+## The parts
+
+Beside the server there are eight parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+
+| | Part | What it is for | Euro a month | By hand |
+|---|---|---|---|---|
+| 1 | [`vault`](../infra/azure/services/vault.md) | The server's six keys lie wrapped by a key in an HSM | 4.6 | Nothing. But decide before the first start: later it is worth less |
+| 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it | 15 | Nothing. Choose who gets the e-mails and the month's budget |
+| 3 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | The first run needs a right on the whole subscription that the deployment does not have, so the owner gives it or applies the template once. After it, look up the scanner's id and run again |
+| 4 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
+| 5 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
+| 6 | [`teams`](../infra/azure/services/teams.md) | In Teams: what waits for you, and one message for each payment. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
+| 7 | [`copilot`](../infra/azure/services/copilot.md) | Ask Microsoft 365 Copilot how the invoices stand. It only reads | 0, and perhaps a Copilot licence at Microsoft, 18.20 a user | Nothing in Azure. After the run, a client at Purser, a registration at Microsoft, the package |
+| 8 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
+
+Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
+53 to 100 ([below](#what-it-costs-a-month)). With all eight on, 91 to 143. Each page has how its price is made up.
+
+**The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then one at a time, each tried
+before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers last: they change who reads every invoice.
+
+### Switching a part on
+
+In GitHub: Settings, Environments, `azure`.
+
+1. Do what stands under "By hand" and comes before the run; the part's page has the steps.
+2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
+3. Environment **secret** `AZURE_PARTS_VALUES`: what the parts have to be told, as one piece of JSON. It is a secret because it names people and directories; no key and no password belongs in it.
+   Only what is for a part that is on counts. All that can be in it, with made-up values:
+
+   ```json
+   {
+     "companies": ["bakery-test"],
+     "vault": { "keys": ["settings-1"] },
+     "monitor": { "tell": "owner@example.test", "budgetAMonth": 150, "budgetFrom": "2027-01-01" },
+     "mail": { "scannerPrincipal": "<object id>", "droppers": ["<object id>"], "dropFrom": ["203.0.113.7"], "domain": "mail.invalid" },
+     "m365": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret" },
+     "events": { "stateDigests": ["<SHA-256 of the word>"], "alwaysReady": 0 },
+     "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },
+     "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" }
+   }
+   ```
+
+   `companies` is no part. It names the companies of this sandbox that are **made up**, by their short names. Only those take invoices in by mail, from Outlook or by upload, and only when they were made as a sandbox
+   company, which takes test account numbers alone. Any other company is refused: Microsoft keeps the data here, and no agreement of Purser's with a real company says so.
+4. Run **azure-deploy**, `new version`. After the first approval it shows which parts are on, what each costs and the sum, and what would change. Read that. The second approval makes the parts, while the
+   server that runs still runs, and then changes the server. What you approved is what is made: when the list or the values were changed in between, the run stops.
+
+A name or a value that is not right stops the run before anything is asked of Azure, and says which one, without repeating it. The server looks once more: with a part half set it does not start.
+
+**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`. The vault answers one subnet only. In the portal, at the vault under Networking, let your own
+address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these three parts cannot be on at the very first start, when there is no vault yet.
+
+### Switching a part off
+
+Take its name out of `AZURE_PARTS` and run `new version`. The new server is not given its settings, so it asks nothing of it any more, and the run takes the server's rights for it away. **What was made for it stays, and goes on
+costing money**: Azure deletes nothing by itself, and this deployment is not allowed to. The next what-if names what is left. Each part's page says under "Switching it off" what to delete in the portal. The vault is the exception: take the wrapping off
+first, as [its page](../infra/azure/services/vault.md) says, or no server starts again.
+
+### What a part cannot do
+
+- **Approve or pay.** No message in Teams, no mail, no answer in Copilot and no reader does. Above its limit a payment needs the CFO's passkey in Purser, whatever is on.
+- **Take the server down when it fails.** One that does not answer says so in the log and is tried again; one that does not start is said (`azure_part_not_started`) and the server goes on without it. Copilot is the one
+  exception: its part only takes rights away from a token, so without it the server does not start. Tried with each part failing in turn, on stand-ins: `test/azure-whole-walk.test.ts`.
+- **Hold up a stop.** All of them together have the ten seconds that requests have; then the engines have twelve to finish a payment. Azure gives sixty.
 
 ## What it costs a month
 
@@ -52,11 +118,14 @@ and a planned maintenance window.
 
 Once, before the first run, in Azure. Only the owner of the subscription can do these two; the deployment has rights on one group and no more:
 
-1. **The kinds of service it uses are switched on** (Subscriptions, the subscription, Resource providers, Register). Needed: `Microsoft.App`,
-   `Microsoft.ContainerRegistry`, `Microsoft.ContainerService`, `Microsoft.Insights`, `Microsoft.KeyVault`, `Microsoft.ManagedIdentity`,
-   `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage`. The portal's list shows which are.
+1. **The kinds of service it uses are switched on**, those of every part too, with one command in the Cloud Shell of the portal. It costs nothing, may be run again, and takes some minutes:
+
+   ```sh
+   for p in App BotService CognitiveServices Consumption ContainerRegistry ContainerService EventGrid Insights KeyVault ManagedIdentity Network OperationalInsights Security ServiceBus Storage Web; do az provider register --namespace "Microsoft.$p" --wait; done
+   ```
+
    `Microsoft.ContainerService` is easily missed: no template names it, but Microsoft's own steps for an environment in a network of one's own
-   [register it](https://learn.microsoft.com/azure/container-apps/vnet-custom). It costs nothing.
+   [register it](https://learn.microsoft.com/azure/container-apps/vnet-custom).
 2. **The app `purser-github` has two roles on `purser-azure`**: Contributor, to build, and Role Based Access Control Administrator, to give the
    two identities theirs. Without the second the first start stops at the foundation.
 
@@ -66,6 +135,7 @@ Then in GitHub (Settings, Environments, `azure`):
 2. Run `npm run cloud:admin-key` on your own machine. Keep the key it shows. Put the *entry* it prints, with `serial:1` in front, in the
    environment secret `AZURE_ADMIN_KEYS`. It holds hashes; an admin's key itself is refused. Without it nobody can make a company.
 3. If only you should reach it: your address range, as `203.0.113.7/32`, in the environment secret `AZURE_ALLOWED_RANGES`.
+4. If the server's keys should be wrapped in an HSM, and that is best decided now: `vault` in the variable `AZURE_PARTS` ([the parts](#the-parts)).
 
 Then Actions, **azure-deploy**, Run workflow, on `main`:
 
@@ -164,7 +234,8 @@ another machine out, for as long as both machines and the network work. What it 
   or deleted inside the share cannot.
 - **One data centre, one container.** No copy elsewhere, no standby. Azure moves the container when it likes; payments wait meanwhile.
 - **No flood protection** and no second door in front of the admin's pages: [what the Node host does not guarantee](node-host.md#what-it-does-not-guarantee) holds here too.
-- **Nobody is called when it is down.** There are no alerts yet. Above 0.16 GB of logs a day the rest of that day is not kept.
+- **Nobody is called when it is down, until the part `monitor` is on.** Above 0.16 GB of logs a day the rest of that day is not kept.
+- **Whoever may change the environment `azure` in GitHub** can switch parts on and name who gets the e-mails. The what-if shows the parts before the second approval, not the values.
 - **GitHub's public log.** It has the names of the steps, codes of errors and the images' digests. The addresses of the sandbox are masked, and
   Harden-Runner, which would show publicly which hosts a job reached, is told to report nothing for the jobs that sign in.
 - **What it may call.** The container can reach the whole internet; the program itself refuses private addresses.
@@ -173,7 +244,7 @@ another machine out, for as long as both machines and the network work. What it 
 
 ## To stop, and to remove everything
 
-`stop the server` in the workflow stops the container's costs; the share, the addresses, the balancer and the registry go on, about 33 euro a month.
+`stop the server` in the workflow stops the container's costs; the share, the addresses, the balancer and the registry go on, about 33 euro a month, and so do the parts that are on.
 
 To remove everything: in the portal open `purser-azure`, and delete each resource in it, the Container App and the jobs first, then the
 environment, then the rest. Keep the group itself: the deployment's rights are given on it, and are gone with it. Then:
@@ -196,3 +267,7 @@ environment, then the rest. Keep the group itself: the deployment's rights are g
   limits: look at the address of your own first sign-in in the security log.
 - That GitHub's identity may give the roles the templates give, and may make an environment that needs a resource group of its own.
 - What it really costs. The budget alert on the subscription is the check on that.
+- **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender publishes its results with the identity `mail.md` looks for, and that GitHub's identity may make what `mail.bicep`
+  makes; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say.
+- That a part's right is gone from the server at once: Azure says that taking a role away can take some minutes to work.
+- That a what-if can look into the parts' templates before they were made once. If it cannot, it says less than it shows here.

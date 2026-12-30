@@ -92,15 +92,16 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 1. By the subscription's owner, once: register the resource providers `Microsoft.EventGrid` and `Microsoft.Security`, and apply this template the
    first time, or give who applies it `Microsoft.Security/datascanners/read` and `/write` on the subscription. Microsoft wants those two there, and
    the deployment's identity has rights on the resource group only.
-2. Apply `mail.bicep` with `appsSubnetId`. Defender then makes its scanner's identity. Its object id goes in `scannerPrincipal`, and the template is
-   applied again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
+2. Add `mail` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Defender then makes its scanner's identity. Its object id goes in `mail.scannerPrincipal`
+   in `AZURE_PARTS_VALUES`, with who may put mail there (`droppers`, `dropFrom`), and `new version` is run again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
    EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it. **Not tried yet.**
-3. Give the server the output `settings` and `AZURE_MAIL_DOMAIN`. With some of the four missing, or one misspelled, it does not start.
+3. The company the mail is for is on the list `companies` in `AZURE_PARTS_VALUES`. Any other one's mail is refused: here Microsoft keeps the data, and no agreement with a real company says so.
+   The server gets its four settings from the deployment; with some of the four missing, or one misspelled, it does not start.
 4. Put a made-up mail there, then the EICAR test file as `<company>/eicar.eml`, and look for `mail_drop_taken` and `mail_drop_infected`.
 
 ## Switching it off
 
-Take the four `AZURE_MAIL_*` settings away and deploy: the server asks nothing of these services any more. Mail it had taken but not yet filed stays "queued" in
+Take `mail` (and `events`, which needs it) out of `AZURE_PARTS` and run `new version`: the server asks nothing of these services any more. Mail it had taken but not yet filed stays "queued" in
 Purser. To stop the cost, set `isEnabled` of `defenderForStorageSettings` to false, then delete the namespace `purser-mail-...`, the topic
 `purser-mail-scans-...` and the account `pursermail...`. What lies in the drop is gone then.
 

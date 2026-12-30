@@ -8,9 +8,6 @@ Purser, in the person's own browser, where the passkey signs. Code: `cloud/node-
 **Nothing here was run against a real Teams, Entra or Azure.** It was built from Microsoft's pages, read on 29 December 2026, and tested
 against a stand-in (`test/support/fakeTeams.ts`). The first run in a tenant of Purser's own decides what has to change.
 
-**No server switches it on yet.** The start of the Node host (`cloud/node-host/main.ts`) does not call this part, and its settings do not know the names of
-step 5: a server that is given them refuses to start ("is no setting of this server"). Steps 5 and 8 work only once those lines are in. Steps 1 to 4 and 6 can be done before that.
-
 ## The design: how a person is known in the tab
 
 Teams can give the tab a token of Microsoft Entra that says who is signed in to Teams
@@ -131,9 +128,9 @@ registration of Microsoft 365 (m365.md) again: this one has no right at all to m
 **4. How the server proves it is this application.** The same two ways as in [m365.md](m365.md), step 5: a federated credential for the server's managed identity when the
 registration is in the subscription's own directory, else a client secret in the vault as `teams-client-secret` (its value, not its id), and its last day in the calendar.
 
-**5. The bot and the settings.** [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel, and gives the settings out:
+**5. The bot and the settings.** Add `teams` to `AZURE_PARTS`, with `directory`, `clientId` and `proof` in `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel, and gives the settings out:
 `PURSER_AZURE_TEAMS_TENANT`, `PURSER_AZURE_TEAMS_CLIENT_ID`, `PURSER_AZURE_TEAMS_CLIENT_SECRET` or `PURSER_AZURE_TEAMS_IDENTITY`, and `PURSER_AZURE_TEAMS_NOTICES=bot`.
-The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing (once it knows these names, see the top of this page). Without the last one there is the
+The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing. Without the last one there is the
 tab alone.
 
 **6. The package.** On a clone of this repository:
@@ -158,5 +155,5 @@ and that the message in Teams then says signed, and paid. Write down what did no
 
 - One person: **Untie** in Purser, or an owner does it for them. In Teams the app can be removed as well; Purser then says that Teams cannot reach the person.
 - Only the messages: **Switch messages off**. Tying the same account again does not switch them on or off.
-- Everybody: take the settings away and start the server again. Its routes and its card are gone, and nothing is asked of Microsoft. To end it at Microsoft too, delete the Azure Bot and
+- Everybody: take `teams` out of `AZURE_PARTS` and run `new version`. Its routes and its card are gone, and nothing is asked of Microsoft. To end it at Microsoft too, delete the Azure Bot and
   the registration, and remove the app in the Teams admin centre.

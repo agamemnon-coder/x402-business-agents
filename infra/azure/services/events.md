@@ -98,22 +98,23 @@ After `foundation.bicep`, `mail.bicep` and the Microsoft 365 part.
    printf %s "$WORD" | openssl dgst -sha256 -r | cut -c1-64    # stateDigests
    az keyvault secret set --vault-name <vault> --name azure-events-state --file <(printf %s "$WORD") --output none; unset WORD
    ```
-3. Apply `events.bicep` with `stateDigests`. Its output `functionApp` is where the package goes:
+3. Add `events` to `AZURE_PARTS`, with the digest in `events.stateDigests` of `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Then put the package
+   on the function app whose name begins with `purser-events-` (the portal, `purser-azure`):
 
    ```sh
    npx tsx infra/azure/functions/events/build.ts
    (cd out/azure-events && zip -qr ../azure-events.zip .)
    az functionapp deployment source config-zip -g purser-azure -n <functionApp> --src out/azure-events.zip
    ```
-4. Then give the server the output `settings` and `AZURE_EVENTS_STATE` from the vault. In this order: Microsoft asks the function's address a question before it takes a subscription.
-   With some of the four and not all, or one misspelled, the server does not start.
+4. The server has its four settings from that same run, so until the package is there Microsoft gets no answer from the function and takes no subscription: `events_not_subscribed` in the log,
+   and tried again every five minutes. Nothing is missed meanwhile, the look every 15 minutes goes on. With some of the four and not all, or one misspelled, the server does not start.
 5. Look for `events_subscribed` in the log, and send a made-up invoice to the folder. From your own machine the function answers 403: that is the list of addresses.
 
-To replace the word: apply with both digests, give the server the new word (it makes its subscriptions anew when it starts), then apply with the new digest alone.
+To replace the word: put the new one in the vault under the same name and run `new version` with both digests (the server takes the newest and makes its subscriptions anew), then once more with the new digest alone.
 
 ## Switching it off
 
-Take the four `AZURE_EVENTS_*` settings away and deploy. The server looks at every mailbox each two minutes again, as before; no mail is missed. The subscriptions end by themselves within three
+Take `events` out of `AZURE_PARTS` and run `new version`. The server looks at every mailbox each two minutes again, as before; no mail is missed. The subscriptions end by themselves within three
 days. To stop the cost too, delete the function app and the plan `purser-events...`, the account `purserfunc...`, the identity `purser-events` and the queue `mailbox-looks`.
 
 ## Sources

@@ -1,9 +1,13 @@
 // Three jobs that are started by hand, by .github/workflows/azure-deploy.yml, for the first start of the sandbox. They run from
 // the image of setup/Dockerfile and do nothing until they are started. Each runs once per start and is not tried again.
-import { namesOf, settingsOf, tags } from 'shared.bicep'
+import { namesOf, settingsOf, tags, wrappedBy } from 'shared.bicep'
 
 @description('The setup image, by its digest.')
 param image string
+@description('The key in the HSM that wrapped the six, with its version. Empty: they are in plain.')
+param vaultKey string = ''
+@description('In a rotation, the version before it.')
+param previousVaultKey string = ''
 param location string = resourceGroup().location
 
 var names = namesOf(uniqueString(resourceGroup().id))
@@ -43,10 +47,13 @@ resource keys 'Microsoft.App/jobs@2025-07-01' = {
           args: ['make-secrets.mjs', '/share/purser']
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
           volumeMounts: wholeShare
-          env: [
-            { name: 'PURSER_VAULT', value: 'https://${vault.name}${az.environment().suffixes.keyvaultDns}' }
-            { name: 'PURSER_IDENTITY', value: setup.properties.clientId }
-          ]
+          env: concat(
+            [
+              { name: 'PURSER_VAULT', value: 'https://${vault.name}${az.environment().suffixes.keyvaultDns}' }
+              { name: 'PURSER_IDENTITY', value: setup.properties.clientId }
+            ],
+            wrappedBy(vaultKey, setup.properties.clientId)
+          )
         }
       ]
     }
@@ -118,7 +125,8 @@ resource firstStart 'Microsoft.App/jobs@2025-07-01' = {
             settingsOf(
               '${names.app}.${environment.properties.defaultDomain}',
               '${blobs.properties.primaryEndpoints.blob}lease/host',
-              server.properties.clientId
+              server.properties.clientId,
+              vaultKey
             ),
             [
               { name: 'PURSER_VAULT', value: 'https://${vault.name}${az.environment().suffixes.keyvaultDns}' }
@@ -128,5 +136,22 @@ resource firstStart 'Microsoft.App/jobs@2025-07-01' = {
         }
       ]
     }
+  }
+}
+
+// Wraps the keys again, closes the earlier versions, or takes the wrapping off: by hand only (services/vault.md).
+module wrapping 'services/vault-jobs.bicep' = if (!empty(vaultKey)) {
+  name: 'wrapping-jobs'
+  params: {
+    location: location
+    tags: tags
+    image: image
+    registryServer: registry.properties.loginServer
+    environmentId: environment.id
+    setupId: setup.id
+    setupClientId: setup.properties.clientId
+    vaultUri: 'https://${vault.name}${az.environment().suffixes.keyvaultDns}'
+    vaultKey: vaultKey
+    previousVaultKey: previousVaultKey
   }
 }

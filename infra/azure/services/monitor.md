@@ -110,10 +110,10 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 ## Switching it on
 
-1. Apply `monitor.bicep`, after `foundation.bicep`: `tell` (who gets the e-mails, as a secret of the workflow, never in the repository), `budgetAMonth`, `filesAccount`
-   (`purserfiles...`), and `site` once the server has its address. A deployment in a later month passes on the first one's `budgetFrom`.
+1. Add `monitor` to `AZURE_PARTS`, with three values in `AZURE_PARTS_VALUES`: `tell` (who gets the e-mails; it is a secret of the workflow, never in the repository), `budgetAMonth`, and `budgetFrom`, the
+   first day of this month. Leave that date as it is later on. Run `new version` ([azure.md](../../../docs/azure.md#the-parts)). The look from outside is made only when `AZURE_ALLOWED_RANGES` is empty.
 2. Azure sends each address a message that it was added to an action group. Send a test message from the group in the portal.
-3. Give the server the output `settings`. With some of the three missing, or one misspelled, it does not start. Until it has them, `no-sign-of-life` rings: do both in one go.
+3. The server gets its three settings in the same run. With some of the three missing, or one misspelled, it does not start. In the minutes between the two, `no-sign-of-life` or `down-from-outside` can ring.
 4. Within five minutes the server's log has `azure_monitor_beat`. A new role can take some minutes to work: `log_shipping.failed` with 403 until then.
 
 | In the log | |
@@ -128,8 +128,7 @@ A stuck payment: do not pay it by hand. The server asks the bank again by itself
 
 ## Switching it off
 
-Take the three `AZURE_MONITOR_*` settings away and deploy: the server asks no ledger and sends nothing. Disable the rules `purser-*` first, or `no-sign-of-life`
-rings. To stop the cost, delete the six log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
+Disable the rules `purser-*` in the portal first, or `no-sign-of-life` rings. Then take `monitor` out of `AZURE_PARTS` and run `new version`: the server asks no ledger and sends nothing. To stop the cost, delete the six log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
 The server's own lines still go to the workspace: that is `foundation.bicep`'s.
 
 ## Sources

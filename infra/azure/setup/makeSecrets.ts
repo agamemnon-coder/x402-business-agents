@@ -13,13 +13,14 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { sealerFrom } from "../../../cloud/node-host/azure/vaultSecrets.js";
 import { managedIdentity, type TokenSource } from "../../../cloud/node-host/managedIdentity.js";
 import { SECRETS } from "../../../cloud/node-host/settings.js";
 
 /** A key's name in the vault, which takes no underscore. */
 export const vaultName = (setting: string): string => setting.toLowerCase().replaceAll("_", "-");
 
-export interface VaultOptions { vault: string; token: TokenSource; dataDir: string; fetch?: (url: string, init: RequestInit) => Promise<Response>; draw?: () => Buffer }
+export interface VaultOptions { vault: string; token: TokenSource; dataDir: string; fetch?: (url: string, init: RequestInit) => Promise<Response>; draw?: () => Buffer; sealer?: Awaited<ReturnType<typeof sealerFrom>> }
 interface Item { id?: unknown; recoveryId?: unknown }
 
 const API = "api-version=7.4";
@@ -58,7 +59,10 @@ export async function makeSecrets(o: VaultOptions): Promise<{ made: string[]; ke
   if (["ledgers", "files"].some((f) => existsSync(join(o.dataDir, f)))) throw new Error(`there is data already, and its keys are gone from the vault: ${missing.join(", ")}; nothing was made`);
 
   for (const n of missing) {
-    await ask(`${o.vault}/secrets/${n}?${API}`, { method: "PUT", body: JSON.stringify({ value: (o.draw ?? (() => randomBytes(32)))().toString("base64"), contentType: "32 random bytes, base64" }) });
+    const drawn = (o.draw ?? (() => randomBytes(32)))().toString("base64"), setting = Object.keys(SECRETS).find((s) => vaultName(s) === n)!;
+    // With a key in the HSM named, it is wrapped here and never kept in plain anywhere (cloud/node-host/azure/vault.ts).
+    const kept = o.sealer ? { value: await o.sealer.seal(setting, drawn), tags: o.sealer.tags, contentType: "a key of the server's, wrapped" } : { value: drawn, contentType: "32 random bytes, base64" };
+    await ask(`${o.vault}/secrets/${n}?${API}`, { method: "PUT", body: JSON.stringify(kept) });
     if ((await names(`secrets/${n}/versions`)).length !== 1) throw new Error(`${n} was made by someone else at the same moment; look at it before anything starts`);
   }
   return { made: missing, kept: wanted.filter((n) => there.has(n)) };
@@ -68,7 +72,7 @@ if (process.argv[1]?.endsWith("make-secrets.mjs")) {
   const env = process.env, dataDir = process.argv[2];
   if (!dataDir) { process.stderr.write("node make-secrets.mjs <the data folder>\n"); process.exit(2); }
   try {
-    const r = await makeSecrets({ vault: env.PURSER_VAULT ?? "", dataDir, token: managedIdentity({ resource: "https://vault.azure.net", clientId: env.PURSER_IDENTITY ?? "" }) });
+    const r = await makeSecrets({ vault: env.PURSER_VAULT ?? "", dataDir, sealer: await sealerFrom(env), token: managedIdentity({ resource: "https://vault.azure.net", clientId: env.PURSER_IDENTITY ?? "" }) });
     console.log(JSON.stringify({ event: "secrets", ...r }));
   } catch (e) {
     console.log(JSON.stringify({ event: "secrets_refused", why: e instanceof Error ? e.message : "unknown" }));

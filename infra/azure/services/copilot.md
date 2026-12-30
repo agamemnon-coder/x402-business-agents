@@ -5,10 +5,6 @@ answer from the company's own Purser. **It only reads.** It cannot approve, prop
 Test money and made-up invoices only. **Nothing here was run in a real Microsoft 365.** It was built from Microsoft's pages of November and December
 2026 and tested against Purser's own server, with no model. The first run in a tenant of Purser's own decides what has to change.
 
-> **Not joined yet.** The server does not have its switch, `PURSER_AZURE_COPILOT`, so far: `cloud/node-host/main.ts` and `settings.ts` get it when all the Azure
-> parts are joined. A server that finds the setting now **does not start**. Do not follow the steps below before that, also not from step 2 on: without the
-> switch the server treats the agent as any other AI, and none of its limits below hold.
-
 | Part | Where |
 |---|---|
 | What the agent is told, its questions in Dutch and English, its icons | `infra/azure/copilot/agent/` |
@@ -21,8 +17,8 @@ Purser's own MCP server, `/mcp`, as every other AI does ([connect-claude.md](../
 
 ## What it holds to
 
-**Not joined yet.** What is said of the server here holds once it has the switch and the switch is on. Today it holds in the tests, which also start the whole
-server with the switch in it (`test/copilot-host.test.ts`).
+What is said of the server here holds while its switch is on. Without it the server treats the agent as any other AI, and none of the limits below hold:
+do not go on from step 2 without step 1.
 
 - **Ten reading tools, named one by one:** `what_needs_attention`, `list_invoices`, `get_invoice`, `pending_approvals`, `explain_payment`, `list_transactions`,
   `spend_breakdown`, `cash_position`, `vat_summary`, `cfo_policy`. Ten, because Microsoft says answers can get worse above that
@@ -76,8 +72,8 @@ In Azure it costs nothing of its own: no new service, no secret, and it runs in 
 
 In a tenant of Purser's **own**, never a school's or an employer's. Made-up invoices only.
 
-1. **Switch it on:** set `PURSER_AZURE_COPILOT` to `on` for the server and start it again. Its log then has a line `copilot_on`; without that line, stop here.
-   **Not joined yet.** Today the server refuses this setting and does not start; take it away again to get the server back, and wait with the other steps.
+1. **Switch it on:** add `copilot` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). That gives the server `PURSER_AZURE_COPILOT=on`. Its log then has a line
+   `copilot_on`; without that line, stop here.
 2. **Make a client at Purser.** This needs no key and gives back no secret. Keep the `client_id` from the answer:
 
    ```sh
@@ -134,5 +130,5 @@ De pagina zegt dat Purser teams.microsoft.com niet kent. Dat klopt: elke agent v
 
 - **One person:** the owner revokes that token in Purser. It ends at once. The person can also sign out in Copilot, **Chat settings**, **Agents**.
 - **The company:** remove the app in Teams or in the admin center, and revoke the tokens.
-- **Everywhere:** take `PURSER_AZURE_COPILOT` away, start the server again, and delete the registration of step 3. Without the setting the server treats the agent as any other AI,
+- **Everywhere:** take `copilot` out of `AZURE_PARTS`, run `new version`, and delete the registration of step 3. Without the setting the server treats the agent as any other AI,
   so revoke tokens that may propose first. The same before you switch it on, if somebody at Microsoft was connected to this server before. No table and no file stays behind.

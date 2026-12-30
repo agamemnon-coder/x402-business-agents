@@ -18,7 +18,8 @@
 # anything; this workflow refuses it when there is a server, and "new version" when no first start ever got to its end.
 # No password or key of Azure's, as in azure-check.yml: GitHub's own OIDC token is traded for a short-lived one. The secrets
 # of the environment are identifiers, AZURE_ADMIN_KEYS (hashes of the admin's keys, never a key) and, if wanted,
-# AZURE_ALLOWED_RANGES (who may reach the server). None is given to the first two jobs.
+# AZURE_ALLOWED_RANGES (who may reach the server) and AZURE_PARTS_VALUES (what the parts beside the server have to be told; no
+# key). Its one variable, AZURE_PARTS, names the parts that are on; without it none is. None is given to the first two jobs.
 # Harden-Runner would send the hosts a job contacted to its maker, where everybody can read them for a public repository: the
 # jobs that sign in reach the sandbox's own addresses, so there it is told not to (disable-telemetry; it blocks all the same).
 name: azure-deploy
@@ -76,12 +77,13 @@ jobs:
           unzip -q "$RUNNER_TEMP/bicep.zip" tools/bicep -d "$RUNNER_TEMP/bicep"
           chmod +x "$RUNNER_TEMP/bicep/tools/bicep"
           mkdir -p "$RUNNER_TEMP/azure-templates"
-          for t in foundation jobs app; do
+          for t in infra/azure/services/*.bicep; do "$RUNNER_TEMP/bicep/tools/bicep" lint "$t"; done
+          for t in foundation jobs app parts; do
             "$RUNNER_TEMP/bicep/tools/bicep" lint "infra/azure/$t.bicep"
             "$RUNNER_TEMP/bicep/tools/bicep" build "infra/azure/$t.bicep" --outfile "$RUNNER_TEMP/azure-templates/$t.json"
           done
           cd "$RUNNER_TEMP/azure-templates"
-          { echo "sums<<END"; sha256sum foundation.json jobs.json app.json; echo "END"; } >> "$GITHUB_OUTPUT"
+          { echo "sums<<END"; sha256sum foundation.json jobs.json app.json parts.json; echo "END"; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: azure-templates
@@ -162,6 +164,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # the OIDC token Azure trades for its own
+    outputs:
+      # A checksum of which parts are on and what they were told, as shown here: deploy goes on with these or not at all.
+      parts: ${{ steps.show.outputs.parts }}
     env:
       BUNDLE: azure-templates
       COMMIT: ${{ github.sha }}
@@ -195,7 +200,7 @@ jobs:
           SUMS: ${{ needs.templates.outputs.sums }}
         run: |
           set -euo pipefail
-          test "$(wc -l <<< "$SUMS")" = 3
+          test "$(wc -l <<< "$SUMS")" = 4
           cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
       - name: Sign in with GitHub's token, no password
         env:
@@ -203,9 +208,12 @@ jobs:
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: bash infra/azure/deploy.sh sign_in
-      - name: What would change (nothing is changed here)
+      - name: What would change, and what is on costs a month (nothing is changed here)
+        id: show
         env:
           WHAT: ${{ inputs.what }}
+          PARTS: ${{ vars.AZURE_PARTS }}
+          PARTS_VALUES: ${{ secrets.AZURE_PARTS_VALUES }}
           ADMIN_KEYS: ${{ secrets.AZURE_ADMIN_KEYS }}
           ALLOWED_RANGES: ${{ secrets.AZURE_ALLOWED_RANGES }}
         run: bash infra/azure/deploy.sh what_if
@@ -263,7 +271,7 @@ jobs:
           SUMS: ${{ needs.templates.outputs.sums }}
         run: |
           set -euo pipefail
-          test "$(wc -l <<< "$SUMS")" = 3
+          test "$(wc -l <<< "$SUMS")" = 4
           cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -287,7 +295,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$COMMIT"
           git diff --exit-code --stat HEAD
-          test "$(wc -l <<< "$SUMS")" = 3
+          test "$(wc -l <<< "$SUMS")" = 4
           cd "$BUNDLE" && sha256sum -c --strict <<< "$SUMS"
       - name: Sign in with GitHub's token, no password
         env:
@@ -295,6 +303,13 @@ jobs:
           TENANT: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: bash infra/azure/deploy.sh sign_in
+      - name: The parts are the ones that were shown
+        env:
+          PARTS: ${{ vars.AZURE_PARTS }}
+          PARTS_VALUES: ${{ secrets.AZURE_PARTS_VALUES }}
+          ALLOWED_RANGES: ${{ secrets.AZURE_ALLOWED_RANGES }}
+          SHOWN: ${{ needs.what-if.outputs.parts }}
+        run: bash infra/azure/deploy.sh parts_same
       - name: A first start is once
         if: inputs.what == 'first start'
         run: bash infra/azure/deploy.sh no_server_yet
@@ -333,6 +348,9 @@ jobs:
       - name: The server's image, by its digest
         if: inputs.what != 'check the share'
         run: bash infra/azure/deploy.sh push_server
+      - name: The parts that are on, while the server that runs still does
+        if: inputs.what != 'check the share'
+        run: bash infra/azure/deploy.sh parts
       - name: Would Azure take the new server?
         if: inputs.what != 'check the share'
         env:
@@ -353,6 +371,9 @@ jobs:
       - name: Keep the last five images of each kind
         if: inputs.what != 'check the share'
         run: bash infra/azure/deploy.sh tidy
+      - name: The server has no right of a part that is off
+        if: inputs.what != 'check the share'
+        run: bash infra/azure/deploy.sh rights
       - name: Sign out, and leave no file of it
         if: always()
         run: az account clear; rm -rf "$RUNNER_TEMP/azure"

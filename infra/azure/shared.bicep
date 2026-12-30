@@ -35,10 +35,24 @@ var keyNames = [
 
 @export()
 @description('The server\'s settings that are no secret (cloud/node-host/settings.ts).')
-func settingsOf(host string, leaseBlob string, clientId string) array => [
-  { name: 'ORIGIN', value: 'https://${host}' }
-  { name: 'RP_ID', value: host }
-  { name: 'PURSER_HOST_IN_EU', value: 'yes' }
-  { name: 'PURSER_LEASE_BLOB', value: leaseBlob }
-  { name: 'PURSER_LEASE_IDENTITY', value: clientId }
-]
+func settingsOf(host string, leaseBlob string, clientId string, vaultKey string) array =>
+  concat(
+    [
+      { name: 'ORIGIN', value: 'https://${host}' }
+      { name: 'RP_ID', value: host }
+      { name: 'PURSER_HOST_IN_EU', value: 'yes' }
+      { name: 'PURSER_LEASE_BLOB', value: leaseBlob }
+      { name: 'PURSER_LEASE_IDENTITY', value: clientId }
+    ],
+    wrappedBy(vaultKey, clientId)
+  )
+
+@export()
+@description('Which key in the HSM wrapped the keys, and who may open them (cloud/node-host/azure/vault.ts). Nothing while they lie in plain.')
+func wrappedBy(vaultKey string, clientId string) array =>
+  empty(vaultKey)
+    ? []
+    : [
+        { name: 'PURSER_AZURE_VAULT_KEY', value: vaultKey }
+        { name: 'PURSER_AZURE_VAULT_IDENTITY', value: clientId }
+      ]

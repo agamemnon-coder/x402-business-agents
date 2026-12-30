@@ -11,6 +11,11 @@ param commit string
 param suffix string
 @description('Each of the six keys as its address in Key Vault with its version. The workflow passes on the versions the server that runs was given.')
 param keyUrls object
+@description('The key in the HSM that wrapped the six, with its version. Empty: they are in plain.')
+param vaultKey string = ''
+@description('The settings of the parts that are on, and where their secrets lie: what parts.bicep gave out. Empty: none is on.')
+param partSettings array = []
+param partSecrets array = []
 @secure()
 @description('ADMIN_KEYS: the hashes of the platform admin\'s keys (npm run cloud:admin-key), never a key. Empty: nobody can make a company.')
 param adminKeys string = ''
@@ -53,7 +58,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
         map(keyNames, key => { name: key, keyVaultUrl: keyUrls[key], identity: server.id }),
         empty(adminKeys)
           ? []
-          : [{ name: 'admin-keys', keyVaultUrl: admins!.properties.secretUriWithVersion, identity: server.id }]
+          : [{ name: 'admin-keys', keyVaultUrl: admins!.properties.secretUriWithVersion, identity: server.id }],
+        partSecrets
       )
       ingress: {
         external: true
@@ -83,7 +89,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
             settingsOf(
               '${names.app}.${environment.properties.defaultDomain}',
               '${blobs.properties.primaryEndpoints.blob}lease/host',
-              server.properties.clientId
+              server.properties.clientId,
+              vaultKey
             ),
             [
               { name: 'GIT_SHA', value: commit }
@@ -95,7 +102,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
               }
             ],
             map(keyNames, key => { name: toUpper(replace(key, '-', '_')), secretRef: key }),
-            empty(adminKeys) ? [] : [{ name: 'ADMIN_KEYS', secretRef: 'admin-keys' }]
+            empty(adminKeys) ? [] : [{ name: 'ADMIN_KEYS', secretRef: 'admin-keys' }],
+            partSettings
           )
           probes: [
             // Five minutes to answer at all; three minutes of silence is a restart, since reading a large ledger answers nobody.

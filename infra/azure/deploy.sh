@@ -20,6 +20,9 @@ KEYS=(session-secret oauth-token-key purser-dek-pq-key purser-cloud-checkpoint-k
 POLL=${POLL_SECONDS:-10}
 TRIES=4
 KEEP_IMAGES=5
+API_ROLES=2022-04-01
+# The list of the parts, of this commit, beside this script.
+PARTS_LIST=$(dirname "${BASH_SOURCE[0]}")/parts.json
 WORK=${RUNNER_TEMP:?}/azure
 mkdir -p "$WORK"
 
@@ -88,7 +91,7 @@ there() { # <path> <api version> <what it is> <what to say when it is not known>
 server_there() { there "Microsoft.App/containerApps/$APP" "$API_APP" "the server" "Whether one runs is not known, so nothing new was started"; }
 only() { # the name of the one resource of this type, into $WORK/only
   local names
-  names=$(az resource list --resource-group "$GROUP" --resource-type "$1" --query "[].name" -o tsv 2> "$WORK/error") || unclear "${1#*/}" "Nothing was changed"
+  names=$(az resource list --resource-group "$GROUP" --resource-type "$1" --query "[?!starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "${1#*/}" "Nothing was changed"
   [ "$(wc -w <<< "$names")" = 1 ] || stop "there must be one ${1#*/} in $GROUP, and there are $(wc -w <<< "$names")"
   hide "$names"
   echo "$names" > "$WORK/only"
@@ -108,6 +111,129 @@ sign_in() {
   [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other"
 }
 
+# ---- The parts: what is on beside the server (parts.json, parts.bicep; docs/azure.md, The parts).
+
+# Reads AZURE_PARTS (names) and AZURE_PARTS_VALUES (JSON, what each has to be told) into files for the steps after this one.
+# Everything wrong with them is said at once, by name; no value is ever repeated.
+parts_read() {
+  local problems given line
+  given=${PARTS_VALUES:-}
+  [ -n "$given" ] || given='{}'
+  jq -e 'type == "object"' <<< "$given" > "$WORK/said" 2>&1 || stop "AZURE_PARTS_VALUES is not a JSON object: { \"<part>\": { ... } }"
+  # What tells who somebody is or where something stands is not shown in the public log, whatever prints it.
+  while IFS= read -r line; do hide "$line"; done < <(jq -r '.. | strings | select(test("@|^[0-9a-fA-F-]{36}$|^[0-9.]{7,}|^[0-9a-f]{64}$"))' <<< "$given")
+  jq -n --arg names "${PARTS:-}" --argjson values "$given" --slurpfile list "$PARTS_LIST" '
+    [$names | splits("[\\s,]+") | select(. != "")] as $asked | ($list[0].parts | map(.name)) as $known
+    | { on: [$known[] | select(. as $n | $asked | index($n))], values: $values, unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
+  problems=$(jq -r --slurpfile list "$PARTS_LIST" '
+    def right($r): ($r.like // ".") as $like
+      | if $r.is == "text" then type == "string" and test($like) elif $r.is == "list" then type == "array" and length > 0 and all(.[]; type == "string" and test($like))
+        elif $r.is == "number" then type == "number" and . >= 0 elif $r.is == "switch" then type == "boolean"
+        else type == "object" and (.model | type) == "string" and (.version | type) == "string" and (.reasoning | type) == "boolean" and (.input_usd_per_million | type) == "number" and (.output_usd_per_million | type) == "number" end;
+    .on as $on | .values as $v | $list[0].parts as $parts
+    | (.unknown[] | "AZURE_PARTS names a part that there is not (\($parts | map(.name) | join(", ")))"),
+      (if .twice then "AZURE_PARTS names a part twice" else empty end),
+      ($v | keys[] | select(. != "companies" and (. as $k | $parts | map(.name) | index($k) == null)) | "AZURE_PARTS_VALUES has values for a part that there is not"),
+      (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
+      ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
+        | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),
+          (if ($mine | type) != "object" then "\($p.name) in AZURE_PARTS_VALUES is not an object" else
+            ($mine | keys[] | select(. as $k | $p.values | has($k) | not) | "\($p.name) was given a value that it does not know"),
+            ($p.values | to_entries[] | .key as $k | .value as $r | if ($mine | has($k)) then (if ($mine[$k] | right($r)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
+  [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
+  parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
+  # Who gets the e-mails is a parameter of its own, which no deployment shows.
+  parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "" end) },
+    values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
+}
+parameters() { # <template> <parameters as JSON>
+  jq -n --argjson p "$2" '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: $p }' > "$WORK/$1.parameters.json"
+}
+is_on() { jq -e --arg n "$1" '.on | index($n) != null' "$WORK/on.json" > /dev/null; }
+# One word for all of it, which says nothing about it: the subscription's own identifier is in it.
+parts_sum() { group; { cat "$WORK/group"; jq -cS '[.on, .values]' "$WORK/on.json"; } | sha256sum | cut -c1-64; }
+
+# What is on, and what that costs a month, for the page that is read before the second approval.
+parts_shown() {
+  local left
+  say "### What is on, and what it costs a month"
+  say ""
+  jq -r --slurpfile p "$WORK/on.json" '
+    def money: if .[0] == .[1] then "\(.[0])" else "\(.[0]) to \(.[1])" end;
+    $p[0].on as $on | "| | Part | What it is for | Euro a month |", "|---|---|---|---|", "| on | the server itself | docs/azure.md | \(.server.euro | money) |",
+    (.parts[] | "| \(if .name as $n | $on | index($n) then "**on**" else "off" end) | `\(.name)` | \(.what) | \(.euro | money)\(if .and then ", and \(.and)" else "" end) |"),
+    "", "Together, for what is on: about \([.server.euro, (.parts[] | select(.name as $n | $on | index($n)) | .euro)] | [(map(.[0]) | add), (map(.[1]) | add)] | map(ceil) | money) euro a month before VAT, at the list prices of \(.read_on) (\(.source)). Not in it: what stands after \"and\"."' "$PARTS_LIST" | tee -a "$GITHUB_STEP_SUMMARY"
+  say ""
+  # Azure leaves what a template does not name any more: switched off is not taken away.
+  left=$(az resource list --resource-group "$GROUP" --query "[?tags.part].tags.part" -o tsv 2> "$WORK/error") || unclear "what is left of parts that are off" "Nothing was changed"
+  while IFS= read -r left; do
+    [ -n "$left" ] || continue
+    if is_on "$left"; then continue; fi
+    if [ "$left" = vault ]; then say "- \`vault\` is off, and its key is still there and paid for. **The server's keys may still be wrapped by it: delete nothing before infra/azure/services/vault.md, To switch it off**"
+    else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
+  done < <(sort -u <<< "$left")
+  if { is_on mail || is_on m365; } && ! jq -e '.values.companies // [] | length > 0' "$WORK/on.json" > /dev/null; then
+    say "- \`mail\` or \`m365\` is on, and no company is named as made up (\`companies\` in AZURE_PARTS_VALUES): no invoice will be taken in"
+  fi
+  say ""
+}
+
+# In the job that changes things, before it does: what is in GitHub now is what was shown and approved.
+parts_same() {
+  parts_read
+  [ -n "${SHOWN:-}" ] && [ "$(parts_sum)" = "$SHOWN" ] || stop "AZURE_PARTS or AZURE_PARTS_VALUES is not what the what-if showed: it was changed after that. Nothing was changed at Azure. Start again, and read the new what-if"
+}
+
+# A secret is put in the vault by hand. One that is not there is said here, by its name, and not by a code of Azure's.
+part_secrets() {
+  local name code
+  only Microsoft.KeyVault/vaults
+  while IFS= read -r name; do
+    code=0
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$name" "$API_VAULT" "$WORK/secret.json" || code=$?
+    [ "$code" != 5 ] || unclear "the secret $name" "The server that runs was not touched"
+    [ "$code" = 0 ] || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
+  done < <(jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | select(.secret) | select(.name as $n | $p.on | index($n)) | select(($p.values[.name].proof // "secret") == "secret") | .secret' "$PARTS_LIST")
+}
+
+# Makes what is on, while the server that runs still does, and keeps what the new one has to be given.
+parts() {
+  local n
+  [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  no_parts
+  if jq -e '(.on - ["vault"] | length) == 0 and (.values.companies // [] | length) == 0' "$WORK/on.json" > /dev/null; then say "- No part is on beside the server"; return 0; fi
+  part_secrets
+  deploy parts "$WORK/parts.parameters.json" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
+  for ((n = 1; n <= TRIES; n++)); do
+    if az deployment group show --resource-group "$GROUP" --name "purser-parts-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
+      jq '{ settings: .settings.value, secrets: .secrets.value }' "$WORK/outputs.json" > "$WORK/made.json"
+      say "- Parts in place: $(jq -r '.on - ["vault"] | join(", ")' "$WORK/on.json")"
+      return 0
+    fi
+    sleep "$POLL"
+  done
+  unclear "the parts that were made" "The server that runs was not touched"
+}
+no_parts() { echo '{ "settings": [], "secrets": [] }' > "$WORK/made.json"; }
+
+# The server's identity has the rights of the parts that are on. Azure takes none away by itself, so this does, for the ones that
+# are off, once the new server is healthy: it does not use them any more. Not for the vault: the keys may still be wrapped by it.
+rights() {
+  local who id left
+  [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  ask get Microsoft.ManagedIdentity/userAssignedIdentities/purser-server 2024-11-30 "$WORK/identity.json" || unclear "the server's identity" "The server runs; its rights were not looked at"
+  who=$(jq -er '.properties.principalId | select(test("^[0-9a-fA-F-]{36}$"))' "$WORK/identity.json") || stop "the server's identity has no principal; the server runs, and its rights were not looked at"
+  ask_all Microsoft.Authorization/roleAssignments "$API_ROLES" "$WORK/roles.json" || unclear "who has which rights" "The server runs; the rights of parts that are off may still be there"
+  while IFS=$'\t' read -r left id; do
+    # Only what is in this group, and only one of its own rights.
+    [[ "$id" == "$(cat "$WORK/group")"/*/providers/Microsoft.Authorization/roleAssignments/* ]] || stop "a right has an address that is not in $GROUP; the server runs, and that right was not taken away"
+    ask_at delete "$ARM$id?api-version=$API_ROLES" "$WORK/deleted.json" || [ $? = 4 ] || stop "a right for $left, which is off, could not be taken away ($(codes)). The server runs. Start this again, or remove it in the portal"
+    say "- A right for \`$left\`, which is off, was taken from the server"
+  done < <(jq -r --arg who "$who" --slurpfile p "$WORK/on.json" --slurpfile list "$PARTS_LIST" '
+    .value[] | select(.properties.principalId == $who) | . as $r | $list[0].parts[] | select(.right) | select(.name as $n | $p[0].on | index($n) == null)
+    | select(.right as $re | $r.properties.scope | test($re)) | "\(.name)\t\($r.id)"' "$WORK/roles.json")
+}
+
 # What a deployment would change: the kind of change, the type, and which properties. No name's tail and no value.
 changes() { # <template> <parameters or nothing> <title>
   local more=()
@@ -125,12 +251,15 @@ changes() { # <template> <parameters or nothing> <title>
   if jq -e 'any(.changes[]; .changeType == "Delete")' "$WORK/what-if.json" > /dev/null; then stop "it would delete something: nothing here is meant to"; fi
 }
 # Azure can only compare what stands on something that is there. Before that: what the template makes, from the template.
-planned() { # <template> <title>
+planned() { # <template> <title> <the modules in it that are on, as JSON>
   say "### $2"
   say ""
   say "Cannot be compared yet: what it stands on is not there. It makes:"
   say ""
-  jq -r '.resources | (if type == "object" then [.[]] else . end) | map(select(.existing != true) | .type) | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
+  jq -r --argjson on "$3" '
+    def made: .resources | if type == "object" then to_entries[] else .[] | { key: "", value: . } end | select(.value.existing != true)
+      | if .value.type == "Microsoft.Resources/deployments" then select(.key as $k | $on | index($k)) | .value.properties.template | made else .value.type end;
+    [made] | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
   say ""
 }
 
@@ -138,28 +267,42 @@ planned() { # <template> <title>
 not_pushed() { echo "not.pushed.yet/purser@sha256:$(printf '0%.0s' {1..64})"; }
 
 what_if() {
-  if [ "$WHAT" != "check the share" ]; then changes foundation "" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
+  parts_read
+  echo "parts=$(parts_sum)" >> "$GITHUB_OUTPUT"
+  no_parts
+  if [ "$WHAT" != "check the share" ]; then parts_shown; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
   if [ "$WHAT" != "new version" ]; then
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
       not_pushed > "$WORK/setup.image"
       jobs_parameters
       changes jobs "$WORK/jobs.parameters.json" "The setup jobs"
     else
-      planned jobs "The setup jobs"
+      planned jobs "The setup jobs" "$(is_on vault && echo '["wrapping"]' || echo '[]')"
     fi
   fi
   if [ "$WHAT" = "check the share" ]; then return 0; fi
+  if jq -e '.on - ["vault"] | length > 0' "$WORK/on.json" > /dev/null; then
+    if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
+      part_secrets
+      changes parts "$WORK/parts.parameters.json" "The parts"
+    else
+      planned parts "The parts" "$(jq -c .on "$WORK/on.json")"
+    fi
+    say "The server below is shown without the settings of these parts: they are known once the parts are made."
+    say ""
+  fi
   if server_there; then
     key_versions
     app_parameters "$(not_pushed)"
     changes app "$WORK/app.parameters.json" "The server"
   else
-    planned app "The server"
+    planned app "The server" "[]"
   fi
 }
 
 foundation() {
-  deploy foundation "" || stop "the foundation was not made; what is there stays, and the same run can be started again"
+  [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  deploy foundation "$WORK/foundation.parameters.json" || stop "the foundation was not made; what is there stays, and the same run can be started again"
   say "- Foundation in place"
 }
 
@@ -228,11 +371,19 @@ remove_old_images() {
 
 # ---- The first start, and the check that comes before it.
 
+# The key in the HSM is known from the newest foundation that was made, in this run or an earlier one.
 jobs_parameters() {
-  jq -n --arg image "$(cat "$WORK/setup.image")" '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: { image: { value: $image } } }' > "$WORK/jobs.parameters.json"
+  az deployment group list --resource-group "$GROUP" --query "sort_by([?starts_with(name, 'purser-foundation-') && properties.provisioningState == 'Succeeded'], &properties.timestamp)[-1].properties.outputs" -o json > "$WORK/foundation.json" 2> "$WORK/error" || unclear "the foundation that was made" "The jobs were not changed"
+  # Nothing at all: no foundation yet.
+  [ -s "$WORK/foundation.json" ] || echo null > "$WORK/foundation.json"
+  jq -n --arg image "$(cat "$WORK/setup.image")" --slurpfile made "$WORK/foundation.json" '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: { image: { value: $image }, vaultKey: { value: ($made[0].vaultKey.value // "") }, previousVaultKey: { value: ($made[0].previousVaultKey.value // "") } } }' > "$WORK/jobs.parameters.json"
 }
 jobs_ready() {
+  local vault
   jobs_parameters
+  # Without this, the first start would put the keys in plain when the list of what was made is behind.
+  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "The jobs were not changed"
+  [ -z "$vault" ] || jq -e '.parameters.vaultKey.value != ""' "$WORK/jobs.parameters.json" > /dev/null || stop "there is a key in the HSM, and the newest foundation does not name it: the keys would be made in plain. Start this again; nothing was made"
   deploy jobs "$WORK/jobs.parameters.json" || stop "the setup jobs were not made"
 }
 
@@ -290,7 +441,7 @@ first_start() { run_job purser-first-start 1200; }
 # Each key's address with its version, from Azure's management, which gives no value. A server that runs keeps the versions it
 # was given: a value put in the vault since then would not open what is written, so it is not used, and that is said.
 key_versions() {
-  local key code found="{}" had now
+  local key code found="{}" by="{}" had now
   only Microsoft.KeyVault/vaults
   for key in "${KEYS[@]}"; do
     code=0
@@ -298,17 +449,48 @@ key_versions() {
     [ "$code" != 5 ] || unclear "the key $key" "The server that runs was not touched"
     [ "$code" = 0 ] || stop "the key $key is not in the vault. Never made: do the first start. Was there: bring it back, do not make a new one"
     found=$(jq -c --arg key "$key" --slurpfile a "$WORK/key.json" '.[$key] = ($a[0].properties.secretUriWithVersion // error("no version"))' <<< "$found")
+    by=$(jq -c --arg key "$key" --slurpfile a "$WORK/key.json" '.[$key] = { same: (($a[0].tags["same-key-as"] // "") | split(",")), wrapped: ($a[0].tags["wrapped-by"] // "") }' <<< "$by")
   done
   if server_there && ! never_ran; then
     for key in "${KEYS[@]}"; do
       had=$(jq -r --arg key "$key" '[.properties.configuration.secrets[]? | select(.name == $key) | .keyVaultUrl] | first // ""' "$WORK/there.json")
       now=$(jq -r --arg key "$key" '.[$key]' <<< "$found")
       [ -n "$had" ] || stop "the server that runs has no key $key: it was not started by this workflow"
+      # The same key, wrapped again (cloud/node-host/azure/vaultSecrets.ts): the new version is used.
+      if [ "$had" != "$now" ] && jq -e --arg key "$key" --arg had "${had##*/}" '.[$key].same | index($had) != null' <<< "$by" > /dev/null; then say "- The key \`$key\` was wrapped again; the new version of it is used"; continue; fi
+      # Not the same: the server keeps the one it has, and with it the key that wrapped that one.
+      [ "$had" = "$now" ] || by=$(jq -c --arg key "$key" --slurpfile app "$WORK/there.json" '.[$key].wrapped = ([$app[0].properties.template.containers[0].env[]? | select(.name == "PURSER_AZURE_VAULT_KEY") | .value | split("/") | last] | first // "")' <<< "$by")
       [ "$had" = "$now" ] || echo "::warning::the key $key was given another value in the vault. It is NOT used: the server keeps the one its data was written with. Find out who did that (docs/azure.md, Keys)"
       found=$(jq -c --arg key "$key" --arg had "$had" '.[$key] = $had' <<< "$found")
     done
   fi
   echo "$found" > "$WORK/keys.json"
+  wrapping_key "$(jq -r '[.[].wrapped] | unique | join(" ")' <<< "$by")"
+}
+
+# The key in the HSM that wrapped the six, by its address with its version: the server is given exactly that one and opens
+# nothing with another. Everything that cannot be so is refused here, while the old server still runs.
+wrapping_key() { # <what the six say wrapped them>
+  local vault name code
+  : > "$WORK/vault-key"
+  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "The server that runs was not touched"
+  if [ -z "$1" ]; then
+    [ -z "$vault" ] || echo "::warning::there is a key in the HSM, and the six keys of the server lie in plain: start the job purser-wrap-keys (infra/azure/services/vault.md)"
+    return 0
+  fi
+  [[ "$1" =~ ^[0-9a-f]{32}$ ]] || stop "the six keys are not all wrapped by one version of the key in the HSM. Start the job purser-wrap-keys again, or find out who put another one there. The server that runs was not touched"
+  [ "$(wc -w <<< "$vault")" = 1 ] || stop "the six keys are wrapped, and the vault with the key that opens them is not there. Bring it back (az keyvault recover). The server that runs was not touched"
+  hide "$vault"
+  ask_all "Microsoft.KeyVault/vaults/$vault/keys" "$API_VAULT" "$WORK/wrapping-keys.json" || stop "the keys in the HSM could not be listed"
+  while IFS= read -r name; do
+    code=0
+    ask get "Microsoft.KeyVault/vaults/$vault/keys/$name/versions/$1" "$API_VAULT" "$WORK/wrapping-key.json" || code=$?
+    case "$code" in 0) ;; 4) continue ;; *) unclear "the key in the HSM" "The server that runs was not touched" ;; esac
+    [ "$(jq -r '.properties.attributes.enabled' "$WORK/wrapping-key.json")" = true ] || stop "the version of the key in the HSM that wrapped the six is disabled: a new server could not start. The server that runs was not touched"
+    # As Azure writes it, with :443 or without: the server and the jobs read both (cloud/node-host/azure/vault.ts).
+    jq -er '.properties.keyUriWithVersion' "$WORK/wrapping-key.json" > "$WORK/vault-key" && return 0
+  done < <(jq -r '.value[].name' "$WORK/wrapping-keys.json")
+  stop "the version of the key that wrapped the six is not in the HSM's vault. The server that runs was not touched"
 }
 
 app_parameters() { # <image by digest>
@@ -321,9 +503,9 @@ app_parameters() { # <image by digest>
   else
     echo "::warning::AZURE_ADMIN_KEYS is not set in the environment azure: nobody can make a company"
   fi
-  jq -n --arg image "$1" --arg commit "$COMMIT" --arg suffix "r$RUN" --arg admins "${ADMIN_KEYS:-}" --argjson allowed "$ranges" --slurpfile keys "$WORK/keys.json" \
+  jq -n --arg image "$1" --arg commit "$COMMIT" --arg suffix "r$RUN" --arg admins "${ADMIN_KEYS:-}" --argjson allowed "$ranges" --slurpfile keys "$WORK/keys.json" --arg vaultKey "$(cat "$WORK/vault-key")" --slurpfile made "$WORK/made.json" \
     '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
-       parameters: { image: { value: $image }, commit: { value: $commit }, suffix: { value: $suffix }, adminKeys: { value: $admins }, allowed: { value: $allowed }, keyUrls: { value: $keys[0] } } }' > "$WORK/app.parameters.json"
+       parameters: { image: { value: $image }, commit: { value: $commit }, suffix: { value: $suffix }, adminKeys: { value: $admins }, allowed: { value: $allowed }, keyUrls: { value: $keys[0] }, vaultKey: { value: $vaultKey }, partSettings: { value: $made[0].settings }, partSecrets: { value: $made[0].secrets } } }' > "$WORK/app.parameters.json"
 }
 
 # Everything that can be known beforehand is, while the old server still runs.
@@ -427,6 +609,6 @@ healthy() {
 }
 
 case "${1:-}" in
-  sign_in | what_if | foundation | push_server | push_setup | jobs_ready | no_server_yet | make_keys | check_share | first_start | app_valid | stop_old | app | healthy | tidy) "$1" ;;
+  sign_in | what_if | parts_same | foundation | push_server | push_setup | jobs_ready | no_server_yet | make_keys | check_share | first_start | parts | app_valid | stop_old | app | healthy | tidy | rights) "$1" ;;
   *) stop "no such step" ;;
 esac

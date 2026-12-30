@@ -4,7 +4,9 @@ The [Node host](../../../docs/node-host.md) needs six keys: they sign its sessio
 logs. With this part each is wrapped by an RSA key of 3072 bits in an HSM of Azure Key Vault, which never leaves it, and the server has them
 unwrapped there each time it starts. Switched on before the first start, none of the six ever lies readable in a setting or in a vault of secrets.
 
-**Switched on later, that is not so.** The six were in the vault in plain, and those versions stay. The closing job disables them, but Key Vault
+It is off until `vault` is in `AZURE_PARTS` ([azure.md](../../../docs/azure.md#the-parts)). **Put it there before the first start, or not at all.**
+
+**Switched on later, it is worth less.** The six were in the vault in plain, and those versions stay. The closing job disables them, but Key Vault
 [deletes no single version](https://learn.microsoft.com/rest/api/keyvault/secrets/delete-secret/delete-secret) of a secret, so whoever may write
 secrets can enable a plain version again and read it. The setup identity may write them. The same holds once the wrapping was taken off. Only six new
 keys would end it, and there is no job that changes them: a sandbox with nothing to keep is better made anew.
@@ -52,7 +54,7 @@ version, or nothing starts. **There is no way back to a plain key at a start**, 
 
 Once a year, or at once when the key may have been misused. It changes the wrapping, not the six keys: those stay what the data was written with.
 
-1. Add a name to the end of `wrappingKeys` in `foundation.bicep` (`settings-2`), merge, and run `new version`, which makes the key; the server goes
+1. Give the names of the keys in `AZURE_PARTS_VALUES`, oldest first: `"vault": { "keys": ["settings-1", "settings-2"] }` (left out, it is `settings-1` alone). Run `new version`, which makes the key; the server goes
    on with the one before. Then run `check the share`, which gives the jobs both.
 2. In the portal, start the job `purser-wrap-keys`. It opens all six, wraps them, opens them again, and only then writes.
 3. Run `new version`. The approval page says which keys were wrapped again.
@@ -99,7 +101,7 @@ So about 4.60 euro, and twice that in the month of a rotation. A key of 2048 bit
 
 ## To switch it off
 
-Never yet started: leave `wrappingKeys` empty. In use: start `purser-unwrap-keys` (in the middle of a rotation too: it opens with both keys), run `new version`, see that it is healthy, then empty `wrappingKeys`
+Never yet started: leave `vault` out of `AZURE_PARTS`. In use: start `purser-unwrap-keys` (in the middle of a rotation too: it opens with both keys), run `new version`, see that it is healthy, then take `vault` out of `AZURE_PARTS`
 and delete the vault whose name begins with `purser-kek-` in the portal. It can be brought back for 90 days. Deleted before that, the server does
 not start again.
 
