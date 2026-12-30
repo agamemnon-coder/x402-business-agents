@@ -29,7 +29,7 @@ const NO_MODEL = [{ ...READ, version: "2026-1-2" }, { ...READ, model: "Made Up" 
 const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "vault.keys": { yes: [["settings-1"], ["settings-1", "settings-2"]], no: [["Settings 1"], ["settings-1", "settings-1"], "settings-1"] },
   "monitor.tell": { yes: ["owner@made-up.example", "o@a.nl, second@made-up.example"], no: ["owner", "a@b.c", "owner@made-up.example,", ["owner@made-up.example"]] },
-  "monitor.budgetAMonth": { yes: [1, 150], no: [0.5, 0, -1, 150.5, "150"] },
+  "monitor.budgetAMonth": { yes: [0, 150], no: [0.5, -1, 150.5, "150"] },
   "monitor.budgetFrom": { yes: ["2027-01-01"], no: ["2027-01-15", "2027-13-01", "01-01-2027"] },
   "mail.scannerPrincipal": { yes: [GUID], no: NO_GUID },
   "mail.droppers": { yes: [[GUID, OTHER]], no: [[GUID, GUID], ["me"], GUID] },
@@ -169,7 +169,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
       if (l.allowed) expect(l.allowed, at).toContain(off);
       if (l.minLength !== undefined) expect((off as string | unknown[]).length, at).toBeGreaterThanOrEqual(l.minLength);
       if (l.maxLength !== undefined) expect((off as string | unknown[]).length, at).toBeLessThanOrEqual(l.maxLength);
-      if (l.min ?? l.max ?? l.allowed ?? l.minLength ?? l.maxLength) looked.push(at);
+      if ((l.min ?? l.max ?? l.allowed ?? l.minLength ?? l.maxLength) !== undefined) looked.push(at);
     }
     expect(looked).toEqual(expect.arrayContaining(["monitor.budgetAMonth", "m365.clientId", "m365.proof", "events.stateDigests", "teams.directory", "teams.clientId", "teams.proof", "readers.deploymentType", "fraudlab.company", "fraudlab.invoices", "evidence.administrator"]));
     // Who is told is a secret parameter, so its stand-in comes from deploy.sh.
@@ -180,7 +180,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // They were found: a limit that is written in another way would be passed over in silence.
     expect(limits("events", "alwaysReady")).toMatchObject({ type: "int", min: 0, max: 1 });
     expect(limits("events", "stateDigests")).toMatchObject({ type: "array", minLength: 1, maxLength: 2 });
-    expect(limits("monitor", "budgetAMonth")).toMatchObject({ type: "int", min: 1 });
+    expect(limits("monitor", "budgetAMonth")).toMatchObject({ type: "int", min: 0 });
     expect(limits("monitor", "tell")).toMatchObject({ type: "string", minLength: 6 });
     expect(limits("teams", "proof").allowed).toEqual(["identity", "secret"]);
   });

@@ -96,7 +96,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 1. **One right more for the deployment, by the subscription's owner, before the first run with `mail`.** Microsoft wants
    [two rights on the whole subscription](https://learn.microsoft.com/azure/defender-for-cloud/defender-for-storage-configure-malware-scan) from whoever switches the scan on, and `purser-github` has rights on the resource
-   group alone. So it gets a role that holds those two and nothing else. In the Cloud Shell of the portal (the button `>_` at the top; choose Bash):
+   group alone. So it gets a role that holds those two and nothing else. `bash owner.sh ready` does it ([azure.md](../../../docs/azure.md#switching-a-part-on)), or by hand in the Cloud Shell of the portal (the button `>_` at the top; choose Bash):
 
    ```sh
    SUB=$(az account show --query id -o tsv)
@@ -118,7 +118,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
    **Not tried yet**, as nothing here was: whether these two are enough shows in the first run. If they are not, it stops at the parts, with Azure's code, and leaves the server that runs alone.
 2. Add `mail` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Defender then makes its scanner's identity. Its object id goes in `mail.scannerPrincipal`
    in `AZURE_PARTS_VALUES`, with who may put mail there (`droppers`, `dropFrom`), and `new version` is run again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
-   EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it. **Not tried yet.**
+   EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it, and `bash owner.sh values` asks that. **Not tried yet.**
 3. The company the mail is for is on the list `companies` in `AZURE_PARTS_VALUES`. Any other one's mail is refused: here Microsoft keeps the data, and no agreement with a real company says so.
    The server gets its four settings from the deployment; with some of the four missing, or one misspelled, it does not start.
 4. Put a made-up mail there, then the EICAR test file as `<company>/eicar.eml`, and look for `mail_drop_taken` and `mail_drop_infected`.

@@ -39,6 +39,7 @@ if (line.startsWith("deployment group list")) done(w.kek && !w.behind ? { regist
 if (line.startsWith("deployment group")) {
   if (args[2] === "show") done(w.outputs === undefined ? { settings: { value: [] }, secrets: { value: [] } } : w.outputs);
   const one = args[2] === "create" && /purser-(parts|foundation)-/.exec(after("--name") ?? "")?.[1];
+  if (args[2] === "create" && one === "parts" && (w.unseenPart ?? 0) > 0) { w.unseenPart--; fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "PrincipalNotFound", "message": "Principal ${SUB} does not exist in the directory"}]}`); }
   if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
   if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   // The copy of the audit logs comes with the job that makes its tables (infra/azure/services/auditCopy.bicep).

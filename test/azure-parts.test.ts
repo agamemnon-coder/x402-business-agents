@@ -252,6 +252,10 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     const o = no.run("parts");
     expect([o.status, o.said.includes("InvalidTemplateDeployment"), no.world().app!.revisions["purser--r11-1"]!.active]).toEqual([1, true, true]);
     expect(visible(o.said)).not.toMatch(SECRETLY);
+    // Refused only because an identity of that same deployment is not known everywhere yet: asked again, three times more at most. Anything else is asked once.
+    const asked = (r: ReturnType<typeof rig>) => r.calls().match(/deployment group create[^\n]*parts\.json/g)!.length;
+    expect(asked(no)).toBe(1);
+    for (const [unseenPart, status, times] of [[2, 0, 3], [9, 1, 4]] as const) { const late = rig(there({ unseenPart }), { fresh: true }); late.run("parts_same", { ...all(), SHOWN: "x" }); expect([late.run("parts").status, asked(late)]).toEqual([status, times]); }
     // Made, and what was made of it is not to be had: not taken for "nothing to give the server".
     for (const outputs of [null, { settings: { value: "x" } }]) {
       const odd = rig(there({ outputs }), { fresh: true });

@@ -113,7 +113,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 
 ## Switching it on
 
-1. Add `monitor` to `AZURE_PARTS`, with three values in `AZURE_PARTS_VALUES`: `tell` (who gets the e-mails; it is a secret of the workflow, never in the repository), `budgetAMonth`, and `budgetFrom`, the
+1. Add `monitor` to `AZURE_PARTS`, with three values in `AZURE_PARTS_VALUES`: `tell` (who gets the e-mails; it is a secret of the workflow, never in the repository), `budgetAMonth` (0 for no budget: Azure keeps none for some kinds of subscription, a Sponsorship among them), and `budgetFrom`, the
    first day of this month. Leave that date as it is later on. Run `new version` ([azure.md](../../../docs/azure.md#the-parts)). The look from outside is made only when `AZURE_ALLOWED_RANGES` is empty.
 2. Azure sends each address a message that it was added to an action group. Send a test message from the group in the portal.
 3. The server gets its three settings in the same run. With some of the three missing, or one misspelled, it does not start. In the minutes between the two, `no-sign-of-life` or `down-from-outside` can ring.

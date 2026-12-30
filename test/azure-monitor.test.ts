@@ -15,6 +15,8 @@ import type { Sql } from "../cloud/src/store.js";
 import { checkShippedLog } from "../src/ops/logCheck.js";
 
 const RULE = `dcr-${"0a1b2c3d".repeat(4)}`;
+/** The two forms Azure gives a rule of the kind Direct: the older one, and the one of December 2026 (learn.microsoft.com/rest/api/monitor/data-collection-rules/create). */
+const NEWER = "https://purser-security-log-x1y2-swedencentral.logs.z1.ingest.monitor.azure.com";
 const SET = { AZURE_MONITOR_ENDPOINT: "https://purser-security-log-x1y2.swedencentral-1.ingest.monitor.azure.com", AZURE_MONITOR_RULE: RULE, AZURE_MONITOR_IDENTITY: "00000000-1111-2222-3333-444444444444" };
 const settings: MonitorSettings = { endpoint: SET.AZURE_MONITOR_ENDPOINT, rule: RULE, identity: SET.AZURE_MONITOR_IDENTITY };
 const T0 = Date.parse("2026-12-29T22:00:00.000Z"), MIN = 60_000;
@@ -63,7 +65,8 @@ describe("the settings", () => {
     }
     expect(problems({ ...SET, AZURE_MONITOR_RULES: RULE })).toEqual(["AZURE_MONITOR_RULES is no setting of this server"]);
     expect(problems({ AZURE_MONITOR_toString: "x" })).toHaveLength(4);
-    // The security log goes to Azure's own address and to no other.
+    // The security log goes to Azure's own address, in either of its forms, and to no other.
+    expect(readMonitorSettings({ ...SET, AZURE_MONITOR_ENDPOINT: NEWER })).toMatchObject({ endpoint: NEWER });
     for (const [name, wrong] of [
       ["AZURE_MONITOR_ENDPOINT", "http://purser.swedencentral-1.ingest.monitor.azure.com"], ["AZURE_MONITOR_ENDPOINT", "https://purser.ingest.monitor.azure.com.planted.example"],
       ["AZURE_MONITOR_ENDPOINT", "https://planted.example/.ingest.monitor.azure.com"], ["AZURE_MONITOR_ENDPOINT", "https://planted@x1.ingest.monitor.azure.com"], ["AZURE_MONITOR_ENDPOINT", `${SET.AZURE_MONITOR_ENDPOINT}/planted`],
