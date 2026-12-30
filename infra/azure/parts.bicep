@@ -16,7 +16,7 @@ param values object
 param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
-@description('The setup image, by its digest, for the fraud lab\'s job. Empty while that part is off.')
+@description('The setup image, by its digest, for the jobs of the fraud lab and of the audit logs\' copy. Empty while both are off.')
 param setupImage string = ''
 param location string = resourceGroup().location
 
@@ -154,6 +154,30 @@ module fraudlab 'services/fraudLab.bicep' = if (contains(on, 'fraudlab')) {
   }
 }
 
+module auditCopy 'services/auditCopy.bicep' = if (contains(on, 'auditCopy')) {
+  name: 'part-audit-copy'
+  params: {
+    location: location
+    tags: union(tags, { part: 'auditCopy' })
+    networkName: names.network
+    registryName: names.registry
+    serverIdentity: names.server
+    image: setupImage
+    environmentName: names.environment
+  }
+}
+
+module evidence 'services/evidence.bicep' = if (contains(on, 'evidence')) {
+  name: 'part-evidence'
+  params: {
+    location: location
+    tags: union(tags, { part: 'evidence' })
+    serverPrincipalId: server.properties.principalId
+    serverClientId: server.properties.clientId
+    administratorId: values.?evidence.?administrator ?? (contains(on, 'evidence') ? '' : nothing.id)
+  }
+}
+
 @description('The server\'s settings of these parts, for app.bicep. A secret is only named here, by secretRef.')
 output settings array = concat(
   monitor.?outputs.settings ?? [],
@@ -165,6 +189,8 @@ output settings array = concat(
       ]
     : [],
   fraudlab.?outputs.settings ?? [],
+  auditCopy.?outputs.settings ?? [],
+  evidence.?outputs.settings ?? [],
   mail.?outputs.settings ?? [],
   contains(on, 'mail') ? [{ name: 'AZURE_MAIL_DOMAIN', value: values.?mail.?domain ?? 'mail.invalid' }] : [],
   m365.?outputs.env ?? [],

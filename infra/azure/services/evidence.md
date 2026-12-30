@@ -119,19 +119,22 @@ entry, 5,000 collections; Purser uses one collection for all companies.
 
 ## Switching it on
 
-1. An owner registers the provider once: `az provider register --namespace Microsoft.ConfidentialLedger`.
-2. An owner applies `evidence.bicep`. Microsoft's pages say that only an owner of the subscription can make a ledger; whether the deployment's identity,
-   Contributor on the group, is enough was not tried. `administratorId` is a person or a group, never the server.
+It is the last of the twelve parts: it costs more than the others together. [What you have without it](../../../docs/azure.md#without-the-ledger-of-proofs).
+
+1. An owner registers the provider once, `az provider register --namespace Microsoft.ConfidentialLedger`; it is in the one command for all of them ([azure.md](../../../docs/azure.md#to-deploy)).
+2. Add `evidence` to `AZURE_PARTS`, with `"evidence": { "administrator": "<object id>" }` in `AZURE_PARTS_VALUES`: a person or a group in Entra, never the server. The what-if shows the price before you approve.
+   Run **azure-deploy**, `new version`. Microsoft's pages say that only an owner of the subscription can make a ledger; whether the deployment's identity, Contributor on the group, is enough was not tried. If Azure refuses
+   it, the run stops with the old server still running, and this part cannot be switched on by the workflow as it is: take it out of `AZURE_PARTS` again.
 3. An owner sets the lock against deleting by mistake, which the deployment's identity may not:
    `az lock create --name the-proofs-stay --lock-type CanNotDelete --resource-group purser-azure --resource-type Microsoft.ConfidentialLedger/ledgers --resource-name <name>`
-4. The server gets `AZURE_EVIDENCE_LEDGER` (the name) and `AZURE_EVIDENCE_IDENTITY` (the client id of its managed identity). Half set, wrong or misspelled, it does not start.
+4. The server gets `AZURE_EVIDENCE_LEDGER` (the name) and `AZURE_EVIDENCE_IDENTITY` (the client id of its managed identity) in the same run. Half set, wrong or misspelled, it does not start.
 5. The `certificate_sha256` and the company's id that `GET /v1/evidence-ledger` shows are given to each company and its auditor on the first day, to keep themselves. A page of
    Purser's own is not enough: Purser can change it.
 
 ## Switching it off
 
-Take the two settings away and start the server again: nothing is written any more, the routes are gone, and payments go on as before. What was written
-stays, and so does the bill, until the ledger is deleted. **Deleting it deletes every proof in it for good**; take the companies' files out first. Switched
+Take `evidence` out of `AZURE_PARTS` and run `new version`: nothing is written any more, the routes are gone, and payments go on as before. What was written
+stays, and so does the bill, until the ledger is deleted. The server's right to add entries stays as well: the ledger keeps its own list, which only its administrator changes, in the ledger. **Deleting it deletes every proof in it for good**; take the companies' files out first. Switched
 on again with the same ledger, Purser writes what was paid in between. While it is off, the facts of a company that is deleted meanwhile stay in the cloud's
 database until it is on again: hashes and ids, in `evidence_entries` and `evidence_looked`. With another ledger's name set, what was not proved yet goes into that one; earlier
 proofs are then checked by their file.

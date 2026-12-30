@@ -2,8 +2,8 @@
 // PostgreSQL, flexible server, inside the sandbox's own network. auditCopy.md says what it does, costs and does not protect.
 // TEST MONEY ONLY.
 //
-// A module of the foundation, off until it is asked for. It makes the server and who may sign in; the tables and the server's
-// rights on them are made by the job in auditCopy-job.bicep, once. Azure's roles give nobody a row here: the database's own do.
+// A module of parts.bicep, off until it is asked for. It makes the server and who may sign in, and the job of auditCopy-job.bicep, which
+// makes the tables and the server's rights on them. Azure's roles give nobody a row here: the database's own do.
 //
 // API versions, networks, sign-in: learn.microsoft.com/azure/postgresql, read 29 Dec 2026.
 
@@ -20,6 +20,12 @@ param subnetPrefix string = '10.80.1.0/28'
 param appsPrefix string = '10.80.0.0/26'
 @description('The registry the job\'s image is in.')
 param registryName string
+@description('The server\'s managed identity: its name.')
+param serverIdentity string
+@description('The setup image, by its digest: the job\'s program is in it.')
+param image string
+@description('The environment of the server and the jobs.')
+param environmentName string
 @description('How many days the server can be put back to an earlier moment, as a new server beside it. More days are more backup to store: what does not fit in 32 GB is paid for.')
 @minValue(7)
 @maxValue(35)
@@ -34,6 +40,8 @@ var pullImages = '7f951dda-4ed3-4680-a7ca-43fe172d538d' // AcrPull
 
 resource network 'Microsoft.Network/virtualNetworks@2025-01-01' existing = { name: networkName }
 resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing = { name: registryName }
+resource purser 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = { name: serverIdentity }
+resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = { name: environmentName }
 
 // ---- The way there.
 
@@ -164,9 +172,27 @@ module administrator 'auditCopy-owner.bicep' = {
   params: { serverName: server.name, principalId: owner.properties.principalId, principalName: owner.name }
 }
 
-@description('AZURE_AUDIT_COPY_HOST, for the server and for the job.')
-output host string = server.properties.fullyQualifiedDomainName
-@description('For the job: the identity that owns the tables.')
-output ownerId string = owner.id
-output ownerName string = owner.name
-output ownerClientId string = owner.properties.clientId
+// The tables, and a company let go on after a restore. deploy.sh starts it with every new version, before the new server.
+module job 'auditCopy-job.bicep' = {
+  name: 'part-audit-copy-job'
+  // It takes its image with that right, and signs in as that administrator.
+  dependsOn: [ownerPulls, administrator]
+  params: {
+    location: location
+    tags: tags
+    image: image
+    registryServer: registry.properties.loginServer
+    environmentId: environment.id
+    host: server.properties.fullyQualifiedDomainName
+    ownerId: owner.id
+    ownerName: owner.name
+    ownerClientId: owner.properties.clientId
+    serverPrincipalId: purser.properties.principalId
+  }
+}
+
+@description('The server\'s two settings. None is a secret.')
+output settings array = [
+  { name: 'AZURE_AUDIT_COPY_HOST', value: server.properties.fullyQualifiedDomainName }
+  { name: 'AZURE_AUDIT_COPY_IDENTITY', value: purser.properties.clientId }
+]

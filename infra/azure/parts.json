@@ -1,5 +1,5 @@
 {
-  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT; and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
+  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT, and for evidence worked out from dollars (docs/azure.md); and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
   "read_on": "2026-12-29",
   "source": "https://prices.azure.com/api/retail/prices",
   "server": { "euro": [53, 100], "providers": ["App", "ContainerRegistry", "ContainerService", "Insights", "KeyVault", "ManagedIdentity", "Network", "OperationalInsights", "Storage"] },
@@ -83,6 +83,14 @@
         "invoices": { "is": "number", "whole": true, "even": true, "min": 18, "max": 60 },
         "costCents": { "is": "number", "whole": true, "min": 0, "max": 500 }
       }
+    },
+    {
+      "name": "auditCopy", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
+      "values": {}
+    },
+    {
+      "name": "evidence", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
+      "values": { "administrator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true } }
     }
   ]
 }

@@ -53,6 +53,7 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
+  "evidence.administrator": { yes: [GUID, OTHER], no: NO_GUID },
 };
 const RULES = LIST.parts.flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
 /** All values at once, each with its first right one but for those named. */
@@ -75,6 +76,7 @@ function settings(v: Record<string, Record<string, unknown>>, companies = "baker
     [TEAMS_NAMES.tenant]: s(teams!.directory), [TEAMS_NAMES.client]: s(teams!.clientId), ...proof(teams!.proof, TEAMS_NAMES),
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
+    AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
     // Not the server's: the lab's own job is given these (services/fraudLab-job.bicep), and refuses them itself.
     [LAB]: JSON.stringify(fraudlab),
   };
@@ -169,7 +171,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
       if (l.maxLength !== undefined) expect((off as string | unknown[]).length, at).toBeLessThanOrEqual(l.maxLength);
       if (l.min ?? l.max ?? l.allowed ?? l.minLength ?? l.maxLength) looked.push(at);
     }
-    expect(looked).toEqual(expect.arrayContaining(["monitor.budgetAMonth", "m365.clientId", "m365.proof", "events.stateDigests", "teams.directory", "teams.clientId", "teams.proof", "readers.deploymentType", "fraudlab.company", "fraudlab.invoices"]));
+    expect(looked).toEqual(expect.arrayContaining(["monitor.budgetAMonth", "m365.clientId", "m365.proof", "events.stateDigests", "teams.directory", "teams.clientId", "teams.proof", "readers.deploymentType", "fraudlab.company", "fraudlab.invoices", "evidence.administrator"]));
     // Who is told is a secret parameter, so its stand-in comes from deploy.sh.
     const r = rig(world(), { fresh: true });
     r.run("parts_same", { PARTS: "copilot", SHOWN: "x" });

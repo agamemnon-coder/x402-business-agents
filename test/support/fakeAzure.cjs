@@ -41,6 +41,8 @@ if (line.startsWith("deployment group")) {
   const one = args[2] === "create" && /purser-(parts|foundation)-/.exec(after("--name") ?? "")?.[1];
   if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
   if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
+  // The copy of the audit logs comes with the job that makes its tables (infra/azure/services/auditCopy.bicep).
+  if (one === "parts" && w.partsGiven.on.value.includes("auditCopy")) w.jobs = { ...w.jobs, "purser-audit-copy": w.jobs?.["purser-audit-copy"] ?? [] };
   if (args[2] === "create" && line.includes("jobs.json")) w.jobsGiven = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about ${SUB}/x"}`);
   const template = after("--template-file");

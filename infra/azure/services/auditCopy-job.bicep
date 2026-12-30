@@ -1,6 +1,6 @@
 // The job that sets the copy of the audit logs up in its database, and that lets a company go on after a restore
-// (cloud/node-host/azure/auditCopySetup.ts). Started by hand, and only when infra/azure/services/auditCopy.md says so. It runs
-// once per start and is not tried again. Whoever may start it can act as the owner of the tables: nobody else should.
+// (cloud/node-host/azure/auditCopySetup.ts). deploy.sh starts it with each new version, to set up what is not there; by hand it is
+// started only when infra/azure/services/auditCopy.md says so. It runs once per start and is not tried again. Whoever may start it can act as the owner of the tables: nobody else should.
 param location string = resourceGroup().location
 param tags object = {
   app: 'purser-cloud'
@@ -12,9 +12,9 @@ param image string
 @description('The registry it is in, as purser....azurecr.io.')
 param registryServer string
 param environmentId string
-@description('auditCopy.bicep host.')
+@description('The database server\'s name.')
 param host string
-@description('auditCopy.bicep ownerId, ownerName and ownerClientId.')
+@description('The identity that owns the tables, which only this job has.')
 param ownerId string
 param ownerName string
 param ownerClientId string

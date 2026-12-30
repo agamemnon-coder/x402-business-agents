@@ -48,7 +48,7 @@ One thing is not seen after the wait: **what waits for its turn.** A company's e
 stop, the pause an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it,
 only the next. That is at most those 20 seconds, and what the bank itself takes.
 
-Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. What was held back before the bank is in the
+Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. With `monitor` on the first two are an e-mail (`ledger-refused`); no answer is not, and is heard of when a payment is refused. What was held back before the bank is in the
 company's own log too, with the reason (`transfer.held_before_create`, for a conversion by itself `fx.held_before_create`, for a batch `awx_batch.refused_and_deleted`).
 
 ## The pieces
@@ -56,7 +56,7 @@ company's own log too, with the reason (`transfer.held_before_create`, for a con
 | | |
 |---|---|
 | `auditCopy.bicep`, `auditCopy-owner.bicep` | The server, its own subnet, who reaches it, and who administers it |
-| `auditCopy-job.bicep` | The job that makes the tables, and lets a company go on after a restore |
+| `auditCopy-job.bicep` | The job that makes the tables with each new version, and lets a company go on after a restore |
 | `cloud/node-host/azure/auditCopy.ts` | The settings, the comparison and the copying |
 | `cloud/node-host/azure/auditCopyPg.ts` | A small client of PostgreSQL's protocol |
 | `cloud/node-host/azure/auditCopySql.ts`, `auditCopySetup.ts` | Every statement there is, and the job's program |
@@ -82,8 +82,9 @@ the one before. They refuse a change, a deletion and an emptying themselves, to 
 
 ## Switching it on
 
-1. Add the module and the settings (the deployment's own files), and deploy.
-2. Start the job `purser-audit-copy` once. It says `"what":"set-up"`. **Until it ran, no company can pay.** Again, it changes nothing.
+1. Add `auditCopy` to `AZURE_PARTS` and run **azure-deploy**, `new version` ([azure.md](../../../docs/azure.md#the-parts)). It has no value to be told. The database takes some minutes to make.
+2. The run then starts the job `purser-audit-copy`, which makes the tables, while the server that runs still does. **A server that asks a copy without its tables pays nothing**, so when the job does not succeed the run
+   is red and the old server goes on; start it again. Each later version starts the job once more, and nothing that is kept changes.
 3. The next payment of each company, or its next action, copies its log from the first row. A ledger that was already old on that day is taken as it is.
 
 ## After a restore
@@ -135,5 +136,5 @@ days](https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-l
 
 ## Switching it off
 
-Take both settings away and deploy: payments go on without the comparison, as before. Then delete the server `purser-copy-…`, and after it the subnet `copy`, its
-rules `purser-copy`, the zone, the identity `purser-copy-owner` and the job. Deleting the server deletes the copy. Switched on again later, it begins anew.
+Take `auditCopy` out of `AZURE_PARTS` and run `new version`: the server is not given the two settings, and payments go on without the comparison, as before. The database is still there and paid for, and in it the
+server's role, which nobody uses. Then delete the server `purser-copy-…`, and after it the subnet `copy`, its rules `purser-copy`, the zone, the job and the identity `purser-copy-owner`, which may take images from the registry until then. Deleting the server deletes the copy. Switched on again later, it begins anew.

@@ -167,9 +167,11 @@ parts_read() {
   # Who gets the e-mails is a parameter of its own, which no deployment shows. While nobody does it is still an address: the template asks for one.
   parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
-  if is_on fraudlab; then setup_image "$(not_pushed)"; fi
+  if has_job; then setup_image "$(not_pushed)"; fi
 }
-# The image with the lab's program, for its job among the parts: known only once it is in the registry.
+# Two parts have a job of their own, whose program is in the setup image.
+has_job() { is_on fraudlab || is_on auditCopy; }
+# That image, for the jobs among the parts: known only once it is in the registry.
 setup_image() {
   jq --arg image "$1" '.parameters.setupImage = { value: $image }' "$WORK/parts.parameters.json" > "$WORK/parts.parameters.new"
   mv "$WORK/parts.parameters.new" "$WORK/parts.parameters.json"
@@ -198,6 +200,7 @@ parts_shown() {
     [ -n "$left" ] || continue
     if is_on "$left"; then continue; fi
     if [ "$left" = vault ]; then say "- \`vault\` is off, and its key is still there and paid for. **The server's keys may still be wrapped by it: delete nothing before infra/azure/services/vault.md, To switch it off**"
+    elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than all other parts together. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
     else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
   done < <(sort -u <<< "$left")
   if { is_on mail || is_on m365; } && ! jq -e '.values.companies // [] | length > 0' "$WORK/on.json" > /dev/null; then
@@ -230,7 +233,7 @@ parts() {
   no_parts
   if jq -e '(.on - ["vault"] | length) == 0 and (.values.companies // [] | length) == 0' "$WORK/on.json" > /dev/null; then say "- No part is on beside the server"; return 0; fi
   part_secrets
-  if is_on fraudlab; then
+  if has_job; then
     # A first start has pushed it already.
     [ -s "$WORK/setup.image" ] || push_setup
     setup_image "$(cat "$WORK/setup.image")"
@@ -240,6 +243,8 @@ parts() {
     if az deployment group show --resource-group "$GROUP" --name "purser-parts-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
       jq '{ settings: .settings.value, secrets: .secrets.value }' "$WORK/outputs.json" > "$WORK/made.json"
       say "- Parts in place: $(jq -r '.on - ["vault"] | join(", ")' "$WORK/on.json")"
+      # A server that is given this copy pays nothing while its tables are not there, so they are made before it. Made already: nothing changes.
+      if is_on auditCopy; then run_job purser-audit-copy 900 "The copy of the audit logs is not set up, and a server that asks it would pay nothing. The server that runs was not touched"; fi
       return 0
     fi
     sleep "$POLL"
@@ -406,7 +411,7 @@ remove_old_images() {
   only Microsoft.ContainerRegistry/registries
   registry=$(cat "$WORK/only")
   : > "$WORK/used"
-  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab; do
+  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy; do
     code=0
     case "$path" in
       */revisions) ask_all "Microsoft.App/$path" "$API_APP" "$WORK/uses.json" || code=$? ;;
