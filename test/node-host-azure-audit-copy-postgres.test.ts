@@ -166,6 +166,6 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
 
   it("no company id reaches the database as anything but a value", async () => {
     const s = await pgSession({ host: HOST, user: SERVER_ROLE, database: DATABASE, ...where() });
-    try { expect((await s.run([{ sql: NEWEST, values: ["x'; DROP TABLE purser_audit.chain; --"] }]))[0]!.rows).toEqual([["0", "0", "0".repeat(64)]]); } finally { s.close(); }
+    try { expect((await s.run([{ sql: NEWEST, values: ["x'; DROP TABLE purser_audit.chain; --"] }]))[0]!.rows).toEqual([["x'; DROP TABLE purser_audit.chain; --", "0", "0", "0".repeat(64)]]); } finally { s.close(); }
   });
 });

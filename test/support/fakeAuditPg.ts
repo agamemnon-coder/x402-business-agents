@@ -9,7 +9,7 @@ import type { Cert } from "./pgCert.js";
 
 const i32 = (n: number): Buffer => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
 const i16 = (n: number): Buffer => { const b = Buffer.alloc(2); b.writeInt16BE(n); return b; };
-export const msg = (type: string, body: Buffer | string = ""): Buffer => { const b = Buffer.from(body as string); return Buffer.concat([Buffer.from(type), i32(b.length + 4), b]); };
+export const msg = (type: string, body: Buffer | string = ""): Buffer => { const b = typeof body === "string" ? Buffer.from(body) : body; return Buffer.concat([Buffer.from(type), i32(b.length + 4), b]); };
 export const row = (...values: (string | null)[]): Buffer => msg("D", Buffer.concat([i16(values.length), ...values.flatMap((v) => (v === null ? [i32(-1)] : [i32(Buffer.byteLength(v)), Buffer.from(v)]))]));
 export const refused = (code: string): Buffer => msg("E", `SERROR\0VERROR\0C${code}\0Mmade up, and it repeats a value\0\0`);
 export const asks = (how: number): Buffer => msg("R", i32(how));
@@ -111,7 +111,7 @@ export class FakeAuditPg {
       out.push(BOUND);
       const [company = "", restart, seq, prev = "", hash = ""] = values;
       if (sql === RIGHTS) out.push(row(...this.rights), did("SELECT 1"));
-      else if (sql === NEWEST) { const n = this.newest(company); out.push(row(String(n.restart), String(n.seq), n.hash), did("SELECT 1")); }
+      else if (sql === NEWEST) { const n = this.newest(company); out.push(row(company, String(n.restart), String(n.seq), n.hash), did("SELECT 1")); }
       else if (sql === ADD) {
         const n = added.length ? { restart: added.at(-1)![1].restart, seq: added.at(-1)![1].seq, hash: added.at(-1)![1].hash } : this.newest(company);
         if (Number(restart) !== n.restart || Number(seq) !== n.seq + 1 || prev !== n.hash) return Buffer.concat([...out, refused("PU001"), READY]);

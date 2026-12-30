@@ -73,12 +73,12 @@ describe("the way in", () => {
     expect(s.open).toBe(true);
   });
   it.each([
-    ["has no TLS", () => { pg.tls = Buffer.from("N"); }, {}, "the server has no TLS"],
-    ["answers with an error before TLS", () => { pg.tls = refused("08P01"); }, {}, "more than its answer before TLS"],
-    ["is given words before TLS by someone in between", () => { pg.tls = Buffer.concat([Buffer.from("S"), asks(0), READY]); }, {}, "more than its answer before TLS"],
-    ["has a certificate for another name", () => undefined, { host: "third.postgres.database.azure.com" }, "TLS did not come about (ERR_TLS_CERT_ALTNAME_INVALID)"],
-    ["has a certificate nobody vouches for", () => undefined, { ca: undefined }, "TLS did not come about (DEPTH_ZERO_SELF_SIGNED_CERT)"],
-    ["never says a word", () => { pg.answers = false; }, {}, "no answer in time"],
+    ["has no TLS", (): void => { pg.tls = Buffer.from("N"); }, {}, "the server has no TLS"],
+    ["answers with an error before TLS", (): void => { pg.tls = refused("08P01"); }, {}, "more than its answer before TLS"],
+    ["is given words before TLS by someone in between", (): void => { pg.tls = Buffer.concat([Buffer.from("S"), asks(0), READY]); }, {}, "more than its answer before TLS"],
+    ["has a certificate for another name", (): void => undefined, { host: "third.postgres.database.azure.com" }, "TLS did not come about (ERR_TLS_CERT_ALTNAME_INVALID)"],
+    ["has a certificate nobody vouches for", (): void => undefined, { ca: undefined }, "TLS did not come about (DEPTH_ZERO_SELF_SIGNED_CERT)"],
+    ["never says a word", (): void => { pg.answers = false; }, {}, "no answer in time"],
   ] as const)("a server that %s never sees the token", async (_, make, o, words) => {
     make();
     const t = token(), got = vi.spyOn(t, "get");
@@ -93,20 +93,20 @@ describe("the way in", () => {
     expect(pg.started).toEqual([]);
   });
   it.each([
-    ["asks for nothing", () => { pg.how = Buffer.concat([asks(0), READY]); }, "without asking who we are"],
-    ["asks for a password it knows (SCRAM)", () => { pg.how = msg("R", Buffer.concat([Buffer.from([0, 0, 0, 10]), Buffer.from("SCRAM-SHA-256\0\0")])); }, "does not ask for an identity's token"],
-    ["asks for a password's MD5", () => { pg.how = msg("R", Buffer.from([0, 0, 0, 5, 1, 2, 3, 4])); }, "does not ask for an identity's token"],
-    ["offers another version of the protocol", () => { pg.how = msg("v", Buffer.alloc(8)); }, "at the sign-in"],
+    ["asks for nothing", (): void => { pg.how = Buffer.concat([asks(0), READY]); }, "without asking who we are"],
+    ["asks for a password it knows (SCRAM)", (): void => { pg.how = msg("R", Buffer.concat([Buffer.from([0, 0, 0, 10]), Buffer.from("SCRAM-SHA-256\0\0")])); }, "does not ask for an identity's token"],
+    ["asks for a password's MD5", (): void => { pg.how = msg("R", Buffer.from([0, 0, 0, 5, 1, 2, 3, 4])); }, "does not ask for an identity's token"],
+    ["offers another version of the protocol", (): void => { pg.how = msg("v", Buffer.alloc(8)); }, "at the sign-in"],
   ])("a server that %s is not the one meant, and does not get the token", async (_, make, words) => {
     make();
     await expect(session()).rejects.toThrow(words);
     expect(pg.tokens).toEqual([]);
   });
   it.each([
-    ["asks for more after the token", () => { pg.welcome = Buffer.concat([asks(3)]); }, "asked for more"],
-    ["is not ready after it", () => { pg.welcome = Buffer.concat([asks(0), msg("Z", "T")]); }, "after the sign-in"],
-    ["says nothing after it", () => { pg.welcome = Buffer.alloc(0); }, "no answer in time"],
-    ["never stops talking", () => { pg.welcome = Buffer.concat([asks(0), ...Array.from({ length: 60 }, () => msg("N", Buffer.alloc(10_000)))]); }, "too long"],
+    ["asks for more after the token", (): void => { pg.welcome = Buffer.concat([asks(3)]); }, "asked for more"],
+    ["is not ready after it", (): void => { pg.welcome = Buffer.concat([asks(0), msg("Z", "T")]); }, "after the sign-in"],
+    ["says nothing after it", (): void => { pg.welcome = Buffer.alloc(0); }, "no answer in time"],
+    ["never stops talking", (): void => { pg.welcome = Buffer.concat([asks(0), ...Array.from({ length: 60 }, () => msg("N", Buffer.alloc(10_000)))]); }, "too long"],
   ])("a server that %s is left", async (_, make, words) => {
     make();
     await expect(session()).rejects.toThrow(words);
@@ -139,8 +139,8 @@ describe("what a real PostgreSQL 16 sent", () => {
   it("is read as what it says", async () => {
     pg.welcome = real("sign_in").subarray(9);
     expect(await answer(real("rights"), [{ sql: RIGHTS }])).toEqual([{ rows: [["false", "6"]], did: "SELECT 1" }]);
-    expect(await answer(real("nothing_yet"), one)).toEqual([{ rows: [["0", "0", Z]], did: "SELECT 1" }]);
-    expect(await answer(real("newest"), one)).toEqual([{ rows: [["0", "2", B]], did: "SELECT 1" }]);
+    expect(await answer(real("nothing_yet"), one)).toEqual([{ rows: [["t_recorded1", "0", "0", Z]], did: "SELECT 1" }]);
+    expect(await answer(real("newest"), one)).toEqual([{ rows: [["t_recorded1", "0", "2", B]], did: "SELECT 1" }]);
     expect(await answer(real("two_added"), two)).toEqual([{ rows: [], did: "INSERT 0 1" }, { rows: [], did: "INSERT 0 1" }]);
     await expect(answer(real("not_next"), two)).rejects.toMatchObject({ name: "PgRefused", code: "PU001", message: "the database refused it (PU001)" });
     await expect(answer(real("not_allowed"), [{ sql: "DELETE FROM purser_audit.chain" }])).rejects.toMatchObject({ code: "42501" });
@@ -153,7 +153,7 @@ describe("what a real PostgreSQL 16 sent", () => {
     await vi.waitFor(() => { expect(pg.asked).toHaveLength(1); });
     // Through the stand-in's own socket, a byte at a time.
     for (const b of real("newest")) pg.say(Buffer.from([b]));
-    expect(await done).toEqual([{ rows: [["0", "2", B]], did: "SELECT 1" }]);
+    expect(await done).toEqual([{ rows: [["t_recorded1", "0", "2", B]], did: "SELECT 1" }]);
   });
 
   it("cut off anywhere, it is no answer", async () => {
@@ -185,7 +185,7 @@ describe("what a real PostgreSQL 16 sent", () => {
 });
 
 describe("what is no answer", () => {
-  const ask = [{ sql: NEWEST, values: [CO] }], good = row("0", "0", "0".repeat(64));
+  const ask = [{ sql: NEWEST, values: [CO] }], good = row(CO, "0", "0", "0".repeat(64));
   it.each([
     ["a message of a length that cannot be", Buffer.from([0x31, 0, 0, 0, 3]), "no message of PostgreSQL's"],
     ["a negative length", Buffer.from([0x31, 0xff, 0xff, 0xff, 0xff]), "no message of PostgreSQL's"],
@@ -211,11 +211,22 @@ describe("what is no answer", () => {
   it("notices and settings in between are passed over; a refusal leaves the connection as it was", async () => {
     const s = await session();
     pg.instead = (_, own) => Buffer.concat([msg("N", "SNOTICE\0\0"), PARSED, msg("S", "TimeZone\0UTC\0"), own().subarray(PARSED.length)]);
-    expect((await s.run(ask))[0]!.rows).toEqual([["0", "0", "0".repeat(64)]]);
+    expect((await s.run(ask))[0]!.rows).toEqual([[CO, "0", "0", "0".repeat(64)]]);
     pg.instead = () => Buffer.concat([PARSED, BOUND, refused("57014"), READY]);
     await expect(s.run(ask)).rejects.toBeInstanceOf(PgRefused);
     pg.instead = null;
     expect(await s.run(ask)).toHaveLength(1);
+  });
+  it("words nobody asked for are never taken for the next answer: the connection is left, and the question asked on a new one", async () => {
+    const s = await session();
+    await s.run(ask);
+    pg.say(Buffer.concat([PARSED, BOUND, row(CO, "0", "7", "a".repeat(64)), did("SELECT 1"), READY]));
+    await new Promise((ok) => setTimeout(ok, 50));
+    await expect(s.run(ask)).rejects.toThrow("spoke without being asked");
+    const db = ledgers.make(CO, 1), c = await copy().follow(CO, db);
+    pg.say(Buffer.concat([PARSED, BOUND, row(CO, "0", "7", "a".repeat(64)), did("SELECT 1"), READY]));
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(await c.refusal()).toBeNull();
   });
   it("two questions at once, and a value with a zero byte in the statement, are refused here", async () => {
     const s = await session(), first = s.run(ask);
@@ -270,6 +281,9 @@ describe("the ledger and its copy", () => {
     db.exec("DROP TRIGGER audit_log_no_update; UPDATE audit_log SET actor = 'human' WHERE seq = 7");
     expect(await c.refusal()).toBe(BROKEN_WORDS);
     expect(pg.newest(CO)).toEqual(top);
+    // Words that are no JSON at all: the same.
+    db.exec("UPDATE audit_log SET payload_json = 'cut off {' WHERE seq = 7");
+    expect(await c.refusal()).toBe(BROKEN_WORDS);
   });
   it("a row of another company in this ledger is not copied", async () => {
     const mine = ledgers.make(CO, 0), c = await copy().follow(CO, mine);
@@ -304,16 +318,17 @@ describe("a copy that does not answer", () => {
     expect(await c.refusal()).toBe(UNREAD_WORDS);
   };
   it.each([
-    ["is silent", () => { pg.instead = () => null; }],
-    ["is gone", () => { pg.tls = Buffer.from("N"); pg.cut(); }],
-    ["refuses the question", () => { pg.instead = () => Buffer.concat([PARSED, BOUND, refused("57014"), READY]); }],
-    ["is full, and only reads", () => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, refused("25006"), READY]) : own()); }],
-    ["says that it took no row", () => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, did("INSERT 0 0"), READY]) : own()); }],
-    ["answers with no row", () => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, did("SELECT 0"), READY]) : own()); }],
-    ["answers with two", () => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row("0", "0", "0".repeat(64)), row("0", "0", "0".repeat(64)), did("SELECT 2"), READY]) : own()); }],
-    ["answers with nothing in the row", () => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(null, null, null), did("SELECT 1"), READY]) : own()); }],
-    ["answers with a row that is none", () => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row("0", "-1", "0".repeat(64)), did("SELECT 1"), READY]) : own()); }],
-    ["answers row 0 with a hash", () => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row("0", "0", "a".repeat(64)), did("SELECT 1"), READY]) : own()); }],
+    ["is silent", (): void => { pg.instead = () => null; }],
+    ["is gone", (): void => { pg.tls = Buffer.from("N"); pg.cut(); }],
+    ["refuses the question", (): void => { pg.instead = () => Buffer.concat([PARSED, BOUND, refused("57014"), READY]); }],
+    ["is full, and only reads", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, refused("25006"), READY]) : own()); }],
+    ["says that it took no row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, did("INSERT 0 0"), READY]) : own()); }],
+    ["answers with no row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, did("SELECT 0"), READY]) : own()); }],
+    ["answers with two", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(CO, "0", "0", "0".repeat(64)), row(CO, "0", "0", "0".repeat(64)), did("SELECT 2"), READY]) : own()); }],
+    ["answers with nothing in the row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(null, null, null, null), did("SELECT 1"), READY]) : own()); }],
+    ["answers with a row that is none", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(CO, "0", "-1", "0".repeat(64)), did("SELECT 1"), READY]) : own()); }],
+    ["answers about another company", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row("t_another001", "0", "2", pg.newest(CO).hash), did("SELECT 1"), READY]) : own()); }],
+    ["answers row 0 with a hash", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(CO, "0", "0", "a".repeat(64)), did("SELECT 1"), READY]) : own()); }],
   ])("one that %s: nothing is paid", async (_, make) => { await never(make); });
 
   it("opens the engine all the same, says so once, and pays again once it answers", async () => {
@@ -381,6 +396,23 @@ describe("a copy that does not answer", () => {
     expect(await c.refusal()).toBe(UNREAD_WORDS);
     await c.after();
   });
+  it("one company's broken ledger, or its many rows, keep no other company from paying", async () => {
+    const one = copy(), bad = ledgers.make(CO, 1), good = ledgers.make("t_healthy001", 1), b = await one.follow(CO, bad), g = await one.follow("t_healthy001", good);
+    const broken = vi.spyOn(bad, "prepare").mockImplementation(() => { throw new Error("its file is closed"); });
+    ledgers.write(good, 1);
+    const [no, yes] = await Promise.all([b.refusal(), g.refusal()]);
+    expect([no, yes]).toEqual([UNREAD_WORDS, null]);
+    ledgers.write(good, 1);
+    await g.after();
+    expect(pg.newest("t_healthy001").seq).toBe(3);
+
+    broken.mockRestore();
+    ledgers.write(bad, 4_500);
+    const order: string[] = [];
+    await Promise.all([b.refusal().then((x) => { expect(x).toBeNull(); order.push("many"); }), g.refusal().then((x) => { expect(x).toBeNull(); order.push("other"); })]);
+    expect(order).toEqual(["other", "many"]);
+    expect(pg.newest(CO)).toEqual({ restart: 0, ...newest(bad) });
+  }, 30_000);
 });
 
 describe("a host without a copy", () => {

@@ -16,8 +16,8 @@ export const DATABASE = "purser_audit";
 /** The server's own role in it, tied to its managed identity by the setup (./auditCopySetup.ts). */
 export const SERVER_ROLE = "purser_server";
 
-/** The newest row kept of a company, or where a person let it go on; row 0 and the hash of nothing where there is neither. Always one row. */
-export const NEWEST = `SELECT coalesce(a.restart, 0)::text, coalesce(c.seq, a.seq, 0)::text, coalesce(c.row_hash, a.row_hash, repeat('0', 64))
+/** Whose, and the newest row kept of it, or where a person let it go on; row 0 and the hash of nothing where there is neither. Always one row. */
+export const NEWEST = `SELECT q.company, coalesce(a.restart, 0)::text, coalesce(c.seq, a.seq, 0)::text, coalesce(c.row_hash, a.row_hash, repeat('0', 64))
 FROM (SELECT $1::text AS company) AS q
 LEFT JOIN LATERAL (SELECT x.restart, x.seq, x.row_hash FROM purser_audit.accepted AS x WHERE x.company = q.company ORDER BY x.restart DESC LIMIT 1) AS a ON true
 LEFT JOIN LATERAL (SELECT y.seq, y.row_hash FROM purser_audit.chain AS y WHERE y.company = q.company AND y.restart = coalesce(a.restart, 0) ORDER BY y.seq DESC LIMIT 1) AS c ON true`;

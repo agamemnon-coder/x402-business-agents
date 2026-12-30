@@ -88,8 +88,11 @@ class Reader {
     socket.on("close", () => { this.end(new Error("the connection was closed")); });
   }
 
-  /** What one question may bring, counted anew. What came unasked before it counts too. */
-  begin(): void { this.left = MAX_ANSWER - this.had.length; }
+  /** Before a question: what it may bring, counted anew. Whatever is here already is no answer to it, and may be one to another. */
+  begin(): void {
+    if (this.had.length) this.end(new Error("the server spoke without being asked"));
+    this.left = MAX_ANSWER;
+  }
 
   next(): Promise<Message> {
     if (this.want) throw new Error("two readers of one connection");

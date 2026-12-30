@@ -20,10 +20,10 @@ param subnetPrefix string = '10.80.1.0/28'
 param appsPrefix string = '10.80.0.0/26'
 @description('The registry the job\'s image is in.')
 param registryName string
-@description('How many days the server can be put back to an earlier moment, as a new server beside it.')
+@description('How many days the server can be put back to an earlier moment, as a new server beside it. More days are more backup to store: what does not fit in 32 GB is paid for.')
 @minValue(7)
 @maxValue(35)
-param backupDays int = 35
+param backupDays int = 7
 param tags object = {
   app: 'purser-cloud'
   purpose: 'sandbox, test money only'

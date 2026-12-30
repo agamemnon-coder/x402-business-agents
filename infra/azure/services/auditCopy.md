@@ -98,7 +98,8 @@ List prices for Sweden Central before VAT, from Microsoft's [retail price list](
 | Server B1ms (1 core, 2 GB), 0.0181 euro an hour | 13.21 euro |
 | 32 GB storage, the smallest, 0.1248 euro a GB | 3.99 euro |
 | Private DNS zone | 0.46 euro |
-| Backups up to 32 GB, the subnet, its rules, the identity | 0 |
+| Backups of seven days, [up to 32 GB](https://learn.microsoft.com/azure/postgresql/backup-restore/concepts-backup-restore#backup-storage-cost); beyond that 0.0939 euro a GB. How much an idle server makes was not measured | 0 |
+| The subnet, its rules, the identity | 0 |
 | **Together** | **17.66 euro** (19.41 dollars) |
 
 A row takes about 260 bytes with its index (measured on PostgreSQL 16), so 32 GB is some hundred million rows. The server [starts again by itself seven

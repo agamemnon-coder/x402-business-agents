@@ -80,8 +80,8 @@ export const OPEN_WORDS = `the copy of this company's log outside this server co
 export const UNREAD_WORDS = `Purser could not ask the copy of this company's log that is kept outside this server, so it cannot tell whether these records are the newest. ${WAITS} until it can; try again in a few minutes`;
 
 /** An answer of the database, as it must be; anything else is no answer. */
-const Newest = z.tuple([z.string().regex(/^\d{1,9}$/), z.string().regex(/^\d{1,15}$/), z.string().regex(/^[0-9a-f]{64}$/)])
-  .transform(([restart, seq, hash]) => ({ restart: Number(restart), seq: Number(seq), hash }))
+const Newest = z.tuple([z.string(), z.string().regex(/^\d{1,9}$/), z.string().regex(/^\d{1,15}$/), z.string().regex(/^[0-9a-f]{64}$/)])
+  .transform(([company, restart, seq, hash]) => ({ company, restart: Number(restart), seq: Number(seq), hash }))
   .refine((r) => (r.seq === 0) === (r.hash === GENESIS));
 type Newest = z.infer<typeof Newest>;
 
@@ -90,7 +90,8 @@ export async function newestOf(s: PgSession, company: string): Promise<Newest> {
   const [done] = await s.run([{ sql: NEWEST, values: [company] }]);
   if (done?.rows.length !== 1) throw new Error("the copy did not say which row is its newest");
   const read = Newest.safeParse(done.rows[0]);
-  if (!read.success) throw new Error("the copy's newest row could not be read");
+  // Whose row it is comes with it: an answer about another company is no answer.
+  if (!read.success || read.data.company !== company) throw new Error("the copy's newest row could not be read");
   return read.data;
 }
 
@@ -100,8 +101,8 @@ export interface AuditCopyOptions extends Pick<PgOptions, "ca" | "address" | "po
   now?: () => number;
 }
 
-/** Rows in one go, and goes in one question: what is left then is copied by the next one. */
-const ROWS = 200, GOES = 500;
+/** Rows in one go, and goes in one turn: a company with many rows to copy then lets the others have theirs. */
+const ROWS = 200, GOES = 20;
 /** After no answer, what is not a payment leaves the copy alone for this long, so a person does not wait for it each time. */
 const LEAVE_MS = 15_000;
 /** A connection nobody used for so long is closed. */
@@ -109,6 +110,10 @@ const IDLE_MS = 60_000;
 
 /** The copy is not one that only grows. */
 class NotKept extends Error {}
+/** This company's own ledger could not be read: that says nothing about the copy, nor about another company. */
+class LedgerUnread extends Error {}
+/** There are rows left to copy: another turn. */
+const MORE = Symbol("more");
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : "unknown");
 
@@ -151,6 +156,7 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
           failed = null;
           return answer;
         } catch (e) {
+          if (e instanceof LedgerUnread) throw e;
           drop();
           if (kept) continue;
           failures++;
@@ -176,24 +182,30 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
       logEvent(level, event, { tenant: company, why, ...more });
     };
 
+    const own = <T>(read: () => T): T => { try { return read(); } catch (e) { throw new LedgerUnread(`the ledger could not be read: ${words(e)}`); } };
+    const follows = (rows: AuditRowStored[], from: Newest): boolean => {
+      // A row whose words are no JSON any more cannot even be hashed.
+      try { return verifyAuditRowsFrom(rows, { seq: from.seq, head: from.hash, tenant: ledgerTag(db) }).ok; } catch { return false; }
+    };
+
     /** Compares, then adds what the copy lacks: why this ledger is not the one that was copied, or null once every row of it is in the copy. */
-    async function bring(s: PgSession): Promise<string | null> {
+    async function bring(s: PgSession): Promise<string | null | typeof MORE> {
       let copy = await newestOf(s, company), clashes = 0;
       const refuse = (what: string, why: string): string => {
-        const e = end();
+        const e = own(end);
         upTo = null;
         tell("error", "audit_copy_refused", what, { restart: copy.restart, copy_row: copy.seq, copy_hash: copy.hash, ledger_row: e.seq, ledger_hash: e.hash });
         return why;
       };
       for (let go = 0; go < GOES; go++) {
-        const here = hashAt(copy.seq);
-        if (here === null) return refuse("older", olderWords(copy.seq, end().seq));
-        if (here !== copy.hash) return refuse("other", otherWords(copy.seq));
-        const rows = db.prepare("SELECT * FROM audit_log WHERE seq > ? ORDER BY seq LIMIT ?").all(copy.seq, ROWS) as AuditRowStored[];
-        if (!rows.length) { upTo = { seq: copy.seq, hash: copy.hash }; return null; }
+        const { seq } = copy, here = own(() => hashAt(seq));
+        if (here === null) return refuse("older", olderWords(seq, own(end).seq));
+        if (here !== copy.hash) return refuse("other", otherWords(seq));
+        const rows = own(() => db.prepare("SELECT * FROM audit_log WHERE seq > ? ORDER BY seq LIMIT ?").all(seq, ROWS) as AuditRowStored[]);
+        if (!rows.length) { upTo = { seq, hash: copy.hash }; return null; }
         // Only rows that say what their hashes say are copied, each hashed again here.
-        if (!verifyAuditRowsFrom(rows, { seq: copy.seq, head: copy.hash, tenant: ledgerTag(db) }).ok) return refuse("broken", BROKEN_WORDS);
-        if (go === 0 && copy.seq === 0 && copy.restart === 0) logEvent("info", "audit_copy_begun", { tenant: company, rows: end().seq });
+        if (!follows(rows, copy)) return refuse("broken", BROKEN_WORDS);
+        if (seq === 0 && copy.restart === 0) logEvent("info", "audit_copy_begun", { tenant: company, rows: own(end).seq });
         try {
           const done = await s.run(rows.map((r) => ({ sql: ADD, values: [company, String(copy.restart), String(r.seq), r.prev_hash, r.row_hash] })));
           if (done.length !== rows.length || done.some((d) => d.did !== "INSERT 0 1")) throw new Error("the copy did not say that it took the rows");
@@ -205,13 +217,14 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
           copy = await newestOf(s, company);
         }
       }
-      throw new Error("the copy is still being filled");
+      return MORE;
     }
 
     /** null: all is well. Never throws. */
     const refusal = async (): Promise<string | null> => {
       try {
-        const why = await inTurn(bring);
+        let why = await inTurn(bring);
+        while (why === MORE) why = await inTurn(bring);
         if (why === null && said) { said = ""; logEvent("info", "audit_copy_agrees", { tenant: company, row: upTo?.seq }); }
         return why;
       } catch (e) {
