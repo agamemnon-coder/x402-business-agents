@@ -171,6 +171,7 @@ const LEFT_OUT: Record<string, string> = {
   sign_in_places: "from which browser and country a listed person signed in: it opens nothing, a new one asks for the passkey again (cloud/src/newPlace.ts)",
   session_places: "where a listed person's session was signed in; the session itself ends within a day (cloud/src/newPlace.ts)",
   approval_browsers: "on which browser a payment was signed, as a mark: it opens and approves nothing (cloud/src/sameBrowser.ts)",
+  oauth_revocations: "a connection the company ended: what is kept only asks the provider to end it too, and goes within days (cloud/src/connectEnd.ts)",
   key_renewals: "the hash of the next secret of an API key, which is listed: it opens nothing until the key itself takes it",
   sync_channel_keys: "the public keys of the company's own runner: it pushes with an API key, which is listed",
   // 25 Dec 2026, with the governance and the engine's feed.

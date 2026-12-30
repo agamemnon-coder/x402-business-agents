@@ -14,7 +14,7 @@ import { kybOf, KybRefused } from "./pilotKyb.js";
 import { aadOf, SealError } from "./sealed.js";
 import { openContents } from "./sealedContent.js";
 import { OWN_CONTENT, SEALED_CONTENT, type ContentTable } from "./sealedContentColumns.js";
-import { fieldKeyring, openFieldOrNull, papersUnderOwnKey, SEALED_FIELDS, type SealedTable } from "./sealedFields.js";
+import { fieldKeyring, openFieldOrNull, papersUnderOwnKey, SEALED_FIELDS, TOKEN_FIELDS, type SealedTable } from "./sealedFields.js";
 import { filesAtRest } from "./sealedFilesView.js";
 import type { Blobs, Sql } from "./store.js";
 import { openPlatform } from "./tenantDek.js";
@@ -112,16 +112,14 @@ async function secrets(sql: Sql, tenantId: string, waits: WaitsFor): Promise<Enc
     for (const r of await newest(sql, tenantId, table, col)) if ((await openFieldOrNull(table, tenantId, r.id, r.v, sql)) === null) k.does_not_open++;
   }
   const ring = await fieldKeyring().catch(() => null);
-  for (const table of ["oauth_connections", "books_connections"]) {
-    for (const [col, field] of [["access_sealed", "access"], ["refresh_sealed", "refresh"]] as const) {
-      const n = await column(sql, tenantId, table, col);
-      k.encrypted += n.encrypted; k.readable += n.readable;
-      for (const r of await newest(sql, tenantId, table, col, "provider")) {
-        const aad = aadOf(tenantId, r.id, field);
-        try {
-          await openForTenant(tenantId, "oauth", r.v, aad, async () => { if (!ring) throw new SealError("no key"); return openPlatform(sql, ring, tenantId, "oauth", r.v, aad); });
-        } catch (e) { if (!(e instanceof SealError)) throw e; k.does_not_open++; }
-      }
+  for (const [table, col, field] of TOKEN_FIELDS) {
+    const n = await column(sql, tenantId, table, col);
+    k.encrypted += n.encrypted; k.readable += n.readable;
+    for (const r of await newest(sql, tenantId, table, col, "provider")) {
+      const aad = aadOf(tenantId, r.id, field);
+      try {
+        await openForTenant(tenantId, "oauth", r.v, aad, async () => { if (!ring) throw new SealError("no key"); return openPlatform(sql, ring, tenantId, "oauth", r.v, aad); });
+      } catch (e) { if (!(e instanceof SealError)) throw e; k.does_not_open++; }
     }
   }
   return { ...k, waits_for: k.readable ? waits : null };

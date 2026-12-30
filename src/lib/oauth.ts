@@ -242,6 +242,7 @@ export async function revokeToken(f: typeof fetch, p: OAuthProvider, c: OAuthCli
     method: "POST",
     headers: { "content-type": p.revokeJson ? "application/json" : "application/x-www-form-urlencoded", accept: "application/json", ...(basic ? { authorization: basicAuth(c) } : {}) },
     body: p.revokeJson ? JSON.stringify({ token }) : new URLSearchParams(basic ? { token } : { client_id: c.clientId, client_secret: c.clientSecret, token }).toString(),
+    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
   });
   if (!res.ok) throw new OAuthRefused(res.status, "", `${p.name} revoke`);
   return true;

@@ -2619,7 +2619,7 @@ async function connectionsView(q,one){const onPage=running();
      owner signs in at Airwallex or Moneybird and agrees there; Purser keeps the tokens sealed and never shows them. */""}
   async function drawConn(){
     const r=await api('/v1/connect');
-    const offered=(r.connections||[]).filter(x=>x.offered||x.status==='connected');
+    const offered=(r.connections||[]).filter(x=>x.offered||x.status==='connected'||x.at_provider);
     if(!r.switched_on||!offered.length){conn.hidden=true;return}
     conn.hidden=false;const msg=el('div','');const kids=[el('h2','',t('cs.conn.title')),el('p','',t('cs.conn.lede'))];
     for(const x of offered){
@@ -2629,9 +2629,11 @@ async function connectionsView(q,one){const onPage=running();
       kids.push(el('h2','sub-h',tk('cs.conn.name.'+x.provider,x.provider)),dl(rows));
       ${/* Xero: the company's supplier invoices as draft bills in its own organisation; a person approves them in Xero. */""}
       if(x.status==='connected'&&x.provider==='xero'){const px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');px.onclick=async()=>{px.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body:{}});msg.replaceChildren(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length,remaining:o.remaining}),o.failed.length?'bad':'ok'),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+f.reason,'bad')),...(o.held&&o.held.length?[note(t('cs.conn.xero_held',idsOf(o.held,o.held.length)),'bad')]:[]))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{px.disabled=false}};kids.push(el('div','row2',[px]),note(t('cs.conn.xero_drafts')))}
+      ${/* Ended here and not confirmed by the provider: what Purser still does, and what a person can do there. */""}
+      if(x.at_provider){const a=x.at_provider,say={name:tk('cs.conn.name.'+x.provider,x.provider),since:stampDay(Date.parse(a.since)),until:a.until?stampDay(Date.parse(a.until)):''};kids.push(note(t('cs.conn.left.'+a.state,say)+' '+t('cs.conn.do.'+x.provider),a.state==='trying'?'info':'warn'))}
       if(!x.offered&&tk('cs.conn.unused.'+x.provider,''))kids.push(note(t('cs.conn.unused.'+x.provider)));
-      if(x.status==='connected'){const d=btn(t('cs.conn.disconnect'),'','x');d.onclick=async()=>{d.disabled=true;try{const o=await api('/v1/connect/'+x.provider,{method:'DELETE'});await drawConn();if(o.note)conn.append(note(o.note))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));d.disabled=false}};kids.push(el('div','row2',[d]))}
-      else{const g=btn(tk('cs.conn.connect.'+x.provider,x.provider),'primary','shield-check');g.onclick=async()=>{g.disabled=true;try{const o=await api('/v1/connect/'+x.provider+'/start',{method:'POST'});location.assign(o.url)}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));g.disabled=false}};kids.push(el('div','row2',[g]))}
+      if(x.status==='connected'){const d=btn(t('cs.conn.disconnect'),'','x');d.onclick=async()=>{d.disabled=true;try{await api('/v1/connect/'+x.provider,{method:'DELETE'});await drawConn()}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));d.disabled=false}};kids.push(el('div','row2',[d]))}
+      else if(x.offered){const g=btn(tk('cs.conn.connect.'+x.provider,x.provider),'primary','shield-check');g.onclick=async()=>{g.disabled=true;try{const o=await api('/v1/connect/'+x.provider+'/start',{method:'POST'});location.assign(o.url)}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));g.disabled=false}};kids.push(el('div','row2',[g]))}
     }
     if(connNote){msg.replaceChildren(note(connNote[0],connNote[1]));connNote=null}
     kids.push(note(t('cs.conn.keeps')),msg);conn.replaceChildren(...kids);

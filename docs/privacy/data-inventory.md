@@ -63,6 +63,7 @@ tables are also made by their module on first use.
 | `recovery_requests` | Owner recovery by two platform admins: the owner's id, the admins' key ids, the check made | Personal (ids), security | Security (f) | Unapproved: a day after expiry. Approved: a year | Daily job `pruneRecoveryRequests`; deleted at offboarding and the purge |
 | `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use, and at the latest by the daily job ([cloud/src/spentStates.ts](../../cloud/src/spentStates.ts), 24 December 2026); the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
+| `oauth_revocations` | A connection the company ended in Purser and whose provider has not confirmed it: which one, since when, how often it was asked, and the token that asks (sealed for this one use; nothing else reads it) | Credentials | Contract (b) | The token: until the provider confirms, 7 days at most. The line without it: 90 days | The cron ([cloud/src/connectEnd.ts](../../cloud/src/connectEnd.ts)); deleted at connecting again, closing, offboarding and the purge |
 
 ### Bookkeeping (statutory)
 
@@ -291,7 +292,7 @@ The secrets the database holds, and how (30 November):
 | What | Table, column | How it is held |
 |---|---|---|
 | API keys, enrolment secrets, OAuth states and codes, consent forms, visitor tokens | `api_keys.secret_sha256`, `enrolments.token_sha256`, `oauth_states.state_sha256`, `oauth_codes.code_sha256`, `oauth_consents.token_sha256`, `try_companies.visitor_sha256` | SHA-256 only |
-| The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `oauth_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
+| The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `oauth_revocations.token_sealed`, `oauth_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
 | The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
 | Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs, ntfy topic URLs | `alert_targets.target` | Sealed |
 | How somebody asked to be reached at the end of a pilot | `pilot_next.contact` | Sealed |

@@ -257,6 +257,9 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(rows(on).map(nameOf)).toEqual(["Your AI (connector tokens)", "Signed webhook", "Microsoft Teams"]);
     expect(rows(on).map((li) => statusOf(li))).toEqual([["Connected"], ["Connected"], ["Connected"]]);
     expect(rows(on).map((li) => find(li, (n) => n.tag === "a" && n.cls === "btn").map((a) => a.href)[0])).toEqual(["#/connections/claude", "#/connections/webhook", "#/connections/chat"]);
+    // Ended here and not confirmed by its provider yet: it stands there until it is, in words that do not say connected.
+    const left = find(render("en", { mine: [{ id: "xero", name: "Xero", status: "not_connected", detail: null, ending: "trying" }] }), (n) => n.cls.includes("cx-on"))[0]!;
+    expect(rows(left).map((li) => [nameOf(li), ...statusOf(li)])).toEqual([["Xero", "Ended here, not confirmed there yet"]]);
     // The platform's mail domain is not the company's doing: the inbox is not "connected" here.
     expect(text(on)).not.toContain("acme@in.cloud.test");
     expect(text(find(render("en", { mine: [] }), (n) => n.cls === "sub cx-empty")[0]!)).toBe("Nothing connected yet. A good first step: connect your books, below.");

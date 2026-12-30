@@ -73,6 +73,7 @@ import { pruneBaselines } from "./guardBaselines.js";
 import { startDue } from "./looseningWait.js";
 import { landLeaves } from "./eraseNow.js";
 import type { ConnectEnv } from "./connect.js";
+import { endLeftConnections } from "./connectEnd.js";
 import type { OidcEnv } from "./oidc.js";
 import type { AlertProviders } from "./alerts.js";
 import { mailOf } from "./mailOut.js";
@@ -572,6 +573,14 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // Connections ended in Purser that their provider has not confirmed (./connectEnd.ts): asked again. Only ends access,
+    // so also during the platform freeze.
+    const leftConnections = async () => {
+      try {
+        const r = await endLeftConnections(env.sql, env.connect, new Date());
+        if (r.asked || r.given_up) logEvent(r.given_up ? "warn" : "info", "oauth_ends_asked", r);
+      } catch (e) { logEvent("error", "oauth_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The approval keys of companies that closed while their engine was away (./closing.ts): only removes, so also
     // during the platform freeze.
     const closedKeys = async () => {
@@ -633,7 +642,7 @@ export default {
       await edge("key_models_error", async () => { asked = (await readKeyModels(env.sql, env.outbound!, new Date(), {}, "again")) !== null; });
       if (!asked) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }, "again"));
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await leftConnections(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
     // The daily run (Purser Cloud) or the hourly one, the only one of purser-try, whose guard passes here and nowhere else.
     // Cloudflare ends a run at 15 minutes, so the jobs that open every company's engine or read much come after the guard. Only
     // this goes before it: the wipe of the visitors' companies, due every hour whatever else happens, and what starts by itself
@@ -662,6 +671,7 @@ export default {
     if (!frozen) await drip();
     await recoveryRevocations();
     await closedKeys();
+    await leftConnections();
     // An emergency act nobody looked back on within three days (./platformActs.ts): it only tells, so also while the freeze
     // it is about still stands, and before the alarms go out.
     await edge("look_backs_failed", () => alarmLookBacks(env.sql, new Date()));

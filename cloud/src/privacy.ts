@@ -395,6 +395,7 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
     { sql: "DELETE FROM oauth_connections WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "DELETE FROM oauth_revocations WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [tenantId] },
     // The approvers' push devices and the company's Slack and Teams links (22 Dec 2026): no push goes to a company that is
     // gone, and its chat workspace can be linked by the company that uses it next.
@@ -566,7 +567,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
 export const EDGE_TENANT_TABLES = ["company_quotas", "api_key_bindings", "sign_in_places", "session_places", "approval_browsers", "cfo_old_passkeys", "key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "approval_log_anchors", "approval_log_leaves", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "runner_ended", "key_renewals", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
-export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
+export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oauth_revocations", "oidc_states", "tenant_deks"] as const;
 
 /**
  * Tables that name the company in a column called `tenant`, not `tenant_id` (review, 21 Dec): the deployment's daily

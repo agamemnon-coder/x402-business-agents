@@ -1,0 +1,84 @@
+// The end of a connection at its provider (30 Dec 2026). Disconnecting ends the connection in Purser at once; the provider
+// is then asked to end it too (RFC 7009, where it documents an endpoint). When it does not confirm, the token that asks is
+// kept for KEEP_DAYS, sealed for this one use, and asked with again by itself (the Worker's cron) until the provider
+// confirms or the days are over; then it is deleted. What is left to do stands on the accounts page until then.
+//
+// Nothing else can use what is kept: it is in a table of its own that no other code reads, and it is sealed with a field
+// name of its own ("revoke"), so put back in a connection it does not open as that connection's token (./sealed.ts aadOf).
+import { OAUTH_PROVIDERS, revokeToken, type OAuthProviderName } from "../../src/lib/oauth.js";
+import { ringOf, seal, unseal, type ConnectEnv } from "./connect.js";
+import { logEvent } from "./log.js";
+import { aadOf } from "./sealed.js";
+import type { Sql, SqlValue } from "./store.js";
+
+/** How long Purser goes on asking a provider that does not confirm. */
+export const KEEP_DAYS = 7;
+/** How long the page goes on saying what a person still has to do at the provider themselves. */
+export const SAY_DAYS = 90;
+const DAY_MS = 86_400_000, FIRST_MS = 5 * 60_000;
+/** Rows one run asks for: each may take a provider's full time-out. */
+const A_RUN = 10;
+/** The next try: after 5 minutes, then four times as long each time, once a day at most. */
+const nextAfter = (tries: number) => Math.min(FIRST_MS * 4 ** tries, DAY_MS);
+
+interface Kept { tenant_id: string; provider: OAuthProviderName; token_sealed: string; tries: number; next_at: number; keep_until: number; since: string }
+type Stmt = { sql: string; params: SqlValue[] };
+
+/** The row that keeps what is needed to ask again; without a token (it did not open) only that a person has to do it. */
+export async function keepToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, token: string | null, now: Date): Promise<Stmt> {
+  const sealed = token === null ? null : await seal(sql, await ringOf(env), tenantId, token, aadOf(tenantId, provider, "revoke")).catch(() => null);
+  const iso = now.toISOString();
+  return {
+    sql: `INSERT INTO oauth_revocations (tenant_id, provider, token_sealed, tries, next_at, keep_until, since, given_up_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)
+      ON CONFLICT (tenant_id, provider) DO UPDATE SET token_sealed = excluded.token_sealed, tries = 0, next_at = excluded.next_at, keep_until = excluded.keep_until, since = excluded.since, given_up_at = excluded.given_up_at`,
+    params: [tenantId, provider, sealed, now.getTime() + FIRST_MS, now.getTime() + KEEP_DAYS * DAY_MS, iso, sealed === null ? iso : null],
+  };
+}
+
+/** Nothing is left to end: the provider confirmed, or the company connected again (asking now could end the new connection too). */
+export const nothingToEnd = (sql: Sql, tenantId: string, provider: OAuthProviderName) => sql.run("DELETE FROM oauth_revocations WHERE tenant_id = ? AND provider = ?", [tenantId, provider]);
+
+/** What is left to do at the provider: null when nothing is. `until`: how long Purser itself goes on asking. */
+export interface AtProvider { state: "trying" | "given_up" | "by_hand"; since: string; until: string | null }
+export async function leftAtProvider(sql: Sql, tenantId: string, provider: OAuthProviderName, ended: { reason: string | null; at: string } | null, now: Date): Promise<AtProvider | null> {
+  const r = await sql.first<{ since: string; keep_until: number; given_up_at: string | null }>("SELECT since, keep_until, given_up_at FROM oauth_revocations WHERE tenant_id = ? AND provider = ?", [tenantId, provider]);
+  if (r) return r.given_up_at === null ? { state: "trying", since: r.since, until: new Date(r.keep_until).toISOString() } : { state: "given_up", since: r.since, until: null };
+  // A provider without a way for an app to end it: only a person can, and the page says so for a while.
+  if (ended?.reason === "owner" && !OAUTH_PROVIDERS[provider].revokeUrl && now.getTime() - Date.parse(ended.at) < SAY_DAYS * DAY_MS) return { state: "by_hand", since: ended.at, until: null };
+  return null;
+}
+
+/**
+ * The cron's step, over every company: asks again where it is time, one row at a time and each claimed first, so two runs
+ * never ask with the same token at once. A row past its days loses its token; what it says goes SAY_DAYS later. A provider
+ * that does not answer is asked no more in this run. Only ends connections, so it also runs during the platform freeze.
+ */
+export async function endLeftConnections(sql: Sql, env: ConnectEnv | undefined, now: Date): Promise<{ asked: number; ended: number; given_up: number }> {
+  const out = { asked: 0, ended: 0, given_up: 0 }, ms = now.getTime();
+  out.given_up = (await sql.run("UPDATE oauth_revocations SET token_sealed = NULL, given_up_at = ? WHERE token_sealed IS NOT NULL AND keep_until <= ?", [now.toISOString(), ms])).changes;
+  await sql.run("DELETE FROM oauth_revocations WHERE given_up_at < ?", [new Date(ms - SAY_DAYS * DAY_MS).toISOString()]);
+  if (!env) return out;
+  const away = new Set<string>();
+  for (const r of await sql.all<Kept>("SELECT tenant_id, provider, token_sealed, tries, next_at, keep_until, since FROM oauth_revocations WHERE token_sealed IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?", [ms, A_RUN])) {
+    if (away.has(r.provider)) continue;
+    // Not while the company makes this connection again: the provider may end every connection of the person who asks.
+    const claimed = await sql.run(`UPDATE oauth_revocations SET tries = tries + 1, next_at = ? WHERE tenant_id = ? AND provider = ? AND next_at = ? AND token_sealed = ?
+      AND NOT EXISTS (SELECT 1 FROM oauth_states s WHERE s.tenant_id = oauth_revocations.tenant_id AND s.provider = oauth_revocations.provider AND s.expires_at > ?)`,
+    [ms + nextAfter(r.tries + 1), r.tenant_id, r.provider, r.next_at, r.token_sealed, ms]);
+    if (claimed.changes !== 1) continue;
+    out.asked++;
+    const done = await askToEnd(sql, env, r.tenant_id, r.provider, r.token_sealed);
+    if (done) { await nothingToEnd(sql, r.tenant_id, r.provider); out.ended++; } else away.add(r.provider);
+    logEvent(done ? "info" : "warn", "oauth_end_asked_again", { tenant: r.tenant_id, provider: r.provider, done, tries: r.tries + 1 }, now);
+  }
+  return out;
+}
+
+/** Asks the provider with what is kept. False for any other answer than its confirmation, and when the token does not open now. */
+async function askToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, sealed: string): Promise<boolean> {
+  const client = env.clients[provider];
+  if (!client) return false;
+  try {
+    return await revokeToken(env.fetch, OAUTH_PROVIDERS[provider], client, await unseal(sql, await ringOf(env), tenantId, sealed, aadOf(tenantId, provider, "revoke")));
+  } catch { return false; }
+}

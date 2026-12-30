@@ -106,12 +106,12 @@ function connectionsViewOf(cat,t,tk,el,o){
   const none=el('p','sub cx-none',t('cs.cx.no_match'));none.hidden=true;
   const kids=[el('div','cx-find',[search]),none];
   ${/* Connected: the company's own rows, connected; a reader who may not see them is told that, and nothing more. */""}
-  const on=mine?mine.filter((r)=>r.status==='connected'&&CX_MINE[r.id]):[];
+  const on=mine?mine.filter((r)=>(r.status==='connected'||r.ending)&&CX_MINE[r.id]):[];
   const connSec=el('section','cx-sec cx-on',[el('h2','cx-h',t('cs.cx.connected')),
     !mine?el('p','sub cx-empty',t('cs.cx.mine_owner')):!on.length?el('p','sub cx-empty',t('cs.cx.none')):
     el('ul','plain cx-rows',on.map((r)=>{const c=CX_MINE[r.id],name=tk('cs.cx.mine.'+r.id,r.name);
       return keep(el('li','cx-row',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
-        el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
+        el('span','cx-sts',[said(r.ending?'ending':'connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.'+(r.ending?'ending':'connected'))])}))]);
   kids.push(connSec);
   ${/* Your bank says the bank this company's payments really run on (o.bank, the footer's own choice). */""}
   const own=o.own||null;

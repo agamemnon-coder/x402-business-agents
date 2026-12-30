@@ -8,7 +8,8 @@
 // per company (cloud/src/sealed.ts), refreshes them one at a time, and hands only a short-lived access token to the
 // company's own runner, for the systems the runner calls itself (Airwallex, Moneybird, Exact Online), which then makes
 // every call for that company with that token. Disconnecting removes the tokens
-// (and revokes them where the provider documents a revocation endpoint).
+// and asks the provider to end the connection too, where it documents an endpoint; one that does not confirm is asked
+// again by itself for some days (./connectEnd.ts).
 //
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
 // per provider the owner registered); no token is ever logged, returned to a person, exported or restored.
@@ -18,6 +19,7 @@ import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
+import { KEEP_DAYS, keepToEnd, leftAtProvider, nothingToEnd, type AtProvider } from "./connectEnd.js";
 import { NOT_OFFERED } from "./connectWords.js";
 import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
@@ -69,6 +71,8 @@ export interface ConnectionView {
   ended_reason: string | null;
   /** When the provider's refresh token runs out (Airwallex: 90 days, renewed on every refresh). */
   refresh_expires_at: string | null;
+  /** After a disconnect: what the provider has not confirmed yet, and whether Purser still asks (./connectEnd.ts). */
+  at_provider: AtProvider | null;
 }
 
 interface Row {
@@ -91,13 +95,13 @@ function offerOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
 }
 
 /** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts); the KEK of the data keys. */
-const ringOf = (env: ConnectEnv): Promise<SealKeyring> => plannedKeyring({ current: env.tokenKey, previous: env.tokenKeyPrevious ?? null, next: env.tokenKeyNext ?? null, nextId: env.tokenKeyNextId ?? null }).then((k) => k.ring);
+export const ringOf = (env: ConnectEnv): Promise<SealKeyring> => plannedKeyring({ current: env.tokenKey, previous: env.tokenKeyPrevious ?? null, next: env.tokenKeyNext ?? null, nextId: env.tokenKeyNextId ?? null }).then((k) => k.ring);
 /**
  * Sealed under the company's own key when it has one (./tenantKeys.ts, v3), else under the company's data key for
  * OAuth tokens, wrapped by the current key (./tenantDek.ts, v4). The company's key refusing (revoked, access removed),
  * or its data key unusable: nothing is stored, and the owner is told why.
  */
-async function seal(sql: Sql, ring: SealKeyring, tenantId: string, plain: string, aad: string): Promise<string> {
+export async function seal(sql: Sql, ring: SealKeyring, tenantId: string, plain: string, aad: string): Promise<string> {
   try {
     return await sealForTenant(tenantId, "oauth", plain, aad, () => sealUnderDek(sql, ring, tenantId, "oauth", plain, aad));
   } catch (e) {
@@ -111,7 +115,7 @@ async function seal(sql: Sql, ring: SealKeyring, tenantId: string, plain: string
  * A sealed value that does not open for this company (another company's, tampered, an old key, or a data key that is
  * gone) ends nothing silently. v1/v2 values, sealed under the single key before the data keys, still open.
  */
-async function unseal(sql: Sql, key: SealKeyring, tenantId: string, sealed: string, aad: string): Promise<string> {
+export async function unseal(sql: Sql, key: SealKeyring, tenantId: string, sealed: string, aad: string): Promise<string> {
   try {
     return await openForTenant(tenantId, "oauth", sealed, aad, () => openPlatform(sql, key, tenantId, "oauth", sealed, aad));
   } catch (e) {
@@ -133,7 +137,7 @@ export const CONNECT_PROVIDERS: OAuthProviderName[] = ["airwallex", "moneybird",
 const rowOf = (sql: Sql, tenantId: string, provider: OAuthProviderName) =>
   sql.first<Row>(`SELECT * FROM ${tableOf(provider)} WHERE tenant_id = ? AND provider = ?`, [tenantId, provider]);
 
-export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | undefined): Promise<{ switched_on: boolean; connections: ConnectionView[] }> {
+export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | undefined, now: Date): Promise<{ switched_on: boolean; connections: ConnectionView[] }> {
   const out: ConnectionView[] = [];
   for (const provider of CONNECT_PROVIDERS) {
     const r = env ? await rowOf(sql, tenantId, provider) : null;
@@ -141,6 +145,7 @@ export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | 
       provider, offered: Boolean(env?.clients[provider]) && !NOT_OFFERED[provider], status: r ? r.status : "not_connected", account: r?.account_ref ?? null, scope: r?.scope || null,
       connected_at: r?.connected_at ?? null, connected_by: r?.connected_by ?? null, ended_reason: r?.ended_reason ?? null,
       refresh_expires_at: r?.status === "connected" && r.refresh_expires_at ? new Date(r.refresh_expires_at).toISOString() : null,
+      at_provider: env && r?.status !== "connected" ? await leftAtProvider(sql, tenantId, provider, r ? { reason: r.ended_reason, at: r.updated_at } : null, now) : null,
     });
   }
   return { switched_on: Boolean(env), connections: out };
@@ -222,13 +227,18 @@ export async function finishConnect(sql: Sql, tenantId: string, userId: string, 
     if (/constraint failed/i.test(String((e as Error).message ?? e))) throw new ConnectRefused(409, "this account is already connected to another company in Purser; nothing is stored");
     throw e;
   }
+  await nothingToEnd(sql, tenantId, provider);
   logEvent("info", "oauth_connected", { tenant: tenantId, provider }, now);
-  return (await connections(sql, tenantId, env)).connections.find((c) => c.provider === provider)!;
+  return (await connections(sql, tenantId, env, now)).connections.find((c) => c.provider === provider)!;
 }
 
+const endStatement = (tenantId: string, provider: OAuthProviderName, reason: "owner" | "refused" | "provider", now: Date) => ({
+  sql: `UPDATE ${tableOf(provider)} SET status = 'disconnected', access_sealed = NULL, access_expires_at = NULL, refresh_sealed = NULL, refresh_expires_at = NULL, refreshing_until = 0, updated_at = ?, ended_reason = ? WHERE tenant_id = ? AND provider = ?`,
+  params: [now.toISOString(), reason, tenantId, provider],
+});
 async function endConnection(sql: Sql, tenantId: string, provider: OAuthProviderName, reason: "owner" | "refused" | "provider", now: Date): Promise<void> {
-  await sql.run(`UPDATE ${tableOf(provider)} SET status = 'disconnected', access_sealed = NULL, access_expires_at = NULL, refresh_sealed = NULL, refresh_expires_at = NULL, refreshing_until = 0, updated_at = ?, ended_reason = ? WHERE tenant_id = ? AND provider = ?`,
-    [now.toISOString(), reason, tenantId, provider]);
+  const s = endStatement(tenantId, provider, reason, now);
+  await sql.run(s.sql, s.params);
 }
 
 /**
@@ -305,34 +315,32 @@ export async function runnerToken(sql: Sql, tenantId: string, provider: OAuthPro
 }
 
 /**
- * Disconnects: the tokens are removed from the cloud at once. Moneybird documents a revocation endpoint and it is
- * called first (one call ends both tokens). Airwallex documents none for partners: the owner also removes Purser in
- * Airwallex's own settings (the answer says so).
+ * Disconnects: the connection ends in Purser at once and its tokens go, in one write with what is needed to ask the
+ * provider again (./connectEnd.ts), so a stop half way loses nothing. Then the provider is asked to end it too, where it
+ * documents an endpoint: Moneybird, Xero and Intuit do (one call ends both tokens). Airwallex and Exact document none for
+ * apps: the owner also removes Purser there (the answer and the page say so).
  */
 export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): Promise<{ disconnected: boolean; revoked_at_provider: boolean; note: string | null }> {
-  // Works even when the provider's application is no longer configured: then the tokens are only removed here.
+  // Works even when the provider's application is no longer configured: then only Purser's side ends now.
   const client = env.clients[provider];
   const r = await rowOf(sql, tenantId, provider);
   if (!r || r.status !== "connected") return { disconnected: false, revoked_at_provider: false, note: null };
-  let revoked = false;
-  const sealedToken = r.refresh_sealed ?? r.access_sealed;
-  if (client && OAUTH_PROVIDERS[provider].revokeUrl && sealedToken) {
-    try {
-      const key = await ringOf(env);
-      const token = await unseal(sql, key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"));
-      revoked = await revokeToken(env.fetch, OAUTH_PROVIDERS[provider], client, token);
-    } catch {
-      revoked = false;
-    }
-  }
-  await endConnection(sql, tenantId, provider, "owner", now);
+  const p = OAUTH_PROVIDERS[provider], sealedToken = r.refresh_sealed ?? r.access_sealed;
+  // A token that does not open here (the company's own key refuses) can't ask for anything: then only the page says what to do.
+  const token = p.revokeUrl && sealedToken ? await ringOf(env).then((key) => unseal(sql, key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"))).catch(() => null) : null;
+  await sql.batch([endStatement(tenantId, provider, "owner", now), ...(p.revokeUrl ? [await keepToEnd(sql, env, tenantId, provider, token, now)] : [])]);
+  const revoked = client && token !== null ? await revokeToken(env.fetch, p, client, token).catch(() => false) : false;
+  if (revoked) await nothingToEnd(sql, tenantId, provider);
   logEvent("info", "oauth_disconnected", { tenant: tenantId, provider, revoked }, now);
   const names: Record<OAuthProviderName, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks", exact: "Exact Online" };
+  const left = revoked ? null : (await leftAtProvider(sql, tenantId, provider, { reason: "owner", at: now.toISOString() }, now))?.state;
   const note = provider === "airwallex"
     ? "Purser no longer holds a token for this account. Also remove Purser under connected apps in Airwallex's own settings: Airwallex documents no way for an app to end the connection itself."
     : provider === "exact"
-      ? "Purser no longer holds a token. Exact Online documents no revocation for apps: also remove Purser under the app centre's authorised apps in Exact Online."
-      : revoked ? null : `Purser no longer holds a token, but ${names[provider]} did not confirm the revocation; you can also remove Purser in ${names[provider]}'s settings.`;
+      ? "Purser no longer holds a token. Exact Online documents no revocation for apps: also remove Purser under the app permissions in Exact Online's security centre."
+      : revoked ? null : left === "trying"
+        ? `The connection is ended in Purser. ${names[provider]} did not confirm it yet: Purser asks again by itself for ${KEEP_DAYS} days, and you can also remove Purser in ${names[provider]}'s settings.`
+        : `The connection is ended in Purser. ${names[provider]} did not confirm it: also remove Purser in ${names[provider]}'s settings.`;
   return { disconnected: true, revoked_at_provider: revoked, note };
 }
 

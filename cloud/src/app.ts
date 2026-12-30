@@ -1293,8 +1293,8 @@ export const ROUTES: Route[] = [
     ownerOnly(c);
     return json(200, { account: await refreshAccount(c.env.sql, c.caller!.tenantId, p, c.now) });
   } },
-  { method: "GET", path: "/v1/connect", summary: "The accounts the company connected by OAuth (Airwallex, Moneybird): status, the Airwallex account id, scopes and when; never a token.", need: "admin", run: async (c) =>
-    json(200, await connections(c.env.sql, c.caller!.tenantId, c.env.connect)) },
+  { method: "GET", path: "/v1/connect", summary: "The accounts the company connected by OAuth: status, the account's id at the provider, scopes and when, and after a disconnect what the provider has not confirmed yet (at_provider: trying, given_up or by_hand); never a token.", need: "admin", run: async (c) =>
+    json(200, await connections(c.env.sql, c.caller!.tenantId, c.env.connect, c.now)) },
   { method: "POST", path: "/v1/connect/{provider}/start", summary: "Start connecting the company's own account (airwallex or moneybird) for the signed-in owner: returns the provider's sign-in and consent URL (state, and PKCE where the provider takes it).", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
@@ -1328,7 +1328,7 @@ export const ROUTES: Route[] = [
     const env = connectOf(c);
     return json(200, await runnerToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "DELETE", path: "/v1/connect/{provider}", summary: "Disconnect: Purser removes the company's tokens at once (Moneybird: revoked at Moneybird too). Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings.", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/connect/{provider}", summary: "Disconnect: the connection ends in Purser at once and its tokens go. Moneybird, Xero and QuickBooks are asked to end it too; one that does not confirm is asked again by itself for 7 days (GET /v1/connect, at_provider). Airwallex and Exact Online document no revocation for apps: the owner also removes Purser there.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     return json(200, await disconnect(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
