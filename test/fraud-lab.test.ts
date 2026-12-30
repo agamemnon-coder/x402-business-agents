@@ -427,6 +427,8 @@ describe("the page", () => {
     expect(h1(text(nightsOf(at(some, day(0)))))).toContain(`All 10 forged invoices were stopped, ${alone} only because a check gave no answer, and`);
     // Held until it is asked: that is no look either. Nothing sent, or nobody asked: not a word of Azure.
     expect(lead(await ended(world({ view: () => ({ ...silence, text_opinion: undefined }) })))).toContain("gave no answer for any of them");
+    // Asked in vain, and no hold of it is left: still no look.
+    expect(lead(await ended(world({ view: () => ({ text_opinion: "none" }) })))).toContain("gave no answer for any of them");
     for (const o of ["off", undefined, "something new"]) expect(lead(await ended(world({ view: () => ({ text_opinion: o }) }))), String(o)).toBe("Code alone read and checked them, no AI.");
   });
   it("no list at the end: what each invoice said when it was taken in stands", async () => {
