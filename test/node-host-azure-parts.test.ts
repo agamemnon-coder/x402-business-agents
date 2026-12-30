@@ -13,6 +13,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { SETTINGS_TEXT } from "./fakes/azure.js";
+import { BACKUP } from "./support/fakeBlobs.js";
 import { SETTINGS } from "./support/nodeHttpHost.js";
 
 const ID = "11111111-2222-4333-8444-555555555555", SECRET = "hunter2-hunter2-hunter2", WORD = Buffer.alloc(32, 7).toString("base64");
@@ -20,6 +21,7 @@ const ID = "11111111-2222-4333-8444-555555555555", SECRET = "hunter2-hunter2-hun
 const WHOLE = {
   readers: { AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: ID },
   monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
+  backup: BACKUP,
   copilot: { [COPILOT_NAME]: "on" },
   m365: { [M365_NAMES.tenant]: ID, [M365_NAMES.client]: ID, [M365_NAMES.secret]: SECRET },
   teams: { [TEAMS_NAMES.tenant]: ID, [TEAMS_NAMES.client]: ID, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot" },
@@ -35,7 +37,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
@@ -75,7 +77,7 @@ describe("as the server runs them", () => {
   /** The cloud's database, as far as they need it at a start; what matches `broken` fails. */
   const world = (): PartsStart => {
     const db = fileD1(file, () => undefined), D: D1Like = { ...db, prepare: (q) => { if (broken?.test(q)) throw new Error("the disk is gone"); asked.push(q); return db.prepare(q); }, batch: (s) => db.batch(s), exec: (q) => db.exec(q) };
-    return { worker: { email: async () => undefined, queue: async () => undefined }, bindings: { DB: D, ORIGIN: "https://x.example", OAUTH_TOKEN_KEY: SETTINGS.OAUTH_TOKEN_KEY, ENGINE: {} } as never, sql: d1Sql(D), ledgers: () => [] };
+    return { worker: { email: async () => undefined, queue: async () => undefined }, bindings: { DB: D, ORIGIN: "https://x.example", OAUTH_TOKEN_KEY: SETTINGS.OAUTH_TOKEN_KEY, ENGINE: {} } as never, sql: d1Sql(D), ledgers: () => [], host: { snapshot: () => null, confirm: async () => undefined } };
   };
   const only = (...parts: (keyof typeof WHOLE)[]) => azureParts(readParts(Object.assign({}, ...parts.map((p) => WHOLE[p])) as Record<string, string>));
   beforeEach(() => {
@@ -88,7 +90,7 @@ describe("as the server runs them", () => {
   afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("all but Copilot, in their order, and all of them stop", async () => {
-    const run = await only("readers", "monitor", "m365", "teams", "fraudlab", "evidence", "mail", "events").start(world());
+    const run = await only("readers", "monitor", "backup", "m365", "teams", "fraudlab", "evidence", "mail", "events").start(world());
     expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(1);
     expect(said.map((l) => String(l.event)).filter((e) => /_on$|_off$|_beat$/.test(e) && e !== "azure_monitor_beat")).toEqual(["azure_readers_off", "m365_on", "teams_on", "evidence_on", "events_on"]);
     expect(ROUTES.filter((r) => r.path.startsWith("/v1/evidence-ledger")).map((r) => `${r.method} ${r.need}`)).toEqual(["GET read", "GET read", "GET read"]);
@@ -103,9 +105,9 @@ describe("as the server runs them", () => {
   }, 30_000);
 
   it("one that does not start is said, with the others running and the server going on", async () => {
-    broken = /m365_|teams_|evidence_/;
-    const run = await only("monitor", "m365", "teams", "evidence", "mail").start(world());
-    expect(events("azure_part_not_started").map((l) => l.part)).toEqual(["m365", "teams", "evidence"]);
+    broken = /m365_|teams_|evidence_|azure_backup_/;
+    const run = await only("monitor", "backup", "m365", "teams", "evidence", "mail").start(world());
+    expect(events("azure_part_not_started").map((l) => l.part)).toEqual(["backup", "m365", "teams", "evidence"]);
     expect(ROUTES.length).toBe(n);
     await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
     await run.stop();
@@ -174,7 +176,7 @@ describe("as the server runs them", () => {
     keepOnly(env, s);
     expect([env.IDENTITY_ENDPOINT, env.IDENTITY_HEADER]).toEqual([undefined, undefined]);
     vi.stubEnv("IDENTITY_ENDPOINT", "");
-    for (const p of ["mail", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
+    for (const p of ["mail", "backup", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
     expect(() => only()).not.toThrow();
   });
 });

@@ -247,7 +247,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     const r = rig(there({ failing: { mail: true, auditCopy: true } }), { fresh: true });
     r.run("parts_same", { ...all(), SHOWN: "x" });
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
-    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, m365, /)]);
+    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, backup, m365, /)]);
     expect(given).toContain("m365"); expect(given.filter((n) => ["mail", "events", "auditCopy"].includes(n))).toEqual([]);
     expect(r.calls()).not.toContain("jobs/purser-audit-copy/start");
     expect(visible(o.said)).not.toMatch(SECRETLY);
@@ -363,7 +363,7 @@ describe("the copy of the audit logs: its tables are there before a server asks 
 
   it("the image of its job is kept among the old ones: it is what lets a company go on after a restore", () => {
     const used = text("deploy.sh").match(/for path in ([^;]+); do/)![1]!.split(" "), jobs = readdirSync("infra/azure/services").filter((f) => f.endsWith("-job.bicep")).map((f) => /name: '(purser-[a-z-]+)'/.exec(text(`services/${f}`))![1]!);
-    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-fraud-lab"]);
+    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-backup-drill", "purser-fraud-lab"]);
     for (const j of jobs) expect(used).toContain(`jobs/${j}`);
   });
 });
@@ -418,6 +418,21 @@ describe("switched off again", { timeout: 60_000 }, () => {
     }
   });
 
+  it("the backup on: its drill's program is in the registry before the job is made of it. Off: the server may not write a backup any more, nor read a drill's record; the lease and what the drill itself may do stay", () => {
+    const DRILL = "77777777-7777-4777-8777-777777777777", at = (c: string) => `Microsoft.Storage/storageAccounts/purserblobstail123/blobServices/default/containers/${c}`;
+    const rights = [right(at("backups"), "backup-1"), right(at("backup-drills"), "backup-2"), right(at("lease"), "own-2"), right(at("backups"), "drill-1", DRILL)];
+    const on = rig(there({ rights }), { fresh: true });
+    on.run("parts_same", { ...all({}, "backup"), SHOWN: "x" });
+    expect(on.run("parts").status).toBe(0);
+    expect((on.world().partsGiven as { setupImage: { value: string } }).setupImage.value).toMatch(/@sha256:a{64}$/);
+    expect(on.run("rights").status).toBe(0);
+    expect(left(on)).toHaveLength(4);
+    const off = rig(there({ rights }), { fresh: true });
+    off.run("parts_same", { ...all({}, "monitor"), SHOWN: "x" });
+    expect(off.run("rights").status).toBe(0);
+    expect(left(off)).toEqual(["own-2", "drill-1"]);
+  });
+
   it("not known, or not taken away: red, in words, and never \"done\"", () => {
     for (const [more, why] of [[{ down: "roleAssignments" }, "about who has which rights"], [{ down: "userAssignedIdentities" }, "about the server's identity"], [{ principal: "" }, "has no principal"], [{ fails: { "--method delete": 9 } }, "could not be taken away"], [{ rights: [{ ...RIGHTS[0]!, id: "/subscriptions/another/providers/Microsoft.Authorization/roleAssignments/x" }] }, "an address that is not in purser-azure"]] as const) {
       const r = rig(there({ rights: RIGHTS, ...more }), { fresh: true });
@@ -450,8 +465,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && p.name !== "copilot").map(template)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

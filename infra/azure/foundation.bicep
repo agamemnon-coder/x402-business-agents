@@ -98,7 +98,7 @@ resource files 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   }
 }
 
-// ---- The lease, and a place for backups (what writes them comes later).
+// ---- The lease, and the place for backups (what writes them is services/backup.bicep).
 
 resource blobs 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: names.blobs

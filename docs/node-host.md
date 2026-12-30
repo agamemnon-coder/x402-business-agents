@@ -50,6 +50,7 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `PURSER_HOST_IN_EU` | `yes`: this machine and its disk are in the EU. Otherwise `ENGINE_JURISDICTION` has to be `global` |
 | `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Needed where `ORIGIN` is https: this server speaks plain http, so something else ends TLS, and every visitor would count as that one |
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
+| `AZURE_BACKUP_SETS`, `AZURE_BACKUP_DRILLS`, `AZURE_BACKUP_IDENTITY` | On Azure only: [a nightly backup](../infra/azure/services/backup.md) of the data folder. All three or none (exit 2) |
 | `AZURE_AUDIT_COPY_HOST`, `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. Both or neither (exit 2) |
 | `AZURE_EVIDENCE_LEDGER`, `AZURE_EVIDENCE_IDENTITY` | On Azure only: [a hash of each paid payment in a ledger that only grows](../infra/azure/services/evidence.md). No payment waits for it. Both or neither (exit 2) |
 

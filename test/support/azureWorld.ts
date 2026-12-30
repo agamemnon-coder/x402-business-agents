@@ -21,6 +21,7 @@ import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
 import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
+import { BACKUP, FakeBlobs, SETS } from "./fakeBlobs.js";
 import { FakeAzureMail } from "./fakeAzureMail.js";
 import { FakeLedger } from "./fakeLedger.js";
 import { APP, DIRECTORY, FakeMicrosoft } from "./fakeMicrosoft.js";
@@ -83,6 +84,8 @@ export class AzureWorld {
   later = 0;
   /** The fraud lab's nights, written once. */
   readonly nights = container({ token: "token-for-storage" });
+  /** The nightly backups, and the drills' records: written once. */
+  readonly backups = new FakeBlobs("token-for-storage");
   /** The texts the shield was asked about. */
   readonly texts: string[] = [];
   /** The cards that came into the channel. */
@@ -141,7 +144,7 @@ export class AzureWorld {
       [M365_NAMES.tenant]: DIRECTORY, [M365_NAMES.client]: APP, [M365_NAMES.secret]: SECRET,
       [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot",
       AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: IDENTITY,
-      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY,
+      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY, ...BACKUP,
       AZURE_AUDIT_COPY_HOST: COPY, AZURE_AUDIT_COPY_IDENTITY: IDENTITY, COPY_AT: String(this.pg.port), NODE_EXTRA_CA_CERTS: join(this.dir, "ca.pem"),
       AZURE_EVIDENCE_LEDGER: this.proofs.name, AZURE_EVIDENCE_IDENTITY: IDENTITY,
       [MADE_UP]: `bakery-test,${LAB}`,
@@ -164,7 +167,9 @@ export class AzureWorld {
     const init: RequestInit = { method: a.method, headers: a.headers, ...(text === undefined ? {} : { body: text }), ...(a.redirect ? { redirect: a.redirect } : {}) };
     switch (s) {
       case "vault": return this.vault.fetch(a.url, init);
-      case "storage": return a.url.startsWith(RECORDS) ? this.nights.fetch(a.url, init) : this.az.fetch(a.url, init);
+      // Files as they are, bytes that are no text.
+      case "storage": if (a.url.startsWith(SETS.replace(/s$/, ""))) return this.backups.fetch(a.url, { ...init, ...(bytes ? { body: bytes as unknown as BodyInit } : {}) });
+        return a.url.startsWith(RECORDS) ? this.nights.fetch(a.url, init) : this.az.fetch(a.url, init);
       // Prompt Shields as its reference has it: one answer for each document, and no reason.
       case "shield": {
         const { documents } = JSON.parse(text!) as { documents: string[] };

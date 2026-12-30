@@ -25,6 +25,13 @@ async function syncFolder(dir: string): Promise<void> {
   try { await h.sync(); } finally { await h.close(); }
 }
 
+/** Where a document stands under its folder, by its key: the parts of its path. */
+export function documentPath(key: string): string[] {
+  const parts = key.split("/");
+  if (key.length > 900 || !parts.every((p) => PART.test(p) && !/^\.+$/.test(p))) throw new Error("not a key of this store; nothing was read or written");
+  return ["objects", ...parts.slice(0, -1), `=${parts.at(-1)!}`];
+}
+
 /** `create`: this deployment's first start (./main.ts init). Without it a folder that is gone is refused, never made anew: documents were in it. */
 export function diskFiles(root: string, o: { create?: boolean } = {}): R2Like {
   const objects = join(root, "objects"), fresh = join(root, "unfinished");
@@ -34,11 +41,7 @@ export function diskFiles(root: string, o: { create?: boolean } = {}): R2Like {
   rmSync(fresh, { recursive: true, force: true });
   mkdirSync(fresh, { mode: 0o700 });
 
-  const place = (key: string): string => {
-    const parts = key.split("/");
-    if (key.length > 900 || !parts.every((p) => PART.test(p) && !/^\.+$/.test(p))) throw new Error("not a key of this store; nothing was read or written");
-    return join(objects, ...parts.slice(0, -1), `=${parts.at(-1)!}`);
-  };
+  const place = (key: string): string => join(root, ...documentPath(key));
   const read = async (key: string): Promise<Buffer | null> => { try { return await readFile(place(key)); } catch (e) { if (gone(e)) return null; throw e; } };
 
   let last: Promise<unknown> = Promise.resolve();
