@@ -26,7 +26,7 @@ if ((await tie(c, ms, A)).status !== 201 || (await tie(c, ms, P, BORIS)).status 
 
 interface Att { id: string; name: string; size?: number; attachmentType?: string; isInline?: boolean; contentType?: string; file?: Buffer }
 const att = (a: Att) => ({ attachmentType: "file", isInline: false, contentType: "application/octet-stream", size: a.file?.length ?? 40_000, ...a, file: a.file?.toString("base64") ?? null });
-const LOGO = att({ id: "logo", name: "image001.png", isInline: true, contentType: "image/png" });
+const LOGO: Att = { id: "logo", name: "image001.png", isInline: true, contentType: "image/png" };
 /** What the pane asks of Outlook, and no more: whatever else it would ask is not there, and would show as an error. */
 const outlook = (o: { atts: Att[]; token: string; lang: string; dark: boolean }) => `(()=>{const A=${JSON.stringify(o.atts.map(att))};window.asked=[];window.opened=[];
 window.OfficeRuntime={auth:{getAccessToken:async()=>{const t=${JSON.stringify(o.token)};if(!t)throw {code:13001};return t}}};
@@ -62,7 +62,7 @@ async function look(name: string, o: View): Promise<void> {
     if (u.pathname === "/assets/mona-sans.woff2") return route.fulfill({ contentType: "font/woff2", body: readFileSync("src/ui/mona-sans.woff2") });
     const q = route.request();
     if (u.pathname === "/v1/teams/outlook/send") sent.n++;
-    const r = await c.fetch(u.href, { method: q.method(), headers: await q.allHeaders(), ...(q.method() === "GET" ? {} : { body: q.postDataBuffer() ?? Buffer.alloc(0) }) });
+    const r = await c.fetch(u.href, { method: q.method(), headers: await q.allHeaders(), ...(q.method() === "GET" ? {} : { body: new Uint8Array(q.postDataBuffer() ?? []) }) });
     return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
   });
   await page.goto(o.bare ? `${ORIGIN}/v1/teams/outlook` : HOST);
