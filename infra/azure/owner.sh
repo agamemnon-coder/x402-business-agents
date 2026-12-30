@@ -108,8 +108,8 @@ open_vault() {
   say "Opening the vault for this shell. A new right takes a minute or more to work."
   for ((n = 1; n <= TRIES; n++)); do
     if az keyvault secret list --vault-name "$VAULT" --query "[].name" -o tsv > "$WORK/names" 2> "$WORK/error"; then return 0; fi
-    # The vault says itself which address asked, so no other site has to be asked for it.
-    if [ -z "$OPENED" ] && OPENED=$(grep -oE 'Client address: ([0-9]{1,3}\.){3}[0-9]{1,3}' "$WORK/error" | grep -oE '[0-9.]+$'); then
+    # The vault says itself which address asked, so no other site has to be asked for it. It says so twice (30 Dec 2026).
+    if [ -z "$OPENED" ] && OPENED=$(grep -oE 'Client address: ([0-9]{1,3}\.){3}[0-9]{1,3}' "$WORK/error" | grep -oE '[0-9.]+$' | head -1); then
       az keyvault network-rule add --name "$VAULT" --ip-address "$OPENED" -o none
     fi
     sleep "$POLL"

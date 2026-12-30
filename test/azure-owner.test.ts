@@ -66,7 +66,7 @@ if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
 }
 if (is("rest")) w.budget ? out(w.budget) : no("(404)");
 if (a[0] === "keyvault" && a[1] === "secret") {
-  if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x");
+  if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x\nInner error: {\nClient address: ${FROM}\nCaller: appid=x}");
   if (!w.rights.some((r) => r.startsWith("${ME} " + vault))) no("(Forbidden) Caller is not authorized to perform action on resource.");
   if (a[2] === "list") out(Object.keys(w.secrets).join("\n"));
   if (a[2] === "show") out(w.secrets[of("--name")]);
