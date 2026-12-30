@@ -77,6 +77,17 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
     expect(await (await copy().follow("t_other0001", ledgers.make("t_other0001", 2))).refusal()).toBeNull();
   });
 
+  it("the same row accepted twice does not let these records go on from there a second time, unless a person says that it is a second time", async () => {
+    const id = "t_accept002", db = ledgers.make(id, 4), at = newest(db), backup = ledgers.copyOf(db), c = await copy().follow(id, db);
+    for (let twice = 0; twice < 2; twice++) expect(await job("accept", id, "4", at.hash)).toMatchObject({ restart: 1, row: 4 });
+    ledgers.write(db, 3);
+    expect(await c.refusal()).toBeNull();
+    const back = await copy().follow(id, ledgers.make(id, 0, backup));
+    await expect(job("accept", id, "4", at.hash)).rejects.toThrow("this row was accepted before, and the company went on from it: nothing was changed");
+    expect(await back.refusal()).toBe(olderWords(7, 4));
+    expect(await job("accept", id, "4", at.hash, "again")).toMatchObject({ restart: 2, row: 4 });
+    expect(await back.refusal()).toBeNull();
+  });
   it("a person accepts exactly one ledger: it goes on, any other stays refused, and the rows from before are still there", async () => {
     const id = "t_accept001", db = ledgers.make(id, 6), c = await copy().follow(id, db), backup = ledgers.copyOf(db);
     ledgers.write(db, 3);

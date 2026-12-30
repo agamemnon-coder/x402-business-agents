@@ -137,7 +137,8 @@ the one before. They refuse a change, a deletion and an emptying themselves, to 
 
    `look` with a company alone says what the copy has. The rows from before stay. The first ledger that goes on from the accepted row is the company's
    from then on; one with another row there stays refused. Purser does not know what was lost: a bill that was paid after the restored moment can be
-   planned again, and only step 2 finds it.
+   planned again, and only step 2 finds it. The same `accept` given twice changes nothing. Only when these records are put back to that very row a second time, and were compared with the bank a
+   second time, `again` goes behind the hash.
 
 ## Moving it
 

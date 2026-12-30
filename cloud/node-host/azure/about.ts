@@ -25,6 +25,8 @@ type Route = (typeof ROUTES)[number];
 export const ABOUT_PATH = "/v1/azure", STATE_PATH = "/v1/azure/state";
 const LOOK_AGAIN_MS = 30_000;
 /** Three rounds of the monitor (./monitor.ts), and two of the mail's look into its drop (./mail.ts) with a little to spare. */
+/** The server reads the drills once an hour. What it read longer ago says nothing of the ones since: a newer one may have failed. */
+const DRILL_READ_MS = 3 * 3_600_000;
 const MONITOR_LATE_MS = 15 * 60_000, MAIL_LATE_MS = 130 * 60_000;
 
 /** The parts, in the order of infra/azure/parts.json; this page is not among them. */
@@ -99,7 +101,7 @@ export async function aboutState(o: AboutOptions): Promise<AboutState> {
     },
     backup: async () => {
       const k = await keptBackup(o.sql), last = k?.last?.at ?? null, old = (at: string | null, most: number): boolean => late(at ?? k?.since ?? null, most);
-      return { of: "backup", last_backup_at: last, backup_late: old(last, BACKUP_LATE_MS), drill: k?.drill ? { last_at: k.drill.at, passed: k.drill.passed, late: old(k.drill.at, DRILL_LATE_MS) } : null };
+      return { of: "backup", last_backup_at: last, backup_late: old(last, BACKUP_LATE_MS), drill: k?.drill && now - Date.parse(k.drill.looked_at) < DRILL_READ_MS ? { last_at: k.drill.at, passed: k.drill.passed, late: old(k.drill.at, DRILL_LATE_MS) } : null };
     },
     mail: async () => { const at = o.mailLooked?.() ?? null, looked = at === null ? null : iso(at); return { of: "mail", last_look_at: looked, late: late(looked, MAIL_LATE_MS) }; },
     fraudlab: async () => {

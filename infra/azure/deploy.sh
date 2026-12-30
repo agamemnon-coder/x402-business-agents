@@ -233,6 +233,10 @@ copy_moves() {
   local to=AZURE_AUDIT_COPY_HOST
   is_on auditCopy && server_there || return 0
   if copy_in_files; then to=AZURE_AUDIT_COPY_BLOBS; fi
+  if ! jq -e '[.properties.template.containers[]?.env[]?.name] | any(.[]; . == "AZURE_AUDIT_COPY_HOST" or . == "AZURE_AUDIT_COPY_BLOBS")' "$WORK/there.json" > /dev/null; then
+    say "- **\`auditCopy\` is new for the server that runs: it begins with nothing, and takes each ledger as it is now for the newest.** Was the disk put back to an earlier day, or was the copy on before and switched off? Then compare with the bank first (infra/azure/services/auditCopy.md, Moving it)"
+    return 0
+  fi
   jq -e --arg to "$to" '[.properties.template.containers[]?.env[]?.name] | any(.[]; . == "AZURE_AUDIT_COPY_HOST" or . == "AZURE_AUDIT_COPY_BLOBS") and (index($to) == null)' "$WORK/there.json" > /dev/null || return 0
   say "- **\`auditCopy\` moves to another place, and begins there with nothing.** A ledger that is an older one at that moment is then taken for the newest. Read infra/azure/services/auditCopy.md, Moving it, before you approve"
 }
@@ -459,10 +463,17 @@ what_failed() { # <the deployment's name>. Says nothing where Azure does not ans
   jq -r "select(.properties.targetResource.resourceName | test(\"^part-[a-z-]{2,20}\$\")) | [.properties.targetResource.resourceName, ($codes)] | @tsv" "$WORK/of-it.json" | sort -u > "$WORK/failed-parts" || return 0
   while IFS=$'\t' read -r part said; do
     echo "  $part: $said"
-    # The part has a deployment of its own, unless Azure refused it before it began.
-    operations "$part" "$WORK/of-part.json" || continue
-    jq -r "select(.properties.targetResource.resourceType | test(\"^[A-Za-z]+([.][A-Za-z]+)+(/[A-Za-z]+)+\$\")) | \"    \\(.properties.targetResource.resourceType): \\($codes)\"" "$WORK/of-part.json" | sort -u || true
+    part_failed "$part" "    " "$codes"
   done < "$WORK/failed-parts"
+}
+# A part has a deployment of its own, unless Azure refused it before it began; and one of ours may have another in it (`auditCopy`).
+part_failed() { # <its deployment> <how far in> <the filter for the codes> <how many deeper>
+  local inner
+  operations "$1" "$WORK/of-$1.json" || return 0
+  jq -r "select(.properties.targetResource.resourceType | test(\"^[A-Za-z]+([.][A-Za-z]+)+(/[A-Za-z]+)+\$\")) | \"$2\\(.properties.targetResource.resourceType): \\($3)\"" "$WORK/of-$1.json" | sort -u || true
+  [ "${4:-2}" -gt 0 ] || return 0
+  jq -r 'select(.properties.targetResource.resourceType == "Microsoft.Resources/deployments") | .properties.targetResource.resourceName | select(test("^(part|purser)-[a-z-]{2,30}$"))' "$WORK/of-$1.json" | sort -u > "$WORK/inner-$1" || return 0
+  while read -r inner; do part_failed "$inner" "$2  " "$3" "$((${4:-2} - 1))"; done < "$WORK/inner-$1"
 }
 operations() { # <a deployment's name> <where to>: its failed operations, one JSON object after the other
   az deployment operation group list --resource-group "$GROUP" --name "$1" --query "[?properties.provisioningState=='Failed']" -o json > "$2.all" 2> /dev/null && jq -c '.[]? | select(.properties.targetResource.resourceName and .properties.targetResource.resourceType)' "$2.all" > "$2" 2> /dev/null

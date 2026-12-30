@@ -173,6 +173,9 @@ describe("what is not known is said, and nothing is left looking good", () => {
     expect(await seen({}, "backup")).toMatchObject({ bad: true, en: "Last copy: 28 December 2026, 02:37. That is longer ago than it should be. Last tried out, and it was whole: 20 December 2026, 03:20. That is longer ago than it should be." });
     await put({ drill: { ...BACKUP.drill, passed: false } });
     expect(await seen({}, "backup")).toMatchObject({ bad: true, en: expect.stringContaining("Last tried out: 28 December 2026, 03:20. It did not pass.") as string });
+    // Read for the last time yesterday: a newer one may have failed since, so that one is no news and is not told as such.
+    await put({ drill: { ...BACKUP.drill, looked_at: new Date(NOW.getTime() - 4 * 3_600_000).toISOString() } });
+    expect(await seen({}, "backup")).toMatchObject({ en: expect.stringContaining("Whether one was tried out is not known now.") as string });
     await put({ drill: undefined });
     expect(await seen({}, "backup")).toMatchObject({ en: expect.stringContaining("Whether one was tried out is not known now.") as string });
   });
@@ -208,6 +211,11 @@ describe("what is not known is said, and nothing is left looking good", () => {
     expect(await seen({ nights: labNights(blobNights({ url: RECORDS, token, fetch: files.fetch }), () => mid), now: () => mid }, "fraudlab")).toMatchObject({ bad: false, en: "No night with figures yet. The next one is under way now." });
     // Hours later it has still not ended: that is no night under way.
     expect(await seen({ nights: nights(begun).nights }, "fraudlab")).toMatchObject({ bad: true, en: expect.stringContaining("there are no figures") as string });
+  });
+  it("the copy of the log and the look at the text: on, and it says that nobody asks here whether they answer", async () => {
+    cloud();
+    expect(await seen({}, "auditCopy")).toMatchObject({ bad: false, en: "This page does not ask whether it answers. Each payment does." });
+    expect(await seen({}, "shield")).toMatchObject({ bad: false, en: "This page does not ask whether it answers. Each invoice does." });
   });
   it("says in which of its two places the second copy of the log is, and nothing of where that is", async () => {
     for (const [where, service, other] of [[{ blobs: "https://hunter2.example/audit-copy" }, "Azure Blob Storage", "PostgreSQL"], [{ host: "hunter2.postgres.example" }, "Azure Database for PostgreSQL", "Blob Storage"]] as const) {

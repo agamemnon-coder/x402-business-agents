@@ -29,7 +29,7 @@ import { SettingsRefusedHere } from "../settings.js";
 import { BLOBS_RESOURCE, blobsCopy, COPY_BLOBS, type BlobsOptions } from "./auditCopyBlobs.js";
 import { newestOf, PG_HOST, PG_RESOURCE } from "./auditCopyDatabase.js";
 import { pgSession, type PgOptions, type PgSession } from "./auditCopyPg.js";
-import { ACCEPT, DATABASE, DATABASE_THERE, MAKE_DATABASE, MAKE_ROLE, ROLE_IS, ROLE_THERE, SETUP, WHO_CONNECTS } from "./auditCopySql.js";
+import { LAST_ACCEPTED, ACCEPT, DATABASE, DATABASE_THERE, MAKE_DATABASE, MAKE_ROLE, ROLE_IS, ROLE_THERE, SETUP, WHO_CONNECTS } from "./auditCopySql.js";
 
 type Env = Record<string, string | undefined>;
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -54,13 +54,16 @@ export interface SetupParts extends Pick<PgOptions, "ca" | "address" | "port" | 
   againMs?: number;
 }
 
-const USAGE = "node audit-copy.mjs set-up | look <company> | accept <company> <row> <hash>";
+const USAGE = "node audit-copy.mjs set-up | look <company> | accept <company> <row> <hash> [again]";
+/** The same row accepted twice would let these records go on from there a second time, whatever was paid since: only said as such. */
+const ACCEPTED_BEFORE = "this row was accepted before, and the company went on from it: nothing was changed. Were its records put back to that very row once more, and has a person compared them with the bank once more? Then put the word again behind it";
 const COMPANY = /^t_[A-Za-z0-9_-]{6,64}$/;
 
 /** Does one of the three, and answers with what there is to say of it. Throws, in words, when it was not done. */
 export async function auditCopyJob(args: readonly string[], env: Env, parts: SetupParts = {}): Promise<Record<string, string | number>> {
-  const [what, company = "", row = "", hash = ""] = args, at = (name: string): string => env[name]?.trim() ?? "";
-  if (what !== undefined && args.length !== ({ "set-up": 1, look: 2, accept: 4 } as Record<string, number>)[what]) throw new Error(USAGE);
+  const [what, company = "", row = "", hash = "", word] = args, at = (name: string): string => env[name]?.trim() ?? "";
+  if (what === "accept" && word !== undefined && word !== "again") throw new Error(USAGE);
+  if (what !== undefined && args.length - (what === "accept" && word ? 1 : 0) !== ({ "set-up": 1, look: 2, accept: 4 } as Record<string, number>)[what]) throw new Error(USAGE);
   if (what !== "set-up" && what !== "look" && what !== "accept") throw new Error(USAGE);
   if (what !== "set-up" && !COMPANY.test(company)) throw new Error("that is not a company's id");
   if (what === "accept" && (!/^\d{1,15}$/.test(row) || !/^[0-9a-f]{64}$/.test(hash) || (Number(row) === 0) !== (hash === GENESIS))) throw new Error("a row is its number and its hash of 64 characters, both as the server's log has them");
@@ -70,7 +73,7 @@ export async function auditCopyJob(args: readonly string[], env: Env, parts: Set
   if (problems.length) throw new SettingsRefusedHere(problems);
 
   const token = parts.token ?? managedIdentity({ resource: files ? BLOBS_RESOURCE : PG_RESOURCE, clientId: at("AZURE_AUDIT_COPY_OWNER_IDENTITY"), env });
-  if (files) return withFiles({ what, company, row: Number(row), hash }, { timeoutMs: parts.timeoutMs ?? 30_000, blobs: at("AZURE_AUDIT_COPY_BLOBS"), token, ...(parts.fetch ? { fetch: parts.fetch } : {}), ...(parts.full === undefined ? {} : { full: parts.full }) }, parts);
+  if (files) return withFiles({ what, company, row: Number(row), hash, again: word === "again" }, { timeoutMs: parts.timeoutMs ?? 30_000, blobs: at("AZURE_AUDIT_COPY_BLOBS"), token, ...(parts.fetch ? { fetch: parts.fetch } : {}), ...(parts.full === undefined ? {} : { full: parts.full }) }, parts);
   const { ca, address, port, timeoutMs = 30_000 } = parts;
   const inDatabase = async <T>(database: string, act: (s: PgSession) => Promise<T>): Promise<T> => {
     const s = await pgSession({ timeoutMs, ca, address, port, host: at("AZURE_AUDIT_COPY_HOST"), user: at("AZURE_AUDIT_COPY_OWNER"), database, token });
@@ -100,17 +103,21 @@ export async function auditCopyJob(args: readonly string[], env: Env, parts: Set
   }
 
   return inDatabase(DATABASE, async (s) => {
-    if (what === "accept") {
+    // Given twice, for one because its answer was lost, it changes nothing: where the company has not gone on, what follows is the answer.
+    const [last] = what === "accept" && word !== "again" ? (await s.run([{ sql: LAST_ACCEPTED, values: [company] }]))[0]!.rows : [];
+    const before = last?.[0] === String(Number(row)) && last[1] === hash;
+    if (what === "accept" && !before) {
       const [done] = await s.run([{ sql: ACCEPT, values: [company, row, hash] }]);
       if (done?.did !== "INSERT 0 1") throw new Error("the database did not say that it was accepted");
     }
     const newest = await newestOf(s, company);
+    if (before && (newest.seq !== Number(row) || newest.hash !== hash)) throw new Error(ACCEPTED_BEFORE);
     return { what, company, restart: newest.restart, row: newest.seq, hash: newest.hash };
   });
 }
 
 /** The same three with files. */
-async function withFiles(a: { what: "set-up" | "look" | "accept"; company: string; row: number; hash: string }, o: BlobsOptions, { settlesMs = SETTLES_MS, againMs = 15_000 }: SetupParts): Promise<Record<string, string | number>> {
+async function withFiles(a: { what: "set-up" | "look" | "accept"; company: string; row: number; hash: string; again: boolean }, o: BlobsOptions, { settlesMs = SETTLES_MS, againMs = 15_000 }: SetupParts): Promise<Record<string, string | number>> {
   const copy = blobsCopy(o), { what, company } = a;
   if (what === "set-up") {
     for (const until = performance.now() + settlesMs; ;) {
@@ -125,9 +132,9 @@ async function withFiles(a: { what: "set-up" | "look" | "accept"; company: strin
       }
     }
   }
-  if (what === "accept") await copy.accept(company, a.row, a.hash);
+  const fresh = what === "accept" && (await copy.accept(company, a.row, a.hash, a.again));
   const newest = await copy.store().newest(company);
-  if (what === "accept" && (newest.seq !== a.row || newest.hash !== a.hash)) throw new Error("the copy has another newest row than the accepted one");
+  if (what === "accept" && (newest.seq !== a.row || newest.hash !== a.hash)) throw new Error(fresh ? "the copy has another newest row than the accepted one" : ACCEPTED_BEFORE);
   return { what, company, restart: newest.restart, row: newest.seq, hash: newest.hash };
 }
 

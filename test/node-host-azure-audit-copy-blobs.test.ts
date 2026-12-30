@@ -423,8 +423,22 @@ describe("the setup's program, with files", () => {
     await expect(job(["accept", CO, "4", at.hash])).rejects.toThrow("no answer");
     store.before = () => undefined;
     expect(await job(["look", CO])).toMatchObject({ restart: 1, row: 4, hash: at.hash });
-    expect(await job(["accept", CO, "4", at.hash])).toMatchObject({ restart: 2, row: 4 });
+    expect(await job(["accept", CO, "4", at.hash])).toMatchObject({ restart: 1, row: 4 });
+    expect(store.accepted(CO)).toHaveLength(1);
     expect(await (await copy().follow(CO, db)).refusal()).toBeNull();
+  });
+  it("the same row accepted twice does not let these records go on from there a second time, unless a person says that it is a second time", async () => {
+    const db = ledgers.make(CO, 4), at = newest(db), backup = ledgers.copyOf(db), c = await copy().follow(CO, db);
+    expect(await job(["accept", CO, "4", at.hash])).toMatchObject({ restart: 1, row: 4 });
+    ledgers.write(db, 3);
+    expect(await c.refusal()).toBeNull();
+    const back = await copy().follow(CO, ledgers.make(CO, 0, backup));
+    expect(await back.refusal()).toBe(olderWords(7, 4));
+    await expect(job(["accept", CO, "4", at.hash])).rejects.toThrow("this row was accepted before, and the company went on from it: nothing was changed");
+    expect([await back.refusal(), store.accepted(CO).length]).toEqual([olderWords(7, 4), 1]);
+    await expect(job(["accept", CO, "4", at.hash, "yes"])).rejects.toThrow("accept <company> <row> <hash> [again]");
+    expect(await job(["accept", CO, "4", at.hash, "again"])).toMatchObject({ restart: 2, row: 4 });
+    expect(await back.refusal()).toBeNull();
   });
   it("an empty ledger can be accepted too, and the server itself can accept nothing", async () => {
     const db = ledgers.make(CO, 2);

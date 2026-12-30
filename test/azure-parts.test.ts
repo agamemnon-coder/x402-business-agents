@@ -254,7 +254,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
     expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, backup, m365, /)]);
     // Which part, what kind of thing and Azure's code for it; no name and no id of ours, for the log is public.
-    expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {4}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n/);
+    expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Resources\/deployments: InvalidTemplateDeployment\n {6}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {6}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n/);
     expect(o.said).not.toMatch(/purser-secret-name|subscriptions\/|Resource '/);
     expect(given).toContain("m365"); expect(given.filter((n) => ["mail", "events", "auditCopy"].includes(n))).toEqual([]);
     expect(r.calls()).not.toContain("jobs/purser-audit-copy/start");
@@ -377,12 +377,15 @@ describe("the copy of the audit logs: its tables are there before a server asks 
     expect([none.run("parts").status, none.calls().includes("roleDefinitions")]).toEqual([0, false]);
   });
 
-  it("another place than the server there is now has: said before it is approved, since the copy begins anew; the same place, or none before, says nothing", () => {
+  it("another place than the server there is now has: said before it is approved, since the copy begins anew; so is one for a server that has none; the same place says nothing", () => {
     const world = there({}) as World, seen = (env: string[], store?: string) => rig(there({ app: { ...world.app!, env } }), { fresh: true }).run("what_if", all(store ? { auditCopy: { store } } : {}, "auditCopy")).said;
     const moves = "`auditCopy` moves to another place, and begins there with nothing";
     expect(seen(["AZURE_AUDIT_COPY_HOST", "AZURE_AUDIT_COPY_IDENTITY"])).toContain(moves);
     expect(seen(["AZURE_AUDIT_COPY_BLOBS", "AZURE_AUDIT_COPY_IDENTITY"], "database")).toContain(moves);
-    for (const same of [seen(["AZURE_AUDIT_COPY_BLOBS"]), seen(["AZURE_AUDIT_COPY_HOST"], "database"), seen(["ORIGIN"])]) expect(same).not.toContain(moves);
+    const begins = "`auditCopy` is new for the server that runs: it begins with nothing";
+    for (const same of [seen(["AZURE_AUDIT_COPY_BLOBS"]), seen(["AZURE_AUDIT_COPY_HOST"], "database")]) { expect(same).not.toContain(moves); expect(same).not.toContain(begins); }
+    // On before, switched off, and on again in either place: the server that runs knows of no copy, and that is said too.
+    for (const store of [undefined, "database"]) { const said = seen(["ORIGIN"], store); expect(said).toContain(begins); expect(said).not.toContain(moves); }
   });
 
   it("off: the server may not add to the files any more, nor read what was accepted; what the job's own identity may do stays", () => {

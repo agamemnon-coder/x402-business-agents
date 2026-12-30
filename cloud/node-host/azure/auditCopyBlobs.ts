@@ -88,8 +88,8 @@ export interface BlobsCopy {
   /** Throws NotKept, or anything else where that is not known, unless the rule is on both containers and this identity adds to `adds` alone, and changes nothing. */
   kept(adds: "rows" | "accepted"): Promise<void>;
   store(): CopyStore;
-  /** By the job's identity: the company goes on from this row, under the next number. */
-  accept(company: string, seq: number, hash: string): Promise<void>;
+  /** By the job's identity: the company goes on from this row, under the next number. False: this very row was the last one accepted, and nothing was written; `again` writes it all the same. */
+  accept(company: string, seq: number, hash: string, again: boolean): Promise<boolean>;
   /** By the job's identity: that a file can be made and added to with this right and under this rule. Its one line stays. */
   tryAdding(): Promise<void>;
 }
@@ -260,11 +260,13 @@ export function blobsCopy(o: BlobsOptions): BlobsCopy {
       // That it could be changed is said before that something was not answered.
       if (failed.length) throw failed.find((e) => e instanceof NotKept) ?? failed[0];
     },
-    accept: async (company, seq, hash) => {
+    accept: async (company, seq, hash, again) => {
       if (!COMPANY.test(company) || !HASH.test(hash)) throw new Error("that is not a company's id, or not a row's hash");
       const signal = inTime(), { file, last } = await acceptedOf(company, signal);
+      if (file && last.seq === seq && last.hash === hash && !again) return false;
       if (!file) await make(acceptedAt, company, company, signal);
       await append(acceptedAt, company, file?.length ?? 0, `${digits(last.restart + 1, 9)} ${digits(seq, 15)} ${hash}\n`, signal);
+      return true;
     },
     tryAdding: async () => {
       const signal = inTime(), line = "tried\n", there = await look(acceptedAt, TRIED, TRIED, line.length, signal);

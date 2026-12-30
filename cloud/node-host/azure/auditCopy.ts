@@ -95,6 +95,8 @@ export type AuditCopyOptions = {
 export const CREATE_MS = 20_000;
 /** Rows in one go, and goes in one turn: a company with many rows to copy then lets the others have theirs. */
 const ROWS = 200, GOES = 20;
+/** A ledger with more rows than this is no new company's. */
+const LONG = 50;
 /** After no answer, what is not a payment leaves the copy alone for this long, so a person does not wait for it each time. */
 const LEAVE_MS = 15_000;
 /** A connection nobody used for so long is closed. */
@@ -196,7 +198,11 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
         if (!rows.length) { upTo = { seq, hash: copy.hash }; return null; }
         // Only rows that say what their hashes say are copied, each hashed again here.
         if (!follows(rows, copy)) return refuse("broken", BROKEN_WORDS);
-        if (seq === 0 && copy.restart === 0) logEvent("info", "audit_copy_begun", { tenant: company, rows: own(end).seq });
+        if (seq === 0 && copy.restart === 0) {
+          // Whatever the ledger is now is the newest from here on. With a history that is worth a person's look: is it the newest one?
+          const had = own(end).seq;
+          logEvent(had > LONG ? "warn" : "info", "audit_copy_begun", { tenant: company, rows: had });
+        }
         copy = await s.add(copy, rows);
       }
       return MORE;

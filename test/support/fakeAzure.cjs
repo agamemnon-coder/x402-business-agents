@@ -41,7 +41,7 @@ if (line.startsWith("deployment operation group list") && line.includes("-o json
   // The whole of what failed: names, ids and words of Azure's among it, none of which the public log may show.
   const of = /--name (\S+)/.exec(line)[1], said = (code) => ({ status: "Failed", error: { code: "DeploymentFailed", target: `/subscriptions/${SUB}/x`, details: [{ code, message: `Resource 'purser-secret-name' in ${SUB}` }] } });
   const op = (type, name, code) => ({ id: `/subscriptions/${SUB}/op`, properties: { provisioningState: "Failed", targetResource: { id: `/subscriptions/${SUB}/${name}`, resourceType: type, resourceName: name }, statusMessage: said(code) } });
-  done(JSON.stringify(of.startsWith("part-") ? [op("Microsoft.Web/serverfarms", "purser-secret-name", "RequestDisallowedByAzure"), op("Microsoft.Authorization/roleAssignments", SUB, "RoleAssignmentExists"), { properties: { provisioningState: "Failed" } }]
+  done(JSON.stringify(of === "part-audit-copy" ? [op("Microsoft.Resources/deployments", "part-audit-copy-files", "InvalidTemplateDeployment")] : of.startsWith("part-") ? [op("Microsoft.Web/serverfarms", "purser-secret-name", "RequestDisallowedByAzure"), op("Microsoft.Authorization/roleAssignments", SUB, "RoleAssignmentExists"), { properties: { provisioningState: "Failed" } }]
     : (w.failedNow ?? []).map((n) => op("Microsoft.Resources/deployments", n, "LocationIsOfferRestricted"))));
 }
 if (line.startsWith("deployment operation group list")) done((w.failedNow ?? []).join("\n"));

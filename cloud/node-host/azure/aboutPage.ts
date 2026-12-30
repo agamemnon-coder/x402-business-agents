@@ -58,6 +58,7 @@ const W = {
     way: "The way of one invoice", way_p: "From the moment it comes in until it is kept, and the Azure services it meets.",
     on: "What is on now", none_on: "Nothing beside the server itself.", on_p: "Each with its last sign of life. A part that works only when a company does something has no time here: that time is the company's own business.",
     off: "What is off now", off_p: "Built, and not switched on here at this moment.", none_off: "Nothing: every part is on.",
+    asked_by_payment: "This page does not ask whether it answers. Each payment does.", asked_by_invoice: "This page does not ask whether it answers. Each invoice does.",
     not_started: "It is switched on, and did not start with this server.", not_known: "Switched on. How it is doing could not be read just now.",
     limits: "What this is not", more: "Read more",
     not: ["<b>No real money.</b> A simulated bank pays, inside this server.", "<b>No customer.</b> Every company and every invoice here is made up.", "<b>No way round the person.</b> Above the limit that a company set, nothing is paid without a passkey: the face, finger or code of the person who may sign. No part on this page can approve a payment."],
@@ -72,6 +73,7 @@ const W = {
     way: "De weg van één factuur", way_p: "Van het moment dat hij binnenkomt tot hij bewaard is, en de diensten van Azure die hij tegenkomt.",
     on: "Wat nu aan staat", none_on: "Niets naast de server zelf.", on_p: "Elk met zijn laatste teken van leven. Een onderdeel dat alleen werkt als een bedrijf iets doet, heeft hier geen tijd: die tijd gaat alleen het bedrijf aan.",
     off: "Wat nu uit staat", off_p: "Gebouwd, en hier op dit moment niet aangezet.", none_off: "Niets: elk onderdeel staat aan.",
+    asked_by_payment: "Deze pagina vraagt niet of hij antwoord geeft. Elke betaling doet dat.", asked_by_invoice: "Deze pagina vraagt niet of hij antwoord geeft. Elke factuur doet dat.",
     not_started: "Het staat aan, en is niet met deze server gestart.", not_known: "Het staat aan. Hoe het ermee gaat, was zojuist niet te lezen.",
     limits: "Wat dit niet is", more: "Meer lezen",
     not: ["<b>Geen echt geld.</b> Een nagebootste bank betaalt, binnen deze server.", "<b>Geen klant.</b> Elk bedrijf en elke factuur is hier verzonnen.", "<b>Geen weg om de mens heen.</b> Boven de grens die een bedrijf heeft gesteld, wordt niets betaald zonder passkey: het gezicht, de vinger of de code van wie mag tekenen. Geen onderdeel op deze pagina kan een betaling goedkeuren."],
@@ -122,6 +124,8 @@ function lifeSaid(l: Lang, x: Life): Said {
 const usesOf = (p: PartState): readonly string[] => (p.kept_in === "database" ? ["Azure Database for PostgreSQL"] : PARTS[p.name].uses);
 function said(l: Lang, p: PartState): Said | null {
   if (!p.started) return { bad: true, text: W[l].not_started };
+  // Two that can stop everything and that nobody asks for a sign of life here: said, so that "on" is not taken for "well".
+  if (p.name === "auditCopy" || p.name === "shield") return { bad: false, text: W[l][p.name === "shield" ? "asked_by_invoice" : "asked_by_payment"] };
   return p.life === "not_known" ? { bad: true, text: W[l].not_known } : p.life && lifeSaid(l, p.life);
 }
 
