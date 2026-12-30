@@ -7,9 +7,12 @@
 // Off without its settings. With some of them, or one it does not know, the server does not start.
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import type { EngineApi } from "../../src/engine/api.js";
 import type { MailQueue, QueuedMessage } from "../../src/edge/inbox.js";
 import type { InboundEmail } from "../../src/mail.js";
 import type { Bindings } from "../../src/worker.js";
+import { engineStubs, type EngineNamespace } from "../../src/engine/client.js";
+import { placementLookup } from "../../src/engine/placement.js";
 import { logEvent } from "../../src/log.js";
 import { d1Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
@@ -73,6 +76,14 @@ async function mailKnown(b: Bindings, company: string, sha256: string): Promise<
   return tenant ? (await new TenantDb(sql, tenant.id).one<{ status: string }>("inbound_mail", { sha256 }))?.status ?? null : null;
 }
 
+/**
+ * The cloud's own copy of the company's record follows a mail that was filed. The Worker leaves that to the next one who acts in
+ * the console; here Teams, Copilot and the filing in SharePoint read that copy, and an invoice that came by itself would wait for it.
+ */
+export async function followed(engine: (company: string) => EngineApi, company: string): Promise<void> {
+  try { await engine(company).sync(); } catch (e) { logEvent("warn", "azure_mail_not_followed", { tenant: company, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+}
+
 export function azureMail(o: AzureMailOptions): AzureMail {
   const more = { ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.now ? { now: o.now } : {}) };
   const queue = (name: string) => serviceBusQueue({ host: o.settings.bus, queue: name, dead: QUEUES.dead, token: o.tokens.bus, ...more });
@@ -91,9 +102,10 @@ export function azureMail(o: AzureMailOptions): AzureMail {
       const sweep = (): void => { drop.sweep().catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }); };
       sweep();
       const hourly = setInterval(sweep, SWEEP_MS);
+      const engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(d1Sql(b.DB)))(company);
       const both = Promise.all([
         consumer({ bus: scans, read: readScanResult, handle: (m) => drop.take(m) }).run(stop.signal),
-        consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: (m) => worker.queue({ messages: [m] }, b) }).run(stop.signal),
+        consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: async (m) => { await worker.queue({ messages: [m] }, b); const of = Job.safeParse(m.body).data?.tenant_id; if (of) await followed(engine, of); } }).run(stop.signal),
       ]);
       return { stop: async () => { stop.abort(); clearInterval(hourly); await both; } };
     },

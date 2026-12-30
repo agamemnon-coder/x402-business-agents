@@ -65,6 +65,8 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
     expect(invoices.map((i) => [i.invoice_no, i.status])).toEqual([["BTX-2026-21", "needs_review"]]);
     const one = await engineStubs(host.namespace)(CO).invoice(invoices[0]!.id);
     expect(JSON.stringify(one)).toContain("sender_unverified");
+    // The cloud's own copy has it too, without anyone in the console: Teams, Copilot and the filing in SharePoint read that one.
+    await vi.waitFor(async () => { expect(await d1Sql(host.db).all("SELECT id, status FROM invoices WHERE tenant_id = ?", [CO])).toEqual([{ id: invoices[0]!.id, status: "needs_review" }]); }, { timeout: 20_000, interval: 50 });
   });
 
   it("infected, or for no company here: nothing is kept, filed or deleted", async () => {

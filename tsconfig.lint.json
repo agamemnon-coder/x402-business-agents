@@ -1,5 +1,5 @@
 {
   "//": "The project of the lint rule that needs types (eslint.config.js, no-floating-promises): the folders it reads and what they import, once. Without it the whole tree, the tests with it, is held in memory twice, under tsconfig.json and cloud/tsconfig.json.",
   "extends": "./tsconfig.json",
-  "include": ["src/airwallex", "src/executors", "cloud/src/engine", "cloud/node-host", "src/**/*.d.ts", "cloud/src/**/*.d.ts"]
+  "include": ["src/airwallex", "src/executors", "cloud/src/engine", "cloud/node-host", "src/azure", "infra/azure", "src/**/*.d.ts", "cloud/src/**/*.d.ts"]
 }

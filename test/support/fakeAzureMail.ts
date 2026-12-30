@@ -55,6 +55,8 @@ export class FakeAzureMail {
     this.seen.set(key, this.now);
     this.queues[queue]!.push({ id, body, seq: ++this.seq, from: broker.ScheduledEnqueueTimeUtc ? Date.parse(broker.ScheduledEnqueueTimeUtc) : this.now, deliveries: 0, lock: null, until: 0, headers });
   }
+  /** The window of the duplicate detection is over. */
+  forgetSeen(): void { this.seen.clear(); }
   waiting(queue: string): number { return this.queues[queue]!.length; }
 
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {

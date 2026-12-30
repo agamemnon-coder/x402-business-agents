@@ -23,6 +23,7 @@ import { ownInvoicesRefusal } from "../../src/pilotAgreement.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { sha256Hex } from "../../src/crypto.js";
 import { clean } from "../../../src/workplace/http.js";
+import { followed } from "./mail.js";
 import { GraphRefused, idIn, ours, type Graph } from "./m365Graph.js";
 import { say } from "./m365Words.js";
 
@@ -245,7 +246,7 @@ export class MailIn {
         r.tries = 0;
       }
       const out = await fileMail({ sql: this.d.sql, blobs: this.d.blobs, engine: this.d.engine }, { tenant_id: tenantId, mail_id: mailId }, r.tries + 1);
-      if (out.outcome === "filed") await mark("filed");
+      if (out.outcome === "filed") { await mark("filed"); await followed(this.d.engine, tenantId); }
       else if (out.outcome === "refused") await mark("refused", { why: out.note });
       // Waits by Purser's own rules: a place for a new sender, a pilot that stands still.
       else if (out.outcome === "waiting") await wait(out.note);

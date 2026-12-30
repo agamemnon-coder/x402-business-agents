@@ -13,7 +13,7 @@ import { asManagementWritesIt, FakeAzureVault, IDENTITY, KEYS, VAULT } from "./f
 
 type Env = Record<string, string | undefined>;
 const SIX = Object.keys(SECRETS), plain = Object.fromEntries(SIX.map((s, i) => [s, Buffer.alloc(32, i + 1).toString("base64")]));
-const REST = { ORIGIN: "https://purser.example.test", RP_ID: "purser.example.test", PURSER_HOST_IN_EU: "yes" };
+const REST = { ORIGIN: "https://purser.example.test", RP_ID: "purser.example.test", PURSER_HOST_IN_EU: "yes", PURSER_TRUSTED_PROXIES: "192.0.2.1" };
 const nameOf = (s: string) => s.toLowerCase().replaceAll("_", "-");
 const CTX = { tenantId: "platform:SESSION_SECRET", purpose: "setting" };
 

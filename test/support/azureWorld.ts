@@ -1,0 +1,161 @@
+// Everything the Azure sandbox talks to, as one server on this machine: Azure's vault, storage, queues, readers and monitor, and
+// Microsoft's Entra, Graph, notices and Teams. Each is the stand-in its own part is tested with; this only says which of them an
+// address belongs to, and can take one away (`down`). The built server reaches it through ./azureStandIn.cjs. No network, and what
+// these say is Microsoft's documentation, not a service that ever answered.
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { COPILOT_NAME } from "../../cloud/node-host/azure/copilotSettings.js";
+import { LOOKS_QUEUE } from "../../cloud/node-host/azure/eventsMessage.js";
+import { M365_NAMES } from "../../cloud/node-host/azure/m365Settings.js";
+import { serviceBusQueue } from "../../cloud/node-host/azure/mailBus.js";
+import { TEAMS_NAMES } from "../../cloud/node-host/azure/teamsSettings.js";
+import { sealerFrom } from "../../cloud/node-host/azure/vaultSecrets.js";
+import { MADE_UP, SECRETS } from "../../cloud/node-host/settings.js";
+import { receiver } from "../../infra/azure/functions/events/receive.js";
+import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
+import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
+import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
+import { FakeAzureMail } from "./fakeAzureMail.js";
+import { APP, DIRECTORY, FakeMicrosoft } from "./fakeMicrosoft.js";
+import { FakeSubscriptions } from "./fakeSubscriptions.js";
+import { FakeTeams, TEAMS_APP, TEAMS_DIRECTORY } from "./fakeTeams.js";
+import { SETTINGS } from "./nodeHttpHost.js";
+
+/** Teams first: a person gets so many new messages an hour (cloud/node-host/azure/teamsNotices.ts), and after that it is not asked. */
+export const SERVICES = ["teams", "identity", "vault", "storage", "bus", "openai", "documents", "monitor", "entra", "graph", "notices", "channel"] as const;
+/** What a company makes in a channel of its own in Teams, for Purser's alerts. */
+export const CHANNEL = "https://prod-1.westeurope.logic.azure.com/workflows/abcdef0123456789/triggers/manual/paths/invoke?sig=x";
+export type Service = (typeof SERVICES)[number];
+const MONITOR = "https://purser-x.swedencentral.ingest.monitor.azure.com", WORD = Buffer.alloc(32, 7).toString("base64"), SECRET = "a-made-up-client-secret";
+type Asked = { url: string; method: string; headers: Record<string, string>; body: string | null; redirect?: RequestRedirect };
+
+/** Which of them an address belongs to; null: nobody's here. */
+function serviceOf(url: string): Service | null {
+  const { hostname: h, pathname: p } = new URL(url);
+  if (h.endsWith(".vault.azure.net")) return "vault";
+  if (h.endsWith(".blob.core.windows.net")) return "storage";
+  if (h.endsWith(".servicebus.windows.net")) return "bus";
+  if (h.endsWith(".openai.azure.com")) return "openai";
+  if (h.endsWith(".cognitiveservices.azure.com")) return "documents";
+  if (h.endsWith(".ingest.monitor.azure.com")) return "monitor";
+  if (h === "login.microsoftonline.com") return "entra";
+  if (h === "graph.microsoft.com") return p.startsWith("/v1.0/subscriptions") ? "notices" : "graph";
+  if (h === "smba.trafficmanager.net") return "teams";
+  if (h.endsWith(".logic.azure.com")) return "channel";
+  return null;
+}
+
+export class AzureWorld {
+  readonly az = new FakeAzureMail(Date.now());
+  readonly ms = new FakeMicrosoft();
+  readonly tm = new FakeTeams();
+  readonly vault = new FakeAzureVault();
+  subs!: FakeSubscriptions;
+  /** The ones that do not answer now: the connection fails, as on a lost line. */
+  readonly down = new Set<Service>();
+  /** How often each was asked, also while it was down. */
+  readonly asked = Object.fromEntries(SERVICES.map((s) => [s, 0])) as Record<Service, number>;
+  /** Addresses that are nobody's here: it called somewhere it should not. */
+  readonly strange: string[] = [];
+  /** The rows the monitor took. */
+  readonly rows: Record<string, unknown>[] = [];
+  /** What a scan says, for both readers. */
+  scan: { reading: ApReading; text: string } | null = null;
+  /** Everybody's clock, the server's too when it is started again (./azureStandIn.cjs): this far ahead of the machine's. */
+  later = 0;
+  /** The cards that came into the channel. */
+  readonly channel: string[] = [];
+  env: Record<string, string> = {};
+  private readonly servers: Server[] = [];
+
+  now(): number { return Date.now() + this.later; }
+  /** A message on a queue that waits for its time is given out now, and the next of that name is no duplicate: ten minutes have gone by for the queues. */
+  hurry(): void { for (const q of Object.values(this.az.queues)) for (const m of q) m.from = 0; this.az.forgetSeen(); }
+
+  async start(): Promise<this> {
+    await this.ms.init(); await this.tm.init();
+    this.ms.now = this.tm.now = () => new Date(this.now());
+    this.az.queues[LOOKS_QUEUE] = [];
+    const listen = async (s: Server): Promise<string> => { this.servers.push(s); await new Promise<void>((ok) => { s.listen(0, "127.0.0.1", ok); }); return `http://127.0.0.1:${(s.address() as AddressInfo).port}/`; };
+    // The platform's own address for a token. Each is good for two seconds, so one that is not given any more is soon missed.
+    const identity = await listen(createServer((q, r) => {
+      this.asked.identity++;
+      if (this.down.has("identity")) { q.socket.destroy(); return; }
+      const of = new URL(q.url!, "http://x").searchParams.get("resource") ?? "";
+      const token = of.includes("storage") ? "token-for-storage" : of.includes("servicebus") ? "token-for-bus" : of.includes("vault") ? "good" : "token-for-another";
+      r.end(JSON.stringify({ access_token: token, expires_on: Math.floor(this.now() / 1000) + 2 }));
+    }));
+    const standIn = await listen(createServer((q, r) => {
+      const parts: Buffer[] = [];
+      q.on("data", (b: Buffer) => parts.push(b));
+      q.on("end", () => {
+        void this.answer(JSON.parse(Buffer.concat(parts).toString("utf8")) as Asked).then(async (a) => {
+          if (a.status === 204 && a.headers.get("x-empty-queue")) await new Promise((ok) => setTimeout(ok, 150));
+          r.end(JSON.stringify({ status: a.status, headers: Object.fromEntries(a.headers), body: Buffer.from(await a.arrayBuffer()).toString("base64") }));
+        }).catch(() => { r.statusCode = 502; r.end(); });
+      });
+    }));
+    const token = { get: async () => "token-for-bus", forget: () => undefined }, bus = serviceBusQueue({ host: this.az.host, queue: LOOKS_QUEUE, dead: "mail-dead", token, fetch: this.az.fetch, now: () => this.az.now });
+    // The real function of the events part, behind Microsoft's notices.
+    this.subs = new FakeSubscriptions(() => this.az.now, receiver({ states: [createHash("sha256").update(WORD).digest()], bus, say: () => undefined, now: () => this.az.now }));
+
+    const where = { PURSER_AZURE_VAULT_KEY: asManagementWritesIt(this.vault.key()), PURSER_AZURE_VAULT_IDENTITY: IDENTITY };
+    const sealer = await sealerFrom(where, { token: this.vault.token, fetch: this.vault.fetch });
+    const wrapped: Record<string, string> = {};
+    for (const s of Object.keys(SECRETS)) wrapped[s] = await sealer!.seal(s, SETTINGS[s]!);
+    this.env = {
+      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on",
+      AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
+      AZURE_MONITOR_ENDPOINT: MONITOR, AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: IDENTITY,
+      AZURE_MAIL_CONTAINER: this.az.container, AZURE_MAIL_BUS: this.az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: IDENTITY,
+      AZURE_EVENTS_URL: "https://purser-events-x.azurewebsites.net", AZURE_EVENTS_BUS: this.az.host, AZURE_EVENTS_IDENTITY: IDENTITY, AZURE_EVENTS_STATE: WORD,
+      [M365_NAMES.tenant]: DIRECTORY, [M365_NAMES.client]: APP, [M365_NAMES.secret]: SECRET,
+      [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot",
+      [MADE_UP]: "bakery-test",
+      // A new address for alerts waits a day before it hears anything; here it does not.
+      ALERT_TARGET_DELAY_HOURS: "0",
+    };
+    return this;
+  }
+  stop(): void { for (const s of this.servers) { s.closeAllConnections(); s.close(); } }
+
+  private async answer(a: Asked): Promise<Response> {
+    const s = serviceOf(a.url);
+    this.az.now = this.now();
+    if (!s) { this.strange.push(`${a.method} ${a.url}`); return new Response(null, { status: 404 }); }
+    this.asked[s]++;
+    if (this.down.has(s)) throw new Error("down");
+    const bytes = a.body === null ? undefined : Buffer.from(a.body, "base64"), text = bytes?.toString("utf8");
+    const init: RequestInit = { method: a.method, headers: a.headers, ...(text === undefined ? {} : { body: text }), ...(a.redirect ? { redirect: a.redirect } : {}) };
+    switch (s) {
+      case "vault": return this.vault.fetch(a.url, init);
+      case "storage": return this.az.fetch(a.url, init);
+      case "bus": { const r = await this.az.fetch(a.url, init); return r.status === 204 ? new Response(null, { status: 204, headers: { "x-empty-queue": "1" } }) : r; }
+      case "monitor": this.rows.push(...JSON.parse(text!) as Record<string, unknown>[]); return new Response(null, { status: 204 });
+      case "entra": return a.url.includes(TEAMS_DIRECTORY) ? this.tm.fetch(a.url, init) : this.ms.fetch(a.url, init);
+      // A file goes to it as bytes.
+      case "graph": return this.ms.fetch(a.url, { ...init, ...(bytes && !/json|urlencoded/.test(a.headers["content-type"] ?? "") ? { body: bytes as unknown as BodyInit } : {}) });
+      case "notices": for (const [t, w] of this.ms.access) this.subs.tokens.set(t, w.account.oid); return this.subs.fetch(a.url, init);
+      case "channel": this.channel.push(text!); return new Response(null, { status: 202 });
+      case "teams": return this.tm.fetch(a.url, init);
+      case "openai": return this.reads(JSON.parse(text!) as { model: string; input: unknown; text: { format: { schema: { properties: object } } } });
+      case "documents": return a.method === "POST" ? accepted() : a.method === "DELETE" ? gone() : analysed(this.fields());
+      default: throw new Error(`no answer for ${s}`);
+    }
+  }
+  /** A model that reads as well as Purser's own parser does: what it says is what the paper says. */
+  private reads(q: { model: string; input: unknown; text: { format: { schema: { properties: object } } } }): Response {
+    const has = (k: string) => Object.hasOwn(q.text.format.schema.properties, k), paper = /<document>\n([\s\S]*?)\n<\/document>/.exec((q.input as { content: { text?: string }[] }[])[0]!.content[0]!.text ?? "")?.[1] ?? "";
+    if (has("transcription")) return this.scan ? said({ ...this.scan.reading, reference: this.scan.reading.invoice_no, doc_kind: "invoice", boxes: [], transcription: this.scan.text }, { model: q.model }) : new Response("{}", { status: 500 });
+    if (has("total")) return said(parseApFallback(paper), { model: q.model });
+    return has("kind") ? said({ kind: "invoice" }, { model: q.model }) : new Response("{}", { status: 500 });
+  }
+  private fields(): Record<string, unknown> {
+    const r = this.scan!.reading, f = (content: string, more: object = {}) => ({ type: "string", content, confidence: 0.9, ...more });
+    return {
+      VendorName: f(r.vendor, { valueString: r.vendor }), InvoiceTotal: f(`EUR ${r.total}`, { type: "currency", valueCurrency: { amount: Number(r.total), currencyCode: "EUR", currencySymbol: "€" } }),
+      DueDate: f(r.due_date, { type: "date", valueDate: r.due_date }), PaymentDetails: { type: "array", valueArray: [{ type: "object", valueObject: { IBAN: f(r.iban, { valueString: r.iban }) } }] },
+    };
+  }
+}

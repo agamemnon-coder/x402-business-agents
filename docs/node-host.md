@@ -3,8 +3,7 @@
 Purser Cloud runs on Cloudflare: each company's engine lives in a Durable Object with a database of its own. The Node host
 (`cloud/node-host/`) runs that same object, `cloud/src/engine/object.ts`, unchanged, on Node with its storage on a disk.
 An HTTP server around it gives the Worker's own handlers, `cloud/src/worker.ts`, to a browser, in one container.
-It is a second, separate sandbox. **Test money only**, made-up invoices only. It is not deployed anywhere, and no cloud account is
-behind it yet. The Worker does not import it, and its bundle is as it was.
+It is a second, separate sandbox. **Test money only**, made-up invoices only. It has never been deployed; [azure.md](azure.md) says how it is meant to be. The Worker does not import it, and its bundle is as it was.
 
 ## What is where
 
@@ -20,6 +19,8 @@ behind it yet. The Worker does not import it, and its bundle is as it was.
 | `settings.ts` | What it will not start without, and what it will not take |
 | `server.ts`, `edge.ts` | HTTP, the health checks, and what Cloudflare's edge does for the Worker before a request reaches it |
 | `assets.ts`, `files.ts` | The static files (`ASSETS`), and the documents on the disk (`DOCS`), behind the interfaces the cloud expects |
+| `azure/parts.ts` | The parts of Azure's and Microsoft's beside it: their settings in one list, and the order they start and stop in ([azure.md](azure.md#the-parts)). None is on without its settings |
+| `azure/` | Those parts, each with a page in `infra/azure/services/`: the vault, the monitor, mail, Microsoft 365, its notices, Teams, Copilot |
 | `migrations.ts`, `crons.ts`, `outbound.ts` | The cloud's migrations, the two crons, and where the program may call out to |
 | `Dockerfile`, `../scripts/nodeHost.ts` | The image, and the build of the one folder in it |
 
@@ -49,12 +50,19 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
-refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a model, so only the simulated bank
-pays and the parser reads. Everything else is taken out of the process's environment.
+refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a key of a model, so only the simulated bank
+pays, and the parser reads unless Azure's two readers are on. Everything else is taken out of the process's environment.
+
+The parts have settings of their own, which [azure-deploy](azure.md#the-parts) gives it: `PURSER_AZURE_*` and `AZURE_*`. One half set, or a name that is not quite one of them, refuses
+the start, with every problem of the server and of all parts at once.
+
+**Who reads and who keeps the data** is one answer, given to the engines and to the Worker at the start: Microsoft keeps it here, and the pages say so. No agreement of Purser's with a
+company names Microsoft, so no company's own invoices are taken in, by upload, mail or Outlook. The exception is a made-up company: named in `PURSER_AZURE_MADE_UP_COMPANIES` by its short name, and made
+as a sandbox company, which takes test account numbers alone.
 
 `/-/live` answers 200 while the process can go on, and 503 once a file of it failed, or a company's could not be opened again after a
 full disk: only a restart helps then. `/-/ready` answers 200 only
-while it serves, so not while it waits for another host to let go of the lease. On SIGTERM it takes no new request, finishes what is under
+while it serves, so not while it waits for another host to let go of the lease. On SIGTERM it takes no new request, no part begins anything, and it finishes what is under
 way (22 seconds at most), gives the lease back and ends with 0. A lease that is lost ends it with 1.
 
 ## What it guarantees, and the test of each
@@ -132,7 +140,7 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
 - **A flood from many addresses.** 600 requests a minute and 32 at once per address, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many
   large uploads at once fill the memory of the one process that also pays.
 - **The country of a sign-in, and compression of anything but pages.** Cloudflare gave both. A sign-in from a new country is not noticed as such.
-- **Mail in, and Cloudflare Access.** No e-mail comes in here, and the platform's own routes have no second door in front of them: the
+- **Mail in, and Cloudflare Access.** No address on the internet leads here. Mail comes in only through the parts `mail` and `m365`. The platform's own routes have no second door in front of them: the
   admin's key and passkey are what there is. The proxy in front ends TLS and must refuse plain http.
 - **Documents that are erased.** The file is deleted and its key with it; what the disk keeps of the encrypted bytes is the disk's.
 - **Encryption.** The files are as private as the disk and the folder's rights (made for its owner only). The engine encrypts
