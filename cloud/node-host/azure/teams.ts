@@ -1,11 +1,12 @@
-// Purser in Microsoft Teams (the design and what it does not protect: infra/azure/services/teams.md): a tab that shows an owner or the CFO
-// what waits for them, and one message for each payment that is kept up to date. Nothing in Teams approves, pays or changes
-// anything: every row and every message has one link, to the invoice in Purser, where the passkey signs.
+// Purser in Microsoft Teams, Outlook and the Microsoft 365 app (the design and what it does not protect: infra/azure/services/teams.md): a tab
+// that shows an owner or the CFO what waits for them, one message in Teams for each payment that is kept up to date, and a pane beside a
+// mail in Outlook that hands in its invoice (./teamsOutlook.ts). Nothing there approves or pays: every row and every message has one
+// link, to the invoice in Purser, where the passkey signs.
 //
-// The part adds its routes to the Worker's own list, so the Worker's router decides who is asked in for all but three of them. Those are
-// public for the router: the page of the tab, which holds nothing; the address Microsoft sends a browser back to, which stores
-// nothing; and what the tab reads, which takes Teams' token and no other (./teamsToken.ts), for a person who tied their account
-// (./teamsTies.ts). No other route of Purser takes that token. The Worker on Cloudflare never loads this file.
+// The part adds its routes to the Worker's own list, so the Worker's router decides who is asked in for most of them. Public for the
+// router are the two pages and the button's pictures, which hold nothing; the address Microsoft sends a browser back to, which stores
+// nothing; and what the two pages ask, which takes the token those programs get and no other (./teamsToken.ts), for a person who tied
+// their account (./teamsTies.ts). No other route of Purser takes that token. The Worker on Cloudflare never loads this file.
 import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
 import { plain } from "../../src/alertWords.js";
@@ -29,10 +30,11 @@ import type { Fetch } from "./m365Graph.js";
 import { Bot } from "./teamsBot.js";
 import { teamsCard } from "./teamsCard.js";
 import { forgetting, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
+import { outlookRoutes } from "./teamsOutlook.js";
 import type { TeamsSettings } from "./teamsSettings.js";
 import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
 import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
-import { TabRefused, TabTokens } from "./teamsToken.js";
+import { TAB_CLIENTS, TabRefused, TabTokens } from "./teamsToken.js";
 import { paymentsOf, tabAnswer } from "./teamsView.js";
 import { say } from "./teamsWords.js";
 
@@ -90,31 +92,38 @@ export function teams(d: TeamsDeps): Teams {
     // Who else sees the company's payments in Teams: an owner's to know, and to end.
     others: p.owner ? (await ties.list(p.tenantId)).filter((t) => t.user !== p.user) : [],
     notices: notices ? await notices.view(p.tenantId, p.user) : null,
-    rule: "Teams shows what waits. Nothing there can approve a payment: only the passkey in Purser can.",
+    rule: "Teams, Outlook and Microsoft 365 show what waits, and beside a mail in Outlook an owner hands in its invoice. Nothing there can approve a payment: only the passkey in Purser can.",
   });
+  /** Whose account the request's token is of, for a token that one of `programs` asked for; or the answer that refuses it. The two pages' own door: no other route takes such a token. */
+  const tiedOf = async (c: Ctx, programs: ReadonlySet<string>): Promise<Tied | Response> => {
+    if (!(await withinRate(sql, `teams-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: PER_ADDRESS }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+    const token = /^Bearer (\S+)$/.exec(c.req.headers.get("authorization") ?? "")?.[1];
+    if (!token) return json(401, { error: "Microsoft's token for this page is missing", code: "token" });
+    let who;
+    try { who = await tokens.who(token, programs); } catch (e) {
+      if (!(e instanceof TabRefused)) throw e;
+      logEvent("warn", "teams_token_refused", { why: e.message, ...(e.by ? { by: e.by } : {}) }, c.now);
+      return e.kind === "away" ? json(503, { error: "Purser cannot look now; try again", code: "away" }) : json(401, { error: "Microsoft's token does not check", code: "token" });
+    }
+    // The same answer whether there never was a tie, it ended, or its person may not any more.
+    const t = await ties.of(who);
+    if (!t) return json(403, { error: "this Microsoft account is not tied to anyone in Purser", code: "not_tied" });
+    // Whose records are read or added to, and by whom, stands in the company's security log as for any other request.
+    c.audit.tenant = t.tenant_id;
+    c.audit.actor = t.user_id;
+    if (!(await withinRate(sql, `teams:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: PER_PERSON }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+    return t;
+  };
 
   const routes: Route[] = [
-    { method: "GET", path: "/v1/teams/tab", summary: "The page of Purser's tab in Microsoft Teams. It holds nothing of a company; only Teams may show it in a frame.", need: "public", run: async (c) => {
+    ...outlookRoutes({ sql, origin, who: tiedOf }),
+    { method: "GET", path: "/v1/teams/tab", summary: "The page of Purser's tab in Microsoft Teams, Outlook and the Microsoft 365 app. It holds nothing of a company; only those may show it in a frame.", need: "public", run: async (c) => {
       const nonce = randomToken(16);
       return new Response(tabPage({ origin, nonce, theme: themeOf(c.url.searchParams.get("theme")), lang: langOf(c.url.searchParams.get("lang")) }), { status: 200, headers: tabHeaders(nonce) });
     } },
-    { method: "GET", path: "/v1/teams/mine", summary: "What waits for the person whose Teams account this is: supplier, amount, due date, what the checks said and the state, in words. Authorization: Bearer <the token Teams gives the tab>, for an owner or CFO who tied that account in Purser. It only reads.", need: "public", run: async (c) => {
-      if (!(await withinRate(sql, `teams-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: PER_ADDRESS }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
-      const token = /^Bearer (\S+)$/.exec(c.req.headers.get("authorization") ?? "")?.[1];
-      if (!token) return json(401, { error: "Teams' token for the tab is missing", code: "token" });
-      let who;
-      try { who = await tokens.who(token); } catch (e) {
-        if (!(e instanceof TabRefused)) throw e;
-        logEvent("warn", "teams_token_refused", { why: e.message }, c.now);
-        return e.kind === "away" ? json(503, { error: "Purser cannot look now; try again", code: "away" }) : json(401, { error: "Teams' token does not check", code: "token" });
-      }
-      // The same answer whether there never was a tie, it ended, or its person may not any more.
-      const t = await ties.of(who);
-      if (!t) return json(403, { error: "this Teams account is not tied to anyone in Purser", code: "not_tied" });
-      // Whose records are read, and by whom, stands in the company's security log as for any other reading.
-      c.audit.tenant = t.tenant_id;
-      c.audit.actor = t.user_id;
-      if (!(await withinRate(sql, `teams:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: PER_PERSON }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+    { method: "GET", path: "/v1/teams/mine", summary: "What waits for the person whose Microsoft account this is: supplier, amount, due date, what the checks said and the state, in words. Authorization: Bearer <the token Teams, Outlook or Microsoft 365 gives the tab>, for an owner or CFO who tied that account in Purser. It only reads.", need: "public", run: async (c) => {
+      const t = await tiedOf(c, TAB_CLIENTS);
+      if (t instanceof Response) return t;
       const { items, cut } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
       return json(200, tabAnswer(items, { now: c.now, origin, cut, lang: lang ? langOf(lang) : t.lang }));
     } },

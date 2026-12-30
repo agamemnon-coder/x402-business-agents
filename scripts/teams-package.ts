@@ -1,7 +1,8 @@
 // The Teams app's package (integrations/teams/, docs: infra/azure/services/teams.md): one zip with the manifest, its Dutch words and the
 // two icons, for one server and one registration in Entra, checked against Microsoft's own schema before it is written.
-//   npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id> [--version 1.0.1] [--no-messages] [--out purser-teams.zip]
-//   npx tsx scripts/teams-package.ts icons     draws color.png and outline.png again from Purser's mark, with the Chromium of this machine
+//   npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id> [--version 1.0.1] [--no-messages] [--outlook] [--out purser-teams.zip]
+//   npx tsx scripts/teams-package.ts icons     draws color.png, outline.png and the button's three again from Purser's mark, with the Chromium of this machine
+// --outlook: with the pane beside a mail in Outlook (outlook.json, and its Dutch in outlook.nl.json). The tab opens in Outlook and Microsoft 365 either way.
 // It asks nothing of Microsoft, holds no secret and sends nothing anywhere. The same input gives the same bytes.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ const DIR = new URL("../integrations/teams/", import.meta.url);
 const file = (name: string): Buffer => readFileSync(new URL(name, DIR));
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, VERSION = /^(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})$/;
 
-export interface PackageInput { host: string; clientId: string; version?: string; /** The bot that sends the messages; without it the app is the tab alone. */ messages?: boolean }
+export interface PackageInput { host: string; clientId: string; version?: string; /** The bot that sends the messages; without it the app is the tab alone. */ messages?: boolean; /** The pane beside a mail in Outlook. */ outlook?: boolean }
 
 /** The app's own id in Teams: always the same for one server and registration, so a newer package is an update and no second app. */
 export function appIdOf(host: string, clientId: string): string {
@@ -52,11 +53,14 @@ export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<s
   if (!GUID.test(clientId)) throw new PackageRefused("the client id is the Application (client) ID of the registration in Microsoft Entra");
   if (!VERSION.test(version)) throw new PackageRefused("a version is like 1.0.1");
   const appId = appIdOf(host, clientId), resource = resourceOf(host, clientId, messages);
-  const text = file("manifest.json").toString("utf8").replaceAll("{{HOST}}", host).replaceAll("{{CLIENT_ID}}", clientId).replaceAll("{{APP_ID}}", appId).replaceAll("{{RESOURCE}}", resource);
-  if (text.includes("{{")) throw new PackageRefused("integrations/teams/manifest.json has a place nothing is filled in for");
-  const manifest = { ...(JSON.parse(text) as Record<string, unknown>), version };
+  const filled = (name: string): Record<string, unknown> => {
+    const text = file(name).toString("utf8").replaceAll("{{HOST}}", host).replaceAll("{{CLIENT_ID}}", clientId).replaceAll("{{APP_ID}}", appId).replaceAll("{{RESOURCE}}", resource);
+    if (text.includes("{{")) throw new PackageRefused(`integrations/teams/${name} has a place nothing is filled in for`);
+    return JSON.parse(text) as Record<string, unknown>;
+  };
+  const manifest = { ...filled("manifest.json"), ...(i.outlook ? filled("outlook.json") : {}), version };
   if (!messages) delete (manifest as { bots?: unknown }).bots;
-  const nl = JSON.parse(file("nl.json").toString("utf8")) as unknown, color = file("color.png"), outline = file("outline.png");
+  const nl = { ...filled("nl.json"), ...(i.outlook ? filled("outlook.nl.json") : {}) }, color = file("color.png"), outline = file("outline.png");
   const problems = [...schemaProblems(manifest, "MicrosoftTeams").map((p) => `manifest.json: ${p}`), ...schemaProblems(nl, "MicrosoftTeams.Localization").map((p) => `nl.json: ${p}`)];
   const c = pngOf(color), o = pngOf(outline);
   if (c.width !== 192 || c.height !== 192) problems.push("color.png is not 192 by 192");
@@ -67,6 +71,13 @@ export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<s
 }
 
 async function drawIcons(): Promise<void> {
+  const png = async (size: number, body: string): Promise<Buffer> => {
+    const page = await browser.newPage({ viewport: { width: size, height: size } });
+    await page.setContent(`<body style="margin:0;background:transparent">${body}</body>`);
+    const shot = await page.screenshot({ omitBackground: true, type: "png" });
+    await page.close();
+    return shot;
+  };
   const { chromium } = await import("playwright"), mark = readFileSync(new URL("../docs/assets/brand/purser-mark.svg", import.meta.url), "utf8").trim();
   const square = /<rect [^>]*\/>/.exec(mark)?.[0], pen = /<g [\s\S]*<\/g>/.exec(mark)?.[0];
   if (!square || !pen) throw new Error("purser-mark.svg is not the square and the pen it was");
@@ -75,21 +86,20 @@ async function drawIcons(): Promise<void> {
   // the pen alone, white and see-through round it, as large as 32 pixels let it be.
   const icons = [["color.png", 192, svg(square.replace(/ rx="[\d.]+"/, "") + pen, 192)], ["outline.png", 32, svg(pen, 32, "6.2 6.2 17.6 17.6")]] as const;
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  for (const [name, size, body] of icons) {
-    const page = await browser.newPage({ viewport: { width: size, height: size } });
-    await page.setContent(`<body style="margin:0;background:transparent">${body}</body>`);
-    writeFileSync(new URL(name, DIR), await page.screenshot({ omitBackground: true, type: "png" }));
-    await page.close();
-  }
+  for (const [name, size, body] of icons) writeFileSync(new URL(name, DIR), await png(size, body));
+  // The button's in Outlook: Outlook fetches those from the server, so they are part of it (cloud/node-host/azure/teamsOutlook.ts).
+  const three = [];
+  for (const size of [16, 32, 80]) three.push(`  "${size}": "${(await png(size, svg(square + pen, size))).toString("base64")}",`);
+  writeFileSync(new URL("../cloud/node-host/azure/teamsIcons.gen.ts", import.meta.url), `// Generated by npx tsx scripts/teams-package.ts icons from docs/assets/brand/purser-mark.svg. Do not edit.\nexport const PANE_ICONS = {\n${three.join("\n")}\n} as const;\n`);
   await browser.close();
 }
 
 async function main(args: string[]): Promise<void> {
   if (args[0] === "icons") return drawIcons();
   const at = (n: string): string | undefined => { const i = args.indexOf(n); return i < 0 ? undefined : args[i + 1]; };
-  const known = new Set(["--host", "--client-id", "--version", "--out", "--no-messages"]), odd = args.find((a, i) => a.startsWith("--") ? !known.has(a) : !["--host", "--client-id", "--version", "--out"].includes(args[i - 1] ?? ""));
-  if (odd || !at("--host") || !at("--client-id")) throw new PackageRefused(`${odd ? `${odd} is not known here\n` : ""}npx tsx scripts/teams-package.ts --host <name> --client-id <application id> [--version 1.0.1] [--no-messages] [--out purser-teams.zip]`);
-  const version = at("--version"), p = teamsPackage({ host: at("--host")!, clientId: at("--client-id")!, ...(version === undefined ? {} : { version }), messages: !args.includes("--no-messages") }), out = resolve(at("--out") ?? "purser-teams.zip");
+  const known = new Set(["--host", "--client-id", "--version", "--out", "--no-messages", "--outlook"]), odd = args.find((a, i) => a.startsWith("--") ? !known.has(a) : !["--host", "--client-id", "--version", "--out"].includes(args[i - 1] ?? ""));
+  if (odd || !at("--host") || !at("--client-id")) throw new PackageRefused(`${odd ? `${odd} is not known here\n` : ""}npx tsx scripts/teams-package.ts --host <name> --client-id <application id> [--version 1.0.1] [--no-messages] [--outlook] [--out purser-teams.zip]`);
+  const version = at("--version"), p = teamsPackage({ host: at("--host")!, clientId: at("--client-id")!, ...(version === undefined ? {} : { version }), messages: !args.includes("--no-messages"), outlook: args.includes("--outlook") }), out = resolve(at("--out") ?? "purser-teams.zip");
   writeFileSync(out, p.zip);
   console.log(`${out}: ${p.zip.length} bytes, right by Microsoft's schema (manifest ${String(p.manifest.manifestVersion)}).\nIn Entra, under Expose an API, the Application ID URI has to be exactly:\n  ${p.resource}`);
 }

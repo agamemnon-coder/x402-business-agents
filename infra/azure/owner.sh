@@ -206,8 +206,9 @@ register() {
     graph patch "applications/$object" --body "@$WORK/api.json" -o none
     jq -n --arg uri "$uri" '{ identifierUris: [$uri] }' > "$WORK/uri.json"
     graph patch "applications/$object" --body "@$WORK/uri.json" -o none
-    # Teams on a desktop or phone, and in a browser. No other program may ask for it.
-    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
+    # Teams (desktop and phone, browser), Microsoft 365 (browser, desktop) and Outlook (desktop, browser, phone): the ones the page takes
+    # (cloud/node-host/azure/teamsToken.ts). No other program may ask for it.
+    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "4765445b-32c6-49b0-83e6-1d93765276ca", "0ec893e0-5785-4de6-99da-4ed124e5296c", "d3590ed6-52b3-4102-aeff-aad2292ab01c", "bc59ab01-8403-45c6-8796-ac3ef710b3e3", "27922004-5251-4030-b22d-91ecd9a37ea4"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
     graph patch "applications/$object" --body "@$WORK/who.json" -o none
   fi
   say "$name is registered, without a secret. Now give: bash owner.sh values"
@@ -256,7 +257,7 @@ package() {
       app=$(app_called "Purser for Teams")
       [ "$(grep -c . <<< "$app")" = 1 ] || stop "Purser for Teams is not registered yet: bash owner.sh register teams"
       tools; out=$HOME/purser-teams.zip
-      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
+      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --outlook --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
       made "$out" ;;
     copilot)
       [[ "$id" =~ ^[A-Za-z0-9_+/=-]{16,200}$ ]] || stop "give the OAuth client registration ID behind it. No id yet? bash owner.sh register copilot"

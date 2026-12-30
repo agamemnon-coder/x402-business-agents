@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
 import { resourceOf } from "../scripts/teams-package.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
@@ -175,7 +176,9 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(t.status).toBe(0); expect(scope).toMatch(/^[0-9a-f-]{36}$/);
     expect(x).toMatchObject({ name: "Purser for Teams", requiredResourceAccess: [], web: web("/v1/teams/callback"), proof, identifierUris: [resourceOf(host.slice(8), teams, true)], api: { requestedAccessTokenVersion: 2, oauth2PermissionScopes: [{ value: "access_as_user", isEnabled: true }] } });
     const teamsPage = readFileSync("infra/azure/services/teams.md", "utf8"), who = (x.api as { preAuthorizedApplications: { appId: string; delegatedPermissionIds: string[] }[] }).preAuthorizedApplications;
-    expect(who.map((w) => [teamsPage.includes(w.appId), w.delegatedPermissionIds])).toEqual([[true, [scope]], [true, [scope]]]);
+    // The programs the server takes a token from, each of them and no other.
+    expect(who.map((w) => w.appId).sort()).toEqual([...TAB_CLIENTS].sort());
+    expect(who.map((w) => [teamsPage.includes(w.appId), w.delegatedPermissionIds])).toEqual(who.map(() => [true, [scope]]));
     expect(r.again(["register", "teams"]).world.apps).toEqual(t.world.apps);
     // Both go into the values, and the deployment takes them.
     const v = r.again(["values"], "owner@example.test\n\n\n"), told = JSON.parse(v.out) as Record<string, unknown>;

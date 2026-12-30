@@ -1,4 +1,4 @@
-// The page of the tab in Teams (./teams.ts): what waits for this person, in Purser's own quiet look, by day, by night and in Teams'
+// The page of the tab in Teams, Outlook and the Microsoft 365 app (./teams.ts): what waits for this person, in Purser's own quiet look, by day, by night and in Teams'
 // high contrast, from a phone's width up. It asks Teams for the token of whoever is signed in there, asks Purser once with it, and sets
 // every word it gets as text. It has no field, no button that changes anything, and its own policy forbids it a passkey: each
 // row is a link to the invoice in Purser, which Teams opens in the person's own browser.
@@ -9,8 +9,12 @@ import { FAMILY } from "../../../src/ui/family.js";
 import type { Lang } from "./teamsWords.js";
 
 export const TEAMS_JS = { src: "https://res.cdn.office.net/teams-js/2.60.0/js/MicrosoftTeams.min.js", integrity: "sha384-oM1pbPWSxyAWgEVI9GzHDR2xzdMMehbAdsl9cH5emcTxX9Qr/kE4IS/Ld5IdcLmy" } as const;
-/** Who may show the page in a frame: Teams, at its old and its new address (.../tabs/how-to/tab-requirements, 29 May 2026). */
-const FRAMES = "https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft";
+/**
+ * Who may show the pages in a frame: exactly the addresses Microsoft names for each program, the shared new one first.
+ *   https://learn.microsoft.com/en-us/microsoftteams/platform/m365-apps/extend-m365-teams-personal-tab (3 November 2026)
+ */
+export const OUTLOOK_FRAMES = "https://*.cloud.microsoft https://outlook.office.com https://outlook.office365.com https://outlook-sdf.office.com https://outlook-sdf.office365.com";
+const FRAMES = `${OUTLOOK_FRAMES} https://teams.microsoft.com https://*.teams.microsoft.com https://*.microsoft365.com https://*.office.com`;
 export const tabHeaders = (nonce: string): Record<string, string> => ({
   "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex",
   // The library reads Microsoft's list of the addresses Teams runs at from its own host.
@@ -26,11 +30,11 @@ export const themeOf = (s: string | null): Theme => (s === "dark" || s === "glas
 export const langOf = (s: string | null): Lang => (/^nl\b/i.test(s ?? "") ? "nl" : "en");
 
 const WORDS = {
-  en: { title: "What waits for me", busy: "One moment", again: "Look again", tie_h: "Tie this account once", tie: "Purser does not know yet whose Teams account this is. In Purser you tie it with your passkey. Then you see here what waits for you.", tie_b: "Tie it in Purser", away_h: "Purser cannot look now", away: "Nothing here is known at this moment. Try it again, or open Purser.", open_b: "Open Purser", token_h: "Teams did not say who you are", token: "Sign in to Teams with your work account and open this tab again.", outside_h: "This page belongs in Teams", outside: "Open Purser in Microsoft Teams, or go to Purser itself.", old: "This is from a moment ago. Purser cannot look now." },
-  nl: { title: "Wat wacht er op mij", busy: "Een ogenblik", again: "Kijk opnieuw", tie_h: "Koppel dit account één keer", tie: "Purser weet nog niet van wie dit Teams-account is. In Purser koppel je het met je passkey. Daarna zie je hier wat er op je wacht.", tie_b: "Koppel in Purser", away_h: "Purser kan nu niet kijken", away: "Er is op dit moment niets bekend. Probeer het opnieuw, of open Purser.", open_b: "Open Purser", token_h: "Teams zei niet wie je bent", token: "Log in Teams in met je werkaccount en open dit tabblad opnieuw.", outside_h: "Deze pagina hoort in Teams", outside: "Open Purser in Microsoft Teams, of ga naar Purser zelf.", old: "Dit is van daarnet. Purser kan nu niet kijken." },
+  en: { title: "What waits for me", busy: "One moment", again: "Look again", tie_h: "Tie this account once", tie: "Purser does not know yet whose Microsoft account this is. In Purser you tie it with your passkey. Then you see here what waits for you.", tie_b: "Tie it in Purser", away_h: "Purser cannot look now", away: "Nothing here is known at this moment. Try it again, or open Purser.", open_b: "Open Purser", token_h: "Microsoft did not say who you are", token: "Sign in here with your work account and open this page again.", outside_h: "This page belongs in Teams or Outlook", outside: "Open Purser in Microsoft Teams, Outlook or Microsoft 365, or go to Purser itself.", old: "This is from a moment ago. Purser cannot look now." },
+  nl: { title: "Wat wacht er op mij", busy: "Een ogenblik", again: "Kijk opnieuw", tie_h: "Koppel dit account één keer", tie: "Purser weet nog niet van wie dit Microsoft-account is. In Purser koppel je het met je passkey. Daarna zie je hier wat er op je wacht.", tie_b: "Koppel in Purser", away_h: "Purser kan nu niet kijken", away: "Er is op dit moment niets bekend. Probeer het opnieuw, of open Purser.", open_b: "Open Purser", token_h: "Microsoft zei niet wie je bent", token: "Log hier in met je werkaccount en open deze pagina opnieuw.", outside_h: "Deze pagina hoort in Teams of Outlook", outside: "Open Purser in Microsoft Teams, Outlook of Microsoft 365, of ga naar Purser zelf.", old: "Dit is van daarnet. Purser kan nu niet kijken." },
 } as const satisfies Record<Lang, Record<string, string>>;
 
-const colours = (t: "light" | "dark"): string => { const f = FAMILY[t]; return `--bg:${f.ground};--sheet:${f.sheet};--line:${f.line};--ink:${f.ink};--soft:${f.soft};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--hover:${f.tint};color-scheme:${t}`; };
+export const colours = (t: "light" | "dark"): string => { const f = FAMILY[t]; return `--bg:${f.ground};--sheet:${f.sheet};--line:${f.line};--ink:${f.ink};--soft:${f.soft};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--hover:${f.tint};color-scheme:${t}`; };
 /** Teams' high contrast: white and yellow on black, no grey, and a border round whatever can be pressed. */
 const CONTRAST = "--bg:#000;--sheet:#000;--line:#fff;--ink:#fff;--soft:#fff;--link:#ffff01;--red:#fff;--amber:#fff;--hover:#1f1f00;color-scheme:dark";
 const CSS = `@font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
@@ -60,7 +64,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--link);outline-offse
 @media(max-width:300px){.row{grid-template-columns:minmax(0,1fr)}.amt,.go{grid-column:1;text-align:left}}
 @media(forced-colors:active){.do{border:1px solid}}`;
 
-const js = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+export const js = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const SCRIPT = String.raw`
 (()=>{'use strict';
 const W=__WORDS__,ORIGIN=__ORIGIN__,T=window.microsoftTeams,main=document.getElementById('main'),root=document.documentElement;

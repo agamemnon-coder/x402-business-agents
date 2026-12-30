@@ -1,13 +1,13 @@
-# Purser's app for Microsoft Teams
+# Purser's app for Microsoft Teams, Outlook and Microsoft 365
 
-The files of the app: what it is, its two icons, its Dutch words, and Microsoft's own schema to check them against. Teams hosts nothing of it: the tab and the
-messages come from a Purser server of your own (`cloud/node-host/azure/teams*.ts`). A sandbox: test money and made-up invoices only.
+The files of the app: what it is, its two icons, its Dutch words, and Microsoft's own schema to check them against. Microsoft hosts nothing of it: the tab, the
+pane and the messages come from a Purser server of your own (`cloud/node-host/azure/teams*.ts`). A sandbox: test money and made-up invoices only.
 
-It shows an owner or CFO what waits for them, and sends one message for each payment that changes along with it. **Nothing in Teams approves, pays or
-changes anything.** You sign in Purser, in your own browser, with your passkey.
+It shows an owner or CFO what waits for them, in Teams, Outlook and the Microsoft 365 app, and sends one message in Teams for each payment that changes along with it. With
+`--outlook` it also has a pane beside a mail that sends its PDF or e-invoice to Purser. **Nothing in it approves or pays.** You sign in Purser, in your own browser, with your passkey.
 
 ```sh
-npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id in Entra>
+npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id in Entra> [--outlook]
 ```
 
 makes `purser-teams.zip` for that one server. The steps around it, what it costs, what it may see and what it does not protect:
@@ -17,5 +17,6 @@ makes `purser-teams.zip` for that one server. The steps around it, what it costs
 |---|---|
 | `manifest.json` | The manifest, version 1.31, with places for the server, the registration and the app's id. The script fills them in |
 | `nl.json` | The Dutch name, description and name of the tab |
-| `color.png`, `outline.png` | 192 and 32 pixels, drawn from `docs/assets/brand/purser-mark.svg` by `npx tsx scripts/teams-package.ts icons` |
+| `outlook.json`, `outlook.nl.json` | What `--outlook` adds: the pane, its button, the one right it asks for ("read item"), and the words that go with them |
+| `color.png`, `outline.png` | 192 and 32 pixels, drawn from `docs/assets/brand/purser-mark.svg` by `npx tsx scripts/teams-package.ts icons`, which also draws the button's three (`cloud/node-host/azure/teamsIcons.gen.ts`) |
 | `schema/` | Microsoft's schemas of the manifest and of its translations, from `developer.microsoft.com/json-schemas/teams/v1.31/`, fetched on 29 December 2026 (MIT, © Microsoft Corporation) |

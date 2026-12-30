@@ -62,7 +62,7 @@ describe("the card", () => {
   it("not tied: says what Teams will show and that nothing there approves; no message can be switched on yet", async () => {
     const { card: el } = await card(() => OFF);
     expect(buttons(el)).toEqual(["Tie my Teams account"]);
-    expect(el.textContent).toContain("Nothing in Teams can approve a payment");
+    expect(el.textContent).toContain("Nothing there can approve a payment");
     expect(el.textContent).toContain("No account number, no invoice");
   });
   it("tied: until when, one switch for the messages, and an owner can end somebody else's", async () => {

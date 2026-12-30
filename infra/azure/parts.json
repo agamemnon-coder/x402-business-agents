@@ -50,7 +50,7 @@
       }
     },
     {
-      "name": "teams", "told": "PURSER_AZURE_TEAMS_TENANT", "what": "In Teams: what waits for you, and one message for each payment. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
+      "name": "teams", "told": "PURSER_AZURE_TEAMS_TENANT", "what": "In Teams, Outlook and Microsoft 365: what waits for you, one message for each payment, and beside a mail a button that hands in its invoice. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
       "right": "/secrets/teams-client-secret$", "secret": "teams-client-secret",
       "values": {
         "directory": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
