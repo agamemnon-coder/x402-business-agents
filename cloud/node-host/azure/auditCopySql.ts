@@ -25,8 +25,8 @@ LEFT JOIN LATERAL (SELECT y.seq, y.row_hash FROM purser_audit.chain AS y WHERE y
 /** One row more. */
 export const ADD = "INSERT INTO purser_audit.chain (company, restart, seq, prev_hash, row_hash) VALUES ($1::text, $2::integer, $3::bigint, $4::text, $5::text)";
 
-/** What a refusal of the tables' own is told by; and PostgreSQL's own for a row that is there already. */
-export const NOT_NEXT = "PU001", ONLY_GROWS = "PU002", THERE_ALREADY = "23505";
+/** What the tables' own refusals are told by: not the next row, and a table that only grows. */
+export const NOT_NEXT = "PU001", ONLY_GROWS = "PU002";
 
 /** So many refusals of the tables' own must be in force (SETUP below makes them). */
 export const GUARDS = 6;

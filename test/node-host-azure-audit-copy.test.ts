@@ -3,10 +3,12 @@
 // not, and what it does when none comes. The claim throughout: whatever a server says, or does not say, a payment goes on
 // only when the copy clearly has this very ledger. test/node-host-azure-audit-copy-postgres.test.ts asks a real one.
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { rootCertificates } from "node:tls";
 import { X509Certificate } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { azureAuditCopy, BROKEN_WORDS, olderWords, OPEN_WORDS, otherWords, readAuditCopySettings, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
+import { auditCopyToken, azureAuditCopy, BROKEN_WORDS, olderWords, OPEN_WORDS, otherWords, readAuditCopySettings, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
 import { pgSession, PgRefused, type PgOptions } from "../cloud/node-host/azure/auditCopyPg.js";
 import { auditCopyJob } from "../cloud/node-host/azure/auditCopySetup.js";
 import { ADD, NEWEST, RIGHTS } from "../cloud/node-host/azure/auditCopySql.js";
@@ -65,6 +67,15 @@ describe("the settings of the copy", () => {
 });
 
 describe("the way in", () => {
+  it("the token is asked for this database, by the identity that was named", async () => {
+    const asked: string[] = [], at = createServer((q, a) => { asked.push(q.url!); a.end(JSON.stringify({ access_token: "test.token", expires_on: String(Math.floor(Date.now() / 1000) + 3600) })); });
+    await new Promise<void>((ok) => { at.listen(0, "127.0.0.1", ok); });
+    try {
+      const t = auditCopyToken({ host: HOST, identity: IDENTITY }, { IDENTITY_ENDPOINT: `http://127.0.0.1:${(at.address() as AddressInfo).port}/token`, IDENTITY_HEADER: "made up" });
+      expect(await t.get()).toBe("test.token");
+      expect(Object.fromEntries(new URL(asked[0]!, "http://x").searchParams)).toMatchObject({ resource: "https://ossrdbms-aad.database.windows.net", client_id: IDENTITY });
+    } finally { at.close(); }
+  });
   it("TLS first, for exactly this name; then the token, and only there", async () => {
     const s = await session();
     expect(pg.before).toEqual([Buffer.from("0000000804d2162f", "hex")]);
@@ -76,6 +87,7 @@ describe("the way in", () => {
     ["has no TLS", (): void => { pg.tls = Buffer.from("N"); }, {}, "the server has no TLS"],
     ["answers with an error before TLS", (): void => { pg.tls = refused("08P01"); }, {}, "more than its answer before TLS"],
     ["is given words before TLS by someone in between", (): void => { pg.tls = Buffer.concat([Buffer.from("S"), asks(0), READY]); }, {}, "more than its answer before TLS"],
+    ["speaks only an older TLS", (): void => { pg.version = "TLSv1.2"; }, {}, "TLS did not come about"],
     ["has a certificate for another name", (): void => undefined, { host: "third.postgres.database.azure.com" }, "TLS did not come about (ERR_TLS_CERT_ALTNAME_INVALID)"],
     ["has a certificate nobody vouches for", (): void => undefined, { ca: undefined }, "TLS did not come about (DEPTH_ZERO_SELF_SIGNED_CERT)"],
     ["never says a word", (): void => { pg.answers = false; }, {}, "no answer in time"],
@@ -324,7 +336,7 @@ describe("a copy that does not answer", () => {
     ["is full, and only reads", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, refused("25006"), READY]) : own()); }],
     ["says that it took no row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === ADD ? Buffer.concat([PARSED, BOUND, did("INSERT 0 0"), READY]) : own()); }],
     ["answers with no row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, did("SELECT 0"), READY]) : own()); }],
-    ["answers with two", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(CO, "0", "0", "0".repeat(64)), row(CO, "0", "0", "0".repeat(64)), did("SELECT 2"), READY]) : own()); }],
+    ["answers with two", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, ...[1, 2].map(() => row(CO, "0", String(pg.newest(CO).seq), pg.newest(CO).hash)), did("SELECT 2"), READY]) : own()); }],
     ["answers with nothing in the row", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(null, null, null, null), did("SELECT 1"), READY]) : own()); }],
     ["answers with a row that is none", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row(CO, "0", "-1", "0".repeat(64)), did("SELECT 1"), READY]) : own()); }],
     ["answers about another company", (): void => { pg.instead = (asked, own) => (asked[0]!.sql === NEWEST ? Buffer.concat([PARSED, BOUND, row("t_another001", "0", "2", pg.newest(CO).hash), did("SELECT 1"), READY]) : own()); }],

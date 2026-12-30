@@ -31,6 +31,8 @@ export class FakeAuditPg {
   answers = true;
   /** What it answers to the wish for TLS. */
   tls: Buffer = Buffer.from("S");
+  /** The newest TLS it speaks. */
+  version: "TLSv1.2" | "TLSv1.3" = "TLSv1.3";
   /** What it says first at the sign-in, and once it has the token. */
   how: Buffer = asks(3);
   welcome: Buffer = Buffer.concat([asks(0), msg("S", "server_version\0" + "16.0\0"), msg("K", Buffer.alloc(8, 1)), READY]);
@@ -60,12 +62,12 @@ export class FakeAuditPg {
   }
 
   private meet(raw: Socket): void {
-    raw.once("data", (b) => {
+    raw.once("data", (b: Buffer) => {
       this.before.push(b);
       if (!this.answers) return;
       raw.write(this.tls);
       if (this.tls.toString() !== "S") return;
-      const s = new TLSSocket(raw, { isServer: true, secureContext: createSecureContext(this.cert), minVersion: "TLSv1.3" });
+      const s = new TLSSocket(raw, { isServer: true, secureContext: createSecureContext({ ...this.cert, minVersion: this.version, maxVersion: this.version }) });
       s.on("error", () => undefined);
       this.latest = s;
       let had = Buffer.alloc(0), begun = false, steps: Asked[] = [], sql = "";

@@ -8,7 +8,8 @@
 //   node audit-copy.mjs accept <company> <row> <hash>  after a restore, and after a person compared that ledger with the bank:
 //                                                      the company goes on from this row of its ledger. Row and hash are in the
 //                                                      server's log (audit_copy_refused: ledger_row, ledger_hash). A ledger
-//                                                      that has another row there stays refused. Nothing that was kept goes away
+//                                                      that has another row there stays refused, and the first that goes on
+//                                                      from this one is the company's from then on. Nothing that was kept goes away
 //
 //   AZURE_AUDIT_COPY_HOST             the server's name, as the host has it
 //   AZURE_AUDIT_COPY_OWNER            the name of the job's identity, which is its role in the database

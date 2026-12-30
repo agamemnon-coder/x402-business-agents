@@ -31,8 +31,8 @@ import type { AuditCopy, CopiedLedger } from "../../src/engine/auditCopied.js";
 import { logEvent } from "../../src/log.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
-import { pgSession, PgRefused, type PgOptions, type PgSession } from "./auditCopyPg.js";
-import { ADD, DATABASE, GUARDS, NEWEST, NOT_NEXT, RIGHTS, SERVER_ROLE, THERE_ALREADY } from "./auditCopySql.js";
+import { pgSession, type PgOptions, type PgSession } from "./auditCopyPg.js";
+import { ADD, DATABASE, GUARDS, NEWEST, RIGHTS, SERVER_ROLE } from "./auditCopySql.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -136,8 +136,8 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
   }
 
   /**
-   * One at a time, on the one connection. A connection that was open before may have ended meanwhile: then once more, on a
-   * new one, which is safe since every question begins by asking what is there. Who waited while another got no answer gets
+   * One at a time, on the one connection. A connection that was open before may have ended meanwhile, or an answer on it was
+   * lost: then once more, on a new one, which is safe since every question begins by asking what is there. Who waited while another got no answer gets
    * none either, so nobody waits longer than for the one before and for themselves.
    */
   function inTurn<T>(ask: (s: PgSession) => Promise<T>): Promise<T> {
@@ -190,7 +190,7 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
 
     /** Compares, then adds what the copy lacks: why this ledger is not the one that was copied, or null once every row of it is in the copy. */
     async function bring(s: PgSession): Promise<string | null | typeof MORE> {
-      let copy = await newestOf(s, company), clashes = 0;
+      let copy = await newestOf(s, company);
       const refuse = (what: string, why: string): string => {
         const e = own(end);
         upTo = null;
@@ -206,16 +206,10 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
         // Only rows that say what their hashes say are copied, each hashed again here.
         if (!follows(rows, copy)) return refuse("broken", BROKEN_WORDS);
         if (seq === 0 && copy.restart === 0) logEvent("info", "audit_copy_begun", { tenant: company, rows: own(end).seq });
-        try {
-          const done = await s.run(rows.map((r) => ({ sql: ADD, values: [company, String(copy.restart), String(r.seq), r.prev_hash, r.row_hash] })));
-          if (done.length !== rows.length || done.some((d) => d.did !== "INSERT 0 1")) throw new Error("the copy did not say that it took the rows");
-          const newest = rows[rows.length - 1]!;
-          copy = { ...copy, seq: newest.seq, hash: newest.row_hash };
-        } catch (e) {
-          // Somebody else wrote there, or this did, and its answer was lost: what is there now is looked at anew.
-          if (!(e instanceof PgRefused) || (e.code !== NOT_NEXT && e.code !== THERE_ALREADY) || ++clashes > 2) throw e;
-          copy = await newestOf(s, company);
-        }
+        const done = await s.run(rows.map((r) => ({ sql: ADD, values: [company, String(copy.restart), String(r.seq), r.prev_hash, r.row_hash] })));
+        if (done.length !== rows.length || done.some((d) => d.did !== "INSERT 0 1")) throw new Error("the copy did not say that it took the rows");
+        const newest = rows[rows.length - 1]!;
+        copy = { ...copy, seq: newest.seq, hash: newest.row_hash };
       }
       return MORE;
     }

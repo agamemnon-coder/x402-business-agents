@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { azureAuditCopy, BROKEN_WORDS, olderWords, OPEN_WORDS, otherWords } from "../cloud/node-host/azure/auditCopy.js";
 import { pgSession } from "../cloud/node-host/azure/auditCopyPg.js";
 import { auditCopyJob } from "../cloud/node-host/azure/auditCopySetup.js";
-import { ADD, DATABASE, NEWEST, ONLY_GROWS, SERVER_ROLE } from "../cloud/node-host/azure/auditCopySql.js";
+import { ADD, DATABASE, NEWEST, NOT_NEXT, ONLY_GROWS, SERVER_ROLE } from "../cloud/node-host/azure/auditCopySql.js";
 import type { TokenSource } from "../cloud/node-host/managedIdentity.js";
 import { AuditLedgers, newest } from "./support/auditLedger.js";
 import { certFor } from "./support/pgCert.js";
@@ -91,12 +91,18 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
     expect(await c.refusal()).toBe(otherWords(9));
     expect(kept(id)).toBe(`${before},${(back.prepare("SELECT seq, row_hash FROM audit_log WHERE seq > 7 ORDER BY seq").all() as { seq: number; row_hash: string }[]).map((r) => `1:${r.seq}:${r.row_hash}`).join(",")}`);
     // And accepted ones are held to it as the first was.
-    expect(await (await copy().follow(id, ledgers.make(id, 0, backup))).refusal()).toBe(olderWords(9, 6));
+    const again = ledgers.make(id, 0, backup), a = await copy().follow(id, again);
+    expect(await a.refusal()).toBe(olderWords(9, 6));
+    expect(await job("accept", id, "6", newest(again).hash)).toMatchObject({ restart: 2, row: 6 });
+    // The first to go on from an accepted row is the one from then on, also before others that have that row.
+    ledgers.write(again, 1);
+    expect(await a.refusal()).toBeNull();
+    expect(await b.refusal()).toBe(otherWords(7));
   });
 
   it("the server's role adds and reads, and nothing else", async () => {
-    const id = "t_rights001";
-    await (await copy().follow(id, ledgers.make(id, 2))).refusal();
+    const id = "t_rights001", db = ledgers.make(id, 2);
+    await (await copy().follow(id, db)).refusal();
     const h = "a".repeat(64);
     for (const sql of [
       "UPDATE purser_audit.chain SET row_hash = repeat('b', 64)", "DELETE FROM purser_audit.chain", "TRUNCATE purser_audit.chain", "TRUNCATE purser_audit.accepted",
@@ -108,8 +114,8 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
     expect(await says(SERVER_ROLE, "SELECT pg_catalog.pg_sleep(0)")).toBeNull();
     expect(await says(SERVER_ROLE, "SET session_replication_role = replica")).toBe("42501");
     // Not the next row, not linked, there already.
-    for (const [seq, prev] of [["4", h], ["3", h], ["2", h], ["1", "0".repeat(64)]] as const) expect(await says(SERVER_ROLE, ADD, [id, "0", seq, prev, h])).toBe("PU001");
-    expect(await says(SERVER_ROLE, ADD, [id, "1", "1", "0".repeat(64), h])).toBe("PU001");
+    for (const [seq, prev] of [["4", newest(db).hash], ["3", h], ["2", h], ["1", "0".repeat(64)]] as const) expect(await says(SERVER_ROLE, ADD, [id, "0", seq, prev, h])).toBe(NOT_NEXT);
+    expect(await says(SERVER_ROLE, ADD, [id, "1", "1", "0".repeat(64), h])).toBe(NOT_NEXT);
   });
 
   it("the tables refuse a change to whoever asks, their owner and the superuser among them", async () => {
@@ -128,6 +134,7 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
     ["a right to accept", "GRANT INSERT (seq) ON purser_audit.accepted TO purser_server", "REVOKE INSERT (seq) ON purser_audit.accepted FROM purser_server"],
     ["the administrator's role", "GRANT azure_pg_admin TO purser_server", "REVOKE azure_pg_admin FROM purser_server"],
     ["the owner's role", `GRANT "${OWNER}" TO purser_server`, `REVOKE "${OWNER}" FROM purser_server`],
+    ["the owner's role, which took its own rights away", `REVOKE ALL ON purser_audit.chain, purser_audit.accepted FROM "${OWNER}"; REVOKE azure_pg_admin FROM "${OWNER}"; GRANT "${OWNER}" TO purser_server`, `REVOKE "${OWNER}" FROM purser_server; GRANT azure_pg_admin TO "${OWNER}"; GRANT ALL ON purser_audit.chain, purser_audit.accepted TO "${OWNER}"`],
     ["one refusal switched off", "ALTER TABLE purser_audit.chain DISABLE TRIGGER chain_only_grows", "ALTER TABLE purser_audit.chain ENABLE ALWAYS TRIGGER chain_only_grows"],
     ["one refusal not for replays", "ALTER TABLE purser_audit.accepted ENABLE TRIGGER accepted_follows", "ALTER TABLE purser_audit.accepted ENABLE ALWAYS TRIGGER accepted_follows"],
   ])("a copy that could be rewritten from here proves nothing: %s, and nothing is paid until it is gone", async (_, open, shut) => {

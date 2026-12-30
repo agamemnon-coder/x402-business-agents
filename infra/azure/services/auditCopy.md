@@ -72,16 +72,17 @@ the one before. They refuse a change, a deletion and an emptying themselves, to 
    az containerapp job start -n purser-audit-copy -g purser-azure --yaml job.yaml
    ```
 
-   `look` with a company alone says what the copy has. The rows from before stay. Any other ledger of that company stays refused. Purser does not know
-   what was lost: a bill that was paid after the restored moment can be planned again, and only step 2 finds it.
+   `look` with a company alone says what the copy has. The rows from before stay. The first ledger that goes on from the accepted row is the company's
+   from then on; one with another row there stays refused. Purser does not know what was lost: a bill that was paid after the restored moment can be
+   planned again, and only step 2 finds it.
 
 ## What it does not protect
 
 - **The last moment.** What was written after the last answer from the copy (at most one action, or what was done while the copy was away) is not in it.
   A disk put back to within that moment looks like the newest. Every row up to the bank's being asked is in it.
-- **Both put back, or both changed.** Whoever can restore the disk and the database agrees them with each other. They have separate rights: the database's
-  owner is the job's identity, and [whoever may start that job](https://learn.microsoft.com/azure/container-apps/jobs#permissions) can act as it, or may
-  delete the server. Microsoft's operators can do anything to a database.
+- **Both put back, or both changed.** Whoever can restore the disk and the database agrees them with each other. The database's owner is the job's
+  identity, and [whoever may start that job](https://learn.microsoft.com/azure/container-apps/jobs#permissions) can act as it. Whoever may change the
+  resource group can delete the server. Microsoft's own operators are above both.
 - **A copy that is lost.** It is filled from the ledger as that is then. A ledger that is older at that same moment is taken for the newest.
 - **A stolen server.** Whoever runs code in the server can add rows that follow, which stops payments, and can pay without asking. It cannot take a row back.
 - **What a row says.** Only that it is the same one. The records themselves need their own backup.
