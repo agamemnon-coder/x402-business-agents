@@ -33,6 +33,11 @@ const RIGHT: readonly (readonly [RegExp, string])[] = [
   [/(nothing|goes|sent) to Anthropic/g, "$1 to another company"], [/(niets|factuurtekst) naar Anthropic/g, "$1 naar een ander bedrijf"],
   // How the pages draw what a reader of its own wrote in the log: as they draw Claude's (src/ui/engineEvents.ts).
   [/\/\^azure\\\.\//g, "/^(?:azure|own_ai)\\./"],
+  // Nobody here is in a pilot: the first page says what this is.
+  [/Welcome to your pilot/g, "Welcome to Purser"], [/Welkom bij je pilot/g, "Welkom bij Purser"], [/Open my pilot/g, "Open Purser"], [/Open mijn pilot/g, "Open Purser"], [/"pass":"Purser[ -]pilot"/g, '"pass":"Purser"'],
+  [/Purser counts the steps you take here, to see whether the pilot works\. No names, suppliers or amounts\./g, "Everything you do here stays on this computer."],
+  [/Purser telt welke stappen je hier zet, om te zien of de pilot werkt\. Zonder namen, leveranciers of bedragen\./g, "Alles wat je hier doet blijft op deze computer."],
+  [/A pilot never pays a real bank account/g, "Purser never pays a real bank account here"], [/Een pilot betaalt nooit een echte rekening/g, "Purser betaalt hier nooit een echte rekening"],
   [/\bCloudflare\b/g, "Purser"], [/\bD1\b/g, "SQLite"],
 ];
 const NONE = "scripts/local.ts";
@@ -46,8 +51,7 @@ export function onThisComputer(slug: string, own: { ai: LocalAi; reader: LocalRe
   const it: Elsewhere = {
     // Always this one, on or off: whether it is asked anything is the person's choice, which it looks at each time.
     reader: Object.assign(() => { throw new Error("it brings its own access"); }, { access: own.reader.access }), own: true, madeUp: [slug], connect: connectHere,
-    // One that cannot call tools can read an invoice, and no books: Purser's code answers then.
-    get ask() { return own.ai.chosen && own.ai.chosen.model.tools !== false ? model : undefined; },
+    get ask() { return own.ai.chosen ? model : undefined; },
     named: (text) => RIGHT.reduce((t, [was, is]) => t.replace(was, is), text),
     backups: {
       en: { kind: "Backups", how_long: "None", then: "No backup is made. Copy the folder yourself while Purser is stopped", rule: NONE },

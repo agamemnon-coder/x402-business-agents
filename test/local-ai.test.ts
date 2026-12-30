@@ -236,17 +236,32 @@ describe("it answers questions about the books", () => {
     expect(names.filter((x) => /propose|pay_|approve|submit|route_money/.test(x))).toEqual([]);
     // Small enough for a small model: the whole first question under 12,000 characters.
     expect(JSON.stringify([f.asked[0]!.messages, f.asked[0]!.tools]).length).toBeLessThan(12_000);
-    expect(JSON.stringify(f.asked[0]!.messages)).not.toContain("n=\\\"3\\\"");
+    // Not with the passages about Purser that the route sends along: they are one of the things to look up.
+    expect(f.asked[0]!.messages.at(-1)!.content).toBe("<question>\nWhich invoices need me?\n</question>");
   });
 
   it("an answer that names no source gets the ones it read, for the route to hold it to; one that names some is left as it is", async () => {
     const past = [{ role: "user" as const, content: "<question>q</question>" }, { role: "assistant" as const, content: [{ type: "tool_use", id: "a", name: "list_invoices", input: {} }] }, { role: "user" as const, content: [{ type: "tool_result", tool_use_id: "a", content: "<source n=\"6\" title=\"x\">AP-1 EUR 5.00</source>" }] }];
     expect((await ask(await fake({ say: () => "One invoice, EUR 5.00." }), { messages: past })).text).toBe("One invoice, EUR 5.00 [6].");
+    expect((await ask(await fake({ say: () => "One waits. You owe EUR 9.00." }), { messages: past })).text).toBe("One waits [6]. You owe EUR 9.00 [6].");
+    expect((await ask(await fake({ say: () => "Two:\n- a\n- b" }), { messages: past })).text).toBe("Two [6]:\n- a\n- b [6]");
     expect((await ask(await fake({ say: () => "One [6]." }), { messages: past })).text).toBe("One [6].");
     const f = await fake({ say: () => "x" });
     await ask(f, { messages: past, toolChoice: "none" });
     expect(f.asked[0]!.tools).toBeUndefined();
     expect(f.asked[0]!.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool"]);
+  });
+
+  it("one that answers from its head first, and one that calls no tools, choose from a list what is looked up; the answer comes after that", async () => {
+    const say = (q: Asked) => (q.format ? JSON.stringify({ look_up: "VAT of this quarter" }) : "About EUR 12,000."), quick = await fake({ say }), one = await ask(quick);
+    expect([one.text, one.end.stop, one.end.content]).toMatchObject(["", "tool_use", [{ type: "tool_use", name: "vat_summary", input: {} }]]);
+    const plain = await fake({ models: [{ name: "plain", capabilities: ["completion"] }], say }), two = await ask(plain);
+    expect([two.end.stop, plain.asked.length, plain.asked[0]!.tools]).toEqual(["tool_use", 1, undefined]);
+    const past = [{ role: "user" as const, content: "<question>q</question>" }, { role: "assistant" as const, content: [{ type: "tool_use", id: "a", name: "vat_summary", input: {} }] }, { role: "user" as const, content: [{ type: "tool_result", tool_use_id: "a", content: "<source n=\"6\" title=\"x\">EUR 5.00</source>" }] }];
+    expect((await ask(plain, { messages: past })).text).toBe("About EUR 12,000 [6].");
+    expect(plain.asked.at(-1)!.messages.map((m) => m.role)).toEqual(["system", "user", "user"]);
+    // A choice that is not on the list, or nothing on it, looks nothing up.
+    expect((await ask(await fake({ say: (q) => (q.format ? "{\"look_up\":\"pay_invoice\"}" : "x") }))).end.stop).toBe("end_turn");
   });
 
   it("the public chat, which knows no company, does not reach it", async () => {

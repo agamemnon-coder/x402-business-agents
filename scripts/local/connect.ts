@@ -13,7 +13,7 @@
 const OWN_AI = String.raw`
   const own=(en,nl)=>NL?nl:en;
   const aiBox=el('div','');aiBox.id='own-ai';const aiSaid=el('div','');aiSaid.setAttribute('role','status');let aiState=null,aiTimer=null;
-  const aiCan=(m)=>[own('reads invoices','leest facturen'),m.vision?own('reads scans','leest scans'):own('no scans','geen scans'),m.tools===false?own('answers no questions','beantwoordt geen vragen'):own('answers questions','beantwoordt vragen')].concat(m.thinks==='always'?[own('thinks first, so it is slower','denkt eerst na, dus trager')]:[]).join(' · ');
+  const aiCan=(m)=>[own('reads invoices','leest facturen'),m.vision?own('reads scans','leest scans'):own('no scans','geen scans'),own('answers questions','beantwoordt vragen')].concat(m.thinks==='always'?[own('thinks first, so it is slower','denkt eerst na, dus trager')]:[]).join(' · ');
   const aiDo=async(b,path,o)=>{b.disabled=true;aiSaid.replaceChildren();try{return await api(path,o)}catch(e){if(e instanceof Expired)throw e;aiSaid.replaceChildren(note(e.message,'bad'));return null}finally{b.disabled=false}};
   const aiTook=(ms)=>ms<60000?Math.max(1,Math.round(ms/1000))+' s':Math.floor(ms/60000)+' min '+Math.round(ms%60000/1000)+' s';
   const FIELD={vendor:own('supplier','leverancier'),invoice_no:own('number','nummer'),issue_date:own('invoice date','factuurdatum'),due_date:own('due date','vervaldatum'),currency:own('currency','valuta'),subtotal:own('amount without VAT','bedrag zonder btw'),tax:own('VAT','btw'),total:own('total','totaal'),iban:own('account number','rekeningnummer')};
@@ -37,9 +37,9 @@ const OWN_AI = String.raw`
       const ask=btn(own('Ask a question','Stel een vraag'),'primary','sparkles');ask.id='ai-ask';ask.onclick=()=>{const b=document.getElementById('pask-fab');if(b)b.click()};
       const put=el('a','btn',own('Put in an invoice','Voeg een factuur toe'));put.href='#/own';const t=btn(own('Try it on practice invoices','Probeer hem op oefenfacturen'));t.id='ai-try';t.onclick=()=>aiTry(t,c.base,c.model.name);
       const off=btn(own('Stop using it','Gebruik hem niet meer'),'danger','x');off.id='ai-off';off.onclick=async()=>{const n=await aiDo(off,'/local/ai',{method:'DELETE'});if(n)aiDraw(n)};
-      kids.push(el('div','once',[el('b','',[el('span','pill ok',own('On','Aan')),' ',el('span','mono',c.model.name)]),el('span','',c.model.tools===false?own('It reads the invoices you put in. It cannot look things up, so Purser itself answers questions.','Hij leest de facturen die je toevoegt. Hij kan niets opzoeken, dus vragen beantwoordt Purser zelf.'):own('It reads the invoices you put in and answers your questions.','Hij leest de facturen die je toevoegt en beantwoordt je vragen.')),
+      kids.push(el('div','once',[el('b','',[el('span','pill ok',own('On','Aan')),' ',el('span','mono',c.model.name)]),el('span','',own('It reads the invoices you put in and answers your questions.','Hij leest de facturen die je toevoegt en beantwoordt je vragen.')),
         el('span','sub',(c.model.vision?own('It also reads a scan of up to 3 pages. ','Hij leest ook een scan van hoogstens 3 pagina’s. '):own('It reads no scans: this model sees no pictures. ','Scans leest hij niet: dit model ziet geen beelden. '))+own('Practice invoices are read by Purser itself, so that you do not wait for ten of them.','Oefenfacturen leest Purser zelf, zodat je niet op tien stuks wacht.')),
-        el('div','row2 wrap-row',[c.model.tools===false?null:ask,put,t,off])]));
+        el('div','row2 wrap-row',[ask,put,t,off])]));
     }
     const list=s.found.flatMap((f)=>f.models.filter((m)=>!(c&&c.base===f.base&&c.model.name===m.name)).map((m)=>aiRow(f,m))),ollama=s.found.find((f)=>f.kind==='ollama'),away=s.found.flatMap((f)=>f.away);
     if(list.length)kids.push(el('b','',c?own('Or another one','Of een andere'):own('Found on this computer','Gevonden op deze computer')),el('ul','plain tokens',list));
@@ -92,7 +92,7 @@ const look=async()=>{let b=null;if(document.visibilityState==='visible'&&S)try{b
   bar.style.display=b?'flex':'none';bar.hidden=!b;if(b){said.textContent=b.model+(what[b.what]||'')+' · '+b.seconds+' s'+(b.seconds>45?own('. The first time takes longest.','. De eerste keer duurt het langst.'):'');stop.textContent=b.what==='read'?own('Do not wait: Purser reads it','Niet wachten: Purser leest hem'):own('Stop','Stop')}
   setTimeout(look,b?1500:2500)};bar.style.display='none';look();
 const first=()=>{const at=location.hash.replace(/[?].*$/,'');if(at!=='#/overview'&&at!=='#/welcome'&&at!=='')return;const v=document.getElementById('view');if(!v)return;const say=document.getElementById('wl-say');if(say)say.remove();
-  if(v.querySelector('#local-first')||!v.querySelector('h1'))return;const go=(h,w)=>{const a=el('a','',w);a.href=h;return a};
+  if(v.querySelector('#local-first,#wl-face')||!v.querySelector('h1'))return;const go=(h,w)=>{const a=el('a','',w);a.href=h;return a};
   const p=el('p','',[own('Put in an invoice of your own under ','Zet een eigen factuur erin bij '),go('#/invoices',own('Invoices','Facturen')),own(', or make practice ones in the ',', of maak oefenfacturen in de '),go('#/sandbox','Sandbox'),own('. What comes of them is in ','. Wat ervan komt, staat in '),go('#/books',own('Books','Boeken')),own('. A model on this computer can read them: ','. Een model op deze computer kan ze lezen: '),go('#/connections/claude',own('connect your AI','koppel je AI')),'.']);p.id='local-first';
   const h=v.querySelector('h1'),ps=[...h.parentElement.children].filter((x)=>x.tagName==='P');(ps.at(-1)||h).after(p)};
 ${/* An invoice that an AI read says which model that was, beside the sentence that it did. */""}

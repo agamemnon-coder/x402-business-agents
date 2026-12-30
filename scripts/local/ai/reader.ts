@@ -35,7 +35,7 @@ import type { LocalAi, Work } from "./turn.js";
 /** The rules every reading runs under, without the name of the company they were written for. */
 const RULES = READER_SYSTEM.replace("Northwind Outdoor's", "a company's");
 /** An answer: seventeen short fields; a scan's also has every line of its pages. */
-const ANSWER = 900, SCAN_ANSWER = 4_000;
+const ANSWER = 900, SCAN_ANSWER = 1_200, SCAN_PAGE = 1_200;
 
 type Got = { value: unknown; ms: number; tokens: { input: number; output: number } } | { none: string; held?: NonNullable<Read<unknown>["held"]>; ms: number };
 /** What was read of one document, by the engine's own names for its questions, and by which model. */
@@ -128,7 +128,7 @@ export class LocalReader {
     } else if (ai.model.vision && read.pages <= SCAN_MAX_PAGES && bytes.length <= SCAN_MAX_BYTES) {
       const images = await pagesOf(bytes, SCAN_MAX_PAGES);
       if (images.length === read.pages) for (const order of ["forward", "reverse"] as const) {
-        const got = await this.one("read", ai, ScanReadingSchema, { messages: [{ role: "system", content: RULES }, { role: "user", content: scanInstruction(EXPENSE_ACCOUNTS, order), images }], schema: schemaOf(ScanReadingSchema), answer: SCAN_ANSWER });
+        const got = await this.one("read", ai, ScanReadingSchema, { messages: [{ role: "system", content: RULES }, { role: "user", content: scanInstruction(EXPENSE_ACCOUNTS, order), images }], schema: schemaOf(ScanReadingSchema), answer: SCAN_ANSWER + SCAN_PAGE * images.length });
         answers.set(`scan:${order}`, got);
         if (!("value" in got)) break;
       }

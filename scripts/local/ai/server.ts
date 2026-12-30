@@ -11,7 +11,7 @@ import { AiFailed, askHere, type Resolve } from "./loopback.js";
 
 export interface Model {
   name: string;
-  /** Calls tools: it can answer questions about the books. null: the program does not say. */
+  /** Calls tools; one that does not chooses from a list instead (./ask.ts). null: the program does not say. */
   tools: boolean | null;
   /** Sees pictures: it can read a scan. */
   vision: boolean;

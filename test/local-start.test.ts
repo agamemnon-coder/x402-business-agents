@@ -201,6 +201,9 @@ describe("what it is made of", () => {
     // The platform owner's own pages keep their words about mail (cloud/src/consolePilotAsks.ts): nobody is that here.
     for (const s of ["They are as private as this computer's disk.", "Ze zijn zo privé als de schijf van deze computer."]) expect(page).toContain(s);
     expect(page).not.toContain("Cloudflare");
+    // Nor Claude as the one that reads or answers here, and no pilot on the first page.
+    for (const s of ["AI read it. Purser's checks let it through.", "AI las hem. De controles van Purser lieten hem door.", "Welcome to Purser", "Welkom bij Purser", "Everything you do here stays on this computer."]) expect(page).toContain(s);
+    expect(page).not.toMatch(/Claude (?:read|las|reads|leest) (?:it|hem|the invoice|de factuur)|Welcome to your pilot|Welkom bij je pilot|Open my pilot/);
     for (const nl of [true, false]) {
       const data = await yourData(c.env.sql, t.id, true, nl), all = data.processors as { id: string; group: string }[];
       // A service that gets nothing is still in the list as one that gets nothing; the two that could keep the data are not.

@@ -70,8 +70,8 @@ Only an address of this computer is taken.
 | It is away, too slow, or talks nonsense | Purser's own reader reads, and the invoice waits for you and says why |
 
 The page of each invoice says which model read it. A question is answered from what the reading tools of Purser gave; a sentence with an amount that none of
-them gave is left out, and the answer says that something was. A model that cannot call tools reads invoices and answers no questions.
-Models that Ollama runs at its own company ("cloud") are not offered.
+them gave is left out, and the answer says that something was. A model that cannot call tools chooses from a list what Purser
+looks up for it. Models that Ollama runs at its own company ("cloud") are not offered.
 
 **How fast and how good.** Tried on 30 December 2026 with Ollama 0.40.26 on a busy computer with four cores and no graphics card, on three practice
 invoices of nine fields each:
