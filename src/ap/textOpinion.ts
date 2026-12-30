@@ -76,12 +76,14 @@ function keep(db: DB, docSha: string, k: Kept, chars: number, now: Date): void {
 const holds = (findings: readonly Finding[]): boolean => findings.some((f) => f.level === "block" || f.level === "review");
 const settled = (k: Kept | null, text: string): boolean => k?.v === "attack" || k?.v === "none" || (k?.v === "clear" && k.text === sha(text));
 
-/** Whether this ledger's opinion is on and this invoice's document has none yet (src/ap/pay.ts: one that was ready before it was switched on). */
+/**
+ * Whether this ledger's opinion is on and this ready invoice has none: it was ready before that was switched on. It is
+ * checked again before its payment is planned, and not planned where that gave none either (src/ap/pay.ts).
+ */
 export function opinionOwed(db: DB, invoiceId: string): boolean {
   if (!opinions.has(db)) return false;
   const row = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE id = ? AND status = 'ready'").get(invoiceId) as { doc_sha256: string } | undefined;
-  const k = row && keptOf(db, row.doc_sha256);
-  return !!row && (!k || k.v === "off");
+  return !!row && keptOf(db, row.doc_sha256) === null;
 }
 
 /**

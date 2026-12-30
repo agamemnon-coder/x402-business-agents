@@ -103,6 +103,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   telegram: "notices to Purser's owner about a pilot request, never a company's data",
   callmebot: "notices to Purser's owner about a pilot request, never a company's data",
   discord: "notices to Purser's owner about a pilot request, never a company's data",
+  "azure-content-safety": "not in use: the product has no way to it, only the separate sandbox on Azure, where it is off",
   elevenlabs: "not in the product: the voice of the demo film",
   sigstore: "public proof of Purser's own releases",
   "crt-sh": PUBLIC_LIST, "cert-spotter": PUBLIC_LIST, "verisign-rdap": PUBLIC_LIST, "blockstream-esplora": PUBLIC_LIST, npm: PUBLIC_LIST,

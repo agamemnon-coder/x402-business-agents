@@ -33,6 +33,10 @@ Neither set: it is off. One of them, or a wrong one: the server does not start (
 `azure-content-safety` in [third-parties.json](../../../docs/compliance/third-parties.json) is complete, which today it is not. That is Purser's rule
 for every optional service: no invoice's text goes to a company the register does not describe in full.
 
+The same change that completes the row says `optional` in it instead of `not-in-product`, says `true` in `src/compliance/recordedServices.ts`, and moves the
+service from `NEVER` to `RULES` in `cloud/src/whoGets.ts`, for this sandbox only: otherwise its companies would not see on their own page that Microsoft gets
+the text.
+
 ## What leaves
 
 The text of the invoice, as Purser's checks read it, and nothing else: not the file, not the e-mail it came in, not whose invoice it is. The names

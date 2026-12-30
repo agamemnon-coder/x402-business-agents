@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { holdAsked } from "../src/ap/holdClearance.js";
 import { clearReasons, ingestDocument, recheck } from "../src/ap/inbox.js";
 import { payApInvoice, rejectApInvoice } from "../src/ap/pay.js";
+import { PdfNotRead, usePdfReader } from "../src/ap/pdfText.js";
+import { readPdfInline } from "../src/ap/pdfTextInline.js";
 import { apInvoice, type ApInvoiceRow } from "../src/ap/store.js";
 import { askTextOpinion, NoTextOpinion, opinionFindings, opinionOwed, SECOND_LOOK, useTextOpinion, wantsOpinion } from "../src/ap/textOpinion.js";
 import type { DB } from "../src/db/open.js";
@@ -176,6 +178,18 @@ it("one that was ready before it was switched on is asked about when it is to be
   expect(apInvoice(w.db, i.id)).toMatchObject({ status: "needs_review", proposal_id: null });
   expect((await payApInvoice(w.db, w.awx, j.id, NOW)).kind).toBe("proposed");
   expect(asked).toHaveLength(2);
+});
+
+it("and it is not paid while that could not be asked, because its PDF was not got to just then", async () => {
+  const i = await file(next(31)), asked = named(clear);
+  let reads = 0;
+  usePdfReader(async (...a) => { if (reads++ === 0) throw new PdfNotRead("other PDFs were being read for 30 s; this one was not read", false); return readPdfInline(...a); });
+  try {
+    await expect(payApInvoice(w.db, w.awx, i.id, NOW)).rejects.toThrow(/waits: a second check of its text/);
+    expect([apInvoice(w.db, i.id)!.proposal_id, asked.length]).toEqual([null, 0]);
+    expect((await payApInvoice(w.db, w.awx, i.id, NOW)).kind).toBe("proposed");
+    expect(asked).toHaveLength(1);
+  } finally { usePdfReader(null); }
 });
 
 it("a company that reads without AI: nothing is sent and its own checks decide; whether it does not known: the invoice waits", async () => {

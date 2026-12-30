@@ -157,6 +157,8 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   if (inv.doc_kind !== "invoice") throw new Error(`${id} is a ${inv.doc_kind.replace(/_/g, " ")}, not an invoice: it is never paid on its own`);
   const stands = inv.findings.filter((f) => f.level !== "warn");
   if (stands.length) throw new Error(`${id} is still held: ${stands.map((f) => f.detail).join("; ")}`);
+  // Its PDF could not be read when it was to be checked again (recheck, just before this).
+  if (opinionOwed(db, id)) throw new Error(`${id} waits: a second check of its text is switched on and was not made yet; try again in a minute`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
