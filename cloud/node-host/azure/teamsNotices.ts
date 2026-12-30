@@ -10,7 +10,8 @@
 //
 // What was open when somebody switches it on gets no message until it changes, or the first minute would bring all of them.
 // Where nobody knows whether Teams took a new message (its answer was lost, or was an error of its own) it is sent again, twice rather than
-// never; three times at most. What is said once only (the first message, the morning's, the one before a tie ends) is not sent again then.
+// never; three times at most for each time it needs the person. What is said once only (the first message, the morning's, the one before a
+// tie ends) is not sent again then.
 import { z } from "zod";
 import { withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
@@ -27,7 +28,9 @@ import { dayWords, localClock, money, say, word, type Lang } from "./teamsWords.
 export const NOTICE_TABLES = [
   `CREATE TABLE IF NOT EXISTS teams_notices (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, is_on INTEGER NOT NULL, quiet_from TEXT NOT NULL, quiet_to TEXT NOT NULL, summary_at TEXT, hello INTEGER NOT NULL DEFAULT 1, chat TEXT, service TEXT,
     trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0, summary_day TEXT, sent_at TEXT, end_told INTEGER, PRIMARY KEY (tenant_id, user_id)) WITHOUT ROWID`,
-  // `activity`: the message, by the id Teams gave it; null: none was sent. `old`: one that a newer one took the place of, still to be taken away.
+  // `state` and `needs`: what the person was last told of. `tries`: those of a message under way that nobody knows of whether it arrived; while
+  // it is not 0 the two stay as they were. `activity`: the message, by the id Teams gave it; null: none was sent. `old`: one that a
+  // newer one took the place of, still to be taken away.
   `CREATE TABLE IF NOT EXISTS teams_messages (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, invoice_id TEXT NOT NULL, state TEXT NOT NULL, needs INTEGER NOT NULL, says_sha256 TEXT NOT NULL, activity TEXT, old TEXT,
     tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id, invoice_id)) WITHOUT ROWID`,
 ];
@@ -188,7 +191,7 @@ export class Notices {
     const clockNow = localClock(now);
     if (!isQuiet(clockNow, r.quiet_from, r.quiet_to)) {
       const had = new Map((await sql.all<Message>("SELECT * FROM teams_messages WHERE tenant_id = ? AND user_id = ?", [t, u])).map((m) => [m.invoice_id, m]));
-      const { items } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter((m) => m.activity || m.needs === 1).map((m) => m.invoice_id));
+      const { items } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter(followed).map((m) => m.invoice_id));
       const day = localDay(now.toISOString()), today = new Date(`${day}T12:00:00Z`).getUTCDay();
       if (r.summary_at && r.summary_day !== day && today !== 0 && today !== 6 && minutes(clockNow) >= minutes(r.summary_at) && minutes(clockNow) < minutes(r.summary_at) + SUMMARY_WITHIN_MIN) {
         // Noted first: a morning without one is better than the same one twice.
@@ -201,7 +204,7 @@ export class Notices {
       const first = (p: Payment): string => `${p.state === "waits" ? 0 : 1}${p.due ?? "9999"}`;
       for (const p of [...items].sort((a, b) => first(a).localeCompare(first(b)))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
       // The invoice is not in Purser any more: its message goes too.
-      for (const m of had.values()) if (!seen.has(m.invoice_id) && (m.activity || m.needs === 1)) {
+      for (const m of had.values()) if (!seen.has(m.invoice_id) && followed(m)) {
         if (!(await stands())) return;
         if (m.activity) await this.remove(await there(), m.activity);
         await sql.run("DELETE FROM teams_messages WHERE tenant_id = ? AND user_id = ? AND invoice_id = ?", [t, u, m.invoice_id]);
@@ -213,14 +216,14 @@ export class Notices {
 
   private async payment(t: string, u: string, p: Payment, was: Message | null, o: { now: Date; lang: Lang; origin: string }, by: { stands: () => Promise<boolean>; there: () => Promise<Chat>; sent: () => Promise<unknown>; /** The hour's share is used: the rest of this run asks no more. */ full: { new: boolean; change: boolean } }): Promise<"stop" | void> {
     const { sql, bot } = this.d, need = needs(p), at = o.now.toISOString(), { activity, says } = paymentMessage(p, o), sha = await sha256Hex(says);
-    const keep = (m: { activity: string | null; old: string | null; tries?: number; next_at?: number; state?: string; says?: string }) => sql.run(`INSERT INTO teams_messages (tenant_id, user_id, invoice_id, state, needs, says_sha256, activity, old, tries, next_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const keep = (m: { activity: string | null; old: string | null; tries?: number; next_at?: number; told?: { state: string; needs: number }; says?: string }) => sql.run(`INSERT INTO teams_messages (tenant_id, user_id, invoice_id, state, needs, says_sha256, activity, old, tries, next_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (tenant_id, user_id, invoice_id) DO UPDATE SET state = excluded.state, needs = excluded.needs, says_sha256 = excluded.says_sha256, activity = excluded.activity, old = excluded.old, tries = excluded.tries, next_at = excluded.next_at, at = excluded.at`,
-      [t, u, p.id, m.state ?? p.state, need ? 1 : 0, m.says ?? sha, m.activity, m.old, m.tries ?? 0, m.next_at ?? 0, at]);
+      [t, u, p.id, m.told?.state ?? p.state, m.told?.needs ?? (need ? 1 : 0), m.says ?? sha, m.activity, m.old, m.tries ?? 0, m.next_at ?? 0, at]);
     // One that a newer message took the place of, and that is still there.
     if (was?.old) { if (!(await by.stands())) return "stop"; await this.remove(await by.there(), was.old); await sql.run("UPDATE teams_messages SET old = NULL WHERE tenant_id = ? AND user_id = ? AND invoice_id = ?", [t, u, p.id]); }
-    if (was && was.next_at > o.now.getTime()) return;
     // Rung for: something this person can do, that they were not told of in this state.
     if (need && (!was || was.state !== p.state || was.needs !== 1)) {
+      if (was && was.next_at > o.now.getTime()) return;
       by.full.new ||= !(await withinRate(sql, `teamsnew:${t}:${u}`, o.now, { windowSec: 3600, max: NEW_AN_HOUR }));
       if (by.full.new) return;
       if (!(await by.stands())) return "stop";
@@ -232,7 +235,7 @@ export class Notices {
         // Nobody knows whether it arrived, or Teams does not take this very one: again, a few times, and then it counts as told. The tab and
         // the morning have it all the same.
         const tries = (was?.tries ?? 0) + 1, over = tries >= MOST_TRIES;
-        await keep({ activity: was?.activity ?? null, old: null, tries, next_at: over ? 0 : o.now.getTime() + AGAIN_MIN[tries - 1]! * MINUTE, says: over ? "" : was?.says_sha256 ?? "", ...(over ? {} : { state: was?.state ?? "new" }) });
+        await keep({ activity: was?.activity ?? null, old: null, ...(over ? { says: "" } : { says: was?.says_sha256 ?? "", tries, next_at: o.now.getTime() + AGAIN_MIN[tries - 1]! * MINUTE, told: { state: was?.state ?? "new", needs: was?.needs ?? 0 } }) });
         if (unfit(e)) { this.unfitSaid(t, e); return; }
         throw e;
       }
@@ -242,6 +245,8 @@ export class Notices {
       return;
     }
     if (!was) return;
+    // It needs the person no more, or is again as they were told: the tries end here, and what comes next has its own.
+    if (was.tries) await sql.run("UPDATE teams_messages SET tries = 0, next_at = 0 WHERE tenant_id = ? AND user_id = ? AND invoice_id = ?", [t, u, p.id]);
     if (!was.activity) { if (was.state !== p.state || was.needs !== (need ? 1 : 0)) await keep({ activity: null, old: null }); return; }
     if (was.says_sha256 === sha) return;
     by.full.change ||= !(await withinRate(sql, `teamschange:${t}:${u}`, o.now, { windowSec: 3600, max: CHANGES_AN_HOUR }));
@@ -265,5 +270,7 @@ export class Notices {
 
 /** Teams looked at this one message and does not take it; that says nothing of the next. */
 const unfit = (e: unknown): e is BotRefused => e instanceof BotRefused && (e.status === 400 || e.status === 413);
+/** Looked at until it is told of its end: a message is there, or was tried, or the person was told that it needs them. */
+const followed = (m: Message): boolean => !!m.activity || m.needs === 1 || m.tries > 0;
 /** What rings: something to sign, or something stopped, that is this person's to decide. */
 const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped");
