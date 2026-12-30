@@ -6,6 +6,10 @@
 #   bash owner.sh values           asks who gets the e-mails, and prints what goes in AZURE_PARTS_VALUES
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
+#   bash owner.sh register copilot what to fill in at Microsoft for Copilot, with a client that Purser makes for it
+#   bash owner.sh package teams    makes the app's file for Teams, to download and to put in Teams
+#   bash owner.sh package copilot <id>   the same for Copilot, with the id that Microsoft gave for that form
+#   bash owner.sh package events   puts the code of `events` on its function
 #   bash owner.sh word             makes the word for `events` in the vault, and says that it is there
 #   bash owner.sh secret <name>    puts a secret in the vault; you paste it, and it is not shown
 # Each may be given again: what is there already stays. It deploys nothing and takes nothing away but what it opened itself: the
@@ -41,7 +45,7 @@ me() { az ad signed-in-user show --query id -o tsv; }
 
 # Only asks. What a new subscription, or one that runs on credit, is refused is better known before a run than in one.
 look() {
-  local sub kind region k off=()
+  local sub kind region k models off=()
   group > /dev/null
   sub=$(az account show --query id -o tsv)
   region=$(az group show --name "$GROUP" --query location -o tsv)
@@ -53,6 +57,12 @@ look() {
   if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "Database for auditCopy: Azure did not say. $(head -c 300 "$WORK/error")"
   elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "Database for auditCopy: Standard_B1ms is offered in $region"
   else say "Database for auditCopy: Standard_B1ms is NOT offered to this subscription in $region. Leave auditCopy off"; fi
+  # For readers: only a model that stays in the EU (infra/azure/services/readers.bicep), and of which this subscription may have any.
+  if ! az cognitiveservices usage list --location "$region" -o json > "$WORK/usage" 2> "$WORK/error"; then say "Models for readers: Azure did not say. $(head -c 300 "$WORK/error")"
+  else
+    models=$(jq -r '[.[] | select((.limit // 0) > 0) | .name.value // "" | capture("^OpenAI\\.(?<where>DataZoneStandard|Standard)\\.(?<model>.+)$") | "\(.model) (\(.where))"] | unique | join(", ")' "$WORK/usage" 2> /dev/null || true)
+    say "Models for readers, inside the EU: ${models:-none that this subscription may have. Leave readers off}"
+  fi
 }
 
 ready() {
@@ -131,6 +141,15 @@ secret() {
   say "$name is in the vault."
 }
 
+# The server's own name on the internet.
+the_server() {
+  local id host
+  id=$(group)
+  host=$(az rest --method get --url "https://management.azure.com$id/providers/Microsoft.App/containerApps/purser?api-version=2025-07-01" --query properties.configuration.ingress.fqdn -o tsv)
+  [[ "$host" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || stop "the server has no address yet; the first start gives it one"
+  echo "$host"
+}
+
 # A registration in this subscription's own directory: then the server proves who it is with its own identity, and there is no
 # secret that can leak or end. In another directory Microsoft does not allow that: follow the page of the part by hand there.
 GRAPH=https://graph.microsoft.com/v1.0
@@ -138,15 +157,13 @@ graph() { local method=$1 path=$2; shift 2; az rest --method "$method" --url "$G
 app_called() { az ad app list --filter "displayName eq '$1'" --query "[?displayName=='$1'].appId" -o tsv; }
 
 register() {
-  local part=${1:-} name back host app object tenant server person scopes scope graph_person grant uri id
+  local part=${1:-} name back host app object tenant server person scopes scope graph_person grant uri
   case $part in
     m365) name=Purser back=/v1/m365/callback ;;
     teams) name="Purser for Teams" back=/v1/teams/callback ;;
-    *) stop "which one? m365 or teams" ;;
+    *) stop "which one? m365, teams or copilot" ;;
   esac
-  id=$(group)
-  host=$(az rest --method get --url "https://management.azure.com$id/providers/Microsoft.App/containerApps/purser?api-version=2025-07-01" --query properties.configuration.ingress.fqdn -o tsv)
-  [[ "$host" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || stop "the server has no address yet; the first start gives it one"
+  host=$(the_server)
   tenant=$(az account show --query tenantId -o tsv)
   server=$(az identity show --resource-group "$GROUP" --name purser-server --query principalId -o tsv)
   app=$(app_called "$name")
@@ -192,6 +209,67 @@ register() {
   say "$name is registered, without a secret. Now give: bash owner.sh values"
 }
 
+# Copilot signs in at Purser's own page, so its client is one of Purser's: it opens nothing by itself and there is no secret.
+for_copilot() {
+  local host client
+  host=$(the_server)
+  client=$(curl -fsS --proto '=https' --max-time 30 "https://$host/oauth/register" -H 'content-type: application/json' -d '{"client_name":"Purser in Microsoft 365","redirect_uris":["https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect"]}' | jq -er '.client_id | strings') || stop "the server gave no client. Is \`copilot\` in AZURE_PARTS, and does the server run?"
+  cat << FORM
+Open https://dev.teams.microsoft.com/tools, OAuth client registration, New, and fill in:
+
+  Registration name        Purser
+  Base URL                 https://$host/mcp
+  Restrict usage by org    My organization only
+  Restrict usage by app    Any Teams app
+  Client ID                $client
+  Client secret            leave it empty, or the word none where the form asks for one
+  Authorization endpoint   https://$host/oauth/authorize
+  Token endpoint           https://$host/oauth/token
+  Refresh endpoint         https://$host/oauth/token
+  Scope                    purser
+  Enable PKCE              on
+
+Save, copy the OAuth client registration ID, and give:  bash owner.sh package copilot <that id>
+FORM
+}
+
+# The makers of the packages are in the repository. PURSER_TOOLS: a copy that is there already, with its packages installed.
+tools() {
+  TOOLS=${PURSER_TOOLS:-$HOME/purser-tools}
+  [ -z "${PURSER_TOOLS:-}" ] || return 0
+  if [ -d "$TOOLS/.git" ]; then git -C "$TOOLS" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$TOOLS"; fi
+  say "Installing what the package is made with: a minute or two."
+  # By the lock file, each package held against its hash, and no package's own script is run.
+  (cd "$TOOLS" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2)
+}
+made() { say "Made: $1. In the Cloud Shell: Manage files, Download, $(basename "$1")"; }
+
+package() {
+  local what=${1:-} id=${2:-} host app out
+  case $what in
+    teams)
+      host=$(the_server)
+      app=$(app_called "Purser for Teams")
+      [ "$(grep -c . <<< "$app")" = 1 ] || stop "Purser for Teams is not registered yet: bash owner.sh register teams"
+      tools; out=$HOME/purser-teams.zip
+      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
+      made "$out" ;;
+    copilot)
+      [[ "$id" =~ ^[A-Za-z0-9_+/=-]{16,200}$ ]] || stop "give the OAuth client registration ID behind it. No id yet? bash owner.sh register copilot"
+      host=$(the_server); tools; out=$HOME/purser-copilot.zip
+      (cd "$TOOLS" && npx tsx infra/azure/copilot/package.ts make --server "https://$host" --auth "$id" --out "$out" >&2) || stop "the package was not made"
+      made "$out" ;;
+    events)
+      app=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.Web/sites --query "[?starts_with(name, 'purser-events-')].name" -o tsv)
+      [ "$(grep -c . <<< "$app")" = 1 ] || stop "there is not exactly one function of \`events\`; the run with \`events\` in AZURE_PARTS makes it"
+      tools
+      (cd "$TOOLS" && npx tsx infra/azure/functions/events/build.ts "$WORK/events" >&2 && cd "$WORK/events" && zip -qr "$WORK/events.zip" .) || stop "the package was not made"
+      az functionapp deployment source config-zip --resource-group "$GROUP" --name "$app" --src "$WORK/events.zip" -o none
+      say "The code is on the function. Look for events_subscribed in the server's log within some minutes." ;;
+    *) stop "which one? teams, copilot or events" ;;
+  esac
+}
+
 values() {
   local mail companies budget from scanner digest="" outlook teams
   group > "$WORK/id"
@@ -235,6 +313,7 @@ command -v jq > /dev/null || stop "jq is not here; use the Cloud Shell of the po
 case ${1:-} in
   look | ready | values | word) "$1" ;;
   secret) secret "${2:-}" ;;
-  register) register "${2:-}" ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  register) if [ "${2:-}" = copilot ]; then for_copilot; else register "${2:-}"; fi ;;
+  package) package "${2:-}" "${3:-}" ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

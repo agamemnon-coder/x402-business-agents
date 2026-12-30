@@ -135,7 +135,7 @@ registration is in the subscription's own directory, else a client secret in the
 The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing. Without the last one there is the
 tab alone.
 
-**6. The package.** On a clone of this repository:
+**6. The package.** `bash owner.sh package teams` in the portal's Cloud Shell. Or on a clone of this repository:
 
 ```sh
 npx tsx scripts/teams-package.ts --host <server> --client-id <client ID>
