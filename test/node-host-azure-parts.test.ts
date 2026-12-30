@@ -26,6 +26,8 @@ const WHOLE = {
   mail: { AZURE_MAIL_CONTAINER: "https://pursermailtest.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-test.servicebus.windows.net", AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: ID },
   events: { AZURE_EVENTS_URL: "https://purser-events-x.azurewebsites.net", AZURE_EVENTS_BUS: "purser-mail-test.servicebus.windows.net", AZURE_EVENTS_IDENTITY: ID, AZURE_EVENTS_STATE: WORD },
   fraudlab: { AZURE_FRAUDLAB_RECORDS: "https://purserblobstest.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: ID },
+  auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
+  evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
 };
 /** Cannot be on yet: Microsoft's row for it in the register is not complete (../src/compliance/recordedServices.ts). */
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
@@ -34,7 +36,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([["shield", null]]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
@@ -49,8 +51,8 @@ describe("the settings of all of them", () => {
   });
 
   it("everything wrong with the server and with every part is said at once, by name and never by value", () => {
-    const said = problems(() => readAll({ ...SETTINGS, SESSION_SECRET: "", ...ALL, AZURE_MAIL_BUS: SECRET, AZURE_MIAL_DOMAIN: SECRET, AZURE_MONITOR_RULE: SECRET, [COPILOT_NAME]: SECRET, [TEAMS_NAMES.tenant]: SECRET, [M365_NAMES.client]: SECRET, AZURE_EVENTS_STATE: SECRET, AZURE_READERS: `{"openai": "${SECRET}"}`, [MADE_UP]: `Bakery ${SECRET}!` }, { serves: true }));
-    for (const n of ["SESSION_SECRET", "AZURE_MAIL_BUS", "AZURE_MIAL_DOMAIN is no setting of this server", "AZURE_MONITOR_RULE", COPILOT_NAME, TEAMS_NAMES.tenant, M365_NAMES.client, "AZURE_EVENTS_STATE", "AZURE_READERS", MADE_UP]) expect(said.join("\n"), n).toContain(n);
+    const said = problems(() => readAll({ ...SETTINGS, SESSION_SECRET: "", ...ALL, AZURE_MAIL_BUS: SECRET, AZURE_MIAL_DOMAIN: SECRET, AZURE_AUDIT_COPY_HOST: SECRET, AZURE_AUDITCOPY_HOST: SECRET, AZURE_EVIDENCE_LEDGER: `https://${SECRET}`, AZURE_MONITOR_RULE: SECRET, [COPILOT_NAME]: SECRET, [TEAMS_NAMES.tenant]: SECRET, [M365_NAMES.client]: SECRET, AZURE_EVENTS_STATE: SECRET, AZURE_READERS: `{"openai": "${SECRET}"}`, [MADE_UP]: `Bakery ${SECRET}!` }, { serves: true }));
+    for (const n of ["SESSION_SECRET", "AZURE_MAIL_BUS", "AZURE_MIAL_DOMAIN is no setting of this server", "AZURE_AUDIT_COPY_HOST is not", "AZURE_AUDITCOPY_HOST is no setting of this server", "AZURE_EVIDENCE_LEDGER is not", "AZURE_MONITOR_RULE", COPILOT_NAME, TEAMS_NAMES.tenant, M365_NAMES.client, "AZURE_EVENTS_STATE", "AZURE_READERS", MADE_UP]) expect(said.join("\n"), n).toContain(n);
     expect(said.join("\n")).not.toContain("hunter2");
   });
 
@@ -87,9 +89,10 @@ describe("as the server runs them", () => {
   afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("all but Copilot, in their order, and all of them stop", async () => {
-    const run = await only("readers", "monitor", "m365", "teams", "fraudlab", "mail", "events").start(world());
+    const run = await only("readers", "monitor", "m365", "teams", "fraudlab", "evidence", "mail", "events").start(world());
     expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(1);
-    expect(said.map((l) => String(l.event)).filter((e) => /_on$|_off$|_beat$/.test(e) && e !== "azure_monitor_beat")).toEqual(["azure_readers_off", "m365_on", "teams_on", "events_on"]);
+    expect(said.map((l) => String(l.event)).filter((e) => /_on$|_off$|_beat$/.test(e) && e !== "azure_monitor_beat")).toEqual(["azure_readers_off", "m365_on", "teams_on", "evidence_on", "events_on"]);
+    expect(ROUTES.filter((r) => r.path.startsWith("/v1/evidence-ledger")).map((r) => `${r.method} ${r.need}`)).toEqual(["GET read", "GET read", "GET read"]);
     expect(events("azure_part_not_started")).toEqual([]);
     // Teams keeps the card of Microsoft 365, so it came after it.
     expect(MORE_IN_CONSOLE.connections).toContain("teamsOwnCard");
@@ -101,9 +104,9 @@ describe("as the server runs them", () => {
   }, 30_000);
 
   it("one that does not start is said, with the others running and the server going on", async () => {
-    broken = /m365_|teams_/;
-    const run = await only("monitor", "m365", "teams", "mail").start(world());
-    expect(events("azure_part_not_started").map((l) => l.part)).toEqual(["m365", "teams"]);
+    broken = /m365_|teams_|evidence_/;
+    const run = await only("monitor", "m365", "teams", "evidence", "mail").start(world());
+    expect(events("azure_part_not_started").map((l) => l.part)).toEqual(["m365", "teams", "evidence"]);
     expect(ROUTES.length).toBe(n);
     await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
     await run.stop();
@@ -160,12 +163,19 @@ describe("as the server runs them", () => {
     expect(a.elsewhere).toBe(a.elsewhere);
   });
 
+  it("the copy of the audit logs is the engines', and asks nobody before one of them does; without its settings there is none", () => {
+    expect(only().auditCopy).toBeNull();
+    expect(only("evidence", "mail").auditCopy).toBeNull();
+    expect(only("auditCopy").auditCopy).toMatchObject({ follow: expect.any(Function) as unknown });
+    expect(said).toEqual([]);
+  });
+
   it("the identity is asked with what is in the environment before it is emptied; without one, a part that needs it keeps the server from starting", async () => {
     const env = { ...process.env, ...SETTINGS } as Record<string, string | undefined>, { s } = readAll(SETTINGS, { serves: true });
     keepOnly(env, s);
     expect([env.IDENTITY_ENDPOINT, env.IDENTITY_HEADER]).toEqual([undefined, undefined]);
     vi.stubEnv("IDENTITY_ENDPOINT", "");
-    expect(() => only("mail")).toThrow(/no managed identity/);
+    for (const p of ["mail", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
     expect(() => only()).not.toThrow();
   });
 });

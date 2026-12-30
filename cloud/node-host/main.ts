@@ -101,7 +101,7 @@ async function main(what: string[]): Promise<void> {
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
   const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
   const start = () => NodeHost.start({
-    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(azure ? { ELSEWHERE: azure.elsewhere, ...(azure.opinion ? { TEXT_OPINION: azure.opinion } : {}) } : {}) }, onFileFailed: () => { http.failed(); },
+    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(azure ? { ELSEWHERE: azure.elsewhere, ...(azure.opinion ? { TEXT_OPINION: azure.opinion } : {}), ...(azure.auditCopy ? { AUDIT_COPY: azure.auditCopy } : {}) } : {}) }, onFileFailed: () => { http.failed(); },
     prepare: async (db) => {
       docs = diskFiles(join(s.dataDir, "files"), { create });
       const ran = await migrate(db, join(here, "migrations"));
@@ -150,7 +150,7 @@ async function main(what: string[]): Promise<void> {
   await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();
   http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), mayGoOn);
   const crons = startCrons({ ...dailyKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
-  logEvent("info", "node_host_ready", {});
+  logEvent("info", "node_host_ready", { audit_copy: azure.auditCopy !== null });
 
   const stop = async (): Promise<void> => {
     logEvent("info", "node_host_stopping", {});

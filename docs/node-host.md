@@ -51,6 +51,7 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Needed where `ORIGIN` is https: this server speaks plain http, so something else ends TLS, and every visitor would count as that one |
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
 | `AZURE_AUDIT_COPY_HOST`, `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. Both or neither (exit 2) |
+| `AZURE_EVIDENCE_LEDGER`, `AZURE_EVIDENCE_IDENTITY` | On Azure only: [a hash of each paid payment in a ledger that only grows](../infra/azure/services/evidence.md). No payment waits for it. Both or neither (exit 2) |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
 refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a key of a model, so only the simulated bank
