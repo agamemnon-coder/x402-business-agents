@@ -134,7 +134,26 @@ Once, before the first run, in Azure. Only the owner of the subscription can do 
    `Microsoft.ContainerService` is easily missed: no template names it, but Microsoft's own steps for an environment in a network of one's own
    [register it](https://learn.microsoft.com/azure/container-apps/vnet-custom).
 2. **The app `purser-github` has two roles on `purser-azure`**: Contributor, to build, and Role Based Access Control Administrator, to give the
-   two identities theirs. Without the second the first start stops at the foundation.
+   two identities theirs. In the Cloud Shell of the portal (the button `>_` at the top; choose Bash); what is there already stays as it is:
+
+   ```sh
+   GROUP=$(az group show --name purser-azure --query id -o tsv)
+   APP=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+   az role assignment create --role "Contributor" --scope "$GROUP" --assignee-object-id "$APP" --assignee-principal-type ServicePrincipal
+   az role assignment create --role "Role Based Access Control Administrator" --scope "$GROUP" --assignee-object-id "$APP" --assignee-principal-type ServicePrincipal
+   ```
+
+   **The second one without a condition.** The portal offers one ("only selected roles, to selected principals"), but the two identities do not exist yet, so nobody can select them, and Azure would refuse the foundation halfway:
+   after both approvals, with pieces of it made and paid for. Then run **azure-check** in GitHub (Actions): it is red, and says which, when a role is missing or has a condition. It has one? Take that one away, and give the last
+   command above again:
+
+   ```sh
+   GROUP=$(az group show --name purser-azure --query id -o tsv)
+   APP=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+   az role assignment delete --role "Role Based Access Control Administrator" --scope "$GROUP" --assignee "$APP"
+   ```
+
+   **What that role means:** whoever may deploy could give any role on this one group, to anybody. The approval in the environment `azure` stands in front of it.
 
 Then in GitHub (Settings, Environments, `azure`):
 
