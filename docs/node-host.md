@@ -38,6 +38,8 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 
 - **Once, by a person: `node main.mjs init`.** It makes the data folder's files, runs the migrations and ends. It is refused where
   anything of a host is, and it serves nothing, so it cannot be left on. If a migration fails in it, the server goes on from there.
+- **`node main.mjs check`** reads the settings and the keys as it would to serve, says what is wrong with them by name (exit 2) or that they are right
+  (exit 0), and ends. It opens no file and asks for no lease, so a new version can be tried beside the one that serves.
 - **`node main.mjs` serves**, and never makes a folder: one that is not there, empty or not whole is refused (exit 1).
 
 | Setting | |

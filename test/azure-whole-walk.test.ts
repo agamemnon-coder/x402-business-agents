@@ -92,7 +92,7 @@ const practice = async (): Promise<Proposal> => {
   }
 };
 const paid = async () => (await items("/v1/payments")).filter((p) => p.status === "PAID").length;
-type Taken = Row & { payable: boolean; findings: { code: string; message: string }[] };
+type Taken = Omit<Row, "findings"> & { payable: boolean; findings: { code: string; message: string }[] };
 /** An invoice an owner puts in themselves: nobody's e-mail, so nothing but its own words and figures can hold it. */
 const upload = async (text: string): Promise<Taken> => { const r = await post("/v1/engine/documents", { filename: "invoice.pdf", mime: "application/pdf", base64: (await pdfOf(text)).toString("base64") }); expect(r.status, r.text).toBe(200); return r.json.invoice as Taken; };
 const shown = async (id: string) => (await items("/v1/engine/invoices") as unknown as Taken[]).find((i) => i.id === id)!;

@@ -166,9 +166,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // 29 December 2026, evening: 14.05 MB and 4.58 MiB, were 14 and 4.57. The lines of honest bills that are no order to an AI (src/policy/honestLines.ts), which stand in the
   // engine, in /rob's checks and in what a person's own device runs: 14,701,781 bytes, 4,793,195 gzipped: about 21 KB and 1 KB over.
   // Then 30 December 2026: 4.59 MiB. The same with the plain words of a first visit to the pilot: 4,803,662 bytes gzipped, about 1 KB over 4.58.
-  it("stays under 14.05 MB, and under 4.59 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // And the same day: 14.06 MB. The hook for a second check of an invoice's text (src/ap/textOpinion.ts), which no Worker names anybody for, and the
+  // words of its hold in two languages: 14,737,850 bytes, about 5 KB over 14.05. The compressed limit stays.
+  it("stays under 14.06 MB, and under 4.59 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.05 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.06 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.59 * 1024 * 1024);
   });
 });
