@@ -86,7 +86,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Microsoft's script runs in the tab.** Teams shows no tab without it. It is held to one exact file by its hash; it could read what the tab shows, as Teams itself can.
 - **The tab shows what the cloud's copy of the record says**, which follows the engine after each act. The page in Purser is the one that counts.
 - **A message can come twice**, when nobody knows whether Teams took it: no answer came, or an error of Teams' own (408, or 500 and up). It is then sent again after two minutes and
-  after an hour, so three times at most for one payment. Only the last one is kept up to date; each says from when it is. After the third the tab and the morning summary have it. The
+  after an hour, so three times at most. Each time the payment needs the person anew (it became theirs to sign, say) has three tries of its own. Only the last one is kept up to date;
+  each says from when it is. After the third the tab and the morning summary have it. The
   summary, the first message and the one before a tie ends are missed rather than sent twice. "Busy" (412, 429) says that it was not taken, and counts for no try.
 - **A message is up to a minute late**, and everybody is looked at one after the other. With many people it takes longer.
 - **It comes beside the notice in a channel**, where a company has that on (Connections, Alerts): both are sent, and only this one changes.

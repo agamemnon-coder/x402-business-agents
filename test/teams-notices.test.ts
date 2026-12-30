@@ -345,6 +345,70 @@ describe("when Teams does not do as asked", () => {
     ms.wrong = null; for (let i = 0; i < 10; i++) await round();
     expect(heads()).toEqual(["Wacht op je passkey"]);
   });
+  it.each<[string, number]>([["the message", 0], ["the message, after one that this person had", 1]])("it becomes this person's to sign, in the same state, and Teams answers 503 once: %s comes all the same", async (_what, had) => {
+    // Had: the owner was told before there was a CFO, and that message then says that it waits for somebody else.
+    if (had) { await on(); await invoice(c, A.id, "AP-1"); await round(); }
+    const cfo = await addPerson(c, "company-a", A.session, "cfo", "Carla");
+    if (!had) { await invoice(c, A.id, "AP-1"); await on(); }
+    await round(); await round();
+    expect(heads()).toEqual(had ? ["Wacht op iemand anders"] : []);
+    await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [cfo.id]);
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null);
+    await round();
+    const tried = ms.calls.filter((x) => x.method === "POST" && x.url.endsWith("/activities")).length;
+    ms.wrong = null; for (let i = 0; i < 10; i++) await round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+    expect(ms.calls.filter((x) => x.method === "POST" && x.url.endsWith("/activities")).length - tried).toBe(1);
+  });
+  it("and where Teams took it each time without saying so: three times, then it counts as told", async () => {
+    const cfo = await addPerson(c, "company-a", A.session, "cfo", "Carla");
+    await invoice(c, A.id, "AP-1"); await on(); await round();
+    await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [cfo.id]);
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? { after: new Response("", { status: 503 }) } : null);
+    for (let i = 0; i < 200; i++) await round();
+    expect(ms.messages).toHaveLength(3);
+  });
+  it("the tries for one thing are not taken off the next: what needs the person anew has its own", async () => {
+    await on(); await invoice(c, A.id, "AP-1", { status: "blocked", findings: [{ code: "duplicate" }] }); await invoice(c, A.id, "AP-2", { status: "blocked", findings: [{ code: "duplicate" }] });
+    // AP-2: tried once, and then it needs nobody for a while. AP-1: tried until it counts as told.
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null);
+    for (let i = 0; i < 6; i++) await round();
+    expect(await c.env.sql.first("SELECT needs, tries FROM teams_messages WHERE invoice_id = 'AP-2'")).toEqual({ needs: 0, tries: 1 });
+    await invoice(c, A.id, "AP-2", { status: "rejected" }); for (let i = 0; i < 80; i++) await round();
+    const rows = () => c.env.sql.all("SELECT invoice_id, state, needs, tries FROM teams_messages ORDER BY invoice_id");
+    expect(await rows()).toEqual([{ invoice_id: "AP-1", state: "stopped", needs: 1, tries: 0 }, { invoice_id: "AP-2", state: "ended", needs: 0, tries: 0 }]);
+    await invoice(c, A.id, "AP-1"); await round();
+    ms.wrong = null; for (let i = 0; i < 10; i++) await round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
+  it("theirs to sign, somebody else's again, and theirs again: the tries of the first time are not taken off the second", async () => {
+    const cfo = await addPerson(c, "company-a", A.session, "cfo", "Carla"), role = (r: string) => c.env.sql.run("UPDATE users SET role = ? WHERE id = ?", [r, cfo.id]);
+    await invoice(c, A.id, "AP-1"); await on(); await round();
+    const away = (m: string, url: string) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null), tries = async () => (await c.env.sql.first<{ tries: number }>("SELECT tries FROM teams_messages"))?.tries;
+    await role("viewer"); ms.wrong = away; for (let i = 0; i < 6; i++) await round();
+    expect(await tries()).toBe(2);
+    await role("cfo"); for (let i = 0; i < 4; i++) await round();
+    await role("viewer"); await round();
+    expect(await tries()).toBe(1);
+    ms.wrong = null; for (let i = 0; i < 10; i++) await round();
+    expect(heads()).toEqual(["Wacht op je passkey"]);
+  });
+  it("signed between two tries: the message that was there says so at the next round, not after the hour", async () => {
+    await on(); await invoice(c, A.id, "AP-1", { status: "blocked", findings: [{ code: "duplicate" }] }); await round();
+    await invoice(c, A.id, "AP-1");
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null);
+    for (let i = 0; i < 8; i++) await round();
+    expect(heads()).toEqual(["Tegengehouden"]);
+    ms.wrong = null; await audit(c, A.id, "proposal.created", "P-AP-1"); await audit(c, A.id, "proposal.approved", "P-AP-1"); await round(); await round();
+    expect([heads(), ms.messages.length]).toEqual([["Getekend"], 1]);
+  });
+  it("out of Purser between two tries: nothing is kept of it", async () => {
+    await on(); await invoice(c, A.id, "AP-1");
+    ms.wrong = (m, url) => (m === "POST" && /activities$/.test(url) ? new Response("", { status: 503 }) : null); await round();
+    await c.env.sql.run("DELETE FROM invoices WHERE id = 'AP-1'");
+    ms.wrong = null; for (let i = 0; i < 4; i++) await round();
+    expect([await c.env.sql.first("SELECT 1 FROM teams_messages"), ms.messages]).toEqual([null, []]);
+  });
   it("what never left counts for no try: no token, no chat, or Teams says it took nothing", async () => {
     await on(); await invoice(c, A.id, "AP-1"); wait(70);
     const say = [["/token", 502], ["/v3/conversations", 504], ["/activities", 429], ["/activities", 412]] as const;
