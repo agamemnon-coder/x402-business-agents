@@ -20,6 +20,8 @@ Use your own AI assistant with a Purser company: Claude (claude.ai, the Claude a
 
 **For developers:** one remote MCP server at `/mcp` with 15 read tools, resources and prompts, for Claude, ChatGPT, Microsoft Copilot, GitHub Copilot, Le Chat, Cursor, VS Code, Gemini CLI, Windsurf and any MCP client. A client signs in with OAuth 2.1 or sends a connector token.
 
+**A model on your own computer** (Ollama, LM Studio)? Run Purser there too: it then reads your invoices and answers questions about your books, and nothing leaves the computer: [docs/local.md](local.md#let-a-model-on-this-computer-do-the-work).
+
 1. In Purser Cloud, Connections, Connect your AI: make a connector token (only an owner signed in with a passkey can).
 2. In your AI, add the remote MCP server `https://purser-try.max-31b.workers.dev/mcp` (in Claude Code: `/plugin marketplace add agamemnon-coder/x402-business-agents` and `/plugin install purser@purser`).
 3. Sign in with your token, or choose the demo company: its public, read-only token is `purser-demo-read-only` (made-up data from a simulated month, test money; it can propose nothing).

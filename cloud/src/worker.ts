@@ -39,7 +39,7 @@ import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { tellAnnounced } from "./announcedTold.js";
 import { runMailEnds } from "./mailEnds.js";
-import { otherReader, useDeployment, type Placed } from "./aiReader.js";
+import { elsewhere, otherReader, useDeployment, type Placed } from "./aiReader.js";
 import { pruneAgreements, useBedrockSetting, useMailSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -478,7 +478,7 @@ function envOf(b: Bindings): CloudEnv {
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     // With Claude unreachable, a Workers AI model may answer the chat, labelled (./ask/fallback.ts), where the owner set it.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : {}),
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : elsewhere()?.ask ? { askModel: elsewhere()!.ask } : {}),
     ai: (refused) => aiStatus(b, { refused, claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on" || !!otherReader(), key: !!b.KIT11_ANTHROPIC_API_KEY || !!otherReader() },

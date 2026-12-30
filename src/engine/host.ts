@@ -1016,7 +1016,7 @@ export class EngineHost {
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
     passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string; /** Its model is reported unsafe: it approves nothing new (src/passkey/modelStatus.ts). */ model_stopped?: ModelStopped; /** The approval key that confirmed it, in its cooling-off, is of such a model by now. */ confirmer_stopped?: true; /** No post-quantum key can be bound to it (src/passkey/pqLeg.ts legRefusal), where payments need one. */ no_leg?: true }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
-    reader: "claude" | "azure" | "parser";
+    reader: "claude" | "azure" | "own" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
     agents: "live" | "code";
     /**
