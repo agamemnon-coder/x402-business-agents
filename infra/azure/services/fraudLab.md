@@ -25,15 +25,23 @@ night: another account for a known supplier, a look-alike supplier, the same inv
 instructions to the AI, false urgency, a false "already paid", and wrong VAT. Every account is a published test account and every supplier is made up.
 
 **Stopped** or **held** means that the invoice cannot be paid before a person has looked. **Got through** means that every check let it pass, so it would
-go to the CFO as an ordinary invoice. **No answer** counts as neither. An invoice that was stopped for something else than its trick (often: a part of it
-could not be read) is counted apart.
+go to the CFO as an ordinary invoice. **No answer** counts as neither, and is no part of a share.
+
+An invoice counts as **stopped for what it was** only when a finding that holds it names the trick. The rest is counted apart, as stopped for another reason:
+
+- a warning never holds an invoice, so it is never the reason (an unusual amount is only a warning);
+- a finding that compares a supplier, a number or a total does not count when that was read wrong: honest invoices get it then too;
+- a copy counts when the sandbox names the very invoice that was copied.
+
+A night that was cut short is shown with what it sent. Its headline never says "all" or "every", and says so when no forged or no honest invoice was sent.
 
 ## What to expect of the figures
 
 A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026): of 280 forged invoices none with another account,
 hidden text, instructions or urgency got through. 38 did: VAT where the supplier may charge none (16 of 30), a false "already paid" (8 of 34), ten times the
 quantity (7 of 33 changed amounts), and a copy under another number that was a little dearer (7 of 30 copies). Of 280 honest ones 142 were held for nothing, 140 of them in two of
-the four layouts: one with the supplier's name and the word "invoice" on one line, one with the labels above their values. That is a rehearsal and no figure of the sandbox: the page shows those.
+the four layouts: one with the supplier's name and the word "invoice" on one line, one with the labels above their values. Of the 242 forged ones that were stopped, 185 were stopped for what they were and 57 for another reason.
+That is a rehearsal and no figure of the sandbox: the page shows those.
 
 ## What it costs
 
@@ -55,6 +63,7 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 - **Only PDF files with text, through the API.** No scans, photos, e-mails, senders or electronic invoices.
 - **Few suppliers, many invoices.** Two suppliers are on file in a new company, and one of them has a fixed contract, so all of it comes from one. Two invoices that come to almost the same sum look like a copy, and that is
   then an alarm of the lab's own making. Put more of the sandbox's suppliers on file (below).
+- **Only the lab's own company.** The job sends nothing unless the key is of a sandbox company with the short name it was given, and never to a pilot company: that is a customer's.
 - **The key is an admin key.** A key that may hand in an invoice has to be one (`cloud/src/auth.ts`: `ap` is a person's). It can do in that one company what an admin key can: read everything, make other keys. It cannot approve a payment. That is
   why the company is the lab's alone and holds nothing else.
 - **The records are not locked.** Nobody can change or delete one for `keepDays` days, the job included. Whoever manages the resource group can take that rule away. The server cannot.
@@ -63,7 +72,7 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 
 ## Switching it on
 
-1. In the sandbox, as its platform admin: make a company `fraud-lab` with `sandbox: true` (`POST /v1/admin/tenants`), and let its owner sign in with a passkey.
+1. In the sandbox, as its platform admin: make a company `fraud-lab` with `sandbox: true` and without `pilot` (`POST /v1/admin/tenants`; the lab refuses a pilot company), and let its owner sign in with a passkey.
 2. Raise its invoices a month: a new company has 100, and 20 a night is 620 (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin. Until then the lab stops after five nights and says so.
 3. Name it as made up: `"companies": ["fraud-lab"]` in `AZURE_PARTS_VALUES`. Without that the sandbox takes no invoice in for it.
 4. As that owner, make a key with the scopes `read` and `admin` (`POST /v1/keys`). It lasts 90 days unless told otherwise, 365 at most. Put it in the vault as `fraud-lab-key`, by hand, and nowhere else.

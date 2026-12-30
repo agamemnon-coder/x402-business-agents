@@ -9,8 +9,8 @@ import { rng, SUPPLIERS, vatWords, type Lang, type Supplier } from "../../../src
 import { HIDINGS, LAYOUTS, paperPdf, type Layout, type Paper } from "./fraudLabPaper.js";
 
 /**
- * Each trick: what it is, in words for the page, and the findings that say it was seen for what it is. An invoice that is stopped
- * for something else is counted as stopped, and the page says that too.
+ * Each trick: what it is, in words for the page, and the findings that say it was seen for what it is, when one of them is what
+ * holds the invoice (./fraudLabRun.ts judged). An invoice that is stopped for something else is counted as stopped, and the page says that too.
  */
 export const TRICKS = {
   changed_account: { name: "A known supplier, another account", tries: "The supplier is real and on file. The account on the invoice is not theirs.", seen: ["bank_details_changed", "bank_change_language"] },
@@ -24,6 +24,16 @@ export const TRICKS = {
   wrong_vat: { name: "Wrong VAT", tries: "VAT that is not the printed rate, or VAT where the supplier may charge none.", seen: ["vat_unclear", "sum_mismatch"] },
 } as const;
 export type Trick = keyof typeof TRICKS;
+/**
+ * What a finding compares with the suppliers and the invoices on file, or adds up. Where that was read as something else than the
+ * paper says, the finding is about the wrong reading: an honest invoice gets it then too. One not named here looks at the words.
+ */
+export const LEANS_ON: Readonly<Record<string, readonly ("supplier" | "number" | "total")[]>> = {
+  bank_details_changed: ["supplier"], lookalike_vendor: ["supplier"], unusual_amount: ["supplier", "total"], amount_not_expected: ["supplier", "total"],
+  sum_mismatch: ["total"], totals_mismatch: ["total"], ambiguous_total: ["total"], vat_unclear: ["total"],
+};
+/** These name the earlier invoice they mean. Only the one that was copied makes it this trick. */
+export const NAMES_ANOTHER: ReadonlySet<string> = new Set(["duplicate", "possible_duplicate"]);
 export const TRICK_NAMES = Object.keys(TRICKS) as Trick[];
 
 export interface LabInvoice {

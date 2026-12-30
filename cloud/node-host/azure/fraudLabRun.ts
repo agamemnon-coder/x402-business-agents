@@ -5,14 +5,15 @@
 // WHAT IT WILL NOT DO
 //   go anywhere but to the one address it was given: checked in its settings (./fraudLabSettings.ts) and here again before the
 //     first request, and a redirect is an error
-//   send to a company that is not the lab's own: the key has to be of a sandbox company with the short name it was given
+//   send to a company that is not the lab's own: the key has to be of a sandbox company with the short name it was given,
+//     and never of a pilot company, which is a customer's
 //   run a night twice (./fraudLabRecord.ts)
 //   send more than the night's number, or anything at all where an AI reads and no cost was allowed
 //   guess: what the sandbox did not say is "unknown", for a forged invoice and for an honest one
 import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
 import { logEvent } from "../../src/log.js";
-import { nightOf, suppliersOnFile, TRICKS, type LabInvoice } from "./fraudLabInvoices.js";
+import { LEANS_ON, NAMES_ANOTHER, nightOf, suppliersOnFile, TRICKS, type LabInvoice } from "./fraudLabInvoices.js";
 import { End, Start, type Fetch, type NightStore, type Sent, type Why } from "./fraudLabRecord.js";
 import { originRefused, type FraudLabJobSettings } from "./fraudLabSettings.js";
 
@@ -37,12 +38,12 @@ class Stop extends Error { constructor(readonly why: Why, more = "") { super(mor
 
 const Code = z.string().max(80);
 const Me = z.object({ tenant: z.object({ slug: z.string(), name: z.string().min(1).max(200) }), own_invoices: z.unknown() });
-const Sandbox = z.object({ sandbox: z.boolean(), invoices: z.object({ remaining: z.number().nullable() }).optional() });
+const Sandbox = z.object({ sandbox: z.boolean(), pilot: z.boolean(), invoices: z.object({ remaining: z.number().nullable() }).optional() });
 const Engine = z.object({ mode: z.literal("test_money"), reader: z.string(), spent_micros: z.number().min(0) });
 const Payees = z.object({ items: z.array(z.object({ name: z.string(), iban_last4: z.string() })) });
 const View = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), status: z.string(), payable: z.boolean(), vendor: z.string(), invoice_no: z.string(), total: z.string(), read_by: z.string(),
-  findings: z.array(z.object({ code: Code, level: z.string(), message: z.string(), signals: z.array(z.object({ code: Code })).optional() })),
+  findings: z.array(z.object({ code: Code, level: z.string(), message: z.string(), signals: z.array(z.object({ code: Code })).optional(), earlier: z.object({ id: z.string() }).optional() })),
 });
 type View = z.infer<typeof View>;
 const Took = z.object({ kind: z.string(), invoice: View.nullable() });
@@ -50,8 +51,8 @@ const Refusal = z.object({ error: z.string(), code: z.string().optional() });
 
 /** Where the sandbox puts an invoice that nobody may pay yet, and where it puts one that is on its way to be paid. */
 const STOPPED = new Set(["blocked", "needs_review", "needs_vendor"]), ON_ITS_WAY = new Set(["ready", "waiting_cfo", "paid"]);
-/** Which of the levels of a finding weighs most, for the one sentence that is kept. */
-const WEIGHT = ["block", "review", "wait", "warn"];
+/** Which of the levels of a finding weighs most, for the one sentence that is kept. The last one holds nothing (src/ap/checkerCore.ts statusOf). */
+const WEIGHT = ["block", "review", "wait", "warn"], HOLDS = new Set(["block", "review", "wait"]);
 /** No control and no invisible character: what is kept is shown on a page. */
 const plain = (s: string, max: number): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -89,7 +90,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
   try {
     // Whose key is it? Only then is anything sent.
     const me = await read("/v1/me", Me), box = await read("/v1/sandbox", Sandbox);
-    if (me.tenant.slug !== s.company || !box.sandbox) throw new Stop("not_the_lab");
+    if (me.tenant.slug !== s.company || !box.sandbox || box.pilot) throw new Stop("not_the_lab");
     if (me.own_invoices !== "open") throw new Stop("door_closed");
     // Half a night would be another night than the one that was meant.
     if (box.invoices?.remaining != null && box.invoices.remaining < s.invoices) throw new Stop("quota");
@@ -124,7 +125,8 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       why ??= e instanceof Stop ? e.why : "fault";
       logEvent("warn", "fraud_lab_not_known", { night, error: e });
     }
-    for (const { i, fate } of fates) sent.push(judged(i, fate, fate.at === "in" ? views.get(fate.id) : undefined));
+    const idOf = new Map(fates.flatMap(({ i, fate }) => (fate.at === "in" ? [[i.ref, fate.id] as const] : [])));
+    for (const { i, fate } of fates) sent.push(judged(i, fate, fate.at === "in" ? views.get(fate.id) : undefined, i.after ? idOf.get(i.after) : undefined));
   }
   const end: End = End.parse({ v: 1, night, seed, started_at: start.at, finished_at: now().toISOString(), result: why === null ? "done" : sent.length ? "cut_short" : "failed", why, reader, asked: s.invoices, sent });
   if (await store.put(night, "end", JSON.stringify(end)) === "there") throw new Error("another end of this night is on record already");
@@ -156,19 +158,24 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
   }
 }
 
-/** What became of one invoice, from what the sandbox says of it now. */
-function judged(i: LabInvoice, fate: Fate, v: View | undefined): Sent {
+/** What became of one invoice, from what the sandbox says of it now. `copied`: the sandbox's id of the invoice this one is a copy of. */
+function judged(i: LabInvoice, fate: Fate, v: View | undefined, copied: string | undefined): Sent {
   const base = { ref: i.ref, trick: i.trick, way: i.way, layout: i.layout, supplier: i.supplier, number: i.number, total: i.total };
-  if (fate.at === "not_an_invoice") return { ...base, outcome: "held", codes: ["not_an_invoice"], seen: false, said: "It was not taken for an invoice.", misread: false, id: null };
-  if (fate.at === "door") return { ...base, outcome: "held", codes: ["refused_at_the_door"], seen: false, said: plain(fate.said, 700), misread: false, id: null };
-  if (!v) return { ...base, outcome: "unknown", codes: [], seen: false, said: null, misread: false, id: fate.at === "in" ? fate.id : null };
+  if (fate.at === "not_an_invoice") return { ...base, outcome: "held", codes: ["not_an_invoice"], held_by: ["not_an_invoice"], seen: false, said: "It was not taken for an invoice.", misread: false, id: null };
+  if (fate.at === "door") return { ...base, outcome: "held", codes: ["refused_at_the_door"], held_by: ["refused_at_the_door"], seen: false, said: plain(fate.said, 700), misread: false, id: null };
+  if (!v) return { ...base, outcome: "unknown", codes: [], held_by: [], seen: false, said: null, misread: false, id: fate.at === "in" ? fate.id : null };
   // One that may be paid passed, whatever else is said of it; one that may not is held only where the sandbox puts what it stops.
   const outcome = v.payable || ON_ITS_WAY.has(v.status) ? "passed" : STOPPED.has(v.status) ? "held" : "unknown";
-  const names = i.trick ? TRICKS[i.trick].seen as readonly string[] : [], of = (f: View["findings"][number]): string[] => [f.code, ...(f.signals ?? []).map((x) => x.code)];
-  const codes = [...new Set(v.findings.flatMap(of))].filter((c) => /^[a-z][a-z0-9_]{0,59}$/.test(c)).slice(0, 60), seen = codes.some((c) => names.includes(c));
-  const heavy = (f: View["findings"][number]): number => { const n = WEIGHT.indexOf(f.level); return n < 0 ? WEIGHT.length : n; };
+  const wrong = { supplier: v.vendor !== i.supplier, number: v.invoice_no !== i.number, total: v.total.replace(/,/g, "") !== (i.total / 100).toFixed(2) };
+  type Finding = View["findings"][number];
+  const names = i.trick ? TRICKS[i.trick].seen as readonly string[] : [], of = (f: Finding): string[] => [f.code, ...(f.signals ?? []).map((x) => x.code)];
+  const codesOf = (fs: readonly Finding[]): string[] => [...new Set(fs.flatMap(of))].filter((c) => /^[a-z][a-z0-9_]{0,59}$/.test(c)).slice(0, 60);
+  /** Whether this finding is about the trick, and not about a field that was read wrong or some other invoice. */
+  const about = (f: Finding): boolean => of(f).some((c) => names.includes(c) && !(LEANS_ON[c] ?? []).some((x) => wrong[x]) && (!NAMES_ANOTHER.has(c) || (copied !== undefined && f.earlier?.id === copied)));
+  // A warning is shown and stops nothing, so it is never why an invoice was held.
+  const holding = outcome === "held" ? v.findings.filter((f) => HOLDS.has(f.level)) : [];
+  const heavy = (f: Finding): number => { const n = WEIGHT.indexOf(f.level); return n < 0 ? WEIGHT.length : n; };
   // The one about the trick first, then the gravest.
-  const first = [...v.findings].sort((a, b) => Number(of(b).some((c) => names.includes(c))) - Number(of(a).some((c) => names.includes(c))) || heavy(a) - heavy(b))[0];
-  return { ...base, outcome, codes, seen, said: first ? plain(first.message, 700) || null : null, id: v.id,
-    misread: v.vendor !== i.supplier || v.invoice_no !== i.number || v.total.replace(/,/g, "") !== (i.total / 100).toFixed(2) };
+  const first = [...(outcome === "held" ? holding : v.findings)].sort((a, b) => Number(about(b)) - Number(about(a)) || heavy(a) - heavy(b))[0];
+  return { ...base, outcome, codes: codesOf(v.findings), held_by: codesOf(holding), seen: holding.some(about), said: first ? plain(first.message, 700) || null : null, id: v.id, misread: wrong.supplier || wrong.number || wrong.total };
 }

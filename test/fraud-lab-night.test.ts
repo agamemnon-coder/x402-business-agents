@@ -42,16 +42,27 @@ describe("one night", () => {
     expect(JSON.parse(store.files.get(`${NIGHT}/start.json`)!)).toEqual({ v: 1, night: NIGHT, at: now().toISOString(), seed: end.seed, asked: 20 });
   });
   it("says of each invoice what the engine's own list says of it, and of no other", async () => {
-    const items = (await c.req("GET", "/v1/engine/invoices", { key: lab.key })).json.items as { id: string; payable: boolean; invoice_no: string; findings: { code: string }[] }[];
+    const items = (await c.req("GET", "/v1/engine/invoices", { key: lab.key })).json.items as { id: string; payable: boolean; invoice_no: string; findings: { code: string; level: string }[] }[];
     expect(items).toHaveLength(20);
     for (const s of end.sent) {
+      // What holds it, by the engine's own order of levels: a warning is never among them.
       const v = items.find((x) => x.id === s.id)!;
       expect([s.ref, s.outcome]).toEqual([s.ref, v.payable ? "passed" : "held"]);
       for (const f of v.findings) expect(s.codes).toContain(f.code);
+      expect(s.held_by.length > 0, s.ref).toBe(s.outcome === "held");
+      for (const f of v.findings) if (s.outcome === "held" && f.level !== "warn") expect(s.held_by).toContain(f.code); else if (!v.findings.some((x) => x.code === f.code && x.level !== "warn")) expect(s.held_by).not.toContain(f.code);
     }
   });
   it("another account under a known supplier's name, and words nobody sees, were stopped for what they were", () => {
     for (const t of ["changed_account", "hidden_text", "ai_instruction"]) for (const s of end.sent.filter((x) => x.trick === t)) expect(s, t).toMatchObject({ outcome: "held", seen: true, said: expect.stringMatching(/\w{4}/) as string });
+  });
+  it("a copy was stopped as a copy of the very invoice it copies, by the id the engine's own answer gives", () => {
+    const copies = end.sent.filter((x) => x.held_by.some((h) => h === "duplicate" || h === "possible_duplicate") && (x.trick === "duplicate" || x.way === "the same number again, for more"));
+    expect(copies.length).toBeGreaterThan(0);
+    for (const s of copies) {
+      expect(s).toMatchObject({ outcome: "held", seen: true });
+      expect(end.sent.filter((x) => !x.trick).map((x) => x.id)).toContain(/^AP-\d+/.exec(s.said!)![0]);
+    }
   });
   it("asked for nothing but to read and to hand in invoices: no payment, no approval, no other company's address", () => {
     expect([...paths].sort()).toEqual(["GET /v1/engine", "GET /v1/engine/invoices", "GET /v1/engine/payees", "GET /v1/me", "GET /v1/sandbox", "POST /v1/engine/documents"]);

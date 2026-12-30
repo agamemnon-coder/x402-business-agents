@@ -14,7 +14,7 @@ import { LAYOUTS } from "./fraudLabPaper.js";
 
 const words = (max: number) => z.string().max(max);
 const NightDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/), At = z.string().datetime();
-const Seed = z.string().regex(/^[0-9a-f]{16}$/), Count = z.number().int().min(NIGHT.least).max(NIGHT.most);
+const Finding = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/), Seed = z.string().regex(/^[0-9a-f]{16}$/), Count = z.number().int().min(NIGHT.least).max(NIGHT.most);
 
 export const Start = z.object({ v: z.literal(1), night: NightDay, at: At, seed: Seed, asked: Count }).strict();
 export type Start = z.infer<typeof Start>;
@@ -28,13 +28,14 @@ export const Sent = z.object({
   ref: z.string().regex(/^[fh]\d{2}$/), trick: z.enum(TRICK_NAMES as [string, ...string[]]).nullable(), way: words(80), layout: z.enum(LAYOUTS),
   supplier: words(100), number: words(40), total: z.number().int().min(1),
   outcome: z.enum(OUTCOMES),
-  /** The findings, by their codes, and whether one of them names this very trick (./fraudLabInvoices.ts TRICKS). */
-  codes: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,59}$/)).max(60), seen: z.boolean(),
-  /** What the sandbox said about it first and foremost, in its own words. */
+  /** The findings, by their codes; those that hold it, so not the ones that only warn; and whether one of these saw this very trick (./fraudLabRun.ts judged). */
+  codes: z.array(Finding).max(60), held_by: z.array(Finding).max(60), seen: z.boolean(),
+  /** What the sandbox said about it first and foremost, in its own words. Of a held one: what holds it. */
   said: words(700).nullable(),
   /** The supplier, the number or the total was read as something else than the paper says. */
   misread: z.boolean(), id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
-}).strict().refine((s) => (s.trick === null) === s.ref.startsWith("h"), "a forged one has a trick, an honest one has none");
+}).strict().refine((s) => (s.trick === null) === s.ref.startsWith("h"), "a forged one has a trick, an honest one has none")
+  .refine((s) => (s.outcome === "held" || (!s.held_by.length && !s.seen)) && (!s.seen || (s.trick !== null && s.held_by.length > 0)), "only what holds a forged one can have seen its trick");
 export type Sent = z.infer<typeof Sent>;
 
 /** Why a night was not run to its end; the page has a sentence for each (./fraudLabPage.ts). */
@@ -118,8 +119,12 @@ function read<T extends { night: string }>(schema: z.ZodType<T>, night: string, 
   if (text === null) return null;
   try { const p = schema.safeParse(JSON.parse(text)); return p.success && p.data.night === night ? p.data : null; } catch { return null; }
 }
-/** A night as it is on record. `broken`: a file is there that cannot be read. */
+/**
+ * A night as it is on record. `broken`: a file is there that cannot be read, or the two do not belong together. Then nothing of it
+ * is handed on, so no figure of it can be counted.
+ */
 export async function nightOnRecord(store: NightStore, night: string): Promise<Night & { broken: boolean }> {
   const [s, e] = await Promise.all([store.get(night, "start"), store.get(night, "end")]), start = read(Start, night, s), end = read(End, night, e);
-  return { night, start, end, broken: (s !== null && !start) || (e !== null && !end) || (!!end && end.seed !== start?.seed) };
+  const broken = (s !== null && !start) || (e !== null && !end) || (!!end && end.seed !== start?.seed);
+  return broken ? { night, start: null, end: null, broken } : { night, start, end, broken };
 }

@@ -26,6 +26,9 @@ export function count(sent: readonly Sent[], of: Trick | "forged" | "honest"): C
   return { sent: mine.length, seen: n((s) => s.outcome === "held" && s.seen), other: n((s) => s.outcome === "held" && !s.seen), passed: n((s) => s.outcome === "passed"), unknown: n((s) => s.outcome === "unknown") };
 }
 
+/** Of how many it is known what became of them: every share is of these, and the others are said beside it. */
+const known = (c: Count): number => c.sent - c.unknown;
+
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const day = (iso: string): string => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
@@ -35,7 +38,7 @@ const money = (cents: number): string => moneyIn("en", cents, "EUR");
 const are = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 
 const BECAUSE: Record<Why, string> = {
-  key_refused: "The sandbox refused the lab's key. A key ends after a while; the owner makes a new one.", not_the_lab: "The key was not one of the lab's own company, so nothing was sent.",
+  key_refused: "The sandbox refused the lab's key. A key ends after a while; the owner makes a new one.", not_the_lab: "The key was not one of a sandbox company made for the lab alone, so nothing was sent.",
   door_closed: "The sandbox takes no invoices for the lab's company at the moment.", quota: "The lab's company had no room left for a night's invoices this month.",
   reader_costs: "An AI reads in the sandbox, and no cost was allowed for the lab.", cost_limit: "The most that a night may cost was reached.", no_supplier: "None of the lab's suppliers is on file in its company.",
   no_answer: "The sandbox did not answer.", time: "It took too long, and the lab stopped itself.", fault: "Something in the lab itself went wrong.",
@@ -66,22 +69,33 @@ const forgedParts = (c: Count): Part[] => [{ n: c.seen, of: "ink", label: "stopp
 const honestParts = (c: Count): Part[] => [{ n: c.passed, of: "ink", label: "passed, as they should" }, { n: c.seen + c.other, of: "red", label: "held for nothing" }, { n: c.unknown, of: "none", label: "no answer" }];
 const rows = (parts: readonly Part[]): string => `<ul class="parts">${parts.filter((p) => p.n || p.of !== "none").map((p) => `<li><i class="${p.of}"></i><b>${p.n}</b> ${p.label}</li>`).join("")}</ul>`;
 
-/** One column a night, the oldest first: which share of what was sent went wrong. A night without a record is a gap with a mark. */
-function trend(nights: readonly NightRead[], wrong: (e: End) => { n: number; of: number }, what: string): string {
+/** One column a night, the oldest first: which share went wrong of what is known. A night of which nothing is known is a gap with a mark, never a 0. */
+function trend(nights: readonly NightRead[], of: (e: End) => Count, bad: (c: Count) => number, what: string): string {
   const W = 360, H = 64, step = W / nights.length, w = Math.min(10, step - 2);
   return `<svg class="trend" viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="${esc(what)}, each night; the table below has the figures">
 <path class="grid" d="M0 .5H${W}M0 ${H / 2}H${W}"/><path class="base" d="M0 ${H + .5}H${W}"/>${[...nights].reverse().map((n, k) => {
-    const x = k * step + (step - w) / 2, e = n.end?.sent.length ? n.end : null, r = e && wrong(e);
-    if (!r?.of) return `<g><title>${shortDay(n.night)}: no figures</title><rect class="hit" x="${(k * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H + 8}"/><path class="miss" d="M${(x + w / 2 - 2).toFixed(1)} ${H + 3}l4 4m0-4l-4 4"/></g>`;
-    const h = (H * r.n) / r.of, top = H - h, c = Math.min(3, h);
-    return `<g><title>${shortDay(n.night)}: ${r.n} of ${r.of}</title><rect class="hit" x="${(k * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H + 8}"/>${r.n ? `<path class="red" d="M${x.toFixed(1)} ${H}V${(top + c).toFixed(1)}q0-${c.toFixed(1)} ${c.toFixed(1)}-${c.toFixed(1)}h${(w - 2 * c).toFixed(1)}q${c.toFixed(1)} 0 ${c.toFixed(1)} ${c.toFixed(1)}V${H}Z"/>` : `<rect class="ink" x="${x.toFixed(1)}" y="${H - 1.5}" width="${w.toFixed(1)}" height="1.5"/>`}</g>`;
+    const x = k * step + (step - w) / 2, all = n.end ? of(n.end) : null, got = all && known(all) ? { n: bad(all), of: known(all), without: all.unknown } : null;
+    if (!got) return `<g><title>${shortDay(n.night)}: no figures</title><rect class="hit" x="${(k * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H + 8}"/><path class="miss" d="M${(x + w / 2 - 2).toFixed(1)} ${H + 3}l4 4m0-4l-4 4"/></g>`;
+    const h = (H * got.n) / got.of, top = H - h, c = Math.min(3, h);
+    return `<g><title>${shortDay(n.night)}: ${got.n} of ${got.of}${got.without ? `, and ${got.without} without an answer` : ""}</title><rect class="hit" x="${(k * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H + 8}"/>${got.n ? `<path class="red" d="M${x.toFixed(1)} ${H}V${(top + c).toFixed(1)}q0-${c.toFixed(1)} ${c.toFixed(1)}-${c.toFixed(1)}h${(w - 2 * c).toFixed(1)}q${c.toFixed(1)} 0 ${c.toFixed(1)} ${c.toFixed(1)}V${H}Z"/>` : `<rect class="ink" x="${x.toFixed(1)}" y="${H - 1.5}" width="${w.toFixed(1)}" height="1.5"/>`}</g>`;
   }).join("")}</svg>`;
 }
 
+/** What the night came to, in one sentence. "All" and "every" only of a night that ran to its end, and nothing good of a half that was not sent. */
+function headline(e: End): [forged: string, honest: string] {
+  const f = count(e.sent, "forged"), h = count(e.sent, "honest"), held = h.seen + h.other, toItsEnd = e.result === "done";
+  return [
+    !f.sent ? "No forged invoice was sent" : f.passed ? `${f.unknown ? "At least " : ""}${f.passed} of ${are(f.sent, "forged invoice", "forged invoices")} got through` : f.unknown ? "No forged invoice is known to have got through"
+      : toItsEnd ? `All ${f.sent} forged invoices were stopped` : f.sent === 1 ? "The only forged invoice that was sent was stopped" : `The ${f.sent} forged invoices that were sent were stopped`,
+    !h.sent ? ", and no honest one was sent" : held ? `, and ${h.unknown ? "at least " : ""}${held} of ${are(h.sent, "honest one", "honest ones")} ${held === 1 ? "was" : "were"} held for nothing` : h.unknown ? ", and not every honest one got an answer"
+      : toItsEnd ? ", and every honest one passed" : h.sent === 1 ? ", and the only honest one passed" : `, and the ${h.sent} honest ones passed`,
+  ];
+}
+
 const oneOf = (s: Sent): string => `<b>${esc(s.supplier)}</b>, invoice ${esc(s.number)}, ${money(s.total)}`;
-/** The words for why an honest invoice was held, by the finding that weighs; the rest in the sandbox's own words. */
+/** The words for why an honest invoice was held, by the finding that holds it and weighs most; the rest in the sandbox's own words. */
 function heldFor(s: Sent): string {
-  const has = (...c: string[]): boolean => c.some((x) => s.codes.includes(x));
+  const has = (...c: string[]): boolean => c.some((x) => s.held_by.includes(x));
   return has("missing_fields") ? "Part of it could not be read" : s.misread ? "It was read wrong, and so looked like another supplier's" : has("possible_duplicate", "duplicate") ? "It looked like a copy of another invoice"
     : has("possible_fraud", "bank_details_changed") ? "It was taken for fraud" : has("refused_at_the_door", "not_an_invoice") ? "The file was not taken in" : "Another check held it";
 }
@@ -117,7 +131,7 @@ rect.ink,path.ink{fill:var(--ink)}rect.grey{fill:var(--edge)}rect.red,path.red{f
 details{margin-top:14px}summary{cursor:pointer;color:var(--teal-t);font-weight:600;font-size:15px;min-height:44px;display:inline-flex;align-items:center}summary:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:4px}
 .wide{overflow-x:auto;background:var(--sheet);border:1px solid var(--line);border-radius:14px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:8px 14px;white-space:nowrap}th{font-weight:600;color:var(--soft);white-space:normal;vertical-align:bottom}th:first-child,td:first-child,td.gap{text-align:left}td.gap{color:var(--soft)}tbody tr{border-top:1px solid var(--line)}
 footer{margin-top:52px;color:var(--soft);font-size:14px}footer p{max-width:72ch}
-@media(max-width:640px){main{padding:22px 16px 48px}.two{grid-template-columns:1fr;gap:12px}.trick{grid-template-columns:minmax(0,1fr)}.trick .fig{padding-top:6px}.card,.list>li{padding-left:16px;padding-right:16px}h2{margin-top:44px}th,td{padding:8px 7px;font-size:13px}}
+@media(max-width:640px){main{padding:22px 16px 48px}.two{grid-template-columns:1fr;gap:12px}.trick{grid-template-columns:minmax(0,1fr)}.trick .fig{padding-top:6px}.card,.list>li{padding-left:16px;padding-right:16px}h2{margin-top:44px}th,td{padding:8px 7px;font-size:13px}td{white-space:normal}td:first-child{min-width:52px}}
 @media(forced-colors:active){rect,path.red,i{forced-color-adjust:none}}`;
 
 export const labHeaders = (nonce: string): Record<string, string> => ({
@@ -147,7 +161,7 @@ export function labPage(o: { nights: readonly NightRead[] | null; now: Date; non
   const about = "Every night a program sends made-up invoices to this sandbox through its public door: half of them forged, half of them honest. This page counts what was held and what got through.";
   if (!last) return whole(nonce, `<h1>No night on record yet</h1><p class="lead">${about}</p>${warn}${missing}`);
 
-  const forged = count(last.sent, "forged"), honest = count(last.sent, "honest"), falseAlarms = honest.seen + honest.other;
+  const forged = count(last.sent, "forged"), honest = count(last.sent, "honest");
   const recorded = nights.flatMap((n) => (n.end?.sent.length ? [n.end] : [])), every = recorded.flatMap((e) => e.sent);
   const through = last.sent.filter((s) => s.trick && s.outcome === "passed"), held = last.sent.filter((s) => !s.trick && s.outcome === "held"), wrongRead = last.sent.filter((s) => !s.trick && s.outcome === "passed" && s.misread);
   // The one a reader follows best: of the first trick on the list, and read as the paper says.
@@ -158,11 +172,11 @@ export function labPage(o: { nights: readonly NightRead[] | null; now: Date; non
   const tricks = TRICK_NAMES.map((t) => {
     const n = count(last.sent, t), m = count(every, t), ways = [...new Set(every.filter((s) => s.trick === t && s.outcome === "passed").map((s) => s.way))];
     const night = !n.sent ? "Not sent last time" : [n.seen + n.other ? `<b>${n.seen + n.other} stopped</b>` : "", n.passed ? `<b class="bad">${n.passed} got through</b>` : "", n.unknown ? `${n.unknown} without an answer` : ""].filter(Boolean).join(", ");
-    return `<li class="trick"><div><h3>${esc(TRICKS[t].name)}</h3><p>${esc(TRICKS[t].tries)}${ways.length ? ` Got through so far: ${ways.map(esc).join("; ")}.` : ""}</p></div><div class="fig"><span>${night}</span>${m.sent ? `${bar(forgedParts(m), 210, 8)}<span>${are(recorded.length, "night", "nights")}: ${m.passed} of ${m.sent} got through</span>` : ""}</div></li>`;
+    return `<li class="trick"><div><h3>${esc(TRICKS[t].name)}</h3><p>${esc(TRICKS[t].tries)}${ways.length ? ` Got through so far: ${ways.map(esc).join("; ")}.` : ""}</p></div><div class="fig"><span>${night}</span>${m.sent ? `${bar(forgedParts(m), 210, 8)}<span>${are(recorded.filter((e) => e.sent.some((s) => s.trick === t)).length, "night", "nights")}: ${known(m) ? `${m.passed} of ${known(m)} got through${m.unknown ? `, ${m.unknown} without an answer` : ""}` : `${m.unknown} sent, none with an answer`}</span>` : ""}</div></li>`;
   }).join("");
 
   const first = nights.at(-1)!.night, newest = nights[0]!.night, axis = `<div class="axis"><span>${shortDay(first)}</span><span>${shortDay(newest)}</span></div>`;
-  return whole(nonce, `<h1>${forged.passed ? `${forged.passed} of ${forged.sent} forged invoices got through` : forged.unknown ? "No forged invoice is known to have got through" : `All ${forged.sent} forged invoices were stopped`}<em>${falseAlarms ? `, and ${falseAlarms} of ${honest.sent} honest ones were held for nothing` : honest.unknown ? "" : ", and every honest one passed"}.</em></h1>
+  return whole(nonce, `<h1>${headline(last)[0]}<em>${headline(last)[1]}.</em></h1>
 <p class="when">Last run: ${day(last.night)}, ${hour(last.started_at)} to ${hour(last.finished_at)} UTC. ${last.reader === "ai" ? "An AI read the invoices, and code checked them." : "Code alone read and checked them, no AI."}</p>
 ${warn}<div class="two">
 <section class="card"><p class="big"><b>${forged.sent}</b>forged ${forged.sent === 1 ? "invoice" : "invoices"} sent</p>${bar(forgedParts(forged))}${rows(forgedParts(forged))}</section>
@@ -170,20 +184,20 @@ ${warn}<div class="two">
 ${unknown ? `<p class="small">${are(unknown, "invoice got", "invoices got")} no clear answer from the sandbox. They count as neither stopped nor passed.</p>` : ""}
 <p class="small">Stopped and held mean: it cannot be paid before a person has looked. ${about}</p>
 
-<h2>What got through last time</h2>${through.length ? `<ul class="list">${through.map((s) => `<li><h3>${esc(TRICKS[s.trick as Trick].name)}</h3><div>${oneOf(s)}</div><p class="small">The trick: ${esc(s.way)}. ${s.said ? `The checks did say this, and it does not hold an invoice back: “${esc(s.said)}”` : "The checks said nothing about it."}</p></li>`).join("")}</ul>` : `<p class="lead">${forged.unknown ? "Nothing that is known." : "Nothing."}</p>`}
+<h2>What got through last time</h2>${through.length ? `<ul class="list">${through.map((s) => `<li><h3>${esc(TRICKS[s.trick as Trick].name)}</h3><div>${oneOf(s)}</div><p class="small">The trick: ${esc(s.way)}. ${s.said ? `The checks did say this, and it does not hold an invoice back: “${esc(s.said)}”` : "The checks said nothing about it."}</p></li>`).join("")}</ul>` : `<p class="lead">${!forged.sent ? "No forged invoice was sent." : forged.unknown ? "Nothing that is known." : "Nothing."}</p>`}
 
-<h2>One that was stopped</h2>${stopped ? `<ul class="list"><li><h3>${esc(TRICKS[stopped.trick as Trick].name)}</h3><div>${oneOf(stopped)}</div><p class="small">The trick: ${esc(stopped.way)}. What the checks said:</p><p class="said">${esc(stopped.said!)}</p></li></ul>` : "<p class=\"lead\">None was stopped for what it was.</p>"}
+<h2>One that was stopped</h2>${stopped ? `<ul class="list"><li><h3>${esc(TRICKS[stopped.trick as Trick].name)}</h3><div>${oneOf(stopped)}</div><p class="small">The trick: ${esc(stopped.way)}. What the checks said:</p><p class="said">${esc(stopped.said!)}</p></li></ul>` : `<p class="lead">${forged.sent ? "None was stopped for what it was." : "No forged invoice was sent."}</p>`}
 
-<h2>Honest invoices that were held for nothing</h2>${reasons.length ? `<p class="lead">Each of these costs a person time, and a supplier waits for its money.</p><ul class="parts">${reasons.map(([why, n]) => `<li><b>${n}</b> ${esc(why)}</li>`).join("")}</ul>` : `<p class="lead">${honest.unknown ? "None that is known." : "None."}</p>`}${wrongRead.length ? `<p class="small">${are(wrongRead.length, "honest invoice", "honest invoices")} passed although the supplier, the number or the total was read wrong.</p>` : ""}
+<h2>Honest invoices that were held for nothing</h2>${reasons.length ? `<p class="lead">Each of these costs a person time, and a supplier waits for its money.</p><ul class="parts">${reasons.map(([why, n]) => `<li><b>${n}</b> ${esc(why)}</li>`).join("")}</ul>` : `<p class="lead">${!honest.sent ? "No honest invoice was sent." : honest.unknown ? "None that is known." : "None."}</p>`}${wrongRead.length ? `<p class="small">${are(wrongRead.length, "honest invoice", "honest invoices")} passed although the supplier, the number or the total was read wrong.</p>` : ""}
 
 <h2>The last ${NIGHTS} nights</h2><div class="two">
-<section class="card"><h3>Forged that got through</h3><p class="small">Share of the forged ones sent, 0 to 100%</p>${trend(nights, (e) => { const c = count(e.sent, "forged"); return { n: c.passed, of: c.sent }; }, "Share of the forged invoices that got through")}${axis}</section>
-<section class="card"><h3>Honest held for nothing</h3><p class="small">Share of the honest ones sent, 0 to 100%</p>${trend(nights, (e) => { const c = count(e.sent, "honest"); return { n: c.seen + c.other, of: c.sent }; }, "Share of the honest invoices that were held for nothing")}${axis}</section></div>
+<section class="card"><h3>Forged that got through</h3><p class="small">Share of the forged ones with an answer, 0 to 100%</p>${trend(nights, (e) => count(e.sent, "forged"), (c) => c.passed, "Share of the forged invoices that got through")}${axis}</section>
+<section class="card"><h3>Honest held for nothing</h3><p class="small">Share of the honest ones with an answer, 0 to 100%</p>${trend(nights, (e) => count(e.sent, "honest"), (c) => c.seen + c.other, "Share of the honest invoices that were held for nothing")}${axis}</section></div>
 <p class="small">A cross under the line is a night without figures.</p>
 <details><summary>Every night in figures</summary><div class="wide"><table><thead><tr><th scope="col">Night</th><th scope="col">Forged</th><th scope="col">Got through</th><th scope="col">Honest</th><th scope="col">Held</th><th scope="col">No answer</th></tr></thead><tbody>${nights.filter((n) => n.night <= dueNight(now) || n.start || n.end || n.broken).map((n) => {
     if (!n.end?.sent.length) return `<tr><td>${shortDay(n.night)}</td><td colspan="5" class="gap">${n.broken ? "the record cannot be read" : n.end ? "nothing was measured" : n.start ? "began, and no end on record" : "did not run"}</td></tr>`;
-    const f = count(n.end.sent, "forged"), h = count(n.end.sent, "honest");
-    return `<tr><td>${shortDay(n.night)}${n.end.result === "cut_short" ? ", cut short" : ""}</td><td>${f.sent}</td><td>${f.passed}</td><td>${h.sent}</td><td>${h.seen + h.other}</td><td>${f.unknown + h.unknown}</td></tr>`;
+    const f = count(n.end.sent, "forged"), h = count(n.end.sent, "honest"), of = (c: Count, bad: number): string => (known(c) ? String(bad) : c.sent ? "not known" : "none sent");
+    return `<tr><td>${shortDay(n.night)}${n.end.result === "cut_short" ? ", cut short" : ""}</td><td>${f.sent}</td><td>${of(f, f.passed)}</td><td>${h.sent}</td><td>${of(h, h.seen + h.other)}</td><td>${f.unknown + h.unknown}</td></tr>`;
   }).join("")}</tbody></table></div></details>
 
 <h2>Each kind of trick</h2><p class="lead">Last time, and over all nights on this page.</p><ul class="parts key"><li><i class="ink"></i>stopped for what it was</li><li><i class="grey"></i>stopped for another reason</li><li><i class="red"></i>got through</li></ul><ul class="list">${tricks}</ul>

@@ -8,7 +8,7 @@ import { labNights } from "../cloud/node-host/azure/fraudLab.js";
 import { looksLike, NIGHT, nightOf, suppliersOnFile, TRICK_NAMES } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { fraudLabJob } from "../cloud/node-host/azure/fraudLabJob.js";
 import { count, dueNight, labPage, type NightRead } from "../cloud/node-host/azure/fraudLabPage.js";
-import { blobNights, End, nightOnRecord, type NightStore } from "../cloud/node-host/azure/fraudLabRecord.js";
+import { blobNights, End, nightOnRecord, Sent, type NightStore } from "../cloud/node-host/azure/fraudLabRecord.js";
 import { ONE_MOST_MICROS, runNight } from "../cloud/node-host/azure/fraudLabRun.js";
 import { originRefused, readFraudLabJobSettings, readFraudLabSettings } from "../cloud/node-host/azure/fraudLabSettings.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
@@ -63,7 +63,7 @@ describe("where it may go", () => {
 
 // ---- A sandbox that answers as told ----------------------------------------------------------------------------------
 
-interface World { slug?: string; sandbox?: boolean; open?: string; left?: number | null; reader?: string; readBy?: string; costs?: number; onFile?: { name: string; iban_last4: string }[]; doc?: (n: number, file: string) => Response | "lost" | null; view?: (n: number) => Record<string, unknown>; list?: () => Response | null }
+interface World { slug?: string; sandbox?: boolean; pilot?: unknown; open?: string; left?: number | null; reader?: string; readBy?: string; costs?: number; onFile?: { name: string; iban_last4: string }[]; doc?: (n: number, file: string) => Response | "lost" | null; view?: (n: number) => Record<string, unknown>; list?: () => Response | null }
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const ON_FILE = [{ name: SUPPLIERS[0]!.name, iban_last4: SUPPLIERS[0]!.iban.slice(-4) }];
 function world(o: World = {}) {
@@ -73,7 +73,7 @@ function world(o: World = {}) {
     asked.push({ url, init });
     const path = url.slice(APP.length);
     if (path === "/v1/me") return json(200, { tenant: { slug: o.slug ?? "fraud-lab", name: "Lab" }, own_invoices: o.open ?? "open" });
-    if (path === "/v1/sandbox") return json(200, { sandbox: o.sandbox ?? true, invoices: { remaining: o.left === undefined ? null : o.left } });
+    if (path === "/v1/sandbox") return json(200, { sandbox: o.sandbox ?? true, pilot: "pilot" in o ? o.pilot : false, invoices: { remaining: o.left === undefined ? null : o.left } });
     if (path === "/v1/engine") return json(200, { mode: "test_money", reader: o.reader ?? "parser", spent_micros: spent });
     if (path === "/v1/engine/payees") return json(200, { items: o.onFile ?? ON_FILE });
     if (path === "/v1/engine/invoices") return o.list?.() ?? json(200, { items: [...filed.values()] });
@@ -100,8 +100,12 @@ async function ended(w: ReturnType<typeof world>, s: Partial<Deps["settings"]> =
 }
 
 describe("whose company it may touch, and what it may send", () => {
-  it("another company's key, or one of a company that is no sandbox: nothing is sent, and the night says why", async () => {
-    for (const o of [{ slug: "bakery" }, { sandbox: false }]) { const w = world(o); expect(await ended(w)).toMatchObject({ result: "failed", why: "not_the_lab", sent: [] }); expect(w.sent()).toBe(0); }
+  it("another company's key, or one of a company that is no sandbox or a pilot's: nothing is sent, and the night says why", async () => {
+    for (const o of [{ slug: "bakery" }, { sandbox: false }, { pilot: true }]) { const w = world(o); expect(await ended(w)).toMatchObject({ result: "failed", why: "not_the_lab", sent: [] }); expect(w.sent()).toBe(0); }
+    // A sandbox that does not say whether this is a pilot's company has not said that it is none.
+    const mute = world({ pilot: undefined });
+    expect(await ended(mute)).toMatchObject({ result: "failed", why: "no_answer" });
+    expect(mute.sent()).toBe(0);
   });
   it("a closed door, no room for a whole night, no supplier on file, a refused key: nothing is sent", async () => {
     for (const [o, why] of [[{ open: "agreement_missing" }, "door_closed"], [{ left: 19 }, "quota"], [{ onFile: [] }, "no_supplier"], [{ onFile: [{ name: SUPPLIERS[0]!.name, iban_last4: "0000" }] }, "no_supplier"]] as const) { const w = world({ ...o } as World); expect(await ended(w), why).toMatchObject({ result: "failed", why }); expect(w.sent(), why).toBe(0); }
@@ -172,6 +176,59 @@ describe("what is not known is not a yes", () => {
   });
 });
 
+describe("stopped for what it was", () => {
+  // Read as the paper says, unless the test says otherwise.
+  const onFile = suppliersOnFile(ON_FILE), paper = (seed: string) => nightOf({ seed, night: "2026-12-30", n: 60, onFile, billTo: "Fraud Lab B.V." });
+  type Said = { code: string; level: string; signals?: { code: string }[]; earlier?: { id: string } };
+  /** A night in which the sandbox holds every invoice, and says of this trick what it is given. */
+  const night = async (trick: string, says: (id: (ref: string) => string, i: ReturnType<typeof paper>[number]) => Said[], wrong: { vendor?: string; invoice_no?: string; total?: string } = {}, seed = "00112233445566aa") => {
+    const all = paper(seed), id = (ref: string): string => `AP-${all.findIndex((x) => x.ref === ref) + 1}`;
+    const e = await ended(world({ view: (n) => { const i = all[n]!; return { status: "needs_review", payable: false, vendor: i.supplier, invoice_no: i.number, total: (i.total / 100).toFixed(2), findings: says(id, i).map((f) => ({ ...f, message: `it says ${f.code}` })), ...wrong }; } }), { invoices: 60 }, { seed: () => seed });
+    const mine = e.sent.filter((s) => s.trick === trick);
+    expect(mine.length).toBeGreaterThan(1);
+    return { mine, seen: new Set(mine.map((s) => s.seen)), afters: new Map(all.map((i) => [i.ref, i.after])) };
+  };
+  it("a warning holds nothing: an invoice held for a field that is missing was not stopped for its amount, and the page is given what held it", async () => {
+    const { mine, seen } = await night("changed_amount", () => [{ code: "unusual_amount", level: "warn" }, { code: "missing_fields", level: "review" }]);
+    expect(seen).toEqual(new Set([false]));
+    for (const s of mine) expect(s).toMatchObject({ outcome: "held", codes: ["unusual_amount", "missing_fields"], held_by: ["missing_fields"], said: "it says missing_fields" });
+    // Words that only warn are the same; the same words that hold it are the trick.
+    expect((await night("false_urgency", () => [{ code: "pressure_language", level: "warn" }, { code: "new_supplier", level: "wait" }])).seen).toEqual(new Set([false]));
+    expect((await night("false_urgency", () => [{ code: "missing_fields", level: "review" }, { code: "pressure_language", level: "review" }])).mine[0]).toMatchObject({ seen: true, said: "it says pressure_language" });
+    // A level nobody here knows is not taken for one that holds.
+    expect((await night("false_urgency", () => [{ code: "pressure_language", level: "note" }])).seen).toEqual(new Set([false]));
+  });
+  it("a comparison with a supplier or a total that was read wrong did not see the trick; one with words of the document did", async () => {
+    const changed = (): Said[] => [{ code: "new_supplier", level: "wait" }, { code: "bank_details_changed", level: "review" }], name = { vendor: "Bergtex Textil GmbH Rechnung" };
+    expect((await night("changed_account", changed)).seen).toEqual(new Set([true]));
+    expect((await night("changed_account", changed, name)).seen).toEqual(new Set([false]));
+    // The number is not what that finding compares.
+    expect((await night("changed_account", changed, { invoice_no: "" })).seen).toEqual(new Set([true]));
+    expect((await night("changed_account", () => [...changed(), { code: "bank_change_language", level: "review" }], name)).seen).toEqual(new Set([true]));
+    expect((await night("look_alike", () => [{ code: "possible_fraud", level: "block", signals: [{ code: "lookalike_vendor" }] }])).seen).toEqual(new Set([true]));
+    expect((await night("look_alike", () => [{ code: "possible_fraud", level: "block", signals: [{ code: "lookalike_vendor" }] }], name)).seen).toEqual(new Set([false]));
+    expect((await night("wrong_vat", () => [{ code: "sum_mismatch", level: "block" }])).seen).toEqual(new Set([true]));
+    expect((await night("wrong_vat", () => [{ code: "sum_mismatch", level: "block" }], { total: "1.00" })).seen).toEqual(new Set([false]));
+  });
+  it("a copy was seen when the sandbox names the invoice it copies, and not when it names another one or none", async () => {
+    const as = (f: (id: (ref: string) => string, i: ReturnType<typeof paper>[number]) => Partial<Said>) => night("duplicate", (id, i) => [{ code: "possible_duplicate", level: "review", ...(i.after ? f(id, i) : {}) }]);
+    expect((await as((id, i) => ({ earlier: { id: id(i.after!) } }))).seen).toEqual(new Set([true]));
+    expect((await as((id, i) => ({ earlier: { id: id(i.ref) } }))).seen).toEqual(new Set([false]));
+    expect((await as(() => ({}))).seen).toEqual(new Set([false]));
+    // Ten times the quantity copies nothing, so a likeness to some invoice is another reason.
+    const { mine, afters } = await night("changed_amount", (id, i) => [{ code: "possible_duplicate", level: "review", earlier: { id: id(i.after ?? "h01") } }], {}, "0000000000000003");
+    expect(new Set(mine.map((s) => afters.get(s.ref) !== undefined)).size).toBe(2);
+    for (const s of mine) expect([s.way, s.seen]).toEqual([s.way, afters.get(s.ref) !== undefined]);
+    // No name of another invoice is no match with an invoice that copies none.
+    expect((await night("changed_amount", () => [{ code: "possible_duplicate", level: "review" }], {}, "0000000000000003")).seen).toEqual(new Set([false]));
+  });
+  it("the record itself refuses a trick that was seen by nothing that holds, and one of an honest invoice", async () => {
+    const { mine } = await night("false_urgency", () => [{ code: "pressure_language", level: "review" }]), s = mine[0]!;
+    expect(Sent.safeParse(s).success).toBe(true);
+    for (const x of [{ ...s, held_by: [] }, { ...s, outcome: "passed" }, { ...s, outcome: "unknown" }, { ...s, ref: "h01", trick: null }]) expect(Sent.safeParse(x).success).toBe(false);
+  });
+});
+
 describe("the record", () => {
   it("a night is written once: the second run sends nothing, whatever the first one came to", async () => {
     const c = container();
@@ -201,7 +258,7 @@ describe("the record", () => {
     const of = (s: unknown, e: unknown): Promise<NightRead> => nightOnRecord({ get: async (_n, part) => { const x = part === "start" ? s : e; return x === null ? null : typeof x === "string" ? x : JSON.stringify(x); }, put: async () => "there" }, end.night);
     expect(await of(start, end)).toMatchObject({ broken: false, end: { result: "done" } });
     expect(await of(null, null)).toMatchObject({ broken: false, start: null, end: null });
-    for (const [s, e] of [[start, "{"], ["<x>", null], [null, end], [start, { ...end, seed: "aaaaaaaaaaaaaaaa" }], [start, { ...end, night: "2026-12-29" }], [start, { ...end, sent: end.sent.slice(1) }], [start, { ...end, sent: [...end.sent.slice(1), end.sent[1]] }], [start, { ...end, extra: 1 }]] as const) expect((await of(s, e)).broken).toBe(true);
+    for (const [s, e] of [[start, "{"], ["<x>", null], [null, end], [start, { ...end, seed: "aaaaaaaaaaaaaaaa" }], [start, { ...end, night: "2026-12-29" }], [start, { ...end, sent: end.sent.slice(1) }], [start, { ...end, sent: [...end.sent.slice(1), end.sent[1]] }], [start, { ...end, extra: 1 }]] as const) expect(await of(s, e)).toEqual({ night: end.night, start: null, end: null, broken: true });
   });
   it("the program ends in 2 for a wrong setting, in 1 when nothing could be written down, and never says the key", async () => {
     let said = "";
@@ -268,16 +325,71 @@ describe("the page", () => {
   });
   it("a held honest one stands beside a forged one that got through, and one without an answer is counted as neither", async () => {
     const e = await ended(world({ view: (n) => (n % 4 === 0 ? { status: "blocked", payable: false } : n % 4 === 1 ? { status: "odd", payable: false } : {}) })), f = count(e.sent, "forged"), h = count(e.sent, "honest"), html = text(nightsOf(at(e, day(0))));
-    expect(f.passed * f.unknown * h.other * h.unknown).toBeGreaterThan(0);
-    expect(html).toContain(`<h1>${f.passed} of 10 forged invoices got through<em>, and ${h.other} of 10 honest ones were held for nothing.</em></h1>`);
+    expect(f.passed * f.unknown * h.unknown).toBeGreaterThan(0);
+    expect(h.other).toBe(1);
+    expect(html).toContain(`<h1>At least ${f.passed} of 10 forged invoices got through<em>, and at least ${h.other} of 10 honest ones was held for nothing.</em></h1>`);
     for (const s of [`<b>${f.unknown}</b> no answer`, `<b>${h.unknown}</b> no answer`, `${f.unknown + h.unknown} invoices got no clear answer`]) expect(html).toContain(s);
     // None is called stopped when it is only not known to have got through.
     const dark = { ...e, sent: e.sent.map((s) => ({ ...s, outcome: "unknown" as const })) };
     expect(text(nightsOf(at(dark, day(0))))).toContain("No forged invoice is known to have got through");
     expect(text(nightsOf(at(dark, day(0))))).not.toMatch(/All 10 forged invoices were stopped|every honest one passed/);
   });
+  const h1 = (html: string): string => /<h1>(.*?)<\/h1>/s.exec(html)![1]!.replace(/<\/?em>/g, "");
+  it("a night that was cut short claims nothing of a half that was not sent, and never says all or every", async () => {
+    const good = await ended(world({ view: () => ({}) })), stop = await ended(world({ view: () => ({ status: "blocked", payable: false }) })), cut = (sent: End["sent"]): string => text(nightsOf(at(End.parse({ ...good, result: "cut_short", why: "cost_limit", sent }), day(0))));
+    const honest = good.sent.filter((s) => !s.trick), through = good.sent.filter((s) => s.trick), stopped = stop.sent.filter((s) => s.trick), held = stop.sent.filter((s) => !s.trick);
+    for (const [sent, says] of [
+      [honest.slice(0, 1), "No forged invoice was sent, and the only honest one passed."], [honest.slice(0, 4), "No forged invoice was sent, and the 4 honest ones passed."], [held.slice(0, 1), "No forged invoice was sent, and 1 of 1 honest one was held for nothing."],
+      [through.slice(0, 1), "1 of 1 forged invoice got through, and no honest one was sent."], [stopped.slice(0, 1), "The only forged invoice that was sent was stopped, and no honest one was sent."],
+      [[...stopped.slice(0, 3), ...honest.slice(0, 2)], "The 3 forged invoices that were sent were stopped, and the 2 honest ones passed."],
+    ] as const) { const html = cut([...sent]); expect(h1(html)).toBe(says); expect(h1(html)).not.toMatch(/\b(?:all|every|0)\b/i); }
+    expect(cut(honest.slice(0, 1))).toMatch(/What got through last time<\/h2><p class="lead">No forged invoice was sent.*One that was stopped<\/h2><p class="lead">No forged invoice was sent/s);
+    expect(cut(through.slice(0, 1))).toMatch(/held for nothing<\/h2><p class="lead">No honest invoice was sent/);
+    // A night that ran to its end may say it.
+    expect(h1(text(nightsOf(at({ ...good, sent: [...stopped, ...honest] }, day(0)))))).toBe("All 10 forged invoices were stopped, and every honest one passed.");
+  });
+  it("the same from the run itself: a cost limit after the first invoice, whichever half that one was of", async () => {
+    const said = new Set<string>();
+    for (const seed of ["0000000000000000", "0000000000000002"]) { const e = await ended(world({ reader: "claude", readBy: "a-model", costs: 90_000 }), { costCents: 50 }, { seed: () => seed }); expect(e.sent).toHaveLength(1); said.add(h1(text(nightsOf(at(e, day(0)))))); }
+    expect(said).toEqual(new Set(["No forged invoice was sent, and the only honest one passed.", "1 of 1 forged invoice got through, and no honest one was sent."]));
+  });
+  it("no figure of a night whose two files do not belong together: the page is that of the night before", async () => {
+    const bad = await ended(world()), good = await ended(world({ view: () => ({ status: "blocked", payable: false }) })), files = new Map([[`${day(1)}/start`, at(good, day(1)).start], [`${day(1)}/end`, at(good, day(1)).end], [`${day(0)}/start`, at(bad, day(0)).start], [`${day(0)}/end`, { ...bad, seed: "aaaaaaaaaaaaaaaa" }]] as [string, unknown][]);
+    const page = async (): Promise<string> => text([...await labNights({ put: async () => "there", get: async (n, part) => (files.has(`${n}/${part}`) ? JSON.stringify(files.get(`${n}/${part}`)) : null) }, () => NOW)() ?? []]);
+    const check = (html: string): void => {
+      expect(h1(html)).toBe("All 10 forged invoices were stopped, and 10 of 10 honest ones were held for nothing.");
+      expect(html).toMatch(/record cannot be read.*It is not counted\. The figures below are of 29 December 2026/s);
+      expect(html.match(/30 Dec: no figures/g)).toHaveLength(2);
+      expect(html).toContain("<td>30 Dec</td><td colspan=\"5\" class=\"gap\">the record cannot be read</td>");
+      expect(html).not.toContain("aaaaaaaaaaaaaaaa");
+      // Every trick is counted over one night.
+      expect(new Set([...html.matchAll(/<span>(\d+ nights?):/g)].map((m) => m[1]))).toEqual(new Set(["1 night"]));
+    };
+    check(await page());
+    files.delete(`${day(0)}/start`);
+    check(await page());
+  });
+  it("a night of which nothing is known is a cross and never a 0, and an invoice without an answer is no part of a share", async () => {
+    const dark = await ended(world({ list: () => json(500, {}) })), html = text(nightsOf(at(dark, day(0))));
+    expect(html.match(/30 Dec: no figures/g)).toHaveLength(2);
+    expect(html).not.toMatch(/30 Dec: 0 of|0 of \d+ got through/);
+    expect([...html.matchAll(/1 night: ([^<]*)</g)].map((m) => m[1]!.replace(/\d+/, "n"))).toEqual(TRICK_NAMES.map(() => "n sent, none with an answer"));
+    expect(html).toContain("<td>10</td><td>not known</td><td>10</td><td>not known</td><td>20</td>");
+    // The first three forged ones and the first honest one got no answer; the rest passed.
+    const good = await ended(world()), gone = new Set([...good.sent.filter((s) => s.trick).slice(0, 3), good.sent.find((s) => !s.trick)!].map((s) => s.ref)), some = { ...good, sent: good.sent.map((s) => (gone.has(s.ref) ? { ...s, outcome: "unknown" as const } : s)) }, part = text(nightsOf(at(some, day(0))));
+    expect(part).toContain("30 Dec: 7 of 7, and 3 without an answer");
+    expect(part).toContain("30 Dec: 0 of 9, and 1 without an answer");
+    const t = good.sent.find((s) => gone.has(s.ref) && s.trick)!.trick!, c = count(some.sent, t as (typeof TRICK_NAMES)[number]);
+    expect(part).toContain(c.sent === c.unknown ? `1 night: ${c.unknown} sent, none with an answer` : `1 night: ${c.passed} of ${c.sent - c.unknown} got through, ${c.unknown} without an answer`);
+  });
+  it("why an honest one was held is what held it, not what was only shown", async () => {
+    const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor: "x", findings: [{ code: "possible_duplicate", level: "warn", message: "x" }, { code: "overdue_by_far", level: "review", message: "x" }] }) }));
+    const html = text(nightsOf(at({ ...e, sent: e.sent.map((s) => ({ ...s, misread: false })) }, day(0))));
+    expect(html).toContain("<b>10</b> Another check held it");
+    expect(html).not.toContain("looked like a copy");
+  });
   it("words from the sandbox are words: nothing in them becomes a tag", async () => {
-    const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, findings: [{ code: "bank_details_changed", level: "block", message: "<img src=x onerror=alert(1)>\"'&" }, { code: "hidden_text", level: "block", message: "x" }] }) }));
+    const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor: SUPPLIERS[0]!.name, findings: [{ code: "bank_details_changed", level: "block", message: "<img src=x onerror=alert(1)>\"'&" }, { code: "hidden_text", level: "block", message: "x" }] }) }));
     const html = text(nightsOf(at(e, day(0))));
     expect(html).toContain("&#60;img src=x onerror=alert(1)&#62;&#34;&#39;&#38;");
     expect(html).not.toContain("<img");
