@@ -64,7 +64,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-42 providers the product's code calls (the register's 43 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+42 providers the product's code calls (the register's 44 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
