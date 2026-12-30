@@ -8,6 +8,8 @@ import { addressMovedWords, askLeave, CFO_LEAVES, cfoAddressMoved, CfoGoneRefuse
 import { cfosBeside, keepOldPasskeyStmt, STOP_CHALLENGE, stopAsCfo } from "./cfoStop.js";
 import { deploymentFor, eraseNow } from "./eraseNow.js";
 import { edgeKey } from "./netKey.js";
+import type { Decoys } from "../../src/decoys/door.js";
+import { decoyBook } from "./decoyBook.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { BROWSER_REPORTS_PATH, withBaseline } from "./baseHeaders.js";
@@ -369,6 +371,8 @@ export interface CloudEnv {
   operatorSecond?: { url: string };
   /** The ids of the honeytokens the owner planted (Worker secret PLANTED_HONEYTOKENS, comma-separated). Only these send a push (./alarmPush.ts). */
   plantedTokens?: string;
+  /** Decoys in place of the plain 404 for a program that probes (../../src/decoys/door.ts). Absent, the default: there are none. */
+  decoys?: Decoys;
   /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
   mailRoute?: MailRouteCfg;
   /**
@@ -3174,7 +3178,9 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
     request_id: requestId, method: req.method, route: pattern, status: res.status, ms: Date.now() - started, tenant: audit.tenant ?? null,
     caller: audit.admin ? `platform:${audit.admin}` : audit.actor ?? null, ip: truncatedIp(req.headers.get("cf-connecting-ip")) });
   // Sign-ins, refusals, limits, the admin's actions and access changes (./securityAudit.ts); the console's pages are not.
-  if (times && (audit.atEdge || pattern !== "console")) await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))(), times);
+  // A login phrase from a decoy, tried here: the same alarm as any planted key's. The answer is what it was.
+  if (env.decoys && !audit.atEdge && !audit.honeytoken) { const phrase = await env.decoys.phraseIn(req); if (phrase) { audit.honeytoken = phrase; audit.decoy = true; } }
+  if (times && (audit.atEdge || audit.decoy || pattern !== "console")) await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))(), times);
   // What the request added to the company's history (security events, checkpoints its engine signed) to its outside
   // copies, after the answer (./evidenceSink.ts): the signed webhook and the evidence sink. Where the Worker cannot wait
   // after the answer, the daily job sends it.
@@ -3256,7 +3262,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return await phoneCardResponse(url, env, now);
     // The console (cloud/src/console.ts): the browser pages, everything outside /v1.
     // A company's did:web document (./agentPassRoutes.ts) is a route too, outside /v1 where did:web resolves it.
-    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return await consoleResponse(req, url, env);
+    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) {
+      const page = await consoleResponse(req, url, env);
+      if (!env.decoys || page.status !== 404) return page;
+      return (await env.decoys.answer(req, { ip: req.headers.get("cf-connecting-ip"), countAs: edgeKey(ip), now, book: decoyBook(env.sql, ensureSchema), later: env.waitUntil })) ?? page;
+    }
     // A browser request that changes something must come from the console's own origin: a page elsewhere cannot make a
     // signed-in browser post here (the console keeps its session in the tab and sends it as a bearer token, so there is
     // no cookie to ride on either). The runner and other programs send no Origin.

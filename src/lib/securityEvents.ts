@@ -25,6 +25,7 @@ export const SECURITY_KINDS = [
   "webhook.signature_failure", // an inbound webhook whose signature did not check
   "tamper.alarm", // a record that changed after it was signed or pushed, or a runner reporting tampered terms
   "honeytoken.used", // a planted honeytoken was tried (X-PLAN-051): its own kind and rule, so it can never use up the tamper alarm
+  "decoy.followed", // a network that was given pages of the decoys in an hour (src/decoys/): how many; it raises no alarm
   "alarm.raised", // a threshold below was crossed in its window
   // 30 Nov (security review): a protection that could not do its job: an approval's confirmation that reached no one (or
   // failed, or was capped), an audit checkpoint chain started afresh, a sealed secret that opens with no key. One raises an alarm.
