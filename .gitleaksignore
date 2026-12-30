@@ -757,3 +757,5 @@ d20dc49526aca05c482a50a0baf72ad903af22c3:infra/azure/services/m365.bicep:generic
 471b9b7f6dd4ad92c3f898ee33a545e2de96bb7c:infra/azure/services/fraudLab.bicep:generic-api-key:32
 77bcf6421b8d4938f54db075d9b08b1786b8e054:test/fixtures/postgres-16-audit-copy.json:generic-api-key:10
 d6139d07c6f269141cea1636ddbe86b3fc86899b:test/fixtures/azure-ledger-receipt.json:generic-api-key:12
+# A made-up secret in the shape Entra gives one, in the first version of a test of the owner's script; checked by hand.
+2ac3f491fc5fb40cbbe0d9ae94f42f6fcbc302e9:test/azure-owner.test.ts:azure-ad-client-secret:55

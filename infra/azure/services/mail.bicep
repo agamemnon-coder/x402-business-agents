@@ -175,6 +175,8 @@ resource toQueue 'Microsoft.EventGrid/topics/eventSubscriptions@2025-02-15' = {
 resource scanner 'Microsoft.Security/defenderForStorageSettings@2026-09-01' = {
   name: 'current'
   scope: drop
+  // After everything else on that storage account: Azure refuses two changes to one at once. And its results need somewhere to go.
+  dependsOn: [drop::service, drop::ends, toQueue]
   properties: {
     isEnabled: true
     overrideSubscriptionLevelSettings: true

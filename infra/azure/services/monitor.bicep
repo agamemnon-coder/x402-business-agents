@@ -24,8 +24,8 @@ param site string = ''
 @description('Seconds between two looks from the same place. Five places look; each look costs 0.0006 euro.')
 @allowed([300, 600, 900])
 param lookEvery int = 900
-@description('What this resource group may cost a month, in the currency of the bill.')
-@minValue(1)
+@description('What this resource group may cost a month, in the currency of the bill. 0: no budget, for a kind of subscription that Azure keeps none for.')
+@minValue(0)
 param budgetAMonth int
 @description('The first of the month the budget begins in. Azure takes the month that runs or a later one, so a later deployment passes on the one of the first.')
 param budgetFrom string = utcNow('yyyy-MM-01')
@@ -366,7 +366,7 @@ resource down 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(site)) {
 
 // ---- What it costs. Azure looks once a day at costs that are 8 to 24 hours old. It tells; it stops nothing.
 
-resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
+resource budget 'Microsoft.Consumption/budgets@2024-08-01' = if (budgetAMonth > 0) {
   name: 'purser-azure-month'
   properties: {
     category: 'Cost'

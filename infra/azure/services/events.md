@@ -90,7 +90,7 @@ Without `mail.bicep` the namespace's 9.81 is this part's own.
 After `foundation.bicep`, `mail.bicep` and the Microsoft 365 part.
 
 1. By the subscription's owner, once: `az provider register --namespace Microsoft.Web`.
-2. Make the word, put it in the vault as `azure-events-state`, and keep only its digest. The vault answers the server's subnet alone, so its firewall has to let you in for this, as
+2. `bash owner.sh word`, and then `bash owner.sh values` for its digest ([azure.md](../../../docs/azure.md#switching-a-part-on)). Or by hand: make the word, put it in the vault as `azure-events-state`, and keep only its digest. The vault answers the server's subnet alone, so its firewall has to let you in for this, as
    for the client secret in [m365.md](m365.md).
 
    ```sh
