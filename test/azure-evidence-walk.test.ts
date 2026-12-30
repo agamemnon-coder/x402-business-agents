@@ -83,7 +83,7 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     expect(ledger.taken).toHaveLength(1);
     const text = ledger.taken[0]!.contents, sent = ledger.asked.map((a) => `${a.url} ${a.body ?? ""}`).join("\n");
     expect(text).toMatch(/^\{"v":"purser\.evidence\/v1","id":"[0-9a-f]{64}","sha256":"[0-9a-f]{64}"\}$/);
-    for (const w of [CO, d.payment.payee, d.payment.amount, d.payment.reference!, d.payment.account, d.payment.proposal_id, d.terms.sha256, d.rail.transfers[0]!.request_id, "NL91", "4300"]) expect(sent, w).not.toContain(w);
+    for (const w of [CO, d.payment.payee, d.payment.amount, d.payment.reference!, d.payment.account, d.payment.proposal_id, d.terms.sha256, d.rail.transfers[0]!.request_id, "NL91"]) expect(sent, w).not.toContain(w);
     const r = (await ev.check(CO, signed.proposal.id))!;
     expect(r.steps.map((s) => [s.what, s.ok])).toEqual([["facts", true], ["books", true], ["receipt", true], ["ledger_certificate", true], ["ledger_now", true]]);
     expect(r.verdict).toBe("verified");
@@ -99,7 +99,7 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     const never: LedgerFetch = () => { hangs++; return new Promise(() => undefined); };
     // Something waits already, so the part stands at the ledger while the payment falls due.
     await evidenceTables(d1Sql(host.db));
-    await d1Sql(host.db).run("INSERT INTO evidence_entries (tenant_id, ref, kind, id, facts_json, noted_at, state) VALUES (?, 'P-0', 'payment', 'x', '{}', '2026-12-01', 'waiting')", [CO]);
+    await d1Sql(host.db).run("INSERT INTO evidence_entries (tenant_id, ref, kind, id, sha256, facts_json, noted_at, state) VALUES (?, 'P-0', 'payment', 'x', 'x', '{}', '2026-12-01', 'waiting')", [CO]);
     void (await on(host, never)).round();
     await vi.waitFor(() => { expect(hangs).toBe(1); }, { timeout: 10_000 });
     await paidIn(host);

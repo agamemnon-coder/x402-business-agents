@@ -75,7 +75,7 @@ the hashes stay in the ledger, and nobody can say any more what they are of.
 | | List price, US dollars, Sweden Central |
 |---|---|
 | The ledger, for as long as it is there | 0.1612 an hour: **117.68 a month** of 730 hours |
-| Storage over what is included | 0.208 a GB a month; an entry is about 200 bytes |
+| Storage | the first 100 GB are in that price, by Microsoft's price page; then 0.208 a GB a month. An entry is about 200 bytes |
 
 Read on 30 December 2026 from `https://prices.azure.com/api/retail/prices` (service "Azure confidential ledger", valid from 1 April 2026), before
 VAT. It costs the same with no payment in it. In North Europe it is 0.149 an hour, 108.77 a month. The limits: two ledgers in a subscription, 8 KiB an

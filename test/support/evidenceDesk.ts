@@ -10,8 +10,8 @@ import { noToken } from "./fakeLedger.js";
 
 const h = (s: string) => sha256Hex(s);
 const VENDOR = "Bergtex Textil GmbH", AMOUNT = "1850.00", ACCOUNT = "DE89 3704 0044 0532 0130 00";
-/** What a dossier says that must never leave: a name, an amount, an account number, who signed. */
-export const PRIVATE_WORDS = [VENDOR, "Bergtex", AMOUNT, "185000", ACCOUNT, "3704", "Olivia"];
+/** What a dossier says that must never leave: a name, an amount, an account number, who signed. None of them can stand in a hash or in base64 by chance. */
+export const PRIVATE_WORDS = [VENDOR, "Bergtex", AMOUNT, ACCOUNT, "DE89 3704", "Olivia"];
 
 export interface Change { status?: string; signs?: boolean; by?: PaymentDossier["signature"]["by"]; signedIn?: string | null; amount?: string; doc?: string; transfer?: string; signature?: string; kind?: string; wrongHash?: boolean; passkey?: boolean }
 /** One paid payment's dossier, as src/dossier/dossier.ts gives it, as far as it is read. */

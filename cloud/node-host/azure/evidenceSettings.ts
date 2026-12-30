@@ -1,7 +1,8 @@
 // The settings of the ledger nobody can rewrite (./evidence.ts), read and checked at the start. Without any of them the part is
 // off. With one of the two, or a wrong or misspelled one, it refuses the start and says which, never a value.
+import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
-import { LEDGER_NAME } from "./evidenceLedger.js";
+import { LEDGER_AUDIENCE, LEDGER_NAME } from "./evidenceLedger.js";
 
 const NAMES = { ledger: "AZURE_EVIDENCE_LEDGER", identity: "AZURE_EVIDENCE_IDENTITY" } as const;
 export interface EvidenceSettings {
@@ -25,3 +26,6 @@ export function readEvidenceSettings(env: Record<string, string | undefined>): E
   if (problems.length) throw new SettingsRefusedHere(problems);
   return ledger ? { ledger, identity } : null;
 }
+
+/** Its token: made before the environment is emptied (../settings.ts keepOnly), since what the identity is asked with is in it. */
+export const evidenceToken = (s: EvidenceSettings): TokenSource => managedIdentity({ resource: LEDGER_AUDIENCE, clientId: s.identity });

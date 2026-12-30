@@ -23,8 +23,8 @@ export const newService = (): Identity => openssl((ssl, at) => {
   return { key: readFileSync(at("k"), "utf8"), cert: readFileSync(at("c"), "utf8") };
 });
 /** A certificate by `by`, for a node with these names, or for the key a ledger had before. */
-export const certify = (by: Identity, o: { names?: string; key?: string; subject?: string }): Identity => openssl((ssl, at) => {
-  writeFileSync(at("ck"), by.key); writeFileSync(at("cc"), by.cert); writeFileSync(at("x"), `subjectAltName=${o.names ?? "DNS:node"}\n`);
+export const certify = (by: Identity, o: { names?: string; key?: string; subject?: string; ca?: boolean }): Identity => openssl((ssl, at) => {
+  writeFileSync(at("ck"), by.key); writeFileSync(at("cc"), by.cert); writeFileSync(at("x"), `subjectAltName=${o.names ?? "DNS:node"}\n${o.ca ? "basicConstraints=critical,CA:TRUE\n" : ""}`);
   if (o.key) { writeFileSync(at("k"), o.key); ssl("req", "-new", "-key", at("k"), "-subj", o.subject ?? "/CN=CCF Node", "-out", at("r")); } else ssl("req", "-new", ...EC, "-subj", o.subject ?? "/CN=CCF Node", "-keyout", at("k"), "-out", at("r"));
   ssl("x509", "-req", "-in", at("r"), "-CA", at("cc"), "-CAkey", at("ck"), "-CAcreateserial", "-days", "90", "-extfile", at("x"), "-out", at("c"));
   return { key: readFileSync(at("k"), "utf8"), cert: readFileSync(at("c"), "utf8") };

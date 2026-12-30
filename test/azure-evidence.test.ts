@@ -86,6 +86,7 @@ describe("the receipt", () => {
     ["another collection", MS, { ...wanted, collection: COLLECTION }, "another entry"],
     ["another transaction", MS, { ...wanted, transaction: "2.14" }, "another transaction"],
     ["a transaction's number changed", with_((r) => { r.transactionId = "2.14"; }), { ...wanted, transaction: "2.14" }, "another transaction"],
+    ["its transaction named as another", with_((r) => { r.transactionId = "2.14"; }), wanted, "another transaction"],
     ["another claims digest", with_((r) => { r.receipt.leafComponents.claimsDigest = flip(r.receipt.leafComponents.claimsDigest); }), wanted, "not the one that was signed"],
     ["another write set", with_((r) => { r.receipt.leafComponents.writeSetDigest = flip(r.receipt.leafComponents.writeSetDigest); }), wanted, "signature does not verify"],
     ["another commit", with_((r) => { r.receipt.leafComponents.commitEvidence = flip(r.receipt.leafComponents.commitEvidence, 20); }), wanted, "signature does not verify"],
@@ -103,12 +104,15 @@ describe("the receipt", () => {
     // A node's certificate, or one that is not signed by itself, is no ledger's.
     expect(signedByLedger(mine, l.node.cert)).toBe(false);
     expect(signedByLedger(mine, certify(l.service, { key: l.service.key, subject: "/CN=CCF Network" }).cert)).toBe(false);
+    expect(signedByLedger(mine, certify(newService(), { key: l.service.key, subject: "/CN=CCF Network", ca: true }).cert)).toBe(false);
   });
   it("after a disaster: only through the certificates the ledger had before, each signed by the next", () => {
     const l = new FakeLedger(), tx = l.add("x"), old = Receipt.parse(l.receiptOf(tx));
     l.recover();
     const anew = Receipt.parse(l.receiptOf(tx));
     expect([signedByLedger(anew, l.service.cert), signedByLedger(old, l.service.cert)]).toEqual([true, false]);
+    // Somebody else's node, with the ledger's own earlier certificate laid beside it.
+    expect(signedByLedger(Receipt.parse(l.receiptOf(tx, { node: certify(newService(), {}) })), l.service.cert)).toBe(false);
     anew.receipt.serviceEndorsements = [certify(newService(), { key: newService().key }).cert];
     expect(signedByLedger(anew, l.service.cert)).toBe(false);
   });
@@ -153,9 +157,12 @@ describe("the ledger's address and its connection", () => {
     expect((await on(l).list(null))!.map((x) => x.contents)).toEqual(texts);
     expect((await on(l).list(l.taken[5]!.tx))!.map((x) => x.contents)).toEqual(["e5", "e6"]);
     const entry = (n: number, collectionId = COLLECTION) => ({ contents: "x", collectionId, transactionId: `2.${n}` });
-    for (const b of [{ state: "Ready", entries: [entry(5), entry(4)] }, { state: "Ready", entries: [entry(5, "other")] }, { state: "Ready", entries: [entry(5)], nextLink: "https://evil.example/app/transactions?collectionId=purser-evidence-v1" }, { state: "Ready", entries: [entry(5)], nextLink: "/app/transactions?collectionId=other" }, { state: "Ready" }, { entries: [] }]) {
-      l.wrong = () => new Response(JSON.stringify(b));
-      await expect(on(l).list(null), JSON.stringify(b)).rejects.toThrow(/ledger/);
+    for (const [b, word] of [[{ entries: [entry(5), entry(4)] }, "in its order"], [{ entries: [entry(5, "other")] }, "not one of this collection"], [{}, "could not be read"], [{ state: "x", entries: [] }, "could not be read"],
+      ...["https://evil.example/app/transactions?collectionId=purser-evidence-v1", "/app/transactions?collectionId=other", "/app/users?collectionId=purser-evidence-v1"].map((nextLink) => [{ entries: [entry(5)], nextLink }, "somewhere that is not its own"] as const)] as const) {
+      l.asked = [];
+      l.wrong = () => new Response(JSON.stringify({ state: "Ready", ...b }));
+      await expect(on(l).list(null), JSON.stringify(b)).rejects.toThrow(word);
+      expect(l.asked).toHaveLength(1);
     }
     // Loading for ever is not an empty list.
     l.wrong = () => new Response(JSON.stringify({ state: "Loading" }));
@@ -301,7 +308,13 @@ describe("once, whatever breaks off", () => {
     expect(events("evidence_receipt_refused")).toHaveLength(1);
     expect(await c.env.sql.first("SELECT receipt_json FROM evidence_entries")).toEqual({ receipt_json: null });
     expect(await verdict(A, "P-1001")).toBe("not_known");
-    l.wrong = () => null; after(5); await ev.round();
+    expect((await c.req("GET", "/v1/evidence-ledger/P-1001/proof", { key: A.session })).status).toBe(409);
+    // The ledger's own, and another entry's.
+    const else_ = l.add(entryText(entryOf(paymentFacts(A.id, dossierOf("P-7"), null))));
+    l.wrong = (_m, u) => (u.pathname.endsWith("/receipt") ? new Response(JSON.stringify(l.receiptOf(else_))) : null);
+    after(5); await ev.round();
+    expect([await states(), events("evidence_receipt_refused").length]).toEqual([["P-1001 written"], 2]);
+    l.wrong = () => null; after(20); await ev.round();
     expect(await states()).toEqual(["P-1001 proved"]);
   });
   it("one entry the ledger does not take holds up no other", async () => {
@@ -381,6 +394,32 @@ describe("once, whatever breaks off", () => {
     books.down = true;
     expect([await verdict(A, ref), await failing(A, ref)]).toEqual(["not_known", ["books null"]]);
   });
+  it("the signed checkpoints are in the day's entry, and the one of the security events is held to the one kept", async () => {
+    const at = "2026-11-08T03:17:00.000Z", kept = (id: string) => c.env.sql.run("INSERT OR REPLACE INTO security_checkpoints (tenant_id, n, id, at, events, head, statement, sig_ed25519, sig_ml_dsa_65, key_id) VALUES (?, 4, ?, ?, 1, 'h', '{}', 'a', 'b', 'k')", [A.id, id, at]);
+    await c.env.sql.run("CREATE TABLE IF NOT EXISTS engine_checkpoint_anchors (tenant_id TEXT PRIMARY KEY, n INTEGER NOT NULL, checkpoint_id TEXT NOT NULL, key_id TEXT NOT NULL, at TEXT NOT NULL)");
+    await c.env.sql.run("INSERT INTO engine_checkpoint_anchors (tenant_id, n, checkpoint_id, key_id, at) VALUES (?, 9, ?, 'k', ?)", [A.id, "a".repeat(64), at]);
+    await kept("b".repeat(64));
+    after(120); await ev.round();
+    expect(await states()).toEqual(["log-0.checkpoint-9.security-4 proved"]);
+    expect(await verdict(A, "log-0.checkpoint-9.security-4")).toBe("verified");
+    await kept("c".repeat(64));
+    expect(await failing(A, "log-0.checkpoint-9.security-4")).toEqual(["books false"]);
+  });
+  it("a company without an engine on record is not asked for its books, since that would make it one; it is said", async () => {
+    await invoice(c, books, A, 1);
+    await c.env.sql.run("DELETE FROM engine_companies");
+    await ev.round();
+    expect([await states(), books.asked]).toEqual([[], []]);
+    expect(events("evidence_not_noted")[0]).toContain("no engine on record");
+  });
+  it("the facts changed while they waited to be written: they are not", async () => {
+    await invoice(c, books, A, 1);
+    l.wrong = () => "before"; await ev.round(); l.wrong = () => null;
+    await c.env.sql.run("UPDATE evidence_entries SET facts_json = replace(facts_json, 'tr-P-1001', 'tr-other')");
+    after(5); await ev.round();
+    expect([await states(), l.writes()]).toEqual([["P-1001 waiting"], 0]);
+    expect(events("evidence_entry_failed")).toHaveLength(1);
+  });
 
   it("the check: anything changed in Purser's books afterwards is not verified, whoever changed it", async () => {
     await invoice(c, books, A, 1);
@@ -412,7 +451,7 @@ describe("once, whatever breaks off", () => {
     await ev.round();
     const forged = dossierOf("P-1001", { amount: "9850.00" }), f = paymentFacts(A.id, forged, null), tx = l.add(entryText(entryOf(f)));
     for (const k of ["P-1001", "AP-1001"]) books.dossiers.set(`${A.id} ${k}`, forged);
-    await c.env.sql.run("UPDATE evidence_entries SET facts_json = ?, receipt_json = ?, tx = ?", [JSON.stringify(f), JSON.stringify(Receipt.parse(l.receiptOf(tx))), tx]);
+    await c.env.sql.run("UPDATE evidence_entries SET facts_json = ?, sha256 = ?, receipt_json = ?, tx = ?", [JSON.stringify(f), entryOf(f).sha256, JSON.stringify(Receipt.parse(l.receiptOf(tx))), tx]);
     expect([await verdict(A, "P-1001"), await failing(A, "P-1001")]).toEqual(["not_verified", ["ledger_now false"]]);
   });
   it("Microsoft or the ledger does not answer: not known, never verified", async () => {
@@ -446,6 +485,11 @@ describe("once, whatever breaks off", () => {
     expect([await states(), next.writes()]).toEqual([["P-1001 proved", "P-1002 waiting"], 0]);
     expect(events("evidence_ledger_replaced")).toHaveLength(1);
     expect(await verdict(A, "P-1001")).toBe("not_verified");
+    // Nor by a receipt that was kept from the old one.
+    const old = JSON.stringify(l.receiptOf(l.taken[0]!.tx));
+    next.wrong = (_m, u) => (u.pathname.endsWith("/receipt") ? new Response(old) : null);
+    after(1); await ev.round();
+    expect([await verdict(A, "P-1001"), next.writes()]).toEqual(["not_verified", 0]);
     expect(events("evidence_ledger_certificate_changed")).toHaveLength(0);
   });
 
@@ -457,6 +501,9 @@ describe("once, whatever breaks off", () => {
     expect(list).toMatchObject({ ledger: l.name, counts: { proved: 1 }, certificate_sha256: new X509Certificate(l.service.cert).fingerprint256.replaceAll(":", "").toLowerCase() });
     for (const p of ["P-1002", "AP-1002", "P-1002/proof", "AP-1002/proof", "P-9999"]) expect((await c.req("GET", `/v1/evidence-ledger/${p}`, { key: A.session })).status, p).toBe(404);
     expect((await c.req("GET", "/v1/evidence-ledger/P-1001", {})).status).toBe(401);
+    // Another company's invoice number leads nowhere, also when its payment has a number this one has too.
+    await c.env.sql.run("INSERT INTO evidence_looked (tenant_id, what, done, ref) VALUES (?, 'invoice AP-7777', 1, 'P-1001')", [B.id]);
+    expect((await c.req("GET", "/v1/evidence-ledger/AP-7777", { key: A.session })).status).toBe(404);
     expect((await c.req("GET", "/v1/evidence-ledger/AP-1001", { key: A.session })).json).toMatchObject({ verdict: "verified", ref: "P-1001" });
     const proof = await c.req("GET", "/v1/evidence-ledger/P-1001/proof", { key: A.session });
     expect(proof.res.headers.get("content-disposition")).toContain("purser-proof-P-1001.json");
@@ -485,6 +532,12 @@ describe("once, whatever breaks off", () => {
     expect(await run("proof.json", "--ledger", l.name)).toBe(0);
     expect(said.join("\n")).toContain("no other entry");
     expect(await run("proof.json", "--ledger", l.name, "--read-ledger")).toBe(1);
+  });
+  it("the check asks the ledger, so it is not for the asking without end", async () => {
+    await invoice(c, books, A, 1); await ev.round();
+    const got: number[] = [];
+    for (let i = 0; i < 22; i++) got.push((await c.req("GET", "/v1/evidence-ledger/P-1001", { key: A.session })).status);
+    expect([got.filter((s) => s === 200).length, got.at(-1)]).toEqual([20, 409]);
   });
   it("a company whose data is deleted leaves nothing here", async () => {
     await invoice(c, books, A, 1); await invoice(c, books, B, 2);

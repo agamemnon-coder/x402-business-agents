@@ -27,9 +27,9 @@ import { placementLookup } from "../../src/engine/placement.js";
 import { logEvent } from "../../src/log.js";
 import { d1Sql, type Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
-import { managedIdentity, type TokenSource } from "../managedIdentity.js";
+import type { TokenSource } from "../managedIdentity.js";
 import { COLLECTION, entryOf, entryText, Facts, kindOf, NotYet, paymentFacts, readEntry, refOf, type Entry, type LogFacts } from "./evidenceEntry.js";
-import { certificateOf, Ledger, LEDGER_AUDIENCE, LedgerAway, LedgerRefused, oneCertificateFetch, placeOf, Unsure, type LedgerFetch } from "./evidenceLedger.js";
+import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, placeOf, Unsure, type LedgerFetch } from "./evidenceLedger.js";
 import { booksStep, factsStep, receiptSteps, verdictOf, type Proof, type Step, type Verdict } from "./evidenceProof.js";
 import { fingerprint, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
 import type { EvidenceSettings } from "./evidenceSettings.js";
@@ -54,7 +54,7 @@ const TABLES = [
   // What was looked at: "invoice AP-1001" or "day 2026-12-30". `ref`: what it became; null: there is nothing to prove.
   "CREATE TABLE IF NOT EXISTS evidence_looked (tenant_id TEXT NOT NULL, what TEXT NOT NULL, done INTEGER NOT NULL, ref TEXT, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, PRIMARY KEY (tenant_id, what)) WITHOUT ROWID",
   // `writing`: begun, and perhaps taken in. `written`: the ledger has it. `proved`: its receipt was checked and is here.
-  `CREATE TABLE IF NOT EXISTS evidence_entries (tenant_id TEXT NOT NULL, ref TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL UNIQUE, facts_json TEXT NOT NULL, noted_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'writing', 'written', 'proved', 'differs')),
+  `CREATE TABLE IF NOT EXISTS evidence_entries (tenant_id TEXT NOT NULL, ref TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, facts_json TEXT NOT NULL, noted_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'writing', 'written', 'proved', 'differs')),
     tx TEXT, began_at INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, receipt_json TEXT, certificate TEXT, proved_at TEXT, PRIMARY KEY (tenant_id, ref)) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS evidence_entries_open ON evidence_entries (state, noted_at)",
   // The ledger's own list as far as it was read: hashes, of no company by name. The first entry under an id is the one that counts.
@@ -63,7 +63,7 @@ const TABLES = [
 ];
 export async function evidenceTables(sql: Sql): Promise<void> { for (const t of TABLES) await sql.run(t); }
 
-interface Row { tenant_id: string; ref: string; kind: string; id: string; facts_json: string; noted_at: string; state: "waiting" | "writing" | "written" | "proved" | "differs"; tx: string | null; began_at: number; tries: number; next_at: number; why: string | null; receipt_json: string | null; certificate: string | null; proved_at: string | null }
+interface Row { tenant_id: string; ref: string; kind: string; id: string; sha256: string; facts_json: string; noted_at: string; state: "waiting" | "writing" | "written" | "proved" | "differs"; tx: string | null; began_at: number; tries: number; next_at: number; why: string | null; receipt_json: string | null; certificate: string | null; proved_at: string | null }
 
 const MINUTE = 60_000;
 /** After this a write whose answer was lost is in the ledger or never will be: the request had fifteen seconds, and a commit takes less than one. */
@@ -120,8 +120,8 @@ export function evidence(d: EvidenceDeps): Evidence {
       const f = await facts();
       if (!f) { await keep(true, null, null); return; }
       // Read back through the same rules as when it is checked: what does not fit them is never written.
-      const kept = Facts.parse(f), ref = refOf(kept);
-      await sql.run("INSERT INTO evidence_entries (tenant_id, ref, kind, id, facts_json, noted_at, state) VALUES (?, ?, ?, ?, ?, ?, 'waiting') ON CONFLICT DO NOTHING", [tenantId, ref, kindOf(kept), entryOf(kept).id, JSON.stringify(kept), now().toISOString()]);
+      const kept = Facts.parse(f), ref = refOf(kept), e = entryOf(kept);
+      await sql.run("INSERT INTO evidence_entries (tenant_id, ref, kind, id, sha256, facts_json, noted_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting') ON CONFLICT DO NOTHING", [tenantId, ref, kindOf(kept), e.id, e.sha256, JSON.stringify(kept), now().toISOString()]);
       await keep(true, ref, null);
     } catch (e) {
       const why = e instanceof NotYet ? e.message : e instanceof z.ZodError ? "the books say something that is no payment as it should be" : words(e);
@@ -205,7 +205,7 @@ export function evidence(d: EvidenceDeps): Evidence {
   /** `read`: the ledger's list to its end, once in a round. */
   async function write(ledger: Ledger, r: Row, read: () => Promise<void>): Promise<void> {
     const e = entryOf(factsIn(r));
-    if (e.id !== r.id) throw new Error("the kept facts are not those that were noted");
+    if (e.id !== r.id || e.sha256 !== r.sha256) throw new Error("the kept facts are not those that were noted");
     // Begun, and no answer yet: looked for only when it is in there or never will be.
     if (r.state === "writing" && r.began_at + SETTLED_MS > now().getTime()) return;
     await read();
@@ -331,7 +331,7 @@ export function evidence(d: EvidenceDeps): Evidence {
     const answer = (steps: Step[]): Checked => ({ verdict: verdictOf(steps), steps, ref: r.ref, kind: r.kind, transaction: r.tx, ledger: name });
     let f: Facts;
     try { f = factsIn(r); } catch { return answer([{ what: "facts", ok: false, says: "the kept facts cannot be read: they were changed since" }]); }
-    const entry = entryOf(f), steps = [factsStep({ facts: f, entry: { ...entry, id: r.id } }), await books(r, f)];
+    const entry = entryOf(f), steps = [factsStep({ facts: f, entry: { ...entry, id: r.id, sha256: r.sha256 } }), await books(r, f)];
     if (r.state === "differs") return answer([...steps, { what: "ledger_now", ok: false, says: "the ledger holds another entry for this one, written earlier" }]);
     let ledger: Ledger | null = null, why = "";
     try { ledger = await theLedger(); } catch (e) {
@@ -395,9 +395,6 @@ export function evidence(d: EvidenceDeps): Evidence {
   ];
   return { routes, round, check };
 }
-
-/** Its token: made before the environment is emptied (../settings.ts keepOnly). */
-export const evidenceToken = (s: EvidenceSettings): TokenSource => managedIdentity({ resource: LEDGER_AUDIENCE, clientId: s.identity });
 
 const EVERY_MS = MINUTE;
 
