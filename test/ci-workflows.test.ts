@@ -91,12 +91,14 @@ describe("Semgrep", () => {
 describe("the README's offline check on Windows", () => {
   const win = read(`${WF}/windows.yml`);
 
-  it("runs npm ci --ignore-scripts and npm run verify-approval on windows-latest, nothing else, on every push to main and pull request", () => {
+  it("runs npm ci --ignore-scripts and npm run verify-approval on windows-latest, and npm run local's own test, nothing else, on every push to main and pull request", () => {
     expect(win).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(win).toContain("runs-on: windows-latest");
-    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval"]);
+    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval",
+      // Purser on one's own computer (docs/local.md), installed whole as a person does it.
+      "npm ci", "npx vitest run test/local-start.test.ts"]);
     // On a Mac too (P18-023), under its own name: the required check keeps the name verify-windows.
-    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"]]);
+    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"], ["local", "${{ matrix.os }}"]]);
     expect(read("README.md")).toContain("npm run verify-approval");
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
   });
@@ -524,7 +526,7 @@ describe("every checkout and every Linux job", () => {
     for (const f of workflows) {
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
     }
-    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos"]);
+    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos", "windows.yml local"]);
   });
 });
 

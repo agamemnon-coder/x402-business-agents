@@ -1,6 +1,7 @@
 # Windows (30 November): the README's "Verify it yourself" on a Windows runner, on every push to main and every pull
 # request: a clean `npm ci` from the lockfile, then `npm run verify-approval`, which checks the owner's real passkey
-# approval of 7 November offline with Node's own crypto (src/cli/verifyReceipt.ts). Nothing else runs here; the full
+# approval of 7 November offline with Node's own crypto (src/cli/verifyReceipt.ts). Since 30 December a job of its own also
+# starts Purser on one's own computer (npm run local). Nothing else runs here; the full
 # suite and the browser checks run on Linux (ci.yml). It is its own workflow, not a job of ci.yml, because /proof and
 # /security list ci.yml's jobs one by one (src/redesign/ciChecks.ts, held to ci.yml by test/ci-checks.test.ts).
 # StepSecurity Harden-Runner, the first step of every Linux job, supports Linux runners only, so this job has none.
@@ -52,3 +53,25 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: npm run verify-approval (offline, the README's third command)
         run: npm run verify-approval
+
+  # Purser on one's own computer (docs/local.md), on the two systems people have at home: a whole install as they do it, and
+  # npm run local started, stopped and started again by its own test. Not a check main requires.
+  local:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      # No Harden-Runner here either (see above).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: npm run local starts, keeps its company and stops
+        run: npx vitest run test/local-start.test.ts

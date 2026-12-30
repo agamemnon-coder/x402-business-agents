@@ -212,15 +212,15 @@
     {
       "id": "supply-chain",
       "name": "Supply chain",
-      "status": "ok",
-      "score": 98,
+      "status": "attention",
+      "score": 78,
       "coverage": {
         "measured": 2,
         "of": 3
       },
       "counts": {
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 0,
         "low": 1,
         "info": 2
@@ -232,15 +232,15 @@
     {
       "id": "code-integrity",
       "name": "Code integrity",
-      "status": "ok",
-      "score": 100,
+      "status": "attention",
+      "score": 80,
       "coverage": {
         "measured": 1,
         "of": 1
       },
       "counts": {
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 0,
         "low": 0,
         "info": 0
@@ -793,16 +793,16 @@
       ],
       "facts": {
         "workflows": 50,
-        "actions": 351,
-        "pinned_by_sha": 350,
-        "with_version_comment": 350,
+        "actions": 353,
+        "pinned_by_sha": 352,
+        "with_version_comment": 352,
         "harden_runner_steps": 102,
-        "jobs": 104,
+        "jobs": 105,
         "jobs_blocking_egress": 72,
         "jobs_auditing_egress": 30
       },
       "note": null,
-      "findings": 1
+      "findings": 2
     },
     {
       "sensor": "runtime",
@@ -896,12 +896,12 @@
       ],
       "facts": {
         "configs_pinned": 65,
-        "configs_matching": 65,
+        "configs_matching": 64,
         "binaries": 16,
         "binaries_matching": 16
       },
       "note": null,
-      "findings": 0
+      "findings": 1
     },
     {
       "sensor": "os",
@@ -942,12 +942,53 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 0,
+    "high": 2,
     "medium": 6,
     "low": 33,
     "info": 18
   },
   "findings": [
+    {
+      "id": "ci-unhardened:windows.yml:local",
+      "layer": "supply-chain",
+      "sensor": "ci",
+      "kind": "job-unhardened",
+      "severity": "high",
+      "subject": "windows.yml local",
+      "title": "windows.yml's job local does not start with Harden-Runner",
+      "evidence": [
+        ".github/workflows/windows.yml: jobs.local.steps[0] is actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+      ],
+      "proposal": {
+        "action": "harden-job",
+        "summary": "Start the job with Harden-Runner, egress blocked but for the hosts it lists",
+        "steps": [
+          "Add step-security/harden-runner (pinned) as its first step with egress-policy: block and its allowed-endpoints, in a reviewed pull request"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "integrity:config-drift:.github/workflows/windows.yml",
+      "layer": "code-integrity",
+      "sensor": "integrity",
+      "kind": "config-drift",
+      "severity": "high",
+      "subject": ".github/workflows/windows.yml",
+      "title": ".github/workflows/windows.yml changed without its integrity record",
+      "evidence": [
+        "docs/security/config-integrity.json: .github/workflows/windows.yml pinned 64a48d67ad0c…, now 190127498b42…"
+      ],
+      "proposal": {
+        "action": "review-change",
+        "summary": "Review the change to .github/workflows/windows.yml, then re-pin it",
+        "steps": [
+          "git log -p on the file: who changed it and why",
+          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
     {
       "id": "classical-asset:crypto/algorithm/ecdh-p256",
       "sensor": "crypto-steward",
