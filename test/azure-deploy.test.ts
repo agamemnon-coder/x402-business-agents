@@ -85,6 +85,16 @@ describe("the workflow", () => {
     rmSync(repo, { recursive: true });
   });
 
+  it("every template that is compiled is in the checksums, and as many are asked for before the sign-in", () => {
+    const compile = wf.jobs.templates!.steps.find((s) => s.name?.startsWith("Compile"))!.run!, made = /for t in ([a-z ]+); do/.exec(compile)![1]!.split(" ");
+    expect(made.sort()).toEqual(["app", "foundation", "jobs", "parts"]);
+    expect(/sha256sum ([a-z. ]+);/.exec(compile)![1]!.split(" ").sort()).toEqual(made.map((t) => `${t}.json`));
+    // The script applies no other.
+    const applied = new Set([...readFileSync("infra/azure/deploy.sh", "utf8").matchAll(/^\s*(?:deploy|changes|planned) (\w+) /gm)].map((m) => m[1]!));
+    expect([...applied].sort()).toEqual(made);
+    for (const j of ["what-if", "deploy"]) for (const s of wf.jobs[j]!.steps.filter((x) => x.env?.SUMS)) expect(s.run, j).toContain(`= ${made.length}\n`);
+  });
+
   it("a template that is not the compiled one stops the job before the sign-in", () => {
     const at = mkdtempSync(join(tmpdir(), "purser-azure-sums-")), check = wf.jobs.deploy!.steps.find((s) => s.env?.SUMS)!.run!;
     for (const f of ["foundation", "jobs", "app", "parts"]) writeFileSync(join(at, `${f}.json`), f);

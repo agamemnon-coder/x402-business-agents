@@ -107,7 +107,7 @@ async function main(what: string[]): Promise<void> {
   });
   if (create || !azure) {
     await (await start()).stop();
-    gone("made");
+    return gone("made");
   }
 
   // Loaded before the engines open, and after the rule above was put on fetch, which it takes hold of.

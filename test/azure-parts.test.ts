@@ -86,6 +86,8 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     const r = rig(there(), { fresh: true }), w = r.run("what_if", all()), s = r.run("parts_same", { ...all(), SHOWN: shown(r) }), p = r.run("parts");
     for (const x of ["made-up.example", GUID, OTHER, "203.0.113.7", "ab".repeat(32)]) { expect(visible(w.said + s.said + p.said), x).not.toContain(x); expect(r.calls(), x).not.toContain(x); }
     expect(visible(w.said + s.said + p.said)).not.toMatch(SECRETLY);
+    // GitHub is told to blot them out as well, whatever else would print them.
+    for (const x of [VALUES.monitor.tell, GUID, OTHER, "203.0.113.7", "ab".repeat(32)]) for (const o of [w, s]) expect(o.said, x).toContain(`::add-mask::${x}\n`);
     // And the e-mail addresses are not among the values a deployment shows to whoever may read it at Azure.
     expect(JSON.stringify((r.world().partsGiven as Record<string, unknown>).values)).not.toContain("@");
     expect(text("parts.bicep")).toMatch(/@secure\(\)\n@description\([^\n]+\)\nparam tell string/);
