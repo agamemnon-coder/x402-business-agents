@@ -16,8 +16,8 @@ This is a copy whose lines it cannot rewrite.
 - **One entry for each payment of an invoice**, a few minutes after it is paid, and **one a day** for each company whose logs went on, after the
   daily run at 03:17 UTC. An invoice that is paid again after its payment came back gets a second entry: that is another payment, with a signature of its own.
 - **Hashes only.** An entry is `{"v","id","sha256"}`. No name, amount, account number, company or invoice number leaves Purser. `sha256` is the hash
-  of the facts Purser keeps: the company's and the payment's id, the hash of the exact terms, of each passkey's signature and of each invoice file, and the payout's ids and status. The payout's
-  amount and currency have to be those of the terms, or no facts are stated. For a day: how long the audit log is and the hash of its last row, and the newest signed checkpoints.
+  of the facts Purser keeps: the company's and the payment's id, the hash of the exact terms, of each passkey signature that approved them and of each invoice file, and the ids and status of every payout
+  the books have for it. The amount and currency of each payout have to be those of the terms, or no facts are stated. For a day: how long the audit log is and the hash of its last row, and the newest signed checkpoints.
 - **The receipt** the ledger gives is checked by Purser's own code and kept. The company can take it along as a file.
 
 ## Two checks, and whom they catch
@@ -44,11 +44,16 @@ The table is about a payment that was written, and that somebody wants to rewrit
 Each cell has one test, which reads it from this page (`test/azure-evidence.test.ts`). Another ledger can be put in this one's place by an owner of the subscription; by setting another name, also by
 whoever controls the server.
 
-**What `verified` says** is one sentence, and the answer gives it whole: that Purser's books (or the dossier you gave) have the same exact terms, signatures, payout (its ids, amount, currency and status) and invoice files
-as the first entry about this payment of this company in the ledger with this certificate. Nothing else in a dossier is compared. So it does not say that the payment was right or that a bank moved
+**What `verified` says** is one sentence, and the answer gives it whole: that Purser's books (or the dossier you gave) have the same exact terms, passkey signatures that approved them, payouts (the ids, amount,
+currency and status of each) and invoice files as the first entry about this payment of this company in the ledger with this certificate. The payment at the head of a dossier has to be the
+one in its terms. Nothing else in it is compared, so check the dossier itself as well (`npm run dossier -- --verify`, with the company's key). What a security key signed is in neither. So `verified` does not say that the payment was right or that a bank moved
 money, when it was (a receipt holds an order and no time), or that nothing was left out. What was false before it was written, in the first minutes, during an outage, or before what a disaster lost is written again, stays false.
 
-**A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now.
+**One dossier in the file.** Give the answer of `GET /v1/engine/proposals/{payment}/dossier` as it came, or the dossier alone, which is what `npm run dossier` takes. A file with anything beside it, or with
+a field twice, is `not known`: two readers of it could see two payments.
+
+**A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now. Nor is one with a payout more than were written: the answer says so, and
+cannot say whether it was rightly sent again or put in by somebody.
 
 **After a disaster** Microsoft builds the ledger up again, with a new certificate. Purser's own check goes on. On your computer the answer is `not known`, with that reason, since nobody can tell it there from another
 ledger; the lines above it still hold for the file. Note the new certificate beside the old one, for what is paid from then on.
@@ -83,7 +88,9 @@ is lost, it waits two minutes, looks, and writes only what is not in there. That
 from a copy that can be some minutes old: Purser then reads it from its beginning and writes again what was lost. If a ledger keeps a write under way for over an hour and then takes it in after all, the same entry can stand in it twice; the
 first counts.
 
-**No payment waits for it.** It has a clock of its own and is not asked by the engine that pays. While the ledger is away, entries wait in the
+**No payment waits for the ledger.** This part has a clock of its own, and a ledger that is slow or away holds up nothing. It does read the company's books, and those are the engine's that pays: a dossier for each payment
+it notes or checks, and the whole audit log for a day's entry. While it makes one the server does nothing else, for longer the longer the log is, and a payment due in that moment comes after it. It is the same dossier as
+anybody's who asks for one, and making it can also write the company's signed checkpoint when that is due. While the ledger is away, entries wait in the
 cloud's database (`evidence_ledger_away`, once an hour, with how many), and are written in their order when it is back.
 
 ## Where the data is
