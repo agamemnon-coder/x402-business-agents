@@ -3,7 +3,8 @@
 //
 // A credit note that named a bill keeps naming it: also once a person refused the note, took it out of the books or
 // corrected it. Only an owner's passkey over that very reason ends it for the bill (./holdClearance.ts). Two do not count: a
-// note that was blocked from the day it came in (a second copy, a suspected fraud), and one the sandbox's reset archived.
+// note that was blocked from the day it came in (a second copy of one, a suspected fraud), and one the sandbox's reset
+// archived. One blocked only for its number counts for a bill that the paper with that number does not name.
 
 import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
@@ -68,6 +69,19 @@ const counts = (n: Pick<Row, "status" | "findings_json">, rows: readonly Logged[
 const names = (n: Said, bill: Names): boolean =>
   n.doc_kind === "credit_note" && !!n.credits_no && !!n.vendor && n.currency === bill.currency && sameInvoiceNo(n.credits_no, bill.invoice_no) && sameName(n.vendor, bill.vendor);
 
+/**
+ * A credit note blocked for its number alone still says something of the bill it names, unless what it has the number of
+ * names that same bill: then it is a second copy of a note, and that one counts.
+ */
+function copyCounts(db: DB, n: Row, rows: readonly Logged[], bill: Names): boolean {
+  const blocks = (JSON.parse(n.findings_json) as Finding[]).filter((f) => f.level === "block" && f.code !== "sandbox_real_iban");
+  if ((n.status !== "blocked" && n.status !== "rejected") || archived(rows) || !blocks.length || !blocks.every((f) => f.code === "duplicate" && !!f.of)) return false;
+  return blocks.every((f) => {
+    const o = db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(f.of) as Row | undefined;
+    return !!o && !versions(o, log(db, o.id)).some((v) => names(v, bill));
+  });
+}
+
 /** The credit notes that name this bill or named it before they were corrected, each with its amount as it named the bill last. */
 function creditsOf(db: DB, bill: Names, selfId: string | null): { id: string; currency: string; total: string }[] {
   if (!bill.vendor || !bill.invoice_no) return [];
@@ -75,7 +89,7 @@ function creditsOf(db: DB, bill: Names, selfId: string | null): { id: string; cu
   return (db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE doc_kind = 'credit_note' ORDER BY received_at, id`).all() as Row[]).flatMap((n) => {
     if (n.id === selfId || !(names(n, bill) || fixed.has(n.id))) return [];
     const rows = log(db, n.id), said = versions(n, rows).find((v) => names(v, bill));
-    return said && counts(n, rows) ? [{ id: n.id, currency: said.currency, total: said.total }] : [];
+    return said && (counts(n, rows) || copyCounts(db, n, rows, bill)) ? [{ id: n.id, currency: said.currency, total: said.total }] : [];
   });
 }
 
@@ -96,11 +110,12 @@ export function creditedBills(db: DB, note: Pick<ApInvoiceRow, "id">): string[] 
   const n = db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(note.id) as Row | undefined;
   if (n?.doc_kind !== "credit_note") return [];
   const rows = log(db, n.id), said = versions(n, rows).filter((v) => !!v.credits_no);
-  if (!said.length || !counts(n, rows)) return [];
+  const stood = counts(n, rows);
+  if (!said.length) return [];
   const fixed = corrected(db);
   return (db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE doc_kind = 'invoice' AND status IN ('ready', 'needs_review', 'needs_vendor') ORDER BY received_at, id`).all() as Row[])
     // A bill under a corrected number is still the one it was first read as (src/ap/correct.ts STAYS).
-    .filter((b) => b.id !== n.id && (fixed.has(b.id) ? versions(b, log(db, b.id)) : [b]).some((v) => said.some((x) => names(x, v)))).map((b) => b.id);
+    .filter((b) => b.id !== n.id && (fixed.has(b.id) ? versions(b, log(db, b.id)) : [b]).some((v) => said.some((x) => names(x, v)) && (stood || copyCounts(db, n, rows, v)))).map((b) => b.id);
 }
 
 /**

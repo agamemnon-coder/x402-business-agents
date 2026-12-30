@@ -192,11 +192,31 @@ describe("a credit note that named the bill", { timeout: 120_000 }, () => {
     await endedByOwner(e, id);
   });
 
-  it("does not hold for a note that was blocked from the start, one of another bill, or one the sandbox's reset archived", async () => {
-    const e = await engine({ ibanAllowed: () => true }), note = await e.upload(NOTE("BTX-2026-77")), blocked = await e.upload(NOTE("BTX-2026-21"));
-    // The second paper has the number of the first: a second copy, blocked as it came in.
-    expect(apInvoice(e.db, blocked)!.status).toBe("blocked");
-    await e.refuse(blocked);
+  it.each(["the note first", "the bill first"])("a note blocked only for its number holds the bill it names, when the paper with that number names another (%s)", async (order) => {
+    const e = await engine(), first = await e.upload(NOTE("BTX-2026-77")), early = order === "the bill first" ? await e.upload(BILL) : null, second = await e.upload(NOTE("BTX-2026-21"));
+    expect(apInvoice(e.db, second)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", level: "block", of: first })]) });
+    const id = early ?? await e.upload(BILL);
+    await throughAll(e, id, second, "blocked for its number");
+    await e.refuse(second);
+    await throughAll(e, id, second, "and refused");
+    await endedByOwner(e, id);
+  });
+
+  it("a second copy of a note changes nothing: one reason, answered once", async () => {
+    const e = await engine(), id = await e.upload(BILL), note = await e.upload(NOTE("BTX-2026-21")), copy = await e.upload(`${NOTE("BTX-2026-21")}\nCopy for your records`);
+    expect(apInvoice(e.db, copy)!.status).toBe("blocked");
+    await recheck(e.db, { now: e.now }, [id]);
+    expect(apInvoice(e.db, id)!.findings.filter((f) => f.code === "credited_by_note").map((f) => f.of)).toEqual([note]);
+    expect(await e.clear(id)).toMatchObject({ ok: true });
+    await e.refuse(copy); await recheck(e.db, { now: e.now }, [id]);
+    expect(apInvoice(e.db, id)!.status).toBe("ready");
+  });
+
+  it("does not hold for a note of another bill, one blocked for more than its number, or one the sandbox's reset archived", async () => {
+    const e = await engine({ ibanAllowed: () => true }), note = await e.upload(NOTE("BTX-2026-77")), wrong = await e.upload(NOTE("BTX-2026-21").replace("Total credit", "Subtotal EUR 10.00\nVAT 19% EUR 1.90\nTotal credit"));
+    // Its number is the first one's, and its amounts do not add up.
+    expect(apInvoice(e.db, wrong)).toMatchObject({ status: "blocked", doc_kind: "credit_note", credits_no: "BTX-2026-21" });
+    expect(apInvoice(e.db, wrong)!.findings.filter((f) => f.level === "block").map((f) => f.code).sort()).toEqual(["duplicate", "sum_mismatch"]);
     expect(holds(e.db, await e.upload(BILL))).toEqual([]);
     expect(await e.host.sandboxReset("u_owner")).toMatchObject({ ok: true, archived: expect.arrayContaining([note]) });
     expect(holds(e.db, await e.upload(as("BTX-2026-77", 2)))).toEqual([]);
