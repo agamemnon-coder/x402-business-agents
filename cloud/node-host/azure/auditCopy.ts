@@ -134,8 +134,8 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
   if (!PG_HOST.test(o.host)) throw new Error("the copy's server is not one of Azure's");
   const now = o.now ?? Date.now;
   let session: PgSession | null = null, idle: ReturnType<typeof setTimeout> | undefined, last: Promise<unknown> = Promise.resolve();
-  /** The last time it did not answer, and how often that was. */
-  let failed: { at: number; error: unknown } | null = null, failures = 0;
+  /** The last time it did not answer, until it does. */
+  let failed: { at: number; error: unknown } | null = null;
 
   const drop = (): void => { clearTimeout(idle); session?.close(); session = null; };
 
@@ -151,16 +151,16 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
   /**
    * One at a time, on the one connection. A connection that was open before may have ended meanwhile, or an answer on it was
    * lost: then once more, on a new one, which is safe since every question begins by asking what is there. Who waited while
-   * another got no answer gets none either, so nobody waits longer than for the one before and for
-   * themselves. Not so before a create (`create`): no answer ends a signed payment there, and another company's
+   * another got no answer gets none either, unless it has answered someone since: so nobody waits longer than for the one
+   * before and for themselves. Not so before a create (`create`): no answer ends a signed payment there, and another company's
    * lost answer must not end this one's. It waits CREATE_MS at the most; when that is over before its turn came, it is not
    * asked at all and holds nobody up.
    */
   function inTurn<T>(ask: (s: PgSession) => Promise<T>, create: Create | null): Promise<T> {
-    const seen = failures;
+    const seen = failed;
     const run = last.then(async () => {
       if (create?.over) throw new Error("its turn did not come in time");
-      if (!create && failures !== seen) throw failed!.error;
+      if (!create && failed && failed !== seen) throw failed.error;
       clearTimeout(idle);
       for (let kept = session !== null; ; kept = false) {
         try {
@@ -176,7 +176,6 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
           if (e instanceof LedgerUnread) throw e;
           drop();
           if (kept && !create?.over) continue;
-          failures++;
           failed = { at: now(), error: e };
           throw e;
         }

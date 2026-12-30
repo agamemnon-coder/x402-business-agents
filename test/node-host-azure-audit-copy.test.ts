@@ -397,6 +397,18 @@ describe("a copy that does not answer", () => {
     pg.instead = () => null;
     expect(await y.beforeCreate()).toBe(UNREAD_BEFORE_CREATE_WORDS);
   }, 20_000);
+  it("another company's lost answer is taken over only while it stands: after an answer in between, who waited is asked for itself", async () => {
+    const one = copy(), ids = ["a", "b", "c"].map((x) => `t_turnsturn${x}`), all = await Promise.all(ids.map(async (co) => one.follow(co, ledgers.make(co, 1))));
+    let lost = 0;
+    // The first gets no answer, on the connection that stood nor on a new one; the payment behind it gets one; the third waited for both.
+    pg.instead = (asked, own) => (asked[0]!.sql === NEWEST && asked[0]!.values[0] === ids[0] && lost++ < 2 ? null : own());
+    expect(await Promise.all([all[0]!.refusal(), all[1]!.beforeCreate(), all[2]!.refusal()])).toEqual([UNREAD_WORDS, null, null]);
+    expect(events().filter((e) => e === "audit_copy_no_answer")).toHaveLength(1);
+    // The same when one had already failed before they came to wait: the answer in between ends that one too.
+    lost = 0;
+    expect(await all[0]!.refusal()).toBe(UNREAD_WORDS);
+    expect(await Promise.all([all[1]!.beforeCreate(), all[2]!.refusal()])).toEqual([null, null]);
+  });
   it("before a create, nobody waits longer than the limit, however many companies stand there, and who gave up holds nobody up", async () => {
     const one = copy({ createMs: 1_000 }), ids = Array.from({ length: 6 }, (_, i) => `t_manyrail0${i}`);
     const all = await Promise.all(ids.map(async (co) => one.follow(co, ledgers.make(co, 1))));
