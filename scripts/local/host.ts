@@ -26,6 +26,7 @@ import { logEvent } from "../../cloud/src/log.js";
 import { hasStarted, newStarterLink } from "../../cloud/src/starterLink.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like, type Sql } from "../../cloud/src/store.js";
 import type { Bindings } from "../../cloud/src/worker.js";
+import { oneNameOnly } from "../../src/db/fileId.js";
 import { onThisComputer } from "./words.js";
 
 const at = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -43,6 +44,7 @@ export function processLock(file: string): LeaseStore {
   let db: Database.Database | null = null;
   return {
     acquire: async () => {
+      oneNameOnly(file);
       const mine = new Database(file, { timeout: 0 });
       try { mine.pragma("locking_mode = EXCLUSIVE"); mine.exec("BEGIN EXCLUSIVE"); mine.exec("COMMIT"); } catch (e) {
         mine.close();
