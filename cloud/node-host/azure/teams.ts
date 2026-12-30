@@ -30,6 +30,7 @@ import type { Fetch } from "./m365Graph.js";
 import { Bot } from "./teamsBot.js";
 import { teamsCard } from "./teamsCard.js";
 import { forgetting, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
+import { outlookRoutes } from "./teamsOutlook.js";
 import type { TeamsSettings } from "./teamsSettings.js";
 import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
 import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
@@ -112,6 +113,7 @@ export function teams(d: TeamsDeps): Teams {
   };
 
   const routes: Route[] = [
+    ...outlookRoutes({ sql, origin, who: tiedOf }),
     { method: "GET", path: "/v1/teams/tab", summary: "The page of Purser's tab in Microsoft Teams, Outlook and the Microsoft 365 app. It holds nothing of a company; only those may show it in a frame.", need: "public", run: async (c) => {
       const nonce = randomToken(16);
       return new Response(tabPage({ origin, nonce, theme: themeOf(c.url.searchParams.get("theme")), lang: langOf(c.url.searchParams.get("lang")) }), { status: 200, headers: tabHeaders(nonce) });
