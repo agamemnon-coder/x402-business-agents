@@ -77,6 +77,7 @@ import { passedChecks } from "./passedChecks.js";
 import { SEEN_WHYS, type HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText, paperText } from "./docText.js";
 import { looksLikeXml, PeppolRefused } from "./peppol.js";
+import { pdfInside } from "./pdfInside.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
@@ -639,6 +640,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+    // The PDF inside it is on file already: a copy of that one, whatever its number and date.
+    const inside = peppol?.inside ? pdfInside(db, sha, peppol.inside, again ? asHeld(apInvoice(db, again)?.findings ?? []) : null) : null;
+    if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
     if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
@@ -1030,7 +1034,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
     const doc = db.prepare("SELECT path, text_chars, mime FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number; mime: string };
     let text: string;
-    let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice"> | null = null;
+    let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice" | "inside"> | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false, whole: string | undefined;
     /** The amounts were read and the rest of the words is not: why. `gone`: none of its words are read any more. */
@@ -1087,6 +1091,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       }
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+      const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
+      if (inside && !findings.some((x) => x.code === "duplicate" && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
       if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
