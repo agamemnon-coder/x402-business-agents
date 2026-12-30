@@ -3,7 +3,7 @@
 // as every other AI does. Only where the request comes from an agent at Microsoft does this file change something, and it adds
 // no route:
 //   - it has ten reading tools (./copilotSettings.ts COPILOT_TOOLS), whatever the token may do: with a token that may propose
-//     a payment, it still cannot, here or at the other MCP addresses;
+//     a payment or submit an invoice, it still cannot, here or at any other address that takes such a token;
 //   - each answer says before anything else that a supplier's words are in it as data, and the data names them first. Copilot
 //     cuts off what is long, and the server's own line about it stands last;
 //   - the page where a person pastes the token has one header less strict, or Microsoft's window would never close; and a client
@@ -14,6 +14,7 @@ import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
 import { ROUTES } from "../../src/app.js";
 import { AWX_MCP_PATH, HEADLESS_MCP_PATH } from "../../src/claude/routes.js";
+import { AI_SUBMIT_PATH } from "../../src/claude/submit.js";
 import { credentialOf } from "../../src/dpop.js";
 import { logEvent } from "../../src/log.js";
 import { COPILOT_TOOLS, MICROSOFT_RETURN } from "./copilotSettings.js";
@@ -49,7 +50,7 @@ export function fromMicrosoft(authorization: string | null): boolean {
 const MINE: ReadonlySet<string> = new Set(COPILOT_TOOLS);
 /** What an agent at Microsoft may ask beside its tools: the way in, and which tools there are. No list or text of a resource. */
 const METHODS: ReadonlySet<string> = new Set(["initialize", "ping", "server/discover", "tools/list"]);
-const NOT_HERE = "Purser's agent in Microsoft 365 only reads, with the tools tools/list shows. It cannot approve, propose or pay: a person does that in Purser.";
+const NOT_HERE = "Purser's agent in Microsoft 365 only reads, with the tools tools/list shows. It cannot approve, propose or pay, and it files nothing: a person does that in Purser.";
 
 /** Why this message is not passed on, or null when it may be. What is no request at all goes on: the server says what is wrong with it. */
 function refusal(m: unknown): Json | null {
@@ -112,7 +113,7 @@ async function mcp(before: Route["run"], c: Ctx): Promise<Response> {
   return answer(res.status, Array.isArray(said) ? said.map(forCopilot) : forCopilot(said), res);
 }
 
-/** Purser's other MCP servers: the one that files asks and the one that reads the Airwallex sandbox. Not the agent's. */
+/** The other addresses that take a connector token: the MCP server that files asks, the one that reads the Airwallex sandbox, and the one that files an invoice. Not the agent's. */
 const elsewhere = async (before: Route["run"], c: Ctx): Promise<Response> => (fromMicrosoft(c.req.headers.get("authorization")) ? answer(403, { error: NOT_HERE }) : before(c));
 
 const NOT_REGISTERED = "invalid_client: an agent at Microsoft signs in with a client made at /oauth/register, not with the address of a document";
@@ -141,7 +142,8 @@ async function signIn(before: Route["run"], c: Ctx): Promise<Response> {
 }
 
 const AROUND: readonly [method: string, path: string, around: (before: Route["run"], c: Ctx) => Promise<Response>][] = [
-  ["POST", "/mcp", mcp], ["POST", HEADLESS_MCP_PATH, elsewhere], ["POST", AWX_MCP_PATH, elsewhere], ["GET", "/oauth/authorize", signIn], ["POST", "/oauth/authorize", signIn],
+  ["POST", "/mcp", mcp], ["POST", HEADLESS_MCP_PATH, elsewhere], ["POST", AWX_MCP_PATH, elsewhere], ["POST", AI_SUBMIT_PATH, elsewhere],
+  ["GET", "/oauth/authorize", signIn], ["POST", "/oauth/authorize", signIn],
 ];
 
 /** Switches it on in this process, once, before the first request. `off` puts the routes back as they were. */

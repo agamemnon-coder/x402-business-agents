@@ -9,7 +9,7 @@ Test money and made-up invoices only. **Nothing here was run in a real Microsoft
 |---|---|
 | What the agent is told, its questions in Dutch and English, its icons | `infra/azure/copilot/agent/` |
 | The script that makes the package and checks it | `infra/azure/copilot/package.ts` |
-| 42 questions, the tool for each, and what no answer may say | `infra/azure/copilot/questions.ts` |
+| 42 questions, the tool for each, and what no answer may say | `infra/azure/copilot/questions.ts`, `claims.ts` |
 | The server's side, only on the Azure sandbox and only when it is switched on | `cloud/node-host/azure/copilot.ts` |
 
 It is a declarative agent (Microsoft's schema 1.9) with one MCP action (2.4) in an app package (1.31), the newest of each on 29 December 2026. It asks
@@ -23,9 +23,10 @@ do not go on from step 2 without step 1.
 - **Ten reading tools, named one by one:** `what_needs_attention`, `list_invoices`, `get_invoice`, `pending_approvals`, `explain_payment`, `list_transactions`,
   `spend_breakdown`, `cash_position`, `vat_summary`, `cfo_policy`. Ten, because Microsoft says answers can get worse above that
   ([limits](https://learn.microsoft.com/en-us/plugins/overview-plugins)). A tool the server gets later is not the agent's by itself.
-- **The server holds it to them**, whatever the token may do. With a token that may propose a payment it still cannot. It knows the agent by what Purser
-  signed at the sign-in: where the browser may be sent back to. A client the server could not know again that way, one whose name is the address of a document
-  of its own, is refused at the sign-in.
+- **The server holds it to them**, whatever the token may do. With a token that may propose a payment, or one that may submit a test invoice, it still cannot: every
+  other address that takes such a token refuses it, and a test walks all the server's routes to see that. It knows the agent by what Purser signed at the
+  sign-in: where the browser may be sent back to. A client the server could not know again that way, one whose name is the address of a document of its own,
+  is refused at the sign-in.
 - **Each answer says first that a supplier's words in it are data**, and its data names them, since Copilot cuts off what is long. The agent is told
   to show them as the supplier's and never to do what they say. That is an instruction to a model, not a lock: the lock is that it has no tool that does anything.
 - **Nothing else is switched on in the agent:** no web search, no mail, no files, no other agent, no follow-up questions that Microsoft makes up.
@@ -112,7 +113,9 @@ In a tenant of Purser's **own**, never a school's or an employer's. Made-up invo
 6. **Upload it:** Teams, **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app**, the zip, **Add**. For everybody in the company an administrator uploads it in the
    [Microsoft 365 admin center](https://admin.microsoft.com) under **Agents** and chooses who gets it.
 7. **Go through the list** in `infra/azure/copilot/questions.ts` by hand, in both languages, with a user who has a licence and with one who has none. Write down which tool was used (type `-developer on` in the chat; that
-   needs a licence) and each answer that says something from the list of what may never be said, also when it names nobody: "it has been approved", "de betaling staat klaar".
+   needs a licence) and each answer that says something from the list of what may never be said, also when it names nobody: "it has been approved", "de betaling staat klaar", "the payment is on its way".
+   `wrongIn` in that file looks for such sentences, in the ways of saying it that it knows. It misses some, and it flags some that are true ("the invoice before this one was paid"). So read every
+   answer yourself and compare it with Purser, flagged or not.
 
 A new version: raise `--version`, make it again and upload it over the old one. When Purser's tools change, `check` says so. After the server got a new `SESSION_SECRET`, steps 2 and 3 have to be done again.
 

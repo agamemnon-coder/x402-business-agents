@@ -53,6 +53,35 @@ describe("what the agent may ask", () => {
     expect((await mcp(d.c, other, "tools/list")).body.result!.tools!.map((t) => t.name)).toContain("propose_invoice_payment");
     expect((await mcp(d.c, other, "tools/list", {}, "/mcp/headless")).body.result!.tools!.map((t) => t.name)).toContain("propose_payment");
   });
+  it("cannot file an invoice with a token that only submits them, and nothing is filed", async () => {
+    // Only a sandbox company has such a token: at /mcp it has submit_invoice, and one address outside /mcp takes it too.
+    const P = await d.c.tenant("company-pilot", { pilot: true }), t = await connector(d.c, P, { submit: true }), key = await connect(d.c, ms, t.token);
+    const filed = () => d.c.env.sql.all("SELECT id FROM invoices WHERE tenant_id = ?", [P.id]);
+    const invoice = { supplier: { name: "Stockline Data GmbH", iban: "DE02120300000000202051", bic: "BYLADEM1001", street: "Datenallee 12", city: "10115 Berlin", language: "en" }, invoice_no: "STO-2026-0101", issue_date: "2026-11-02", due_date: "2026-12-02", lines: [{ description: "Licence", quantity: 1, unit_price: "890.00" }], vat_rate: 0, vat_case: "reverse_charge" };
+    const file = (k: string) => d.c.req("POST", "/v1/ai/invoices", { key: k, body: invoice, headers: { origin: "null-omit" } });
+    expect((await call(key, "submit_invoice", invoice)).body.error?.message).toMatch(/only reads/);
+    expect((await mcp(d.c, key, "tools/list")).body.result!.tools!.map((x) => x.name)).toEqual(["get_invoice"]);
+    expect(await file(key)).toMatchObject({ status: 403, json: { error: expect.stringMatching(/only reads/) } });
+    expect(await filed()).toEqual([]);
+    // The same token and the same invoice from another client: filed. So the refusals above are the agent's.
+    expect((await file(await connect(d.c, claude, t.token, CLAUDE))).status).toBe(201);
+    expect(await filed()).toHaveLength(1);
+  }, 60_000);
+  it("reaches /mcp and no other address that asks who you are, whatever the token: every route of the server, tried one by one", async () => {
+    const P = await d.c.tenant("company-routes", { pilot: true }), kinds = { reads: {}, proposes: { propose: true }, submits: { submit: true } };
+    const open = async (key: string) => {
+      const out: string[] = [];
+      for (const r of ROUTES) {
+        if (r.need === "public") continue;
+        const { status } = await d.c.req(r.method, r.path.replace(/\{[^}]+\}/g, "x"), { key, ...(r.method === "GET" ? {} : { body: {} }), headers: { origin: "null-omit" } });
+        if (status !== 401 && status !== 403) out.push(`${r.method} ${r.path}`);
+      }
+      return out.sort();
+    };
+    for (const [kind, more] of Object.entries(kinds)) expect(await open(await connect(d.c, ms, (await connector(d.c, P, more)).token)), kind).toEqual(["POST /mcp"]);
+    // Another client with the token that submits reaches one more: the walk above does see what is open.
+    expect(await open(await connect(d.c, claude, (await connector(d.c, P, { submit: true })).token, CLAUDE))).toEqual(expect.arrayContaining(["POST /mcp", "POST /v1/ai/invoices"]));
+  }, 120_000);
   it("is told what it can do, in words that name no tool and no resource it would be refused", async () => {
     const init = (key: string) => mcp(d.c, key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
     // Every tool the server shows to anyone, here with a token that may propose.
@@ -160,7 +189,7 @@ describe("every other client", () => {
     on!.off();
     const was = ROUTES.map((r) => r.run);
     on = startCopilot();
-    expect(ROUTES.map((r) => r.run).filter((r, i) => r !== was[i])).toHaveLength(5);
+    expect(ROUTES.map((r) => r.run).filter((r, i) => r !== was[i])).toHaveLength(6);
     on.off();
     expect(ROUTES.map((r) => r.run)).toEqual(was);
     on = startCopilot();
