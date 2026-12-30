@@ -18,6 +18,11 @@
       }
     },
     {
+      "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
+      "right": "/containers/backup(s|-drills)$",
+      "values": {}
+    },
+    {
       "name": "mail", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
       "right": "/storageAccounts/pursermail|/namespaces/purser-mail-[^/]+/queues/mail-",
       "values": {

@@ -16,7 +16,7 @@ param values object
 param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
-@description('The setup image, by its digest, for the jobs of the fraud lab and of the audit logs\' copy. Empty while both are off.')
+@description('The setup image, by its digest, for the jobs of the fraud lab, of the audit logs\' copy and of the backup. Empty while all of them are off.')
 param setupImage string = ''
 param location string = resourceGroup().location
 
@@ -52,6 +52,19 @@ module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
     budgetAMonth: values.?monitor.?budgetAMonth ?? 1
     budgetFrom: values.?monitor.?budgetFrom ?? '2027-01-01'
     site: open ? 'https://${names.app}.${environment.properties.defaultDomain}' : ''
+  }
+}
+
+module backup 'services/backup.bicep' = if (contains(on, 'backup')) {
+  name: 'part-backup'
+  params: {
+    location: location
+    tags: union(tags, { part: 'backup' })
+    blobsAccount: names.blobs
+    registryName: names.registry
+    serverIdentity: names.server
+    image: setupImage
+    environmentName: names.environment
   }
 }
 
@@ -181,6 +194,7 @@ module evidence 'services/evidence.bicep' = if (contains(on, 'evidence')) {
 @description('The server\'s settings of these parts, for app.bicep. A secret is only named here, by secretRef.')
 output settings array = concat(
   monitor.?outputs.settings ?? [],
+  backup.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
   contains(on, 'shield')
     ? [
