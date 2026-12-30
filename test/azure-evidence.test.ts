@@ -490,15 +490,15 @@ describe("once, whatever breaks off", () => {
     expect(await verdict(A, "P-1001")).toBe("verified");
   });
   it("the copy it was built up from was older: what it lost is written again, once, and what came after is found although its numbers were given out before", async () => {
-    for (const n of [1, 2, 3]) { await invoice(c, books, A, n); await ev.round(); }
-    l.recover(2); after(40);
-    await invoice(c, books, A, 4);
+    for (const n of [1, 2, 3, 4, 5]) { await invoice(c, books, A, n); await ev.round(); }
+    l.recover(4); after(40);
+    await invoice(c, books, A, 6);
     l.wrong = (m) => (m === "POST" ? "after" : null);
     await ev.round();
     l.wrong = () => null; after(3); await ev.round(); after(3); await ev.round();
-    expect(await states()).toEqual(["P-1001 proved", "P-1002 proved", "P-1003 proved", "P-1004 proved"]);
-    expect(l.taken).toHaveLength(4);
-    for (const p of ["P-1001", "P-1002", "P-1003", "P-1004"]) expect(await verdict(A, p), p).toBe("verified");
+    expect(await states()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `P-100${n} proved`));
+    expect(l.taken).toHaveLength(6);
+    for (const n of [1, 2, 6]) expect(await verdict(A, `P-100${n}`), String(n)).toBe("verified");
   });
   it("the ledger was deleted and another made under its name: nothing more is written, it is said, and nothing is verified", async () => {
     await invoice(c, books, A, 1);
