@@ -72,6 +72,8 @@ In GitHub: Settings, Environments, `azure`.
    }
    ```
 
+   In `dropFrom` and `from` one address stands as it is, without `/32`: Azure Storage takes no range smaller than `/30` there (`AZURE_ALLOWED_RANGES` is the other way round).
+
    `companies` is no part. It names the companies of this sandbox that are **made up**, by their short names. Only those take invoices in by mail, from Outlook or by upload, and only when they were made as a sandbox
    company, which takes test account numbers alone. Any other company is refused: Microsoft keeps the data here, and no agreement of Purser's with a real company says so.
    **Two things in Purser itself, once per company, or a mailed invoice does not get to its payment.** Make it with *pilot* on when the readers are on: they read for a pilot company, under a pilot's limits, and for
@@ -80,7 +82,9 @@ In GitHub: Settings, Environments, `azure`.
 4. Run **azure-deploy**, `new version`. After the first approval it shows which parts are on, what each costs and the sum, and what would change. Read that. The second approval makes the parts, while the
    server that runs still runs, and then changes the server. What you approved is what is made: when the list or the values were changed in between, the run stops.
 
-A name or a value that is not right stops the run before anything is asked of Azure, and says which one, without repeating it. The server looks once more: with a part half set it does not start.
+A name or a value that is not right stops the run before anything is asked of Azure, and says which one, without repeating it: the run asks no less than the server and the templates do (`test/azure-parts-values.test.ts`).
+The server looks once more, and with a part that is half set or wrong it does not start. **By then the one before is stopped, and nobody is served and no payment is finished until the next run is right.** Two things only the server sees:
+what lies in the vault under a secret's name, where Entra's id of a secret is easily taken for the secret itself; and, once the readers may be asked, whether one could cost more than one action may spend.
 
 **A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`. The vault answers one subnet only. In the portal, at the vault under Networking, let your own
 address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these three parts cannot be on at the very first start, when there is no vault yet.

@@ -66,6 +66,8 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     const sum = [0, 1].map((i) => Math.ceil([LIST.server, ...LIST.parts].reduce((n, p) => n + p.euro[i as 0 | 1], 0)));
     expect(w.said).toContain(`about ${sum.join(" to ")} euro a month before VAT, at the list prices of ${LIST.read_on}`);
     expect(w.said).toContain("### The parts\n");
+    // What the vault holds under a secret's name is the one thing the run cannot judge, so the person who approves is told.
+    expect([...w.said.matchAll(/in the vault under `([a-z0-9-]+)`; whether it is right cannot be seen from here/g)].map((m) => m[1])).toEqual(["m365-client-secret", "azure-events-state"]);
     // Shown, and nothing made: that is what the approval between the two jobs is for.
     expect(r.calls()).not.toMatch(/deployment group create|--method (?:post|delete)/);
 
@@ -125,7 +127,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
 
   it("the values on the page are of the form that is taken, with the empty ones in it", () => {
     const sample = /```json\n([\s\S]*?)```/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.replace(/<(?:object|tenant|application) id>/g, GUID).replace("<SHA-256 of the word>", "ab".repeat(32));
-    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1" } }), { fresh: true }).run("what_if", { PARTS: names.join(" "), PARTS_VALUES: sample.replaceAll('{ "...": "" }', model) });
+    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1" } }), { fresh: true }).run("what_if", { PARTS: names.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)) });
     expect(o.status, o.said).toBe(0);
     expect(o.said).not.toContain("no invoice will be taken in");
   });

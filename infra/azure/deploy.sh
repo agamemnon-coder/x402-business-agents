@@ -122,24 +122,32 @@ parts_read() {
   jq -e 'type == "object"' <<< "$given" > "$WORK/said" 2>&1 || stop "AZURE_PARTS_VALUES is not a JSON object: { \"<part>\": { ... } }"
   # What tells who somebody is or where something stands is not shown in the public log, whatever prints it.
   while IFS= read -r line; do hide "$line"; done < <(jq -r '.. | strings | select(test("@|^[0-9a-fA-F-]{36}$|^[0-9.]{7,}|^[0-9a-f]{64}$"))' <<< "$given")
+  # An empty value is none, for the templates and the server as well.
   jq -n --arg names "${PARTS:-}" --argjson values "$given" --slurpfile list "$PARTS_LIST" '
+    def none: . == null or . == "" or . == [];
     [$names | splits("[\\s,]+") | select(. != "")] as $asked | ($list[0].parts | map(.name)) as $known
-    | { on: [$known[] | select(. as $n | $asked | index($n))], values: $values, unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
+    | { on: [$known[] | select(. as $n | $asked | index($n))], values: ($values | map_values(if type == "object" then with_entries(select(.value | none | not)) else . end)), unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
   problems=$(jq -r --slurpfile list "$PARTS_LIST" '
-    def right($r): ($r.like // ".") as $like
-      | if $r.is == "text" then type == "string" and test($like) elif $r.is == "list" then type == "array" and all(.[]; type == "string" and test($like))
-        elif $r.is == "number" then type == "number" and . >= 0 elif $r.is == "switch" then type == "boolean"
-        else type == "object" and (.model | type) == "string" and (.version | type) == "string" and (.reasoning | type) == "boolean" and (.input_usd_per_million | type) == "number" and (.output_usd_per_million | type) == "number" end;
+    # The same as the server and the templates ask, no looser: once the new server refuses, the old one is stopped.
+    def line($r): type == "string" and test($r.like // ".") and (test("[\r\n]") or ($r.not and test($r.not)) | not);
+    def between($min; $max; $whole): type == "number" and . >= $min and . <= $max and (($whole | not) or . == floor);
+    def price: between(0; 10000; false) and . > 0;
+    def right($r; $mine):
+      if $r.is == "text" then line($r) elif $r.is == "list" then type == "array" and all(.[]; line($r)) and length <= ($r.most // 100) and length == (unique | length)
+        elif $r.is == "number" then between($r.min // 0; $r.max // 1000000; $r.whole) elif $r.is == "switch" then type == "boolean"
+        else type == "object" and (.model | line({ like: "^[a-z0-9][a-z0-9.-]{0,60}$" })) and (.version | line({ like: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" })) and (.reasoning | type) == "boolean" and (.input_usd_per_million | price) and (.output_usd_per_million | price)
+          and ((has("max_output_tokens") | not) or (.max_output_tokens | between(500; 64000; true))) and (keys - ["model", "version", "reasoning", "input_usd_per_million", "output_usd_per_million", "max_output_tokens"] == [])
+          and (($r.unlike | not) or ([.model, .version] != ($mine[$r.unlike] | if type == "object" then [.model, .version] else [] end))) end;
     .on as $on | .values as $v | $list[0].parts as $parts
     | (.unknown[] | "AZURE_PARTS names a part that there is not (\($parts | map(.name) | join(", ")))"),
       (if .twice then "AZURE_PARTS names a part twice" else empty end),
       ($v | keys[] | select(. != "companies" and (. as $k | $parts | map(.name) | index($k) == null)) | "AZURE_PARTS_VALUES has values for a part that there is not"),
-      (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
+      (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),
           (if ($mine | type) != "object" then "\($p.name) in AZURE_PARTS_VALUES is not an object" else
             ($mine | keys[] | select(. as $k | $p.values | has($k) | not) | "\($p.name) was given a value that it does not know"),
-            ($p.values | to_entries[] | .key as $k | .value as $r | if ($mine | has($k)) and ([$mine[$k]] | inside([null, "", []]) | not) then (if ($mine[$k] | right($r)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
+            ($p.values | to_entries[] | .key as $k | .value as $r | if $mine | has($k) then (if ($mine[$k] | right($r; $mine)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
   [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
   parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
   # Who gets the e-mails is a parameter of its own, which no deployment shows.
@@ -269,6 +277,7 @@ planned() { # <template> <title> <the modules in it that are on, as JSON>
 not_pushed() { echo "not.pushed.yet/purser@sha256:$(printf '0%.0s' {1..64})"; }
 
 what_if() {
+  local line
   parts_read
   echo "parts=$(parts_sum)" >> "$GITHUB_OUTPUT"
   no_parts
@@ -286,6 +295,8 @@ what_if() {
   if jq -e '.on - ["vault"] | length > 0' "$WORK/on.json" > /dev/null; then
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
       part_secrets
+      while IFS= read -r line; do say "- **Something is in the vault under \`$line\`; whether it is right cannot be seen from here.** The new server looks at it first, and by then the old one is stopped: see that it is the secret itself, and not its id"; done < <(secret_names)
+      say ""
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
       [ -z "$(secret_names)" ] || stop "a part that is on needs a secret that is put in the vault by hand ($(secret_names | paste -sd ' ' -)), and there is no vault before the first start. Take that part out of AZURE_PARTS for now"
