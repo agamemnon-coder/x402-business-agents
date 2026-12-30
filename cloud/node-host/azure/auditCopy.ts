@@ -18,7 +18,9 @@
 //   it could be rewritten from here      refused: a copy that this server could change proves nothing
 //   it does not answer, or not clearly   refused, for as long as that lasts. Paying on without it would leave payments that no
 //                                        copy knows of, and an older ledger put back afterwards would look like the newest.
-//                                        Everything else goes on: reading, signing, rejecting, stopping
+//                                        Everything else goes on: reading, signing, rejecting, stopping. When a payment begins
+//                                        that leaves it approved; right before the bank it ends the payment and its signature,
+//                                        so there the copy is asked up to three times first
 //   the copy is behind                   filled up. That is a copy made later than the ledger, or one put back itself
 //
 // A company goes on after a restore only when a person has compared it with the bank and accepted that very ledger
@@ -28,6 +30,7 @@ import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "../../../src/
 import { ledgerTag } from "../../../src/audit/ledgerTenant.js";
 import type { DB } from "../../../src/db/open.js";
 import type { AuditCopy, CopiedLedger } from "../../src/engine/auditCopied.js";
+import { askedAgain } from "../../src/engine/closedCompany.js";
 import { logEvent } from "../../src/log.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
@@ -78,6 +81,8 @@ export const otherWords = (row: number): string =>
 export const BROKEN_WORDS = `the newest rows of this company's log do not follow from the ones copied outside this server. ${PERSON}`;
 export const OPEN_WORDS = `the copy of this company's log outside this server could be changed from here, or was not set up whole, so it proves nothing. ${WAITS} until Purser has put that right`;
 export const UNREAD_WORDS = `Purser could not ask the copy of this company's log that is kept outside this server, so it cannot tell whether these records are the newest. ${WAITS} until it can; try again in a few minutes`;
+/** The same right before the bank, where trying again is not what helps: the payment is closed there. */
+export const UNREAD_AT_RAIL_WORDS = "Purser could not ask the copy of this company's log that is kept outside this server right before the payment was to be sent, so it could not tell whether these records are the newest. Nothing was sent";
 
 /** An answer of the database, as it must be; anything else is no answer. */
 const Newest = z.tuple([z.string(), z.string().regex(/^\d{1,9}$/), z.string().regex(/^\d{1,15}$/), z.string().regex(/^[0-9a-f]{64}$/)])
@@ -137,13 +142,14 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
 
   /**
    * One at a time, on the one connection. A connection that was open before may have ended meanwhile, or an answer on it was
-   * lost: then once more, on a new one, which is safe since every question begins by asking what is there. Who waited while another got no answer gets
-   * none either, so nobody waits longer than for the one before and for themselves.
+   * lost: then once more, on a new one, which is safe since every question begins by asking what is there. Who waited while
+   * another got no answer gets none either, so nobody waits longer than for the one before and for themselves. Not so right
+   * before a bank (`own`): no answer ends a signed payment there, and another company's lost answer must not end this one's.
    */
-  function inTurn<T>(ask: (s: PgSession) => Promise<T>): Promise<T> {
+  function inTurn<T>(ask: (s: PgSession) => Promise<T>, own: boolean): Promise<T> {
     const seen = failures;
     const run = last.then(async () => {
-      if (failures !== seen) throw failed!.error;
+      if (!own && failures !== seen) throw failed!.error;
       clearTimeout(idle);
       for (let kept = session !== null; ; kept = false) {
         try {
@@ -215,10 +221,10 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
     }
 
     /** null: all is well. Never throws. */
-    const refusal = async (): Promise<string | null> => {
+    const asked = async (own: boolean): Promise<string | null> => {
       try {
-        let why = await inTurn(bring);
-        while (why === MORE) why = await inTurn(bring);
+        let why = await inTurn(bring, own);
+        while (why === MORE) why = await inTurn(bring, own);
         if (why === null && said) { said = ""; logEvent("info", "audit_copy_agrees", { tenant: company, row: upTo?.seq }); }
         return why;
       } catch (e) {
@@ -229,9 +235,15 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
       }
     };
 
+    const refusal = (): Promise<string | null> => asked(false);
+
     await refusal();
     return {
       refusal,
+      atRail: async () => {
+        const why = await askedAgain(() => asked(true), (w) => w === UNREAD_WORDS);
+        return why === UNREAD_WORDS ? UNREAD_AT_RAIL_WORDS : why;
+      },
       after: async () => {
         try {
           const e = end();

@@ -6,6 +6,8 @@ import type { DB } from "../../../src/db/open.js";
 export interface CopiedLedger {
   /** Asked before a payment: why this ledger is not known to be the newest, in words, or null. By then every row of it is in the copy. Never throws. */
   refusal(): Promise<string | null>;
+  /** The same, asked last before a create at either bank. No there ends a signed payment, so no answer is asked for again first. It can take many seconds: whatever may change meanwhile is asked after it. */
+  atRail(): Promise<string | null>;
   /** After an action: its rows go to the copy. Never throws, and stops nothing by itself. */
   after(): Promise<void>;
 }

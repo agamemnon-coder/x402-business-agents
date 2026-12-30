@@ -74,6 +74,8 @@ import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, type ActNote, type ActStore } from "../../../src/engine/awxActions.js";
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import { supplierBank, type Bank } from "../../../src/airwallex/routedRail.js";
+import { FROZEN_PREFIX } from "../../../src/lib/platformFreeze.js";
+import { freezeState } from "../platformFreeze.js";
 import { cloudGuard } from "./awxGuard.js";
 import { withAuditCopy, type AuditCopy } from "./auditCopied.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
@@ -82,7 +84,7 @@ import { filedRegister } from "./filedPayouts.js";
 import { recordAlarm } from "../gatewayRecord.js";
 import { LEDGER_BOOKS, LEDGER_SCHEMA } from "../../../src/db/ledgerSchema.js";
 import { proofForGateway, tellKeys, gatewayWithRecord } from "./proofForGateway.js";
-import { closedWords } from "./closedCompany.js";
+import { askedAgain, closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
@@ -290,6 +292,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
   // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
   const over = () => pilotOver(sql, tenantId, new Date());
+  // With a copy of the audit log elsewhere that is asked before them all: it can take seconds, and a company closed, a last day
+  // passed or the platform frozen in that time counts. The freeze was asked before the wait, so it is asked once more.
+  const copyAtRail = async (): Promise<string | null> => (!copy ? null : await copy.atRail()
+    ?? ((await askedAgain(() => freezeState(sql), (f) => f.unreadable === true)).on ? `${FROZEN_PREFIX}: nothing is sent to a bank until it is lifted` : null));
   // An engine with another company key plans and sends nothing either (otherLedger, above), and the files this ledger
   // holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both stand from the start;
   // a D1 that does not answer stops the payments, not the engine: each payment asks again.
@@ -297,7 +303,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await mayNotPay()), filed: { ...register, over, otherLedger: mayNotPay } });
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await copyAtRail() ?? await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger: mayNotPay } });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the

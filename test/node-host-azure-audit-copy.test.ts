@@ -8,13 +8,13 @@ import type { AddressInfo } from "node:net";
 import { rootCertificates } from "node:tls";
 import { X509Certificate } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { auditCopyToken, azureAuditCopy, BROKEN_WORDS, olderWords, OPEN_WORDS, otherWords, readAuditCopySettings, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
+import { auditCopyToken, azureAuditCopy, BROKEN_WORDS, olderWords, OPEN_WORDS, otherWords, readAuditCopySettings, UNREAD_AT_RAIL_WORDS, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
 import { pgSession, PgRefused, type PgOptions } from "../cloud/node-host/azure/auditCopyPg.js";
 import { auditCopyJob } from "../cloud/node-host/azure/auditCopySetup.js";
 import { ADD, NEWEST, RIGHTS } from "../cloud/node-host/azure/auditCopySql.js";
 import type { TokenSource } from "../cloud/node-host/managedIdentity.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
-import { withAuditCopy } from "../cloud/src/engine/auditCopied.js";
+import { withAuditCopy, type CopiedLedger } from "../cloud/src/engine/auditCopied.js";
 import { AuditLedgers, newest } from "./support/auditLedger.js";
 import { asks, BOUND, did, FakeAuditPg, msg, PARSED, READY, refused, row } from "./support/fakeAuditPg.js";
 import { certFor, type Cert } from "./support/pgCert.js";
@@ -376,6 +376,34 @@ describe("a copy that does not answer", () => {
     // The open connection's time, and that of the new one it is asked again on.
     expect(performance.now() - begun).toBeLessThan(4 * 400);
   });
+  it("right before a bank, another company's lost answer is not this one's: it is asked for itself, up to three times", async () => {
+    const one = copy(), [x, y] = await Promise.all(["t_railone0001", "t_railtwo0001"].map(async (co) => one.follow(co, ledgers.make(co, 1)))) as [CopiedLedger, CopiedLedger];
+    // The first company asks on and on and gets no answer; the second waits behind it every time.
+    let done = false;
+    const on = async (): Promise<void> => { while (!done) await x.refusal(); };
+    pg.instead = (asked, own) => (asked[0]!.sql === NEWEST && asked[0]!.values[0] === "t_railone0001" ? null : own());
+    const going = on();
+    expect(await y.atRail()).toBeNull();
+    done = true;
+    await going;
+    // Of the same two, one that is only planned takes the other's: it stays approved, so nothing is lost by it.
+    expect(await Promise.all([x.refusal(), y.refusal()])).toEqual([UNREAD_WORDS, UNREAD_WORDS]);
+
+    let lost = 0;
+    expect(await y.atRail()).toBeNull();
+    // On the connection that stood, on a new one, and once more: the fourth is answered.
+    pg.instead = (_, own) => (++lost > 3 ? own() : null);
+    expect(await y.atRail()).toBeNull();
+    pg.instead = () => null;
+    expect(await y.atRail()).toBe(UNREAD_AT_RAIL_WORDS);
+  }, 20_000);
+  it("right before a bank, a clear no is not asked again", async () => {
+    const db = ledgers.make(CO, 2), c = await copy().follow(CO, db);
+    pg.chain.get(CO)!.push({ restart: 0, seq: 3, prev: newest(db).hash, hash: "c".repeat(64) });
+    const before = pg.asked.length;
+    expect(await c.atRail()).toBe(olderWords(3, 2));
+    expect(pg.asked).toHaveLength(before + 1);
+  });
   it("a connection that ended while nobody used it is opened again, and the payment goes on", async () => {
     const db = ledgers.make(CO, 1), c = await copy().follow(CO, db);
     pg.cut();
@@ -432,7 +460,7 @@ describe("a host without a copy", () => {
     const api = { pay: async (n: number) => n + 1, fails: async () => { throw new Error("no"); }, wipe: async () => undefined, name: "x" };
     expect(withAuditCopy(api, null)).toBe(api);
     let after = 0;
-    const with_ = withAuditCopy(api, { refusal: async () => null, after: async () => { after++; } });
+    const with_ = withAuditCopy(api, { refusal: async () => null, atRail: async () => null, after: async () => { after++; } });
     expect(await with_.pay(1)).toBe(2);
     await expect(with_.fails()).rejects.toThrow("no");
     await with_.wipe();

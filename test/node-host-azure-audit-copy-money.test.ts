@@ -7,12 +7,17 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { azureAuditCopy, olderWords, UNREAD_WORDS } from "../cloud/node-host/azure/auditCopy.js";
+import { azureAuditCopy, olderWords, UNREAD_AT_RAIL_WORDS, UNREAD_WORDS } from "../cloud/node-host/azure/auditCopy.js";
 import { NEWEST } from "../cloud/node-host/azure/auditCopySql.js";
 import { NodeHost } from "../cloud/node-host/host.js";
 import { localLease } from "../cloud/node-host/localLease.js";
 import { engineStubs } from "../cloud/src/engine/client.js";
+import { CLOSED_WORDS } from "../cloud/src/engine/closedCompany.js";
+import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { d1Sql, type Sql } from "../cloud/src/store.js";
 import type { GatewayPort } from "../src/airwallex/gateway.js";
+import { FROZEN_PREFIX } from "../src/lib/platformFreeze.js";
 import { FakeAuditPg } from "./support/fakeAuditPg.js";
 import { CO, envOf, KeptBank, seedCloud, signedAndWaiting } from "./support/nodeHostWorld.js";
 import { certFor } from "./support/pgCert.js";
@@ -57,6 +62,22 @@ async function minutes(m: number): Promise<void> { for (let i = 0; i < m; i++) {
 function rows<T>(dir: string, sql: string): T[] {
   const db = new Database(join(dir, "data", "companies", `${CO}.sqlite`), { readonly: true });
   try { return db.prepare(sql).all() as T[]; } finally { db.close(); }
+}
+/** Why a payment was held back right before a bank. */
+const held = (dir: string) => rows<{ p: string }>(dir, "SELECT payload_json AS p FROM audit_log WHERE event = 'transfer.held_before_create'").map((r) => JSON.parse(r.p) as { checked: string; reason: string });
+/**
+ * A host whose signed payment is due and begins. `atRail` says what the copy does with each question from the one right before
+ * the bank on (n = 1); the one before it, when the payment begins, is answered.
+ */
+async function toTheRail(dir: string, pg: FakeAuditPg | null, bank: GatewayPort, signed: Signed) {
+  vi.setSystemTime(new Date(Date.parse(signed.until) - 60_000));
+  const host = await start(dir, { pg, bank });
+  await pause(1_000);
+  return { host, atRail: (say: (n: number, own: () => Buffer) => Buffer | null): void => {
+    let asked = 0;
+    if (pg) pg.instead = (steps, own) => (steps[0]!.sql !== NEWEST || ++asked === 1 ? own() : say(asked - 1, own));
+    due(signed);
+  } };
 }
 /** What the simulated bank did, which it keeps in the ledger itself. */
 const paidAt = (dir: string) => (JSON.parse(rows<{ value: string }>(dir, "SELECT value FROM do_state WHERE key = 'bank'")[0]!.value) as { transfers: unknown[] }).transfers.length;
@@ -183,6 +204,79 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
     await host.stop();
     expect(bank.fake.creates).toBe(0);
     expect(rows<{ status: string }>(dir, "SELECT status FROM transfers").map((r) => r.status)).toEqual(["CANCELLED"]);
-    expect(rows<{ p: string }>(dir, "SELECT payload_json AS p FROM audit_log WHERE event = 'transfer.held_before_create'").map((r) => (JSON.parse(r.p) as { checked: string }).checked)).toEqual(["rail"]);
+    expect(held(dir).map((h) => h.checked)).toEqual(["rail"]);
+  });
+
+  // The copy can take seconds to answer. What was asked before that wait says nothing about the moment after it.
+  it.each<[string, (sql: Sql) => Promise<unknown>, string]>([
+    ["the company closes", (sql) => sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [new Date().toISOString(), CO]), CLOSED_WORDS],
+    ["a pilot's last day passes", async (sql) => {
+      await sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, set_at, set_by) VALUES (?, 'main', 1, 1, ?, 'test')", [CO, new Date().toISOString()]);
+      await pilotWindow(sql, CO, new Date());
+      await sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(Date.now() - 1).toISOString(), CO]);
+    }, "Your pilot ended on"],
+    ["the platform is frozen", (sql) => setFreeze(sql, { on: true, by: "test", reason: "made up", now: new Date() }), FROZEN_PREFIX],
+  ])("%s while the copy takes its time right before the bank: nothing is sent", async (_, meanwhile, words) => {
+    const { signed, kept } = made.airwallex, dir = folder("airwallex"), pg = await server(kept), bank = new KeptBank(join(dir, "bank.json"));
+    const { host, atRail } = await toTheRail(dir, pg, bank, signed);
+    let answer: Buffer | null = null;
+    atRail((n, own) => { if (n > 1) return own(); answer = own(); return null; });
+    await vi.waitFor(() => { expect(answer).not.toBeNull(); }, { timeout: 20_000, interval: 5 });
+    await meanwhile(d1Sql(host.db));
+    pg.say(answer!);
+    await pause(1_000);
+    await minutes(3);
+    await host.stop();
+    expect(bank.fake.creates).toBe(0);
+    expect(held(dir)).toEqual([expect.objectContaining({ checked: "rail", reason: expect.stringContaining(words) as string })]);
+  });
+
+  it("an answer lost right before the bank does not end the payment: the copy is asked again, on a new connection, and it is paid once", async () => {
+    const { signed, kept } = made.airwallex, dir = folder("airwallex"), pg = await server(kept), bank = new KeptBank(join(dir, "bank.json"));
+    const { host, atRail } = await toTheRail(dir, pg, bank, signed);
+    // Lost on the connection that stood, and on the new one after it.
+    let asked = 0;
+    atRail((n, own) => { asked = n; return n > 2 ? own() : null; });
+    await vi.waitFor(() => { expect(bank.fake.creates).toBe(1); }, { timeout: 20_000 });
+    await minutes(3);
+    await host.stop();
+    expect(asked).toBeGreaterThan(2);
+    expect(bank.fake.creates).toBe(1);
+    expect(held(dir)).toEqual([]);
+  });
+
+  it("a copy that falls silent after the payment began: nothing is sent, that signature is over, and it says so", async () => {
+    const { signed, kept } = made.airwallex, dir = folder("airwallex"), pg = await server(kept), bank = new KeptBank(join(dir, "bank.json"));
+    const { host, atRail } = await toTheRail(dir, pg, bank, signed), api = engineStubs(host.namespace)(CO);
+    let asked = 0;
+    atRail((n) => { asked = n; return null; });
+    // Twice in the first go, on the connection that stood and on a new one; then two more goes.
+    await vi.waitFor(() => { expect(asked).toBe(4); }, { timeout: 20_000 });
+    await pause(1_000);
+    pg.instead = null;
+    await minutes(3);
+    expect((await api.proposal(signed.proposal.id))?.status).toBe("NEEDS_REAPPROVAL");
+    const again = JSON.stringify(await api.retry(signed.proposal.id));
+    expect(again).toContain("nothing was paid");
+    expect(again).toContain("file it again and sign again");
+    await minutes(3);
+    await host.stop();
+    expect(bank.fake.creates).toBe(0);
+    expect(held(dir)).toEqual([expect.objectContaining({ checked: "rail", reason: UNREAD_AT_RAIL_WORDS })]);
+    expect(rows<{ status: string }>(dir, "SELECT status FROM transfers").map((r) => r.status)).toEqual(["CANCELLED"]);
+  });
+
+  it("a host without a copy asks right before the bank what it asked before there was one, the company first, and nothing of the freeze", async () => {
+    const { signed } = made.airwallex, dir = folder("airwallex"), bank = new KeptBank(join(dir, "bank.json"));
+    const { host, atRail } = await toTheRail(dir, null, bank, signed), prepared = vi.spyOn(host.db, "prepare");
+    let before: string[] = [];
+    bank.create = async (when) => { if (when === "before") { const said = prepared.mock.calls.map(([sql]) => sql); before = said.slice(said.findLastIndex((s) => s.includes("INSERT INTO awx_act_spend")) + 1); } };
+    atRail(() => null);
+    await vi.waitFor(() => { expect(bank.fake.transfers).toHaveLength(1); }, { timeout: 20_000 });
+    await host.stop();
+    expect(before[0]).toBe("SELECT name, closed_at FROM tenants WHERE id = ?");
+    expect(before[1]).toContain("company_modes");
+    expect(before.length).toBeGreaterThan(2);
+    expect(before.join()).not.toContain("platform_freeze");
   });
 });

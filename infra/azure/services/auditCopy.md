@@ -20,11 +20,15 @@ PostgreSQL, where rows are only added. **A ledger that is older than its copy pl
 | Another hash at the same position | No payment: these are other records, or changed ones |
 | The ledger's new rows do not verify | No payment, and they are not copied |
 | The server's own role could change the copy, or one of the tables' refusals is off | No payment: such a copy proves nothing |
-| The copy does not answer, or not clearly | No payment until it does. The payment stays approved, and a person tries again. All else goes on |
+| The copy does not answer, or not clearly, when a payment is planned or begins | No payment until it does. One that was approved stays approved, and a person tries again. All else goes on |
+| It answered when the payment began, and falls silent right before the bank | It is asked up to three times, some 20 seconds in all when it is quite silent. Still nothing: nothing is sent, and **that payment is over**. It needs a new request and a new signature. A restart of the database server at that moment does this |
 | The copy is behind, or empty | It is filled up, and payments go on |
 
 **Why no answer stops payments.** A payment made without the copy is one no copy knows of. An older ledger put back after that would look like the
 newest one, and pay it again. So the copy's hours are the payments' hours: one small server without a standby.
+
+**What changes during the wait counts.** Right before the bank the copy is asked first, since that can take seconds. Then, just before anything is sent:
+whether the platform is frozen, the company closed, a pilot past its last day, or payments stopped.
 
 Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`.
 
