@@ -354,6 +354,15 @@ describe("its clock", { timeout: 60_000 }, () => {
 });
 
 describe("the line for whoever runs the sandbox", { timeout: 60_000 }, () => {
+  it("says that the backup is nearly as large as one may be, while there still is one", async () => {
+    const w = await start();
+    await backup(w, { most: { ...MOST, files: 5 } });
+    expect(manifests(w.blobs)).toHaveLength(1);
+    expect(events("backup_nearly_full").map((l) => [l.level, l.percent, l.files])).toEqual([["error", 80, 4]]);
+    said.length = 0;
+    await backup(await start());
+    expect(events("backup_nearly_full")).toEqual([]);
+  });
   const ERRORS = ["backup_late", "backup_drill_late", "backup_drill_failed", "backup_drill_unread"];
   const wrong = () => said.filter((l) => ERRORS.includes(String(l.event))).map((l) => l.event);
   it("the last backup and the last drill with their seconds, once an hour; an error while one is late, failed or cannot be read", async () => {

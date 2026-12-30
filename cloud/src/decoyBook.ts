@@ -4,15 +4,15 @@
 // waits for no database. A login phrase from a page that is tried is a row too. No alarm comes of either, and no push: anybody can
 // fetch a page and try what is in it, and what a stranger can set off at will is for the log alone (./alarmPush.ts).
 import type { Book, Decoys } from "../../src/decoys/door.js";
-import { linesOf } from "../../src/decoys/hours.js";
-import { windowStart } from "../../src/lib/securityEvents.js";
+import { linesOf, TRIED_A_DAY } from "../../src/decoys/hours.js";
+import { truncatedIp, windowStart } from "../../src/lib/securityEvents.js";
 import { bump } from "./auth.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import type { Sql } from "./store.js";
 
 const HOUR_SEC = 3600, DAY_SEC = 86_400;
 /** "decoy:<network> <path>" by the hour, until it is told; "decoy-day:<counter>" and "decoy-day:all" by the day. */
-const HOURLY = "decoy:", DAILY = "decoy-day:";
+const HOURLY = "decoy:", DAILY = "decoy-day:", TRIED = "decoy-tried:";
 
 export const decoyBook = (sql: Sql, ready: (sql: Sql) => Promise<void>): Book => async (g) => {
   await ready(sql);
@@ -29,8 +29,10 @@ export async function tellDecoys(sql: Sql, now: Date): Promise<{ rows: number; p
   return { rows: lines.length, pages: lines.reduce((n, l) => n + l.pages, 0) };
 }
 
-/** A request that tries a phrase from a page: its own row beside whatever else is noted of that request, so a phrase sent along hides nothing. */
+/** A request that tries a phrase from a page: a row beside whatever else is noted of that request, so a phrase sent along hides nothing. One
+ * for a network in an hour and TRIED_A_DAY for everybody; not of the kinds whose used-up rows are an alarm (./securityLog.ts), for whoever read a page could set that off. */
 export async function noteTried(sql: Sql, decoys: Decoys, req: Request, route: string, status: number, now: Date): Promise<void> {
-  const phrase = await decoys.phraseIn(req);
-  if (phrase) await recordSecurityEvent(sql, { kind: "decoy.tried", ip: req.headers.get("cf-connecting-ip"), route, status, detail: { phrase_id: phrase } }, now);
+  const phrase = await decoys.phraseIn(req), ip = req.headers.get("cf-connecting-ip");
+  if (!phrase || (await bump(sql, `${TRIED}${truncatedIp(ip)}`, windowStart(now, HOUR_SEC), 1)) !== 1 || (await bump(sql, `${TRIED}all`, windowStart(now, DAY_SEC), 1)) > TRIED_A_DAY) return;
+  await recordSecurityEvent(sql, { kind: "decoy.tried", ip, route, status, detail: { phrase_id: phrase } }, now);
 }

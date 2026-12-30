@@ -36,7 +36,8 @@ export interface StatementRead {
 }
 
 const LINES_CAP = 1000, LINE_CAP = 300, HEAD = 25;
-const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** Never longer than it was allowed to be: one sign can become many here. */
+const fold = (s: string) => s.normalize("NFKD").slice(0, LINE_CAP).replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const linesOf = (text: string) => text.split(/\r?\n/).slice(0, LINES_CAP).map((l) => (l.length > LINE_CAP ? "" : l));
 
 const DAY_OR_NO = "(?:\\s*(?:[:|–-]|per|op|van|tot(?: en met)?|t/m|voor|as (?:at|of)|at|for|to|on|no\\.?|nr\\.?|date|datum|period|periode)?\\s*[\\p{L}\\d ./-]*\\d[\\p{L}\\d ./-]*)?";
@@ -46,6 +47,11 @@ const NAME = `(?:maandelijks |uw |your |monthly |customer |supplier )?(?:rekenin
 const TITLE = new RegExp(`^${NAME}${DAY_OR_NO}$`, "u"), TITLE_LAST = new RegExp(`\\b(?:b\\.?v\\.?|n\\.?v\\.?|ltd\\.?|limited|gmbh|v\\.?o\\.?f\\.?) ${NAME}${DAY_OR_NO}$`, "u");
 /** Its own name as another paper: then it is that paper, whatever it lists. */
 const OTHER_PAPER = /^\W*(?:(?:tax|vat|btw|verzamel|pro-?forma)[ -]?)?(?:invoice|factuur|rechnung|credit ?-?(?:note|nota|factuur|invoice)|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|kwitantie|receipt)(?: ?(?:nr|no|number|nummer)\b\.?)?\W*(?:[\p{L}\d./-]*\d[\p{L}\d./-]*)?$/u;
+/** What only a paper that asks for one payment prints: its own number, and the day that payment is due. In a list each stands with an amount, or more than once. */
+const OWN_NO = /(?<!\p{L})(?:factuur|invoice|rechnung)s?[ -]?(?:nummer|number|nr|no)?\.?\W{0,4}((?=[\p{L}./-]{0,20}\d)[\p{L}\d./-]{3,40})/gu;
+const OWN_DUE = /(?<!\p{L})(?:verval(?:datum|dag)|uiterste betaaldatum|(?:payment )?due(?: date| on| by)?|(?:te betalen|betaalbaar) (?:voor|uiterlijk|op))\W{0,4}(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\.? \p{L}{3,9}\.? \d{4})/gu;
+/** Names that a bill has for its own lines too ("Factuuroverzicht december"): alone they do not settle it (../ap/inbox.ts). */
+const VAGUE = /factuur-?overzicht|invoice statement|^(?:your |monthly )?statement(?! of )/;
 const BANK = /\bbank ?(?:statement|afschrift)|rekeningafschrift/;
 
 /** The columns of its table that hold money, in the order they are printed. */
@@ -232,9 +238,26 @@ export function proven(lines: readonly StatementLine[], text: string): { lines: 
 }
 
 /** Whether a document is a statement of account: its heading says so, nothing in the heading says it is another paper, and it is a list: a numbered line with an amount, or more than one that could not be read. */
-export function isStatement(text: string): boolean {
+export function isStatement(text: string): boolean { return statementBy(text) !== null; }
+
+/** The same, and how sure its heading is: "named" by a word that no bill uses for itself, or "vague". Null: it is none. */
+export function statementBy(text: string): "named" | "vague" | null {
   const top = linesOf(text).filter((l) => l.trim()).slice(0, HEAD).map(fold), at = top.findIndex((l) => TITLE.test(l) || TITLE_LAST.test(l));
-  if (at < 0 || top.some((l) => BANK.test(l)) || top.slice(0, Math.max(at + 1, 12)).some((l) => OTHER_PAPER.test(l) && !amountsOn(l).length)) return false;
+  if (at < 0 || top.some((l) => BANK.test(l)) || top.slice(0, Math.max(at + 1, 12)).some((l) => OTHER_PAPER.test(l) && !amountsOn(l).length) || asksForOne(text)) return null;
   const r = readStatement(text);
-  return r.lines.length > 0 || r.leftOut > 1;
+  if (!r.lines.length && r.leftOut < 2) return null;
+  return top.some((l) => (TITLE.test(l) || TITLE_LAST.test(l)) && !VAGUE.test(l)) ? "named" : "vague";
+}
+
+/** Whether it prints one number of its own, or one day to pay by, on a line without an amount: a bill, whatever it lists and whatever else it is headed. */
+function asksForOne(text: string): boolean {
+  const own = new Set<string>(), due = new Set<string>();
+  for (const line of linesOf(text)) {
+    if (!/\d/.test(line)) continue;
+    const l = fold(line);
+    if (amountsOn(l).length) continue;
+    for (const m of l.matchAll(OWN_NO)) { const no = m[1]!.replace(/[./-]+$/, ""); if (!/^(?:(?:19|20)\d\d|\d{1,4}[./-]\d{1,2}[./-]\d{1,4})$/.test(no)) own.add(no); }
+    for (const m of l.matchAll(OWN_DUE)) due.add(m[1]!);
+  }
+  return own.size === 1 || due.size === 1;
 }

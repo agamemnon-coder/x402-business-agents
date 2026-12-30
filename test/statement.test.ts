@@ -67,6 +67,27 @@ describe("a statement is never something to pay", () => {
     }
     expect(db.prepare("SELECT count(*) AS n FROM proposals").get()).toEqual({ n: 0 });
   });
+  it("a bill whose number and day stand on one line, over a list with a statement's name, stays a bill to pay, whoever reads it", async () => {
+    const papers = [
+      [SUPPLIER, "FACTUUR 2026-0412 Datum: 01-12-2026", "Aan: Northwind B.V.", "Factuuroverzicht december 2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`],
+      [SUPPLIER, "Invoice statement", "Invoice number 2026-0412 Invoice date 01-12-2026 Due 31-12-2026", "Date Job no Description Amount", "01-12-2026 30412 Delivery Rotterdam 12.50", "02-12-2026 30418 Delivery Utrecht 14.50", "Total due EUR 27.00", `IBAN ${IBAN}`],
+      [SUPPLIER, "Factuuroverzicht december", "Vervaldatum: 31-12-2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`],
+    ];
+    for (const p of papers) {
+      expect(isStatement(p.join("\n")), p[1]).toBe(false);
+      const { file } = ledger(), inv = await file(p.join("\n"), eager("27.00", "2026-0412"));
+      // A number that a model gives and the paper does not print is not taken.
+      expect([inv.doc_kind, inv.total, inv.invoice_no], p[1]).toEqual(["invoice", "27.00", p.join().includes("2026-0412") ? "2026-0412" : ""]);
+    }
+  });
+  it("under a name that a bill also uses, a model that says invoice is heard: held, with the question, and a person can say yes", async () => {
+    const paper = [SUPPLIER, "Factuuroverzicht december 2026", "Datum Zending nummer Bedrag", "01-12-2026 ZD-44121 € 12,50", "02-12-2026 ZD-44122 € 14,50", "Totaal te betalen € 27,00", `IBAN ${IBAN}`].join("\n");
+    const { db, file } = ledger(), inv = await file(paper, eager("27.00", "2026-0412"));
+    expect([inv.doc_kind, inv.status, inv.findings.map((f) => f.code)]).toEqual(["invoice", "needs_review", expect.arrayContaining(["maybe_a_bill"])]);
+    expect(correctionRefused(db, inv, now())).toBeNull();
+    // Without a model nobody says otherwise.
+    expect((await ledger().file(paper)).classified_by).toBe(BY_STATEMENT);
+  });
   it("a bill stays a bill, also one that speaks of a statement or lists what is open under it", async () => {
     const { file } = ledger();
     const inv = await file(`${bill("TL-1", "2026-11-03", 12100)}\nRekeningoverzicht\nTL-0 03-10-2026 ${eur(5000)}`);
@@ -123,6 +144,18 @@ describe("a number that only looks like one in the books is a question, never a 
     const c = on(no, b(book));
     expect(c.questions).toEqual([expect.objectContaining({ why: "looks_like", no, id: "AP-1", other: expect.objectContaining({ no: book }) as unknown })]);
     expect([c.missing, c.paid_here, c.not_there]).toEqual([[], [], []]);
+  });
+  it("a long statement beside long books costs no more than a moment, also when every amount is the same", () => {
+    const day = (i: number) => new Date(Date.UTC(2026, 0, 1) + (i % 300) * 86_400_000).toISOString().slice(0, 10);
+    for (const same of [false, true]) {
+      const books: Booked[] = Array.from({ length: 3_000 }, (_, i) => ({ id: `AP-${i}`, no: `LONG-NUMBER-${100_000 + i}`, kind: "invoice", date: day(i), cents: same ? 1_000 : i * 7 + 1, currency: "EUR", state: "open", paidOn: "" }));
+      const lines = Array.from({ length: 990 }, (_, i) => ({ at: i, said: "", no: `LONG-NUMBER-9${100_000 + i}`, date: day(i * 3 + 1), kind: "invoice" as const, cents: same ? 1_000 : i * 7 + 1, state: "open" as const }));
+      const at = process.cpuUsage();
+      compareStatement({ running: false, from: "2026-01-01" }, lines, books, "EUR", "2026-12-31");
+      const u = process.cpuUsage(at);
+      // It was 27 seconds when each number was worked out again for each line.
+      expect((u.user + u.system) / 1_000).toBeLessThan(6_000);
+    }
   });
   it("next month's bill for the same amount is not this one, and another amount is no near match", () => {
     for (const c of [on("TL-2002", b("TL-2001"), 12100, "2026-11-03"), on("TL-2002", b("TL-2001"), 9900, "2026-10-20")]) expect([nos(c.missing), c.questions]).toEqual([["TL-2002"], []]);

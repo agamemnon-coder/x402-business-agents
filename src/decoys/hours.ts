@@ -4,6 +4,9 @@
 /** Lines an hour, the busiest networks first; the others share one more. A line stays long, and anybody can cause one. */
 export const LINES_AN_HOUR = 24;
 
+/** Rows a day for login phrases of the decoys that were tried, all networks together. */
+export const TRIED_A_DAY = 100;
+
 export interface HourCount { counter: string; startSec: number; pages: number }
 export interface HourLine { network: string; pages: number; detail: Record<string, string | number> }
 

@@ -57,7 +57,7 @@ export async function shaOf(bytes: Uint8Array): Promise<string> {
 /** The set would be larger than one may be: trying again in an hour changes nothing. */
 export class SetTooLarge extends Error {}
 
-export interface Made { set: string; at: string; files: number; bytes: number; seconds: number }
+export interface Made { set: string; at: string; files: number; bytes: number; /** Of those, the databases. */ databases: number; seconds: number }
 export interface MakeOptions {
   host: Pick<NodeHost, "snapshot" | "confirm">;
   docs: Pick<R2Like, "get" | "list">;
@@ -83,7 +83,7 @@ export async function makeSet(o: MakeOptions): Promise<Made> {
     }
   };
   const { at, then } = await looked();
-  const set = setName(at), { logs } = then, files: Manifest["files"] = [];
+  const set = setName(at), { logs } = then, databases = then.files.reduce((n, f) => n + f.bytes.byteLength, 0), files: Manifest["files"] = [];
   let bytes = 0;
   const keep = async (name: string, b: Uint8Array): Promise<void> => {
     bytes += b.byteLength;
@@ -113,5 +113,5 @@ export async function makeSet(o: MakeOptions): Promise<Made> {
   if (text.byteLength > MAX_MANIFEST) throw new SetTooLarge("the backup's manifest is larger than one may be");
   await o.host.confirm();
   await o.store.put(`${set}/${MANIFEST}`, text, await shaOf(text));
-  return { set, at: at.toISOString(), files: files.length, bytes, seconds: Math.round((performance.now() - begun) / 100) / 10 };
+  return { set, at: at.toISOString(), files: files.length, bytes, databases, seconds: Math.round((performance.now() - begun) / 100) / 10 };
 }

@@ -176,7 +176,7 @@ describe("Purser Cloud", () => {
     expect(JSON.stringify(counters)).not.toContain("198.51.100.7");
   });
 
-  it("a phrase from a page, tried at the API: refused as any unknown key and noted as one, a row of its own beside it, and no alarm or push for what anybody can set off", async () => {
+  it("a phrase from a page, tried at the API: refused as any unknown key and noted as one, one row for its network beside it, and no alarm or push for what anybody can set off", async () => {
     const pushed: string[] = [];
     c.env.outbound = async (url: string) => { pushed.push(url); return new Response("{}"); };
     c.env.operatorNtfy = { url: "https://ntfy.example.com/owner" };
@@ -190,12 +190,21 @@ describe("Purser Cloud", () => {
     await cloud("/v1/admin/companies", { ...PROBE, authorization: `Bearer ${phrase}` });
     await cloud("/", { ...PROBE, authorization: `Basic ${btoa(`bay-count-02:${phrase}`)}` });
     const rows = await c.env.sql.all<{ detail_json: string; ip: string }>("SELECT detail_json, ip FROM security_log WHERE kind = 'decoy.tried'");
-    expect(rows.map((x) => JSON.parse(x.detail_json) as unknown)).toEqual(Array(3).fill({ phrase_id: name }));
+    expect(rows.map((x) => JSON.parse(x.detail_json) as unknown)).toEqual([{ phrase_id: name }]);
     // What the request was besides is noted as it always is: a phrase sent along hides no wrong key.
     expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind = 'auth.failure' AND route = 'GET /v1/me'")).toHaveLength(2);
     expect(JSON.stringify(rows)).not.toContain(phrase);
     expect(pushed).toEqual([]);
     expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind IN ('alarm.raised', 'honeytoken.used')")).toEqual([]);
+  });
+
+  it("tried from ever more networks it is a hundred rows a day and still no alarm: the health page stays as it was", async () => {
+    cloudOn();
+    const [phrase] = PHRASE.exec(await (await cloud("/.env")).text())!;
+    // At an address that refuses nobody, so that nothing but the phrase could be an alarm.
+    for (let i = 0; i < 130; i++) await cloud("/", { ...PROBE, "cf-connecting-ip": `203.0.${i}.7`, authorization: `Bearer ${phrase}` });
+    expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind = 'decoy.tried'")).toHaveLength(100);
+    expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind IN ('alarm.raised', 'log.suppressed')")).toEqual([]);
   });
 
   it("a made-up phrase of the same shape is an ordinary wrong key", async () => {
@@ -221,7 +230,7 @@ describe("the site", () => {
     expect(JSON.stringify(s.db.prepare("SELECT * FROM sec_counts").all())).not.toContain("198.51.100.7");
   });
 
-  it("a phrase tried anywhere on it: a row each time, no alarm and no message; the answer is what it was", async () => {
+  it("a phrase tried anywhere on it: one row for a network in an hour, no alarm and no message; the answer is what it was", async () => {
     const sent = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
     const s = siteOf({ ...ON, UPTIME_NTFY_URL: "https://ntfy.example.com/owner" }), off = siteOf();
     const [phrase, name] = PHRASE.exec(await (await s.ask("/config.old")).text())!;
@@ -230,7 +239,7 @@ describe("the site", () => {
     await s.ask("/", h);
     await s.ask("/old", h);
     const rows = s.db.prepare("SELECT kind, detail_json FROM sec_log WHERE kind IN ('decoy.tried', 'honeytoken.used', 'alarm.raised')").all() as { kind: string; detail_json: string }[];
-    expect(rows.map((r) => [r.kind, JSON.parse(r.detail_json) as unknown])).toEqual(Array(3).fill(["decoy.tried", { phrase_id: name }]));
+    expect(rows.map((r) => [r.kind, JSON.parse(r.detail_json) as unknown])).toEqual([["decoy.tried", { phrase_id: name }]]);
     expect(sent.mock.calls).toEqual([]);
     expect(JSON.stringify(rows)).not.toContain(phrase);
   });

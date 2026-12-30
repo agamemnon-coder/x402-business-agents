@@ -6,11 +6,11 @@
 // nothing. The five-minute cron writes each hour that is over into the log: one row for a network, with the path it asked
 // first and how many pages it was given. No alarm comes of that.
 //
-// A phrase that is tried (in a header a key goes in, or in the address) is a decoy.tried row there, and nothing more: anybody can
+// A phrase that is tried (in a header a key goes in, or in the address) is a decoy.tried row there, one for a network in an hour, and nothing more: anybody can
 // fetch a page and try what is in it, so it reaches neither the health page nor the owner's phone. The answer is not changed.
 import { decoysOf, type Book, type Given, type Settings } from "../../src/decoys/door.js";
-import { linesOf } from "../../src/decoys/hours.js";
-import { windowStart, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { linesOf, TRIED_A_DAY } from "../../src/decoys/hours.js";
+import { truncatedIp, windowStart, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { rateKey, type Sql } from "./core.js";
 
 /** What the site asks of the "relay" instance, by RPC: no HTTP path reaches it. */
@@ -52,7 +52,12 @@ export class DecoyDesk {
     return { address: this.add(`decoy-day:${g.counter}`, day, g.pages), all: this.add("decoy-day:all", day, g.pages) };
   }
 
-  phrase(a: { phrase: string; network: string; path: string }): void { this.o.note("decoy.tried", a.network, a.path, 0, { phrase_id: a.phrase }); }
+  /** One row for a network in an hour, and so many a day. */
+  phrase(a: { phrase: string; network: string; path: string }): void {
+    const now = this.now();
+    if (this.add(`decoy-tried:${truncatedIp(a.network)}`, windowStart(now, 3600), 1) !== 1 || this.add("decoy-tried:all", windowStart(now, 86_400), 1) > TRIED_A_DAY) return;
+    this.o.note("decoy.tried", a.network, a.path, 0, { phrase_id: a.phrase });
+  }
 
   /** The hours that are over, into the security log, each once. */
   tell(): number {

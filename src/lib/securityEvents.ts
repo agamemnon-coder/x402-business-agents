@@ -26,7 +26,7 @@ export const SECURITY_KINDS = [
   "tamper.alarm", // a record that changed after it was signed or pushed, or a runner reporting tampered terms
   "honeytoken.used", // a planted honeytoken was tried (X-PLAN-051): its own kind and rule, so it can never use up the tamper alarm
   "decoy.followed", // a network that was given pages of the decoys in an hour (src/decoys/): how many; it raises no alarm
-  "decoy.tried", // a login phrase that only a decoy gives out was tried: a row beside the request's own, and no alarm, for anybody can fetch one
+  "decoy.tried", // a login phrase that only a decoy gives out was tried: one row for a network in an hour beside the request's own, and no alarm, for anybody can fetch one
   "alarm.raised", // a threshold below was crossed in its window
   // 30 Nov (security review): a protection that could not do its job: an approval's confirmation that reached no one (or
   // failed, or was capped), an audit checkpoint chain started afresh, a sealed secret that opens with no key. One raises an alarm.
@@ -41,7 +41,7 @@ export type SecurityKind = (typeof SECURITY_KINDS)[number];
  * that is still counted, toward its alarm and in one log.suppressed row a day, and shared rows used up raise an alarm of
  * their own (log_suppressed). Never for a caller who is known.
  */
-export const STRANGER_KINDS: ReadonlySet<SecurityKind> = new Set(["auth.failure", "passkey.failure", "admin.auth_failure", "access.denied", "rate.limited", "webhook.signature_failure", "honeytoken.used", "decoy.tried"]);
+export const STRANGER_KINDS: ReadonlySet<SecurityKind> = new Set(["auth.failure", "passkey.failure", "admin.auth_failure", "access.denied", "rate.limited", "webhook.signature_failure", "honeytoken.used"]);
 export const STRANGER_ROWS_PER_HOUR = 60;
 export const STRANGER_ROWS_PER_DAY = 480;
 export const STRANGER_NETWORK_ROWS_PER_HOUR = 15; // so one network alone never uses up the hour or the day

@@ -17,7 +17,7 @@ import type { R2Like, Sql } from "../../src/store.js";
 import type { NodeHost } from "../host.js";
 import type { TokenSource } from "../managedIdentity.js";
 import { newestDrill } from "./backupRecord.js";
-import { makeSet, SET, SetTooLarge, type Most } from "./backupSet.js";
+import { makeSet, MOST, SET, SetTooLarge, type Most } from "./backupSet.js";
 import type { BackupSettings } from "./backupSettings.js";
 import { backupStore } from "./backupStore.js";
 import type { Fetch } from "./fraudLabRecord.js";
@@ -29,6 +29,8 @@ const STARTS = 3, AFTER_FAILURE_MS = HOUR;
 /** A look each second, for ten minutes, for a moment without an engine at work. */
 const LOOKS = 600, LOOK_MS = 1_000;
 /** A day, the three tries of a night, and an hour to spare; a week and a day. */
+/** The part of the most that a set may be at which it is said: past the most there is no backup at all, of nobody. */
+export const NEARLY = 0.7;
 export const BACKUP_LATE_MS = DAY + 4 * HOUR, DRILL_LATE_MS = 8 * DAY;
 
 const TABLE = "CREATE TABLE IF NOT EXISTS azure_backup_state (id INTEGER PRIMARY KEY CHECK (id = 1), state_json TEXT NOT NULL)";
@@ -36,7 +38,7 @@ const Kept = z.object({
   /** Since when this part has been on here: nothing is late before that. */
   since: z.string().datetime(),
   day: z.string(), starts: z.number().int(), done: z.boolean(),
-  last: z.object({ set: z.string().regex(SET), at: z.string().datetime(), files: z.number(), bytes: z.number(), seconds: z.number() }).nullable(),
+  last: z.object({ set: z.string().regex(SET), at: z.string().datetime(), files: z.number(), bytes: z.number(), databases: z.number(), seconds: z.number() }).nullable(),
 });
 type Kept = z.infer<typeof Kept>;
 
@@ -113,6 +115,8 @@ export async function startBackup(o: BackupOptions): Promise<Backup> {
       last_drill: unread ? "not known" : (drill?.at ?? null), drill_set: drill?.set ?? null, drill_seconds: drill?.seconds ?? null, drill_passed: drill?.passed ?? null, drill_why: drill?.why ?? null,
     });
     if (old(k.last?.at, BACKUP_LATE_MS)) logEvent("error", "backup_late", { last: k.last?.at ?? null });
+    const most = o.most ?? MOST, full = k.last ? Math.max(k.last.files / most.files, k.last.bytes / most.bytes, k.last.databases / most.databases) : 0;
+    if (full > NEARLY) logEvent("error", "backup_nearly_full", { percent: Math.floor(full * 100), files: k.last!.files, bytes: k.last!.bytes, databases: k.last!.databases });
     if (unread) logEvent("error", "backup_drill_unread", { error: unread });
     else if (old(drill?.at, DRILL_LATE_MS)) logEvent("error", "backup_drill_late", { last: drill?.at ?? null });
     if (drill && !drill.passed) logEvent("error", "backup_drill_failed", { at: drill.at, set: drill.set, why: drill.why, file: drill.file });

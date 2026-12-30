@@ -22,7 +22,7 @@ without an address. Purser sends nothing.
 
 ## How it works
 
-Code reads, matches and writes the sentences. **No model is asked**, also not for the reading: a statement is a table, a wrong
+Code reads, matches and writes the sentences. **No model reads it**: a statement is a table, a wrong
 digit in it is a wrong question to a supplier, and code can prove what it read where a model cannot.
 
 - `src/statement/read.ts` tells a statement by its heading and its list, and reads each line: number, day, amount, open or
@@ -37,8 +37,13 @@ digit in it is a wrong question to a supplier, and code can prove what it read w
 ## What it may not do
 
 It makes no invoice, payment, supplier or booking, and ends no hold. As a statement comes in (`src/ap/inbox.ts`), code
-files it as "other" before any model is asked, whatever words it uses, so it cannot be paid, corrected into an invoice or
-accepted as a credit note. Before, the word "creditnota" or "factuur" in its list could file it as one. No amount and no bank
+files it as "other", whatever words it uses and whatever a model says, so it cannot be paid, corrected into an invoice or
+accepted as a credit note. Before, the word "creditnota" or "factuur" in its list could file it as one.
+
+The other way round weighs more: a bill that is put away as a statement is not paid. So a paper that prints one invoice
+number of its own, or one day to pay by, is never a statement, whatever it is headed. And under a name that a bill also has
+for its own lines ("Factuuroverzicht december", "Invoice statement", "Statement"), a model that calls it an invoice is heard: it is
+an invoice then, held with the question whether it is one. No amount and no bank
 account of it is kept with it in the ledger; the document itself is kept as every document is. That it names another
 account is said; the account itself is not shown.
 

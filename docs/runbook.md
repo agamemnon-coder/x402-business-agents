@@ -54,7 +54,7 @@ pages that lead to more of them, at most 500 a day for one address and 20,000 fo
 `wrangler secret put PURSER_DECOYS_STOP`, with anything in it. On the Node host both are settings of the server, read when it
 starts. The security log has one `decoy.followed` row for a network in an hour, once the hour is over: the path it asked first
 and how many pages it got; no alarm. A phrase from a decoy that somebody tries is a
-`decoy.tried` row beside the request's own: no alarm, no push, and nothing on the health page, because anybody can fetch a decoy
+`decoy.tried` row beside the request's own, one for a network in an hour: no alarm, no push, and nothing on the health page, because anybody can fetch a decoy
 and try what is in it. It means that a program read a decoy and tried what it found, not that anything real was read.
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and

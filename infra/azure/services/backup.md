@@ -42,6 +42,8 @@ and amounts, is not encrypted by Purser, only by Azure on its disks.
 | A company's engine is at work each time it looks, once a second for ten minutes | No set |
 | The store does not answer | Three times for a file, then no set |
 
+The stop for the whole platform does not stop the backup: it moves no money and changes no company's data, and in an emergency a fresh copy is what one wants.
+
 After any of these but the size it tries again an hour later, three times a night. A server that was down at 02:37 makes the backup when it is back. The very first is made as soon as the part is on.
 
 ## What it holds up
@@ -78,6 +80,7 @@ In the server's log, after each try and once an hour. No page and no health chec
 | `backup_state` | The last backup, its set, files, bytes and seconds; the last drill, its seconds, and whether it passed |
 | `backup_made`, `backup_not_made` | One night's, with the reason and whether it is tried again |
 | `backup_late` | No backup for 28 hours |
+| `backup_nearly_full` | The last set was over 70% of the most that one may be, in files, bytes or databases. Past the most there is **no backup at all, of any company**, and one company can fill it alone: it may keep more than a whole set holds. Raise the limits in `cloud/node-host/azure/backupSet.ts`, or see who keeps so much |
 | `backup_drill_late`, `backup_drill_failed` | No drill for eight days; or the last one did not pass, with its `why` |
 | `backup_drill_unread` | What the drills wrote cannot be read |
 

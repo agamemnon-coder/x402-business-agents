@@ -51,7 +51,7 @@ import { moneyForPeople } from "./lineFacts.js";
 import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
-import { isStatement } from "../statement/read.js";
+import { statementBy } from "../statement/read.js";
 import { BY_STATEMENT } from "../lib/statementMark.js";
 import { statementFiled } from "../statement/ledger.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
@@ -589,13 +589,16 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
   const ownName = deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY;
-  // A statement of account lists invoices and is none (30 Dec 2026): code says so before any model
-  // is asked, and it is filed as "other", so nothing of it is ever paid, booked or accepted as a credit (../statement/read.ts). Only stricter.
-  const statement = !peppol && !noText && isStatement(scan ? scan.transcription : text);
-  const readAhead = deps.readInParallel && !statement && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
-  const named = statement ? { kind: "other" as const, by: BY_STATEMENT } : peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  // A statement of account lists invoices and is none (30 Dec 2026): code says so, whatever a model says, and it is filed as "other", so
+  // nothing of it is ever paid, booked or accepted as a credit (../statement/read.ts). Where its heading is a name that a bill also has for
+  // its own lines, a model that calls it an invoice is heard: then it is an invoice, held until a person says that it is one.
+  const headed = peppol || noText ? null : statementBy(scan ? scan.transcription : text);
+  const readAhead = deps.readInParallel && headed !== "named" && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
+  const asked = headed === "named" ? null : peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
   // 24 Dec 2026: "other" by the model or the keyword rules, and plainly a bill by its heading: filed, and held for a person.
-  const cls = named.kind === "other" && !statement && !scan && !peppol && plainlyABill(text, ownName) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
+  const doubted = headed === "vague" && asked?.kind === "invoice" && asked.by !== "rules", statement = headed !== null && !doubted;
+  const named = statement || !asked ? { kind: "other" as const, by: BY_STATEMENT } : asked;
+  const cls = doubted || (named.kind === "other" && !statement && !scan && !peppol && plainlyABill(text, ownName)) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
   const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: readerName(scan.source, scan.model, true) } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
