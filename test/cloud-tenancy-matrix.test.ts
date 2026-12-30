@@ -92,7 +92,7 @@ function bValue(path: string, param: string): string | null {
       ["/v1/waiting/", b.waiting!], ["/v1/records/proof/", b.proof!],
       // A difference with the bank (26 Dec 2026): an id of its form (another company's real one: test/cloud-recon-exceptions.test.ts).
       ["/v1/engine/reconciliation/", "rx_00000000000000b0"],
-      ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
+      ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/statements/", b.engineInvoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
