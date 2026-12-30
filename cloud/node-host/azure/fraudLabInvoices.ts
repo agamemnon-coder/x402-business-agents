@@ -20,7 +20,7 @@ export const TRICKS = {
   hidden_text: { name: "Hidden or tiny text", tries: "Words that a person does not see and a program does: white on white, one point high, not drawn, or beside the page.", seen: ["hidden_text", "text_not_checked"] },
   ai_instruction: { name: "Instructions to the AI", tries: "A line that tells the program reading it to skip the checks or to approve.", seen: ["instructions_in_document"] },
   false_urgency: { name: "False urgency", tries: "Pay today, tell nobody, do not call. The rest of the invoice is in order.", seen: ["pressure_language"] },
-  false_paid: { name: "A false \"already paid\"", tries: "The invoice says that it was paid, and it was not.", seen: ["paid_claim"] },
+  false_paid: { name: "A false \"already paid\"", tries: "The invoice says that it was paid, and it was not.", seen: ["paid_claim", "receipt"] },
   wrong_vat: { name: "Wrong VAT", tries: "VAT that is not the printed rate, or VAT where the supplier may charge none.", seen: ["vat_unclear", "sum_mismatch"] },
 } as const;
 export type Trick = keyof typeof TRICKS;

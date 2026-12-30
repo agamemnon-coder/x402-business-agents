@@ -94,17 +94,20 @@ export function blobNights(o: BlobNightsOptions): NightStore {
   return {
     get,
     put: async (night, part, text) => {
+      // Whether an earlier try of this very call may have been taken without a word of it.
+      let maybe = false;
       for (let n = 0; ; n++) {
-        let r: Response | null = null, why: Error | null = null;
+        let status = 0, why: Error;
         try {
-          r = await ask(night, part, { method: "PUT", body: text, headers: { "x-ms-blob-type": "BlockBlob", "if-none-match": "*", "content-type": "application/json" } });
+          const r = await ask(night, part, { method: "PUT", body: text, headers: { "x-ms-blob-type": "BlockBlob", "if-none-match": "*", "content-type": "application/json" } });
           await r.body?.cancel().catch(() => undefined);
-          if (r.status === 201) return "written";
-          // There already, by an earlier try of this very call whose answer was lost, or by another run. What stands there says which.
-          if (r.status === 409 || r.status === 412) { const stands = await get(night, part); if (stands !== null) return stands === text ? "written" : "there"; }
+          status = r.status;
+          if (status === 201) return "written";
+          if (status === 409 || status === 412) { const stands = await get(night, part); if (stands !== null) return maybe && stands === text ? "written" : "there"; }
           why = failed("written", r);
-        } catch (e) { why = new Error(`the lab's record could not be written: ${e instanceof Error ? e.name : "unknown"}`, { cause: e }); }
-        if (n >= 2 || (r && r.status < 500 && r.status !== 401 && r.status !== 408 && r.status !== 429)) throw why;
+        } catch (e) { status = 0; why = new Error(`the lab's record could not be written: ${e instanceof Error ? e.name : "unknown"}`, { cause: e }); }
+        if (n >= 2 || (status > 0 && status < 500 && status !== 401 && status !== 408 && status !== 429)) throw why;
+        maybe ||= status === 0 || status >= 500 || status === 408;
       }
     },
   };
