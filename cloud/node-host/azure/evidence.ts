@@ -11,6 +11,8 @@
 //                     called proved before the ledger's list was read as far as it: one that came just before it is seen.
 //   paid anew         a payment that came back and is paid again is another payment with a signature of its own, so it has an
 //                     entry of its own. The invoice is looked at again each time the books have a new version of it.
+//   the list          is read whole once by each process, and then as it goes on. It is kept in memory and nowhere else: whoever
+//                     can write in the database must not be able to make this server forget which entry came first.
 //   the receipt       is fetched when the entry is there for good, checked by our own code (./evidenceReceipt.ts), and kept.
 //   an outage         what is to be written waits in the cloud's database, oldest first, as long as it takes.
 //
@@ -20,6 +22,9 @@
 // WHICH LEDGER. Azure lets the owner of the subscription delete a ledger and make another of the same name. So the certificate is
 // kept, and when Microsoft names another one, an entry written earlier has to be in there, signed by the new one, or nothing more is
 // written and the log says so.
+//
+// WHOSE FACTS. What is kept under a payment's name is held to that name and that company each time it is read, and an invoice's name to
+// the payment the books give it. The facts, the receipt and the ledger agree among themselves also when they are another payment's.
 //
 // WHAT THAT DOES NOT STOP. The certificate that was seen first is remembered in this server's own database, and the check is this
 // server's own answer. Whoever holds the server can empty the one and write the other, and with a ledger of their own beside it
@@ -38,9 +43,9 @@ import { verifySecurityCheckpoints } from "../../src/securityCheckpoints.js";
 import { d1Sql, type Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
-import { COLLECTION, entryOf, entryText, Facts, kindOf, NotYet, paymentFacts, readEntry, refOf, type Entry, type LogFacts } from "./evidenceEntry.js";
+import { COLLECTION, entryOf, entryText, Facts, kindOf, nameOf, NotYet, paymentFacts, readEntry, refOf, type Entry, type LogFacts } from "./evidenceEntry.js";
 import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, placeOf, Unsure, type LedgerFetch, type Listed } from "./evidenceLedger.js";
-import { booksStep, factsStep, receiptSteps, verdictOf, type Proof, type Step, type Verdict } from "./evidenceProof.js";
+import { booksStep, factsStep, firstSays, receiptSteps, verdictOf, type Proof, type Step, type Verdict } from "./evidenceProof.js";
 import { fingerprint, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
 import type { EvidenceSettings } from "./evidenceSettings.js";
 
@@ -51,7 +56,8 @@ export interface EvidenceDeps {
   engine: (tenantId: string) => Pick<EngineApi, "dossier" | "proofOutline" | "proofRows">;
   fetch?: LedgerFetch; now?: () => Date; pause?: (ms: number) => Promise<void>;
 }
-export interface Checked { verdict: Verdict; steps: Step[]; ref: string; kind: string; transaction: string | null; ledger: string }
+/** `about`: what the kept facts are of, and the hash of the terms they name; null when they cannot be read or are of something else. */
+export interface Checked { verdict: Verdict; steps: Step[]; about: { what: string; company: string; ref: string; terms_sha256: string | null } | null; ref: string; kind: string; transaction: string | null; ledger: string }
 export interface Evidence {
   routes: Route[];
   /** One round: what the books have new is noted down, and what waits is written and proved. */
@@ -68,9 +74,8 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS evidence_entries (tenant_id TEXT NOT NULL, ref TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, facts_json TEXT NOT NULL, noted_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'writing', 'written', 'proved', 'differs')),
     ledger TEXT, tx TEXT, began_at INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, receipt_json TEXT, certificate TEXT, proved_at TEXT, PRIMARY KEY (tenant_id, ref)) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS evidence_entries_open ON evidence_entries (state, noted_at)",
-  // The ledger's own list as far as it was read: hashes, of no company by name. The first entry under an id is the one that counts.
-  "CREATE TABLE IF NOT EXISTS evidence_seen (ledger TEXT NOT NULL, id TEXT NOT NULL, sha256 TEXT NOT NULL, tx TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (ledger, id)) WITHOUT ROWID",
-  "CREATE TABLE IF NOT EXISTS evidence_ledgers (name TEXT PRIMARY KEY, certificate TEXT NOT NULL, upto TEXT) WITHOUT ROWID",
+  // `first_*`: the first entry of ours in it. The ledger with this name has to hold that one for as long as it is the same ledger.
+  "CREATE TABLE IF NOT EXISTS evidence_ledgers (name TEXT PRIMARY KEY, certificate TEXT NOT NULL, first_tx TEXT, first_id TEXT, first_sha256 TEXT) WITHOUT ROWID",
 ];
 export async function evidenceTables(sql: Sql): Promise<void> { for (const t of TABLES) await sql.run(t); }
 
@@ -89,6 +94,8 @@ const words = (e: unknown): string => (e instanceof Error ? e.message : String(e
 
 /** The ledger under this name is not the one that was written in before. */
 class AnotherLedger extends Error {}
+/** What is kept under this payment's name is another one's. */
+class OfAnother extends Error {}
 
 export function evidence(d: EvidenceDeps): Evidence {
   const now = d.now ?? (() => new Date()), { sql } = d, name = d.settings.ledger, call = d.fetch ?? oneCertificateFetch();
@@ -160,12 +167,23 @@ export function evidence(d: EvidenceDeps): Evidence {
   // ---- the ledger ---------------------------------------------------------------------------------------------------------------
 
   let open: { ledger: Ledger; until: number } | null = null;
-  const seen = (id: string) => sql.first<{ sha256: string; tx: string }>("SELECT sha256, tx FROM evidence_seen WHERE ledger = ? AND id = ?", [name, id]);
-
-  /** Of a line in the ledger's list; nothing for one that is no entry of ours. Noted from that list alone, which is in its order: what Purser wrote itself is no reason to call it the first. */
-  const seenOf = (x: Listed) => {
-    const e = readEntry(x.contents);
-    return e ? [{ sql: "INSERT INTO evidence_seen (ledger, id, sha256, tx, place) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", params: [name, e.id, e.sha256, x.transaction, placeOf(x.transaction)] }] : [];
+  /**
+   * The ledger's own list as this process read it: the first entry under each id, which is the one that counts, and how far it was
+   * read. Never from the database: with a line taken out of it there, a payment that was rewritten would be written anew and called
+   * the first. About 260 bytes an entry.
+   */
+  interface Held { upto: string | null; first: Map<string, { sha256: string; tx: string }> }
+  const unread = (): Held => ({ upto: null, first: new Map() });
+  let held = unread();
+  const seen = (id: string) => held.first.get(id) ?? null;
+  /** Taken from that list alone, which is in its order: what Purser wrote itself is no reason to call it the first. */
+  const take = (into: Held, list: readonly Listed[]): void => {
+    for (const x of list) {
+      const e = readEntry(x.contents);
+      if (e && !into.first.has(e.id)) into.first.set(e.id, { sha256: e.sha256, tx: x.transaction });
+    }
+    const end = list.at(-1)?.transaction;
+    if (end !== undefined && (into.upto === null || placeOf(end) > placeOf(into.upto))) into.upto = end;
   };
 
   /** The ledger, with the certificate Microsoft names for it. */
@@ -177,7 +195,7 @@ export function evidence(d: EvidenceDeps): Evidence {
       await sql.run("INSERT INTO evidence_ledgers (name, certificate) VALUES (?, ?)", [name, certificate]);
       logEvent("info", "evidence_ledger_first_seen", { ledger: name, certificate_sha256: fingerprint(certificate) }, now());
     } else if (kept.certificate.trim() !== certificate.trim()) {
-      const first = await sql.first<{ id: string; sha256: string; tx: string }>("SELECT id, sha256, tx FROM evidence_seen WHERE ledger = ? ORDER BY place LIMIT 1", [name]);
+      const first = await theFirst();
       // Nothing was ever written: there is nothing it could have lost.
       if (first) {
         let r: Receipt;
@@ -186,37 +204,41 @@ export function evidence(d: EvidenceDeps): Evidence {
       }
       // It was built up again from its copy, which may be some minutes old: what it holds is read anew from its beginning, and what
       // was proved and is not in there waits to be written again.
-      const list = (await ledger.list(null)) ?? [];
+      const anew = unread();
+      take(anew, (await ledger.list(null)) ?? []);
+      const lost = (await sql.all<{ id: string }>("SELECT id FROM evidence_entries WHERE state = 'proved' AND ledger = ?", [name])).filter((r) => !anew.first.has(r.id));
       await sql.batch([
-        { sql: "DELETE FROM evidence_seen WHERE ledger = ?", params: [name] }, ...list.flatMap(seenOf),
-        { sql: "UPDATE evidence_ledgers SET certificate = ?, upto = ? WHERE name = ?", params: [certificate, list.at(-1)?.transaction ?? null, name] },
-        { sql: "UPDATE evidence_entries SET state = 'waiting', why = 'the ledger lost it in a disaster' WHERE state = 'proved' AND ledger = ? AND id NOT IN (SELECT id FROM evidence_seen WHERE ledger = ?)", params: [name, name] },
+        ...lost.map((r) => ({ sql: "UPDATE evidence_entries SET state = 'waiting', why = 'the ledger lost it in a disaster' WHERE id = ?", params: [r.id] })),
+        { sql: "UPDATE evidence_ledgers SET certificate = ? WHERE name = ?", params: [certificate, name] },
       ]);
+      held = anew;
       logEvent("warn", "evidence_ledger_certificate_changed", { ledger: name, certificate_sha256: fingerprint(certificate) }, now());
     }
     open = { ledger, until: now().getTime() + CERTIFICATE_MS };
     return ledger;
   }
 
-  /** Reads what the ledger has taken in since the last look, to its end. Only after it returned is "it is not in there" known. */
-  const readTo = async (): Promise<string | null> => (await sql.first<{ upto: string | null }>("SELECT upto FROM evidence_ledgers WHERE name = ?", [name]))?.upto ?? null;
+  const theFirst = async (): Promise<{ id: string; sha256: string; tx: string } | null> => sql.first("SELECT first_id AS id, first_sha256 AS sha256, first_tx AS tx FROM evidence_ledgers WHERE name = ? AND first_tx IS NOT NULL", [name]);
+  /** Reads what the ledger has taken in since the last look, to its end; in a new process from its beginning. Only after it returned is "it is not in there" known. */
   async function readOn(ledger: Ledger): Promise<void> {
-    const upto = await readTo(), list = await ledger.list(upto);
+    // The one it began with: when the ledger is read anew meanwhile (above), this look adds nothing to that.
+    const into = held, list = await ledger.list(into.upto);
     // No collection of ours in it: right while nothing was ever written, and no answer to build on afterwards.
-    if (!list) { if (upto !== null) throw new LedgerAway("the ledger says it does not have the collection that was written in", 404); return; }
-    for (let i = 0; i < list.length; i += 200) {
-      const part = list.slice(i, i + 200);
-      await sql.batch([
-        ...part.flatMap(seenOf),
-        { sql: "UPDATE evidence_ledgers SET upto = ? WHERE name = ?", params: [part.at(-1)!.transaction, name] },
-      ]);
-    }
+    if (!list) { if (into.upto !== null || (await theFirst())) throw new LedgerAway("the ledger says it does not have the collection that was written in", 404); return; }
+    take(into, list);
+    const [first] = into.first;
+    if (first) await sql.run("UPDATE evidence_ledgers SET first_id = ?, first_sha256 = ?, first_tx = ? WHERE name = ? AND first_tx IS NULL", [first[0], first[1].sha256, first[1].tx, name]);
   }
 
-  const factsIn = (r: Row): Facts => Facts.parse(JSON.parse(r.facts_json));
+  /** The row's facts, when they are of what the row is called and of its company. Another payment's are whole too, and prove that one. */
+  const factsIn = (r: Row): Facts => {
+    const f = Facts.parse(JSON.parse(r.facts_json));
+    if (refOf(f) !== r.ref || kindOf(f) !== r.kind || f.company !== r.tenant_id) throw new OfAnother(`the kept facts are of ${nameOf(f)}`);
+    return f;
+  };
   /** What the ledger has under this entry's id; true when that settles the row. */
   async function there(r: Row, e: Entry): Promise<boolean> {
-    const s = await seen(e.id);
+    const s = seen(e.id);
     if (!s) return false;
     if (s.sha256 === e.sha256) { await change(r, { state: "written", ledger: name, tx: s.tx, why: null, next_at: 0 }); return true; }
     await change(r, { state: "differs", ledger: name, tx: s.tx, why: "the ledger holds another entry for this one, written earlier" });
@@ -256,10 +278,10 @@ export function evidence(d: EvidenceDeps): Evidence {
     }
     // Nobody else's entry may stand before this one, so the list is read until this one is in it. It is asked for again after the
     // write: somebody may have written between this round's look and that.
-    let s = await seen(e.id);
-    if (!s) { await readOn(ledger); s = await seen(e.id); }
+    let s = seen(e.id);
+    if (!s) { await readOn(ledger); s = seen(e.id); }
     if (!s) {
-      const upto = await readTo();
+      const { upto } = held;
       // The list goes on past it without it: after a disaster its number was given to another. It is looked for, and written again.
       if (upto !== null && placeOf(upto) >= placeOf(tx)) { await change(r, { state: "writing", tx: null }); return; }
       await change(r, { tries: r.tries + 1, next_at: later(r.tries), why: "it is written, and the ledger's own list does not go as far as it yet" });
@@ -328,6 +350,16 @@ export function evidence(d: EvidenceDeps): Evidence {
     return by?.ref ? own(by.ref) : null;
   }
 
+  /** Asked by an invoice's name: whether the books give it this payment. What was noted of it is a line in this server's database. Null: it was not asked by one. */
+  async function ledTo(r: Row, called: string): Promise<Step | null> {
+    if (called === r.ref) return null;
+    try {
+      const of = (await hasEngine(r.tenant_id)) ? (await d.engine(r.tenant_id).dossier(called))?.payment.proposal_id : undefined;
+      if (of === r.ref) return { what: "named", ok: true, says: `Purser's books say that ${called} was paid by ${r.ref}` };
+      return { what: "named", ok: null, says: of === undefined ? `Purser's books name no payment for ${called}` : `Purser's books name another payment for ${called} now (${of}), and this is about ${r.ref}: ask for each by its own id` };
+    } catch { return { what: "named", ok: null, says: "Purser's books could not be asked which payment that invoice has" }; }
+  }
+
   /** What the books say today of what was written. */
   async function books(r: Row, f: Facts): Promise<Step> {
     try {
@@ -379,10 +411,11 @@ export function evidence(d: EvidenceDeps): Evidence {
   async function check(tenantId: string, called: string): Promise<Checked | null> {
     const r = await rowOf(tenantId, called);
     if (!r) return null;
-    const answer = (steps: Step[]): Checked => ({ verdict: verdictOf(steps), steps, ref: r.ref, kind: r.kind, transaction: r.tx, ledger: name });
-    let f: Facts;
-    try { f = factsIn(r); } catch { return answer([{ what: "facts", ok: false, says: "the kept facts cannot be read: they were changed since" }]); }
-    const entry = entryOf(f), steps = [factsStep({ facts: f, entry: { ...entry, id: r.id, sha256: r.sha256 } }), await books(r, f)];
+    let f: Facts | null = null;
+    const answer = (steps: Step[]): Checked => ({ verdict: verdictOf(steps), steps, about: f && { what: nameOf(f), company: f.company, ref: refOf(f), terms_sha256: f.schema === "purser.evidence-payment/v1" ? f.terms_sha256 : null }, ref: r.ref, kind: r.kind, transaction: r.tx, ledger: name });
+    try { f = factsIn(r); } catch (e) { return answer([{ what: "facts", ok: false, says: e instanceof OfAnother ? `${e.message}, and not of ${r.ref}: they were put in its place` : "the kept facts cannot be read: they were changed since" }]); }
+    const led = await ledTo(r, called);
+    const entry = entryOf(f), steps = [...(led ? [led] : []), factsStep({ facts: f, entry: { ...entry, id: r.id, sha256: r.sha256 } }), await books(r, f)];
     // Proved in another ledger, which was the setting then. This server asks only the one it has now.
     if (r.state === "proved" && r.ledger !== name) return { ...answer([...steps, { what: "ledger_now", ok: null, says: `it was written in the ledger ${r.ledger ?? ""}, which this server does not ask any more: take the proof's file and check it with that name` }]), ledger: r.ledger ?? "" };
     if (r.state === "differs") return answer([...steps, { what: "ledger_now", ok: false, says: "the ledger holds another entry for this one, written earlier" }]);
@@ -410,8 +443,8 @@ export function evidence(d: EvidenceDeps): Evidence {
     if (!ledger) return answer([...steps, { what: "ledger_now", ok: null, says: why }]);
     try {
       await readOn(ledger);
-      const s = await seen(r.id), ok = s?.sha256 === entry.sha256 && s.tx === got.transactionId;
-      steps.push({ what: "ledger_now", ok, says: ok ? "the ledger holds it today, and nothing earlier for the same one" : "the ledger does not hold it as the first entry for this one" });
+      const s = seen(entry.id), ok = s?.sha256 === entry.sha256 && s.tx === got.transactionId;
+      steps.push({ what: "ledger_now", ok, says: ok ? firstSays(f) : "the ledger does not hold it as the first entry for this one" });
     } catch (e) {
       open = null;
       steps.push(e instanceof AnotherLedger ? { what: "ledger_now", ok: false, says: "the ledger with this name is not the one that was written in" } : { what: "ledger_now", ok: null, says: "the ledger did not answer" });
@@ -423,15 +456,15 @@ export function evidence(d: EvidenceDeps): Evidence {
 
   const json = (body: unknown, more: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...more } });
   const none = () => new ConnectRefused(404, "there is no such proof: a payment has one from a few minutes after it is paid");
-  const SHOWS = "A proof shows that these hashes were taken into a ledger that only grows, and that Purser's books still have the same ones. It does not show that a payment was right, that a bank moved money, when it was, or that nothing was left out. This answer is Purser's own server's. Whoever controls that server can make it say verified, and whoever can also put another ledger in this one's place can make a proof's file that verifies. Against them, note the ledger's name and certificate_sha256 outside Purser now, keep the files of your proofs, and check with those and with the ledger's own list (cloud/scripts/evidenceCheck.ts --fingerprint --read-ledger).";
+  const SHOWS = "A proof shows that these hashes were taken into a ledger that only grows, and that Purser's books still have the same ones. It does not show that a payment was right, that a bank moved money, when it was, or that nothing was left out. This answer is Purser's own server's. Whoever controls that server can make it say verified, and whoever can also put another ledger in this one's place can make a proof's file that verifies. Against them, note the ledger's name, its certificate_sha256 and your company's id outside Purser now, and each payment's id when you approve it; keep the files of your proofs; and check with those and with the ledger's own list (cloud/scripts/evidenceCheck.ts --fingerprint --company --payment --read-ledger). Ask by the payment's own id: an invoice leads to the payment Purser's books name for it today.";
   const routes: Route[] = [
-    { method: "GET", path: "/v1/evidence-ledger", summary: "The company's proofs in an Azure ledger that only grows: for each invoice Purser paid, and for each day its logs went on, whether it waits, is written or is proved. Hashes, ids and times; the newest 500. certificate_sha256 is what to note outside Purser: a proof is held to it later.", need: "read", run: async (c) => {
+    { method: "GET", path: "/v1/evidence-ledger", summary: "The company's proofs in an Azure ledger that only grows: for each invoice Purser paid, and for each day its logs went on, whether it waits, is written or is proved. Hashes, ids and times; the newest 500. ledger, certificate_sha256 and company are what to note outside Purser: a proof is held to them later.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId, of = await sql.first<{ certificate: string }>("SELECT certificate FROM evidence_ledgers WHERE name = ?", [name]);
       const count = await sql.all<{ state: string; n: number }>("SELECT state, COUNT(*) AS n FROM evidence_entries WHERE tenant_id = ? GROUP BY state", [t]), held = await sql.all<{ what: string; why: string | null }>("SELECT what, why FROM evidence_looked WHERE tenant_id = ? AND done = 0 ORDER BY what LIMIT 50", [t]);
       const items = await sql.all("SELECT ref, kind, state, tx AS transaction_id, noted_at, proved_at, why FROM evidence_entries WHERE tenant_id = ? ORDER BY noted_at DESC, ref DESC LIMIT 500", [t]);
-      return json({ ledger: name, certificate_sha256: of ? fingerprint(of.certificate) : null, counts: Object.fromEntries(count.map((x) => [x.state, x.n])), items, not_noted: held, shows: SHOWS });
+      return json({ company: t, ledger: name, certificate_sha256: of ? fingerprint(of.certificate) : null, counts: Object.fromEntries(count.map((x) => [x.state, x.n])), items, not_noted: held, shows: SHOWS });
     } },
-    { method: "GET", path: "/v1/evidence-ledger/{id}", summary: "Checks one proof now (a payment's id, its invoice's, or the ref of a day): against the company's books, the receipt, the certificate Microsoft names for the ledger, and the ledger itself. verdict: verified, not_verified or not_known, with each step in words. It changes nothing in the ledger.", need: "read", run: async (c) => {
+    { method: "GET", path: "/v1/evidence-ledger/{id}", summary: "Checks one proof now (a payment's id, its invoice's, or the ref of a day): against the company's books, the receipt, the certificate Microsoft names for the ledger, and the ledger itself. verdict: verified, not_verified or not_known, with each step in words; about says which payment and which terms that is of. It changes nothing in the ledger.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId;
       if (!(await withinRate(sql, `evidence:${t}`, c.now, { windowSec: 60, max: 20 }))) throw new ConnectRefused(409, "a proof was checked very often just now: wait a minute");
       const r = await check(t, c.params[0]!);
@@ -439,10 +472,15 @@ export function evidence(d: EvidenceDeps): Evidence {
       return json({ ...r, shows: SHOWS });
     } },
     { method: "GET", path: "/v1/evidence-ledger/{id}/proof", summary: "One proof as a file to keep outside Purser: the facts in hashes, the entry and the ledger's receipt. Anyone can check it without Purser (cloud/scripts/evidenceCheck.ts), best against the ledger's certificate as it was noted earlier. No name, amount or account number is in it.", need: "read", run: async (c) => {
-      const r = await rowOf(c.caller!.tenantId, c.params[0]!);
+      const called = c.params[0]!, r = await rowOf(c.caller!.tenantId, called);
       if (!r) throw none();
+      // A file is kept for years under the name it was asked by, so it is not given out about anything else.
+      const led = await ledTo(r, called);
+      if (led && led.ok !== true) throw new ConnectRefused(409, led.says);
       if (r.state !== "proved") throw new ConnectRefused(409, "this proof is not there yet: its receipt has not come");
-      const facts = factsIn(r), proof: Proof = { format: "purser.evidence-proof/v1", ledger: r.ledger!, certificate: r.certificate!, collection: COLLECTION, facts, entry: entryOf(facts), receipt: Receipt.parse(JSON.parse(r.receipt_json!)) };
+      let facts: Facts;
+      try { facts = factsIn(r); } catch { throw new ConnectRefused(409, `what is kept under ${r.ref} is not its own proof: it was changed since`); }
+      const proof: Proof = { format: "purser.evidence-proof/v1", ledger: r.ledger!, certificate: r.certificate!, collection: COLLECTION, facts, entry: entryOf(facts), receipt: Receipt.parse(JSON.parse(r.receipt_json!)) };
       return json(proof, { "content-disposition": `attachment; filename="purser-proof-${r.ref.replace(/[^\w.-]+/g, "_").slice(0, 80)}.json"` });
     } },
   ];

@@ -21,10 +21,13 @@ export const COLLECTION = "purser-evidence-v1";
 
 export const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 const HEX64 = /^[0-9a-f]{64}$/;
-const Hash = z.string().regex(HEX64), Id = z.string().min(1).max(200), Company = z.string().regex(/^t_[A-Za-z0-9_-]{6,64}$/);
+/** A payment's id as Purser gives it (nextProposalId, src/policy/approvals.ts), in the one way it is written: the entry's id is made
+ *  of it, so "P-1001 " or "P-01001" beside "P-1001" would be another payment to the ledger and the same one to a person's eye. */
+export const PAYMENT_ID = /^P-(?:\d{4}|[1-9]\d{4,14})$/;
+const Hash = z.string().regex(HEX64), Id = z.string().regex(/^[\x21-\x7e]{1,200}$/), Company = z.string().regex(/^t_[A-Za-z0-9_-]{6,64}$/);
 
 const PaymentFacts = z.object({
-  schema: z.literal("purser.evidence-payment/v1"), company: Company, proposal_id: Id, kind: Id,
+  schema: z.literal("purser.evidence-payment/v1"), company: Company, proposal_id: z.string().regex(PAYMENT_ID), kind: Id,
   /** SHA-256 of the exact terms: what the passkey signs. */
   terms_sha256: Hash,
   /** What the approval stands on (src/policy/signedApproval.ts), and the hash of each passkey's signed answer. */
@@ -51,6 +54,8 @@ export type Facts = z.infer<typeof Facts>;
 
 /** What the facts are about, by a name a person can type: a proposal's id, or how far each log was. */
 export const refOf = (f: Facts): string => (f.schema === "purser.evidence-payment/v1" ? f.proposal_id : `log-${f.audit?.rows ?? 0}.checkpoint-${f.checkpoint?.n ?? 0}.security-${f.security?.n ?? 0}`);
+/** The same for a person to read, whole: which payment or which logs, and whose. */
+export const nameOf = (f: Facts): string => (f.schema === "purser.evidence-payment/v1" ? `the payment ${f.proposal_id} of the company ${f.company}` : `the logs of the company ${f.company}, as far as ${refOf(f)}`);
 export const kindOf = (f: Facts): "payment" | "logs" => (f.schema === "purser.evidence-payment/v1" ? "payment" : "logs");
 
 export const Entry = z.object({ v: z.literal(ENTRY_VERSION), id: Hash, sha256: Hash }).strict();
