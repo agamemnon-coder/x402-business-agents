@@ -31,7 +31,8 @@ export interface RunDeps {
 
 /** The most that one invoice may cost in AI at the sandbox, in millionths of a dollar (cloud/src/pilotReads.ts PILOT_CLAUDE_CAPS.action_micros). */
 export const ONE_MOST_MICROS = 500_000;
-const MAX_ANSWER = 32 * 1024 * 1024;
+/** The longest answer it takes from the sandbox: more than this is no answer. */
+export const MAX_ANSWER = 32 * 1024 * 1024;
 
 /** The night cannot go on, for a reason the page can say. */
 class Stop extends Error { constructor(readonly why: Why, more = "") { super(more || why); } }

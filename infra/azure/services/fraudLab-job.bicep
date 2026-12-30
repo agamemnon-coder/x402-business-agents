@@ -1,6 +1,6 @@
 // The fraud lab's job (cloud/node-host/azure/fraudLabJob.ts): once a night it attacks this sandbox by its public address and writes
-// down what came of it. One container for a minute or two, with an identity of its own and no volume. Not tried again: a night
-// that broke off is on record as that (infra/azure/services/fraudLab.md).
+// down what came of it. One container that ends when the night is written down, with an identity of its own and no volume. Not
+// tried again: a night that broke off is on record as that (infra/azure/services/fraudLab.md).
 param location string = resourceGroup().location
 param tags object = {
   app: 'purser-cloud'

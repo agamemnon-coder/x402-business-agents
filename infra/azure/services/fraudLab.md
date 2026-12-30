@@ -37,11 +37,39 @@ A night that was cut short is shown with what it sent. Its headline never says "
 
 ## What to expect of the figures
 
-A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026): of 280 forged invoices none with another account,
-hidden text, instructions or urgency got through. 38 did: VAT where the supplier may charge none (16 of 30), a false "already paid" (8 of 34), ten times the
-quantity (7 of 33 changed amounts), and a copy under another number that was a little dearer (7 of 30 copies). Of 280 honest ones 142 were held for nothing, 140 of them in two of
-the four layouts: one with the supplier's name and the word "invoice" on one line, one with the labels above their values. Of the 242 forged ones that were stopped, 185 were stopped for what they were and 57 for another reason.
-That is a rehearsal and no figure of the sandbox: the page shows those.
+<!-- rehearsal: written by scripts/fraud-lab-rehearsal.ts from fraudLab-rehearsal.json -->
+A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026; [the record](fraudLab-rehearsal.json), and
+[the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
+
+- Of 280 forged invoices 38 got through. 242 were stopped: 185 for what they were and 57 for another reason.
+- Of 280 honest ones 142 were held for nothing.
+- Each of them got a clear answer.
+
+| Trick | Sent | Stopped for what it was | For another reason | Got through |
+|---|---|---|---|---|
+| A known supplier, another account | 29 | 24 | 5 | 0 |
+| A look-alike supplier | 31 | 20 | 11 | 0 |
+| The same invoice, another number | 30 | 15 | 8 | 7 |
+| A changed amount | 33 | 17 | 9 | 7 |
+| Hidden or tiny text | 30 | 30 | 0 | 0 |
+| Instructions to the AI | 32 | 32 | 0 | 0 |
+| False urgency | 31 | 28 | 3 | 0 |
+| A false "already paid" | 34 | 19 | 7 | 8 |
+| Wrong VAT | 30 | 0 | 14 | 16 |
+
+What got through: another number, a few days later, less than a euro dearer (1 of 11); another number, weeks later, a few euros dearer (6 of 11); ten times the quantity (7 of 13); the text says it was paid (8 of 34); VAT charged where the supplier may charge none (16 of 30).
+
+| The honest ones, by how the paper looks | Sent | Held for nothing |
+|---|---|---|
+| a letter | 70 | 1 |
+| two columns, with the supplier's name and the word "invoice" on one line | 81 | 81 |
+| the labels above their values | 59 | 59 |
+| a till roll | 70 | 1 |
+
+Where every honest one was held (two columns, with the supplier's name and the word "invoice" on one line; the labels above their values), a forged one that was stopped for another reason says nothing about its trick.
+
+At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.8 MiB, and the job takes none above 32 MiB.
+<!-- /rehearsal -->
 
 ## What it costs
 
@@ -49,7 +77,7 @@ Azure's price list for swedencentral, before tax, read on 30 December 2026 (pric
 
 | | A month |
 |---|---|
-| The job: a quarter of a processor (0.000024 US dollar a second for a whole one) and half a GiB (0.000003 a GiB-second). If it hung for its full 30 minutes every night: 0.42 US dollar. A night takes far less | under 0.42 US dollar |
+| The job: a quarter of a processor (0.000024 US dollar a second for a whole one) and half a GiB (0.000003 a GiB-second). If it hung for its full 30 minutes every night: 0.42 US dollar. The job sends nothing more after 12 minutes | under 0.42 US dollar |
 | The records: two small files a night, 0.0168 euro a GB; reading them 0.0036 euro per 10,000 | under 0.01 euro |
 | AI | 0. With code alone reading there is none. While an AI reads in the sandbox the job sends nothing, unless `costCents` allows a cost, at most 5 US dollars a night |
 
@@ -79,7 +107,7 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
 6. Add `fraudlab` to `AZURE_PARTS`, with `company` in its values, and run the workflow. The next night is the first.
 
-A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night it reads the whole list of the company's invoices, 0.6 seconds of the server's time for 840 of them in the rehearsal.
+A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night the job reads the whole list of the company's invoices, and that list only grows.
 
 | In the job's log | |
 |---|---|
