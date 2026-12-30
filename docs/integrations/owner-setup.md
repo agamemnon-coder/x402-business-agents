@@ -5,8 +5,8 @@
 Purser can now talk to many systems, but a few things you, as the owner of the platform, have to arrange **once**:
 create accounts with Google, Microsoft, GitHub, Apple, Xero, Intuit (QuickBooks) and Exact, fill in the right return addresses
 (redirect URIs), and put the keys you get there into Cloudflare as secrets with `wrangler secret put` (never in git,
-never in a chat). After that, **each customer company itself** does the rest with one click in Purser Cloud,
-Settings: "Connect Xero", paste its own Slack or Teams webhook, link its own Google, Microsoft, GitHub or Apple account to sign
+never in a chat). After that, **each customer company itself** does the rest in Purser Cloud,
+Connections: "Connect Xero", with a sign-in and a consent at Xero, paste its own Slack or Teams webhook, link its own Google, Microsoft, GitHub or Apple account to sign
 in. Each company sees and uses only its own connections; "Your connections" shows per connection: connected, not
 connected, or not available yet (then you have not set it up yet).
 
@@ -28,7 +28,7 @@ Two parts:
 
 1. **One-time platform setup (Purser does this once).** You, as the operator of Purser Cloud, register an app at each
    provider and put its keys in the Worker. Until you do, that connection says "not available yet" for every company.
-2. **What each customer does in Purser Cloud (one click).** Each company connects its own systems in Settings. Nothing
+2. **What each customer does in Purser Cloud (a few steps for each connection).** Each company connects its own systems in Settings. Nothing
    the platform sets up gives one company access to another's.
 
 `<origin>` below is the deployed Purser Cloud address, the Worker's `ORIGIN` (for example `https://cloud.purser.example`).
@@ -219,7 +219,7 @@ Airwallex (connect, `AIRWALLEX_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/
 or Resend with `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
 [real-customers.md](../real-customers.md) and [cloud.md](../cloud.md).
 
-## Part 2: what each customer does in Purser Cloud (one click)
+## Part 2: what each customer does in Purser Cloud
 
 Each company's owner, signed in with their passkey, in **Settings**. "Your connections" at the top shows each one as
 connected, not connected, or not available yet (the platform has not done Part 1 for it).
@@ -235,7 +235,7 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
 | QuickBooks Online | Books, **QuickBooks Online · bills**: download the file and import it in QuickBooks. | none |
-| Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. | 1.0, 1.8 |
+| Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. Best with a separate Exact user that has only the rights it needs. Exact ends a connection that nobody uses for 30 days. | 1.0, 1.8 |
 | Moneybird, Airwallex | Settings, Connect. | as before |
 | Sign in with Google, Microsoft, GitHub, Apple | Each **person**: accept the invite with it, or Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: the provider's button on the sign-in page, **read only**; Face ID raises the same session. **Unlink** at any time. | 1.2, 1.3, 1.4, 1.4b |
 
