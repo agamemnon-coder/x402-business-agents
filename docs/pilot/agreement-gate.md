@@ -254,6 +254,9 @@ check older than a year is only a warning in the log.
 
 ## Not asked here
 
+- **A made-up company of the separate sandbox on Azure** ([azure.md](../azure.md#the-parts), 30 December 2026). There Microsoft keeps the data and no agreement names
+  Microsoft, so the gate is closed for every company, whatever is on record. It opens only for a company that the owner of that sandbox named as made up, and only
+  when it is a sandbox company, which takes test account numbers alone. On Purser Cloud itself there is no such list, and nothing changed.
 - **The public trial (`/try`) and the pilot in 5 minutes.** This is an exception, not a second agreement. The pilot in 5
   minutes, when its switch `pilot_five` is on, takes a visitor's own PDFs, and Claude reads them unless the visitor chose
   the reader without AI. The trial takes a visitor's own file only while its switch `own_upload` is on. No agreement is

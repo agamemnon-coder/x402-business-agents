@@ -10,6 +10,7 @@
 // owner) is not shown, each with its reason below. test/who-gets-your-data.test.ts holds the rules to the register, so a
 // new service cannot be left out. Every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
+import { AZURE, notHere } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
 import { companyClaudeOff, isPilot } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -71,6 +72,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   airwallex: (u, d) => (d.bank === false && !u.airwallex ? "off" : "always"),
   // Claude reads the invoices until the company switches it off; Amazon is the second road to the same models.
   anthropic: claude,
+  // In Cloudflare's place on a host on Azure, and in Anthropic's where its AI reads (./aiReader.ts); a deployment shows only its own.
+  [AZURE]: () => "always",
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
   // Where Cloudflare sends the mail, nothing goes to Resend.
@@ -118,7 +121,7 @@ const placeOf = (p: Provider): Place => (/created in the EU jurisdiction/.test(p
 /** Every service that gets, or could get, this company's data, sorted; the register's own words for what and where. */
 export async function whoGets(sql: Sql, tenantId: string, d: Deployment = {}): Promise<Party[]> {
   const u = await usesOf(sql, tenantId);
-  return PROVIDERS.filter((p) => RULES[p.id]).map((p) => ({ p, group: RULES[p.id]!(u, d) })).map(({ p, group }) => ({
+  return PROVIDERS.filter((p) => RULES[p.id] && !notHere(p.id)).map((p) => ({ p, group: RULES[p.id]!(u, d) })).map(({ p, group }) => ({
     id: p.id, name: p.name, does: p.service, data: (p.data_shared ?? []).filter((x) => x.level === "Restricted" || x.level === "Secret").map((x) => x.what), where: p.location, place: placeOf(p), group,
     ...(group === "on" && CLAUDE.includes(p.id) ? { switch_at: CLAUDE_SWITCH } : {}),
   }));

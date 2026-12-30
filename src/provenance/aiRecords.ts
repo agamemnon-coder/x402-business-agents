@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import type { DB } from "../db/open.js";
+import { readByModel, readFromScan } from "../lib/readBy.js";
 
 export const AI_PROVENANCE_SCHEMA = "purser.ai-provenance/v1" as const;
 export const AI_PROVENANCE_EVENT = "ai.provenance";
@@ -106,13 +107,12 @@ export interface AiProvenanceBundle {
 }
 
 /**
- * The AI steps that shaped this invoice's payment, from the ledger's own rows: its reading (read_by claude:… or
- * claude-scan:…), the Checker's decision and the Payer's proposal when Claude made them. Code's fallback is no AI step.
+ * The AI steps that shaped this invoice's payment, from the ledger's own rows: its reading (when a model
+ * read it: src/lib/readBy.ts), the Checker's decision and the Payer's proposal when Claude made them. Code's fallback is no AI step.
  */
 export function expectedSteps(db: DB, invoice: { id: string; read_by: string }): { step: string }[] {
   const out: { step: string }[] = [];
-  if (invoice.read_by.startsWith("claude:")) out.push({ step: "reader" });
-  if (invoice.read_by.startsWith("claude-scan:")) out.push({ step: "reader.scan" });
+  if (readByModel(invoice.read_by)) out.push({ step: readFromScan(invoice.read_by) ? "reader.scan" : "reader" });
   const byClaude = (event: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(event, invoice.id) as { payload_json: string }[])
     .some((r) => (JSON.parse(r.payload_json) as { source?: unknown }).source === "claude");
   if (byClaude("ap.checker_decided")) out.push({ step: "checker" });

@@ -7,7 +7,7 @@
 # public log. No action of another party beside Harden-Runner: the Azure CLI is on GitHub's runner image.
 #
 # It fails when the sign-in fails, when the identity reaches a resource group other than purser-azure, or when it may not
-# write there (the deploy, which comes later, would fail halfway).
+# build there or not give every role there (the deploy, which comes later, would fail halfway).
 name: azure-check
 on:
   workflow_dispatch:
@@ -68,11 +68,23 @@ jobs:
             echo "::error::it may read $GROUP, not build in it: the role Contributor is missing"
             exit 1
           fi
+          # The foundation gives roles to two identities that it makes itself. A condition ("only these roles, only to these")
+          # cannot name them yet, and Azure's list of what may be done does not say that there is one: the role itself does.
+          me=$(az account get-access-token --query accessToken -o tsv | jq -Rer 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .oid | select(test("^[0-9a-fA-F-]{36}$"))' 2> /dev/null) || { echo "::error::Azure's token does not say who this is, so its roles are not known"; exit 1; }
+          echo "::add-mask::$me"
+          roles=$(az rest --method get --url "https://management.azure.com$id/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope()%20and%20assignedTo('$me')" -o json)
+          # The three ready-made roles that may give any role: Role Based Access Control Administrator, User Access Administrator, Owner.
+          gives=$(jq -r '[.value[].properties | select(.roleDefinitionId | ascii_downcase | test("/(f58310d9-a9f6-439a-9e8d-f62e7b41a168|18d7d88d-d35e-4fb5-a5c3-7773c20a72d9|8e3af657-a8ff-443c-a75c-2fe8c4bcb635)$")) | if (.condition // "") == "" then "any" else "some" end] | if index("any") then "any" else first // "none" end' <<< "$roles")
+          case "$gives" in
+            any) ;;
+            some) echo "::error::it may give only some roles in $GROUP: its role Role Based Access Control Administrator has a condition. docs/azure.md, To deploy, has the commands to give it without one"; exit 1 ;;
+            *) echo "::error::it may build in $GROUP, not give roles there: the role Role Based Access Control Administrator is missing. docs/azure.md, To deploy, has the command"; exit 1 ;;
+          esac
           {
             echo "## Azure answers"
             echo
             echo "- Signed in without a password, as this repository's environment \`azure\`"
-            echo "- Reaches one resource group, \`$GROUP\` ($(az group show --name "$GROUP" --query location -o tsv)), and may build in it"
+            echo "- Reaches one resource group, \`$GROUP\` ($(az group show --name "$GROUP" --query location -o tsv)), and may build in it and give roles there"
             echo "- Resources in it now: $(az resource list --resource-group "$GROUP" --query "length(@)" -o tsv)"
             echo "- Created by this run: nothing"
           } | tee -a "$GITHUB_STEP_SUMMARY"

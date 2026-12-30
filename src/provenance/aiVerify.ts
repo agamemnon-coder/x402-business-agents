@@ -71,7 +71,7 @@ function recordProblem(raw: unknown, i: ProvenanceInput): { code: AiProvenanceCo
   const pq = pqVerifyLeg(level, "provenance", msg, new Uint8Array(Buffer.from(r.pq_sig, "base64url")), new Uint8Array(Buffer.from(key.pq_public_key, "base64url")));
   if (pq === "unavailable") return { code: "pq_unavailable", detail: `ML-DSA is not loaded here: the ${PQ_LEVELS[level].lib} half is not checked, so the record is not accepted` };
   if (!pq) return { code: "bad_signature", detail: "the ML-DSA signature does not verify" };
-  if (r.model !== pin.model) return { code: "model_mismatch", detail: `the record names model ${r.model}; the pinned config gives the ${r.step} step ${pin.model}` };
+  if (r.model !== pin.model && !pin.also?.includes(r.model)) return { code: "model_mismatch", detail: `the record names model ${r.model}; the pinned config gives the ${r.step} step ${pin.model}` };
   if (r.template.id !== pin.template.id || r.template.sha256 !== pin.template.sha256) return { code: "template_mismatch", detail: `template ${r.template.id} ${r.template.sha256.slice(0, 12)}… is not this code's (${pin.template.id} ${pin.template.sha256.slice(0, 12)}…)` };
   if (r.input_sha256 !== i.invoiceDocSha256) return { code: "input_hash_mismatch", detail: "the record's input is not this payment's document" };
   if (i.documentSha256 !== null && r.input_sha256 !== i.documentSha256) return { code: "input_hash_mismatch", detail: "the record's input hash does not match the stored document" };
@@ -101,7 +101,7 @@ export function verifyAiProvenance(i: ProvenanceInput): ProvenanceVerdict {
     });
   }
   for (const e of i.expected) {
-    if (!passing.has(e.step) && !checks.some((c) => c.step === e.step && !c.ok)) checks.push({ step: e.step, ok: false, code: "missing_record", detail: `the ledger shows a ${e.step} step by Claude, and no provenance record for it` });
+    if (!passing.has(e.step) && !checks.some((c) => c.step === e.step && !c.ok)) checks.push({ step: e.step, ok: false, code: "missing_record", detail: `the ledger shows a ${e.step} step by a model, and no provenance record for it` });
   }
   if (i.documentSha256 === null) checks.push({ step: "document", ok: true, code: null, detail: "the stored document is not here: the input hashes are checked against the invoice's recorded hash only", unchecked: true });
   if (i.chain === null) checks.push({ step: "chain", ok: true, code: null, detail: "the company's whole chain is not here: each record's place in it is not checked", unchecked: true });

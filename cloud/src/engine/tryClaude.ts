@@ -7,7 +7,7 @@ import { readSwitches } from "../try/switches.js";
 import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { aiTeller } from "../aiOutage.js";
-import { claudeAccess, readerModels } from "./claudeAccess.js";
+import { claudeAccess, readerModels, type OtherReader } from "./claudeAccess.js";
 import { allowanceFor, companyClaudeOff, isKeyCompany, isPilot, keySwitches, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
 import { isPilotFive, PILOT_FIVE_READS, PILOT_FIVE_READS_USED, trialSwitches } from "../try/pilotFiveCompany.js";
 
@@ -15,7 +15,7 @@ import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
 import type { AiChainEnv } from "../../../src/lib/aiChain.js";
 
 /** The deployment's Claude settings; the AI_BEDROCK_* vars and AWS_BEARER_TOKEN_BEDROCK only matter where the owner set them (src/lib/aiChain.ts). */
-export interface TryClaudeEnv extends AiChainEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string }
+export interface TryClaudeEnv extends AiChainEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string; OTHER_READER?: OtherReader | undefined }
 
 /**
  * 12 Dec (the pilot programme, ../pilotReads.ts): a pilot company reads under its own pool ("pilot") and caps, so its
@@ -35,7 +35,7 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
   // A trial: its own pool and caps (TRIAL_CLAUDE_CAPS), never the pilot programme's.
   // A row that cannot be read throws here, and the reservation is refused (fail closed): the parser reads.
   const allowance = async (): Promise<ReadAllowance | null> => (await isPilotFive(sql, tenantId)) ? { limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED } : allowanceFor(sql, tenantId);
-  const access = claudeAccess({
+  const access = claudeAccess({ other: env.OTHER_READER,
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), chain: env, sql, tenantId,
     models: () => readerModels(known),
     // Refused because of the key or the bill: one row for the owner's health answer and alarm (../aiOutage.ts).

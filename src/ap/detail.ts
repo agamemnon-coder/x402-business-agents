@@ -6,6 +6,8 @@
 import { batchesOf } from "../policy/batchLines.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
+import { reviewIsAi } from "../lib/aiMark.js";
+import { aiName, modelIn } from "../lib/readBy.js";
 import { payableCurrency } from "../payouts/routes.js";
 import { readRationale, type PaymentRationale } from "../payouts/rationale.js";
 import { readDoc } from "./docStore.js";
@@ -125,8 +127,8 @@ export function timeline(db: DB, id: string): TimelineRow[] {
       const what = to === "ready" && s("from") === "waiting_cfo" ? "Ready to pay again" : word(to);
       out.push({ at: r.ts, what, detail: s("reason"), by: r.actor === "human" ? "a person" : r.actor === "awx-executor" ? "Airwallex" : "Purser", kind: to === "ready" && s("from") === "waiting_cfo" ? "ready_again" : "status", vars: { status: to, reason: s("reason") } });
     } else if (r.event === "ap.review_note") {
-      const by = s("by");
-      out.push({ at: r.ts, what: "Note written", detail: by.startsWith("claude:") ? `by ${by.slice("claude:".length)} (advisory)` : "by Purser's code", by: by.startsWith("claude:") ? "Claude" : "Purser", kind: "note", vars: { model: by.startsWith("claude:") ? by.slice("claude:".length) : "" } });
+      const by = s("by"), model = reviewIsAi(by) ? modelIn(by) : "";
+      out.push({ at: r.ts, what: "Note written", detail: model ? `by ${model} (advisory)` : "by Purser's code", by: model ? aiName(by) : "Purser", kind: "note", vars: { model } });
     } else if (r.event === "ap.corrected") {
       const n = Array.isArray(p.fields) ? p.fields.length : 0;
       out.push({ at: r.ts, what: p.typed === true ? "Typed by a person" : "Corrected by a person", detail: `by ${s("by")}: ${n} ${n === 1 ? "field" : "fields"}`, by: "a person", kind: p.typed === true ? "typed" : "corrected", vars: { by: s("by"), n: String(n) } });

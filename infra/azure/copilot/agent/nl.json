@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.31/MicrosoftTeams.Localization.schema.json",
+  "name.short": "Purser",
+  "name.full": "Purser: vraag naar je facturen",
+  "description.short": "Vraag hoe je inkoopfacturen en betalingen ervoor staan. Hij leest alleen.",
+  "description.full": "Vraag in Microsoft 365 Copilot welke inkoopfacturen nog openstaan, wat op een handtekening wacht, waarom een factuur is tegengehouden, wat er is betaald en hoeveel geld er is. De antwoorden komen uit de Purser van je eigen bedrijf. De agent leest alleen: hij kan niets goedkeuren, voorstellen of betalen. Dat doe je zelf in Purser, met je passkey. Alleen testgeld.",
+  "localizationKeys": {
+    "agent_name": "Purser",
+    "agent_description": "Vertelt hoe de inkoopfacturen en betalingen van je bedrijf er in Purser voor staan. Hij leest alleen: goedkeuren en betalen doe je zelf in Purser.",
+    "action_description": "Leest je facturen en betalingen in Purser. Kan niets goedkeuren of betalen.",
+    "ask_open_title": "Nog open",
+    "ask_open": "Welke facturen staan nog open?",
+    "ask_waiting_title": "Wacht op een handtekening",
+    "ask_waiting": "Wat wacht er op een handtekening?",
+    "ask_stopped_title": "Tegengehouden, en waarom",
+    "ask_stopped": "Welke facturen zijn tegengehouden, en waarom?",
+    "ask_due_title": "Deze week te betalen",
+    "ask_due": "Hoeveel moet er binnen zeven dagen betaald worden, en zijn we ergens te laat mee?",
+    "ask_paid_title": "Deze maand betaald",
+    "ask_paid": "Wat is er deze maand betaald?",
+    "ask_cash_title": "Geld",
+    "ask_cash": "Hoeveel geld hebben we, en wat verwachten we de komende vier weken?"
+  }
+}

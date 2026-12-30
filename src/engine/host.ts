@@ -1010,7 +1010,7 @@ export class EngineHost {
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
     passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string; /** Its model is reported unsafe: it approves nothing new (src/passkey/modelStatus.ts). */ model_stopped?: ModelStopped; /** The approval key that confirmed it, in its cooling-off, is of such a model by now. */ confirmer_stopped?: true; /** No post-quantum key can be bound to it (src/passkey/pqLeg.ts legRefusal), where payments need one. */ no_leg?: true }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
-    reader: "claude" | "parser";
+    reader: "claude" | "azure" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
     agents: "live" | "code";
     /**
@@ -1077,7 +1077,7 @@ export class EngineHost {
       ...((r) => (r ? { pq_recovery: r } : {}))(openLegRecovery(db, now)),
       balances: Object.fromEntries(Object.entries(balances).map(([currency, b]) => [currency, fromCents(b?.availableCents ?? 0)])),
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
-      reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
+      reader: claude.on ? this.deps.claude?.by ?? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
       // A person's stop (src/policy/personStop.ts), only while it stands: nothing is paid until an approval passkey lifts it.
       ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),

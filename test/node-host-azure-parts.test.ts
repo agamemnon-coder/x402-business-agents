@@ -1,0 +1,158 @@
+// The parts of Azure's on the Node host as one (cloud/node-host/azure/parts.ts): a part half set keeps the server from starting, and
+// everything that is wrong is said at once and never a value; a part that does not start leaves the others and the server as they
+// are; without the notices the mailboxes get their own clock; and Copilot is not left out quietly. No network.
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
+import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
+import { azureParts, readAll, readParts, type PartsStart } from "../cloud/node-host/azure/parts.js";
+import { TEAMS_NAMES } from "../cloud/node-host/azure/teamsSettings.js";
+import { fileD1 } from "../cloud/node-host/d1.js";
+import { keepOnly, MADE_UP, SettingsRefusedHere } from "../cloud/node-host/settings.js";
+import { ROUTES } from "../cloud/src/app.js";
+import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
+import { d1Sql, type D1Like } from "../cloud/src/store.js";
+import { SETTINGS_TEXT } from "./fakes/azure.js";
+import { SETTINGS } from "./support/nodeHttpHost.js";
+
+const ID = "11111111-2222-4333-8444-555555555555", SECRET = "hunter2-hunter2-hunter2", WORD = Buffer.alloc(32, 7).toString("base64");
+/** Each part's settings, whole. */
+const WHOLE = {
+  readers: { AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: ID },
+  monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
+  copilot: { [COPILOT_NAME]: "on" },
+  m365: { [M365_NAMES.tenant]: ID, [M365_NAMES.client]: ID, [M365_NAMES.secret]: SECRET },
+  teams: { [TEAMS_NAMES.tenant]: ID, [TEAMS_NAMES.client]: ID, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot" },
+  mail: { AZURE_MAIL_CONTAINER: "https://pursermailtest.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-test.servicebus.windows.net", AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: ID },
+  events: { AZURE_EVENTS_URL: "https://purser-events-x.azurewebsites.net", AZURE_EVENTS_BUS: "purser-mail-test.servicebus.windows.net", AZURE_EVENTS_IDENTITY: ID, AZURE_EVENTS_STATE: WORD },
+};
+const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE));
+const problems = (run: () => unknown): string[] => { try { run(); return []; } catch (e) { if (!(e instanceof SettingsRefusedHere)) throw e; return e.problems; } };
+
+describe("the settings of all of them", () => {
+  it("none: all off; whole: all on, and the server knows every name", () => {
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, monitor: null, copilot: false, m365: null, teams: null, mail: null, events: null, madeUp: [] });
+    const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
+    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
+    expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
+    // The first start answers nobody and reads none of them.
+    expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
+  });
+
+  it.each(Object.entries(WHOLE).filter(([, s]) => Object.keys(s).length > 1).flatMap(([part, s]) => Object.keys(s).filter((n) => n !== TEAMS_NAMES.notices).map((n) => [part, n] as const)))("%s without %s: refused, and that one is named", (part, name) => {
+    const env = { ...SETTINGS, ...WHOLE.m365, ...WHOLE[part as keyof typeof WHOLE], [name]: "" }, said = problems(() => readAll(env, { serves: true }));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(new RegExp(`${name}\\b.* is not set`));
+  });
+
+  it("everything wrong with the server and with every part is said at once, by name and never by value", () => {
+    const said = problems(() => readAll({ ...SETTINGS, SESSION_SECRET: "", ...ALL, AZURE_MAIL_BUS: SECRET, AZURE_MIAL_DOMAIN: SECRET, AZURE_MONITOR_RULE: SECRET, [COPILOT_NAME]: SECRET, [TEAMS_NAMES.tenant]: SECRET, [M365_NAMES.client]: SECRET, AZURE_EVENTS_STATE: SECRET, AZURE_READERS: `{"openai": "${SECRET}"}`, [MADE_UP]: `Bakery ${SECRET}!` }, { serves: true }));
+    for (const n of ["SESSION_SECRET", "AZURE_MAIL_BUS", "AZURE_MIAL_DOMAIN is no setting of this server", "AZURE_MONITOR_RULE", COPILOT_NAME, TEAMS_NAMES.tenant, M365_NAMES.client, "AZURE_EVENTS_STATE", "AZURE_READERS", MADE_UP]) expect(said.join("\n"), n).toContain(n);
+    expect(said.join("\n")).not.toContain("hunter2");
+  });
+
+  it("notices of mailboxes there are none of; readers that would never be asked", () => {
+    expect(problems(() => readParts(WHOLE.events))).toEqual(["AZURE_EVENTS_* is set and PURSER_AZURE_M365_* is not: there is no mailbox to hear of"]);
+    // With Microsoft 365 half set it is that which is said, once.
+    expect(problems(() => readParts({ ...WHOLE.events, ...WHOLE.m365, [M365_NAMES.tenant]: "" }))).toEqual([`${M365_NAMES.tenant} is not set (the directory's id, or organizations)`]);
+  });
+});
+
+describe("as the server runs them", () => {
+  const said: Record<string, unknown>[] = [], n = ROUTES.length;
+  let file: Database.Database, broken: RegExp | null, asked: string[];
+  const events = (e: string) => said.filter((l) => l.event === e);
+  /** The cloud's database, as far as they need it at a start; what matches `broken` fails. */
+  const world = (): PartsStart => {
+    const db = fileD1(file, () => undefined), D: D1Like = { ...db, prepare: (q) => { if (broken?.test(q)) throw new Error("the disk is gone"); asked.push(q); return db.prepare(q); }, batch: (s) => db.batch(s), exec: (q) => db.exec(q) };
+    return { worker: { email: async () => undefined, queue: async () => undefined }, bindings: { DB: D, ORIGIN: "https://x.example", OAUTH_TOKEN_KEY: SETTINGS.OAUTH_TOKEN_KEY, ENGINE: {} } as never, sql: d1Sql(D), ledgers: () => [] };
+  };
+  const only = (...parts: (keyof typeof WHOLE)[]) => azureParts(readParts(Object.assign({}, ...parts.map((p) => WHOLE[p])) as Record<string, string>));
+  beforeEach(() => {
+    said.length = 0; asked = []; broken = null;
+    file = new Database(":memory:");
+    file.exec("CREATE TABLE tenants (id TEXT, slug TEXT, closed_at TEXT, language TEXT); CREATE TABLE users (tenant_id TEXT, id TEXT, erased_at TEXT, role TEXT, language TEXT); CREATE TABLE people_access (tenant_id TEXT, user_id TEXT, deactivated_at TEXT); CREATE TABLE platform_freeze (id INTEGER)");
+    vi.stubEnv("IDENTITY_ENDPOINT", "http://127.0.0.1:9/token"); vi.stubEnv("IDENTITY_HEADER", "h");
+    for (const k of ["log", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation((l: string) => { try { said.push(JSON.parse(l) as Record<string, unknown>); } catch { /* not a line of ours */ } });
+  });
+  afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("all but Copilot, in their order, and all of them stop", async () => {
+    const run = await only("readers", "monitor", "m365", "teams", "mail", "events").start(world());
+    expect(said.map((l) => String(l.event)).filter((e) => /_on$|_off$|_beat$/.test(e) && e !== "azure_monitor_beat")).toEqual(["azure_readers_off", "m365_on", "teams_on", "events_on"]);
+    expect(events("azure_part_not_started")).toEqual([]);
+    // Teams keeps the card of Microsoft 365, so it came after it.
+    expect(MORE_IN_CONSOLE.connections).toContain("teamsOwnCard");
+    expect(MORE_IN_CONSOLE.connections.length).toBeGreaterThan(10_000);
+    const t = Date.now();
+    await run.stop();
+    expect(Date.now() - t).toBeLessThan(5_000);
+  }, 30_000);
+
+  it("one that does not start is said, with the others running and the server going on", async () => {
+    broken = /m365_|teams_/;
+    const run = await only("monitor", "m365", "teams", "mail").start(world());
+    expect(events("azure_part_not_started").map((l) => l.part)).toEqual(["m365", "teams"]);
+    expect(ROUTES.length).toBe(n);
+    await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
+    await run.stop();
+  }, 30_000);
+
+  it("one that did not start is said again once an hour, so its alarm stays up, until the server stops", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    broken = /m365_/;
+    const run = await only("m365").start(world()), times = () => events("azure_part_not_started").length;
+    expect(times()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+    expect(times()).toBe(3);
+    await run.stop();
+    await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+    expect(times()).toBe(3);
+  });
+
+  it("the notices do not start: the mailboxes are looked at by their own clock, every two minutes, or no invoice would come in", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    broken = /azure_mailbox_subscriptions/;
+    const run = await only("m365", "events").start(world());
+    expect(events("azure_part_not_started")).toMatchObject([{ part: "events" }]);
+    const looks = () => asked.filter((q) => /DELETE FROM m365_connections/.test(q)).length;
+    expect(looks()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await vi.waitFor(() => { expect(looks()).toBe(1); });
+    await run.stop();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(looks()).toBe(1);
+  });
+
+  it("with the notices, theirs is the only clock", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const run = await only("m365", "events").start(world()), looks = () => asked.filter((q) => /DELETE FROM m365_connections/.test(q)).length;
+    await vi.waitFor(() => { expect(looks()).toBe(1); });
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(looks()).toBe(1);
+    await run.stop();
+  });
+
+  it("Copilot without one of the routes it limits: nothing starts, since its token would have more than it may", async () => {
+    const at = ROUTES.findIndex((r) => r.method === "POST" && r.path === "/mcp"), [mcp] = ROUTES.splice(at, 1);
+    try { await expect(only("copilot", "monitor").start(world())).rejects.toThrow(/POST \/mcp/); } finally { ROUTES.splice(at, 0, mcp!); }
+  });
+
+  it("readers that are named and may not be asked: the parser reads, the log says why, and the pages still name who keeps the data", () => {
+    const a = only("readers");
+    expect(events("azure_readers_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
+    expect(a.elsewhere().reader).toBeNull();
+    expect(a.elsewhere().named("Cloudflare")).toBe("Microsoft Azure");
+    // One function, asked twice: the Worker and the engines are given the same one (../cloud/src/aiReader.ts refuses two).
+    expect(a.elsewhere).toBe(a.elsewhere);
+  });
+
+  it("the identity is asked with what is in the environment before it is emptied; without one, a part that needs it keeps the server from starting", async () => {
+    const env = { ...process.env, ...SETTINGS } as Record<string, string | undefined>, { s } = readAll(SETTINGS, { serves: true });
+    keepOnly(env, s);
+    expect([env.IDENTITY_ENDPOINT, env.IDENTITY_HEADER]).toEqual([undefined, undefined]);
+    vi.stubEnv("IDENTITY_ENDPOINT", "");
+    expect(() => only("mail")).toThrow(/no managed identity/);
+    expect(() => only()).not.toThrow();
+  });
+});

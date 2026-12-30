@@ -27,12 +27,21 @@ for (const [word, n] of Object.entries(w.fails ?? {})) if (n > 0 && line.include
 if (line.startsWith("group list")) done(w.groups ?? "purser-azure");
 if (line.startsWith("group show")) done(w.groupIs ?? SUB);
 if (line.startsWith("resource list") && line.includes("containerApps")) done(String(w.servers ?? (w.app ? 1 : 0)));
-if (line.startsWith("resource list")) done(after("--resource-type").endsWith("vaults") ? "purser-tail123" : "pursertail123");
+// What stands there of a part: each piece has the part's name as a tag.
+if (line.startsWith("resource list") && line.includes("tags.part")) done((w.pieces ?? []).join("\n"));
+if (line.startsWith("resource list")) done(after("--query").startsWith("[?starts_with") ? (w.kek ? "purser-kek-tail123" : "") : after("--resource-type").endsWith("vaults") ? "purser-tail123" : "pursertail123");
 if (line.startsWith("acr repository list")) done((w.repositories ?? []).join("\n"));
 if (line.startsWith("acr repository delete")) { w.repositories = w.repositories.filter((r) => r !== after("--repository")); done(); }
 if (line.startsWith("acr login")) done("registry-token");
 if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? [] });
+// The newest foundation; nothing at all when none was made.
+if (line.startsWith("deployment group list")) done(w.kek && !w.behind ? { registry: { value: "pursertail123" }, vaultKey: { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${Object.keys(w.kek)[0]}` } } : "");
 if (line.startsWith("deployment group")) {
+  if (args[2] === "show") done(w.outputs === undefined ? { settings: { value: [] }, secrets: { value: [] } } : w.outputs);
+  const one = args[2] === "create" && /purser-(parts|foundation)-/.exec(after("--name") ?? "")?.[1];
+  if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
+  if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
+  if (args[2] === "create" && line.includes("jobs.json")) w.jobsGiven = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about ${SUB}/x"}`);
   const template = after("--template-file");
   if (args[2] === "create" && template.endsWith("app.json")) {
@@ -48,6 +57,8 @@ if (line.startsWith("deployment group")) {
 if (args[0] === "rest") {
   const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];
   const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"${SUB}"}})`, 3);
+  // What lies in a vault: nobody has seen yet how Azure's management says that it does not. "missing" is that answer, a 404 without any body unless a test says otherwise.
+  const notInVault = () => fail(w.missing ?? "ERROR: Not Found", 3);
   // An address without a group in it is a 404 too, and says nothing about what is in the group.
   if (!after("--url").includes(SUB)) fail(`ERROR: Not Found({"error":{"code":"InvalidResourceType","message":"no such type"}})`);
   if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
@@ -68,7 +79,15 @@ if (args[0] === "rest") {
     if (d.asked) { w.app ??= { revisions: {} }; w.app.changing = 2; w.app.then = d.makes; }
     done();
   }
-  if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notFound(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` } }); }
+  if (/vaults\/purser-kek-tail123\/keys$/.test(path)) list([{ name: "settings-0" }, { name: "settings-1" }]);
+  if ((m = /keys\/([^/]+)\/versions$/.exec(path))) list(m[1] === "settings-1" ? Object.keys(w.kek ?? {}).map((name) => ({ name })) : [{ name: "0".repeat(32) }]);
+  if ((m = /keys\/([^/]+)\/versions\/([^/]+)$/.exec(path))) { const k = m[1] === "settings-1" ? w.kek?.[m[2]] : undefined; if (!k) notInVault(); done({ properties: { attributes: { enabled: k === "on" }, keyUriWithVersion: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${m[2]}` } }); }
+  // As in Microsoft's example of this list: no tags.
+  if (/vaults\/purser-tail123\/secrets$/.test(path)) list(w.listed ?? Object.keys(w.keys ?? {}).filter((name) => w.keys[name]).map((name) => ({ name })));
+  if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notInVault(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` }, tags: w.tags?.[m[1]] }); }
+  if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-server") done({ properties: { principalId: w.principal ?? "33333333-3333-4333-8333-333333333333" } });
+  if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
+  if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();
@@ -79,7 +98,7 @@ if (args[0] === "rest") {
   if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
   if (!w.app) notFound();
   if (/containerApps\/purser$/.test(path) && w.app.changing) { if (--w.app.changing === 0 && w.app.then) w.app.revisions[w.app.then] = { active: true, replicas: 1, health: "Healthy" }; done({ properties: { provisioningState: "InProgress" } }); }
-  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
+  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", template: { containers: [{ env: w.app.given?.vaultKey ? [{ name: "PURSER_AZURE_VAULT_KEY", value: w.app.given.vaultKey.value }] : [] }] }, configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
   if ((m = /revisions\/([^/]+)\/deactivate$/.exec(path))) { w.app.revisions[m[1]].active = false; done(); }
   if ((m = /revisions\/([^/]+)\/replicas$/.exec(path))) {
     const r = w.app.revisions[m[1]];

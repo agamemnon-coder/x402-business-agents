@@ -1,0 +1,7 @@
+// No sign of life: the server writes one line every five minutes, and none came. Without any line this still answers one row.
+ContainerAppConsoleLogs
+| where ContainerAppName == 'purser' and Log contains 'azure_monitor_beat'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_beat'
+| summarize beats = count()
+| where beats == 0

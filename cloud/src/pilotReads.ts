@@ -24,6 +24,7 @@
 // Nothing here moves money or approves anything; amounts are micro-USD of Claude's cost at list price.
 import type { ClaudeAccess } from "../../src/engine/budget.js";
 import { companyMode } from "./pilot.js";
+import { named } from "./aiReader.js";
 import type { Sql } from "./store.js";
 
 /** The reads of Claude a pilot company has. */
@@ -259,6 +260,6 @@ export async function claudeReadsView(sql: Sql, tenantId: string): Promise<Claud
   return {
     used, allowance: PILOT_CLAUDE_READS, remaining: Math.max(0, PILOT_CLAUDE_READS - used), percent: Math.min(100, Math.floor((used * 100) / PILOT_CLAUDE_READS)),
     practice: { used: Number(rows.find((r) => r.reader === "claude")?.p ?? 0), at_most: PILOT_CLAUDE_READS - OWN_RESERVED },
-    parser_only: parser, after_allowance: after.map((r) => ({ doc: r.doc, at: r.started_at, reason: r.reason ?? ALLOWANCE_USED })),
+    parser_only: parser, after_allowance: after.map((r) => ({ doc: r.doc, at: r.started_at, reason: named(r.reason ?? ALLOWANCE_USED) })),
   };
 }

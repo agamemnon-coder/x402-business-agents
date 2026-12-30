@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f150c594-8599-5f5c-a153-ed8eeb0481ed",
+  "serialNumber": "urn:uuid:7df43e4d-7747-5f30-acde-b97cf315d2f9",
   "version": 1,
   "metadata": {
     "component": {
@@ -255,6 +255,9 @@
             "location": "src/crypto/frost/frost.ts"
           },
           {
+            "location": "src/crypto/kek/azureVaultKek.ts"
+          },
+          {
             "location": "src/crypto/lms/hss.ts"
           },
           {
@@ -328,6 +331,9 @@
           },
           {
             "location": "src/erp/source.ts"
+          },
+          {
+            "location": "src/evals/azureReaders.ts"
           },
           {
             "location": "src/evals/heldout/generate.ts"
@@ -3864,6 +3870,9 @@
             "location": "src/crypto/kek/awsKmsKek.ts"
           },
           {
+            "location": "src/crypto/kek/azureVaultKek.ts"
+          },
+          {
             "location": "src/crypto/kek/gcpKmsKek.ts"
           }
         ]
@@ -3911,6 +3920,9 @@
         "occurrences": [
           {
             "location": "src/attest/tpm2.ts"
+          },
+          {
+            "location": "src/crypto/kek/azureVaultKek.ts"
           },
           {
             "location": "src/icc/auth.ts"
@@ -4229,6 +4241,9 @@
           },
           {
             "location": "src/crypto/frost/frost.ts"
+          },
+          {
+            "location": "src/crypto/kek/azureVaultKek.ts"
           },
           {
             "location": "src/crypto/kek/gcpKmsKek.ts"

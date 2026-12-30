@@ -1,0 +1,93 @@
+// The Teams card on the console's Connections page (cloud/node-host/azure/teamsCard.ts): alone, and beside Microsoft 365's. Without a host
+// that switches it on the page has nothing of it (cloud/src/console.ts MORE_IN_CONSOLE), so the live product is as it was.
+import { gzipSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { M365_CARD_JS } from "../cloud/node-host/azure/m365Card.js";
+import { teamsCard } from "../cloud/node-host/azure/teamsCard.js";
+import { SAYS } from "../cloud/node-host/azure/teamsWords.js";
+import { consolePage, MORE_IN_CONSOLE } from "../cloud/src/console.js";
+import { PORTAL_BUDGET } from "../cloud/src/parts/budget.js";
+import { cutPage } from "../cloud/src/parts/page.js";
+import { buttons, byId, me, no, ok, openConsole, press, settle, tags } from "./support/consoleRun.js";
+import type { FakeElement } from "./support/fakeDom.js";
+import type { PageAnswer } from "./support/pageScript.js";
+
+const page = () => consolePage("PORTAL-NONCE", { origin: "https://app.example.invalid", rpId: "app.example.invalid", mailDomain: "", engine: true } as never);
+beforeEach(() => { MORE_IN_CONSOLE.connections = teamsCard(""); });
+afterEach(() => { MORE_IN_CONSOLE.connections = ""; });
+
+const NOTICES = { on: false, quiet_from: "19:00", quiet_to: "07:30", summary_at: "08:00", trouble: null, sent_at: null };
+const OFF = { me: null, others: [], notices: NOTICES }, ME = { user: "u_anna", name: "Anna", account: "anna@made-up.example", tied_at: "2026-11-08T12:00:00Z", until: "2027-02-06T12:00:00Z" };
+const ON = { me: ME, others: [{ ...ME, user: "u_carla", name: "Carla <img>", account: null }], notices: { ...NOTICES, on: true } };
+type Card = (m: object, q?: URLSearchParams) => Promise<FakeElement>;
+const OWNER = { kind: "session", role: "owner" };
+async function card(state: () => unknown, o: { lang?: "en" | "nl"; m?: object; q?: URLSearchParams; answers?: Record<string, (body?: string) => PageAnswer> } = {}): Promise<{ card: FakeElement; asked: string[] }> {
+  const asked: string[] = [];
+  const { f } = openConsole<{ f: Card }>("{f:moreConnections}", (method, path, body) => {
+    if (/teams|m365/.test(path)) asked.push(`${method} ${path}${body ? ` ${body}` : ""}`);
+    const own = o.answers?.[`${method} ${path}`];
+    if (own) return own(body);
+    if (path === "/v1/me") return me();
+    if (path === "/v1/teams") return ok(state());
+    return undefined;
+  }, { lang: o.lang ?? "en" });
+  const el = await f(o.m ?? OWNER, o.q);
+  await settle();
+  return { card: el, asked };
+}
+
+it("no host switches it on: not one letter of it on the page; with it, it loads with the Connections page only", async () => {
+  MORE_IN_CONSOLE.connections = "";
+  for (const word of ["teamsOwnCard", "TEAMS_W", "Purser in Teams"]) expect(page(), word).not.toContain(word);
+  MORE_IN_CONSOLE.connections = teamsCard("");
+  const p = await cutPage(page());
+  expect(String(p.shell.nl.body)).not.toContain("teamsOwnCard");
+  expect([...p.late].filter(([, f]) => String(f.nl.body).includes("function teamsOwnCard"))).toHaveLength(1);
+  expect(gzipSync(teamsCard(""), { level: 9 }).length).toBeLessThan(PORTAL_BUDGET.screen);
+}, 60_000);
+it("beside Microsoft 365's card: both are there, each with its own answers, and putting it there twice adds nothing", async () => {
+  MORE_IN_CONSOLE.connections = teamsCard(M365_CARD_JS);
+  expect(teamsCard(MORE_IN_CONSOLE.connections)).toBe(MORE_IN_CONSOLE.connections);
+  const { card: el } = await card(() => OFF, { answers: { "GET /v1/m365": () => no(502, "Microsoft did not answer as expected; try again in a few minutes"), "GET /v1/alerts": () => ok({ targets: [] }) } });
+  expect(byId(el, "m365")).toBeTruthy(); expect(byId(el, "teams")).toBeTruthy();
+  const p = await cutPage(page());
+  expect([...p.late].filter(([, f]) => String(f.nl.body).includes("function teamsOwnCard"))).toHaveLength(1);
+}, 60_000);
+
+describe("the card", () => {
+  it("nobody but a signed-in owner or CFO sees it", async () => {
+    for (const m of [{ kind: "key", role: "owner" }, { kind: "session", role: "accountant" }, { kind: "session", role: "clerk" }, { ...OWNER, demo: true }]) expect((await card(() => OFF, { m })).asked, JSON.stringify(m)).toEqual([]);
+    expect((await card(() => OFF, { m: { kind: "session", role: "cfo" } })).asked).toEqual(["GET /v1/teams"]);
+  });
+  it("not tied: says what Teams will show and that nothing there approves; no message can be switched on yet", async () => {
+    const { card: el } = await card(() => OFF);
+    expect(buttons(el)).toEqual(["Tie my Teams account"]);
+    expect(el.textContent).toContain("Nothing in Teams can approve a payment");
+    expect(el.textContent).toContain("No account number, no invoice");
+  });
+  it("tied: until when, one switch for the messages, and an owner can end somebody else's", async () => {
+    let state: object = ON;
+    const { card: el, asked } = await card(() => state, { answers: { "POST /v1/teams/notices": () => { state = { ...ON, notices: NOTICES }; return ok(state); }, "DELETE /v1/teams/tie/u_carla": () => { state = { ...ON, others: [] }; return ok(state); } } });
+    expect(buttons(el)).toEqual(["Save", "Switch messages off", "Tie again", "Untie", "Untie"]);
+    expect(el.textContent).toContain("Carla <img>");
+    await press(tags(el, "button").find((b) => b.textContent === "Switch messages off"));
+    expect(asked.at(-1)).toBe('POST /v1/teams/notices {"on":false}');
+    expect(buttons(el)).toContain("Switch messages on");
+  });
+  it("what Teams could not do is said, in the reader's own language", async () => {
+    const { card: el } = await card(() => ({ ...ON, notices: { ...NOTICES, on: true, trouble: "not_there" } }), { lang: "nl" });
+    expect(el.textContent).toContain("Teams kan je niet bereiken. Zet eerst de app van Purser in Teams");
+  });
+  it("a server without a bot shows no messages at all", async () => {
+    expect((await card(() => ({ ...ON, notices: null }))).card.textContent).not.toContain("Messages");
+  });
+  it("back from Microsoft it finishes once; refused there, nothing is asked", async () => {
+    const answers = { "POST /v1/teams/finish": () => no(409, SAYS.tied_elsewhere[0]) }, q = new URLSearchParams({ teams: "back", code: "0.AX", state: "0123456789abcdefghij" });
+    const a = await card(() => OFF, { q, answers, lang: "nl" });
+    expect(a.asked).toEqual(['POST /v1/teams/finish {"code":"0.AX","state":"0123456789abcdefghij"}', "GET /v1/teams"]);
+    expect(a.card.textContent).toContain(SAYS.tied_elsewhere[1]);
+    const b = await card(() => OFF, { q: new URLSearchParams({ teams: "refused" }) });
+    expect(b.asked).toEqual(["GET /v1/teams"]);
+    expect(b.card.textContent).toContain("nothing changed");
+  });
+});

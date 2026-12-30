@@ -980,7 +980,7 @@
       "subject": "RSA-OAEP",
       "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 2 file(s)",
+        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 3 file(s)",
         "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

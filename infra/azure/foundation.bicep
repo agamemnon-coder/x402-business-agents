@@ -3,12 +3,12 @@
 // Applied by .github/workflows/azure-deploy.yml in the resource group purser-azure; what it costs and what it does not
 // protect: docs/azure.md. Applied again it changes nothing.
 //
-// Later services get a file of their own each, beside this one, and use what is here: PostgreSQL and private endpoints a subnet
-// of the network below; Azure OpenAI, Document Intelligence, Content Safety and Service Bus a role for the server's identity;
-// Defender and alerts the workspace.
+// The parts beside it (parts.bicep, services/) use what is here: the network, the workspace, the vault and the server's identity.
 import { namesOf, tags } from 'shared.bicep'
 
 param location string = resourceGroup().location
+@description('The keys in the HSM that wrap the server\'s own keys, oldest first (services/vault.bicep). Empty: none, and the six lie in plain in the vault. deploy.sh fills it in when the part "vault" is on (parts.json).')
+param wrappingKeys array = []
 
 var names = namesOf(uniqueString(resourceGroup().id))
 // Built-in roles, the same in every Azure (learn.microsoft.com/azure/role-based-access-control/built-in-roles).
@@ -39,6 +39,8 @@ resource network 'Microsoft.Network/virtualNetworks@2025-01-01' = {
       serviceEndpoints: [
         { service: 'Microsoft.Storage', locations: [location] }
         { service: 'Microsoft.KeyVault', locations: [location] }
+        // For services/readers.bicep. It costs nothing, and it is here because a subnet has one list of these.
+        { service: 'Microsoft.CognitiveServices', locations: [location] }
       ]
     }
   }
@@ -237,6 +239,21 @@ resource serverHoldsLease 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
+// ---- The key that wraps the server's keys, in an HSM, in a vault of its own (services/vault.md).
+
+module wrapping 'services/vault.bicep' = if (!empty(wrappingKeys)) {
+  name: 'wrapping-key'
+  params: {
+    location: location
+    tags: union(tags, { part: 'vault' })
+    keyNames: wrappingKeys
+    subnetId: network::apps.id
+    workspaceId: logs.id
+    serverPrincipalId: server.properties.principalId
+    setupPrincipalId: setup.properties.principalId
+  }
+}
+
 // ---- The environment. It pays for what runs, not for machines: no dedicated profile, no private endpoint and no planned
 // maintenance window, each of which costs a fixed sum a month.
 
@@ -245,7 +262,7 @@ resource environment 'Microsoft.App/managedEnvironments@2025-07-01' = {
   location: location
   tags: tags
   // One after the other: each of these takes hold of the same subnet.
-  dependsOn: [files, blobs, vault]
+  dependsOn: [files, blobs, vault, wrapping]
   properties: {
     workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
     vnetConfiguration: { infrastructureSubnetId: network::apps.id, internal: false }
@@ -283,3 +300,5 @@ resource environmentLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-previ
 }
 
 output registry string = registry.name
+output vaultKey string = wrapping.?outputs.keyId ?? ''
+output previousVaultKey string = wrapping.?outputs.previousKeyId ?? ''

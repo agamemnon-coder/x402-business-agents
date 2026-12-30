@@ -11,6 +11,7 @@
 // Host-agnostic: pdfkit only, no node: import and no code built from text (the cloud's engine renders it in its
 // Worker). Deterministic: the PDF's dates are the export's made_at.
 import PDFDocument from "pdfkit";
+import { modelIn, readByModel } from "../lib/readBy.js";
 import { LEDGER_ACCOUNTS } from "../ledger/accounts.js";
 
 const INK = "#0b1220", MUTED = "#586174", FAINT = "#8a93a6", LINE = "#e3e6ec", ACCENT = "#4382e8", OK = "#0b7d43", BAND = "#f5f6f9";
@@ -44,9 +45,9 @@ const day = (iso: string | null | undefined) => { const m = /^(\d{4})-(\d{2})-(\
 const time = (iso: string) => String(iso).slice(11, 19);
 const short = (h: string | null | undefined) => (h ? `${h.slice(0, 12)}…` : "—");
 const payload = (r: AuditRow): Record<string, unknown> => { try { const p = JSON.parse(r.payload_json) as unknown; return p && typeof p === "object" ? (p as Record<string, unknown>) : {}; } catch { return {}; } };
-const modelName = (id: string) => { const x = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?/.exec(id); return x ? `Claude ${x[1]![0]!.toUpperCase()}${x[1]!.slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ""}` : "Claude"; };
+const modelName = (id: string) => { const x = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?/.exec(id); return x ? `Claude ${x[1]![0]!.toUpperCase()}${x[1]!.slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ""}` : id || "Claude"; };
 /** Who read an invoice, from its read_by ("parser", "claude:<model>", "claude-scan:<model>"). */
-export const readBy = (v: string | undefined) => (!v || v === "parser" || v === "none" ? "Purser's code (the parser)" : /claude/.test(v) ? modelName(v.split(":")[1] ?? "") : v);
+export const readBy = (v: string | undefined) => (!v || v === "parser" || v === "none" ? "Purser's code (the parser)" : readByModel(v) ? modelName(modelIn(v)) : v);
 
 /** The audit log's events in words (a short line each); any other event is its name in plain words. */
 const EVENT_WORDS: Record<string, string> = {
@@ -94,6 +95,8 @@ const EVENT_WORDS: Record<string, string> = {
   "vault.filed": "The documents were filed in the archive",
   "claude.read": "Claude answered",
   "claude.asking": "Claude was asked",
+  "azure.read": "Azure's AI answered",
+  "azure.asking": "Azure's AI was asked",
   "claude.fallback": "Purser's code read it; no model answer was used",
   "claude.capped": "Claude was not asked; Purser's code read and decided",
   "ap.checker_decided": "The Checker agent decided",

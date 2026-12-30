@@ -36,6 +36,7 @@ import { fraudFacts } from "./fraudFacts.js";
 import { handledInLedger } from "./ledgerKey.js";
 import { mailFindings, mailWarnedSince, mailWarningOf, type MailWarning } from "./mailWords.js";
 import type { ApReading } from "./reading.js";
+import { READ_FROM_SCAN_SQL, readByModel } from "../lib/readBy.js";
 
 export { statusOf } from "./checkerCore.js";
 
@@ -110,7 +111,7 @@ function notOpened(x: HistoryInvoice, left: Remains): HistoryInvoice[] {
 }
 
 /** Whether an invoice was read from a scan (src/ap/scan.ts): its readings are kept beside it, and its reader says so. */
-const IS_SCAN = "(read_by LIKE 'claude-scan:%' OR EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = ap_invoices.id))";
+const IS_SCAN = `(${READ_FROM_SCAN_SQL} OR EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = ap_invoices.id))`;
 
 /**
  * What the checks make of a sandbox company's own bill without the stop for its real account (24 Dec 2026): blocked only
@@ -139,7 +140,7 @@ export function ledgerHistory(db: DB, about: { selfId?: string | undefined; invo
       // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
       // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
       // A scan's text is a model's own transcription: the parser read no date of its own in it, whatever was kept.
-      ownIssueDate: x.scan ? "" : x.own_issue_date ?? (x.read_by.startsWith("claude") ? null : x.issue_date),
+      ownIssueDate: x.scan ? "" : x.own_issue_date ?? (readByModel(x.read_by) ? null : x.issue_date),
       ...(x.scan ? { scan: true as const } : {}),
       ...(x.doc_kind === "credit_note" ? { creditNote: true as const } : {}),
       ...accountRead(db, x.id, x.reading_json),

@@ -103,15 +103,15 @@ type FirstReading = Pick<ApReading, "vendor" | "iban" | "account_number" | "rout
 /** One value as a person is shown it: text and nothing else, at most 80 characters. */
 const shown = (v: string): string => cleanText(v, 80).replace(/[\u201c\u201d]/g, '"') || "nothing";
 /** What each reader read, for the fields they differ on. */
-function valuesOf(off: readonly Compared[], first: FirstReading, s: SecondReading): ReadTwice[] {
+function valuesOf(off: readonly Compared[], first: FirstReading, s: SecondReading, unclear: Read<unknown>["unclear"] = {}): ReadTwice[] {
   const ending = (r: { iban: string; account_number: string }) => { const n = accountForm(r.iban) || accountForm(r.account_number); return n ? `ending ${shown(n.slice(-4))}` : "nothing"; };
   return off.map((k): ReadTwice => {
     if (k === "account") {
       const a = ending(first), b = ending(s);
-      return { field: k, first: a, second: a === b && a !== "nothing" ? `${b}, and different before that` : b };
+      return { field: k, first: a, second: unclear[k] ?? (a === b && a !== "nothing" ? `${b}, and different before that` : b) };
     }
     const pair = { supplier: [first.vendor, s.supplier], amount: [first.total, s.amount], currency: [first.currency, s.currency], due_date: [first.due_date, s.due_date] }[k] as [string, string];
-    return { field: k.replace(/_/g, " "), first: shown(pair[0]), second: shown(pair[1]) };
+    return { field: k.replace(/_/g, " "), first: shown(pair[0]), second: unclear[k] ?? shown(pair[1]) };
   });
 }
 
@@ -122,7 +122,7 @@ function valuesOf(off: readonly Compared[], first: FirstReading, s: SecondReadin
  * and dates are well formed. Nothing is resolved: a difference is reported, never repaired.
  */
 export function compareSecond(first: FirstReading, firstModel: string | null, second: Read<SecondReading> | null): SecondVerdict {
-  if (!second || second.source !== "claude") {
+  if (!second || second.source === "fallback") {
     const why = `the second reader gave no reading (${second?.note ? cleanText(second.note, 120) : "no answer"})`;
     return { agreed: false, differ: [`${SECOND_PREFIX}answer`], model: null, why };
   }
@@ -149,7 +149,7 @@ export function compareSecond(first: FirstReading, firstModel: string | null, se
     if (missing || malformed || (k === "supplier" ? !sameName(first.vendor, s.supplier) : a[k] !== b[k])) off.push(k);
   }
   if (!off.length) return { agreed: true, differ: [], model, why: null };
-  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s) };
+  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s, second.unclear) };
 }
 
 /** The reading (null when the call threw), or that it took longer than `ms` (the call itself is left to its own timeout). */
@@ -173,13 +173,13 @@ const emptySecond = (): SecondReading => ({ supplier: "", iban: "", account_numb
  */
 export async function secondRead(
   db: DB, reader: Asker, pdf: Uint8Array, docSha: string, first: FirstReading, firstModel: string | null, now: Date,
-  opts: { timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; pages?: number } = {},
 ): Promise<SecondVerdict> {
   let read: Read<SecondReading> | null = null;
   let timedOut = false;
   if (reader.askPdf) {
     const ask = (again: string) => reader.askPdf!(
-      { task: `ap.scan:second:${docSha.slice(0, 16)}${again}`, role: SECOND_READER_ROLE, actor: "treasury", schema: SecondReadingSchema, instruction: SECOND_INSTRUCTION, pdf, effort: "medium" },
+      { task: `ap.scan:second:${docSha.slice(0, 16)}${again}`, role: SECOND_READER_ROLE, actor: "treasury", schema: SecondReadingSchema, instruction: SECOND_INSTRUCTION, pdf, ...(opts.pages === undefined ? {} : { pages: opts.pages }), effort: "medium" },
       emptySecond,
     ) as Promise<Read<SecondReading>>;
     for (const again of ["", ":again"]) {

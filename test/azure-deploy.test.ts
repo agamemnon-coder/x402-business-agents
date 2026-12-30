@@ -2,13 +2,12 @@
 // and each step of infra/azure/deploy.sh run for real against stand-ins for Azure's CLI, curl and skopeo. No network. Whether
 // Azure itself does what the stand-in does is known only after the first real run.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { SECRETS } from "../cloud/node-host/settings.js";
-import { vaultName } from "../infra/azure/setup/makeSecrets.js";
+import { ADMINS, COMMIT, first, keys, NAMES, rig, running, SECRETLY, url, visible, type World } from "./support/azureRig.js";
 
 type Step = { name?: string; uses?: string; if?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
 type Job = { if?: string; needs?: string[]; environment?: string; permissions: Record<string, string>; env?: Record<string, string>; outputs?: Record<string, string>; steps: Step[] };
@@ -74,8 +73,8 @@ describe("the workflow", () => {
     git("add", "."); git("commit", "-qm", "x");
     const commit = git("rev-parse", "HEAD").stdout.trim();
     mkdirSync(join(repo, "azure-templates"));
-    for (const f of ["foundation", "jobs", "app"]) writeFileSync(join(repo, "azure-templates", `${f}.json`), f);
-    const sums = spawnSync("sha256sum", ["foundation.json", "jobs.json", "app.json"], { cwd: join(repo, "azure-templates"), encoding: "utf8" }).stdout.trimEnd();
+    for (const f of ["foundation", "jobs", "app", "parts"]) writeFileSync(join(repo, "azure-templates", `${f}.json`), f);
+    const sums = spawnSync("sha256sum", ["foundation.json", "jobs.json", "app.json", "parts.json"], { cwd: join(repo, "azure-templates"), encoding: "utf8" }).stdout.trimEnd();
     const run = (c = commit) => spawnSync("bash", ["-c", steps[at]!.run!], { cwd: repo, env: { PATH: process.env.PATH, BUNDLE: "azure-templates", SUMS: sums, COMMIT: c } }).status;
     expect([run(), run("another")]).toEqual([0, 1]);
     writeFileSync(join(repo, "azure-templates/app.json"), "another");
@@ -86,10 +85,20 @@ describe("the workflow", () => {
     rmSync(repo, { recursive: true });
   });
 
+  it("every template that is compiled is in the checksums, and as many are asked for before the sign-in", () => {
+    const compile = wf.jobs.templates!.steps.find((s) => s.name?.startsWith("Compile"))!.run!, made = /for t in ([a-z ]+); do/.exec(compile)![1]!.split(" ");
+    expect(made.sort()).toEqual(["app", "foundation", "jobs", "parts"]);
+    expect(/sha256sum ([a-z. ]+);/.exec(compile)![1]!.split(" ").sort()).toEqual(made.map((t) => `${t}.json`));
+    // The script applies no other.
+    const applied = new Set([...readFileSync("infra/azure/deploy.sh", "utf8").matchAll(/^\s*(?:deploy|changes|planned) (\w+) /gm)].map((m) => m[1]!));
+    expect([...applied].sort()).toEqual(made);
+    for (const j of ["what-if", "deploy"]) for (const s of wf.jobs[j]!.steps.filter((x) => x.env?.SUMS)) expect(s.run, j).toContain(`= ${made.length}\n`);
+  });
+
   it("a template that is not the compiled one stops the job before the sign-in", () => {
     const at = mkdtempSync(join(tmpdir(), "purser-azure-sums-")), check = wf.jobs.deploy!.steps.find((s) => s.env?.SUMS)!.run!;
-    for (const f of ["foundation", "jobs", "app"]) writeFileSync(join(at, `${f}.json`), f);
-    const sums = spawnSync("sha256sum", ["foundation.json", "jobs.json", "app.json"], { cwd: at, encoding: "utf8" }).stdout.trimEnd();
+    for (const f of ["foundation", "jobs", "app", "parts"]) writeFileSync(join(at, `${f}.json`), f);
+    const sums = spawnSync("sha256sum", ["foundation.json", "jobs.json", "app.json", "parts.json"], { cwd: at, encoding: "utf8" }).stdout.trimEnd();
     const run = (s: string) => spawnSync("bash", ["-c", check], { env: { PATH: process.env.PATH, BUNDLE: at, SUMS: s } }).status;
     expect(run(sums)).toBe(0);
     expect(run(sums.split("\n").slice(0, 2).join("\n"))).not.toBe(0);
@@ -101,7 +110,7 @@ describe("the workflow", () => {
 
   it("shows what would change before anything does, stops the old server before the new one, asks for its health, and only then tidies up", () => {
     expect(does("what-if")).toEqual(["sign_in", "what_if"]);
-    expect(does("deploy")).toEqual(["sign_in", "no_server_yet", "foundation", "push_setup", "jobs_ready", "make_keys", "sign_in", "check_share", "sign_in", "first_start", "push_server", "app_valid", "stop_old", "app", "healthy", "tidy"]);
+    expect(does("deploy")).toEqual(["sign_in", "parts_same", "no_server_yet", "foundation", "push_setup", "jobs_ready", "make_keys", "sign_in", "check_share", "sign_in", "first_start", "push_server", "parts", "app_valid", "stop_old", "app", "healthy", "tidy", "rights"]);
     expect(does("stop")).toEqual(["sign_in", "stop_old"]);
   });
 
@@ -109,43 +118,12 @@ describe("the workflow", () => {
     const when = (step: string) => wf.jobs.deploy!.steps.find((s) => s.run?.trimEnd().endsWith(` ${step}`))!.if;
     for (const s of ["no_server_yet", "make_keys", "first_start"]) expect(when(s)).toBe("inputs.what == 'first start'");
     for (const s of ["jobs_ready", "check_share"]) expect(when(s)).toBe("inputs.what != 'new version'");
-    for (const s of ["foundation", "push_server", "app_valid", "stop_old", "app", "healthy", "tidy"]) expect(when(s)).toBe("inputs.what != 'check the share'");
+    for (const s of ["foundation", "push_server", "parts", "app_valid", "stop_old", "app", "healthy", "tidy", "rights"]) expect(when(s)).toBe("inputs.what != 'check the share'");
   });
 });
 
-const dir = mkdtempSync(join(tmpdir(), "purser-azure-deploy-"));
-afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
-for (const tool of ["az", "curl", "skopeo"]) { writeFileSync(join(dir, tool), `#!/bin/bash\nexec "${process.execPath}" "${resolve("test/support/fakeAzure.cjs")}" ${tool} "$@"\n`); chmodSync(join(dir, tool), 0o755); }
-const ID = "00000000-0000-4000-8000-000000000000", COMMIT = "c".repeat(40), NAMES = Object.keys(SECRETS).map(vaultName);
-const ADMINS = `serial:1,made-up:${"d".repeat(64)}:companies:2027-01-31`;
-type World = Record<string, unknown> & { app?: { given?: Record<string, { value: unknown }>; revisions: Record<string, { active: boolean; replicas: number; health: string }> }; twoAtOnce?: boolean };
-let n = 0;
-/** A world, and the steps that are run on it one after the other, as in a job. */
-function rig(world: World) {
-  const at = join(dir, `t${++n}`), file = join(at, "world.json"), calls = join(at, "calls"), page = join(at, "page");
-  mkdirSync(at);
-  for (const [t, types] of Object.entries({ foundation: ["Microsoft.Storage/storageAccounts"], jobs: ["Microsoft.App/jobs", "Microsoft.App/jobs"], app: ["Microsoft.App/containerApps"] })) writeFileSync(join(at, `${t}.json`), JSON.stringify({ resources: Object.fromEntries([...types.map((type, i) => [`r${i}`, { type }]), ["old", { type: "Not/this", existing: true }]]) }));
-  writeFileSync(file, JSON.stringify(world)); writeFileSync(calls, ""); writeFileSync(page, "");
-  return {
-    run: (step: string, env: Record<string, string> = {}) => {
-      const r = spawnSync("bash", ["infra/azure/deploy.sh", step], { encoding: "utf8", env: {
-        PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: at, GITHUB_STEP_SUMMARY: page, WORLD: file, CALLS: calls, BUNDLE: at, IMAGES: "images", WHAT: "new version", COMMIT, RUN: "12-1", POLL_SECONDS: "0", STOP_WITHIN: "2", HEALTHY_WITHIN: "2",
-        ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_URL: "https://x.invalid/?a=b", CLIENT: ID, TENANT: ID, SUBSCRIPTION: ID, ADMIN_KEYS: ADMINS, ...env } });
-      return { status: r.status, said: r.stdout + r.stderr };
-    },
-    world: () => JSON.parse(readFileSync(file, "utf8")) as World,
-    calls: () => readFileSync(calls, "utf8"),
-  };
-}
-const keys = (version = "v1") => Object.fromEntries(NAMES.map((k) => [k, version]));
-const url = (k: string, v = "v1") => `https://purser-tail123.vault.azure.net/secrets/${k}/${v}`;
-/** What must never be in the public log. */
-const SECRETLY = /11111111-2222|99999999-aaaa|vault\.azure\.net|azurecontainerapps/;
-const visible = (said: string): string => said.replace(/::add-mask::.*/g, "");
-const first = { "purser-first-start": [{ name: "purser-first-start-1", properties: { status: "Succeeded" } }] };
-const running = (more: World = {} as World): World => ({ keys: keys(), app: { given: { keyUrls: { value: Object.fromEntries(NAMES.map((k) => [k, url(k)])) } }, revisions: { "purser--r11-1": { active: true, replicas: 1, health: "Healthy" } } }, serves: COMMIT, ...more });
-
-describe("its steps", () => {
+// Each runs the script several times over, with a process for every question to Azure: slow on a machine with other work.
+describe("its steps", { timeout: 60_000 }, () => {
   it("sign in without a password, only as identifiers that look like ones, and only to the one group", () => {
     const ok = rig({});
     expect(ok.run("sign_in")).toEqual({ status: 0, said: "::add-mask::the-token\n" });
@@ -156,6 +134,8 @@ describe("its steps", () => {
       expect(out.said).toContain(why);
     }
     expect(rig({ groups: "another\npurser-azure" }).run("sign_in").said).toContain("no other");
+    // The role that looks right for the mail's scanner reads every group of the subscription, and would stop the stop as well: its name is in the words.
+    expect(rig({ groups: "NetworkWatcherRG\npurser-azure" }).run("sign_in").said).toMatch(/Security Admin.*mail\.md/);
     expect(rig({ groups: "ME_purser_purser-azure_swedencentral\npurser-azure" }).run("sign_in").status).toBe(0);
     expect(rig({ groups: "ME_purser_purser-azure_swedencentral" }).run("sign_in").status).toBe(1);
     // Azure's tools name objects and subscriptions in what they say when something fails.
@@ -349,6 +329,130 @@ describe("its steps", () => {
     // Not known is neither: no warning is left out, and nothing is started.
     const k = image(rig(running({ keys: { ...keys(), "oauth-token-key": "v2" }, fails: { "secrets/oauth-token-key": 9 } } as unknown as World))), blind = k.run("app_valid");
     expect([blind.status, blind.said.includes("The server that runs was not touched")]).toEqual([1, true]);
+  });
+
+  describe("keys wrapped by one in the HSM", () => {
+    const V1 = "1".repeat(32), V2 = "2".repeat(32), tagged = (by: string, same = "") => Object.fromEntries(NAMES.map((k) => [k, { "wrapped-by": by, ...(same ? { "same-key-as": same } : {}) }]));
+    const valid = (world: object) => { const r = rig(running(world as World)); expect(r.run("push_server").status).toBe(0); return { r, out: r.run("app_valid") }; };
+    const given = (r: ReturnType<typeof rig>) => { for (const s of ["stop_old", "app"]) expect(r.run(s).status).toBe(0); return r.world().app!.given as Record<string, { value: unknown }>; };
+    it("the server is given exactly the version that wrapped them", () => {
+      const { r, out } = valid({ kek: { [V1]: "on", [V2]: "on" }, tags: tagged(V1) });
+      expect(out.status, out.said).toBe(0);
+      expect(given(r).vaultKey!.value).toBe(`https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${V1}`);
+    });
+    it("wrapped again: the new versions are used, because they say which one they are the same as", () => {
+      const { r, out } = valid({ kek: { [V2]: "on" }, keys: keys("v3"), tags: tagged(V2, "v2,v1") });
+      expect(out.said).toContain("- The key `session-secret` was wrapped again");
+      const g = given(r);
+      expect([(g.keyUrls!.value as Record<string, string>)["session-secret"], String(g.vaultKey!.value).slice(-32)]).toEqual([url("session-secret", "v3"), V2]);
+    });
+    it("another value was put for one of them: not used, and the server keeps the key that wrapped the one it has", () => {
+      const world = running({ kek: { [V1]: "on" }, tags: tagged(V1) });
+      world.app!.given!.vaultKey = { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${V1}` };
+      const { r, out } = valid({ ...world, keys: { ...keys(), "session-secret": "v9" }, tags: { ...tagged(V1), "session-secret": {} } });
+      expect(out.said).toContain("::warning::the key session-secret was given another value");
+      const g = given(r);
+      expect([(g.keyUrls!.value as Record<string, string>)["session-secret"], String(g.vaultKey!.value).slice(-32)]).toEqual([url("session-secret"), V1]);
+    });
+    it("no tags: in plain, as before, and it is said when there is a key for them", () => {
+      const { r, out } = valid({ kek: { [V1]: "on" } });
+      expect(out.said).toContain("::warning::there is a key in the HSM");
+      expect(given(r).vaultKey!.value).toBe("");
+      expect(valid({}).out.said).not.toContain("HSM");
+    });
+    it.each([
+      ["one is in plain", { kek: { [V1]: "on" }, tags: { ...tagged(V1), "session-secret": {} } }, "not all wrapped by one version"],
+      ["two versions wrapped them", { kek: { [V1]: "on", [V2]: "on" }, tags: { ...tagged(V1), "session-secret": { "wrapped-by": V2 } } }, "not all wrapped by one version"],
+      ["the vault with the key is gone", { tags: tagged(V1) }, "is not there. Bring it back"],
+      ["the version is disabled", { kek: { [V1]: "off" }, tags: tagged(V1) }, "is disabled"],
+      ["the version is gone", { kek: { [V2]: "on" }, tags: tagged(V1) }, "is not in the HSM's vault"],
+    ])("%s: refused while the old server still runs", (_what, world, why) => {
+      const { r, out } = valid(world);
+      expect([out.status, r.world().app!.revisions["purser--r11-1"]!.active]).toEqual([1, true]);
+      expect(out.said).toContain(why);
+      expect(out.said.replace(/::add-mask::.*/g, "")).not.toMatch(/tail123|vault\.azure\.net/);
+    });
+    it("the setup jobs get the key the foundation made", () => {
+      const r = rig(running({ kek: { [V1]: "on" } } as unknown as World));
+      r.run("push_setup");
+      expect(r.run("jobs_ready").status).toBe(0);
+      expect(r.world().jobsGiven).toMatchObject({ vaultKey: { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${V1}` }, previousVaultKey: { value: "" } });
+      const none = rig(running());
+      none.run("push_setup");
+      expect(none.run("jobs_ready").status).toBe(0);
+      expect(none.world().jobsGiven).toMatchObject({ vaultKey: { value: "" } });
+    });
+    it("a list of what was made that is behind, or no answer: no job is made that would keep the keys in plain", () => {
+      for (const [more, why] of [[{ behind: true }, "the keys would be made in plain"], [{ fails: { "deployment group list": 1 } }, "about the foundation that was made"]] as const) {
+        const r = rig(running({ kek: { [V1]: "on" }, ...more } as unknown as World));
+        r.run("push_setup");
+        r.run("parts_same", { PARTS: "vault", SHOWN: "x" });
+        const out = r.run("jobs_ready");
+        expect([out.status, r.world().jobsGiven]).toEqual([1, undefined]);
+        expect(out.said).toContain(why);
+      }
+    });
+    // A first start that broke off after the keys were made, repeated with the part switched the other way: it never came to an end, and said "start it again".
+    it.each([
+      ["made in plain, and vault is on now", "vault", {}, "Take vault out of AZURE_PARTS and start this again"],
+      ["some in plain, some wrapped, and vault is on", "vault", { kek: { [V1]: "on" }, tags: { "session-secret": { "wrapped-by": V1 } } }, "Take vault out of AZURE_PARTS and start this again"],
+      ["made wrapped, and vault is off now", "", { kek: { [V1]: "on" }, behind: true, tags: tagged(V1) }, "Put vault back in AZURE_PARTS and start this again"],
+      ["made wrapped, the key's vault is gone, and vault is off", "", { tags: tagged(V1) }, "Put vault back in AZURE_PARTS and start this again"],
+    ])("a first start is repeated: %s. Refused in words that end it, before the approval and before any key", (_what, PARTS, world, why) => {
+      const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...world } as unknown as World), env = { PARTS, WHAT: "first start" };
+      const shown = r.run("what_if", env);
+      expect([shown.status, shown.said.includes(why)], shown.said).toEqual([1, true]);
+      r.run("parts_same", { PARTS, SHOWN: "x" });
+      const made = r.run("make_keys");
+      expect([made.status, made.said.includes(why)], made.said).toEqual([1, true]);
+      if (PARTS === "" && "kek" in world) { r.run("push_setup"); const jobs = r.run("jobs_ready"); expect([jobs.status, jobs.said.includes(why)], jobs.said).toEqual([1, true]); }
+      expect(r.calls()).not.toMatch(/deployment group create|--method post/);
+      expect(visible(shown.said + made.said)).not.toMatch(SECRETLY);
+    });
+    it.each([
+      ["nothing was made yet", "vault", { keys: {} }], ["nothing was made yet, without it", "", { keys: {} }], ["wrapped, and vault is on", "vault", { kek: { [V1]: "on" }, tags: tagged(V1) }], ["in plain, and it is off", "", {}],
+      ["in plain and off, with a key in the HSM that wrapped none of them", "", { kek: { [V1]: "on" }, behind: true }],
+    ])("a first start goes on: %s", (_what, PARTS, world) => {
+      const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...world } as unknown as World), w = r.run("what_if", { PARTS, WHAT: "first start" });
+      expect(w.status, w.said).toBe(0);
+      r.run("parts_same", { PARTS, SHOWN: "x" });
+      r.run("push_setup");
+      for (const s of ["jobs_ready", "make_keys"]) { const o = r.run(s); expect(o.status, `${s}: ${o.said}`).toBe(0); }
+    });
+    // Nobody has seen yet how Azure's management says that a secret is not in a vault: whatever it is, the first start goes on, and what is missing is named.
+    it.each([
+      ["a 404 without a body", "ERROR: Not Found"], ["the vault's own code", 'ERROR: Not Found({"error":{"code":"SecretNotFound","message":"x"}})'],
+      ["NotFound", 'ERROR: Not Found({"error":{"code":"NotFound","message":"x"}})'], ["ResourceNotFound", 'ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"x"}})'],
+    ])("a secret that is not there, answered with %s", (_what, missing) => {
+      for (const [PARTS, had] of [["", {}], ["vault", {}], ["", { "session-secret": "v1" }]] as const) {
+        const r = rig({ environment: true, keys: had, jobs: { "purser-keys": [], ...first }, missing } as unknown as World), w = r.run("what_if", { PARTS, WHAT: "first start" });
+        expect(w.status, w.said).toBe(0);
+        const o = r.run("make_keys");
+        expect(o.status, o.said).toBe(0);
+        const early = r.run("app_valid");
+        expect([early.status, early.said.includes("is not in the vault. Never made: do the first start")], early.said).toEqual([1, true]);
+      }
+      const part = rig(running({ environment: true, missing } as unknown as World), { fresh: true }).run("what_if", { PARTS: "m365", PARTS_VALUES: JSON.stringify({ companies: ["bakery-test"], m365: { directory: "00000000-0000-4000-8000-000000000001", clientId: "00000000-0000-4000-8000-000000000002", proof: "secret" } }) });
+      expect([part.status, part.said.includes("the secret m365-client-secret is not in the vault")], part.said).toEqual([1, true]);
+      // Two keys in the HSM: the version is of the second, and the first one is asked before it.
+      expect(valid({ kek: { [V1]: "on" }, tags: tagged(V1), missing }).out.status).toBe(0);
+    });
+    it("how the keys lie is not known: no key is made", () => {
+      // No answer about one, about the vaults or about the list; a list with an entry that says no name; and a list that names a key which then is not there.
+      for (const odd of [{ fails: { "secrets/oauth-token-key": 9 } }, { fails: { "KeyVault/vaults": 9 } }, { fails: { "/secrets?": 9 } }, { listed: [{}] }, { listed: [{ name: "oauth-token-key" }], keys: {} }]) {
+        const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...odd } as unknown as World), o = r.run("make_keys");
+        expect([o.status, o.said.includes("Nothing was made")], o.said).toEqual([1, true]);
+        expect(r.calls()).not.toContain("--method post");
+      }
+      const blind = rig({ environment: true, keys: keys() } as unknown as World, { fresh: true }).run("make_keys");
+      expect([blind.status, blind.said.includes("which parts are on was not read")]).toEqual([1, true]);
+    });
+
+    it("no answer about the key in the HSM is not \"it is not there\"", () => {
+      const { out } = valid({ kek: { [V1]: "on" }, tags: tagged(V1), fails: { "keys/settings-1/versions": 9 } });
+      expect(out.status).toBe(1);
+      expect(out.said).toContain("did not answer as expected about the key in the HSM");
+    });
   });
 
   it("an admin's key in place of its hash, or a range that is none, is refused and not repeated", () => {

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.31/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.31",
+  "version": "1.0.0",
+  "id": "{{APP_ID}}",
+  "developer": {
+    "name": "Purser",
+    "websiteUrl": "https://{{HOST}}/",
+    "privacyUrl": "https://{{HOST}}/privacy",
+    "termsOfUseUrl": "https://{{HOST}}/terms"
+  },
+  "name": { "short": "Purser (sandbox)", "full": "Purser, sandbox with test money" },
+  "description": {
+    "short": "See which supplier invoices wait for you. You sign in Purser.",
+    "full": "Purser reads and checks your supplier invoices. This app shows you in Teams what waits for you: the supplier, the amount, the due date, what the checks said, and whether it waits, is stopped, signed or paid. If you want, you also get one message for each payment, which changes along with it, and a short summary in the morning.\n\nNothing in Teams approves, pays or changes anything. Each row and each message opens the invoice in Purser, in your own browser, and there you sign with your passkey.\n\nBefore you start: tie your Teams account once in Purser, under Connections. This is a sandbox: test money and made-up invoices only."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#0B1220",
+  "localizationInfo": { "defaultLanguageTag": "en", "additionalLanguages": [{ "languageTag": "nl", "file": "nl.json" }] },
+  "staticTabs": [
+    {
+      "entityId": "waits",
+      "name": "What waits for me",
+      "contentUrl": "https://{{HOST}}/v1/teams/tab?theme={app.theme}&lang={app.locale}",
+      "websiteUrl": "https://{{HOST}}/",
+      "scopes": ["personal"]
+    }
+  ],
+  "bots": [{ "botId": "{{CLIENT_ID}}", "scopes": ["personal"], "isNotificationOnly": true, "supportsFiles": false }],
+  "permissions": ["identity"],
+  "validDomains": ["{{HOST}}"],
+  "webApplicationInfo": { "id": "{{CLIENT_ID}}", "resource": "{{RESOURCE}}" },
+  "defaultInstallScope": "personal"
+}

@@ -83,6 +83,7 @@ import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
 import { fewMarks } from "../lib/marks.js";
+import { aiName, readByModel, readerName, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
 
@@ -206,14 +207,14 @@ export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 export const AP_COST_CENTRE = "CC300";
 
 
-/** The expense account: the supplier's in the chart, its earlier invoices', Claude's suggestion from the chart, or the default. */
+/** The expense account: the supplier's in the chart, its earlier invoices', a model's suggestion from the chart (never one from a scan), or the default. */
 function glFor(db: DB, r: ApReading, readBy: string): { account: string; rule: string } {
   const known = Object.entries(VENDOR_GL).find(([v]) => skeleton(v) === skeleton(r.vendor));
   if (known) return { account: known[1], rule: "the supplier's account in the chart" };
   const earlier = (db.prepare("SELECT vendor, gl_account FROM ap_invoices WHERE status NOT IN ('blocked', 'rejected') ORDER BY received_at DESC").all() as { vendor: string; gl_account: string }[])
     .find((x) => r.vendor && skeleton(x.vendor) === skeleton(r.vendor));
   if (earlier) return { account: earlier.gl_account, rule: "as this supplier's earlier invoices" };
-  if (readBy.startsWith("claude:") && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: "suggested by Claude, from the chart" };
+  if (readByModel(readBy) && !readFromScan(readBy) && EXPENSE_ACCOUNTS[r.gl_account]) return { account: r.gl_account, rule: `suggested by ${aiName(readBy)}, from the chart` };
   return { account: "6900", rule: "default for supplier invoices" };
 }
 
@@ -573,12 +574,12 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
   const readAhead = deps.readInParallel && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
-  const named = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  const named = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
   // 24 Dec 2026: "other" by the model or the keyword rules, and plainly a bill by its heading: filed, and held for a person.
   const cls = named.kind === "other" && !scan && !peppol && plainlyABill(text, deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
-  const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
+  const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: readerName(scan.source, scan.model, true) } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
   // 22 Dec 2026: a scanned credit note a model gave the number of the invoice it credits takes its own, or none.
   const credited = scan ? creditedInvoiceNo(scan.transcription) : "";
   if (credited && sameInvoiceNo(got.reading.invoice_no, credited)) got.reading = { ...got.reading, invoice_no: parseApFallback(scan!.transcription).invoice_no };
@@ -615,7 +616,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
     if (partly) findings.push(partly);
-    if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined));
+    if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));

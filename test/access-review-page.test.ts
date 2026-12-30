@@ -1,6 +1,7 @@
 // The access review's page (cloud/src/consoleRecords.ts, 24 Dec 2026), the page's own code on a small stand-in for the
 // document. Refusals first: a service in Purser's register that gets company data and is not on the page fails here; the
 // page never says "nowhere"; and an auditor's link is not stopped before the owner said yes. No network.
+import { notHere } from "../cloud/src/aiReader.js";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accessList, fingerprintOf } from "../cloud/src/accessReviewSign.js";
@@ -12,7 +13,7 @@ const hasKey = (k: string) => k in MESSAGES.en && k in MESSAGES.nl;
 type Row = { id: string; name: string; criticality: string; location: string; data_shared: { level: string; what: string }[]; transfer?: { data_country?: string; not_verified?: string[] } };
 const REGISTER = JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { as_of: string; providers: Row[] };
 /** Read from the register here again, by its own words: company data is what docs/security/data-classification.md calls Restricted. */
-const GETS_DATA = REGISTER.providers.filter((p) => p.criticality !== "not-in-product" && p.data_shared.some((d) => d.level === "Restricted"));
+const GETS_DATA = REGISTER.providers.filter((p) => !notHere(p.id) && p.criticality !== "not-in-product" && p.data_shared.some((d) => d.level === "Restricted"));
 
 class Node_ {
   kids: (Node_ | string)[] = []; type = ""; id = ""; href = ""; disabled = false; hidden = false; onclick: (() => Promise<void>) | null = null;

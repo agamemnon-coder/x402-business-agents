@@ -22,7 +22,7 @@ const cloudflares: Plugin = {
 const out = resolve(process.argv[2] ?? join(ROOT, "out/azure-setup"));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"]] as const) {
+for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"], ["wrap-secrets", "../../../cloud/node-host/azure/vaultSecrets.ts"]] as const) {
   await build({
     absWorkingDir: ROOT, entryPoints: [join(ROOT, "infra/azure/setup", from)], outfile: join(out, `${name}.mjs`), bundle: true, platform: "node", format: "esm", target: "node22",
     external: ["better-sqlite3"], loader: { ".sql": "text" }, plugins: [cloudflares], alias: { playwright: STUB, fontkit: STUB }, logLevel: "warning",

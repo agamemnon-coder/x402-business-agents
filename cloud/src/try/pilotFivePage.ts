@@ -414,7 +414,7 @@ function step3(){
     lab.hidden=list.hidden=!list.children.length};
   draw();
   main.append(drop,msg,lab,list);
-  if(state&&state.invoices.some((i)=>i.read_by!=='claude'))main.append(note(C.parserNote));
+  if(state&&state.invoices.some((i)=>i.read_by==='parser'))main.append(note(C.parserNote));
   const next=btn('p big',C.next,()=>go(3));next.hidden=!(state&&state.invoices.length);main.append(el('div','acts',[next]));
   input.addEventListener('change',async()=>{
     const room=state?state.documents.max-state.documents.own:CFG.docs;const all=[...input.files];const files=all.slice(0,Math.max(0,room));input.value='';msg.replaceChildren();

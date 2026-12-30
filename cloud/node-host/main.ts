@@ -6,20 +6,23 @@
 //   node main.mjs        serves. A data folder that is empty, not there, or not whole is refused: a disk that was not mounted
 //                        looks like that. If init failed in a migration, this goes on with it
 //
-//   1. the settings are read, or it stops here and names what is missing (./settings.ts); exit 2
+//   1. the keys that came wrapped are opened (./azure/vault.ts), and the settings are read, those of the parts of Azure's too
+//      (./azure/parts.ts), or it stops here and names what is missing; exit 2
 //   2. the server answers its health checks, and says that it is not ready (./server.ts)
 //   3. the lease is asked for until this process has it (./lease.ts); the migrations run (./migrations.ts); then the engines
-//   4. it serves; the crons run (./crons.ts)
-//   5. SIGTERM: no new request, what is under way is finished, the files are closed and the lease is given back; exit 0
+//   4. the parts start, in the order ./azure/parts.ts gives; it serves; the crons run (./crons.ts)
+//   5. SIGTERM: no new request, no part begins anything, what is under way is finished, the files are closed and the lease is given back; exit 0
 //      the lease lost, or anything it cannot go on from: exit 1. The supervisor starts it again.
 // Built into one file by ../scripts/nodeHost.ts, with public/ and migrations/ beside it.
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { logEvent } from "../src/log.js";
-import type { D1Like, R2Like } from "../src/store.js";
+import { d1Sql, type D1Like, type R2Like } from "../src/store.js";
 import type { Bindings } from "../src/worker.js";
 import { staticFiles } from "./assets.js";
+import { azureParts, readAll } from "./azure/parts.js";
+import { openVaultSettings } from "./azure/vault.js";
 import { blobLease } from "./blobLease.js";
 import { DAILY_CRON, startCrons, type CronsOptions } from "./crons.js";
 import { edgeLimit } from "./edge.js";
@@ -31,7 +34,7 @@ import { managedIdentity } from "./managedIdentity.js";
 import { migrate } from "./migrations.js";
 import { onlyPublicAddresses } from "./outbound.js";
 import { HttpHost } from "./server.js";
-import { keepOnly, readSettings, SettingsRefusedHere, type Settings } from "./settings.js";
+import { keepOnly, SettingsRefusedHere } from "./settings.js";
 
 /** How often a host that waits asks for the lease again. */
 const ASK_AGAIN_MS = 2_000;
@@ -40,8 +43,9 @@ const FINISH_REQUESTS_MS = 10_000, FINISH_ENGINES_MS = 12_000;
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
-function settingsOrExit(serves: boolean): Settings {
-  try { return readSettings(process.env, { serves }); } catch (e) {
+/** The keys that came wrapped are opened before anything is read; without a vault named, that hands on the very same settings. */
+async function settingsOrExit(serves: boolean): Promise<ReturnType<typeof readAll>> {
+  try { return readAll(await openVaultSettings(process.env), { serves }); } catch (e) {
     if (!(e instanceof SettingsRefusedHere)) throw e;
     logEvent("error", "settings_refused", { problems: e.problems.length });
     // In words of its own, not through the log: that cuts out what looks like a secret's name. No value is ever in it.
@@ -66,11 +70,13 @@ function dailyKept(db: D1Like): Pick<CronsOptions, "kept" | "keep"> {
 async function main(what: string[]): Promise<void> {
   const create = what[0] === "init";
   if (what.length > 1 || (what.length && !create)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once\n"); process.exit(2); }
-  const s = settingsOrExit(!create), here = dirname(realpathSync(process.argv[1]!));
+  // Before the vault is asked for the keys: that call too goes to a public address or nowhere.
+  await onlyPublicAddresses();
+  const { s, parts } = await settingsOrExit(!create), here = dirname(realpathSync(process.argv[1]!));
   // Before the environment is cleared: what the managed identity is asked with is in it.
   const blob = s.lease && blobLease({ url: s.lease.blob, token: managedIdentity({ resource: "https://storage.azure.com/", clientId: s.lease.identity }) });
+  const azure = parts && azureParts(parts);
   keepOnly(process.env, s);
-  await onlyPublicAddresses();
   // One promise nobody waited for ends a Node process; in the Worker it ends nothing. Logged, and the host goes on.
   process.on("unhandledRejection", (e) => { logEvent("error", "unhandled_rejection", { error: words(e) }); });
   process.on("uncaughtException", (e) => { logEvent("error", "uncaught_exception", { error: words(e) }); process.exit(1); });
@@ -92,16 +98,16 @@ async function main(what: string[]): Promise<void> {
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
   const http = new HttpHost({ port: s.port, address: s.address, origin: s.origin, trusted: s.trusted });
   const start = () => NodeHost.start({
-    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets }, onFileFailed: () => { http.failed(); },
+    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(azure ? { ELSEWHERE: azure.elsewhere } : {}) }, onFileFailed: () => { http.failed(); },
     prepare: async (db) => {
       docs = diskFiles(join(s.dataDir, "files"), { create });
       const ran = await migrate(db, join(here, "migrations"));
       if (ran.length) logEvent("info", "migrations_ran", { count: ran.length, last: ran.at(-1) });
     },
   });
-  if (create) {
+  if (create || !azure) {
     await (await start()).stop();
-    gone("made");
+    return gone("made");
   }
 
   // Loaded before the engines open, and after the rule above was put on fetch, which it takes hold of.
@@ -126,12 +132,16 @@ async function main(what: string[]): Promise<void> {
     DOCS: { ...DOCS, put: async (...a) => { await mayGoOn(); return DOCS.put(...a); }, delete: async (k) => { await mayGoOn(); return DOCS.delete(k); } },
     // As cloud/wrangler.jsonc has it.
     EDGE_LIMIT: edgeLimit({ limit: 600, periodMs: 60_000 }),
+    // The very function the engines were given: two answers to who reads would be refused (../src/aiReader.ts).
+    ELSEWHERE: azure.elsewhere, ...azure.bindings,
   };
   const after = new Set<Promise<unknown>>();
   const ctx = { waitUntil: (p: Promise<unknown>): void => {
     const run = p.catch((e: unknown) => { logEvent("warn", "after_answer_failed", { error: words(e) }); }).finally(() => { after.delete(run); });
     after.add(run);
   } };
+  // Before the page is made and anyone can ask: some of them add to both.
+  const azureRuns = await azure.start({ worker, bindings, sql: d1Sql(db), ledgers: () => running.ledgers() });
   // The portal is cut into its parts on the first request, by every request that comes before that is done: a second and 50 MB
   // each, with nothing else running, the renewal of the lease included. So it is asked for once before anyone can.
   await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();
@@ -141,7 +151,7 @@ async function main(what: string[]): Promise<void> {
 
   const stop = async (): Promise<void> => {
     logEvent("info", "node_host_stopping", {});
-    const by = Date.now() + FINISH_REQUESTS_MS, ended = crons.stop();
+    const by = Date.now() + FINISH_REQUESTS_MS, ended = Promise.all([crons.stop(), azureRuns.stop()]);
     await http.quiet(FINISH_REQUESTS_MS);
     await Promise.race([ended.then(() => Promise.allSettled([...after])), wait(Math.max(0, by - Date.now()))]);
     await running.stop(FINISH_ENGINES_MS);

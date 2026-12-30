@@ -55,6 +55,8 @@ export interface ClaudeAccess {
    * spending from the same budget (budgetedClient); null without a key. Absent: the agents are not run.
    */
   agents?(budget: Budget, about?: string): Anthropic | null;
+  /** Whose AI reads, where it is not Claude (cloud/src/engine/claudeAccess.ts OtherReader). */
+  by?: "azure";
   /** spent_micros: what the company has spent or holds reserved, as the caps count it; null when no figure is kept. */
   status(): Promise<{ on: boolean; cap_micros: number | null; spent_micros: number | null }>;
 }

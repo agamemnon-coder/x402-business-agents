@@ -85,6 +85,6 @@ describe("the payables page", () => {
 
   it("its page marks the note card with the attribute, from who wrote it", () => {
     const page = readFileSync("src/servers/payablesPage.ts", "utf8");
-    expect(page).toContain("if(noteCard)noteCard.setAttribute('data-ai-generated',by.startsWith('claude:')?'true':'false');");
+    expect(page).toContain("if(noteCard)noteCard.setAttribute('data-ai-generated',ai?'true':'false');");
   });
 });
