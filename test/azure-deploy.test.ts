@@ -546,6 +546,12 @@ describe("its steps", { timeout: 60_000 }, () => {
   it("not healthy, another version that answers, or two at once: red, in words", () => {
     const after = (world: World) => { const r = rig(world); for (const s of ["push_server", "app_valid", "stop_old", "app"]) r.run(s); return r.run("healthy"); };
     expect(after(running({ newHealth: "Unhealthy" })).said).toContain("the new server is not healthy (Unhealthy, Failed)");
+    // Why, in the server's own words, of the time since this run started it. One that is well is not asked for its words.
+    const why = running({ newHealth: "Unhealthy", jobSaid: [{ event: "start_failed", error: "the migration 0002_b.sql failed" }] } as never), r = rig(why);
+    for (const s of ["push_server", "app_valid", "stop_old", "app"]) r.run(s);
+    expect(r.run("healthy").said).toMatch(/What `purser` said:\s+- event: start_failed, error: the migration 0002_b\.sql failed[\s\S]*the new server is not healthy/);
+    expect(String(r.world().asked)).toMatch(/ContainerAppName == "purser" and TimeGenerated >= datetime\(20/);
+    const well = rig(running()); for (const s of ["push_server", "app_valid", "stop_old", "app", "healthy"]) well.run(s); expect(well.calls()).not.toContain("loganalytics");
     expect(after(running({ serves: "another" })).said).toContain("is not the one of this commit");
     expect(after(running({ ready: "{\"state\":\"waiting\"}" })).said).toContain("does not answer over https");
     const two = running();

@@ -497,13 +497,13 @@ runs_of() { # <job>; 4: there is no such job
 # Why a job failed, in its own words, so that nobody has to look for them in the portal. Only the lines our own programs write as
 # JSON, and of those only the fields named here: this log is public, so an address or an identifier in them is taken out. Whatever
 # goes wrong here changes nothing: the job failed already, and the run says so.
-job_said() { # <job> <since>
+said() { # <JobName or ContainerAppName> <its name> <since>
   local id n line same=0 before=""
   ask get Microsoft.OperationalInsights/workspaces/purser-logs "$API_LOGS" "$WORK/workspace.json" || { echo "The workspace with the logs did not answer ($(codes))"; return 0; }
   id=$(jq -r '.properties.customerId // ""' "$WORK/workspace.json")
   [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "The workspace with the logs has no identifier to ask with"; return 0; }
   hide "$id"
-  jq -n --arg job "$1" --arg since "$2" '{ query: "ContainerAppConsoleLogs | where JobName == \"\($job)\" and TimeGenerated >= datetime(\($since)) | order by TimeGenerated asc | project Log | take 500" }' > "$WORK/question.json"
+  jq -n --arg what "$1" --arg name "$2" --arg since "$3" '{ query: "ContainerAppConsoleLogs | where \($what) == \"\($name)\" and TimeGenerated >= datetime(\($since)) | order by TimeGenerated asc | project Log | take 500" }' > "$WORK/question.json"
   echo "Its own words reach the log some minutes later: waiting for them"
   for ((n = 1; n <= LOG_TRIES; n++)); do
     if az rest --method post --url "$LOGS/v1/workspaces/$id/query" --resource "$LOGS" --headers Content-Type=application/json --body "@$WORK/question.json" -o json > "$WORK/answer.json" 2> "$WORK/error"; then
@@ -517,7 +517,7 @@ job_said() { # <job> <since>
       if [ -s "$WORK/said" ] && [ "$(cat "$WORK/said")" = "$before" ]; then same=$((same + 1)); else same=0; fi
       before=$(cat "$WORK/said")
       if [ "$same" -ge "$LOG_QUIET" ] || { [ -n "$before" ] && [ "$n" = "$LOG_TRIES" ]; }; then
-        say "What \`$1\` said:"
+        say "What \`$2\` said:"
         say ""
         while IFS= read -r line; do say "$line"; done < "$WORK/said"
         say ""
@@ -551,7 +551,7 @@ run_job() { # <job> <seconds> <what to say when it did not succeed, or nothing>
     esac
     sleep "$POLL"
   done
-  [ "$status" != Failed ] || job_said "$1" "$since"
+  [ "$status" != Failed ] || said JobName "$1" "$since"
   echo "All that $execution said is in the workspace purser-logs: ContainerAppConsoleLogs | where JobName == '$1' | order by TimeGenerated desc"
   stop "the job $1 did not succeed ($status)${3:+. $3}"
 }
@@ -760,7 +760,9 @@ app() {
 }
 
 healthy() {
-  local by state="" host body=""
+  local by state="" host body="" since
+  # Its first words came with the step before this one.
+  since=$(date -u -d "-5 minutes" +%Y-%m-%dT%H:%M:%SZ)
   by=$((SECONDS + ${HEALTHY_WITHIN:-600}))
   while [ "$SECONDS" -lt "$by" ]; do
     # Not there yet, or no answer: asked again until the time is over.
@@ -770,6 +772,7 @@ healthy() {
     fi
     sleep "$POLL"
   done
+  [[ "$state" =~ ^Healthy,\ Running ]] || said ContainerAppName "$APP" "$since"
   [[ "$state" =~ ^Healthy,\ Running ]] || stop "the new server is not healthy ($state). The one before it is stopped and stays stopped. What it says: workspace purser-logs, ContainerAppConsoleLogs (docs/azure.md, When it is not healthy)"
   revisions || unclear "the versions of the server" "The new one is healthy; look in the portal that no other is active"
   [ "$(jq '[.value[] | select(.properties.active != false)] | length' "$WORK/revisions.json")" = 1 ] || stop "not exactly one version of the server is active: see in the portal that only the newest is"
