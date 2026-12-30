@@ -8,7 +8,9 @@ import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { AWX_JS } from "../cloud/src/awxActUi.js";
 import { FIX_JS } from "../cloud/src/consoleFix.js";
 import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
+import { UI_JS } from "../cloud/src/consoleUi.js";
 import { WAYS_JS, WAYS_WORDS } from "../cloud/src/consoleWays.js";
+import { deviceFindings, hiddenFinding } from "../src/ap/inbox.js";
 import type { HoldReason } from "../src/lib/holdClear.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { cloudAssertion, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -85,6 +87,33 @@ describe("which way out the card offers", () => {
     expect(fold("read_from_scan", "Read from a picture")).toEqual({ open: true, words: [label, "Read from a picture"] });
     // Nobody can carry on over it: nothing is confirmed, so it is only what the check wrote down.
     expect(fold("duplicate", "AP-0006 is the same bill", false)).toEqual({ open: false, words: [WAYS_WORDS.nl.noted, "AP-0006 is the same bill"] });
+  });
+
+  describe("plain words above what is on record (29 Dec 2026)", () => {
+    interface Node { tag: string; cls: string; kids: (Node | string)[] | string; open?: boolean }
+    const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids, open: false });
+    const from = UI_JS.indexOf("const findLine="), page = (NL: boolean) => runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};${UI_JS.slice(from, UI_JS.indexOf("\n", from))};({wyPlain,wyReason,findLine})`, { ...base, document: {}, location: { hash: "" }, NL, el, cap: (s: string) => s, finding: (r: HoldReason) => r.detail, findingRest: () => "" }) as { wyPlain(r: object): string; wyReason(r: object, signs?: boolean, now?: boolean): (Node | string)[]; findLine(f: object, word: string): Node };
+    const [EN, DUTCH] = [page(false), page(true)], line = (more: string) => ({ code: "text_not_read", level: "warn", detail: `the document has a sentence that is none of the lines an invoice writes about itself (line 9)${more}: the agent never pays it alone, the CFO has it read and decides` });
+    const seen = (why: "no_contrast" | "tiny") => ({ text: "N", page: 1, why }), server = hiddenFinding([seen("no_contrast"), seen("tiny")])!, device = deviceFindings({ seen_on_device: "no_contrast" })[0]!;
+
+    it("says how many lines were not understood, never one where the record has more", () => {
+      expect([line(""), line(", and 1 more line Purser's checks cannot read"), line(", and 11 more lines Purser's checks cannot read")].map(EN.wyPlain)).toEqual([WAYS_WORDS.en.p_line, ...["2", "12"].map((n) => WAYS_WORDS.en.p_lines.replace("{n}", n))]);
+      expect(DUTCH.wyPlain(line(", and 2 more lines Purser's checks cannot read"))).toBe("Purser begrijpt 3 regels op deze factuur niet. Lees de factuur zelf voordat je tekent.");
+      // Any other reason for that code keeps its own words.
+      expect(EN.wyPlain({ code: "text_not_read", detail: "the document has text in a script Purser's checks cannot read" })).toBe("");
+    });
+    it("hidden text reads the same from the device and from the server, and a sender nobody could show is one plain sentence", () => {
+      expect([EN.wyPlain(device), EN.wyPlain(server), DUTCH.wyPlain(server)]).toEqual([WAYS_WORDS.en.p_ink, WAYS_WORDS.en.p_hid, WAYS_WORDS.nl.p_hid]);
+      expect(DUTCH.wyPlain({ code: "sender_unverified", detail: "the e-mail it came in could not be shown to come from its sender (fail (spf=fail dkim=none dmarc=fail)): a person checks" })).toBe(WAYS_WORDS.nl.p_mail);
+    });
+    it("folded on the card; open in the list that is signed, whatever plain words stand above it", () => {
+      for (const r of [device, server, line("")]) for (const now of [false, true]) expect(EN.wyReason(r, true, now)[1]).toMatchObject({ tag: "details", open: now, kids: [{ kids: WAYS_WORDS.en.recorded }, { kids: r.detail }] });
+      expect(HOLDS_JS, "the list before the passkey asks for it open").toContain("h.reasons.map((r)=>el('li','',wyReason(r,true,true)))");
+    });
+    it("the list of checks keeps the level in front, and the recorded words under it", () => {
+      const f = DUTCH.findLine(line(""), "Let op");
+      expect(f.kids).toMatchObject([{ tag: "b", kids: "Let op: " }, WAYS_WORDS.nl.p_line, { tag: "details", open: false, kids: [{}, { kids: line("").detail }] }]);
+    });
   });
 
   it("every sentence is there in both languages", () => {

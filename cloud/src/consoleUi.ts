@@ -241,7 +241,7 @@ const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 ${/* EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines. */""}
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
 ${/* One thing a check found, and under it the recorded text where the words leave it out (findingRest): a Dutch page hides no figure, no other bill and no reason. */""}
-const findLine=(f,word)=>{const p=wyPlain(f);if(p)return el('div','',[p,wyExact(f.detail,false)]);const rest=findingRest(f);return el('span','',[el('b','',word+': '),finding(f),rest?el('br'):null,rest?el('span','sub',t('finding.recorded')+': '+rest):null].filter(Boolean))};
+const findLine=(f,word)=>{const p=wyPlain(f);if(p)return el('div','',[el('b','',word+': '),p,wyExact(f.detail,false)]);const rest=findingRest(f);return el('span','',[el('b','',word+': '),finding(f),rest?el('br'):null,rest?el('span','sub',t('finding.recorded')+': '+rest):null].filter(Boolean))};
 ${/* The accrual that stands: a booking a person changed is taken back by a later entry, and posted anew (src/ledger/feed.ts). */""}
 const standsFor=(entries)=>(entries||[]).filter((e)=>/^ap-accrual\|/.test(e.source_key||'')&&!entries.some((x)=>x.reverses===e.entry_id)).pop();
 ${/* The invoice as a document: the supplier, its numbers and dates, the lines as the ledger booked them (net, VAT code,
