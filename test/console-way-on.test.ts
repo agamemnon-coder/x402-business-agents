@@ -2,9 +2,11 @@
 // (22 Dec 2026, the last reading). Each case runs the page's own script (./support/pageScript.ts).
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { SIGNIN_WORDS } from "../cloud/src/consoleSignIn.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
+import { inScript } from "./support/inScript.js";
 
 const ORIGIN = "https://app.example", RPID = "app.example";
 const settle = async () => { for (let n = 0; n < 40; n++) await new Promise((r) => setTimeout(r, 0)); };
@@ -99,8 +101,70 @@ describe.each(["en", "nl"] as const)("a cancelled third prompt after the passkey
     expect(login()).toEqual([M[lang]["cs.log_in"]]);
     await typeKey(p.view, lang);
     expect(textOf(p.view)).toContain(M[lang]["cs.starter_bad"]);
-    expect(M[lang]["cs.starter_bad"]).toMatch(lang === "en" ? /Already set up\? Log in with your passkey\./ : /Al ingesteld\? Log in met je passkey\./);
+    expect(M[lang]["cs.starter_bad"]).toMatch(lang === "en" ? /Already set up\? Log in with Face ID\./ : /Al ingesteld\? Log in met Face ID\./);
     expect(login()).toEqual([M[lang]["cs.log_in"]]);
+  });
+});
+
+const KEY = "pck_aaaaaaaaaaaaaaaa", LINK = `c=acme&k=${KEY}&l=`;
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+const APPS = {
+  "LinkedIn on an iPhone": `${IPHONE} Mobile/15E148 [LinkedInApp]/9.30`, "a mail app on an iPhone": `${IPHONE} Mobile/15E148`,
+  "Instagram on Android": "Mozilla/5.0 (Linux; Android 14; SM-A145F Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 Instagram 350.0",
+};
+const BROWSERS = { Safari: `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`, "Chrome on an iPhone": `${IPHONE} CriOS/140.0 Mobile/15E148 Safari/604.1`, "Chrome on Android": "Mozilla/5.0 (Linux; Android 14; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" };
+
+describe.each(["en", "nl"] as const)("the link of an invite (%s)", (lang) => {
+  /** The start page as the link opens it; what the server says of its key; what was asked. */
+  const opened = (says: PageAnswer, o: Partial<PageRun> = {}) => {
+    const asked: string[] = [], bodies: string[] = [];
+    const p = open<{ view: FakeElement; start(): void; at(): string[] }>(`({view:view(),at:()=>[location.hash,siKeep],start:()=>startView(new URLSearchParams(${inScript(LINK + lang)}))})`, { lang, ...o, answer: (m, path, body) => {
+      asked.push(`${m} ${path}`); if (body) bodies.push(body);
+      return path === "/v1/me" ? says : path === "/v1/auth/challenge" ? ok({ challenge: "AAAA", challenge_id: "c1" }) : no(404, "none");
+    } });
+    p.start();
+    return { ...p, asked, bodies, has: (id: string) => p.view.descendants().some((e) => e.id === id) };
+  };
+  const fine = ok({ tenant: { slug: "acme", name: "Acme" }, user: { id: "u1", display_name: "Owner" }, sandbox: { on: true }, owner_has_passkey: false, scopes: [] });
+
+  it("opened again the next day, after Face ID was made: it says so at once, with one button that logs in to that company", async () => {
+    const p = opened(no(401, "this API key was revoked"), { credentials: { get: cancelled } }); await settle();
+    expect(textOf(p.view)).toContain(lang === "en" ? "It was already used, or a newer one was sent. Log in with Face ID" : "Hij is al gebruikt, of er is een nieuwere gestuurd. Log in met Face ID");
+    for (const id of ["start-key", "terms-ok", "start-go"]) expect(p.has(id), id).toBe(false);
+    const b = p.view.descendants().find((e) => e.id === "start-login")!; expect(textOf(b)).toBe(lang === "en" ? "Log in with Face ID" : "Inloggen met Face ID");
+    await press(b); expect(p.asked).toEqual(["GET /v1/me", "POST /v1/auth/challenge"]); expect(p.bodies).toEqual([JSON.stringify({ tenant: "acme" })]);
+    expect(textOf(p.view), "cancelled: said, and the button is still there").toContain(M[lang]["cs.passkey_cancelled"]); expect(p.has("start-login")).toBe(true);
+    // Not told to open the link they just opened. A reload shows the log-in page; the language button opens this link again.
+    expect(textOf(p.view)).not.toContain(SIGNIN_WORDS[lang].pk_first); expect(p.at()).toEqual(["#/sign-in", `#/start?c=acme&k=${KEY}`]);
+  });
+
+  it("an address that lost part of its key: the field stays, also after a typing mistake", async () => {
+    const p = open<{ view: FakeElement; start(): void }>("({view:view(),start:()=>startView(new URLSearchParams('c=acme&k=pck_x'))})", { lang, answer: () => no(401, "unknown API key") });
+    p.start(); await settle();
+    for (const typed of ["pkc_aaaaaaaaaaaa", "pck_aaaaaaaaaaaa"]) { p.view.descendants().find((e) => e.id === "start-key")!.value = typed; await press(button(p.view, M[lang]["cs.continue"]!)!); expect(textOf(p.view)).toContain(M[lang]["cs.starter_bad"]); expect(p.view.descendants().some((e) => e.id === "start-key")).toBe(true); }
+  });
+
+  it("too old, or not one of ours: a new link is what helps, and no button promises more", async () => {
+    for (const why of ["this API key has expired", "unknown API key"]) { const p = opened(no(401, why)); await settle(); expect(textOf(p.view)).toContain(lang === "en" ? "This link does not work any more." : "Deze link werkt niet meer."); expect(p.has("start-login")).toBe(false); expect(all(p.view, "a").some((a) => a.href === "#/sign-in")).toBe(true); }
+  });
+
+  it("the first time: the welcome, and opening it changes nothing; an answer that does not come is no reason to say it was used", async () => {
+    for (const says of [fine, no(503, "later")]) { const p = opened(says); await settle(); expect(p.has("terms-ok")).toBe(true); expect(p.asked).toEqual(["GET /v1/me"]); expect(p.has("other-browser")).toBe(false); expect(textOf(p.view), "no code of the company").not.toContain("acme"); }
+  });
+
+  it.each(Object.entries(APPS))("inside %s: where to open it, with the whole link on the button", async (_n, userAgent) => {
+    const p = opened(fine, { userAgent }); await settle();
+    const at = p.view.descendants().find((e) => e.id === "other-browser")!; expect(textOf(at)).toContain(lang === "en" ? "Open this link in Safari or Chrome." : "Open deze link in Safari of Chrome.");
+    // This small document has no clipboard, as some of these apps have none: then the link stands there, chosen, to copy by hand.
+    await press(all(at, "button")[0]!); expect(all(at, "input")[0]!.value).toBe(`${ORIGIN}/#/start?${LINK}${lang}`); expect(p.has("terms-ok"), "one can go on here too").toBe(true);
+  });
+  it.each(Object.entries(BROWSERS))("nothing of that in %s, unless it makes no passkeys", async (_n, userAgent) => {
+    const p = opened(fine, { userAgent }); await settle(); expect(p.has("other-browser")).toBe(false);
+    const q = opened(fine, { userAgent, noPasskeys: true }); await settle(); expect(q.has("other-browser")).toBe(true);
+  });
+  it("a device that is not Apple's is asked for what it has", async () => {
+    const p = opened(no(401, "this API key was revoked"), { userAgent: BROWSERS["Chrome on Android"] }); await settle();
+    expect(textOf(p.view)).toContain(lang === "en" ? "Log in with fingerprint or PIN" : "Inloggen met vingerafdruk of pincode"); expect(textOf(p.view)).not.toMatch(/Face ID/);
   });
 });
 

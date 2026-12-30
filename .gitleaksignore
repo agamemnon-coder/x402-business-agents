@@ -742,3 +742,7 @@ af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732
 # Two tests in 8471eae: a value that says in base64 that it is for a test only, and a made-up key's id.
 8471eae9728fa7d943019c4f260750bc18d310c4:test/cloud-approval-log.test.ts:generic-api-key:17
 8471eae9728fa7d943019c4f260750bc18d310c4:test/guard-behaviour.test.ts:generic-api-key:295
+# infra/azure/foundation.bicep in 5af5d69: the ids of two roles built into Azure (Key Vault Secrets User and Key Vault Secrets
+# Officer), the same for everybody and in Microsoft's public list of built-in roles; they give nobody anything.
+5af5d69d82cf4c4cdb7bb2889ee40b8ace85bdb0:infra/azure/foundation.bicep:generic-api-key:17
+5af5d69d82cf4c4cdb7bb2889ee40b8ace85bdb0:infra/azure/foundation.bicep:generic-api-key:18

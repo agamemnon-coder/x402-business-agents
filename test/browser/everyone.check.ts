@@ -279,7 +279,7 @@ async function printing() {
   await p.click("#print-checks"); await p.emulateMedia({ media: "print" });
   const seen = await p.evaluate(`[...document.querySelectorAll("body *")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).map((e) => e.textContent.replace(/\\s+/g, " ").trim())`) as string[];
   const text = seen.join(" ");
-  ok(/print-checks/.test(String(await p.evaluate("window.__printed"))) && /Checks of invoice/.test(text) && /not paid before/i.test(text) && /3000/.test(text) && /test money/i.test(text) && !/Stop all payments|Approve with passkey|Settings/.test(text), `an invoice's checks print alone (${text.slice(0, 160)})`);
+  ok(/print-checks/.test(String(await p.evaluate("window.__printed"))) && /Checks of invoice/.test(text) && /not paid before/i.test(text) && /3000/.test(text) && /test money/i.test(text) && !/Stop all payments|Sign with Face ID|Settings/.test(text), `an invoice's checks print alone (${text.slice(0, 160)})`);
   if (shots) await p.pdf({ path: `${shots}/checks.pdf` });
   await close();
 }

@@ -21,10 +21,9 @@ import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 import { onWelcome } from "./pilotEnter.js";
+import { inScript } from "../support/inScript.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
-/** A value as a script may hold it: what could end the script or a line of it is written as a code. */
-const inScript = (v: unknown): string => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const LAG = Number(process.env.LAG ?? 120), SLOW = Number(process.env.CHECK_SLOW ?? 1), REPORT = process.env.REPORT === "1", LIMIT = 100;
 const PORT = 9100 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`, dir = mkdtempSync(join(tmpdir(), "press-speed-"));
 let failed = 0, lag = 0;

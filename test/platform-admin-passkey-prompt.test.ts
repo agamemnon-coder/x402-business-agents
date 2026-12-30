@@ -58,7 +58,10 @@ describe("the admin's first passkey on the Platform page", () => {
       const at = html.indexOf(from), end = html.indexOf(to, at);
       expect(html.slice(at, end < 0 ? at + 6000 : end), from).toContain("status.replaceChildren(...passkeyFail(");
     }
-    expect(html).toContain("function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}");
+    const fail = html.slice(html.indexOf("function passkeyFail(e,b,how){")).split("\n")[0]!;
+    expect(fail).toContain("const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}");
+    // 29 Dec 2026: on a phone "use your phone" helped nobody; there it is one line, and only there.
+    expect(fail).toContain("if(e.name==='NotAllowedError'&&/Android|iP(?:hone|ad|od)/.test(UA))return [note(t('cs.face_not_on'),'bad')");
     expect((MESSAGES.en as Record<string, string>)["cs.passkey_not_saved"]).toMatch(/private window/);
   });
 

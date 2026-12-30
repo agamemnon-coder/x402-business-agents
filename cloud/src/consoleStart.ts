@@ -16,14 +16,14 @@ export const COMPANY_PASS_WAITING_SHA = "f59330626ab51328ce07e6a787aa0fa5de10fb2
 
 export const START_WORDS = {
   en: {
-    pass: "Purser pilot", p1: "Closed", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Your passkey",
+    pass: "Purser pilot", p1: "Closed", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Face ID",
     pick: "Pick a week to practise", mixed: "A normal week", mixed_p: "Mostly fine, some fraud", fraud_week: "A fraud week", fraud_week_p: "Most have a trap in them", month_end: "Month end", month_end_p: "Credit notes, other currencies",
     many: "How many", free: "Ready", held: "Stopped", all: "See all {n}",
     m_inv: "Your own invoices", m_left: "Airwallex test money left", m_day: "Paid by Airwallex today", m_month: "Paid by Airwallex this month", of: "{a} of {b}", no_end: "{a}, no limit", each: "At most {each} a payment. Purser refuses anything above a limit before it asks you.",
     own: "Or use your own", own_type: "Or make one yourself", type_h: "Type an invoice", type_p: "Purser makes the PDF and checks it", up_h: "Upload a PDF", pilot: "Your pilot",
   },
   nl: {
-    pass: "Purser-pilot", p1: "Gesloten", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Je passkey",
+    pass: "Purser-pilot", p1: "Gesloten", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Face ID",
     pick: "Kies een week om te oefenen", mixed: "Een gewone week", mixed_p: "Meestal goed, soms fraude", fraud_week: "Een fraudeweek", fraud_week_p: "In de meeste zit een valstrik", month_end: "Maandeinde", month_end_p: "Creditnota's, andere valuta",
     many: "Hoeveel", free: "Klaar", held: "Tegengehouden", all: "Bekijk alle {n}",
     m_inv: "Je eigen facturen", m_left: "Airwallex-testgeld over", m_day: "Vandaag via Airwallex betaald", m_month: "Deze maand via Airwallex betaald", of: "{a} van {b}", no_end: "{a}, geen limiet", each: "Hoogstens {each} per betaling. Purser weigert wat boven een limiet komt, voordat het jou iets vraagt.",
@@ -36,7 +36,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const START_JS = String.raw`
 ${/* --- The first two pages' parts (./consoleStart.ts) ------------------------------------------------------------------------ */""}
 const GO_W=` + json(START_WORDS) + String.raw`;
-const stw=(k,v)=>{let s=GO_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+const stw=(k,v)=>{let s=fid([GO_W[NL?'nl':'en'][k]??k])[0];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 ${/** The company's pass: name(text) draws its seal, stage(1 to 3) says how far it is. The drawing is no signature. */ ""}
 function companyPass(){
   const slot=el('div','st-seal');slot.setAttribute('aria-hidden','true');
@@ -84,7 +84,7 @@ ${/* --- Set up your company: the pass and the form side by side (./consoleStart
 .st-card dl { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .st-card dt { font-size: 14px; color: var(--muted); } .st-card dd { margin: 0; font-size: 16px; font-weight: 640; }
 .auth .st-main { display: grid; align-content: center; gap: 16px; min-width: 0; padding: 40px; } .auth .st-main > p { margin: 0; color: var(--muted); font-size: 16px; } .auth .st-main h1 { margin: 0 !important; font-size: 34px; }
 .auth .st-main > div:empty { display: none; }
-.auth.start.given :is(ol.stepper, .stepsub, #start-key, label[for=start-key]) { display: none; } .auth.start.given .stage { gap: 20px; }
+.auth.start.given :is(ol.stepper, .stepsub, #start-key, label[for=start-key]) { display: none; } .auth.start.given .stage { gap: 20px; } :root body .auth .btn.wide { white-space: normal; } .auth #start-login ~ .hint { margin-top: 16px; }
 .auth.start ol.stepper { margin: 6px 0 0; display: flex; gap: 8px; } .auth.start ol.stepper li { flex: 1 1 0; display: grid; justify-items: start; gap: 8px; padding-top: 12px; border-top: 3px solid var(--border); font-size: 14px; }
 .auth.start ol.stepper li:is(.now, .done) { border-top-color: var(--accent); } .auth.start ol.stepper li.done { color: var(--muted); } .auth.start ol.stepper li::after { content: none !important; } .auth.start ol.stepper li .n { display: none; } .auth.start ol.stepper li .sl { white-space: normal; }
 .auth.start p.stepsub { margin: 0; padding: 0; border: 0; color: var(--text); font-size: 16px; }

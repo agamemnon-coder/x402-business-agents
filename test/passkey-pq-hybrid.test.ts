@@ -301,7 +301,7 @@ describe("hybrid by default: \"require hybrid approvals\" per company", () => {
     const asks = page.match(/challenge:fromB64u\(p\.challenge\),rpId:CFG\.rpId,allowCredentials:[^}]*\}\}/g) ?? [];
     expect(asks).toHaveLength(1);
     for (const a of asks) expect(a).toContain("extensions:pqExt()");
-    expect(page).toContain("try{c=await approvalCredential(p,allow,keyNext||legged,pqExt())}");
+    expect(page).toContain("c=await approvalCredential(p,allow,keyNext||legged,pqExt());");
     expect(readFileSync(new URL("../cloud/src/awxActUi.ts", import.meta.url), "utf8")).toContain("const c=await approvalCredential(p,allow,key||legged,pqExt());");
     expect(readFileSync(new URL("../cloud/src/changeStep.ts", import.meta.url), "utf8")).toContain("const a=await awxSign(p);");
     expect(page).not.toContain("body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}");

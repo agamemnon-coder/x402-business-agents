@@ -1,0 +1,96 @@
+/* global require, process, console */
+/* eslint-disable @typescript-eslint/no-require-imports -- run by a shell script as `az`, `curl` and `skopeo`, without a transform */
+// Azure's CLI, curl and skopeo, as far as infra/azure/deploy.sh asks them (test/azure-deploy.test.ts). The world is a JSON
+// file, WORLD, which it reads and changes; every call is written to CALLS. No network.
+"use strict";
+const fs = require("node:fs");
+const [tool, ...args] = process.argv.slice(2);
+const w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8"));
+const done = (out, code = 0) => { fs.writeFileSync(process.env.WORLD, JSON.stringify(w)); if (out !== undefined) console.log(typeof out === "string" ? out : JSON.stringify(out)); process.exit(code); };
+const fail = (words, code = 1) => { console.error(words); done(undefined, code); };
+const after = (name) => args[args.indexOf(name) + 1];
+fs.appendFileSync(process.env.CALLS, `${tool} ${args.join(" ")}\n`);
+
+if (tool === "curl") {
+  const url = args.find((a) => a.startsWith("https://"));
+  if (url.includes("audience=")) done({ value: "the-token" });
+  done(url.endsWith("/-/ready") ? w.ready ?? "{\"state\":\"ready\"}" : JSON.stringify({ version: w.serves }));
+}
+if (tool === "skopeo") {
+  if (args[0] === "copy") fs.writeFileSync(after("--digestfile"), w.digest ?? `sha256:${"a".repeat(64)}`);
+  done();
+}
+const line = args.join(" ");
+const SUB = "/subscriptions/11111111-2222-4333-8444-555555555555/resourceGroups/purser-azure";
+// "fails": the next n questions of this kind (a word in the call) get no answer, as on a lost connection or a 5xx.
+for (const [word, n] of Object.entries(w.fails ?? {})) if (n > 0 && line.includes(word)) { w.fails[word]--; fail(`ERROR: (ServiceUnavailable) try again, about ${SUB} and the object 99999999-aaaa-4bbb-8ccc-dddddddddddd`); }
+if (line.startsWith("group list")) done(w.groups ?? "purser-azure");
+if (line.startsWith("group show")) done(w.groupIs ?? SUB);
+if (line.startsWith("resource list") && line.includes("containerApps")) done(String(w.servers ?? (w.app ? 1 : 0)));
+if (line.startsWith("resource list")) done(after("--resource-type").endsWith("vaults") ? "purser-tail123" : "pursertail123");
+if (line.startsWith("acr repository list")) done((w.repositories ?? []).join("\n"));
+if (line.startsWith("acr repository delete")) { w.repositories = w.repositories.filter((r) => r !== after("--repository")); done(); }
+if (line.startsWith("acr login")) done("registry-token");
+if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? [] });
+if (line.startsWith("deployment group")) {
+  if (w.refuses) fail(`ERROR: {"code": "InvalidTemplate", "message": "about ${SUB}/x"}`);
+  const template = after("--template-file");
+  if (args[2] === "create" && template.endsWith("app.json")) {
+    const p = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
+    w.app ??= { revisions: {} };
+    w.app.given = p;
+    // What Azure would do if nobody had stopped the old one.
+    w.twoAtOnce = Object.values(w.app.revisions).some((r) => r.active || r.replicas > 0);
+    w.app.revisions[`purser--${p.suffix.value}`] = { active: true, replicas: 1, health: w.newHealth ?? "Healthy", image: p.image.value };
+  }
+  done();
+}
+if (args[0] === "rest") {
+  const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];
+  const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"${SUB}"}})`, 3);
+  // An address without a group in it is a 404 too, and says nothing about what is in the group.
+  if (!after("--url").includes(SUB)) fail(`ERROR: Not Found({"error":{"code":"InvalidResourceType","message":"no such type"}})`);
+  if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
+  if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
+  let m;
+  // Two at a time where the test wants pages, with an address for the next as Azure writes it.
+  const list = (all) => { const from = Number(/skip=(\d+)/.exec(after("--url"))?.[1] ?? 0), size = w.pages ?? 1_000; done({ value: all.slice(from, from + size), nextLink: from + size < all.length ? w.nextLink ?? `https://management.azure.com${SUB}/providers/${path}?api-version=x&skip=${from + size}` : null }); };
+  // A deployment inside Azure goes on by itself, whoever started it: after so many questions it has made its server.
+  if (/Microsoft\.Resources\/deployments$/.test(path)) {
+    for (const d of w.deployments ?? []) if (d.makesAfter !== undefined && d.state === "Running" && d.makesAfter-- <= 0) { d.state = "Succeeded"; w.app ??= { revisions: {} }; w.app.revisions[d.makes] = { active: true, replicas: 1, health: "Healthy" }; }
+    list((w.deployments ?? []).map((d) => ({ name: d.name, properties: { provisioningState: d.state } })));
+  }
+  if ((m = /Microsoft\.Resources\/deployments\/([^/]+)\/cancel$/.exec(path))) {
+    const d = w.deployments.find((x) => x.name === m[1]);
+    if (d.state !== "Running" || d.stubborn) fail(`ERROR: Conflict({"error":{"code":"DeploymentCannotBeCancelled","message":"${SUB}"}})`);
+    d.state = "Canceled";
+    // What it had asked for already is still made.
+    if (d.asked) { w.app ??= { revisions: {} }; w.app.changing = 2; w.app.then = d.makes; }
+    done();
+  }
+  if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notFound(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` } }); }
+  if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-new`, properties: { status: "Running" } }); done(); }
+  if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
+    if (!w.jobs?.[m[1]]) notFound();
+    const value = JSON.parse(JSON.stringify(w.jobs[m[1]])), last = w.jobs[m[1]].at(-1);
+    if (last?.name.endsWith("-new")) last.properties.status = w.jobEnds ?? "Succeeded";
+    list(value);
+  }
+  if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
+  if (!w.app) notFound();
+  if (/containerApps\/purser$/.test(path) && w.app.changing) { if (--w.app.changing === 0 && w.app.then) w.app.revisions[w.app.then] = { active: true, replicas: 1, health: "Healthy" }; done({ properties: { provisioningState: "InProgress" } }); }
+  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
+  if ((m = /revisions\/([^/]+)\/deactivate$/.exec(path))) { w.app.revisions[m[1]].active = false; done(); }
+  if ((m = /revisions\/([^/]+)\/replicas$/.exec(path))) {
+    const r = w.app.revisions[m[1]];
+    if (r.noList) { if (!r.active) r.replicas = Math.max(0, r.replicas - 1); notFound(); }
+    const value = Array.from({ length: r.replicas }, () => ({ name: "r" }));
+    // A container takes its time to end.
+    if (!r.active && r.replicas && !w.stuck) r.replicas--;
+    done({ value });
+  }
+  const shown = ([name, r]) => ({ name, properties: { active: r.active, replicas: r.replicas, template: { containers: [{ image: r.image ?? "" }] }, healthState: r.health, runningState: r.health === "Healthy" ? "RunningAtMaxScale" : "Failed" } });
+  if (/revisions$/.test(path) && method === "get") list(Object.entries(w.app.revisions).map(shown));
+  if ((m = /revisions\/([^/]+)$/.exec(path))) { if (!w.app.revisions[m[1]]) notFound(); done(shown([m[1], w.app.revisions[m[1]]])); }
+}
+done();

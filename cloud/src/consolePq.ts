@@ -13,7 +13,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PQ_WORDS = {
   en: {
-    h: "Face ID and keys", lede: "What signs and protects your company, and whether it also holds against a quantum computer.",
+    h: "Log-in and keys", lede: "What signs and protects your company, and whether it also holds against a quantum computer.",
     hybrid: "Two keys", partial: "Partly two keys", classical: "One key", off: "Not set up", broken: "Refused",
     how: "How it is protected now", tech: "The details",
     s_hybrid: "Two keys protect this: the usual one and a post-quantum one.", s_partial: "Two keys protect a part of this, one key the rest.", s_classical: "One key protects this: the usual one.", s_off: "Not in use here yet.", s_broken: "A check failed. Ask Purser to look at it.",
@@ -28,7 +28,7 @@ export const PQ_WORDS = {
     w_webhooks: "What proves a message is ours", w_audit_checkpoints: "What keeps the audit log honest", w_security_checkpoints: "What keeps the security log honest",
   },
   nl: {
-    h: "Face ID en sleutels", lede: "Wat ondertekent en beschermt voor je bedrijf, en of het ook standhoudt tegen een quantumcomputer.",
+    h: "Inloggen en sleutels", lede: "Wat ondertekent en beschermt voor je bedrijf, en of het ook standhoudt tegen een quantumcomputer.",
     hybrid: "Twee sleutels", partial: "Deels twee sleutels", classical: "Eén sleutel", off: "Niet ingesteld", broken: "Geweigerd",
     how: "Hoe het nu beschermd is", tech: "De details (in het Engels)",
     s_hybrid: "Twee sleutels beschermen dit: de gewone en een post-quantumsleutel.", s_partial: "Een deel is beschermd met twee sleutels, de rest met één.", s_classical: "Eén sleutel beschermt dit: de gewone.", s_off: "Hier nog niet in gebruik.", s_broken: "Een controle mislukte. Vraag Purser ernaar te kijken.",

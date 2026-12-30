@@ -50,7 +50,7 @@ function foPaper(i,k,got,live,draw){
   w.setAttribute('role','img');w.setAttribute('aria-label',[i.vendor,i.invoice_no].filter(Boolean).join(', '));
   requestAnimationFrame(()=>draw(doc,'/v1/invoices/'+encodeURIComponent(i.id)+'/document',{find:all,live}).then((r)=>{if(!w.isConnected)return;if(!r){w.removeAttribute('role');w.className='';w.replaceChildren(sgSheet(i,{as:got?'stop':''}));return}
     const m=Object.values(r.at)[0];if(m){m.className='fo-m';const y=parseFloat(m.style.top)/100*doc.offsetHeight;doc.style.top=-Math.max(0,Math.min(doc.offsetHeight-w.clientHeight,y-w.clientHeight*.42))+'px'}
-    if(got)w.append(el('b','fo-s',sgw('stop')))}));
+    ${/* The stamp never lies on what was changed: with that low on the paper it stands at the top. */""}if(got)w.append(el('b','fo-s'+(m&&parseFloat(m.style.top)/100*doc.offsetHeight+parseFloat(doc.style.top)>.5*w.clientHeight?' up':''),sgw('stop')))}));
   return w}
 `;
 
@@ -60,7 +60,8 @@ ${/* Fool Purser: a heading and lines, each one press. */""}
 .fo-l { width: 100%; margin: clamp(20px, 4vh, 40px) 0 8px; border-bottom: 1px solid var(--border); } .signed-in #view .fo-r { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: clamp(58px, 8.4vh, 78px); padding: 8px 4px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); font: 640 clamp(19px, 1.9cqi, 27px)/1.2 var(--face); letter-spacing: -.02em; text-align: left; text-decoration: none; cursor: pointer; }
 .fo-r .ic svg { display: block; width: 26px; height: 26px; transition: transform .18s; } .fo-r:hover .ic svg { transform: translateX(6px); } .fo-r:active { opacity: .6; } .fo-r:disabled { opacity: .45; } .fo-said:not(:empty) { margin: 14px 0; }
 .sg-p > .fo-w { justify-self: center; position: relative; width: min(100%, calc((100dvh - var(--top) - 120px) / 1.414)); aspect-ratio: 210/297; overflow: hidden; background: #fff; } .fo-d { position: absolute; inset: 0 0 auto; min-height: 100%; } .fo-m { position: absolute; margin: calc(-1.3cqi - 4px) calc(-1.8cqi - 4px); padding: 1.1cqi 1.8cqi; box-sizing: content-box; border: 4px solid #cf3209; border-radius: 50%; pointer-events: none; }
-.fo-s { position: absolute; right: 7%; bottom: 8%; padding: 6px 20px 10px; border: 5px solid #cf3209; border-radius: 14px; background: #fff; color: #cf3209; font-size: clamp(28px, 7cqi, 46px); line-height: 1.1; font-weight: 790; letter-spacing: -.04em; rotate: -6deg; animation: fo-s .3s cubic-bezier(.3, 1.4, .5, 1) both; } @keyframes fo-s { from { opacity: 0; scale: 1.5; } } @media (prefers-reduced-motion: reduce) { .fo-s { animation: none; } }
+.fo-s.up { top: 8%; bottom: auto; } .fo-s { position: absolute; right: 7%; bottom: 8%; padding: 6px 20px 10px; border: 5px solid #cf3209; border-radius: 14px; background: #fff; color: #cf3209; font-size: clamp(28px, 7cqi, 46px); line-height: 1.1; font-weight: 790; letter-spacing: -.04em; rotate: -6deg; animation: fo-s .3s cubic-bezier(.3, 1.4, .5, 1) both; } @keyframes fo-s { from { opacity: 0; scale: 1.5; } } @media (prefers-reduced-motion: reduce) { .fo-s { animation: none; } }
 @media (max-width: 860px) and (max-aspect-ratio: 1/1) { .sg-p:has(> .fo-w) { width: 100%; } .sg-p > .fo-w { width: 100%; height: 40dvh; aspect-ratio: auto; } .fo-m { border-width: 3px; } }
+@media (max-width: 860px) and (max-height: 600px) { .sg-p > .fo-w { height: 27dvh; } .fo-s { font-size: 24px; } }
 @media (max-width: 760px) { .fo { min-height: calc(100dvh - var(--top) - 116px - env(safe-area-inset-bottom)); padding: 20px 20px 20px; } }
 `;

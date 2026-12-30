@@ -24,7 +24,7 @@ export const AGREEMENT_WORDS = {
     sp_wd_ask: "Withdraw the agreement with {name}? No company's own invoices come in until a new one is recorded.", sp_wd_free: "Withdraw the agreement with {name}? No invoice reaches it, so invoices keep coming in.",
     g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
-    g_tick: "You hand in an invoice of your own yourself, with a tick. By mail it cannot come in yet. {why}", g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
+    g_tick: "You can hand in an invoice of your own here. Sending one by mail does not work yet.", g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
     g_mail: "This address takes no invoices yet: mail to it goes back to the sender. {why} Give it to suppliers after that.",
   },
   nl: {
@@ -46,7 +46,7 @@ export const AGREEMENT_WORDS = {
     sp_wd_ask: "De overeenkomst met {name} intrekken? Van geen enkel bedrijf komen eigen facturen binnen tot er een nieuwe is vastgelegd.", sp_wd_free: "De overeenkomst met {name} intrekken? Er komt geen factuur, dus facturen blijven binnenkomen.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
-    g_tick: "Een eigen factuur lever je zelf in, met een vink. Per mail kan het nog niet. {why}", g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
+    g_tick: "Je kunt hier een eigen factuur inleveren. Per mail sturen werkt nog niet.", g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
     g_mail: "Dit adres neemt nog geen facturen aan: mail gaat terug naar de afzender. {why} Geef het daarna pas aan leveranciers.",
   },
 } as const;

@@ -36,7 +36,7 @@ export function usdOf(m: number, lang: Lang): string {
 /** The whole of it in one sentence: the page's own rule (rpSays). */
 export function saysOf(f: Pick<EndFacts, "ended" | "invoices">, lang: Lang): string {
   const w = REPORT_WORDS[lang], e = f.ended, n = f.invoices.total;
-  const xs = [e.alone ? fill(w.alone, { n: e.alone }) : "", e.signed ? fill(w.signed, { n: e.signed }) : "", e.stopped ? fill(e.stopped === 1 ? w.stopped1 : w.stopped, { n: e.stopped }) : "", e.waiting ? fill(e.waiting === 1 ? w.waiting1 : w.waiting, { n: e.waiting }) : ""].filter(Boolean);
+  const xs = [e.alone ? fill(w.alone, { n: e.alone }) : "", e.signed ? fill(w.signed, { n: e.signed }) : "", ...(["stopped", "waiting", "ready"] as const).map((k) => (e[k] ? fill(e[k] === 1 ? w[`${k}1`] : w[k], { n: e[k] }) : ""))].filter(Boolean);
   const l = xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${w.and} ${xs.at(-1)!}` : xs[0] ?? "";
   return `${fill(n === 1 ? w.n1 : w.n, { n: grouped(n, lang) })} ${l ? `${l[0]!.toUpperCase()}${l.slice(1)}.` : w.nothing}`;
 }
@@ -115,7 +115,7 @@ export async function endReportPdf(f: EndFacts, lang: Lang): Promise<Buffer> {
         s.within("TR", () => {
           s.say("TH", () => { s.text(clip(safe(r.supplier, 60) || "–", HOW - L - 8, CELL), L, y, CELL); }, { scope: "Row" });
           s.say("TD", () => { s.text(clip(safe(endOf(r, lang), 120), COL.amount - AMOUNT_W - HOW - 6, o), HOW, y, o); });
-          figure(r.cents === null ? "–" : amountOf(r.cents, r.currency, lang), COL.amount); figure(t(r.checked_ms), COL.checked); figure(t(r.work_ms), COL.work); figure(PAID.has(r.how) ? t(r.waited_ms) : "–", COL.waited);
+          figure(r.cents === null ? "–" : amountOf(r.cents, r.currency, lang), COL.amount); figure(t(r.checked_ms), COL.checked); figure(t(r.work_ms), COL.work); figure(r.how !== "ready" && PAID.has(r.how) ? t(r.waited_ms) : "–", COL.waited);
           figure(r.claude.calls ? n(r.claude.input + r.claude.output) : "–", COL.tokens); figure(r.claude.calls ? usdOf(r.claude.cost_usd_micros, lang) : "–", COL.cost);
         });
         const why = whyOf(r, lang);
