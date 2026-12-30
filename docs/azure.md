@@ -72,7 +72,16 @@ ledger they cannot change; they can only delete it whole. It is paid for by the 
 
 In GitHub: Settings, Environments, `azure`.
 
-1. Do what stands under "By hand" and comes before the run; the part's page has the steps.
+1. Do what stands under "By hand" and comes before the run; the part's page has the steps. What only the subscription's owner can do in Azure is in one script, for the Cloud Shell of the portal (the button `>_` at the top; choose Bash):
+
+   ```sh
+   curl -fsSLo owner.sh https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/infra/azure/owner.sh
+   bash owner.sh ready
+   bash owner.sh values
+   ```
+
+   `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh word` makes the
+   word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
 3. Environment **secret** `AZURE_PARTS_VALUES`: what the parts have to be told, as one piece of JSON. It is a secret because it names people and directories; no key and no password belongs in it.
    Only what is for a part that is on counts. All that can be in it, with made-up values:
@@ -108,7 +117,7 @@ spend. So **before the server that runs is stopped, the new one looks at its set
 set or wrong it ends there, the run is red, and the old server goes on. What was wrong is in the log a few minutes later, by name and never by value (`ContainerAppConsoleLogs | where JobName == "purser-settings-check"`). It cannot see
 whether Microsoft still takes a secret that has the right form, and it does not look at `fraud-lab-key`, which only the lab's own job is given.
 
-**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. In the portal, at the vault under Networking, let your own
+**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. `owner.sh` lets the Cloud Shell in for the moment that takes, and shuts it again. Or in the portal: at the vault under Networking, let your own
 address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these four parts cannot be on at the very first start, when there is no vault yet.
 
 ### Switching a part off
