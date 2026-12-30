@@ -55,17 +55,23 @@ export async function leftAtProvider(sql: Sql, tenantId: string, provider: OAuth
 }
 
 /**
- * The cron's step, over every company: asks again where it is time, one row at a time and each claimed first, so two runs
- * never ask with the same token at once. A row past its days loses its token; what it says goes SAY_DAYS later. A provider
- * that does not answer is asked no more in this run. Only ends connections, so it also runs during the platform freeze.
+ * The cron's step, company by company, each statement bound to the one it is about (money-path rule 4): asks again where it
+ * is time, one row at a time and each claimed first, so two runs never ask with the same token at once. A row past its days
+ * loses its token; what it says goes SAY_DAYS later. A provider that does not answer is asked no more in this run. A closed
+ * company's too. Only ends connections, so it also runs during the platform freeze.
  */
 export async function endLeftConnections(sql: Sql, env: ConnectEnv | undefined, now: Date): Promise<{ asked: number; ended: number; given_up: number }> {
-  const out = { asked: 0, ended: 0, given_up: 0 }, ms = now.getTime();
-  out.given_up = (await sql.run("UPDATE oauth_revocations SET token_sealed = NULL, given_up_at = ? WHERE token_sealed IS NOT NULL AND keep_until <= ?", [now.toISOString(), ms])).changes;
-  await sql.run("DELETE FROM oauth_revocations WHERE given_up_at < ?", [new Date(ms - SAY_DAYS * DAY_MS).toISOString()]);
+  const out = { asked: 0, ended: 0, given_up: 0 }, ms = now.getTime(), said = new Date(ms - SAY_DAYS * DAY_MS).toISOString(), due: Kept[] = [];
+  for (const { id } of await sql.all<{ id: string }>("SELECT id FROM tenants ORDER BY id")) {
+    for (const r of await sql.all<Omit<Kept, "token_sealed"> & { token_sealed: string | null; given_up_at: string | null }>("SELECT tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since, given_up_at FROM oauth_revocations WHERE tenant_id = ?", [id])) {
+      if (r.token_sealed === null) { if (r.given_up_at !== null && r.given_up_at < said) await sql.run("DELETE FROM oauth_revocations WHERE tenant_id = ? AND provider = ? AND given_up_at < ?", [id, r.provider, said]); }
+      else if (r.keep_until <= ms) out.given_up += (await sql.run("UPDATE oauth_revocations SET token_sealed = NULL, given_up_at = ? WHERE tenant_id = ? AND provider = ? AND token_sealed IS NOT NULL AND keep_until <= ?", [now.toISOString(), id, r.provider, ms])).changes;
+      else if (r.next_at <= ms) due.push({ ...r, token_sealed: r.token_sealed });
+    }
+  }
   if (!env) return out;
   const away = new Set<string>();
-  for (const r of await sql.all<Kept>("SELECT tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since FROM oauth_revocations WHERE token_sealed IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?", [ms, A_RUN])) {
+  for (const r of due.sort((x, y) => x.next_at - y.next_at).slice(0, A_RUN)) {
     if (away.has(r.provider)) continue;
     // Not while the company makes this connection again: asking now could end the new one.
     const claimed = await sql.run(`UPDATE oauth_revocations SET tries = tries + 1, next_at = ? WHERE tenant_id = ? AND provider = ? AND next_at = ? AND token_sealed = ?

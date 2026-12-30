@@ -171,7 +171,9 @@ describe("what a test sends", () => {
     expect(plain(body.ownBody(v, [], IBAN, "4821", false))).not.toHaveProperty("seen_on_device");
     // The one request of a test is made from this and from nothing else that is known of the file.
     const calls = [...OWN_INVOICE_JS.matchAll(/(?:api|engineCall)\('([^']+)'[^\n]*/g)].map((m) => m[1]);
-    expect([...new Set(calls)].sort()).toEqual(["/v1/company/own-read", "/v1/company/own-read/withdraw", "/v1/engine/documents", "/v1/engine/events?after=now", "/v1/sandbox", "/v1/sandbox/invoices"]);
+    expect([...new Set(calls)].sort()).toEqual(["/v1/company/own-read", "/v1/company/own-read/withdraw", "/v1/engine/documents", "/v1/engine/events?after=now", "/v1/engine/sync", "/v1/sandbox", "/v1/sandbox/invoices"]);
+    // The lists brought along after an own file is filed: it says nothing, of the file or of anything else.
+    expect(OWN_INVOICE_JS.match(/engineCall\('\/v1\/engine\/sync'[^)]*\)/g)).toEqual(["engineCall('/v1/engine/sync',{method:'POST'})"]);
     expect(OWN_INVOICE_JS).toContain("body=ownBody(v,seen,"); expect(OWN_INVOICE_JS).toContain("api('/v1/sandbox/invoices',{method:'POST',body})");
     // Who it is from, as the device read it, goes to the paper on this screen only.
     expect(OWN_INVOICE_JS.match(/R\.vendor/g)).toHaveLength(5); /* the fourth: the name of the sheet it stands on, for who cannot see it; the fifth: the paper while a file that is handed in is read */ expect(OWN_INVOICE_JS).not.toMatch(/(?:localStorage|sessionStorage|console)\.[^\n]{0,80}(?:R\.|own\.vendor)/);
