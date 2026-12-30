@@ -55,7 +55,8 @@ function start(dir: string, args: string[] = [], o: { env?: Record<string, strin
   child.stdin!.end(o.input ?? "");
   return new Run(child);
 }
-const read = <T>(dir: string, sql: string): T[] => { const db = new Database(join(dir, "ledgers/cloud.sqlite"), { readonly: true }); try { return db.prepare(sql).all() as T[]; } finally { db.close(); } };
+// Not opened as read only: after a program that was ended in the middle of a write, SQLite puts the file right first, as the next start does.
+const read = <T>(dir: string, sql: string): T[] => { const db = new Database(join(dir, "ledgers/cloud.sqlite"), { fileMustExist: true }); try { return db.prepare(sql).all() as T[]; } finally { db.close(); } };
 const companies = (dir: string) => read<{ id: string; slug: string }>(dir, "SELECT id, slug FROM tenants");
 const reached = (host: string, port: number): Promise<boolean> => new Promise((ok) => { const c = connect({ host, port, timeout: 1_000 }); c.once("connect", () => { c.destroy(); ok(true); }); for (const e of ["error", "timeout"]) c.once(e, () => { c.destroy(); ok(false); }); });
 const keyOf = (link: string): string => /&k=(pck_[\w-]+)/.exec(link)![1]!;
