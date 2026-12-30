@@ -114,7 +114,11 @@ export function m365(d: M365Deps): M365 {
   const event = (tenantId: string, kind: string, actor: string, detail: Record<string, string>) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail }, now());
 
   const going = new Map<string, Promise<void>>();
+  /** Whether a run may go on, asked before each mail and each file: this part of the connection is still there, and the platform is not frozen. */
+  const stands = async (tenantId: string, kind: Part): Promise<boolean> => !(await freezeState(sql)).on && connections.stands(tenantId, kind);
   async function once(tenantId: string): Promise<void> {
+    // Also in the middle of a round: the freeze is for every company that comes after it.
+    if ((await freezeState(sql)).on) return;
     let trouble: Trouble | null = null, wait = 0;
     /** One thing the company switched on. Its trouble is kept for the page, and is no reason to leave the other undone, unless it is the account's. */
     const part = async (run: () => Promise<void>): Promise<boolean> => {
@@ -132,10 +136,10 @@ export function m365(d: M365Deps): M365 {
       if (!on.includes("mail")) return;
       // Without the company's recorded agreement its own invoices are not taken in, so its mailbox is not read either.
       if (await mail.closed(tenantId)) trouble = "agreement";
-      else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => connections.stands(tenantId, "mail")); });
+      else await withGraph(tenantId, async (g) => { await mail.look(tenantId, g); await mail.take(tenantId, g, () => stands(tenantId, "mail")); });
     });
     const to = (await files.view(tenantId)).kind;
-    if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const stands = (kind: Part) => connections.stands(tenantId, kind); await files.paid(tenantId, g, stands); await files.workbooks(tenantId, g, stands); }));
+    if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const may = (kind: Part) => stands(tenantId, kind); await files.paid(tenantId, g, may); await files.workbooks(tenantId, g, may); }));
     if ((await connections.view(tenantId)).status === "connected") await noted(tenantId, trouble, wait);
   }
   /** One run of a company at a time: a press on the button while one goes on gets that one. */
@@ -148,7 +152,6 @@ export function m365(d: M365Deps): M365 {
     // A company that closed, or whose data is gone, leaves nothing here. The tokens first.
     for (const t of M365_TABLES) await sql.run(`DELETE FROM ${t} WHERE tenant_id NOT IN (SELECT id FROM tenants WHERE closed_at IS NULL)`);
     await sql.run("DELETE FROM m365_states WHERE expires_at < ?", [now().getTime()]);
-    if ((await freezeState(sql)).on) return;
     for (const tenantId of await connections.connected()) {
       const held = await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [tenantId]);
       if (held && held.not_before > now().getTime()) continue;
@@ -241,7 +244,7 @@ export function m365(d: M365Deps): M365 {
       // One that goes on may have asked for the new mails already: the look that was asked for begins after it.
       await going.get(t)?.catch(() => undefined);
       const held = await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [t]);
-      if ((held && held.not_before > now().getTime()) || (await freezeState(sql)).on) return;
+      if (held && held.not_before > now().getTime()) return;
       await run(t);
     },
     round,

@@ -7,6 +7,7 @@ import { pdfOf } from "./fakes/pdf.js";
 import { consumeMail, requeueWaitingMail, type MailJob } from "../cloud/src/edge/inbox.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { envelopeShown, senderAuthOf } from "../cloud/src/mailAuth.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { connect, FakeMicrosoft, withM365, type Account } from "./support/fakeMicrosoft.js";
 
@@ -324,6 +325,34 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     ms.wrong = (_m, u) => { if (u.pathname.includes("m1")) void c.env.sql.run("UPDATE m365_connections SET status = 'disconnected', access_sealed = NULL, refresh_sealed = NULL WHERE tenant_id = ?", [A.id]); return null; };
     await m.run(A.id);
     expect([read("m1"), read("m2"), read("m3")]).toEqual([1, 0, 0]);
+  });
+  it.each(["while the second is fetched", "when the second is kept and not filed yet"])("the platform is frozen in the middle, %s: no further mail is filed, no engine is synced and no other company's turn comes; lifted, each comes in once", async (when) => {
+    const freeze = (on: boolean) => setFreeze(c.env.sql, { on, by: "test", reason: "a test of the freeze", now: c.clock.now });
+    let kept = 0, synced = 0, armed = true;
+    m.off(); m = await withM365(c, ms, {
+      engine: (t) => { const e = c.env.engine!(t); return new Proxy(e, { get: (_x, p) => { if (p === "sync") synced++; const v = Reflect.get(e, p) as unknown; return typeof v === "function" ? v.bind(e) as unknown : v; } }); },
+      // The companies are taken in the order of their ids, which are drawn: here the other one is always the second.
+      sql: { ...c.env.sql, all: async <T>(q: string, p?: Parameters<typeof c.env.sql.all>[1]) => { const r = await c.env.sql.all<T>(q, p); return /ORDER BY c\.tenant_id/.test(q) && (r[0] as { tenant_id: string } | undefined)?.tenant_id === B.id ? r.reverse() : r; } },
+      fetch: async (u, i) => { const r = await ms.fetch(u, i); if (armed && when.includes("fetched") && u.includes("m2/$value")) await freeze(true); return r; },
+      blobs: { ...c.env.blobs, get: (k) => c.env.blobs.get(k), put: async (...a) => { await c.env.blobs.put(...a); if (armed && when.includes("kept") && a[0].includes("/mail/") && ++kept === 2) await freeze(true); } },
+    });
+    const ben = ms.account("bbbbbbbb-0000-4000-8000-000000000002", "bills@made-up.example"), upB = await stepUpHeaders(c, B.session, B.ownerPasskey);
+    await connect(c, ms, B, ben);
+    expect((await c.req("POST", "/v1/m365/mail", { key: B.session, headers: upB, body: { folder_id: "f-invoices" } })).status).toBe(200);
+    for (const [i, id] of ["m1", "m2", "m3"].entries()) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id, file: [PDF.en, PDF.nl, PDF.en][i]! }) });
+    ben.put({ id: "b1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    await m.round();
+    expect([(await invoices()).length, synced, read("m3"), read("b1")]).toEqual([1, 1, 0, 0]);
+    expect((await rows()).map((r) => r.state)).toEqual(["filed", when.includes("kept") ? "taken" : "found", "found"]);
+    // A round, a look because of a notice, and a run: none of them does anything until it is lifted.
+    const asked = ms.calls.length;
+    await m.round(); await m.mailboxes.look(A.id); await m.run(A.id);
+    expect([ms.calls.length, synced, (await invoices()).length]).toEqual([asked, 1, 1]);
+    armed = false;
+    await freeze(false);
+    await m.round();
+    expect((await rows()).map((r) => r.state)).toEqual(["filed", "filed", "filed"]);
+    expect([(await invoices()).length, (await invoices(B)).length]).toEqual([2, 1]);
   });
   it("stopped by an owner in the middle: the same", async () => {
     for (const id of ["m1", "m2", "m3"]) anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml({ subject: id }) });

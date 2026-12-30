@@ -6,11 +6,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { azureMail, readMailSettings } from "../cloud/node-host/azure/mail.js";
+import { azureMail, followed, readMailSettings } from "../cloud/node-host/azure/mail.js";
 import { diskFiles } from "../cloud/node-host/files.js";
 import { NodeHost } from "../cloud/node-host/host.js";
 import { localLease } from "../cloud/node-host/localLease.js";
 import { ENGINE_MODE, engineStubs } from "../cloud/src/engine/client.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { d1Sql, r2Blobs, type R2Like } from "../cloud/src/store.js";
 import worker, { type Bindings } from "../cloud/src/worker.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -102,6 +103,26 @@ describe("an invoice by mail on Azure", { timeout: 120_000 }, () => {
     await idle();
     expect(said.slice(then).join("\n")).toMatch(/"event":"mail_drop_refused"/);
     expect(said.slice(then).join("\n")).not.toContain("mail_drop_refused_before");
+  });
+
+  it("the platform is frozen with a message on the queue: it comes again, and the company's engine is not asked to follow, not at any of its turns", async () => {
+    const engine = b.ENGINE, synced: string[] = [], freeze = (on: boolean) => setFreeze(d1Sql(host.db), { on, by: "test", reason: "a test of the freeze", now: new Date() });
+    // What the Worker asks of the engine while it is frozen is nothing, so whatever is asked here is the line after it.
+    b.ENGINE = { ...engine, idFromName: (n: string) => { synced.push(n); return (engine as { idFromName(n: string): unknown }).idFromName(n); } } as unknown as Bindings["ENGINE"];
+    await freeze(true);
+    const before = said.length;
+    try {
+      const turns = () => az.asked.filter((a) => a.method === "POST" && a.url.endsWith("/mail-inbox/messages")).length, from = turns();
+      await b.INBOX_QUEUE!.send({ tenant_id: CO, mail_id: "m_waits_since_before" });
+      await vi.waitFor(() => { az.now += 301_000; expect(turns() - from).toBeGreaterThanOrEqual(4); }, { timeout: 60_000, interval: 50 });
+      expect([synced, az.waiting("mail-inbox")]).toEqual([[], 1]);
+      // Nor is it said that something filed was not followed: nothing was.
+      expect(said.slice(before).join("\n")).not.toContain("azure_mail_not_followed");
+      // Frozen in the moment after one was filed.
+      await followed({ sql: d1Sql(host.db), engine: (t) => { synced.push(t); throw new Error("asked"); } }, CO);
+      expect([synced, said.at(-1)]).toEqual([[], expect.stringMatching(/azure_mail_not_followed.*the platform is frozen/)]);
+    } finally { await freeze(false); b.ENGINE = engine; }
+    await vi.waitFor(() => { az.now += 301_000; expect(az.waiting("mail-inbox")).toBe(0); }, { timeout: 60_000, interval: 50 });
   });
 
   it("a queue message that names another company's mail, or none, files nothing", async () => {

@@ -7,6 +7,7 @@ import { inflateRawSync } from "node:zlib";
 import { fileWords, sharePointFolder } from "../cloud/node-host/azure/m365Files.js";
 import { monthWorkbook, workbook } from "../cloud/node-host/azure/m365Workbook.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { connect, FakeMicrosoft, OTHER_APP, withM365, type Account } from "./support/fakeMicrosoft.js";
 
@@ -154,6 +155,16 @@ describe("a paid invoice and its proof", () => {
     expect(pdfs()).toHaveLength(2);
     hour(); await m.run(A.id);
     expect(pdfs()).toHaveLength(4);
+  });
+  it("the platform is frozen in the middle: nothing more is written at Microsoft, the proof of that invoice neither; lifted, each is there once", async () => {
+    await paid(A, "AP-1001"); await paid(A, "AP-1002");
+    const freeze = (on: boolean) => setFreeze(c.env.sql, { on, by: "test", reason: "a test of the freeze", now: c.clock.now });
+    m.off(); m = await withM365(c, ms, { engine, fetch: async (u, i) => { const r = await ms.fetch(u, i); if (i.method === "PUT" && u.includes("AP-1001.pdf")) await freeze(true); return r; } });
+    await m.run(A.id);
+    expect([pdfs(), books()]).toEqual([["2026/11/2026-11-08 Bergtex Textil GmbH BTX-21 AP-1001.pdf"], []]);
+    await freeze(false);
+    await m.run(A.id);
+    expect([pdfs().length, new Set(pdfs()).size, books().length]).toEqual([4, 4, 1]);
   });
   it("the Outlook folder is gone: said, and what is paid is filed all the same", async () => {
     await connect(c, ms, A, anna, ["mail"]);

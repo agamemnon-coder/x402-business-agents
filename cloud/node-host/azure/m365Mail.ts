@@ -195,7 +195,7 @@ export class MailIn {
     }
   }
 
-  /** The mails that wait, one after the other. `stands`: asked before each. */
+  /** The mails that wait, one after the other. `stands`: asked before each, and again before each is kept and before it is filed: fetching one can take a while. */
   async take(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
     const tenant = await this.d.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
     if (!tenant) return;
@@ -228,6 +228,7 @@ export class MailIn {
             if (e.status === 0) return;
             continue;
           }
+          if (!(await stands())) return;
           const id = `m_${(await sha256Hex(raw)).slice(0, 24)}`;
           await this.d.sql.run("UPDATE m365_mail SET mail_id = ? WHERE tenant_id = ? AND message_id = ?", [id, tenantId, r.message_id]);
           let refused = "";
@@ -245,8 +246,9 @@ export class MailIn {
         r.state = "taken";
         r.tries = 0;
       }
+      if (!(await stands())) return;
       const out = await fileMail({ sql: this.d.sql, blobs: this.d.blobs, engine: this.d.engine }, { tenant_id: tenantId, mail_id: mailId }, r.tries + 1);
-      if (out.outcome === "filed") { await mark("filed"); await followed(this.d.engine, tenantId); }
+      if (out.outcome === "filed") { await mark("filed"); await followed(this.d, tenantId); }
       else if (out.outcome === "refused") await mark("refused", { why: out.note });
       // Waits by Purser's own rules: a place for a new sender, a pilot that stands still.
       else if (out.outcome === "waiting") await wait(out.note);

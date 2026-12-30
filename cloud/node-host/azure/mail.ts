@@ -14,7 +14,8 @@ import type { Bindings } from "../../src/worker.js";
 import { engineStubs, type EngineNamespace } from "../../src/engine/client.js";
 import { placementLookup } from "../../src/engine/placement.js";
 import { logEvent } from "../../src/log.js";
-import { d1Sql } from "../../src/store.js";
+import { freezeState } from "../../src/platformFreeze.js";
+import { d1Sql, type Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { isLiveHost, SettingsRefusedHere } from "../settings.js";
@@ -79,9 +80,13 @@ async function mailKnown(b: Bindings, company: string, sha256: string): Promise<
 /**
  * The cloud's own copy of the company's record follows a mail that was filed. The Worker leaves that to the next one who acts in
  * the console; here Teams, Copilot and the filing in SharePoint read that copy, and an invoice that came by itself would wait for it.
+ * It also books what the bank did meanwhile, so not while the platform is frozen: then the next act in the company brings it along.
  */
-export async function followed(engine: (company: string) => EngineApi, company: string): Promise<void> {
-  try { await engine(company).sync(); } catch (e) { logEvent("warn", "azure_mail_not_followed", { tenant: company, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+export async function followed(o: { sql: Sql; engine: (company: string) => EngineApi }, company: string): Promise<void> {
+  try {
+    if ((await freezeState(o.sql)).on) throw new Error("the platform is frozen");
+    await o.engine(company).sync();
+  } catch (e) { logEvent("warn", "azure_mail_not_followed", { tenant: company, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
 }
 
 export function azureMail(o: AzureMailOptions): AzureMail {
@@ -102,10 +107,16 @@ export function azureMail(o: AzureMailOptions): AzureMail {
       const sweep = (): void => { drop.sweep().catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }); };
       sweep();
       const hourly = setInterval(sweep, SWEEP_MS);
-      const engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(d1Sql(b.DB)))(company);
+      const sql = d1Sql(b.DB), engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(sql))(company);
       const both = Promise.all([
         consumer({ bus: scans, read: readScanResult, handle: (m) => drop.take(m) }).run(stop.signal),
-        consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: async (m) => { await worker.queue({ messages: [m] }, b); const of = Job.safeParse(m.body).data?.tenant_id; if (of) await followed(engine, of); } }).run(stop.signal),
+        consumer({ bus: inbox, read: (x) => Job.safeParse(x).data ?? null, handle: async (m) => {
+          // One that is to come again filed nothing (the platform is frozen, the engine is away), so there is nothing to follow.
+          let done = false;
+          await worker.queue({ messages: [{ body: m.body, attempts: m.attempts, ack: () => { done = true; m.ack(); }, retry: (r) => { m.retry(r); } }] }, b);
+          const of = Job.safeParse(m.body).data?.tenant_id;
+          if (done && of) await followed({ sql, engine }, of);
+        } }).run(stop.signal),
       ]);
       return { stop: async () => { stop.abort(); clearInterval(hourly); await both; } };
     },
