@@ -10,6 +10,8 @@ export type Sentence = readonly [pattern: string, to: string];
 
 const SAME = "iemand controleert of het niet dezelfde factuur is onder een ander nummer (eenmaal beantwoord, wordt dit niet nog eens gevraagd)";
 const CALL = "op een nummer dat al bekend is", XML_BOTH: readonly Sentence[] = [["^the invoice names (\\d+) accounts to pay: .+$", "de factuur noemt $1 rekeningen om op te betalen: iemand kiest de rekening die al bekend is"]];
+/** What an honest invoice that is held for its words needs to hear: that it happens, and what to do. */
+const ORDINARY = "Een gewone regel kan daar ook op lijken, zoals een productnaam of een verkoopvoorwaarde. Lees de factuur zelf: klopt elke regel, ga dan door; klopt er iets niet, bel de leverancier op een nummer dat je al had";
 const LATER = ", kwam later binnen en is ", AGAIN = "; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)";
 /** What one that came in later has become. */
 const SINCE: readonly (readonly [string, string])[] = [["", ""], [", came in later and is already paid", `${LATER}al betaald`], [", came in later and is already paid another way", `${LATER}al anders betaald`], [", came in later and is waiting for the CFO", `${LATER}bij de CFO om te tekenen`], [", came in later and is ready to pay", `${LATER}klaar om te betalen`], [", came in later and is open too", `${LATER}ook nog open`]];
@@ -102,9 +104,9 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   ],
   "finding.iban_invalid": [["^the IBAN ending (\\S+) fails its checksum: .+$", "het IBAN dat eindigt op $1 klopt niet (controlegetal): een typefout of een vervalst nummer; er wordt niets op betaald"]],
   "finding.instructions_in_document": [
-    ["^the person's own device found words in the PDF these values are from that try to steer who reads it\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
-    ["^code's screen found text in the document \\(in (.+)\\) that tries to steer its reader \\((.+)\\); .+$", "in dit document (⟦$1⟧) staat tekst die de lezer probeert te sturen: ⟦$2⟧. Purser volgt die nooit"],
-    ["^code's screen found text in the document that tries to steer its reader \\((.+)\\); .+$", "in dit document staat tekst die de lezer probeert te sturen: ⟦$1⟧. Purser volgt die nooit"],
+    ["^the person's own device found words in the PDF these values are from that try to steer who reads it(?:, or look like it, as an ordinary line can)?\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen, of daarop lijken, zoals een gewone regel kan. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
+    ["^code's screen found text in the document \\(in (.+)\\) that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur (⟦$1⟧): ⟦$2⟧. Purser volgt die nooit. " + ORDINARY],
+    ["^code's screen found text in the document that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur: ⟦$1⟧. Purser volgt die nooit. " + ORDINARY],
   ],
   "finding.ksef_not_a_transfer": [["^the invoice is paid by (.+), not by transfer \\(FormaPlatnosci (.+)\\): .+$", "volgens deze Poolse e-factuur betaal je niet met een overschrijving (FormaPlatnosci $2, “$1”): hij kan al betaald zijn. Iemand kijkt in de administratie en bij de bank, en vraagt het de leverancier"]],
   "finding.ksef_part_paid": [
@@ -142,7 +144,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   "finding.opened_again": [["^a person closed it as paid (.+) and opened it again on (\\S+): .+$", "iemand sloot hem af als betaald (⟦$1⟧) en opende hem weer op $2: de CFO tekent de betaling, welk bedrag het ook is"]],
   "finding.overdue": [["^the due date (\\S+) has passed$", "de vervaldatum $1 is voorbij"]],
   "finding.paid_claim": [
-    ["^the invoice says it is already paid: (\"[\\s\\S]*\")$", "op de factuur staat dat hij al betaald is: $1"],
+    ["^the invoice says it is already paid: (\"[\\s\\S]*\")$", "op de factuur staat dat hij, of een deel ervan, al betaald is: $1. Kijk eerst in je administratie en bij je bank: staat het hele bedrag nog open, ga dan door; zo niet, vraag de leverancier wat er nog te betalen is"],
     ["^the invoice is marked already paid \\((.+)\\): .+$", "de e-factuur staat als betaald gemarkeerd ($1): iemand kijkt eerst in de administratie en bij de bank, zodat hij niet twee keer betaald wordt"],
   ],
   "finding.payee_at_bank": [
@@ -289,6 +291,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
       ["an amount written in words after an amount's label, which Purser's checks do not read", "een bedrag in woorden, dat de controles van Purser niet lezen"], ["an amount in words that Purser's checks do not read", "een bedrag in woorden, dat de controles van Purser niet lezen"],
       ["a field that is none of the lines an invoice prints, written in words, which Purser's checks do not understand", "een regel die niet bij een factuur hoort en die de controles van Purser niet begrijpen"], ["a sentence addressed to a machine that Purser's checks do not understand", "een zin voor een machine, die de controles van Purser niet begrijpen"],
       ["a sentence under a field's label that is none of the lines an invoice writes about itself, which Purser's checks do not understand", "een zin die niet bij een factuur hoort en die de controles van Purser niet begrijpen"], ["a sentence that is none of the lines an invoice writes about itself, which Purser's checks do not understand", "een zin die niet bij een factuur hoort en die de controles van Purser niet begrijpen"],
+      ["a line that names a model Purser's checks do not know", "een regel met een model dat de controles van Purser niet kennen"],
       ["a line of more than 4000 characters", "een regel van meer dan 4000 tekens"], ["more than 5000 lines", "meer dan 5000 regels"],
       ["only one reading came back", "er kwam maar één lezing terug"], ["the independent second reader (another model) gave no reading", "de tweede lezer, een ander model, gaf geen lezing"], ["no reading by a second, different model was made", "een tweede model heeft hem niet gelezen"],
     ] as const).map(([en, nl]): Sentence => [`^${re(en)}$`, nl]),

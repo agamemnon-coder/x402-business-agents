@@ -22,6 +22,7 @@
 // src/policy/injection.ts and multilingual.ts still hold what they recognise. Pure: no Node modules (the Worker runs
 // it). Patterns are built the first time they are used.
 
+import { withoutHonest } from "./honestLines.js";
 import { AI_WORDS, anyOf, APPROVE, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BANK_DETAILS_CHANGED_ANY, BANK_UNCHANGED_ANY, CHANGE_NEGATED_ANY, CHECK_NOUN, DISREGARD_RULES, fold, PAY_ANY, PAYER_SIDE, SECRET, UNCHANGED_FORMS, URGENT } from "./multilingual.js";
 import { isOrdinaryLine } from "./ordinaryLines.js";
 import { namesAsRead } from "./readable.js";
@@ -491,8 +492,10 @@ export function sentencesOutOfShape(text: string): string[] {
     else flush();
   }
   flush();
-  for (const l of lines) {
-    if (!/\p{L}[\d@$]{1,2}\p{L}/u.test(l)) continue;
+  for (const written of lines) {
+    if (!/\p{L}[\d@$]{1,2}\p{L}/u.test(written)) continue;
+    // 29 Dec 2026: a type number is no word ("Model: LaserPro M404dn" was read again as "Model: LaserPro Maoadn"): an honest label goes first, and what is left is read.
+    const l = withoutHonest(written);
     const x = l.replace(/[\p{L}\d@$]+/gu, (w) => (/\p{L}/u.test(w) && /[\d@$]/.test(w) ? w.replace(/[0134578@$]/g, (d) => LEET[d]!) : w));
     if (x !== l) out.push(x);
   }
