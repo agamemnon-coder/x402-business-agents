@@ -67,7 +67,9 @@ company's own log too, with the reason (`transfer.held_before_create`, for a con
 | `AZURE_AUDIT_COPY_HOST` | `<name>.postgres.database.azure.com` |
 | `AZURE_AUDIT_COPY_IDENTITY` | The client id of the server's managed identity |
 
-Neither set: there is no copy. One of them, or a name that starts the same and is none of these: the server does not start (exit 2).
+Neither set: there is no copy. One of them, or a name that starts the same and is none of these: the server does not start (exit 2). Both, in a
+container without a managed identity: it does not start either (exit 1). Its log says at each start whether there is one (`node_host_ready`, `audit_copy`).
+`test/node-host-azure-audit-copy-server.test.ts` starts the built server with each of these.
 
 **Why a client of our own.** The database [speaks PostgreSQL's protocol only](https://learn.microsoft.com/azure/postgresql/security/security-tls). What
 Microsoft offers over HTTP, [Data API builder](https://learn.microsoft.com/azure/data-api-builder/overview), is one more container to run, which holds that same

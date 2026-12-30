@@ -6,7 +6,8 @@
 //   node main.mjs        serves. A data folder that is empty, not there, or not whole is refused: a disk that was not mounted
 //                        looks like that. If init failed in a migration, this goes on with it
 //
-//   1. the settings are read, or it stops here and names what is missing (./settings.ts); exit 2
+//   1. the settings are read, those of the audit logs' second copy too (./azure/auditCopy.ts), or it stops here and names what
+//      is missing; exit 2. With that copy named, every engine gets it, and none pays without it
 //   2. the server answers its health checks, and says that it is not ready (./server.ts)
 //   3. the lease is asked for until this process has it (./lease.ts); the migrations run (./migrations.ts); then the engines
 //   4. it serves; the crons run (./crons.ts)
@@ -20,6 +21,7 @@ import { logEvent } from "../src/log.js";
 import type { D1Like, R2Like } from "../src/store.js";
 import type { Bindings } from "../src/worker.js";
 import { staticFiles } from "./assets.js";
+import { auditCopyToken, azureAuditCopy, readAuditCopySettings, type AuditCopySettings } from "./azure/auditCopy.js";
 import { DAILY_CRON, startCrons } from "./crons.js";
 import { edgeLimit } from "./edge.js";
 import { diskFiles } from "./files.js";
@@ -38,14 +40,22 @@ const FINISH_REQUESTS_MS = 10_000, FINISH_ENGINES_MS = 12_000;
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
-function settingsOrExit(): Settings {
-  try { return readSettings(process.env); } catch (e) {
-    if (!(e instanceof SettingsRefusedHere)) throw e;
-    logEvent("error", "settings_refused", { problems: e.problems.length });
-    // In words of its own, not through the log: that cuts out what looks like a secret's name. No value is ever in it.
-    process.stderr.write(`Purser does not start here:\n${e.problems.map((p) => `  - ${p}\n`).join("")}`);
-    process.exit(2);
-  }
+/** The server's settings, and those of the audit logs' copy (null: there is none). Every problem of both is said at once. */
+function settingsOrExit(): { s: Settings; copied: AuditCopySettings | null } {
+  const problems: string[] = [];
+  const read = <T>(from: (env: NodeJS.ProcessEnv) => T): T | null => {
+    try { return from(process.env); } catch (e) {
+      if (!(e instanceof SettingsRefusedHere)) throw e;
+      problems.push(...e.problems);
+      return null;
+    }
+  };
+  const s = read(readSettings), copied = read(readAuditCopySettings);
+  if (s && !problems.length) return { s, copied };
+  logEvent("error", "settings_refused", { problems: problems.length });
+  // In words of its own, not through the log: that cuts out what looks like a secret's name. No value is ever in it.
+  process.stderr.write(`Purser does not start here:\n${problems.map((p) => `  - ${p}\n`).join("")}`);
+  process.exit(2);
 }
 
 /**
@@ -69,7 +79,9 @@ function dayKept(db: D1Like): { lastDay: () => Promise<string | null>; setLastDa
 async function main(what: string[]): Promise<void> {
   const create = what[0] === "init";
   if (what.length > 1 || (what.length && !create)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once\n"); process.exit(2); }
-  const s = settingsOrExit(), here = dirname(realpathSync(process.argv[1]!));
+  const { s, copied } = settingsOrExit(), here = dirname(realpathSync(process.argv[1]!));
+  // Before the environment is cleared: what the managed identity is asked with is in it. Without an identity nothing starts.
+  const copy = copied && azureAuditCopy({ host: copied.host, token: auditCopyToken(copied) });
   keepOnly(process.env, s);
   await onlyPublicAddresses();
   // One promise nobody waited for ends a Node process; in the Worker it ends nothing. Logged, and the host goes on.
@@ -92,7 +104,7 @@ async function main(what: string[]): Promise<void> {
   const files = (): R2Like => { if (!docs) throw new Error("the documents are not open yet"); return docs; };
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (o) => files().list(o) };
   const start = () => NodeHost.start({
-    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets },
+    dataDir: join(s.dataDir, "ledgers"), create, lease, inEu: s.inEu, env: { ...s.worker, DOCS, ASSETS: assets, ...(copy ? { AUDIT_COPY: copy } : {}) },
     prepare: async (db) => {
       docs = diskFiles(join(s.dataDir, "files"), { create });
       const ran = await migrate(db, join(here, "migrations"));
@@ -135,7 +147,7 @@ async function main(what: string[]): Promise<void> {
   } };
   http.serve(async (req) => (await assets.first(req)) ?? worker.fetch(req, bindings, ctx), mayGoOn);
   const crons = startCrons({ ...dayKept(db), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
-  logEvent("info", "node_host_ready", {});
+  logEvent("info", "node_host_ready", { audit_copy: copy !== null });
 
   const stop = async (): Promise<void> => {
     logEvent("info", "node_host_stopping", {});

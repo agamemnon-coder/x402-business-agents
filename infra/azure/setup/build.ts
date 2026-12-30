@@ -1,5 +1,6 @@
-// Builds the image's three programs for the jobs that set the Azure sandbox up (infra/azure/setup/Dockerfile): the check of the
-// file share, the maker of the keys and the first start. Run: npx tsx infra/azure/setup/build.ts [folder, default out/azure-setup]
+// Builds the image's four programs for the jobs that set the Azure sandbox up (infra/azure/setup/Dockerfile): the check of the
+// file share, the maker of the keys, the first start, and the tables of the audit logs' second copy.
+// Run: npx tsx infra/azure/setup/build.ts [folder, default out/azure-setup]
 // Bundled for Node, with what cloud/node-host/register.ts and cloud/wrangler.jsonc do for the engine: Cloudflare's own imports
 // answered here, and import.meta.url a name that is no file, so no script of the repository in the bundle takes itself for the
 // program. better-sqlite3 is a compiled module: it is the one that lies in the server's own image.
@@ -22,7 +23,7 @@ const cloudflares: Plugin = {
 const out = resolve(process.argv[2] ?? join(ROOT, "out/azure-setup"));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"]] as const) {
+for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"], ["audit-copy", "../../../cloud/node-host/azure/auditCopySetup.ts"]] as const) {
   await build({
     absWorkingDir: ROOT, entryPoints: [join(ROOT, "infra/azure/setup", from)], outfile: join(out, `${name}.mjs`), bundle: true, platform: "node", format: "esm", target: "node22",
     external: ["better-sqlite3"], loader: { ".sql": "text" }, plugins: [cloudflares], alias: { playwright: STUB, fontkit: STUB }, logLevel: "warning",
