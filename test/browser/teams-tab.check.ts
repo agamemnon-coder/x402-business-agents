@@ -1,4 +1,4 @@
-// Purser's tab as Teams shows it (cloud/node-host/azure/teamsTab.ts), in Chromium: a page at Teams' own address with the tab in a frame, at the
+// Purser's tab as Teams, Outlook and Microsoft 365 show it (cloud/node-host/azure/teamsTab.ts), in Chromium: a page at their own address with the tab in a frame, at the
 // sizes Teams uses, by day, by night and in its high contrast, in both languages. Nothing wider than the frame, nothing the policies
 // refuse, words that can be read (4.5 to 1), rows large enough for a thumb, each link to the invoice in Purser handed to Teams,
 // and words from outside that stay words. Every address is answered here; nothing leaves this machine. Made-up data.
@@ -43,7 +43,8 @@ else if(m.func==='authentication.getAuthToken')a(${o.token ? `true,'${o.token}'`
 const STAND_IN = `(()=>{let n=0;const w=new Map(),on={};addEventListener('message',(e)=>{if(e.source!==parent)return;const m=e.data;if(m.func){(on[m.func]||(()=>{}))(...m.args);return}const f=w.get(m.id);w.delete(m.id);if(f)f(m.args)});
 const ask=(func,...args)=>new Promise((ok)=>{w.set(++n,ok);parent.postMessage({id:n,func,args},'*')});window.microsoftTeams={app:{initialize:()=>ask('initialize'),getContext:async()=>{const [x]=await ask('getContext');return {app:{theme:x.theme,locale:x.locale}}},openLink:async(u)=>{await ask('executeDeepLink',u)},registerOnThemeChangeHandler:(f)=>{on.themeChange=f}},authentication:{getAuthToken:async()=>{const [ok,x]=await ask('authentication.getAuthToken');if(!ok)throw new Error(x);return x}}}})();`;
 
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+// Both pages in one process: in two, a picture at twice the size gives the frame half its width.
+const browser = await chromium.launch({ args: ["--disable-site-isolation-trials"], ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
 interface Seen { wide: string[]; scroll: number; faint: string[]; small: string[]; imgs: number; theme: string; lang: string; text: string; links: string[] }
 /** What stands on the page: what is wider than it, what is fainter than 4.5 to 1 on what is behind it, what is too low for a thumb. As text: a bundler's helpers are not on the page. */
 const SEEN = String.raw`(() => {
@@ -55,17 +56,17 @@ const SEEN = String.raw`(() => {
   return { wide: all.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5).map((e) => e.tagName + "." + e.className), scroll: root.scrollWidth - root.clientWidth, faint: own.filter((e) => ratio(e) < 4.5).map((e) => e.textContent.slice(0, 40) + " " + ratio(e).toFixed(2)),
     small: [...document.querySelectorAll("main a, main button")].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.innerText.slice(0, 30)), imgs: document.querySelectorAll("img").length, theme: root.dataset.theme, lang: root.lang, text: document.body.innerText, links: [...document.querySelectorAll("main a")].map((a) => a.href) };
 })()`;
-interface View { width: number; height: number; theme?: "default" | "dark" | "contrast"; lang?: "nl" | "en"; phone?: boolean; token?: string; bare?: boolean; then?: (page: import("playwright").Page, tab: import("playwright").Frame) => Promise<void> }
+interface View { width: number; height: number; theme?: "default" | "dark" | "contrast"; lang?: "nl" | "en"; phone?: boolean; token?: string; bare?: boolean; /** Another program than Teams that shows it. */ host?: string; then?: (page: import("playwright").Page, tab: import("playwright").Frame) => Promise<void> }
 async function look(name: string, o: View): Promise<void> {
-  const theme = o.theme ?? "default", errors: string[] = [], asked: string[] = [];
+  const theme = o.theme ?? "default", at = o.host ?? HOST, errors: string[] = [], asked: string[] = [];
   const ctx = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 2, isMobile: !!o.phone, hasTouch: !!o.phone, reducedMotion: "reduce", serviceWorkers: "block" }), page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (x) => { if (x.type() === "error" && !/status of 40[13]/.test(x.text())) errors.push(x.text()); });
   await ctx.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     asked.push(u.origin + u.pathname);
-    if (u.origin === HOST) return route.fulfill({ contentType: "text/html", body: shell({ theme, locale: o.lang === "en" ? "en-gb" : "nl-nl", phone: !!o.phone, token: o.token ?? "" }) });
+    if (u.origin === at) return route.fulfill({ contentType: "text/html", body: shell({ theme, locale: o.lang === "en" ? "en-gb" : "nl-nl", phone: !!o.phone, token: o.token ?? "" }) });
     if (u.href === TEAMS_JS.src) return route.fulfill({ contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: library ? readFileSync(library) : STAND_IN });
-    if (u.href.startsWith("https://res.cdn.office.net/")) return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"validOrigins":["teams.microsoft.com"]}' });
+    if (u.href.startsWith("https://res.cdn.office.net/")) return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"validOrigins":["teams.microsoft.com","outlook.office.com","*.cloud.microsoft","*.microsoft365.com"]}' });
     if (u.origin !== ORIGIN) return route.abort();
     if (u.pathname === "/assets/mona-sans.woff2") return route.fulfill({ contentType: "font/woff2", body: readFileSync("src/ui/mona-sans.woff2") });
     const r = await c.fetch(u.href, { method: route.request().method(), headers: await route.request().allHeaders() });
@@ -73,7 +74,7 @@ async function look(name: string, o: View): Promise<void> {
     if (!library && u.pathname === "/v1/teams/tab") body = Buffer.from(body.toString().replace(/ integrity="[^"]+"/, ""));
     return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body });
   });
-  await page.goto(o.bare ? `${ORIGIN}/v1/teams/tab` : HOST);
+  await page.goto(o.bare ? `${ORIGIN}/v1/teams/tab` : at);
   const tab = o.bare ? page.mainFrame() : await (await page.waitForSelector("#tab")).contentFrame().then((f) => f!);
   await tab.waitForSelector("h1", { timeout: 15_000 });
   await tab.waitForFunction(() => !!document.querySelector("ul, .box, .foot"), undefined, { timeout: 15_000 });
@@ -85,7 +86,7 @@ async function look(name: string, o: View): Promise<void> {
   ok(!errors.length, `${name}: no error, and nothing a policy refused`, errors.join(" | ").slice(0, 400));
   if (!o.bare) ok(seen.theme === theme && seen.lang === (o.lang ?? "nl"), `${name}: Teams' own colours and language`, `${seen.theme} ${seen.lang}`);
   ok(!seen.imgs && !/evil\.example|\u202e/.test(seen.text) && seen.links.every((l) => l.startsWith(`${ORIGIN}/`)), `${name}: words from outside are words, and every link is Purser's`);
-  ok(asked.every((a) => [HOST, ORIGIN, "https://res.cdn.office.net"].includes(new URL(a).origin)), `${name}: nobody else is asked`, asked.join(" "));
+  ok(asked.every((a) => [at, ORIGIN, "https://res.cdn.office.net"].includes(new URL(a).origin)), `${name}: nobody else is asked`, asked.join(" "));
   if (pictures) await page.screenshot({ path: join(pictures, `${name}.png`) });
   if (pictures && !o.bare && o.phone) { const h = await tab.evaluate(() => document.documentElement.scrollHeight); await page.setViewportSize({ width: o.width, height: h + 104 }); await page.screenshot({ path: join(pictures, `${name}-whole.png`) }); }
   await o.then?.(page, tab);
@@ -113,6 +114,9 @@ await look("desktop-light", { width: 1366, height: 900, token, then: async (page
   await tab.waitForFunction(() => document.querySelector(".asof")!.textContent!.includes("11:03"));
   ok(true, "Teams' colours change with it, and looking again moves the time");
 } });
+await look("in-outlook", { width: 1280, height: 800, host: "https://outlook.office.com", token });
+await look("in-outlook-new-address", { width: 1280, height: 800, host: "https://outlook.cloud.microsoft", theme: "dark", lang: "en", token });
+await look("in-microsoft-365", { width: 1280, height: 800, host: "https://www.microsoft365.com", token });
 await look("desktop-dark-en", { width: 1366, height: 900, theme: "dark", lang: "en", token });
 await look("desktop-contrast", { width: 1366, height: 900, theme: "contrast", token });
 await look("narrow-side", { width: 420, height: 700, token });

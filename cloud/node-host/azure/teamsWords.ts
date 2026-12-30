@@ -16,6 +16,22 @@ type Says = keyof typeof SAYS;
 export const say = (k: Says): string => SAYS[k][0];
 
 export type Lang = "en" | "nl";
+/** What the server answers the pane beside a mail (./teamsOutlook.ts), English and Dutch. */
+const PANE = {
+  new: ["Purser has it", "Purser heeft hem"],
+  there: ["This one was in Purser already, nothing was added", "Deze stond al in Purser, er is niets toegevoegd"],
+  look: ["What the checks say stands in Purser.", "Wat de controles zeiden, staat in Purser."],
+  role: ["In Purser an owner or whoever handles the invoices hands them in, and a CFO signs. Forward this mail to one of them.", "In Purser levert een eigenaar of wie de facturen doet ze aan, en een CFO tekent. Stuur deze mail door naar een van hen."],
+  not_invoice: ["Purser cannot read this as an invoice, so nothing was taken in. It takes a PDF, or an e-invoice as XML.", "Purser kan dit niet als factuur lezen, dus er is niets ingelezen. Het neemt een pdf aan, of een e-factuur als XML."],
+  large: ["This file is larger than 15 MB. Nothing was taken in.", "Dit bestand is groter dan 15 MB. Er is niets ingelezen."],
+  quota: ["Your company's invoices for this month are used, so nothing was taken in. Purser says when the count starts again.", "De facturen van je bedrijf voor deze maand zijn op, dus er is niets ingelezen. In Purser staat wanneer de telling opnieuw begint."],
+  full: ["There is no room for more files, so nothing was taken in. Look in Purser what to do.", "Er is geen ruimte voor meer bestanden, dus er is niets ingelezen. Kijk in Purser wat je kunt doen."],
+  no_more: ["Purser takes in no invoice for your company now. Purser itself says why.", "Purser neemt nu geen factuur aan voor je bedrijf. In Purser zelf staat waarom."],
+  busy: ["That were many files in one minute. Wait a minute and send this one again.", "Dat waren veel bestanden in één minuut. Wacht een minuut en stuur deze opnieuw."],
+} as const satisfies Record<string, readonly [string, string]>;
+export type PaneWord = keyof typeof PANE;
+export const paneSay = (l: Lang, k: PaneWord): string => PANE[k][l === "nl" ? 1 : 0];
+
 export const ROWS = {
   en: {
     waits: "Waits for your passkey", waits_other: "Waits for someone else", waits_second: "Waits for a second person", ready: "Ready to pay", stopped: "Stopped", signed: "Signed", alone: "On its way", paid: "Paid", ended: "Not paid",
@@ -23,7 +39,7 @@ export const ROWS = {
     due: "due {day}", late: "was due {day}", supplier: "the supplier", test: "Test money",
     g_waits: "Waits for you", g_stopped: "Stopped", g_ready: "Ready to pay", g_other: "Waits for someone else", g_way: "Signed, on its way", g_paid: "Paid in the last seven days", more: "And {n} more in Purser", cut: "There are too many to count here. Purser has them all.",
     h0: "Nothing waits for you", h1: "One payment waits for you", hn: "{n} payments wait for you", s1: "one is stopped", sn: "{n} are stopped", sh1: "One is stopped", shn: "{n} are stopped",
-    open: "Look in Purser", sign: "Look and sign in Purser", foot: "Nothing in Teams can approve or pay. You sign in Purser, with your passkey.", as_of: "As of {t}",
+    open: "Look in Purser", sign: "Look and sign in Purser", foot: "Nothing in Teams can approve or pay. You sign in Purser, with your passkey.", foot_tab: "Nothing here can approve or pay. You sign in Purser, with your passkey.", as_of: "As of {t}",
     sum_h: "Good morning. This waits for you", sum_sign1: "One payment waits for your passkey", sum_sign: "{n} payments wait for your passkey", sum_together: "together {a}", sum_stop1: "One is stopped", sum_stop: "{n} are stopped", sum_first: "The first is due {day}", sum_late: "{n} past the due date", sum_open: "Open Purser", hello_h: "Messages from Purser are on", hello: "From now on you get one message for each payment that waits for you or is stopped. It changes along with the payment.", hello_off: "Off again: in Purser, under Connections.",
     end_toast: "Your messages stop soon", end_h: "On {day} the messages from Purser stop", end: "A tie between Teams and Purser lasts 90 days. After that Purser shows and tells you nothing in Teams, also when a payment waits for you. Tie the same account again in Purser with your passkey, and all goes on as it was.", end_open: "Tie again in Purser",
   },
@@ -33,7 +49,7 @@ export const ROWS = {
     due: "vervalt {day}", late: "verviel {day}", supplier: "de leverancier", test: "Testgeld",
     g_waits: "Wacht op jou", g_stopped: "Tegengehouden", g_ready: "Klaar om te betalen", g_other: "Wacht op iemand anders", g_way: "Getekend, onderweg", g_paid: "Betaald in de laatste zeven dagen", more: "En nog {n} in Purser", cut: "Het zijn er te veel om hier te tellen. In Purser staan ze allemaal.",
     h0: "Er wacht niets op jou", h1: "Eén betaling wacht op jou", hn: "{n} betalingen wachten op jou", s1: "één is tegengehouden", sn: "{n} zijn tegengehouden", sh1: "Eén is tegengehouden", shn: "{n} zijn tegengehouden",
-    open: "Bekijk in Purser", sign: "Bekijk en teken in Purser", foot: "In Teams kan niemand goedkeuren of betalen. Je tekent in Purser, met je passkey.", as_of: "Stand van {t}",
+    open: "Bekijk in Purser", sign: "Bekijk en teken in Purser", foot: "In Teams kan niemand goedkeuren of betalen. Je tekent in Purser, met je passkey.", foot_tab: "Hier kan niemand goedkeuren of betalen. Je tekent in Purser, met je passkey.", as_of: "Stand van {t}",
     sum_h: "Goedemorgen. Dit wacht op je", sum_sign1: "Eén betaling wacht op je passkey", sum_sign: "{n} betalingen wachten op je passkey", sum_together: "samen {a}", sum_stop1: "Eén is tegengehouden", sum_stop: "{n} zijn tegengehouden", sum_first: "De eerste vervalt {day}", sum_late: "{n} over de vervaldatum", sum_open: "Open Purser", hello_h: "Berichten van Purser staan aan", hello: "Vanaf nu krijg je één bericht per betaling die op je wacht of is tegengehouden. Het verandert mee met de betaling.", hello_off: "Weer uit: in Purser, bij Koppelingen.",
     end_toast: "Je berichten stoppen binnenkort", end_h: "Op {day} stoppen de berichten van Purser", end: "Een koppeling tussen Teams en Purser duurt 90 dagen. Daarna laat Purser je in Teams niets meer zien of weten, ook niet als er een betaling op je wacht. Koppel hetzelfde account opnieuw in Purser met je passkey, dan gaat alles door zoals het was.", end_open: "Koppel opnieuw in Purser",
   },
