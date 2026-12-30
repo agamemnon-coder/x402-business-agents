@@ -509,7 +509,7 @@ job_said() { # <job> <since>
           | gsub("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"; "<id>") | gsub("[A-Za-z0-9.-]+\\.(windows\\.net|azure\\.net|azure\\.com|azurecr\\.io|azurecontainerapps\\.io)[^ ]*"; "<address>")
           | gsub("([0-9]{1,3}\\.){3}[0-9]{1,3}"; "<address>") | .[0:300];
         [.tables[0].rows[]?[0] | fromjson? | objects | select(.event | type == "string")
-          | [to_entries[] | select(.key | IN("event", "part", "ok", "passed", "by", "machines", "type", "options", "killed", "commits", "frozen", "opened_after_ms", "taken_over_after_ms", "why", "error")) | "\(.key): \(.value | clean)"] | "- " + join(", ")] | .[-40:][]' "$WORK/answer.json" > "$WORK/said" 2> "$WORK/error" || : > "$WORK/said"
+          | [to_entries[] | select(.key | IN("event", "part", "ok", "passed", "by", "machines", "type", "options", "killed", "commits", "frozen", "opened_after_ms", "taken_over_after_ms", "why", "error", "at", "code", "bytes", "bytes_on_share", "bytes_by_header", "empty_pages", "waited_ms")) | "\(.key): \(.value | clean)"] | "- " + join(", ")] | .[-40:][]' "$WORK/answer.json" > "$WORK/said" 2> "$WORK/error" || : > "$WORK/said"
       # They come in parts, and the last one says why (run 7, 30 Dec 2026, stopped at the first part): when nothing was added for a while.
       if [ -s "$WORK/said" ] && [ "$(cat "$WORK/said")" = "$before" ]; then same=$((same + 1)); else same=0; fi
       before=$(cat "$WORK/said")
