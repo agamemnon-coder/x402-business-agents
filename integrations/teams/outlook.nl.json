@@ -1,0 +1,7 @@
+{
+  "description.short": "Zie welke facturen op je wachten, en stuur er een in vanuit Outlook.",
+  "description.full": "Purser leest en controleert de facturen van je leveranciers. Deze app laat je in Teams, Outlook en Microsoft 365 zien wat er op je wacht: de leverancier, het bedrag, de vervaldag, wat de controles zeiden, en of het wacht, is tegengehouden, getekend of betaald. Als je wilt, krijg je in Teams ook één bericht per betaling, dat mee verandert, en 's ochtends een kort overzicht.\n\nNaast een mail in Outlook stuur je de pdf of e-factuur met één druk naar Purser, en je ziet wat de controles zeggen. Purser krijgt het bestand dat je stuurt en leest verder niets in je mailbox.\n\nHier wordt niets goedgekeurd of betaald. Elke regel en elk bericht opent de factuur in Purser, in je eigen browser, en daar teken je met je passkey.\n\nVoor je begint: koppel je Microsoft-account één keer in Purser, bij Koppelingen. Dit is een sandbox: alleen testgeld en verzonnen facturen.",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].label": "Stuur naar Purser",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.title": "Stuur een factuur naar Purser",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.description": "Stuur de pdf of e-factuur in deze mail naar Purser en zie wat de controles zeggen. Het keurt niets goed en betaalt niets."
+}
