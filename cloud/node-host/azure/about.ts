@@ -53,6 +53,8 @@ export interface PartState {
   started: boolean | null;
   /** Null: this server keeps no sign of it. "not_known": it does, and could not read it now. */
   life: Life | "not_known" | null;
+  /** Of the second copy of the log, when it is on: which of its two places it is in. */
+  kept_in?: "files" | "database";
 }
 export interface AboutState {
   looked_at: string; running_since: string;
@@ -116,7 +118,7 @@ export async function aboutState(o: AboutOptions): Promise<AboutState> {
     const started = on[name] ? !o.notStarted.has(name) : null;
     let life: PartState["life"] = null;
     if (started) try { life = (await signs[name]?.()) ?? null; } catch (e) { logEvent("warn", "azure_about_not_known", { part: name, error: e }, t); life = "not_known"; }
-    return { name, on: on[name], started, life };
+    return { name, on: on[name], started, life, ...(name === "auditCopy" && s.auditCopy ? { kept_in: "blobs" in s.auditCopy ? "files" as const : "database" as const } : {}) };
   }));
   return { looked_at: t.toISOString(), running_since: iso(o.since), commit: o.commit && SHA.test(o.commit) ? o.commit : null, test_money_only: true, made_up_companies_only: true, parts };
 }
@@ -133,7 +135,7 @@ export function aboutRoutes(o: AboutOptions): Route[] {
       const lang: Lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en", nonce = randomToken(16);
       return new Response(aboutPage({ state: await state(), lang, nonce }), { status: 200, headers: aboutHeaders(nonce, lang) });
     } },
-    { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, parts: [{ name, on, started, life }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
+    { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, parts: [{ name, on, started, life, kept_in? }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
       new Response(JSON.stringify(await state()), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } }) },
   ];
 }

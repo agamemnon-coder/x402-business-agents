@@ -180,7 +180,7 @@ export function azureParts(p: PartsSettings): Parts {
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
   const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield);
   const opinion = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) });
-  const auditCopy = p.auditCopy && azureAuditCopy({ host: p.auditCopy.host, token: auditCopyToken(p.auditCopy) });
+  const auditCopy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
   const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof),
     fraudlab: p.fraudlab && managedIdentity({ resource: "https://storage.azure.com/", clientId: p.fraudlab.identity }), evidence: p.evidence && evidenceToken(p.evidence) };

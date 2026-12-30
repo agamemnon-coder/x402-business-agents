@@ -10,7 +10,6 @@ import { BACKUP_LATE_MS, DRILL_LATE_MS, startBackup } from "../cloud/node-host/a
 import { backupDrillJob } from "../cloud/node-host/azure/backupDrill.js";
 import { readBackupSettings } from "../cloud/node-host/azure/backupSettings.js";
 import { consumer } from "../cloud/node-host/azure/mailConsumer.js";
-import { azureAuditCopy } from "../cloud/node-host/azure/auditCopy.js";
 import { entryOf, entryText, paymentFacts } from "../cloud/node-host/azure/evidenceEntry.js";
 import { serviceBusQueue } from "../cloud/node-host/azure/mailBus.js";
 import { mailDrop, readScanResult } from "../cloud/node-host/azure/mailDrop.js";
@@ -28,12 +27,11 @@ import { alarmRules } from "../src/lib/securityEvents.js";
 import { AuditLedgers, newest } from "./support/auditLedger.js";
 import { testCloud } from "./support/cloud.js";
 import { Books, dossierOf, invoice, withEvidence } from "./support/evidenceDesk.js";
-import { FakeAuditPg } from "./support/fakeAuditPg.js";
 import { FakeAzureMail } from "./support/fakeAzureMail.js";
 import { BACKUP, FakeBlobs, token } from "./support/fakeBlobs.js";
 import { FakeLedger } from "./support/fakeLedger.js";
 import { kql, type Row } from "./support/kql.js";
-import { certFor } from "./support/pgCert.js";
+import { STANDS } from "./support/copyStands.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
 vi.mock("../cloud/src/engine/hostWorker.js", () => ({ openHost: async () => { throw new Error("this company's engine does not open"); } }));
@@ -335,26 +333,26 @@ describe("a ledger, an alarm and a disk, on the real host", () => {
     expect(ring(every(ended(new Error("the data folder is not there")), 1, 3, 5))).toEqual(["no-sign-of-life"]);
   });
 
-  it("a ledger the copy outside refuses rings, for that company; a copy that could be changed too; one that only does not answer does not", async () => {
-    const fine = await healthy(), HOST = "made-up.postgres.database.azure.com", cert = certFor(HOST), pg = await FakeAuditPg.start(cert), ledgers = new AuditLedgers();
-    const copy = () => azureAuditCopy({ host: HOST, address: "127.0.0.1", port: pg.port, ca: cert.cert, timeoutMs: 300, token: { get: async () => "t", forget: () => undefined } }), one = copy(), two = copy(), three = copy();
+  it.each(STANDS)("kept in a %s: a ledger the copy outside refuses rings, for that company; a copy that could be changed too; one that only does not answer does not", async (_, stand) => {
+    const fine = await healthy(), at = await stand(), ledgers = new AuditLedgers(), one = at.copy(), two = at.copy(), three = at.copy();
     try {
       const db = ledgers.make(A, 3), older = ledgers.copyOf(db);
       ledgers.write(db, 2);
       expect(await (await one.follow(A, db)).refusal()).toBeNull();
-      expect(pg.newest(A).seq).toBe(newest(db).seq);
+      expect(at.newest(A).seq).toBe(newest(db).seq);
       expect(ring([...fine, ...said.filter((l) => l.includes("audit_copy")).flatMap((l) => every(l, 1))])).toEqual([]);
       await one.follow(A, ledgers.make(A, 0, older));
       const refused = line("audit_copy_refused");
       expect(mails([[1, refused]], 5, { rules: ["ledger-refused"] })).toEqual([[5, `ledger-refused ${A}`, "fired"]]);
       expect(ring([...fine, ...every(refused, 1)])).toEqual(["ledger-refused"]);
-      pg.rights = ["true", "6"];
+      at.onlyGrows(false);
       await two.follow(B, ledgers.make(B, 1));
       expect(mails([[1, line("audit_copy_not_kept")]], 5, { rules: ["ledger-refused"] })).toEqual([[5, `ledger-refused ${B}`, "fired"]]);
-      pg.answers = false; pg.cut();
+      at.onlyGrows(true);
+      at.there(false);
       await three.follow(B, ledgers.make(B, 1));
       expect(ring([...fine, ...every(line("audit_copy_no_answer"), 1)])).toEqual([]);
-    } finally { for (const c of [one, two, three]) c.close(); await pg.stop(); ledgers.end(); }
+    } finally { await at.stop(); ledgers.end(); }
   });
 
   it("an alarm that keeps failing rings; a fault of one minute does not, nor two companies' together", async () => {

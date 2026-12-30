@@ -209,6 +209,13 @@ describe("what is not known is said, and nothing is left looking good", () => {
     // Hours later it has still not ended: that is no night under way.
     expect(await seen({ nights: nights(begun).nights }, "fraudlab")).toMatchObject({ bad: true, en: expect.stringContaining("there are no figures") as string });
   });
+  it("says in which of its two places the second copy of the log is, and nothing of where that is", async () => {
+    for (const [where, service, other] of [[{ blobs: "https://hunter2.example/audit-copy" }, "Azure Blob Storage", "PostgreSQL"], [{ host: "hunter2.postgres.example" }, "Azure Database for PostgreSQL", "Blob Storage"]] as const) {
+      const k = cloud(), state = await aboutState({ settings: { ...OFF, auditCopy: { identity: "x", ...where } } as unknown as PartsSettings, vault: false, readersAsked: false, notStarted: new Set(), since: SINCE, commit: SHA, sql: k.env.sql, nights: null, mailLooked: null, now: () => NOW });
+      for (const lang of ["en", "nl"] as const) { const html = aboutPage({ state, lang, nonce: "n" }); expect([html.includes(service), html.includes(other), html.includes("hunter2")]).toEqual([true, false, false]); }
+      expect(JSON.stringify(state)).not.toContain("hunter2");
+    }
+  });
   it("Azure's readers that are on and not asked: said, and the way of an invoice does not have them", async () => {
     cloud();
     const [no, yes] = [await seen({}, "readers"), await seen({ readersAsked: true }, "readers")];

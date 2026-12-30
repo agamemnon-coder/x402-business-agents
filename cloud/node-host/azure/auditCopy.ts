@@ -1,4 +1,5 @@
-// A second copy of each company's audit log, outside this server: in Azure Database for PostgreSQL, where rows are only added.
+// A second copy of each company's audit log, outside this server, where rows are only added: in files of Azure Blob Storage that
+// only grow (./auditCopyBlobs.ts), or in a table of Azure's PostgreSQL (./auditCopyDatabase.ts). What follows is the same for both.
 // It holds positions and hashes, never what a row says. infra/azure/services/auditCopy.md says what it does and does not protect.
 //
 // What for: everything the engine compares a restored ledger with (../../src/engine/payoutsKept.ts, stopsKept.ts and the
@@ -26,7 +27,6 @@
 //
 // A company goes on after a restore only when a person has compared it with the bank and accepted that very ledger
 // (./auditCopySetup.ts accept): nothing here can.
-import { z } from "zod";
 import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "../../../src/audit/log.js";
 import { ledgerTag } from "../../../src/audit/ledgerTenant.js";
 import type { DB } from "../../../src/db/open.js";
@@ -35,43 +35,43 @@ import { askedAgain } from "../../src/engine/closedCompany.js";
 import { logEvent } from "../../src/log.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
-import { pgSession, type PgOptions, type PgSession } from "./auditCopyPg.js";
-import { ADD, DATABASE, GUARDS, NEWEST, RIGHTS, SERVER_ROLE } from "./auditCopySql.js";
+import { BLOBS_RESOURCE, blobsCopy, COPY_BLOBS, openBlobs, type BlobsOptions } from "./auditCopyBlobs.js";
+import { openDatabase, PG_HOST, PG_RESOURCE, type DatabaseOptions } from "./auditCopyDatabase.js";
+import { NotKept, type CopyStore, type KeptRow } from "./auditCopyStore.js";
 
 type Env = Record<string, string | undefined>;
 
-/** What a token for Azure's PostgreSQL is asked for (security-entra-configure, read 29 Dec 2026). */
-export const PG_RESOURCE = "https://ossrdbms-aad.database.windows.net";
-/** One server of Azure's, by its own name. Nothing else is called: not an address, not another port. */
-export const PG_HOST = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\.postgres\.database\.azure\.com$/;
 const CLIENT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export interface AuditCopySettings { host: string; identity: string }
+/** Where it is kept, one of the two, and as whom it is asked. */
+export type AuditCopySettings = { identity: string } & ({ blobs: string } | { host: string });
 
 const PREFIX = "AZURE_AUDIT_COPY_";
-const SETTINGS = {
-  AZURE_AUDIT_COPY_HOST: ["host", "the server's name: <name>.postgres.database.azure.com", PG_HOST],
-  AZURE_AUDIT_COPY_IDENTITY: ["identity", "the client id of the server's managed identity", CLIENT_ID],
-} as const satisfies Record<string, readonly [keyof AuditCopySettings, string, RegExp]>;
+const BLOBS = "AZURE_AUDIT_COPY_BLOBS", HOST = "AZURE_AUDIT_COPY_HOST", IDENTITY = "AZURE_AUDIT_COPY_IDENTITY";
+const SETTINGS: Record<string, readonly [string, RegExp]> = {
+  [BLOBS]: ["the container of its files: https://<account>.blob.core.windows.net/audit-copy", COPY_BLOBS],
+  [HOST]: ["the server's name: <name>.postgres.database.azure.com", PG_HOST],
+  [IDENTITY]: ["the client id of the server's managed identity", CLIENT_ID],
+};
 
 /** Null: there is no copy. Half set, or wrong: a SettingsRefusedHere with every problem at once, by name and never by value. */
 export function readAuditCopySettings(env: Env): AuditCopySettings | null {
-  const at = (name: string): string => env[name]?.trim() ?? "", problems: string[] = [], out: Partial<AuditCopySettings> = {};
+  const at = (name: string): string => env[name]?.trim() ?? "", problems: string[] = [];
   const set = Object.keys(env).filter((n) => n.startsWith(PREFIX) && at(n)).sort();
   if (!set.length) return null;
   for (const name of set) if (!Object.hasOwn(SETTINGS, name)) problems.push(`${name} is no setting of this server`);
-  for (const [name, [key, what, right]] of Object.entries(SETTINGS)) {
-    if (!at(name)) problems.push(`${name} is not set, and another setting of the audit logs' copy is (${what})`);
-    else if (!right.test(at(name))) problems.push(`${name} is not ${what}`);
-    else out[key] = at(name);
-  }
+  for (const [name, [what, right]] of Object.entries(SETTINGS)) if (at(name) && !right.test(at(name))) problems.push(`${name} is not ${what}`);
+  if (!at(IDENTITY)) problems.push(`${IDENTITY} is not set, and another setting of the audit logs' copy is (${SETTINGS[IDENTITY]![0]})`);
+  // With both, which of the two has the newest row would be anybody's guess.
+  if (at(BLOBS) && at(HOST)) problems.push(`${BLOBS} and ${HOST} are both set: the audit logs' copy is kept in one place`);
+  if (!at(BLOBS) && !at(HOST)) problems.push(`${HOST} is not set, nor ${BLOBS}, and another setting of the audit logs' copy is: where it is kept`);
   if (problems.length) throw new SettingsRefusedHere(problems);
-  return out as AuditCopySettings;
+  return { identity: at(IDENTITY), ...(at(BLOBS) ? { blobs: at(BLOBS) } : { host: at(HOST) }) };
 }
 
 /** Made before the environment is emptied (../managedIdentity.ts). */
 export const auditCopyToken = (s: AuditCopySettings, env?: Env): TokenSource =>
-  managedIdentity({ resource: PG_RESOURCE, clientId: s.identity, ...(env ? { env } : {}) });
+  managedIdentity({ resource: "blobs" in s ? BLOBS_RESOURCE : PG_RESOURCE, clientId: s.identity, ...(env ? { env } : {}) });
 
 const WAITS = "Nothing is planned or paid";
 const PERSON = `${WAITS} until a person has compared this company's records with the bank`;
@@ -85,29 +85,11 @@ export const UNREAD_WORDS = `Purser could not ask the copy of this company's log
 /** The same before a create, where trying again is not what helps: the payment is closed there. */
 export const UNREAD_BEFORE_CREATE_WORDS = "Purser could not ask the copy of this company's log that is kept outside this server right before the payment was to be sent, so it could not tell whether these records are the newest. Nothing was sent";
 
-/** An answer of the database, as it must be; anything else is no answer. */
-const Newest = z.tuple([z.string(), z.string().regex(/^\d{1,9}$/), z.string().regex(/^\d{1,15}$/), z.string().regex(/^[0-9a-f]{64}$/)])
-  .transform(([company, restart, seq, hash]) => ({ company, restart: Number(restart), seq: Number(seq), hash }))
-  .refine((r) => (r.seq === 0) === (r.hash === GENESIS));
-type Newest = z.infer<typeof Newest>;
-
-/** The newest row the copy has of a company. */
-export async function newestOf(s: PgSession, company: string): Promise<Newest> {
-  const [done] = await s.run([{ sql: NEWEST, values: [company] }]);
-  if (done?.rows.length !== 1) throw new Error("the copy did not say which row is its newest");
-  const read = Newest.safeParse(done.rows[0]);
-  // Whose row it is comes with it: an answer about another company is no answer.
-  if (!read.success || read.data.company !== company) throw new Error("the copy's newest row could not be read");
-  return read.data;
-}
-
-export interface AuditCopyOptions extends Pick<PgOptions, "ca" | "address" | "port" | "timeoutMs"> {
-  host: string;
-  token: TokenSource;
+export type AuditCopyOptions = {
   now?: () => number;
   /** For the tests: CREATE_MS, shorter. */
   createMs?: number;
-}
+} & (DatabaseOptions | BlobsOptions);
 
 /** The most a payment waits before a create, its turn behind other companies and every asking again included. */
 export const CREATE_MS = 20_000;
@@ -118,8 +100,6 @@ const LEAVE_MS = 15_000;
 /** A connection nobody used for so long is closed. */
 const IDLE_MS = 60_000;
 
-/** The copy is not one that only grows. */
-class NotKept extends Error {}
 /** This company's own ledger could not be read: that says nothing about the copy, nor about another company. */
 class LedgerUnread extends Error {}
 /** There are rows left to copy: another turn. */
@@ -131,22 +111,16 @@ interface Create { over: boolean }
 const words = (e: unknown): string => (e instanceof Error ? e.message : "unknown");
 
 export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void } {
-  if (!PG_HOST.test(o.host)) throw new Error("the copy's server is not one of Azure's");
+  // An address that is not one of Azure's is refused here, before anything is asked.
+  if ("blobs" in o) blobsCopy(o); else if (!PG_HOST.test(o.host)) throw new Error("the copy's server is not one of Azure's");
+  /** Throws NotKept where what is kept could be changed from here. */
+  const opened = (): Promise<CopyStore> => ("blobs" in o ? openBlobs(o) : openDatabase(o));
   const now = o.now ?? Date.now;
-  let session: PgSession | null = null, idle: ReturnType<typeof setTimeout> | undefined, last: Promise<unknown> = Promise.resolve();
+  let session: CopyStore | null = null, idle: ReturnType<typeof setTimeout> | undefined, last: Promise<unknown> = Promise.resolve();
   /** The last time it did not answer, until it does. */
   let failed: { at: number; error: unknown } | null = null;
 
   const drop = (): void => { clearTimeout(idle); session?.close(); session = null; };
-
-  async function opened(): Promise<PgSession> {
-    const s = await pgSession({ ...o, user: SERVER_ROLE, database: DATABASE });
-    try {
-      const row = (await s.run([{ sql: RIGHTS }]))[0]?.rows[0];
-      if (row?.[0] !== "false" || row[1] !== String(GUARDS)) throw new NotKept(row?.[0] === "true" ? "the server's own role could change it" : "its tables' own refusals are not all in force");
-      return s;
-    } catch (e) { s.close(); throw e; }
-  }
 
   /**
    * One at a time, on the one connection. A connection that was open before may have ended meanwhile, or an answer on it was
@@ -156,12 +130,13 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
    * lost answer must not end this one's. It waits CREATE_MS at the most; when that is over before its turn came, it is not
    * asked at all and holds nobody up.
    */
-  function inTurn<T>(ask: (s: PgSession) => Promise<T>, create: Create | null): Promise<T> {
+  function inTurn<T>(ask: (s: CopyStore) => Promise<T>, create: Create | null): Promise<T> {
     const seen = failed;
     const run = last.then(async () => {
       if (create?.over) throw new Error("its turn did not come in time");
       if (!create && failed && failed !== seen) throw failed.error;
       clearTimeout(idle);
+      if (session?.stale) drop();
       for (let kept = session !== null; ; kept = false) {
         try {
           session ??= await opened();
@@ -199,14 +174,14 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
     };
 
     const own = <T>(read: () => T): T => { try { return read(); } catch (e) { throw new LedgerUnread(`the ledger could not be read: ${words(e)}`); } };
-    const follows = (rows: AuditRowStored[], from: Newest): boolean => {
+    const follows = (rows: AuditRowStored[], from: KeptRow): boolean => {
       // A row whose words are no JSON any more cannot even be hashed.
       try { return verifyAuditRowsFrom(rows, { seq: from.seq, head: from.hash, tenant: ledgerTag(db) }).ok; } catch { return false; }
     };
 
     /** Compares, then adds what the copy lacks: why this ledger is not the one that was copied, or null once every row of it is in the copy. */
-    async function bring(s: PgSession): Promise<string | null | typeof MORE> {
-      let copy = await newestOf(s, company);
+    async function bring(s: CopyStore): Promise<string | null | typeof MORE> {
+      let copy = await s.newest(company);
       const refuse = (what: string, why: string): string => {
         const e = own(end);
         upTo = null;
@@ -222,10 +197,7 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
         // Only rows that say what their hashes say are copied, each hashed again here.
         if (!follows(rows, copy)) return refuse("broken", BROKEN_WORDS);
         if (seq === 0 && copy.restart === 0) logEvent("info", "audit_copy_begun", { tenant: company, rows: own(end).seq });
-        const done = await s.run(rows.map((r) => ({ sql: ADD, values: [company, String(copy.restart), String(r.seq), r.prev_hash, r.row_hash] })));
-        if (done.length !== rows.length || done.some((d) => d.did !== "INSERT 0 1")) throw new Error("the copy did not say that it took the rows");
-        const newest = rows[rows.length - 1]!;
-        copy = { ...copy, seq: newest.seq, hash: newest.row_hash };
+        copy = await s.add(copy, rows);
       }
       return MORE;
     }

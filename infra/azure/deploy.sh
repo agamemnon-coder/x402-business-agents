@@ -23,6 +23,8 @@ POLL=${POLL_SECONDS:-10}
 TRIES=4
 KEEP_IMAGES=5
 API_ROLES=2022-04-01
+# The role that reads and adds and nothing else, for the files of auditCopy (services/auditCopy-files.bicep). owner.sh makes it.
+ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 API_LOGS=2025-02-01
 # How often a failed job's own words are asked for: about a quarter of an hour. They come some 7 to 9 minutes late.
 LOG_TRIES=${LOG_TRIES:-90}
@@ -219,10 +221,20 @@ parts_shown() {
     elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than all other parts together. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
     else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
   done < <(sort -u <<< "$left")
+  copy_moves
   if { is_on mail || is_on m365; } && ! jq -e '.values.companies // [] | length > 0' "$WORK/on.json" > /dev/null; then
     say "- \`mail\` or \`m365\` is on, and no company is named as made up (\`companies\` in AZURE_PARTS_VALUES): no invoice will be taken in"
   fi
   say ""
+}
+
+# The copy of the audit logs in another place than the server there is now has it: said before it is approved, since the new one knows nothing.
+copy_moves() {
+  local to=AZURE_AUDIT_COPY_HOST
+  is_on auditCopy && server_there || return 0
+  if copy_in_files; then to=AZURE_AUDIT_COPY_BLOBS; fi
+  jq -e --arg to "$to" '[.properties.template.containers[]?.env[]?.name] | any(.[]; . == "AZURE_AUDIT_COPY_HOST" or . == "AZURE_AUDIT_COPY_BLOBS") and (index($to) == null)' "$WORK/there.json" > /dev/null || return 0
+  say "- **\`auditCopy\` moves to another place, and begins there with nothing.** A ledger that is an older one at that moment is then taken for the newest. Read infra/azure/services/auditCopy.md, Moving it, before you approve"
 }
 
 # In the job that changes things, before it does: what is in GitHub now is what was shown and approved.
@@ -234,10 +246,20 @@ parts_same() {
 # A secret is put in the vault by hand. One that is not there is said here, by its name, and not by a code of Azure's.
 part_secrets() {
   local name
+  copy_role
   in_vault "The server that runs was not touched"
   while IFS= read -r name; do
     lies_there "$name" || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
   done < <(secret_names)
+}
+# auditCopy keeps its files with a role of its own. Only an owner of the subscription can make one, so it is looked for here, and
+# said by its name. In the list, as with the secrets: how Azure says that there is no such role is not relied on.
+copy_in_files() { is_on auditCopy && jq -e '(.values.auditCopy.store // "file") == "file"' "$WORK/on.json" > /dev/null; }
+copy_role() {
+  copy_in_files || return 0
+  group
+  ask_at get "$ARM$(cat "$WORK/group")/providers/Microsoft.Authorization/roleDefinitions?api-version=$API_ROLES&\$filter=type%20eq%20'CustomRole'" "$WORK/own-roles.json" && jq -e '.value | type == "array"' "$WORK/own-roles.json" > /dev/null || unclear "the roles that were made here" "The server that runs was not touched"
+  jq -e --arg r "$ADDS_ROLE" 'any(.value[]; .name == $r)' "$WORK/own-roles.json" > /dev/null || stop "auditCopy needs a role that only the owner of the subscription can make, and it is not there. In the Cloud Shell: bash owner.sh ready (docs/azure.md, Switching a part on). The server that runs was not touched"
 }
 # The secrets that the parts that are on need: of the two with a proof of who they are, only where that is a secret.
 secret_names() { jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | select(.secret) | select(.name as $n | $p.on | index($n)) | select(($p.values[.name].proof // "secret") == "secret") | .secret' "$PARTS_LIST"; }
@@ -393,6 +415,7 @@ what_if() {
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
       [ -z "$(secret_names)" ] || stop "a part that is on needs a secret that is put in the vault by hand ($(secret_names | paste -sd ' ' -)), and there is no vault before the first start. Take that part out of AZURE_PARTS for now"
+      copy_role
       planned parts "The parts" "$(jq -c .on "$WORK/on.json")"
     fi
     say "The server below is shown without the settings of these parts: they are known once the parts are made."

@@ -94,8 +94,9 @@
       "values": {}
     },
     {
-      "name": "auditCopy", "told": "AZURE_AUDIT_COPY_HOST", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
-      "values": {}
+      "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],
+      "right": "/containers/audit-copy(-accepted)?$",
+      "values": { "store": { "is": "text", "like": "^(file|database)$" } }
     },
     {
       "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
