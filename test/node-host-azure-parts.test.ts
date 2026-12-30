@@ -30,6 +30,7 @@ const WHOLE = {
   fraudlab: { AZURE_FRAUDLAB_RECORDS: "https://purserblobstest.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: ID },
   auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
   evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
+  about: { AZURE_ABOUT_PAGE: "on" },
 };
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
 const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE), SHIELD);
@@ -37,7 +38,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
@@ -77,7 +78,7 @@ describe("as the server runs them", () => {
   /** The cloud's database, as far as they need it at a start; what matches `broken` fails. */
   const world = (): PartsStart => {
     const db = fileD1(file, () => undefined), D: D1Like = { ...db, prepare: (q) => { if (broken?.test(q)) throw new Error("the disk is gone"); asked.push(q); return db.prepare(q); }, batch: (s) => db.batch(s), exec: (q) => db.exec(q) };
-    return { worker: { email: async () => undefined, queue: async () => undefined }, bindings: { DB: D, ORIGIN: "https://x.example", OAUTH_TOKEN_KEY: SETTINGS.OAUTH_TOKEN_KEY, ENGINE: {} } as never, sql: d1Sql(D), ledgers: () => [], host: { snapshot: () => null, confirm: async () => undefined } };
+    return { worker: { email: async () => undefined, queue: async () => undefined }, bindings: { DB: D, ORIGIN: "https://x.example", OAUTH_TOKEN_KEY: SETTINGS.OAUTH_TOKEN_KEY, ENGINE: {} } as never, sql: d1Sql(D), ledgers: () => [], host: { snapshot: () => null, confirm: async () => undefined }, since: Date.now(), vault: false };
   };
   const only = (...parts: (keyof typeof WHOLE)[]) => azureParts(readParts(Object.assign({}, ...parts.map((p) => WHOLE[p])) as Record<string, string>));
   beforeEach(() => {
