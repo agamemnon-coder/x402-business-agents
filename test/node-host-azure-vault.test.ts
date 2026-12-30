@@ -125,7 +125,7 @@ describe("the server's settings at the start", () => {
     expect(r.v.ops()).toEqual(["GET", ...SIX.map(() => "unwrapkey")]);
     expect(env).toEqual(before);
     expect(Object.keys(got).filter((n) => /VAULT/.test(n))).toEqual([]);
-    expect(said.join()).not.toMatch(new RegExp(Object.values(plain).map((v) => v.replace(/[+/=]/g, "\\$&")).join("|")));
+    for (const v of Object.values(plain)) expect(said.join()).not.toContain(v);
   });
 
   it("no vault named: the very same settings, and nobody is asked; a wrapped one is refused then", async () => {

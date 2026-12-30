@@ -746,3 +746,5 @@ af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732
 # Officer), the same for everybody and in Microsoft's public list of built-in roles; they give nobody anything.
 5af5d69d82cf4c4cdb7bb2889ee40b8ace85bdb0:infra/azure/foundation.bicep:generic-api-key:17
 5af5d69d82cf4c4cdb7bb2889ee40b8ace85bdb0:infra/azure/foundation.bicep:generic-api-key:18
+# cloud/src/engine/hostWorker.ts in 2d597e1: a setting read by its name (env.KIT11_ANTHROPIC_API_KEY), no value.
+2d597e133ac0b648c4441523744c468a5fd825eb:cloud/src/engine/hostWorker.ts:generic-api-key:566
