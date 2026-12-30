@@ -10,21 +10,19 @@
 //   AZURE_FRAUDLAB_INVOICES   the job, optional: how many a night, an even number from 18 to 60; 20 without it
 //   AZURE_FRAUDLAB_COST       the job, optional: the most that one night may cost in AI, in whole US cents; 0 without it, and then
 //                             it sends nothing to a sandbox in which an AI reads
-//   AZURE_FRAUDLAB_SHIELD     the job, optional: "on" where the part "shield" is on in the sandbox (./shield.ts). It changes nothing of
-//                             what is sent; the night's record then says so, or the page would call it a night of code alone
 import { isLiveHost, SettingsRefusedHere } from "../settings.js";
 import { NIGHT } from "./fraudLabInvoices.js";
 import { CONTAINER } from "./fraudLabRecord.js";
 
 type Env = Record<string, string | undefined>;
 const BOTH = ["AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY"] as const;
-const JOB = ["AZURE_FRAUDLAB_ORIGIN", "AZURE_FRAUDLAB_COMPANY", "AZURE_FRAUDLAB_KEY"] as const, JOB_MAY = ["AZURE_FRAUDLAB_INVOICES", "AZURE_FRAUDLAB_COST", "AZURE_FRAUDLAB_SHIELD"] as const;
+const JOB = ["AZURE_FRAUDLAB_ORIGIN", "AZURE_FRAUDLAB_COMPANY", "AZURE_FRAUDLAB_KEY"] as const, JOB_MAY = ["AZURE_FRAUDLAB_INVOICES", "AZURE_FRAUDLAB_COST"] as const;
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** The most a night may ever be allowed to cost: five dollars. */
 const COST_MOST = 500;
 
 export interface FraudLabSettings { records: string; identity: string }
-export interface FraudLabJobSettings extends FraudLabSettings { origin: string; company: string; key: string; invoices: number; costCents: number; shield: boolean }
+export interface FraudLabJobSettings extends FraudLabSettings { origin: string; company: string; key: string; invoices: number; costCents: number }
 
 function shared(env: Env, known: readonly string[]): { at: (n: string) => string; problems: string[]; any: boolean } {
   const at = (n: string): string => env[n]?.trim() ?? "", set = Object.keys(env).filter((n) => n.startsWith("AZURE_FRAUDLAB_") && at(n)).sort(), problems: string[] = [];
@@ -70,7 +68,6 @@ export function readFraudLabJobSettings(env: Env): FraudLabJobSettings {
   const whole = (n: string, or: number): number => (at(n) ? (/^\d{1,4}$/.test(at(n)) ? Number(at(n)) : NaN) : or), invoices = whole("AZURE_FRAUDLAB_INVOICES", 20), costCents = whole("AZURE_FRAUDLAB_COST", 0);
   if (!(invoices >= NIGHT.least && invoices <= NIGHT.most && invoices % 2 === 0)) problems.push(`AZURE_FRAUDLAB_INVOICES is not an even number from ${NIGHT.least} to ${NIGHT.most}`);
   if (!(costCents <= COST_MOST)) problems.push(`AZURE_FRAUDLAB_COST is not a whole number of US cents, at most ${COST_MOST}`);
-  if (at("AZURE_FRAUDLAB_SHIELD") && at("AZURE_FRAUDLAB_SHIELD") !== "on") problems.push("AZURE_FRAUDLAB_SHIELD is not \"on\"");
   if (problems.length) throw new SettingsRefusedHere(problems);
-  return { records: at("AZURE_FRAUDLAB_RECORDS"), identity: at("AZURE_FRAUDLAB_IDENTITY"), origin, company: at("AZURE_FRAUDLAB_COMPANY"), key: at("AZURE_FRAUDLAB_KEY"), invoices, costCents, shield: at("AZURE_FRAUDLAB_SHIELD") === "on" };
+  return { records: at("AZURE_FRAUDLAB_RECORDS"), identity: at("AZURE_FRAUDLAB_IDENTITY"), origin, company: at("AZURE_FRAUDLAB_COMPANY"), key: at("AZURE_FRAUDLAB_KEY"), invoices, costCents };
 }

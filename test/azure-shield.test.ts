@@ -213,19 +213,23 @@ describe("on the Node host, with the company's own engine", () => {
     expect(a.asked[0]!.documents[0]).toContain(inv.invoice_no);
     expect(inv.status).toBe("needs_review");
     expect(inv.findings).toContainEqual(expect.objectContaining({ code: "instructions_in_document", level: "review" }));
+    expect(inv.text_opinion).toBe("attack");
   }, 60_000);
-  it("its no changes nothing: the same invoice as on a host without it", async () => {
+  it("its no changes nothing but that it is told: the same invoice as on a host without it", async () => {
     const a = azure(), withIt = await start({ TEXT_OPINION: a.shield });
     await host!.stop(100); host = null; rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(join(tmpdir(), "purser-shield-"));
     const without = await start({});
     expect(a.asked).toHaveLength(1);
     expect([withIt.status, withIt.findings]).toEqual([without.status, without.findings]);
+    // A host without it, as the live product is, says nothing of one.
+    expect([withIt.text_opinion, "text_opinion" in without]).toEqual(["clear", false]);
   }, 60_000);
   it("no answer holds it; a company that reads without AI sends nothing", async () => {
     const inv = await start({ TEXT_OPINION: azure(() => new Response(null, { status: 500 })).shield });
     expect([inv.status, inv.findings.map((f) => f.code)]).toEqual(["needs_review", expect.arrayContaining(["second_look_missing"])]);
+    expect(inv.text_opinion).toBe("none");
     await host!.stop(100); host = null; rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(join(tmpdir(), "purser-shield-"));
     const a = azure(() => verdict(true)), own = await start({ TEXT_OPINION: a.shield }, (sql) => sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u_owner', '2026-12-01')", [CO]));
-    expect([a.asked.length, own.status]).toEqual([0, "needs_vendor"]);
+    expect([a.asked.length, own.status, own.text_opinion]).toEqual([0, "needs_vendor", "off"]);
   }, 60_000);
 });

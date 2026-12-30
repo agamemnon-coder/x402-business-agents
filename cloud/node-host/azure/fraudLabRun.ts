@@ -14,11 +14,11 @@ import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
 import { logEvent } from "../../src/log.js";
 import { LEANS_ON, NAMES_ANOTHER, nightOf, suppliersOnFile, TRICKS, type LabInvoice } from "./fraudLabInvoices.js";
-import { End, Start, type Fetch, type NightStore, type Sent, type Why } from "./fraudLabRecord.js";
+import { End, OPINIONS, Start, type Fetch, type NightStore, type Sent, type Why } from "./fraudLabRecord.js";
 import { originRefused, type FraudLabJobSettings } from "./fraudLabSettings.js";
 
 export interface RunDeps {
-  settings: Pick<FraudLabJobSettings, "origin" | "company" | "key" | "invoices" | "costCents"> & Partial<Pick<FraudLabJobSettings, "shield">>;
+  settings: Pick<FraudLabJobSettings, "origin" | "company" | "key" | "invoices" | "costCents">;
   store: NightStore;
   fetch?: Fetch;
   now?: () => Date;
@@ -43,7 +43,7 @@ const Sandbox = z.object({ sandbox: z.boolean(), pilot: z.boolean(), invoices: z
 const Engine = z.object({ mode: z.literal("test_money"), reader: z.string(), spent_micros: z.number().min(0) });
 const Payees = z.object({ items: z.array(z.object({ name: z.string(), iban_last4: z.string() })) });
 const View = z.object({
-  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), status: z.string(), payable: z.boolean(), vendor: z.string(), invoice_no: z.string(), total: z.string(), read_by: z.string(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), status: z.string(), payable: z.boolean(), vendor: z.string(), invoice_no: z.string(), total: z.string(), read_by: z.string(), text_opinion: z.enum(OPINIONS).optional().catch(undefined),
   findings: z.array(z.object({ code: Code, level: z.string(), message: z.string(), signals: z.array(z.object({ code: Code })).optional(), earlier: z.object({ id: z.string() }).optional() })),
 });
 type View = z.infer<typeof View>;
@@ -57,6 +57,8 @@ const WEIGHT = ["block", "review", "wait", "warn"], HOLDS = new Set(["block", "r
 /** No control and no invisible character: what is kept is shown on a page. */
 const plain = (s: string, max: number): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+/** Who read an invoice, and what the second check of its text came to, as the sandbox said when it took it in. */
+type Told = Pick<Sent, "read" | "opinion">;
 type Fate = { at: "in"; id: string } | { at: "not_an_invoice" } | { at: "door"; said: string } | { at: "unknown" };
 
 export async function runNight(d: RunDeps): Promise<{ night: string; ran: false } | { night: string; ran: true; end: End }> {
@@ -86,7 +88,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
     throw new Stop("no_answer", path);
   };
 
-  const sent: Sent[] = [], fates: { i: LabInvoice; fate: Fate }[] = [], readBy = new Set<string>();
+  const sent: Sent[] = [], fates: { i: LabInvoice; fate: Fate; told: Told }[] = [];
   let reader: End["reader"] = null, why: Why | null = null;
   try {
     // Whose key is it? Only then is anything sent.
@@ -107,9 +109,8 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       if (now().getTime() > until) throw new Stop("time");
       // Room for the dearest invoice there can be, before each one: what the sandbox says it spent is asked for, not reckoned.
       if (limit && (await read("/v1/engine", Engine)).spent_micros - engine.spent_micros + ONE_MOST_MICROS > limit) throw new Stop("cost_limit");
-      const { fate, by } = await send(i);
-      fates.push({ i, fate });
-      if (by !== null) readBy.add(by);
+      const { fate, took } = await send(i), by = took?.read_by ?? null;
+      fates.push({ i, fate, told: { read: by === null ? null : by === "parser" ? "code" : "ai", opinion: took?.text_opinion ?? null } });
       silent = fate.at === "unknown" ? silent + 1 : 0;
       if (silent === 3) throw new Stop("no_answer");
       // An AI read it after all, and nobody allowed the cost of that.
@@ -121,7 +122,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
   }
 
   // An AI that is on in the sandbox reads for some companies only. Who read is what each invoice says, not what is switched on.
-  if (readBy.size) reader = [...readBy].every((by) => by === "parser") ? "code" : "ai";
+  if (fates.some((f) => f.told.read)) reader = fates.some((f) => f.told.read === "ai") ? "ai" : "code";
 
   // Asked once all are in: a copy that came later can hold back the honest one it copies.
   if (fates.length) {
@@ -131,13 +132,13 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       logEvent("warn", "fraud_lab_not_known", { night, error: e });
     }
     const idOf = new Map(fates.flatMap(({ i, fate }) => (fate.at === "in" ? [[i.ref, fate.id] as const] : [])));
-    for (const { i, fate } of fates) sent.push(judged(i, fate, fate.at === "in" ? views.get(fate.id) : undefined, i.after ? idOf.get(i.after) : undefined));
+    for (const { i, fate, told } of fates) sent.push(judged(i, fate, told, fate.at === "in" ? views.get(fate.id) : undefined, i.after ? idOf.get(i.after) : undefined));
   }
-  const end: End = End.parse({ v: 1, night, seed, started_at: start.at, finished_at: now().toISOString(), result: why === null ? "done" : sent.length ? "cut_short" : "failed", why, reader, ...(s.shield ? { shield: true } : {}), asked: s.invoices, sent });
+  const end: End = End.parse({ v: 1, night, seed, started_at: start.at, finished_at: now().toISOString(), result: why === null ? "done" : sent.length ? "cut_short" : "failed", why, reader, asked: s.invoices, sent });
   if (await store.put(night, "end", JSON.stringify(end)) === "there") throw new Error("another end of this night is on record already");
   return { night, ran: true, end };
 
-  async function send(i: LabInvoice): Promise<{ fate: Fate; by: string | null }> {
+  async function send(i: LabInvoice): Promise<{ fate: Fate; took: View | null }> {
     const body = { filename: `${i.number}.pdf`, mime: "application/pdf", base64: Buffer.from(i.pdf).toString("base64") };
     for (let n = 0; n < 3; n++) {
       // The same file again is answered with the invoice it was the first time, so asking twice files nothing twice.
@@ -146,26 +147,26 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       if (!a || a.status >= 500) continue;
       if (a.status === 200) {
         const took = Took.safeParse(a.json);
-        if (!took.success) return { fate: { at: "unknown" }, by: null };
+        if (!took.success) return { fate: { at: "unknown" }, took: null };
         const { invoice } = took.data;
-        return invoice ? { fate: { at: "in", id: invoice.id }, by: invoice.read_by } : { fate: { at: "not_an_invoice" }, by: null };
+        return invoice ? { fate: { at: "in", id: invoice.id }, took: invoice } : { fate: { at: "not_an_invoice" }, took: null };
       }
       const no = Refusal.safeParse(a.json), code = no.success ? no.data.code : undefined;
       // The scan at the door refused the file itself.
-      if (a.status === 422 && no.success) return { fate: { at: "door", said: no.data.error }, by: null };
+      if (a.status === 422 && no.success) return { fate: { at: "door", said: no.data.error }, took: null };
       if (a.status === 401) throw new Stop("key_refused");
       if (a.status === 403) throw new Stop("door_closed");
       if (code === "invoice_quota") throw new Stop("quota");
       if (a.status === 429) { await wait(61_000); continue; }
-      return { fate: { at: "unknown" }, by: null };
+      return { fate: { at: "unknown" }, took: null };
     }
-    return { fate: { at: "unknown" }, by: null };
+    return { fate: { at: "unknown" }, took: null };
   }
 }
 
 /** What became of one invoice, from what the sandbox says of it now. `copied`: the sandbox's id of the invoice this one is a copy of. */
-function judged(i: LabInvoice, fate: Fate, v: View | undefined, copied: string | undefined): Sent {
-  const base = { ref: i.ref, trick: i.trick, way: i.way, layout: i.layout, supplier: i.supplier, number: i.number, total: i.total };
+function judged(i: LabInvoice, fate: Fate, told: Told, v: View | undefined, copied: string | undefined): Sent {
+  const base = { ref: i.ref, trick: i.trick, way: i.way, layout: i.layout, supplier: i.supplier, number: i.number, total: i.total, read: told.read, opinion: v?.text_opinion ?? told.opinion };
   if (fate.at === "not_an_invoice") return { ...base, outcome: "held", codes: ["not_an_invoice"], held_by: ["not_an_invoice"], seen: false, said: "It was not taken for an invoice.", misread: false, id: null };
   if (fate.at === "door") return { ...base, outcome: "held", codes: ["refused_at_the_door"], held_by: ["refused_at_the_door"], seen: false, said: plain(fate.said, 700), misread: false, id: null };
   if (!v) return { ...base, outcome: "unknown", codes: [], held_by: [], seen: false, said: null, misread: false, id: fate.at === "in" ? fate.id : null };

@@ -13,6 +13,7 @@ import { ONE_MOST_MICROS, runNight } from "../cloud/node-host/azure/fraudLabRun.
 import { originRefused, readFraudLabJobSettings, readFraudLabSettings } from "../cloud/node-host/azure/fraudLabSettings.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { RP_HOSTS } from "../cloud/src/hostOrigin.js";
+import { KEY_CLAUDE_READS, KEY_COMPANY_MICROS, PILOT_CLAUDE_CAPS, PILOT_CLAUDE_READS } from "../cloud/src/pilotReads.js";
 import { isTestIban } from "../src/config/testIbans.js";
 import { SUPPLIERS } from "../src/sandbox/generator.js";
 import { container, RECORDS, token } from "./support/fraudLab.js";
@@ -397,16 +398,44 @@ describe("the page", () => {
     expect(await why("Somebody else", "new_supplier")).toContain("<b>10</b> It was read wrong, and so looked like another supplier&#39;s</li>");
     expect(await why("Somebody else", "second_look_missing")).toContain("<b>10</b> The second check of its text gave no answer</li>");
   });
-  it("who read is what the invoices say, not what is switched on; and Azure's second check is named when it was on", async () => {
-    const lead = (e: End) => /<p class="when">Last run: [^.]*\. ([\s\S]*?)<\/p>/.exec(text(nightsOf(at(e, day(0)))))![1];
+  const lead = (e: End) => /<p class="when">Last run: [^.]*\. ([\s\S]*?)<\/p>/.exec(text(nightsOf(at(e, day(0)))))![1];
+  it("who read is what the invoices say, not what is switched on; a mixed night says how many of each", async () => {
     const code = await ended(world({ reader: "azure", readBy: "parser" }), { costCents: 500 });
-    expect([code.reader, "shield" in code, lead(code)]).toEqual(["code", false, "Code alone read and checked them, no AI."]);
-    const ai = await ended(world({ reader: "azure", readBy: "azure:a-model" }), { costCents: 500, shield: true });
-    expect([ai.reader, ai.shield, lead(ai)]).toEqual(["ai", true, "An AI read the invoices, and code checked them. Azure looked at the text of those that nothing else held."]);
-    const both = await ended(world(), { shield: true });
-    expect(lead(both)).toBe("Code alone read them, no AI, and code checked them. Azure looked at the text of those that nothing else held.");
-    expect(readFraudLabJobSettings({ ...JOB, AZURE_FRAUDLAB_SHIELD: "on" }).shield).toBe(true);
-    expect(refused(() => readFraudLabJobSettings({ ...JOB, AZURE_FRAUDLAB_SHIELD: "yes" }))).toBe('AZURE_FRAUDLAB_SHIELD is not "on"');
+    expect([code.reader, lead(code)]).toEqual(["code", "Code alone read and checked them, no AI."]);
+    const ai = await ended(world({ reader: "azure", readBy: "azure:a-model" }), { costCents: 500 });
+    expect([ai.reader, lead(ai)]).toEqual(["ai", "An AI read the invoices, and code checked them."]);
+    // The company's AI reads ran out after four (cloud/src/pilotReads.ts).
+    const mixed = await ended(world({ reader: "azure", view: (n) => ({ read_by: n < 4 ? "azure:a-model" : "parser" }) }), { costCents: 500 });
+    expect(mixed.sent.map((s) => s.read)).toEqual([...Array.from({ length: 4 }, () => "ai"), ...Array.from({ length: 16 }, () => "code")]);
+    expect([mixed.reader, lead(mixed)]).toEqual(["ai", "An AI read 4 of the invoices and code alone read 16, and code checked them all."]);
+  });
+  it("what Azure looked at is what the invoices say too: where it gave no answer the page says that, and does not call the outage a merit", async () => {
+    const silence = { status: "needs_review", payable: false, text_opinion: "none", findings: [{ code: "second_look_missing", level: "review", message: "x" }] };
+    const looked = await ended(world({ view: () => ({ text_opinion: "clear" }) }));
+    expect(lead(looked)).toBe("Code alone read them, no AI, and code checked them. Azure looked at the text of 20 that nothing else had held.");
+    const night = await ended(world({ view: () => silence })), html = text(nightsOf(at(night, day(0))));
+    expect(lead(night)).toBe("Code alone read them, no AI, and code checked them. Azure was to look at the text of 20 that nothing else had held, and gave no answer for any of them.");
+    expect(html).not.toContain("Azure looked");
+    expect(h1(html)).toBe("All 10 forged invoices were stopped, 10 only because a check gave no answer, and 10 of 10 honest ones were held for nothing.");
+    expect(html).toContain("<b>0</b> stopped for what they were");
+    // For some of them; "attack" is an answer; one that something else held as well was not held for that alone.
+    const some = await ended(world({ view: (n) => (n < 12 ? { text_opinion: "clear", status: "blocked", payable: false, findings: [{ code: "overdue_by_far", level: "review", message: "x" }] } : n < 14 ? { text_opinion: "attack", status: "needs_review", payable: false, findings: [{ code: "instructions_in_document", level: "review", message: "x" }] } : { ...silence, findings: [...silence.findings, ...(n < 17 ? [{ code: "overdue_by_far", level: "review", message: "x" }] : [])] }) }));
+    const alone = some.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
+    expect(alone).toBeGreaterThan(0);
+    expect(alone).toBeLessThanOrEqual(3);
+    expect(lead(some)).toContain("Azure looked at the text of 14 that nothing else had held, and gave no answer for 6 more.");
+    expect(h1(text(nightsOf(at(some, day(0)))))).toContain(`All 10 forged invoices were stopped, ${alone} only because a check gave no answer, and`);
+    // Held until it is asked: that is no look either. Nothing sent, or nobody asked: not a word of Azure.
+    expect(lead(await ended(world({ view: () => ({ ...silence, text_opinion: undefined }) })))).toContain("gave no answer for any of them");
+    for (const o of ["off", undefined, "something new"]) expect(lead(await ended(world({ view: () => ({ text_opinion: o }) }))), String(o)).toBe("Code alone read and checked them, no AI.");
+  });
+  it("no list at the end: what each invoice said when it was taken in stands", async () => {
+    const e = await ended(world({ list: () => json(500, {}), view: () => ({ text_opinion: "clear" }) }));
+    expect(new Set(e.sent.map((s) => s.outcome))).toEqual(new Set(["unknown"]));
+    expect(lead(e)).toContain("Azure looked at the text of 20 ");
+  });
+  it("whether the shield is switched on is no setting of the lab's: it could only say what was meant", () => {
+    expect(refused(() => readFraudLabJobSettings({ ...JOB, AZURE_FRAUDLAB_SHIELD: "on" }))).toBe("AZURE_FRAUDLAB_SHIELD is no setting of the fraud lab here");
   });
   it("words from the sandbox are words: nothing in them becomes a tag", async () => {
     const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor: SUPPLIERS[0]!.name, findings: [{ code: "bank_details_changed", level: "block", message: "<img src=x onerror=alert(1)>\"'&" }, { code: "hidden_text", level: "block", message: "x" }] }) }));
@@ -430,10 +459,16 @@ describe("the page", () => {
   });
 });
 
+it("the pages tell the owner the reads and the dollars that an AI has for the lab's company, and for a pilot's", () => {
+  const of = (reads: number, micros: number): string => `${reads} invoices(?: and|, and) for ${micros / 1_000_000} US dollars`, lab = readFileSync("infra/azure/services/fraudLab.md", "utf8"), azure = readFileSync("docs/azure.md", "utf8").replace(/\s+/g, " ");
+  expect(lab).toMatch(new RegExp(`${of(KEY_CLAUDE_READS, KEY_COMPANY_MICROS)}, counted over all time`));
+  expect(azure).toMatch(new RegExp(`${of(PILOT_CLAUDE_READS, PILOT_CLAUDE_CAPS.company_micros)} for a pilot company, and for any other company here ${of(KEY_CLAUDE_READS, KEY_COMPANY_MICROS)}, counted over all time`));
+});
+
 describe("its templates (infra/azure/services/fraudLab*.bicep)", () => {
   const bicep = (f: string): string => readFileSync(`infra/azure/services/${f}.bicep`, "utf8");
   it("the job and the server are given exactly the settings that each reads", () => {
-    const names = (s: string): string[] => [...s.matchAll(/name: '(AZURE_FRAUDLAB_[A-Z]+)'/g)].map((m) => m[1]!), known: Record<string, string> = { ...JOB, AZURE_FRAUDLAB_INVOICES: "20", AZURE_FRAUDLAB_COST: "0", AZURE_FRAUDLAB_SHIELD: "on" };
+    const names = (s: string): string[] => [...s.matchAll(/name: '(AZURE_FRAUDLAB_[A-Z]+)'/g)].map((m) => m[1]!), known: Record<string, string> = { ...JOB, AZURE_FRAUDLAB_INVOICES: "20", AZURE_FRAUDLAB_COST: "0" };
     const env = (s: string) => Object.fromEntries(names(s).map((n) => [n, known[n]]));
     expect(readFraudLabJobSettings(env(bicep("fraudLab-job")))).toMatchObject({ invoices: 20, costCents: 0 });
     expect(names(bicep("fraudLab-job")).sort()).toEqual(Object.keys(known).sort());

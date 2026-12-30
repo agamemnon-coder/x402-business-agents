@@ -78,6 +78,10 @@ function keep(db: DB, docSha: string, k: Kept, chars: number, now: Date): void {
   audit(db, "system", "ap.text_opinion", docSha, { document_sha256: docSha, by: k.by, verdict: k.v, ...(k.why ? { why: k.why } : {}), chars }, now);
 }
 
+/** What came of asking about one document: an answer (clear, attack), none, or that nothing was sent (off). Null: nobody was asked yet, or nobody is named here. */
+export type OpinionKept = Kept["v"];
+export const opinionKept = (db: DB, docSha: string): OpinionKept | null => (opinions.has(db) ? keptOf(db, docSha)?.v ?? null : null);
+
 /** How each finding of it begins. */
 const SAYS = "a second check of its text";
 /** Whether something already stops an invoice with these findings. One that only waits for its supplier is not held. */

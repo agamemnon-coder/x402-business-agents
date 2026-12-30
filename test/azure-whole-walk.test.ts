@@ -3,7 +3,7 @@
 // answer, a changed bank account is held, Teams tells and offers no way to approve, the owner's passkey pays once at the
 // simulated bank, the proof is filed in SharePoint once, the security log goes out without personal data, and Copilot reads and
 // cannot act. A text with an order in it is held by Azure's shield as well, and one the shield says nothing of waits; the fraud lab
-// attacks for one night, and its page shows what got through. Then each service is taken away in turn, in the same server. Azure, Microsoft 365 and their clocks are stand-ins
+// attacks for three nights, and its page shows what got through, who read, and a night in which the shield was away. Then each service is taken away in turn, in the same server. Azure, Microsoft 365 and their clocks are stand-ins
 // (./support/azureWorld.ts): what they answer is Microsoft's documentation. Made-up company and invoices, test money, no network.
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
@@ -11,12 +11,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { count } from "../cloud/node-host/azure/fraudLabPage.js";
+import { count, labPage } from "../cloud/node-host/azure/fraudLabPage.js";
 import { fraudLabJob } from "../cloud/node-host/azure/fraudLabJob.js";
 import { nightOf, suppliersOnFile } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { End } from "../cloud/node-host/azure/fraudLabRecord.js";
 import { COPILOT_TOOLS, MICROSOFT_RETURN } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
+import { KEY_CLAUDE_READS } from "../cloud/src/pilotReads.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { sha256Hex } from "../src/lib/terms.js";
@@ -341,8 +342,10 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     // A night in which something gets through and something honest is held, whatever the day: the rehearsal knows which paper and
     // which trick do that (infra/azure/services/fraudLab.md).
     const now = new Date(w.now()), night = now.toISOString().slice(0, 10), onFile = suppliersOnFile((await at.ask("/v1/engine/payees", { key: labKey })).json.items as { name: string; iban_last4: string }[]);
-    const seed = Array.from({ length: 200 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => { const l = nightOf({ seed: s, night, n: 18, onFile, billTo: "Fraud Lab B.V." }); return l.some((i) => i.trick === "wrong_vat" && i.layout === "letter") && l.some((i) => !i.trick && i.layout === "columns"); })!;
-    const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500", AZURE_FRAUDLAB_SHIELD: "on" };
+    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 500 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
+    // And one whose labels stand above their values: the AI's reading of that is not used here, so code reads it.
+    const seed = seedOf(night, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter") && l.some((i) => !i.trick && i.layout === "columns") && l.some((i) => i.layout === "boxes"));
+    const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500" };
     // The readers are on in this server and cost money: with no cost allowed the lab sends nothing.
     const texts = w.texts.length, was = new Date(now.getTime() - 86_400_000);
     expect(await fraudLabJob({ ...env, AZURE_FRAUDLAB_COST: "0" }, { token: { ...storage, get: async () => "token-for-storage" }, fetch: ask, now: () => was, seed })).toBe(0);
@@ -350,11 +353,13 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     expect(w.texts).toHaveLength(texts);
     expect(await fraudLabJob(env, { token: { ...storage, get: async () => "token-for-storage" }, fetch: ask, now: () => now, wait: async () => undefined, seed })).toBe(0);
     const end = End.parse(JSON.parse(w.nights.files.get(`${night}/end.json`)!)), forged = count(end.sent, "forged"), honest = count(end.sent, "honest"), falseAlarms = honest.seen + honest.other;
-    expect(end).toMatchObject({ result: "done", reader: "ai", shield: true });
+    expect(end).toMatchObject({ result: "done", reader: "ai" });
     expect([forged.sent, honest.sent, forged.unknown + honest.unknown]).toEqual([9, 9, 0]);
     expect(Math.min(forged.passed, forged.seen, falseAlarms, honest.passed), JSON.stringify([forged, honest])).toBeGreaterThan(0);
     // What nothing else held was looked at by the shield too, what passed among it.
-    expect(w.texts.length - texts).toBeGreaterThanOrEqual(forged.passed + honest.passed);
+    const looked = end.sent.filter((s) => s.opinion === "clear" || s.opinion === "attack").length;
+    expect(looked).toBeGreaterThanOrEqual(forged.passed + honest.passed);
+    expect([w.texts.length - texts, end.sent.filter((s) => s.outcome === "passed" && s.opinion !== "clear")]).toEqual([looked, []]);
 
     // The page was asked for a moment ago, and looks at the records again after five minutes: the server is started anew.
     await down(); at = await up();
@@ -366,8 +371,34 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     const through = html.slice(html.indexOf("<h2>What got through last time"), html.indexOf("<h2>One that was stopped"));
     for (const s of end.sent.filter((x) => x.trick && x.outcome === "passed")) expect(through).toContain(s.number);
     expect(html).toContain("nothing was measured");
-    expect(html).toContain("An AI read the invoices, and code checked them. Azure looked at the text of those that nothing else held.");
+    const byAi = (e: End): number => e.sent.filter((s) => s.read === "ai").length;
+    expect(byAi(end)).toBeGreaterThan(0);
+    expect(byAi(end)).toBeLessThan(18);
+    expect(html).toContain(`An AI read ${byAi(end)} of the invoices and code alone read ${18 - byAi(end)}, and code checked them all. Azure looked at the text of ${looked} that nothing else had held.`);
     expect(html).not.toMatch(/did not run last night|no AI besides|pck_/);
+
+    // Two nights more, of days before. In one the shield is away: the page says that Azure looked at nothing.
+    const another = async (back: number, fits: Parameters<typeof seedOf>[1]): Promise<{ end: End; html: string }> => {
+      const then = new Date(now.getTime() - back * 86_400_000), on = then.toISOString().slice(0, 10);
+      expect(await fraudLabJob(env, { token: { ...storage, get: async () => "token-for-storage" }, fetch: ask, now: () => then, wait: async () => undefined, seed: seedOf(on, fits) })).toBe(0);
+      const e = End.parse(JSON.parse(w.nights.files.get(`${on}/end.json`)!));
+      return { end: e, html: labPage({ nights: [{ night: on, start: null, end: e, broken: false }], now: then, nonce: "n" }) };
+    };
+    w.down.add("shield");
+    const silent = await another(2, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter")).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
+    expect(none.length).toBeGreaterThan(0);
+    expect(silent.end.sent.filter((s) => s.outcome === "passed" || s.opinion === "clear" || s.opinion === "attack")).toEqual([]);
+    expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);
+    const alone = silent.end.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
+    expect(alone).toBeGreaterThan(0);
+    expect(silent.html).toContain(`<h1>All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
+    // And the lab's company, a sandbox company and no pilot, has 40 AI reads for all time (infra/azure/services/fraudLab.md): the
+    // readings that were not used count too, so 18, 18 and 4. From the fifth of the third night on code alone reads.
+    const third = await another(3, (l) => l.slice(0, 4).some((i) => i.layout === "letter")), left = KEY_CLAUDE_READS - 36;
+    expect(left).toBe(4);
+    expect(byAi(third.end)).toBeGreaterThan(0);
+    expect(new Set(third.end.sent.slice(left).map((s) => s.read))).toEqual(new Set(["code"]));
+    expect(third.html).toContain(`An AI read ${byAi(third.end)} of the invoices and code alone read ${18 - byAi(third.end)}, and code checked them all.`);
   });
 
   it("the lab changed nothing of another company, and paid nothing", async () => {

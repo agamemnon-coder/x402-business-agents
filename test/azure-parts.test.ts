@@ -274,11 +274,6 @@ describe("the fraud lab's job, and the shield that cannot be on yet", { timeout:
     expect(readFileSync("docs/azure.md", "utf8").includes("**Cannot be switched on yet**")).toBe(!fallbackRecorded("azure-content-safety"));
     expect(text("services/shield.md")).toContain("`not_yet`");
   });
-
-  it("the lab's job is told whether the shield is on, so its page never calls that a night of code alone", () => {
-    expect(text("parts.bicep")).toMatch(/module fraudlab [\s\S]*?\n {4}shield: contains\(on, 'shield'\)\n/);
-    expect(text("services/fraudLab.bicep")).toMatch(/module job [\s\S]*?\n {4}shield: shield\n/);
-  });
 });
 
 describe("switched off again", { timeout: 60_000 }, () => {

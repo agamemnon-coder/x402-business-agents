@@ -151,7 +151,6 @@ module fraudlab 'services/fraudLab.bicep' = if (contains(on, 'fraudlab')) {
     company: values.?fraudlab.?company ?? (contains(on, 'fraudlab') ? '' : 'nobody')
     invoices: values.?fraudlab.?invoices ?? 20
     costCents: values.?fraudlab.?costCents ?? 0
-    shield: contains(on, 'shield')
   }
 }
 

@@ -41,8 +41,6 @@ param invoices int = 20
 @minValue(0)
 @maxValue(500)
 param costCents int = 0
-@description('Whether the second check of an invoice\'s text (shield.bicep) is on in the sandbox.')
-param shield bool = false
 
 // Built-in roles (learn.microsoft.com/azure/role-based-access-control/built-in-roles, read 30 Dec 2026).
 var role = {
@@ -138,7 +136,6 @@ module job 'fraudLab-job.bicep' = {
     company: company
     invoices: invoices
     costCents: costCents
-    shield: shield
     records: records
     attackerId: attacker.id
     attackerClientId: attacker.properties.clientId

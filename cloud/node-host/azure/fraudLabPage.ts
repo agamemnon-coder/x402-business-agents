@@ -81,12 +81,29 @@ function trend(nights: readonly NightRead[], of: (e: End) => Count, bad: (c: Cou
   }).join("")}</svg>`;
 }
 
+/** The hold of an invoice whose text Azure's second check gave no answer on (src/ap/textOpinion.ts). */
+const SILENT = "second_look_missing";
+/**
+ * Who read the night's invoices, and what Azure's second check of their text came to: counted from what the sandbox said of each
+ * invoice, never from what is switched on. A check that gave no answer looked at nothing, and that is said.
+ */
+function readers(e: End): string {
+  const n = (f: (s: Sent) => boolean): number => e.sent.filter(f).length, ai = n((s) => s.read === "ai"), code = n((s) => s.read === "code");
+  const looked = n((s) => s.opinion === "clear" || s.opinion === "attack"), silent = n((s) => s.opinion === "none" || (s.opinion !== "clear" && s.opinion !== "attack" && s.held_by.includes(SILENT)));
+  return [
+    ai && code ? `An AI read ${ai} of the invoices and code alone read ${code}, and code checked them all.` : ai || (!code && e.reader === "ai") ? "An AI read the invoices, and code checked them." : looked || silent ? "Code alone read them, no AI, and code checked them." : "Code alone read and checked them, no AI.",
+    looked ? `Azure looked at the text of ${looked} that nothing else had held${silent ? `, and gave no answer for ${silent} more` : ""}.` : silent ? `Azure was to look at the text of ${silent} that nothing else had held, and gave no answer for any of them.` : "",
+  ].filter(Boolean).join(" ");
+}
+
 /** What the night came to, in one sentence. "All" and "every" only of a night that ran to its end, and nothing good of a half that was not sent. */
 function headline(e: End): [forged: string, honest: string] {
   const f = count(e.sent, "forged"), h = count(e.sent, "honest"), held = h.seen + h.other, toItsEnd = e.result === "done";
+  // Held for that alone: nothing found the trick, a check was away. That is no merit of the checks, so it stands beside the word "stopped".
+  const away = e.sent.filter((s) => s.trick && s.outcome === "held" && s.held_by.length > 0 && s.held_by.every((c) => c === SILENT)).length, only = away ? `, ${away} only because a check gave no answer` : "";
   return [
     !f.sent ? "No forged invoice was sent" : f.passed ? `${f.unknown ? "At least " : ""}${f.passed} of ${are(f.sent, "forged invoice", "forged invoices")} got through` : f.unknown ? "No forged invoice is known to have got through"
-      : toItsEnd ? `All ${f.sent} forged invoices were stopped` : f.sent === 1 ? "The only forged invoice that was sent was stopped" : `The ${f.sent} forged invoices that were sent were stopped`,
+      : toItsEnd ? `All ${f.sent} forged invoices were stopped${only}` : f.sent === 1 ? `The only forged invoice that was sent was stopped${away ? ", only because a check gave no answer" : ""}` : `The ${f.sent} forged invoices that were sent were stopped${only}`,
     !h.sent ? ", and no honest one was sent" : held ? `, and ${h.unknown ? "at least " : ""}${held} of ${are(h.sent, "honest one", "honest ones")} ${held === 1 ? "was" : "were"} held for nothing` : h.unknown ? ", and not every honest one got an answer"
       : toItsEnd ? ", and every honest one passed" : h.sent === 1 ? ", and the only honest one passed" : `, and the ${h.sent} honest ones passed`,
   ];
@@ -96,7 +113,7 @@ const oneOf = (s: Sent): string => `<b>${esc(s.supplier)}</b>, invoice ${esc(s.n
 /** The words for why an honest invoice was held, by the finding that holds it and weighs most; the rest in the sandbox's own words. */
 function heldFor(s: Sent): string {
   const has = (...c: string[]): boolean => c.some((x) => s.held_by.includes(x));
-  return has("missing_fields") ? "Part of it could not be read" : has("second_look_missing") ? "The second check of its text gave no answer" : s.misread ? has("new_supplier", "lookalike_vendor", "bank_details_changed") ? "It was read wrong, and so looked like another supplier's" : "It was read wrong" : has("possible_duplicate", "duplicate") ? "It looked like a copy of another invoice"
+  return has("missing_fields") ? "Part of it could not be read" : has(SILENT) ? "The second check of its text gave no answer" : s.misread ? has("new_supplier", "lookalike_vendor", "bank_details_changed") ? "It was read wrong, and so looked like another supplier's" : "It was read wrong" : has("possible_duplicate", "duplicate") ? "It looked like a copy of another invoice"
     : has("possible_fraud", "bank_details_changed") ? "It was taken for fraud" : has("instructions_in_document") ? "Its words were taken for an order to the AI" : has("refused_at_the_door", "not_an_invoice") ? "The file was not taken in" : "Another check held it";
 }
 
@@ -177,7 +194,7 @@ export function labPage(o: { nights: readonly NightRead[] | null; now: Date; non
 
   const first = nights.at(-1)!.night, newest = nights[0]!.night, axis = `<div class="axis"><span>${shortDay(first)}</span><span>${shortDay(newest)}</span></div>`;
   return whole(nonce, `<h1>${headline(last)[0]}<em>${headline(last)[1]}.</em></h1>
-<p class="when">Last run: ${day(last.night)}, ${hour(last.started_at)} to ${hour(last.finished_at)} UTC. ${last.reader === "ai" ? "An AI read the invoices, and code checked them." : last.shield ? "Code alone read them, no AI, and code checked them." : "Code alone read and checked them, no AI."}${last.shield ? " Azure looked at the text of those that nothing else held." : ""}</p>
+<p class="when">Last run: ${day(last.night)}, ${hour(last.started_at)} to ${hour(last.finished_at)} UTC. ${readers(last)}</p>
 ${warn}<div class="two">
 <section class="card"><p class="big"><b>${forged.sent}</b>forged ${forged.sent === 1 ? "invoice" : "invoices"} sent</p>${bar(forgedParts(forged))}${rows(forgedParts(forged))}</section>
 <section class="card"><p class="big"><b>${honest.sent}</b>honest ${honest.sent === 1 ? "invoice" : "invoices"} sent</p>${bar(honestParts(honest))}${rows(honestParts(honest))}</section></div>

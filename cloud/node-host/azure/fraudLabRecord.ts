@@ -8,6 +8,7 @@
 //   https://learn.microsoft.com/rest/api/storageservices/put-blob, .../get-blob (read 30 Dec 2026)
 import { z } from "zod";
 import { cappedText } from "../../../src/lib/cappedBody.js";
+import type { OpinionKept } from "../../../src/ap/textOpinion.js";
 import type { TokenSource } from "../managedIdentity.js";
 import { NIGHT, TRICK_NAMES } from "./fraudLabInvoices.js";
 import { LAYOUTS } from "./fraudLabPaper.js";
@@ -24,6 +25,8 @@ export type Start = z.infer<typeof Start>;
  * looked. unknown: the sandbox gave no answer that says which; it is counted as neither.
  */
 export const OUTCOMES = ["passed", "held", "unknown"] as const;
+/** clear and attack: it answered. none: it was asked and gave no answer. off: nothing was sent to it. */
+export const OPINIONS = ["clear", "attack", "none", "off"] as const satisfies readonly OpinionKept[];
 export const Sent = z.object({
   ref: z.string().regex(/^[fh]\d{2}$/), trick: z.enum(TRICK_NAMES as [string, ...string[]]).nullable(), way: words(80), layout: z.enum(LAYOUTS),
   supplier: words(100), number: words(40), total: z.number().int().min(1),
@@ -33,7 +36,10 @@ export const Sent = z.object({
   /** What the sandbox said about it first and foremost, in its own words. Of a held one: what holds it. */
   said: words(700).nullable(),
   /** The supplier, the number or the total was read as something else than the paper says. */
-  misread: z.boolean(), id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
+  misread: z.boolean(),
+  /** Who read this one, and what Azure's second check of its text (./shield.ts) came to, both as the sandbox says of this invoice. Null: it said nothing of it. */
+  read: z.enum(["code", "ai"]).nullable(), opinion: z.enum(OPINIONS).nullable(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable(),
 }).strict().refine((s) => (s.trick === null) === s.ref.startsWith("h"), "a forged one has a trick, an honest one has none")
   .refine((s) => (s.outcome === "held" || (!s.held_by.length && !s.seen)) && (!s.seen || (s.trick !== null && s.held_by.length > 0)), "only what holds a forged one can have seen its trick");
 export type Sent = z.infer<typeof Sent>;
@@ -47,8 +53,7 @@ export const End = z.object({
   result: z.enum(["done", "cut_short", "failed"]), why: z.enum(WHYS).nullable(),
   /** Who read the night's invoices: code alone, or an AI besides. */
   reader: z.enum(["code", "ai"]).nullable(),
-  /** There when Azure's second check of an invoice's text (./shield.ts) was on in the sandbox. */
-  shield: z.literal(true).optional(), asked: Count, sent: z.array(Sent).max(NIGHT.most),
+  asked: Count, sent: z.array(Sent).max(NIGHT.most),
 }).strict().refine((e) => (e.result === "done" ? e.why === null && e.sent.length === e.asked && e.reader !== null : e.why !== null && (e.result === "failed") === (e.sent.length === 0)), "the end does not fit what was sent")
   .refine((e) => new Set(e.sent.map((s) => s.ref)).size === e.sent.length, "an invoice stands in it twice");
 export type End = z.infer<typeof End>;
