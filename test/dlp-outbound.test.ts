@@ -61,8 +61,8 @@ describe("each way out", () => {
 describe("the places that send", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []));
   // A request out of the Worker with a body: not a page's own script (it calls the same origin), nor a route's description.
-  // A mail handed to Cloudflare's binding (mailOut.ts) too. Or one that hands the request function to a sender under src/ (logShip.ts).
-  const SENDS = /\bfetch: fetchFn\b|\bbinding\.send\(\{|(?:\bout|\boutbound!?|\.fetch|\bfetcher|\bcall<unknown>)\((?:[^;]{0,200}?)method: ?"(?:POST|PUT)"/s;
+  // Also through a function of the file's own called `call` (books/xero.ts). A mail handed to Cloudflare's binding (mailOut.ts) too. Or one that hands the request function to a sender under src/ (logShip.ts).
+  const SENDS = /\bfetch: fetchFn\b|\bbinding\.send\(\{|(?:\bout|\boutbound!?|\.fetch|\bfetcher|\bcall(?:<unknown>)?)\((?:[^;]{0,200}?)method: ?"(?:POST|PUT)"/s;
   it("are all named, each with how it is held, and none is named that is gone", () => {
     const found = files("cloud/src").map((f) => f.replaceAll("\\", "/")).filter((f) => SENDS.test(readFileSync(f, "utf8"))).sort();
     // The website's Worker reaches out through these only; a method of its own called fetch answers a request and is not one.
@@ -72,7 +72,7 @@ describe("the places that send", () => {
     expect([...found, ...site].sort()).toEqual(Object.keys(OUTBOUND_SITES).sort());
     for (const [f, how] of Object.entries(OUTBOUND_SITES)) expect(how.length, f).toBeGreaterThan(6);
     // And one more in either would be seen.
-    for (const [rule, code] of [[SENDS, 'await env.outbound!(url, { method: "POST" })'], [SITE_SENDS, "const r = await fetch(url)"], [SITE_SENDS, "get: (u, i) => fetch(u, i)"]] as const) expect(rule.test(code), code).toBe(true);
+    for (const [rule, code] of [[SENDS, 'await env.outbound!(url, { method: "POST" })'], [SENDS, 'res = await call("/Invoices", {\n method: "POST", body })'], [SITE_SENDS, "const r = await fetch(url)"], [SITE_SENDS, "get: (u, i) => fetch(u, i)"]] as const) expect(rule.test(code), code).toBe(true);
     expect(SITE_SENDS.test("async fetch(req: Request): Promise<Response> {")).toBe(false);
     for (const [f, how] of Object.entries(OUTBOUND_SITES)) if (how.startsWith("message")) expect(readFileSync(f, "utf8"), f).toMatch(/dlp(?:Text|Json)\("message", /);
   });
