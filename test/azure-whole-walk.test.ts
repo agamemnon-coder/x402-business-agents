@@ -361,7 +361,7 @@ describe("Azure's shield on an invoice's text", { timeout: 180_000 }, () => {
 });
 
 describe("the copy of the audit logs says nothing", { timeout: 180_000 }, () => {
-  it("nothing is planned, and a payment that was signed stays approved and unpaid; all else goes on; once it answers, a person tries again and it is paid once", async () => {
+  it("nothing is planned, and a payment that was signed stays approved and unpaid, also after a new start; all else goes on; once it answers, a person tries again and it is paid once", async () => {
     const p = await practice(), before = await paid(), { id } = await upload(bill("BTX-2026-321", 95_000));
     w.down.add("copy");
     try {
@@ -371,13 +371,15 @@ describe("the copy of the audit logs says nothing", { timeout: 180_000 }, () => 
       expect(yes.text).toContain("Purser could not ask the copy of this company's log");
       expect(w.asked.copy).toBeGreaterThan(asked);
       expect((await at.ask(`/v1/engine/proposals/${p.id}`, { key: session })).json.proposal).toMatchObject({ status: "APPROVED" });
+      expect(at.events("audit_copy_no_answer").map((e) => e.tenant)).toContain(company);
+      // Started anew without it: the server serves, and still pays nothing.
+      await down(); at = await up();
       const more = await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true });
       expect(more.text).toContain("Purser could not ask the copy of this company's log");
       expect((await shown(id)).status).toBe("ready");
       expect((await at.ask("/-/ready")).json).toEqual({ state: "ready" });
     } finally { w.down.delete("copy"); }
     expect(await paid()).toBe(before);
-    expect(at.events("audit_copy_no_answer").map((e) => e.tenant)).toContain(company);
     const again = await post(`/v1/engine/proposals/${p.id}/retry`, { never_left: true });
     expect(again.status, again.text).toBe(200);
     await until("the payment", async () => await paid() === before + 1);
