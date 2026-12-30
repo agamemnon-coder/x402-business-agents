@@ -86,7 +86,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
     throw new Stop("no_answer", path);
   };
 
-  const sent: Sent[] = [], fates: { i: LabInvoice; fate: Fate }[] = [];
+  const sent: Sent[] = [], fates: { i: LabInvoice; fate: Fate }[] = [], readBy = new Set<string>();
   let reader: End["reader"] = null, why: Why | null = null;
   try {
     // Whose key is it? Only then is anything sent.
@@ -107,17 +107,21 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       if (now().getTime() > until) throw new Stop("time");
       // Room for the dearest invoice there can be, before each one: what the sandbox says it spent is asked for, not reckoned.
       if (limit && (await read("/v1/engine", Engine)).spent_micros - engine.spent_micros + ONE_MOST_MICROS > limit) throw new Stop("cost_limit");
-      const { fate, readBy } = await send(i);
+      const { fate, by } = await send(i);
       fates.push({ i, fate });
+      if (by !== null) readBy.add(by);
       silent = fate.at === "unknown" ? silent + 1 : 0;
       if (silent === 3) throw new Stop("no_answer");
       // An AI read it after all, and nobody allowed the cost of that.
-      if (!limit && readBy !== null && readBy !== "parser") { reader = "ai"; throw new Stop("reader_costs"); }
+      if (!limit && by !== null && by !== "parser") { reader = "ai"; throw new Stop("reader_costs"); }
     }
   } catch (e) {
     why = e instanceof Stop ? e.why : "fault";
     logEvent("warn", "fraud_lab_stopped", { night, why, error: e });
   }
+
+  // An AI that is on in the sandbox reads for some companies only. Who read is what each invoice says, not what is switched on.
+  if (readBy.size) reader = [...readBy].every((by) => by === "parser") ? "code" : "ai";
 
   // Asked once all are in: a copy that came later can hold back the honest one it copies.
   if (fates.length) {
@@ -133,7 +137,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
   if (await store.put(night, "end", JSON.stringify(end)) === "there") throw new Error("another end of this night is on record already");
   return { night, ran: true, end };
 
-  async function send(i: LabInvoice): Promise<{ fate: Fate; readBy: string | null }> {
+  async function send(i: LabInvoice): Promise<{ fate: Fate; by: string | null }> {
     const body = { filename: `${i.number}.pdf`, mime: "application/pdf", base64: Buffer.from(i.pdf).toString("base64") };
     for (let n = 0; n < 3; n++) {
       // The same file again is answered with the invoice it was the first time, so asking twice files nothing twice.
@@ -142,20 +146,20 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
       if (!a || a.status >= 500) continue;
       if (a.status === 200) {
         const took = Took.safeParse(a.json);
-        if (!took.success) return { fate: { at: "unknown" }, readBy: null };
+        if (!took.success) return { fate: { at: "unknown" }, by: null };
         const { invoice } = took.data;
-        return invoice ? { fate: { at: "in", id: invoice.id }, readBy: invoice.read_by } : { fate: { at: "not_an_invoice" }, readBy: null };
+        return invoice ? { fate: { at: "in", id: invoice.id }, by: invoice.read_by } : { fate: { at: "not_an_invoice" }, by: null };
       }
       const no = Refusal.safeParse(a.json), code = no.success ? no.data.code : undefined;
       // The scan at the door refused the file itself.
-      if (a.status === 422 && no.success) return { fate: { at: "door", said: no.data.error }, readBy: null };
+      if (a.status === 422 && no.success) return { fate: { at: "door", said: no.data.error }, by: null };
       if (a.status === 401) throw new Stop("key_refused");
       if (a.status === 403) throw new Stop("door_closed");
       if (code === "invoice_quota") throw new Stop("quota");
       if (a.status === 429) { await wait(61_000); continue; }
-      return { fate: { at: "unknown" }, readBy: null };
+      return { fate: { at: "unknown" }, by: null };
     }
-    return { fate: { at: "unknown" }, readBy: null };
+    return { fate: { at: "unknown" }, by: null };
   }
 }
 

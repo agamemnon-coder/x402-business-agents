@@ -388,6 +388,26 @@ describe("the page", () => {
     expect(html).toContain("<b>10</b> Another check held it");
     expect(html).not.toContain("looked like a copy");
   });
+  it("what was read wrong is said as that: another supplier only where the invoice was held for one", async () => {
+    const why = async (vendor: string, code: string) => text(nightsOf(at(await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor, invoice_no: "x", findings: [{ code, level: "review", message: "x" }] }) })), day(0))));
+    // The number and the total are read wrong in each of them.
+    const total = await why(SUPPLIERS[0]!.name, "sum_mismatch");
+    expect(total).toContain("<b>10</b> It was read wrong</li>");
+    expect(total).not.toContain("another supplier's");
+    expect(await why("Somebody else", "new_supplier")).toContain("<b>10</b> It was read wrong, and so looked like another supplier&#39;s</li>");
+    expect(await why("Somebody else", "second_look_missing")).toContain("<b>10</b> The second check of its text gave no answer</li>");
+  });
+  it("who read is what the invoices say, not what is switched on; and Azure's second check is named when it was on", async () => {
+    const lead = (e: End) => /<p class="when">Last run: [^.]*\. ([\s\S]*?)<\/p>/.exec(text(nightsOf(at(e, day(0)))))![1];
+    const code = await ended(world({ reader: "azure", readBy: "parser" }), { costCents: 500 });
+    expect([code.reader, "shield" in code, lead(code)]).toEqual(["code", false, "Code alone read and checked them, no AI."]);
+    const ai = await ended(world({ reader: "azure", readBy: "azure:a-model" }), { costCents: 500, shield: true });
+    expect([ai.reader, ai.shield, lead(ai)]).toEqual(["ai", true, "An AI read the invoices, and code checked them. Azure looked at the text of those that nothing else held."]);
+    const both = await ended(world(), { shield: true });
+    expect(lead(both)).toBe("Code alone read them, no AI, and code checked them. Azure looked at the text of those that nothing else held.");
+    expect(readFraudLabJobSettings({ ...JOB, AZURE_FRAUDLAB_SHIELD: "on" }).shield).toBe(true);
+    expect(refused(() => readFraudLabJobSettings({ ...JOB, AZURE_FRAUDLAB_SHIELD: "yes" }))).toBe('AZURE_FRAUDLAB_SHIELD is not "on"');
+  });
   it("words from the sandbox are words: nothing in them becomes a tag", async () => {
     const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor: SUPPLIERS[0]!.name, findings: [{ code: "bank_details_changed", level: "block", message: "<img src=x onerror=alert(1)>\"'&" }, { code: "hidden_text", level: "block", message: "x" }] }) }));
     const html = text(nightsOf(at(e, day(0))));

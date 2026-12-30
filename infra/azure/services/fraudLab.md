@@ -81,6 +81,7 @@ Azure's price list for swedencentral, before tax, read on 30 December 2026 (pric
 | The records: two small files a night, 0.0168 euro a GB; reading them 0.0036 euro per 10,000 | under 0.01 euro |
 | AI | 0. With code alone reading there is none. While an AI reads in the sandbox the job sends nothing, unless `costCents` allows a cost, at most 5 US dollars a night |
 
+With the part [`readers`](readers.md) on, an AI reads the lab's invoices too: set `costCents` to more than 50 then, or the lab sends nothing and its page says why.
 With `costCents` above 0 the job asks the sandbox before each invoice what it has spent, and stops while the dearest single invoice (half a dollar) would still fit. It believes the sandbox's own
 count (`spent_micros` of `GET /v1/engine`); whether that count holds what the readers on Azure cost was not tried.
 

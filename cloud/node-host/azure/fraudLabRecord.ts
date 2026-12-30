@@ -45,7 +45,7 @@ export const End = z.object({
   v: z.literal(1), night: NightDay, seed: Seed, started_at: At, finished_at: At,
   /** done: all were sent. cut_short: some were. failed: nothing was measured. */
   result: z.enum(["done", "cut_short", "failed"]), why: z.enum(WHYS).nullable(),
-  /** Who reads in the sandbox: code alone, or an AI besides. */
+  /** Who read the night's invoices: code alone, or an AI besides. */
   reader: z.enum(["code", "ai"]).nullable(),
   /** There when Azure's second check of an invoice's text (./shield.ts) was on in the sandbox. */
   shield: z.literal(true).optional(), asked: Count, sent: z.array(Sent).max(NIGHT.most),

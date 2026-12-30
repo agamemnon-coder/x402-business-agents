@@ -80,8 +80,8 @@ In GitHub: Settings, Environments, `azure`.
 
    `companies` is no part. It names the companies of this sandbox that are **made up**, by their short names. Only those take invoices in by mail, from Outlook or by upload, and only when they were made as a sandbox
    company, which takes test account numbers alone. Any other company is refused: Microsoft keeps the data here, and no agreement of Purser's with a real company says so.
-   **Two things in Purser itself, once per company, or a mailed invoice does not get to its payment.** Make it with *pilot* on when the readers are on: they read for a pilot company, under a pilot's limits, and for
-   any other the parser reads. And give it a channel for confirmations under Alerts, such as a channel in its own Teams: every signature is confirmed outside the page, and where no confirmation arrives, the payment is
+   **Two things in Purser itself, once per company, or a mailed invoice does not get to its payment.** Make it with *pilot* on when the readers are on: they read for a pilot company under a pilot's limits, and for
+   any other as far as the switches and limits of the public demo allow; where those say no, the parser reads. And give it a channel for confirmations under Alerts, such as a channel in its own Teams: every signature is confirmed outside the page, and where no confirmation arrives, the payment is
    held until a person lets it go. A new channel hears nothing for its first day. Purser's own messages in Teams (`teams`) do not count as that.
 4. Run **azure-deploy**, `new version`. After the first approval it shows which parts are on, what each costs and the sum, and what would change. Read that. The second approval makes the parts, while the
    server that runs still runs, and then changes the server. What you approved is what is made: when the list or the values were changed in between, the run stops.
