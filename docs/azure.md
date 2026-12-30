@@ -265,7 +265,8 @@ has passed on it. From two containers at once, with the server's own code, it:
 - signs a payment with the real engine and stops the process at the bank, before and after the bank took it in. While it stands there the other
   container has to find the row as `SUBMITTING`. Then it is killed, and the other container finishes the payment: the bank is asked once.
 
-If anything fails, it says at what, and the share gets no folder for the server. **Then the answer is a small virtual machine with a managed
+If anything fails, it says at what, and the share gets no folder for the server. The run on GitHub shows those lines itself, some ten minutes
+after the job failed; in the first hour and a half after the logs were set up Azure may keep none, and then the check has to run again. **Then the answer is a small virtual machine with a managed
 disk**, about 35 euro a month (B2als v2 25.90, a P4 disk 5.30, an address 3.40), which has a local file system and one more machine to look
 after. If both containers turned out to be on one machine, they
 share its memory, and neither a missing sync nor a lock kept on that machine only would be seen: the check ends with 3, and does not count.

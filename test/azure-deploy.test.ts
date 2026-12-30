@@ -554,6 +554,31 @@ describe("its steps", { timeout: 60_000 }, () => {
     expect([out.status, out.said.includes("not exactly one version of the server is active")]).toEqual([1, true]);
   });
 
+  it("why a job failed stands in the run, in its own words: only the fields that are named, and no address or identifier", () => {
+    const jobs = { "purser-share-check": [] }, name = "acct9abc.blob.core.windows.net";
+    const jobSaid = [
+      { event: "share_check", part: "mount", ok: true, type: "nfs4", options: "rw,hard,vers=4.1" },
+      "    at Object.<anonymous> (/app/share-check.mjs:12:3)", "::error::not a line of ours", { part: "no event", why: "not shown" },
+      { event: "share_check", part: "verdict", passed: false, by: "second", why: `the lease at https://${name}/lease/x of ${name} (10.0.1.4, 99999999-aaaa-4bbb-8ccc-dddddddddddd) did not\n::error::answer`, key: "not-shown" },
+    ];
+    const r = rig({ jobs, jobEnds: "Failed", saidAfter: 2, jobSaid } as never), out = r.run("check_share"), said = visible(out.said);
+    expect([out.status, out.said.includes("the job purser-share-check did not succeed (Failed)")]).toEqual([1, true]);
+    expect(said).toContain("- event: share_check, part: mount, ok: true, type: nfs4, options: rw,hard,vers=4.1\n");
+    expect(said).toContain("- event: share_check, part: verdict, passed: false, by: second, why: the lease at <address> of <address> (<address>, <id>) did not ::error::answer\n");
+    expect(said).not.toMatch(/acct9abc|not-shown|not shown|not a line of ours|share-check\.mjs:12|44444444-5555/); expect(said).not.toMatch(/^::error::answer/m); expect(said).not.toMatch(SECRETLY);
+    // Of this run alone, and asked for by the job's name.
+    expect(String(r.world().asked)).toMatch(/JobName == "purser-share-check" and TimeGenerated >= datetime\(20\d\d-\d\d-\d\dT[\d:]{8}Z\)/);
+  });
+
+  it("logs that do not come, may not be read or are not there change nothing: the job failed, and the run says so", () => {
+    for (const [more, why] of [[{}, "Nothing came in time"], [{ logsShut: true }, "may not be read from here (InsufficientAccessError)"], [{ noLogs: true }, "did not answer"], [{ fails: { "loganalytics.io/v1": 9 } }, "Nothing came in time"]] as const) {
+      const out = rig({ jobs: { "purser-share-check": [] }, jobEnds: "Failed", ...more } as never).run("check_share");
+      expect([why, out.status, out.said.includes(why), out.said.includes("did not succeed (Failed)")]).toEqual([why, 1, true, true]); expect(visible(out.said)).not.toMatch(SECRETLY);
+    }
+    // One that succeeded is not asked for its words.
+    const well = rig({ jobs: { "purser-share-check": [] } } as never); expect(well.run("check_share").status).toBe(0); expect(well.calls()).not.toContain("loganalytics");
+  });
+
   it("a job's own run is waited for, not an older one, and one that fails stops everything after it", () => {
     const jobs = { "purser-share-check": [{ name: "purser-share-check-old", properties: { status: "Succeeded" } }] };
     expect(rig({ jobs }).run("check_share").status).toBe(0);
