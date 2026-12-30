@@ -174,6 +174,10 @@ export interface Connection {
   id: string;
   /** What a company needs to connect it, in a sentence. */
   needs: string;
+  /** How many things the company does itself to use it, as `needs` names them; 0: nothing. */
+  steps: number;
+  /** It takes a developer, or somebody who puts a program on a computer: only then the page links to the guide, which is for them. */
+  technical?: true;
   /** The ids in GET /v1/connections/mine that say where it stands for one company; empty: nothing per company to connect. */
   company: string[];
   /** The dated run behind a live, sandbox, testnet or run-once label (a link to a file in the repository), when there is one. */
@@ -183,7 +187,7 @@ export interface Connection {
 export interface MoneyConnection extends Omit<Connection, "direction"> { direction: "pay" }
 /** Not built yet (the hub's "planned" rows): named with what it needs, never with a stronger label. */
 export interface PlannedConnection { id: string; name: string; group: ConnectionGroup; what: string; needs: string; doc: string }
-type Extra = Pick<Connection, "id" | "needs" | "company" | "record">;
+type Extra = Pick<Connection, "id" | "needs" | "steps" | "technical" | "company" | "record">;
 
 /**
  * Per connection, by name: its id, what a company needs to connect it, the per-company rows that say where it stands
@@ -191,44 +195,44 @@ type Extra = Pick<Connection, "id" | "needs" | "company" | "record">;
  * holds every catalogue entry to one of these, and every record to a file on disk.
  */
 const EXTRA: Record<string, Omit<Extra, "record"> & { record?: string }> = {
-  "Airwallex": { id: "airwallex", company: ["airwallex"], record: "docs/runs/2026-11-20-airwallex-soak.md", needs: "Purser must first register its app with Airwallex. Then you connect your own account. Until then, Purser pays from its own test account, with test money." },
-  "Alta (formerly Metal)": { id: "alta", company: [], record: "docs/runs/2026-11-19-alta-series.md", needs: "You run Purser on your own computer, with an access address from Alta and a wallet for each agent. Test money only." },
-  "Visa via Airwallex Airi": { id: "visa-airi", company: [], record: "docs/runs/2026-11-14-vic-5.md", needs: "You run Purser on your own computer, with an Airwallex test account and the test card of Airi, Airwallex's wallet." },
-  "T:0 (outside ledger)": { id: "t0", company: [], record: "docs/runs/2026-11-14-t0-readback.md", needs: "You run Purser on your own computer with a key from T:0. You send the entries, then read the comparison." },
-  "Agent API on the runner (local MCP)": { id: "agent-api", company: [], record: "docs/runs/2026-10-29-agent-api.md", needs: "You run Purser on your own computer, with an Airwallex test account, and name the agent." },
-  "MCP server (Connect any AI)": { id: "mcp", company: ["mcp"], needs: "You make a token under Connect your AI. Then you paste Purser's address and the token in your AI app." },
-  "Claude": { id: "claude", company: ["mcp"], needs: "You make a token under Connect your AI. In Claude, open Settings, Connectors, Add custom connector. Paste Purser's address, then your token." },
-  "ChatGPT": { id: "chatgpt", company: [], needs: "You make a token under Connect your AI. In ChatGPT, add Purser's address and sign in with the token. Setup for each AI shows every step." },
-  "Cursor": { id: "cursor", company: [], needs: "You make a token under Connect your AI. Then press Add to Cursor under Setup for each AI, and sign in with the token." },
-  "VS Code": { id: "vscode", company: [], needs: "You make a token under Connect your AI. Then press Add to VS Code under Setup for each AI, and sign in with the token." },
-  "Gemini CLI": { id: "gemini", company: [], needs: "You make a token under Connect your AI. Then copy the Gemini line from Setup for each AI, put your token in it and run it." },
-  "Windsurf": { id: "windsurf", company: [], needs: "You make a token under Connect your AI. Then copy the Windsurf settings from Setup for each AI and put your token in them." },
-  "Microsoft Copilot (Copilot Studio)": { id: "ms-copilot", company: [], needs: "You make a token under Connect your AI. In Copilot Studio, add Purser as a tool and sign in with the token." },
-  "GitHub Copilot (cloud agent and CLI)": { id: "gh-copilot", company: [], needs: "You make a token under Connect your AI. Your developer adds it to GitHub, with the settings from Setup for each AI." },
-  "Mistral Le Chat": { id: "lechat", company: [], needs: "You make a token under Connect your AI. Your Le Chat administrator adds Purser's address as a connector and signs in with the token." },
-  "Airwallex sandbox, read only (Code Mode MCP)": { id: "awx-codemode", company: [], needs: "You make a token under Connect your AI. Then paste the token and the Airwallex address shown there in your AI app." },
-  "Read API (REST) and its OpenAPI": { id: "rest", company: ["api_keys"], needs: "You make a key that may only read, under Settings, API keys. A developer connects the software with the guide." },
-  "Webhooks": { id: "webhook", company: ["webhook"], needs: "You enter a web address of your own. Purser shows a secret once; your developer checks each message with it." },
-  "TypeScript and Python SDKs": { id: "sdks", company: ["api_keys"], needs: "You make a key under Settings, API keys. Your developer adds the code to your software." },
-  "A2A Agent Card": { id: "a2a", company: [], needs: "You do nothing: Purser publishes the card." },
-  "Zapier and Make (HTTP modules)": { id: "zapier-make", company: ["api_keys", "webhook"], needs: "You make a key that may read and propose, under Settings, API keys. Then you follow the recipe in the guide." },
-  "n8n node": { id: "n8n", company: ["api_keys"], needs: "You install the Purser block in n8n, under Settings, Community Nodes. Then you give it a key that may read and propose." },
-  "Xero": { id: "xero-csv", company: [], needs: "You download a file in Purser, under Books, and import it in Xero. The first time, check the VAT codes." },
-  "Xero (API)": { id: "xero-runner", company: [], needs: "You register your own app with Xero and run Purser on your own computer. The guide has each step." },
-  "QuickBooks Online": { id: "quickbooks-csv", company: [], needs: "You download a file in Purser, under Books, and import it in QuickBooks. The first time, check the VAT codes." },
-  "Exact Online (CSV)": { id: "exact-csv", company: [], needs: "You download a file in Purser, under Books, and import it in Exact. The first time, check the VAT codes." },
-  "Exact Online (API)": { id: "exact", company: ["exact"], needs: "Purser must first register its app with Exact. Then you press Connect Exact Online, sign in and allow it, and run Purser on your own computer." },
-  "Xero bills (connected in Purser Cloud)": { id: "xero", company: ["xero"], needs: "Purser must first register its app with Xero. Then you press Connect Xero, pick your organisation, send the bills and check them there." },
-  "Moneybird (API)": { id: "moneybird", company: ["moneybird"], record: "docs/runs/2026-11-12-moneybird-sandbox.md", needs: "You make a key in Moneybird and run Purser on your own computer. Connecting without a key comes once Purser registers its app with Moneybird." },
-  "Business Central and Odoo (API)": { id: "bc-odoo", company: [], needs: "You run Purser on your own computer, with access to your system. First you do a trial run: it shows what would be sent and sends nothing." },
-  "Peppol invoices (UBL, BIS Billing 3.0)": { id: "peppol-ubl", company: [], needs: "You add the file to your inbox in Purser, as you add a PDF. Purser has never received one over the Peppol network." },
-  "ISO 20022 pacs.008": { id: "iso20022", company: [], needs: "You run Purser on your own computer and give the command from the guide." },
-  "Slack and Microsoft Teams messages": { id: "slack-teams", company: ["slack", "teams"], needs: "You make a webhook in Slack or Teams, paste it in Purser and press Send a test." },
-  "Invoices by e-mail (forwarded from Gmail or Outlook)": { id: "inbox", company: ["inbox"], needs: "Purser must first set up its mail address. Then you copy your own address in Settings and make a forwarding rule." },
-  "Sign in with Google, Microsoft, GitHub and Apple": { id: "sign-in", company: ["sign_in_google", "sign_in_microsoft", "sign_in_apple"], needs: "Purser must first register with Google, Microsoft, GitHub and Apple. Then each person links their own account in Settings, with their passkey." },
-  "Approval alerts (e-mail, Slack, Teams)": { id: "alerts", company: ["alerts"], needs: "You choose who hears it, under Alerts. Purser must first set up its e-mail service." },
-  "Google Workspace and Microsoft 365": { id: "workplace", company: [], needs: "You register your own app with Google or Microsoft and run Purser on your own computer. The guide has each step." },
-  "Full export": { id: "export", company: [], needs: "You download it as an owner, under Settings, Your data." },
+  "Airwallex": { id: "airwallex", steps: 1, company: ["airwallex"], record: "docs/runs/2026-11-20-airwallex-soak.md", needs: "Purser must first register its app with Airwallex. Then you connect your own account. Until then, Purser pays from its own test account, with test money." },
+  "Alta (formerly Metal)": { id: "alta", steps: 3, technical: true, company: [], record: "docs/runs/2026-11-19-alta-series.md", needs: "You run Purser on your own computer, with an access address from Alta and a wallet for each agent. Test money only." },
+  "Visa via Airwallex Airi": { id: "visa-airi", steps: 3, technical: true, company: [], record: "docs/runs/2026-11-14-vic-5.md", needs: "You run Purser on your own computer, with an Airwallex test account and the test card of Airi, Airwallex's wallet." },
+  "T:0 (outside ledger)": { id: "t0", steps: 3, technical: true, company: [], record: "docs/runs/2026-11-14-t0-readback.md", needs: "You run Purser on your own computer with a key from T:0. You send the entries, then read the comparison." },
+  "Agent API on the runner (local MCP)": { id: "agent-api", steps: 3, technical: true, company: [], record: "docs/runs/2026-10-29-agent-api.md", needs: "You run Purser on your own computer, with an Airwallex test account, and name the agent." },
+  "MCP server (Connect any AI)": { id: "mcp", steps: 2, company: ["mcp"], needs: "You make a token under Connect your AI. Then you paste Purser's address and the token in your AI app." },
+  "Claude": { id: "claude", steps: 3, company: ["mcp"], needs: "You make a token under Connect your AI. In Claude, open Settings, Connectors, Add custom connector. Paste Purser's address, then your token." },
+  "ChatGPT": { id: "chatgpt", steps: 3, company: [], needs: "You make a token under Connect your AI. In ChatGPT, add Purser's address and sign in with the token. Setup for each AI shows every step." },
+  "Cursor": { id: "cursor", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. Then press Add to Cursor under Setup for each AI, and sign in with the token." },
+  "VS Code": { id: "vscode", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. Then press Add to VS Code under Setup for each AI, and sign in with the token." },
+  "Gemini CLI": { id: "gemini", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. Then copy the Gemini line from Setup for each AI, put your token in it and run it." },
+  "Windsurf": { id: "windsurf", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. Then copy the Windsurf settings from Setup for each AI and put your token in them." },
+  "Microsoft Copilot (Copilot Studio)": { id: "ms-copilot", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. In Copilot Studio, add Purser as a tool and sign in with the token." },
+  "GitHub Copilot (cloud agent and CLI)": { id: "gh-copilot", steps: 2, technical: true, company: [], needs: "You make a token under Connect your AI. Your developer adds it to GitHub, with the settings from Setup for each AI." },
+  "Mistral Le Chat": { id: "lechat", steps: 3, technical: true, company: [], needs: "You make a token under Connect your AI. Your Le Chat administrator adds Purser's address as a connector and signs in with the token." },
+  "Airwallex sandbox, read only (Code Mode MCP)": { id: "awx-codemode", steps: 2, technical: true, company: [], needs: "You make a token under Connect your AI. Then paste the token and the Airwallex address shown there in your AI app." },
+  "Read API (REST) and its OpenAPI": { id: "rest", steps: 2, technical: true, company: ["api_keys"], needs: "You make a key that may only read, under Settings, API keys. A developer connects the software with the guide." },
+  "Webhooks": { id: "webhook", steps: 3, technical: true, company: ["webhook"], needs: "You enter a web address of your own. Purser shows a secret once; your developer checks each message with it." },
+  "TypeScript and Python SDKs": { id: "sdks", steps: 2, technical: true, company: ["api_keys"], needs: "You make a key under Settings, API keys. Your developer adds the code to your software." },
+  "A2A Agent Card": { id: "a2a", steps: 0, technical: true, company: [], needs: "You do nothing: Purser publishes the card." },
+  "Zapier and Make (HTTP modules)": { id: "zapier-make", steps: 2, technical: true, company: ["api_keys", "webhook"], needs: "You make a key that may read and propose, under Settings, API keys. Then you follow the recipe in the guide." },
+  "n8n node": { id: "n8n", steps: 2, technical: true, company: ["api_keys"], needs: "You install the Purser block in n8n, under Settings, Community Nodes. Then you give it a key that may read and propose." },
+  "Xero": { id: "xero-csv", steps: 3, company: [], needs: "You download a file in Purser, under Books, and import it in Xero. The first time, check the VAT codes." },
+  "Xero (API)": { id: "xero-runner", steps: 2, technical: true, company: [], needs: "You register your own app with Xero and run Purser on your own computer. The guide has each step." },
+  "QuickBooks Online": { id: "quickbooks-csv", steps: 3, company: [], needs: "You download a file in Purser, under Books, and import it in QuickBooks. The first time, check the VAT codes." },
+  "Exact Online (CSV)": { id: "exact-csv", steps: 3, company: [], needs: "You download a file in Purser, under Books, and import it in Exact. The first time, check the VAT codes." },
+  "Exact Online (API)": { id: "exact", steps: 4, technical: true, company: ["exact"], needs: "Purser must first register its app with Exact. Then you press Connect Exact Online, sign in and allow it, and run Purser on your own computer." },
+  "Xero bills (connected in Purser Cloud)": { id: "xero", steps: 4, company: ["xero"], needs: "Purser must first register its app with Xero. Then you press Connect Xero, pick your organisation, send the bills and check them there." },
+  "Moneybird (API)": { id: "moneybird", steps: 2, technical: true, company: ["moneybird"], record: "docs/runs/2026-11-12-moneybird-sandbox.md", needs: "You make a key in Moneybird and run Purser on your own computer. Connecting without a key comes once Purser registers its app with Moneybird." },
+  "Business Central and Odoo (API)": { id: "bc-odoo", steps: 2, technical: true, company: [], needs: "You run Purser on your own computer, with access to your system. First you do a trial run: it shows what would be sent and sends nothing." },
+  "Peppol invoices (UBL, BIS Billing 3.0)": { id: "peppol-ubl", steps: 1, company: [], needs: "You add the file in Purser, or mail it to your invoice address. Purser has never received one over the Peppol network." },
+  "ISO 20022 pacs.008": { id: "iso20022", steps: 2, technical: true, company: [], needs: "You run Purser on your own computer and give the command from the guide." },
+  "Slack and Microsoft Teams messages": { id: "slack-teams", steps: 3, company: ["slack", "teams"], needs: "You make a webhook in Slack or Teams, paste it in Purser and press Send a test." },
+  "Invoices by e-mail (forwarded from Gmail or Outlook)": { id: "inbox", steps: 2, company: ["inbox"], needs: "Purser must first set up its mail address. Then you copy your own address in Settings and make a forwarding rule." },
+  "Sign in with Google, Microsoft, GitHub and Apple": { id: "sign-in", steps: 1, company: ["sign_in_google", "sign_in_microsoft", "sign_in_apple"], needs: "Purser must first register with Google, Microsoft, GitHub and Apple. Then each person links their own account in Settings, with their passkey." },
+  "Approval alerts (e-mail, Slack, Teams)": { id: "alerts", steps: 1, company: ["alerts"], needs: "You choose who hears it, under Alerts. Purser must first set up its e-mail service." },
+  "Google Workspace and Microsoft 365": { id: "workplace", steps: 2, technical: true, company: [], needs: "You register your own app with Google or Microsoft and run Purser on your own computer. The guide has each step." },
+  "Full export": { id: "export", steps: 1, company: [], needs: "You download it as an owner, under Settings, Your data." },
 };
 const withExtra = <T extends { name: string }>(c: T): T & Extra => {
   const x = EXTRA[c.name];

@@ -77,7 +77,8 @@ export interface XeroPushResult {
   status: "draft";
   pushed: { invoice_id: string; xero_invoice_id: string }[];
   already: number;
-  failed: { invoice_id: string; reason: string }[];
+  /** `why`: the code of Purser's own reason (../connectWords.ts); absent when it is what Xero said. */
+  failed: { invoice_id: string; reason: string; why?: keyof typeof XERO_SAID }[];
   /** Bills not sent because Purser still holds them (../connections.ts bills): named, so nobody takes the push for the whole. */
   held: string[];
   /** Invoices left for the next push (more than XERO_PUSH_MAX, or Xero asked to slow down). */
@@ -131,7 +132,7 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   const todo = all.filter((b) => !isDone(b.id));
   const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
   const key = (id: string) => ({ provider: "xero", organisation: org, invoice_id: id });
-  const no = (id: string, reason: string) => out.failed.push({ invoice_id: id, reason });
+  const no = (id: string, why: keyof typeof XERO_SAID) => out.failed.push({ invoice_id: id, reason: XERO_SAID[why], why });
   let i = 0;
   for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
     const b = todo[i]!, row = mine.get(b.id);
@@ -148,11 +149,11 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
       sent = at;
       taken = (await db.change(db.update("books_pushes", { ...key(b.id), remote_id: "", pushed_at: row.pushed_at }, { remote_id: null, pushed_at: at, pushed_by: a.by }))) === 1;
     }
-    if (!taken) { no(b.id, XERO_SAID.taken.en); continue; }
+    if (!taken) { no(b.id, "taken"); continue; }
     if (lost || (!row && before.has(b.id))) {
       const there = await billAtXero(call, b);
       if (typeof there === "string") {
-        no(b.id, XERO_SAID.unseen.en);
+        no(b.id, "unseen");
         if (there === "unsure") continue;
         i++; break;
       }
@@ -165,11 +166,11 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
         body: JSON.stringify({ Invoices: [xeroBill(b)] }),
       });
     } catch {
-      no(b.id, XERO_SAID.no_answer.en);
+      no(b.id, "no_answer");
       continue;
     }
-    if (res.status === 401 || res.status === 403) { await refused(); no(b.id, XERO_SAID.refused.en); i++; break; }
-    if (res.status === 429) { await refused(); no(b.id, XERO_SAID.slow.en); i++; break; }
+    if (res.status === 401 || res.status === 403) { await refused(); no(b.id, "refused"); i++; break; }
+    if (res.status === 429) { await refused(); no(b.id, "slow"); i++; break; }
     const j = (await res.json().catch(() => ({}))) as { Invoices?: { InvoiceID?: unknown; StatusAttributeString?: unknown; ValidationErrors?: { Message?: unknown }[] }[]; Elements?: { ValidationErrors?: { Message?: unknown }[] }[]; Message?: unknown };
     const inv = j.Invoices?.[0];
     const id = typeof inv?.InvoiceID === "string" && GUID.test(inv.InvoiceID) && inv.StatusAttributeString !== "ERROR" ? inv.InvoiceID : null;
@@ -181,7 +182,8 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
     const errs = [...(inv?.ValidationErrors ?? []), ...(j.Elements?.[0]?.ValidationErrors ?? [])].map((v) => (typeof v.Message === "string" ? clean(v.Message) : "")).filter(Boolean);
     // Refused for what it says: it did not arrive. Any other answer leaves that open, and the next try looks first.
     if (errs.length) await refused();
-    no(b.id, errs.length ? `Xero: ${errs.slice(0, 3).join("; ")}` : XERO_SAID.no_answer.en);
+    if (errs.length) out.failed.push({ invoice_id: b.id, reason: `Xero: ${errs.slice(0, 3).join("; ")}` });
+    else no(b.id, "no_answer");
   }
   out.remaining = todo.length - i;
   logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, held: out.held.length, remaining: out.remaining }, a.now);

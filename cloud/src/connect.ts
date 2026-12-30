@@ -71,6 +71,8 @@ export interface ConnectionView {
   ended_reason: string | null;
   /** When the provider's refresh token runs out (Airwallex: 90 days, renewed on every refresh). */
   refresh_expires_at: string | null;
+  /** When the provider ends this connection if nothing uses it before then; null when it names no such term. */
+  lapses_at: string | null;
   /** After a disconnect: what the provider has not confirmed yet, and whether Purser still asks (./connectEnd.ts). */
   at_provider: AtProvider | null;
 }
@@ -90,7 +92,7 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
 /** The application for a new connection: refused, with what to do instead, where Purser would do nothing with it. */
 function offerOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
   const no = NOT_OFFERED[provider];
-  if (no) throw new ConnectRefused(409, no.en);
+  if (no) throw new ConnectRefused(409, no);
   return clientOf(env, provider);
 }
 
@@ -137,6 +139,20 @@ export const CONNECT_PROVIDERS: OAuthProviderName[] = ["airwallex", "moneybird",
 const rowOf = (sql: Sql, tenantId: string, provider: OAuthProviderName) =>
   sql.first<Row>(`SELECT * FROM ${tableOf(provider)} WHERE tenant_id = ? AND provider = ?`, [tenantId, provider]);
 
+/** Days before a connection lapses that a person is told. */
+export const LAPSE_WARN_DAYS = 10;
+/** When a connection ends by not being used: the provider's own answer, else its page's term from the last use. */
+export function lapsesAt(provider: OAuthProviderName, r: { status: string; updated_at: string; refresh_expires_at: number | null }): Date | null {
+  const days = OAUTH_PROVIDERS[provider].unusedDays;
+  if (r.status !== "connected" || (days === null && !r.refresh_expires_at)) return null;
+  return new Date(r.refresh_expires_at ?? Date.parse(r.updated_at) + days! * 86_400_000);
+}
+/** The same, only once it is time to say so: from LAPSE_WARN_DAYS before it, and after it. */
+export function lapsesSoon(provider: OAuthProviderName, r: Parameters<typeof lapsesAt>[1], now: Date): string | null {
+  const at = lapsesAt(provider, r);
+  return at && at.getTime() - now.getTime() < LAPSE_WARN_DAYS * 86_400_000 ? at.toISOString() : null;
+}
+
 export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | undefined, now: Date): Promise<{ switched_on: boolean; connections: ConnectionView[] }> {
   const out: ConnectionView[] = [];
   for (const provider of CONNECT_PROVIDERS) {
@@ -145,6 +161,7 @@ export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | 
       provider, offered: Boolean(env?.clients[provider]) && !NOT_OFFERED[provider], status: r ? r.status : "not_connected", account: r?.account_ref ?? null, scope: r?.scope || null,
       connected_at: r?.connected_at ?? null, connected_by: r?.connected_by ?? null, ended_reason: r?.ended_reason ?? null,
       refresh_expires_at: r?.status === "connected" && r.refresh_expires_at ? new Date(r.refresh_expires_at).toISOString() : null,
+      lapses_at: r ? lapsesAt(provider, r)?.toISOString() ?? null : null,
       at_provider: env && r?.status !== "connected" ? await leftAtProvider(sql, tenantId, provider, r ? { reason: r.ended_reason, at: r.updated_at } : null, now) : null,
     });
   }

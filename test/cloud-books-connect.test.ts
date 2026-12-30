@@ -8,7 +8,8 @@
 // and "Your connections" says, per company, what is connected, not connected or not available.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { challengeOf, OAUTH_PROVIDERS } from "../src/lib/oauth.js";
-import { accessToken } from "../cloud/src/connect.js";
+import { accessToken, connections, lapsesAt } from "../cloud/src/connect.js";
+import { yourConnections } from "../cloud/src/yourConnections.js";
 import { aadOf, sealKeyring } from "../cloud/src/sealed.js";
 import { sealUnderDek } from "../cloud/src/tenantDek.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -267,6 +268,35 @@ describe("QuickBooks Online and Exact Online", () => {
     expect((await c.req("GET", "/v1/connect/exact/token", { key: a.key })).json.access_token).toBe("exact-access-2");
     c.clock.now = new Date(c.clock.now.getTime() + 20_000);
     expect((await c.req("GET", "/v1/connect/exact/token", { key: a.key })).json.access_token).toBe("exact-access-3");
+  });
+});
+
+describe("a connection nobody uses", () => {
+  const DAY = 86_400_000;
+  const at = async (provider: string, on: Date) => {
+    const r = (await connections(c.env.sql, a.id, c.env.connect, on)).connections.find((x) => x.provider === provider)!;
+    const mine = (await yourConnections(c.env.sql, { tenantId: a.id, userId: null, now: on, connect: c.env.connect, oidc: undefined, mailDomain: undefined })).items.find((x) => x.id === provider)!;
+    return { lapses_at: r.lapses_at, said: mine.lapses_at };
+  };
+  it("says when its provider ends it, by that provider's own term, and warns from ten days before; a use starts it again", async () => {
+    await connect(a, "exact", ""); await connect(a, "xero", ORG_A);
+    const start = c.clock.now.getTime(), on = (days: number) => new Date(start + days * DAY);
+    expect((await at("exact", on(1))).lapses_at).toBe(on(30).toISOString());
+    expect((await at("xero", on(1))).lapses_at).toBe(on(60).toISOString());
+    expect((await at("exact", on(19))).said).toBeUndefined();
+    expect((await at("exact", on(21))).said).toBe(on(30).toISOString());
+    expect((await at("exact", on(40))).said).toBe(on(30).toISOString());
+    expect((await at("xero", on(40))).said).toBeUndefined();
+    // Used on day 21: its token is renewed, and the term with it.
+    await accessToken(c.env.sql, a.id, "exact", c.env.connect!, on(21));
+    expect(await at("exact", on(22))).toEqual({ lapses_at: on(51).toISOString(), said: undefined });
+  });
+  it("a disconnected one has no such day, and Moneybird names no term", async () => {
+    await connect(a, "exact", "");
+    await c.req("DELETE", "/v1/connect/exact", { key: a.session });
+    expect(await at("exact", new Date(c.clock.now.getTime() + 25 * DAY))).toEqual({ lapses_at: null, said: undefined });
+    expect(OAUTH_PROVIDERS.moneybird.unusedDays).toBeNull();
+    expect(lapsesAt("airwallex", { status: "connected", updated_at: "2026-11-01T00:00:00Z", refresh_expires_at: Date.parse("2027-01-15T00:00:00Z") })?.toISOString()).toBe("2027-01-15T00:00:00.000Z");
   });
 });
 

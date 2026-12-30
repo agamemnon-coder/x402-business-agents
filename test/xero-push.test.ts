@@ -89,7 +89,7 @@ describe("an answer that was lost", () => {
   it("the bill did arrive: found by its number and supplier, long after Xero forgot the request, and not sent again", async () => {
     await connected(a, ORG_A); await bill(a, 1, "2026-001");
     x.next = ["lost_after"];
-    expect(await push(a)).toMatchObject({ pushed: [], already: 0, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.no_answer.en }] });
+    expect(await push(a)).toMatchObject({ pushed: [], already: 0, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.no_answer, why: "no_answer" }] });
     expect(await rows(a)).toEqual([{ organisation: ORG_A, invoice_id: "AP-1", remote_id: null }]);
     later(7 * MIN);
     expect(await push(a)).toMatchObject({ pushed: [], already: 1, failed: [] });
@@ -128,7 +128,7 @@ describe("an answer that was lost", () => {
     await push(a);
     for (const how of ["lost", 429, 500] as const) {
       x.look = how; x.looked = [];
-      expect(await push(a)).toMatchObject({ pushed: [], already: 0, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.unseen.en }], remaining: 1 });
+      expect(await push(a)).toMatchObject({ pushed: [], already: 0, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.unseen, why: "unseen" }], remaining: 1 });
       expect(x.looked).toHaveLength(1);
     }
     expect(x.bills).toHaveLength(2);
@@ -153,7 +153,7 @@ describe("an answer that was lost", () => {
     await push(a);
     for (let i = 0; i < 101; i++) x.put({ InvoiceNumber: `A${i}`, org: ORG_A });
     await bill(a, 3, "C-3");
-    expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-3" }], already: 1, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.unseen.en }] });
+    expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-3" }], already: 1, failed: [{ invoice_id: "AP-1", reason: XERO_SAID.unseen, why: "unseen" }] });
   });
 });
 
@@ -171,7 +171,7 @@ describe("a refusal", () => {
   it("an answer without a reason says nothing about the bill: the next try looks first", async () => {
     await connected(a, ORG_A); await bill(a, 1, "001");
     x.next = [{ status: 500 }];
-    expect((await push(a)).failed).toEqual([{ invoice_id: "AP-1", reason: XERO_SAID.no_answer.en }]);
+    expect((await push(a)).failed).toEqual([{ invoice_id: "AP-1", reason: XERO_SAID.no_answer, why: "no_answer" }]);
     expect(await rows(a)).toMatchObject([{ remote_id: null }]);
     later(7 * MIN);
     expect((await push(a)).pushed).toHaveLength(1);
@@ -229,6 +229,14 @@ describe("what was sent is kept per organisation", () => {
       { tenant_id: "t_b", provider: "xero", organisation: "", invoice_id: "AP-1", remote_id: "r2", pushed_at: "2026-11-21", pushed_by: "u" }]);
     db.close();
   });
+});
+
+it("the console says each reason in both languages, the English as the API does", async () => {
+  const { MESSAGES } = await import("../src/ui/i18n.js");
+  for (const [k, v] of Object.entries(XERO_SAID)) {
+    expect((MESSAGES.en as Record<string, string>)[`cs.conn.xero_why.${k}`]).toBe(v);
+    expect((MESSAGES.nl as Record<string, string>)[`cs.conn.xero_why.${k}`]).toMatch(/^[A-Z].+\.$/);
+  }
 });
 
 it("Purser asks Xero for no right to attach files, and the page says the PDF does not go with it", async () => {
