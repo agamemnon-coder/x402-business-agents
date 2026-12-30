@@ -193,7 +193,8 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     const teams = r.again(["package", "teams"]); expect([teams.status, teams.said]).toEqual([0, expect.stringContaining(`api://${host}/botid-${app}`)]);
     const files = (zip: string) => spawnSync("unzip", ["-Z1", join(r.at, zip)], { encoding: "utf8" }).stdout.trim().split("\n");
     expect(files("purser-teams.zip")).toContain("manifest.json");
-    const form = r.again(["register", "copilot"]); expect([form.status, form.out]).toEqual([0, expect.stringMatching(new RegExp(`Base URL +https://${host}/mcp\n[\\s\\S]*Client ID +client-of-copilot\n[\\s\\S]*Enable PKCE +on`))]);
+    const form = r.again(["register", "copilot"]), filled = Object.fromEntries(form.out.split("\n").flatMap((l) => { const m = /^ {2}(\S.*?) {2,}(\S.*)$/.exec(l); return m ? [[m[1]!, m[2]!]] : []; }));
+    expect([form.status, filled]).toEqual([0, expect.objectContaining({ "Base URL": `https://${host}/mcp`, "Client ID": "client-of-copilot", "Authorization endpoint": `https://${host}/oauth/authorize`, "Token endpoint": `https://${host}/oauth/token`, "Refresh endpoint": `https://${host}/oauth/token`, "Enable PKCE": "on" })]);
     // Field for field what the page of the part says.
     const page = readFileSync("infra/azure/services/copilot.md", "utf8");
     for (const f of ["Registration name", "Base URL", "Restrict usage by org", "Restrict usage by app", "Client ID", "Authorization endpoint", "Scope", "Enable PKCE"]) { expect(form.out).toContain(`  ${f} `); expect(page).toContain(`| ${f}`); }
