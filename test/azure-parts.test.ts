@@ -136,7 +136,9 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     const w = rig({} as World, { fresh: true }).run("what_if", { ...all({}, "vault monitor"), WHAT: "first start" });
     expect(w.status, w.said).toBe(0);
     expect(w.said).toContain("### The parts\n\nCannot be compared yet: what it stands on is not there. It makes:\n\n- 1 × Microsoft.Insights/actionGroups\n");
-    expect(w.said).not.toContain("Microsoft.ServiceBus");
+    expect(w.said).not.toMatch(/Microsoft\.ServiceBus|DBforPostgreSQL/);
+    // Whole, with what is a module inside the part's own: the job of the audit logs' copy.
+    expect(rig({} as World, { fresh: true }).run("what_if", { ...all({}, "vault auditCopy"), WHAT: "first start" }).said).toContain("It makes:\n\n- 1 × Microsoft.App/jobs\n- 1 × Microsoft.Authorization/locks (not always)\n- 1 × Microsoft.DBforPostgreSQL/flexibleServers\n");
     // There is no vault yet to have a secret in, so a part that needs one is refused before anything is made.
     const early = rig({} as World, { fresh: true }).run("what_if", { ...all({}, "vault m365"), WHAT: "first start" });
     expect([early.status, early.said.includes("(m365-client-secret), and there is no vault before the first start")]).toEqual([1, true]);

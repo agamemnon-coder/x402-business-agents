@@ -314,9 +314,10 @@ planned() { # <template> <title> <the modules in it that are on, as JSON>
   say "Cannot be compared yet: what it stands on is not there. It makes:"
   say ""
   jq -r --argjson on "$3" '
-    def made: .resources | if type == "object" then to_entries[] else .[] | { key: "", value: . } end | select(.value.existing != true)
-      | if .value.type == "Microsoft.Resources/deployments" then select(.key as $k | $on | index($k)) | .value.properties.template | made else .value.type end;
-    [made] | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
+    def each: .resources | if type == "object" then to_entries[] else .[] | { key: "", value: . } end | select(.value.existing != true);
+    # All of a module that is on, with the modules inside it; what stands under a condition of its own may not be made.
+    def made: each | if .value.type == "Microsoft.Resources/deployments" then .value.properties.template | made else .value.type + (if .value.condition then " (not always)" else "" end) end;
+    [each | if .value.type == "Microsoft.Resources/deployments" then select(.key as $k | $on | index($k)) | .value.properties.template | made else .value.type end] | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
   say ""
 }
 

@@ -24,7 +24,9 @@ export function rig(world: World, o: { fresh?: true } = {}) {
   writeFileSync(file, JSON.stringify(world)); writeFileSync(calls, ""); writeFileSync(page, ""); writeFileSync(output, "");
   // parts.bicep as it is compiled: each part a deployment inside it.
   const module = (...types: string[]) => ({ type: "Microsoft.Resources/deployments", properties: { template: { resources: types.map((type) => ({ type })) } } });
-  writeFileSync(join(at, "parts.json"), JSON.stringify({ resources: { network: { type: "Not/this", existing: true }, mail: module("Microsoft.ServiceBus/namespaces", "Microsoft.ServiceBus/namespaces/queues", "Microsoft.ServiceBus/namespaces/queues"), monitor: module("Microsoft.Insights/actionGroups") } }));
+  writeFileSync(join(at, "parts.json"), JSON.stringify({ resources: { network: { type: "Not/this", existing: true }, mail: module("Microsoft.ServiceBus/namespaces", "Microsoft.ServiceBus/namespaces/queues", "Microsoft.ServiceBus/namespaces/queues"), monitor: module("Microsoft.Insights/actionGroups"),
+    // One with a module inside it, and a piece that is only made when it is asked for.
+    auditCopy: { ...module(), properties: { template: { resources: { server: { type: "Microsoft.DBforPostgreSQL/flexibleServers" }, job: module("Microsoft.App/jobs"), lock: { type: "Microsoft.Authorization/locks", condition: "[parameters('lock')]" } } } } } } }));
   // What the steps before it left, with no part on (test/azure-parts.test.ts has those steps themselves).
   if (!o.fresh) {
     mkdirSync(join(at, "azure"));
