@@ -274,6 +274,14 @@ type OwnInvoices = "open" | GateCode;
 
 interface GateState { state: OwnInvoices; provider?: string; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
 
+/** Whether this is one of the made-up companies of a host outside Cloudflare: on its owner's list, and a sandbox company. Never on the live product, which has no such list. */
+export async function madeUpThere(sql: Sql, tenantId: string): Promise<boolean> {
+  const names = elsewhere()?.madeUp ?? [];
+  if (!names.length) return false;
+  const slug = (await sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [tenantId]))?.slug;
+  return !!slug && names.includes(slug) && !!(await companyMode(sql, tenantId))?.sandbox;
+}
+
 async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRows): Promise<GateState> {
   // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
   // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
@@ -281,10 +289,7 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   // Where another company keeps the data (./aiReader.ts), neither the agreement nor an owner's consent names who gets the invoice: closed, whatever is on record.
   // Open only for a made-up company: one its host's owner named as that, and a sandbox company, which takes test accounts alone (./pilot.ts).
   const there = elsewhere();
-  if (there && there.madeUp.length) {
-    const slug = (await sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [tenantId]))?.slug;
-    if (slug && there.madeUp.includes(slug) && (await companyMode(sql, tenantId))?.sandbox) return { state: "open", old: [] };
-  }
+  if (await madeUpThere(sql, tenantId)) return { state: "open", old: [] };
   if (there) return { state: "transfer_record_missing", provider: keeperRow(), gaps: ["its name in the agreement and the consent"], old: [] };
   if (isTryTenant(tenantId)) return { state: "open", old: [] };
   const agreement = await agreementOf(sql, tenantId);

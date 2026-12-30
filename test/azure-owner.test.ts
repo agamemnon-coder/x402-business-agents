@@ -134,7 +134,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   });
 
   it("the values it prints are taken by the deployment, before and after the scanner is there, and keep the budget's first day", () => {
-    const parts = "vault monitor mail fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
+    const parts = "vault monitor mail shield fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
     const early = owner({}, ["values"], "owner@example.test\n\n\n"), late = owner({ scanner: true, budget: "2026-12-01T00:00:00Z" }, ["values"], "owner@example.test\nproef fraud-lab bakery\n250\n");
     expect(JSON.parse(early.out)).toMatchObject({ companies: ["proef", "fraud-lab"], monitor: { tell: "owner@example.test", budgetAMonth: 300, budgetFrom: expect.stringMatching(/^20\d\d-\d\d-01$/) }, mail: { droppers: [ME] }, evidence: { administrator: ME } });
     expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { scannerPrincipal: SCANNER } });

@@ -17,7 +17,7 @@ export const ADMINS = `serial:1,made-up:${"d".repeat(64)}:companies:2027-01-31`;
 export type World = Record<string, unknown> & { app?: { given?: Record<string, { value: unknown }>; revisions: Record<string, { active: boolean; replicas: number; health: string }> }; twoAtOnce?: boolean };
 let n = 0;
 /** A world, and the steps that are run on it one after the other, as in a job. */
-export function rig(world: World, o: { fresh?: true } = {}) {
+export function rig(world: World, o: { fresh?: true; /** Another copy of the script, beside a list of parts of its own. */ script?: string } = {}) {
   const at = join(dir, `t${++n}`), file = join(at, "world.json"), calls = join(at, "calls"), page = join(at, "page"), output = join(at, "output");
   mkdirSync(at);
   for (const [t, types] of Object.entries({ foundation: ["Microsoft.Storage/storageAccounts"], jobs: ["Microsoft.App/jobs", "Microsoft.App/jobs"], app: ["Microsoft.App/containerApps"] })) writeFileSync(join(at, `${t}.json`), JSON.stringify({ resources: Object.fromEntries([...types.map((type, i) => [`r${i}`, { type }]), ["old", { type: "Not/this", existing: true }]]) }));
@@ -34,7 +34,7 @@ export function rig(world: World, o: { fresh?: true } = {}) {
   }
   return {
     run: (step: string, env: Record<string, string> = {}) => {
-      const r = spawnSync("bash", ["infra/azure/deploy.sh", step], { encoding: "utf8", env: {
+      const r = spawnSync("bash", [o.script ?? "infra/azure/deploy.sh", step], { encoding: "utf8", env: {
         PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: at, GITHUB_STEP_SUMMARY: page, GITHUB_OUTPUT: output, WORLD: file, CALLS: calls, BUNDLE: at, IMAGES: "images", WHAT: "new version", COMMIT, RUN: "12-1", POLL_SECONDS: "0", LOG_TRIES: "8", LOG_QUIET: "2", STOP_WITHIN: "2", HEALTHY_WITHIN: "2",
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_URL: "https://x.invalid/?a=b", CLIENT: ID, TENANT: ID, SUBSCRIPTION: ID, ADMIN_KEYS: ADMINS, ...env } });
       return { status: r.status, said: r.stdout + r.stderr };

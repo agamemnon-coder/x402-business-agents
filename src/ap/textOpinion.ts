@@ -26,6 +26,7 @@ const WHY = {
   partial: "it did not see the whole text",
   no_text: "there is no text to send",
   not_asked: "it was not asked yet",
+  not_made_up: "only a made-up company's text may be sent to it",
   choice: "it was not known whether the company reads without AI",
 } as const;
 export type NoOpinion = keyof typeof WHY;

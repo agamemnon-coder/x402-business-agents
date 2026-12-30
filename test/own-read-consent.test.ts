@@ -229,7 +229,7 @@ describe("the door is shut again", () => {
     const T = await opened("shut-paper"), who = { kind: "session" as const, user: T.owner, scopes: new Set(["ap", "admin"] as const) };
     // Purser's own paper with a service is not on record here (nothing is), and the words name the services: that alone does not shut it.
     await c.env.sql.run("UPDATE subprocessor_agreements SET withdrawn_at = 'x'"); expect(await requireOwnUploadOpen(c.env.sql, T.id, who, c.clock.now)).toBe("consent");
-    const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "US", dpf_checked: "2026-11-01: not listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01" };
+    const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "US", dpf_checked: "2026-11-01: not listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01", read_by: "a person" };
     const reg = (over: Record<string, TransferRow | undefined>) => new Map<string, TransferRow | undefined>(Object.entries({ cloudflare: full, anthropic: full, ...over }));
     expect(await requireOwnUploadOpen(c.env.sql, T.id, who, c.clock.now, reg({}))).toBe("consent");
     for (const id of ["cloudflare", "anthropic"]) for (const row of [undefined, { ...full, mechanism: "none recorded" }]) {
