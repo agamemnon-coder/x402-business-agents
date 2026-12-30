@@ -17,6 +17,8 @@ the whole sandbox. The live product on Cloudflare has no way to it.
 - **The answer is kept** beside the invoice in the company's ledger, with a line in its audit log, and later checks use it. An attack or a missing
   answer stays, whatever Azure would say later. A "no" counts for exactly the text it was given on.
 - **An invoice that is held already is not sent.** Once that hold ends it is sent, before it can be paid.
+- **An invoice without text of its own is a hold too.** For a scan a person typed there is nothing to send. An owner ends the first hold, sees this
+  one, and ends it as well; then the invoice can be paid.
 
 | Piece | |
 |---|---|
@@ -44,6 +46,8 @@ and account numbers printed in it do go. Microsoft [writes](https://learn.micros
 Safety stores no text, trains on none, shows none to its people, and works in the region of the resource (page of 27 February 2026).
 
 A company that chose to read without AI sends nothing here either. Its invoices are then decided on by Purser's own checks, as without this part.
+Its choice is read again at every check, because it can change. If it cannot be read, even once, the invoice waits until an owner has looked at it,
+also one that was ready, and also when the choice can be read again later.
 
 One request takes [at most 10,000 characters](https://learn.microsoft.com/azure/ai-services/content-safety/language-support). A longer text goes in parts,
 each beginning 1,000 characters back in the one before, so a sentence on a cut is whole in one of the two. The longest text Purser's checks read,

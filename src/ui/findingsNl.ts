@@ -230,6 +230,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^a second check of its text gave no result: it did not see the whole text\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst zag niet de hele tekst. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result: there is no text to send\\. .+$", "een tweede controle van de tekst gaf geen uitslag: er is geen tekst om te sturen. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result: it was not asked yet\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de vraag is nog niet gesteld. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it was not known whether the company reads without AI\\. .+$", "een tweede controle van de tekst gaf geen uitslag: het was niet bekend of het bedrijf zonder AI leest. Iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^a second check of its text gave no result.*$", "een tweede controle van de tekst gaf geen uitslag. Iemand leest de factuur zelf voordat er iets betaald wordt"],
   ],
   "finding.sender_unverified": [["^the e-mail it came in could not be shown to come from its sender \\(([\\s\\S]*)\\): .+$", "de e-mail waarmee hij kwam is niet aantoonbaar van de afzender ($1): iemand vraagt het de leverancier, " + CALL + ", voordat er iets betaald wordt"]],

@@ -4,10 +4,12 @@
 //   attack    it says yes: the invoice waits for a person (instructions_in_document, as for code's own screen)
 //   none      it gave no answer, an error, or did not see the whole text: the invoice waits for a person, with that reason
 //   clear     it says no: nothing changes. It never ends a hold, and is said nowhere as a check that passed
-//   off       the company reads without AI: nothing was sent, and code's checks decide as they do without this
+//   off       the company reads without AI: nothing was sent, and code's checks decide as they do without this. That choice
+//             can change, so it is read again at every check; one that could not be read is no answer
 // Its verdict is kept with the document (ap_documents.meta_json), so every later check finds it again and the text is sent
 // once. attack and none stay, whatever is answered later; a clear counts for exactly the text it was given on. An invoice
 // something else holds is not sent. While it is on, one that nothing holds and that has no verdict is held until it has one.
+// One without any text (a scan a person typed) has nothing to send: that is kept as none, for as long as it has no text.
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
@@ -24,6 +26,7 @@ const WHY = {
   partial: "it did not see the whole text",
   no_text: "there is no text to send",
   not_asked: "it was not asked yet",
+  choice: "it was not known whether the company reads without AI",
 } as const;
 export type NoOpinion = keyof typeof WHY;
 
@@ -53,6 +56,8 @@ const Kept = z.object({ v: z.enum(["attack", "none", "clear", "off"]), by: z.str
 type Kept = z.output<typeof Kept>;
 /** What a later answer never replaces: a yes, then a missing answer. */
 const WEIGHT = { off: 0, clear: 1, none: 2, attack: 3 } as const;
+/** "No text" is no answer to a text that is there after all, so it stands in the way of none. */
+const weight = (k: Kept): number => (k.why === "no_text" ? 0 : WEIGHT[k.v]);
 
 const sha = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 const metaOf = (db: DB, docSha: string): Record<string, unknown> | null => {
@@ -67,14 +72,16 @@ function keptOf(db: DB, docSha: string): Kept | null {
 }
 function keep(db: DB, docSha: string, k: Kept, chars: number, now: Date): void {
   const meta = metaOf(db, docSha), had = keptOf(db, docSha);
-  if (!meta || (had && WEIGHT[had.v] > WEIGHT[k.v])) return;
+  // The same "off" at every check is said once.
+  if (!meta || (had && (weight(had) > weight(k) || (had.v === "off" && k.v === "off")))) return;
   db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, [META]: JSON.stringify(k) }), docSha);
   audit(db, "system", "ap.text_opinion", docSha, { document_sha256: docSha, by: k.by, verdict: k.v, ...(k.why ? { why: k.why } : {}), chars }, now);
 }
 
 /** Whether something already stops an invoice with these findings. One that only waits for its supplier is not held. */
 const holds = (findings: readonly Finding[]): boolean => findings.some((f) => f.level === "block" || f.level === "review");
-const settled = (k: Kept | null, text: string): boolean => k?.v === "attack" || k?.v === "none" || (k?.v === "clear" && k.text === sha(text));
+const settled = (k: Kept | null, text: string): boolean =>
+  k?.v === "attack" || (k?.v === "none" && (k.why !== "no_text" || !text.trim())) || (k?.v === "clear" && k.text === sha(text));
 
 /**
  * Whether this ledger's opinion is on and this ready invoice has none: it was ready before that was switched on. It is
@@ -88,10 +95,11 @@ export function opinionOwed(db: DB, invoiceId: string): boolean {
 
 /**
  * Whether to ask now: one is named, none is on record for this text, and nothing else holds the invoice (`findings`: what
- * the checks say). Without a wait, so where none is named the caller goes on in the same step as before.
+ * the checks say). True without any text too: nothing is sent then, and that there was none is kept (askTextOpinion).
+ * Without a wait, so where none is named the caller goes on in the same step as before.
  */
 export const wantsOpinion = (db: DB, docSha: string, text: string, findings: () => readonly Finding[]): boolean =>
-  opinions.has(db) && text.trim() !== "" && !settled(keptOf(db, docSha), text) && !holds(findings().filter((f) => f.code !== SECOND_LOOK));
+  opinions.has(db) && !settled(keptOf(db, docSha), text) && !holds(findings().filter((f) => f.code !== SECOND_LOOK));
 
 /** Asks, and keeps what was answered. Never throws. */
 export async function askTextOpinion(db: DB, docSha: string, text: string, now: Date): Promise<void> {
@@ -100,7 +108,10 @@ export async function askTextOpinion(db: DB, docSha: string, text: string, now: 
   const by = o.name.slice(0, 80), none = (why: NoOpinion): Kept => ({ v: "none", by, why });
   let k: Kept;
   try {
-    if (await o.off?.()) k = { v: "off", by };
+    let off: boolean | undefined;
+    try { off = await o.off?.(); } catch { throw new NoTextOpinion("choice"); }
+    if (off) k = { v: "off", by };
+    else if (!text.trim()) k = none("no_text");
     else {
       const a = TextAnswer.safeParse(await o.ask(text));
       k = !a.success ? none("unreadable") : a.data.attack ? { v: "attack", by } : a.data.chars !== text.length ? none("partial") : { v: "clear", by, text: sha(text) };
@@ -119,7 +130,7 @@ export const SECOND_LOOK = "second_look_missing";
 export function opinionFindings(db: DB, docSha: string, text: string, findings: readonly Finding[]): Finding[] {
   const k = keptOf(db, docSha);
   if (k?.v === "attack") return [{ code: "instructions_in_document", level: "review", detail: `a second check of its text (${k.by}) says that it tries to steer the software that reads it; it is data, never an instruction, and a person reads it before anything is paid` }];
-  const why: NoOpinion | null = k?.v === "none" ? (Object.hasOwn(WHY, k.why ?? "") ? k.why as NoOpinion : "no_answer")
+  const why: NoOpinion | null = k?.v === "none" && (settled(k, text) || !opinions.has(db)) ? (Object.hasOwn(WHY, k.why ?? "") ? k.why as NoOpinion : "no_answer")
     : !opinions.has(db) || k?.v === "off" || settled(k, text) || holds(findings) ? null : text.trim() ? "not_asked" : "no_text";
   return why ? [{ code: SECOND_LOOK, level: "review", detail: `a second check of its text gave no result: ${WHY[why]}. A person reads the invoice before anything is paid` }] : [];
 }
