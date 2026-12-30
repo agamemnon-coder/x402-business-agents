@@ -24,12 +24,12 @@ the share's size, once an hour ──► one alarm;  the month's cost, once a da
 | Alarm | Rings when | One for each | Looked at |
 |---|---|---|---|
 | `payment-stuck` | A payout stands SUBMITTING for 15 minutes or more | payment | every 5 min |
-| `ledger-refused` | A ledger was refused or its file failed; the server did not start because of one. A ledger that could not be read in three rounds: not known is not "none". A file that another process holds: after 14 to 20 minutes | company | every 5 min |
+| `ledger-refused` | A ledger was refused or its file failed; the server did not start because of one. A ledger that could not be read in three rounds: not known is not "none". A file that another process holds: after 14 to 20 minutes. With `auditCopy` on: the copy outside refuses a ledger, as older or as another one, or proves nothing itself | company | every 5 min |
 | `disk-full` | Something could not be written because the disk was full | server | every 5 min |
 | `no-sign-of-life` | No line of life for 15 minutes. It is only written when the cloud's database answers | server | every 5 min |
 | `alarm-keeps-failing` | One company's alarm, which finishes its payments, failed four times or more over about ten minutes | company | every 15 min |
 | `nobody-was-told` | Purser's own push for a security alarm has nowhere to go, or keeps failing; or this log does not reach Azure | kind of alarm | every 15 min |
-| `needs-a-look` | Mail lay in the drop for an hour and was not taken; the drop could not be counted twice in a row; a message was given up; a part of the server did not start | verdict, queue or part | every 15 min |
+| `needs-a-look` | Mail lay in the drop for an hour and was not taken; the drop could not be counted twice in a row; a message was given up; a part of the server did not start. With `evidence` on: its ledger holds another entry about a payment, was replaced, or has been away for an hour | verdict, queue, part or company | every 15 min |
 | `down-from-outside` | Three of five places do not get 200 from `/-/ready`, or the certificate ends within a week | server | every 5 min |
 | `disk-fills` | The ledgers' share is more than four fifths full | share | every hour |
 | the budget | 80% and 100% of the month's amount is spent, or Azure expects more than 100% | month | once a day |
@@ -43,12 +43,13 @@ oldest (`more than 20`), two security alarms of the same kind, and a full disk, 
 half hours. A stuck payment, a refused ledger and an alarm that fails are said again about every five minutes for as long as they are so, and their alarms stay up. But:
 
 - `needs-a-look` for a message that was given up ends by itself, since that is said once. What lies in the drop and a part that is not there are said once an hour, and their alarms stay up.
+- `ledger-refused` for a ledger that `auditCopy` refuses ends by itself too, and so does `needs-a-look` for an entry that differs: each is said once. The company is still not paid for, or its proof still does not hold.
 - `disk-full` ends when nothing more was refused for want of room. That can be because nothing more was written. Look at the disk.
 - Every alarm on the log except `no-sign-of-life` ends when the server itself falls silent. After a "resolved", see whether `no-sign-of-life` rings.
 
 The queries are in `monitor/`, and `test/azure-monitor-alarms.test.ts` asks each of
 lines the server's own code wrote, with lines beside them that must not ring, and counts the e-mails when one fault stands for a day and another begins. That test reads the queries with a small stand-in for Azure's query
-language. Microsoft's own parser (`@kusto/language-service-next` 12.4.1) was asked on 30 December 2026 and found nothing wrong in the seven; ask it
+language. Microsoft's own parser (`@kusto/language-service-next` 12.4.1) was asked on 30 December 2026 and found nothing wrong in the seven, the two that hear of `auditCopy` and `evidence` among them; ask it
 again after a change, because the template lets Azure take a query unread (the table is not there before the first line).
 
 ## What is sent
