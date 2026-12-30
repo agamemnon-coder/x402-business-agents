@@ -8,7 +8,8 @@
 //   - one that ended the same way before Purser had Airwallex's id for it (its record is CREATING: the answer to its creation
 //     was lost, or Airwallex was away). It is looked up by its request id. Found, with this batch's own hash: the id is kept,
 //     and it is one of the second kind. Not found: never made, once two whole look-ups after that expiry, NEVER_SENT_APART_MS
-//     apart, say so (as ../payouts/neverSent.ts closes one payout), and the bank holds no later attempt of its bills.
+//     apart, say so (as ../payouts/neverSent.ts closes one payout), and the bank holds no transfer of a later attempt of
+//     its bills (one in another batch is looked for right before a bill is sent again).
 //
 // Read first, and deleted only while Airwallex says it is DRAFTING and it carries this batch's own hash; the record says
 // DELETING before that is asked, so a lost answer is finished the next time. A draft that is gone closes as the refusal would

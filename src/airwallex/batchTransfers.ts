@@ -150,9 +150,10 @@ export class AirwallexBatchRest implements BatchTransferRail {
     return toBatch(await this.api.call<RawBatch>("POST", "/batch_transfers/create", { request_id: a.requestId, name: a.name, metadata: a.metadata }));
   }
   async findBatchByRequestId(requestId: string): Promise<AwxBatch | undefined> {
-    const r = await this.api.call<{ items?: RawBatch[]; page_after?: string | null }>("GET", "/batch_transfers", undefined, { request_id: requestId });
+    const r = await this.api.call<{ items?: RawBatch[]; has_more?: boolean; page_after?: string | null }>("GET", "/batch_transfers", undefined, { request_id: requestId });
     if (!r || !Array.isArray(r.items)) throw new Error("Airwallex's batch list came without items");
-    if (r.page_after || r.items.some((b) => b.request_id !== requestId)) throw new Error("Airwallex's batch list was not filtered by the request_id");
+    // A list that says there is more is no answer, also an empty one: "not there" frees bills (../executors/batchDrafts.ts).
+    if (r.has_more || r.page_after || r.items.some((b) => b.request_id !== requestId)) throw new Error("Airwallex's batch list was not filtered by the request_id");
     if (r.items.length > 1) throw new Error(`Airwallex lists more than one batch under request_id ${requestId}`);
     return r.items[0] ? toBatch(r.items[0]) : undefined;
   }

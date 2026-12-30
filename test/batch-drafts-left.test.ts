@@ -245,6 +245,12 @@ it("the bank's \"not found\" is known as that by Purser Cloud's own way to it, t
   expect(await asked({ ok: false, status: 503, code: "gateway_no_key", trace_id: null, refused: "the gateway holds no sandbox key" })).toBe(false);
 });
 
+it("a list by request id that says there is more is no answer, so nothing counts as \"not there\" by it", async () => {
+  const asked = (more: object) => new AirwallexBatchRest(gatewayApi({ call: async () => ({ ok: true, status: 200, json: { items: [], ...more } }) }) as never).findBatchByRequestId("r-1");
+  expect(await asked({ has_more: false })).toBeUndefined();
+  for (const more of [{ has_more: true }, { page_after: "p2" }]) await expect(asked(more), JSON.stringify(more)).rejects.toThrow("was not filtered by the request_id");
+});
+
 describe("a batch that ended with its draft at Airwallex and was not refused", () => {
   /** Switched off a moment after the wait: the lines cannot be added, or the batch not submitted. */
   async function ended(): Promise<World> {
