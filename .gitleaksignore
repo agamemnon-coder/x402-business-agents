@@ -748,3 +748,7 @@ af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732
 5af5d69d82cf4c4cdb7bb2889ee40b8ace85bdb0:infra/azure/foundation.bicep:generic-api-key:18
 # cloud/src/engine/hostWorker.ts in 2d597e1: a setting read by its name (env.KIT11_ANTHROPIC_API_KEY), no value.
 2d597e133ac0b648c4441523744c468a5fd825eb:cloud/src/engine/hostWorker.ts:generic-api-key:566
+# The same two in later places: the setting read by its name, and Azure's public id of the role Key Vault Secrets User.
+afb761a2592079e398505ac1223083fd9c6bfd71:cloud/src/engine/hostWorker.ts:generic-api-key:568
+d20dc49526aca05c482a50a0baf72ad903af22c3:infra/azure/services/m365.bicep:generic-api-key:26
+199b4d884c11ae29be53d39126b1e00693871d87:infra/azure/services/teams.bicep:generic-api-key:37
