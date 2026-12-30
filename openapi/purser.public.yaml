@@ -1268,7 +1268,7 @@ paths:
       operationId: listConnectedAccounts
       tags:
         - Company
-      summary: "The accounts the company connected by OAuth (Airwallex, Moneybird): status, the Airwallex account id, scopes and when; never a token."
+      summary: "The accounts the company connected by OAuth: status, the account's id at the provider, scopes and when, and after a disconnect what the provider has not confirmed yet (at_provider: trying, given_up or by_hand); never a token."
       security:
         - bearer:
             - admin
@@ -1377,7 +1377,7 @@ paths:
       operationId: getConnectAccessToken
       tags:
         - Company
-      summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company."
+      summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected Airwallex, Moneybird or Exact Online account, refreshed when needed; for any other provider 403. Every call for this company then uses it; it is never for another company."
       parameters:
         - name: provider
           in: path
@@ -1406,7 +1406,7 @@ paths:
       operationId: disconnectAccount
       tags:
         - Company
-      summary: "Disconnect: Purser removes the company's tokens at once (Moneybird: revoked at Moneybird too). Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings."
+      summary: "Disconnect: the connection ends in Purser at once and its tokens go. Moneybird, Xero and QuickBooks are asked to end it too; one that does not confirm is asked again by itself for 7 days (GET /v1/connect, at_provider). Airwallex and Exact Online document no revocation for apps: the owner also removes Purser there."
       parameters:
         - name: provider
           in: path
@@ -1436,7 +1436,7 @@ paths:
       operationId: pushBillsToXero
       tags:
         - Company
-      summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, held, remaining }."
+      summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to?, after_all? } (issue days; ids). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number, supplier, amount and currency); one with another amount is not sent and named in other_amount. A bill that was in an earlier file for Xero (/v1/books/files) is looked up too: there, it counts as arrived; not there, it is not sent but named in in_file with the file and its day, until a call names it in after_all: then only the bills named are sent, each looked up first. Accepted credit notes are named in credits: they go in the file for Xero. At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, other_amount, in_file, credits, held, remaining }."
       security:
         - bearer:
             - admin
@@ -1522,7 +1522,7 @@ paths:
       operationId: exportCsv
       tags:
         - Company
-      summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). A format export, not a live integration: the file is imported by a person."
+      summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, credit notes a person accepted with a minus (not in QuickBooks' file, which takes none), or ledger journals (xero, exact: kind journals leaves out the entries that book those bills and credit notes, so the two files stand side by side; kind all is the whole ledger, only for a package without a purchase journal and never beside bills) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). x-purser-not-in-file (JSON) names everything that is not in the file, per reason { n, ids (the first 20) }: held, unaccepted (credit notes nobody accepted), code, sum (lines that are not the total), currency, format (credit notes this file cannot carry) and bills (purchases, in the journals). It keeps no record: a file made in Purser Cloud (POST /v1/books/files) knows what an earlier one held. A format export, not a live integration: the file is imported by a person."
       parameters:
         - name: format
           in: path
@@ -6525,7 +6525,7 @@ paths:
       operationId: doNotPayInvoice
       tags:
         - Engine (payments)
-      summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held."
+      summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. Said of a credit note, it takes the note out of the books where it was accepted, and a bill the note named stays held until an owner clears that with their passkey (/hold-cleared). 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held."
       parameters:
         - name: id
           in: path
@@ -6619,6 +6619,50 @@ paths:
       tags:
         - Engine (payments)
       summary: "Open a bill again that was closed as already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { note } (3 to 300 characters), kept with the bill. It goes through every check again, and the CFO signs its payment whatever the amount. Pays nothing. Answers { invoice }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+              required:
+                - note
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/accept-credit":
+    post:
+      operationId: acceptCreditNote
+      tags:
+        - Engine (payments)
+      summary: "Accept a credit note (a signed-in owner or AP clerk; never a key, an agent or a model): { note } (3 to 300 characters), how it was checked with the supplier. It is booked as less cost and less VAT to reclaim, and set against what that supplier is owed. It pays nothing and changes no payment: a bill is still paid as it was signed. 409 for a document that is no credit note, one that was rejected or blocked, one without a number or a supplier, and one that was accepted already under another id. To refuse one: do-not-pay, which also takes an accepted one out of the books. Answers { invoice, already }."
       parameters:
         - name: id
           in: path
@@ -10885,6 +10929,253 @@ paths:
       tags:
         - Company
       summary: "One such leak as a file for your own register of data breaches (?lang=nl or en): the facts from Purser, and marked places for what only your company can write."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/books/files":
+    get:
+      operationId: listBookFiles
+      tags:
+        - Company
+      summary: "The files people made for the bookkeeping package, newest first (at most 20, more beyond): { files: [{ n, at, by, format, what, scope, from, to, bills, credits, entries, name, left }], formats (what each package takes) }. left: what was not in it, per reason { n, ids }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: makeBookFile
+      tags:
+        - Company
+      summary: "Make a file for the bookkeeping package (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key is refused, 403): { format, what, scope, from?, to?, again? } as in the preview. Who, when and what was in it are kept, so the next file leaves it out; the file itself is not kept. 409 nothing_new when it would be empty, 409 journal_code while Exact's journal has no code (POST /v1/books/files/codes), 409 too_big for more than one ZIP holds, 409 busy when someone made one at the same moment. Answers { n, files }; download it at /v1/books/files/{n}/file."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                format:
+                  type: string
+                  enum:
+                    - xero
+                    - quickbooks
+                    - exact
+                    - lines
+                    - ubl
+                what:
+                  type: string
+                  enum:
+                    - bills
+                    - journals
+                    - all
+                scope:
+                  type: string
+                  enum:
+                    - new
+                    - period
+                from:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+                to:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+                again:
+                  type: boolean
+              required:
+                - format
+                - what
+                - scope
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/books/files/preview":
+    get:
+      operationId: previewBookFile
+      tags:
+        - Company
+      summary: "What a file would hold, without making it: ?format= (xero, quickbooks, exact, lines, or ubl: UBL files in a ZIP, bills only) &what= (bills: bills and credit notes; journals: without the purchases, for beside bills; all: the whole ledger as journals, only for a package without a purchase journal) &scope= (new: what no earlier file for this package held; period, with from and to) &again=true (a period only: also what an earlier file held). Answers { bills, credits, entries, first (no file was made for this package yet), left (per reason { n, ids }: held, unaccepted, code, sum, currency, format, bills, before, changed, gone, supplier, form), names, also (how many of these were in a file for another package, by package), asks (the codes the package needs and nobody filled in: { journal, suppliers }) }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/books/files/codes":
+    get:
+      operationId: getPackageCodes
+      tags:
+        - Company
+      summary: "What the company's bookkeeping package calls its journals and suppliers, asked once and filled in every file after: { journal: { purchase, memorial }, suppliers: [{ name, code }] }. Exact Online's import refuses a row without them. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: savePackageCodes
+      tags:
+        - Company
+      summary: "Keep those codes (a signed-in person who does the books; a key is refused, 403): { journals: { purchase?, memorial? }, suppliers: [{ name, code }] }, only what is named; an empty code takes one away. They change what a file says and nothing in the books. Any code that does not read refuses all of it (400)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                journals:
+                  type: object
+                  properties:
+                    purchase:
+                      type: string
+                      maxLength: 40
+                    memorial:
+                      type: string
+                      maxLength: 40
+                  additionalProperties: false
+                suppliers:
+                  maxItems: 500
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 200
+                      code:
+                        type: string
+                        maxLength: 40
+                    required:
+                      - name
+                      - code
+                    additionalProperties: false
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/books/files/{n}/file":
+    get:
+      operationId: downloadBookFile
+      tags:
+        - Company
+      summary: "An earlier file again, a CSV or the ZIP of UBL files, made from the ledger entries it was made of: byte for byte the same (its SHA-256 is compared), or 409 changed when a bill, a supplier or a code in it was changed since. x-purser-not-in-file: what was not in it then."
+      parameters:
+        - name: n
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/invoices/{id}/ubl":
+    get:
+      operationId: getInvoiceUbl
+      tags:
+        - Company
+      summary: "One booked invoice or credit note as a UBL 2.1 file (Peppol BIS Billing 3.0 as far as Purser knows its fields) with the supplier's own PDF inside, to upload or mail to a bookkeeping package. Purser made it and is not the supplier: the file says so, carries no bank account, and is blocked when it comes back in. It keeps no record that it was handed over (POST /v1/books/files does, format ubl). 409 not_booked while it is not in the books or a line needs a code, 409 no_ubl without a day, a number or a VAT rate Purser knows. x-purser-pdf: whether the PDF is in it."
       parameters:
         - name: id
           in: path
