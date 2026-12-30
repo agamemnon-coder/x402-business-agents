@@ -212,6 +212,7 @@ the longer list.
 - [node-host.md](node-host.md): the same cloud on Node with its ledgers on a disk, as an HTTP server in one container, for a second sandbox outside Cloudflare; how it starts, what it guarantees and what it does not. It runs nowhere yet; test money only.
 - [azure.md](azure.md): that server on Azure, a sandbox with test money: what runs where, what it costs a month, how to deploy, stop and remove it, and what is not protected. Not run yet.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
+- [statement.md](statement.md): a supplier's statement of account beside the books: what never came in, what stands open there though it was paid, what differs, and a draft question; read by code, no model; made-up statements only so far.
 - [book-codes.md](book-codes.md): the company's own ledger accounts and VAT codes, "Change booking", and what each bookkeeping package can import.
 - [shadow/README.md](shadow/README.md): shadow mode, your past paid invoices replayed through Purser's checks and the CFO policy, code only (`npm run shadow`); test money only.
 - [dossier.md](dossier.md): one payment's authorisation dossier for an auditor or a bank dispute, JSON and PDF, checked offline (`npm run dossier`); test money only.

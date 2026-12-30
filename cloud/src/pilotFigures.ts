@@ -49,6 +49,7 @@ export const InvoiceBody = z.object({
   findings: opt(z.array(Finding).max(200)),
   payable: opt(z.boolean()),
   doc_kind: opt(z.string().max(40)),
+  classified_by: opt(z.string().max(80)),
   // A person accepted this credit note (src/ap/credits.ts).
   credit_accepted_at: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
   paid_at: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),

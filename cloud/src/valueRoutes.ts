@@ -26,6 +26,7 @@ import { AccountKeyAway, isFingerprint, sameStoredAccount, type Marker } from ".
 import { AuthError, type Caller } from "./auth.js";
 import { sha256Hex } from "./crypto.js";
 import { supplierKey, withOwn, type OwnAnswer } from "./ownInvoice.js";
+import { BY_STATEMENT } from "../../src/lib/statementMark.js";
 import { checkFigures, HELD_STATUSES, heldByChecks, holdingFindings, loadInvoices, parsedBody, READ_MAX, READ_ROWS, type Invoice, type InvoiceBody, type InvoiceRow } from "./pilotFigures.js";
 import { PRACTICE_ALONE_LIMIT } from "../../src/config/practice.js";
 import { creditStands } from "../../src/lib/creditNote.js";
@@ -585,8 +586,10 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
   for (const l of list) { const s = sup(l.name); s.listed = l; if (!s.on_file) s.status = "on_your_list"; }
   for (const r of invoices) {
     if (!r.vendor) continue;
-    const s = sup(r.vendor);
-    const b = parsedBody(r.body_json), credit = b?.doc_kind === "credit_note";
+    const b = parsedBody(r.body_json);
+    // A statement of account is no invoice of theirs: it lists the ones that are counted here already.
+    if (b?.classified_by === BY_STATEMENT) continue;
+    const s = sup(r.vendor), credit = b?.doc_kind === "credit_note";
     // A credit note is no invoice of theirs to pay: counted apart, taken off the total once a person accepted it, and not in
     // it before. One that was rejected counts nowhere.
     if (credit) {

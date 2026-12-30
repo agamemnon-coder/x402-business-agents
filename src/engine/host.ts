@@ -63,6 +63,7 @@ import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingIndex, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
+import { statementView, type StatementView } from "../statement/ledger.js";
 import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
@@ -1418,6 +1419,11 @@ export class EngineHost {
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
   finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {
     return finderRun(this.deps.db, this.now(), { paid, refused, own: this.deps.company.name, mayPay: (i) => this.mayPay(i) });
+  }
+
+  /** A supplier's statement of account beside its invoices here (src/statement/): it reads, and writes nothing. Null: no such document. */
+  statement(id: string, paid: readonly { id: string; on: string | null }[] = [], refused: readonly string[] = []): Promise<StatementView | null> {
+    return statementView(this.deps.db, id, { own: this.deps.company.name, paid, refused }, this.now());
   }
 
   /** Whether nothing stops or questions a payment of this invoice now, so a page may say "pay it by": the stop, a freeze, a hold, a twin, a direct debit, a payment the bank may show already, a supplier not on file or whose account the execution guard would refuse. */
