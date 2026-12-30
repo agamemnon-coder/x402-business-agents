@@ -1,14 +1,18 @@
 // Bills to Xero after an answer that was lost, and to more than one organisation (cloud/src/books/xero.ts): what was sent is
 // written down before it goes, per organisation; after a sending nobody knows the end of, Purser looks at Xero by the bill's
 // number and supplier before it sends again. The stand-in keeps an idempotency key 6 minutes, as Xero's page says
-// (developer.xero.com, "Idempotent requests", read 30 Dec 2026). No network.
+// (developer.xero.com, "Idempotent requests", read 30 Dec 2026). A bill that was in a file for Xero is looked up too, and is
+// sent only when a call names it. No network.
 import Database from "better-sqlite3";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Caller } from "../cloud/src/auth.js";
+import { makeFile, type MakeFile, planFile } from "../cloud/src/bookFiles.js";
 import { pushBillsToXero } from "../cloud/src/books/xero.js";
 import { importTenant } from "../cloud/src/restore.js";
 import { aadOf, sealKeyring } from "../cloud/src/sealed.js";
 import { sealUnderDek } from "../cloud/src/tenantDek.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { OAUTH_PROVIDERS } from "../src/lib/oauth.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -261,6 +265,135 @@ describe("what was sent is kept per organisation", () => {
       { tenant_id: "t_b", provider: "xero", organisation: "", invoice_id: "AP-1", remote_id: "r2", pushed_at: "2026-11-21", pushed_by: "u" }]);
     db.close();
   });
+});
+
+/** A file for the bookkeeping package, made at this moment. */
+const file = (t: TestTenant, f: Partial<MakeFile> = {}) => makeFile(new TenantDb(c.env.sql, t.id), { kind: "session", tenantId: t.id, scopes: new Set(["read", "admin"]), user: t.owner, principal: t.owner } as unknown as Caller,
+  { format: "xero", what: "bills", scope: "new", ...f }, c.clock.now, { blobs: { get: async () => null } as never, company: async () => "Acme" });
+const after = (t: TestTenant, afterAll: string[]) => pushBillsToXero(c.env.sql, c.env.connect!, { tenantId: t.id, by: t.owner, from: null, to: null, afterAll, now: c.clock.now });
+
+describe("a bill that was in a file for Xero", () => {
+  it("not at Xero: not sent, each time, but named with the file and its day; a bill no file held goes as ever, and first", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await file(a);
+    const made_at = c.clock.now.toISOString();
+    await bill(a, 2, "002"); later(MIN);
+    expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-2" }], already: 0, failed: [], in_file: [{ invoice_id: "AP-1", file: 1, made_at, journals: false }], remaining: 0 });
+    expect(await push(a)).toMatchObject({ pushed: [], already: 1, in_file: [{ invoice_id: "AP-1" }], remaining: 0 });
+    expect(x.bills.map((y) => y.InvoiceNumber)).toEqual(["002"]);
+    // Nothing is written for it: it did not go, and the next file knows it from the file alone.
+    expect((await rows(a)).map((r) => r.invoice_id)).toEqual(["AP-2"]);
+  });
+
+  it("there with the same amount, also under the number the file gave it: it arrived, and is not asked for again", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "7", "Smit"); await bill(a, 3, "7", "Jansen, Vis & Co"); await file(a);
+    x.put({ InvoiceNumber: "001", org: ORG_A }); x.put({ InvoiceNumber: "7 (Smit)", Contact: { Name: "Smit" }, org: ORG_A }); x.put({ InvoiceNumber: "7 (Jansen, Vis & Co)", Contact: { Name: "Jansen, Vis & Co" }, org: ORG_A });
+    expect(await push(a)).toMatchObject({ pushed: [], already: 3, failed: [], in_file: [], other_amount: [] });
+    expect((await rows(a)).map((r) => r.remote_id)).toEqual(x.bills.map((y) => y.InvoiceID));
+    // Two in one look-up; the one with a comma by itself.
+    expect(x.looked.map((u) => [...u.searchParams.keys()][0])).toEqual(["InvoiceNumbers", "SearchTerm"]);
+    expect(await push(a)).toMatchObject({ already: 3 });
+    expect(x.looked).toHaveLength(2); expect(x.bills).toHaveLength(3);
+  });
+
+  it("there with another amount: both amounts are shown, and it is not sent, not even when a call names it", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await file(a);
+    x.put({ InvoiceNumber: "001", Total: 120.99, org: ORG_A });
+    for (const go of [() => push(a), () => after(a, ["AP-1"])]) expect(await go()).toMatchObject({ pushed: [], already: 0, in_file: [], other_amount: [{ invoice_id: "AP-1", in_purser: "EUR 121.00", in_xero: "EUR 120.99" }] });
+    expect(x.bills).toHaveLength(1);
+    expect(await rows(a)).toEqual([]);
+  });
+
+  it("sent after all: exactly the bills the call names, once, and each only when it is still not at Xero", async () => {
+    await connected(a, ORG_A); for (const n of [1, 2, 3]) await bill(a, n, `00${n}`);
+    await file(a); await bill(a, 4, "004");
+    x.put({ InvoiceNumber: "002", org: ORG_A });
+    expect(await after(a, ["AP-1", "AP-2", "AP-4", "AP-99"])).toMatchObject({ pushed: [{ invoice_id: "AP-1" }], already: 1, in_file: [], failed: [], remaining: 2 });
+    expect(x.bills.map((y) => y.InvoiceNumber)).toEqual(["002", "001"]);
+    expect(await after(a, ["AP-1"])).toMatchObject({ pushed: [], already: 2 });
+    expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-4" }], already: 2, in_file: [{ invoice_id: "AP-3" }] });
+    expect(x.bills).toHaveLength(3);
+  });
+
+  it("sent after all and the answer lost: looked for before anything else, and it takes a call that names it to send again", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "002"); await file(a);
+    x.next = ["lost_after", "lost_before"];
+    expect((await after(a, ["AP-1", "AP-2"])).failed.map((f) => f.why)).toEqual(["no_answer", "no_answer"]);
+    later(7 * MIN);
+    expect(await push(a)).toMatchObject({ pushed: [], already: 1, in_file: [{ invoice_id: "AP-2" }] });
+    expect(await after(a, ["AP-2"])).toMatchObject({ pushed: [{ invoice_id: "AP-2" }] });
+    expect(x.bills).toHaveLength(2);
+  });
+
+  it("Xero does not say, or says too much: nothing is sent, also when a call names it", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "002"); await file(a);
+    for (const how of ["lost", 429, 500] as const) for (const go of [() => push(a), () => after(a, ["AP-1", "AP-2"])]) {
+      x.look = how;
+      expect(await go()).toMatchObject({ pushed: [], in_file: [], failed: [{ invoice_id: "AP-1", why: "unseen" }], remaining: 1 });
+    }
+    x.look = "ok";
+    for (let i = 0; i < 100; i++) x.put({ InvoiceNumber: "001", Contact: { Name: `Other ${i}` }, org: ORG_A });
+    expect((await after(a, ["AP-1"])).failed).toMatchObject([{ invoice_id: "AP-1", why: "unseen" }]);
+    expect(x.bills).toHaveLength(100);
+  });
+
+  it("the file with everything as journals holds the bill too, and says that Xero shows no bill of it", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await file(a, { what: "all" });
+    expect(await push(a)).toMatchObject({ pushed: [], in_file: [{ invoice_id: "AP-1", file: 1, journals: true }] });
+    expect((await after(a, ["AP-1"])).pushed).toHaveLength(1);
+  });
+
+  it("a file for another package, the journals beside the bills and another company's file say nothing about Xero", async () => {
+    await connected(a, ORG_A); await connected(b, ORG_B); await bill(a, 1, "001"); await bill(b, 1, "001");
+    await file(a, { format: "lines" }); await file(b);
+    expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-1" }], in_file: [] });
+    expect(x.looked).toEqual([]);
+    // Nor can one company's call send another's bill.
+    await bill(b, 2, "B-2"); await file(b);
+    expect(await after(a, ["AP-2"])).toMatchObject({ pushed: [], in_file: [] });
+    expect((await push(b)).in_file.map((f) => f.invoice_id)).toEqual(["AP-1", "AP-2"]);
+    expect(x.bills).toHaveLength(1);
+  });
+
+  it("once sent from here, a new file does not hold it, not even when a person asks for what an earlier file held", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "002"); await file(a);
+    await after(a, ["AP-1"]);
+    const plan = async (what: "bills" | "all") => (await planFile(new TenantDb(c.env.sql, a.id), { format: "xero", what, scope: "period", from: "2026-01-01", to: "2026-12-31", again: true })).file;
+    const again = await plan("bills"), all = await plan("all");
+    expect(again.bills.map((y) => y.id)).toEqual(["AP-2"]); expect(again.named.sent).toEqual(["AP-1"]);
+    expect(all.entries).toEqual([2]); expect(all.named.sent).toEqual(["AP-1"]);
+  });
+
+  it("many bills of earlier files: looked up together, so a push stays far under Xero's 60 calls a minute, and at most 25 are sent", async () => {
+    await connected(a, ORG_A); for (let n = 1; n <= 60; n++) await bill(a, n, `N-${n}`);
+    await file(a);
+    const seen = await push(a);
+    expect(seen.in_file).toHaveLength(60); expect(x.looked).toHaveLength(3); expect(seen.remaining).toBe(0);
+    const ids = seen.in_file.map((f) => f.invoice_id), went = await after(a, ids);
+    expect(went.pushed).toHaveLength(25); expect(went.remaining).toBe(35); expect(x.looked.length).toBeLessThan(10);
+    expect((await after(a, ids)).pushed).toHaveLength(25);
+    expect(new Set(x.bills.map((y) => y.InvoiceNumber)).size).toBe(50); expect(x.bills).toHaveLength(50);
+  });
+});
+
+it("an accepted credit note is named and not sent; it is in the file for Xero", async () => {
+  await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "CN-2");
+  await c.env.sql.run("UPDATE invoices SET body_json = json_set(body_json, '$.doc_kind', 'credit_note') WHERE tenant_id = ? AND id = 'AP-2'", [a.id]);
+  await c.env.sql.run(`UPDATE ledger_entries SET entry_json = replace(replace(replace(entry_json, '"debit_cents":10000,"credit_cents":0', '"debit_cents":0,"credit_cents":10000'), '"vat_cents":2100', '"vat_cents":-2100'), '"debit_cents":0,"credit_cents":12100', '"debit_cents":12100,"credit_cents":0') WHERE tenant_id = ? AND entry_id = 2`, [a.id]);
+  expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-1" }], credits: ["AP-2"], needs_code: 0 });
+  expect(x.bills).toHaveLength(1);
+  expect((await planFile(new TenantDb(c.env.sql, a.id), { format: "xero", what: "bills", scope: "new" })).file.credits.map((y) => y.id)).toEqual(["AP-2"]);
+  // Naming it does not send it either.
+  expect(await after(a, ["AP-2"])).toMatchObject({ pushed: [], credits: ["AP-2"] });
+});
+
+it("the route takes a list of ids and nothing else in its place, and only from a signed-in owner", async () => {
+  await connected(a, ORG_A); await bill(a, 1, "001"); await file(a);
+  const post = (key: string, body: object) => c.req("POST", "/v1/connect/xero/bills", { key, body });
+  for (const after_all of [true, "AP-1", [], [1], [""], Array.from({ length: 201 }, (_, i) => `AP-${i}`)]) expect((await post(a.session, { after_all })).status, JSON.stringify(after_all).slice(0, 40)).toBe(400);
+  expect((await post(a.key, { after_all: ["AP-1"] })).status).toBe(403);
+  expect(x.bills).toEqual([]);
+  expect((await post(a.session, {})).json).toMatchObject({ pushed: [], in_file: [{ invoice_id: "AP-1" }] });
+  expect((await post(a.session, { after_all: ["AP-1"] })).json).toMatchObject({ pushed: [{ invoice_id: "AP-1" }], in_file: [] });
 });
 
 it("Purser asks Xero for no right to attach files, and the page says the PDF does not go with it", async () => {

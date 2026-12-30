@@ -148,7 +148,7 @@ import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from ".
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, stepUpPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
 import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, NO_SUCH_COMPANY, removeIdentity, startOidc, startSignIn, unlink, type IdpName, type OidcEnv } from "./oidc.js";
-import { pushBillsToXero } from "./books/xero.js";
+import { pushBillsToXero, XERO_AFTER_ALL_MAX } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
@@ -1333,12 +1333,12 @@ export const ROUTES: Route[] = [
     ownerSession(c);
     return json(200, await disconnect(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number, supplier, amount and currency); one with another amount is not sent and named in other_amount. At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, other_amount, held, remaining }.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to?, after_all? } (issue days; ids). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number, supplier, amount and currency); one with another amount is not sent and named in other_amount. A bill that was in an earlier file for Xero (/v1/books/files) is looked up too: there, it counts as arrived; not there, it is not sent but named in in_file with the file and its day, until a call names it in after_all: then only the bills named are sent, each looked up first. Accepted credit notes are named in credits: they go in the file for Xero. At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, other_amount, in_file, credits, held, remaining }.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
-    const b = await body(c, z.object({ from: day, to: day }).strict(), 1_000);
-    return json(200, await pushBillsToXero(c.env.sql, env, { tenantId: c.caller!.tenantId, by: c.caller!.principal, from: b.from ?? null, to: b.to ?? null, now: c.now }));
+    const b = await body(c, z.object({ from: day, to: day, after_all: z.array(z.string().min(1).max(80)).min(1).max(XERO_AFTER_ALL_MAX).optional() }).strict(), 20_000);
+    return json(200, await pushBillsToXero(c.env.sql, env, { tenantId: c.caller!.tenantId, by: c.caller!.principal, from: b.from ?? null, to: b.to ?? null, ...(b.after_all ? { afterAll: b.after_all } : {}), now: c.now }));
   } },
   { method: "POST", path: "/v1/connect/airwallex/webhook", summary: "Airwallex's partner_connection.disconnected webhook (signed: x-timestamp, x-signature): the connections of the accounts it names end.", need: "public", run: async (c) => {
     const env = connectOf(c);

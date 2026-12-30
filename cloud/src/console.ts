@@ -240,7 +240,7 @@ label.check input { margin-top: 3px; } .form-row label.check { display: flex; fo
 .table td.r.acts { white-space: normal; text-align: right; }
 .table td.r.acts .btn { margin: 2px 0; }
 .panel h2.sub-h { margin-top: 22px; }
-.panel > .row2 { margin-top: 14px; }
+:is(.panel, .xs) > .row2 { margin-top: 14px; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--bad-soft); color: var(--bad); } .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .split2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
 @media (max-width: 900px) { .split2 { grid-template-columns: minmax(0, 1fr); } }
@@ -1140,7 +1140,7 @@ const ENG_BATCH=20;
 const fileType=(f)=>{if(f.type)return ENG_TYPES[f.type]?f.type:'';for(const k in ENG_TYPES)if(ENG_TYPES[k].test(f.name||''))return k;return ''};
 const readBase64=(f)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result||'');ok(s.slice(s.indexOf(',')+1))};r.onerror=()=>no(r.error);r.readAsDataURL(f)});
 function uploadRow(o){
-  const said=el('div','');said.setAttribute('role','status');
+  const said=el('div','xs');said.setAttribute('role','status');
   const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
@@ -1520,7 +1520,7 @@ function payCard(o){
   ${/* A paid or rejected invoice has nothing to act on here. */""}
   if(['paid','paid_elsewhere','rejected'].includes(i.status)||ownSays(i))return null;
   const box=el('section','card panel pay');box.id='pay';
-  const said=el('div','');said.setAttribute('role','status');
+  const said=el('div','xs');said.setAttribute('role','status');
   ${/* The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign. */""}
   let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng,p.pq_large,p.practice_now):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
     const by=p.cosigned_by||[];seal.so(by.length>0,by.some((k)=>myIds().includes(k)));return seal};
@@ -2594,7 +2594,10 @@ async function connectionsView(q,one){const onPage=running();
       const ends=x.lapses_at?Date.parse(x.lapses_at)-Date.now():Infinity;let again=false;
       if(ends<864e6){again=true;kids.push(note(t(ends>0?'cs.conn.lapses':'cs.conn.lapsed',{name:tk('cs.conn.name.'+x.provider,x.provider),day:cxDay(x.lapses_at)}),'warn'))}
       ${/* Xero: the company's supplier invoices as draft bills in its own organisation; a person approves them in Xero. */""}
-      if(x.status==='connected'&&x.provider==='xero'){const px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');px.onclick=async()=>{px.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body:{}});msg.replaceChildren(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length,remaining:o.remaining}),o.failed.length?'bad':(o.other_amount||[]).length?'warn':'ok'),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+tk('cs.conn.xero_why.'+f.why,f.reason),'bad')),...(o.other_amount||[]).map(f=>note(t('cs.conn.xero_other',{id:f.invoice_id,ours:f.in_purser,theirs:f.in_xero}),'warn')),...(o.held&&o.held.length?[note(t('cs.conn.xero_held',idsOf(o.held,o.held.length)),'bad')]:[]))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{px.disabled=false}};kids.push(el('div','row2',[px]),note(t('cs.conn.xero_drafts')))}
+      if(x.status==='connected'&&x.provider==='xero'){const said=el('div','xs'),row=(...x)=>el('div','row2',x),px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');const send=async(b,body)=>{b.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body});const wait=(o.other_amount||[]).length+(o.in_file||[]).length;said.replaceChildren(row(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length+wait,remaining:o.remaining}),o.failed.length?'bad':wait?'warn':'ok')),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+tk('cs.conn.xero_why.'+f.why,f.reason),'bad')),...(o.other_amount||[]).map(f=>note(t('cs.conn.xero_other',{id:f.invoice_id,ours:f.in_purser,theirs:f.in_xero}),'warn')),...(o.held&&o.held.length?[note(t('cs.conn.xero_held',idsOf(o.held,o.held.length)),'bad')]:[]),...inFile(o.in_file||[]),...(o.credits&&o.credits.length?[row(note(t('cs.conn.xero_credits',idsOf(o.credits,o.credits.length))))]:[]))}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
+        ${/* What came of it stands under its own button. Bills an earlier file held: a note per file with its day, and the one other way for exactly these. */""}
+        const inFile=(l)=>[...new Set(l.map(f=>f.file))].flatMap(n=>{const of=l.filter(f=>f.file===n),ids=of.map(f=>f.invoice_id),go=btn(t('cs.conn.xero_after_all'),'','arrow-up-right');go.onclick=()=>send(go,{after_all:ids});return [row(note(t(of[0].journals?'cs.conn.xero_in_journals':'cs.conn.xero_in_file',{day:cxDay(of[0].made_at),...idsOf(ids,ids.length)}),'warn')),row(go)]});
+        px.onclick=()=>send(px,{});kids.push(row(px),row(note(t('cs.conn.xero_drafts'))),said)}
       ${/* Ended here and not confirmed by the provider: what Purser still does, and what a person can do there. */""}
       if(x.at_provider){const a=x.at_provider,say={name:tk('cs.conn.name.'+x.provider,x.provider),since:cxDay(a.since),until:a.until?cxDay(a.until):''};kids.push(el('div','row2',[note(t('cs.conn.left.'+a.state,say)+' '+t('cs.conn.do.'+x.provider),a.state==='trying'?'info':'warn')]))}
       if(!x.offered&&tk('cs.conn.unused.'+x.provider,''))kids.push(note(t('cs.conn.unused.'+x.provider)));
