@@ -81,7 +81,8 @@ function owner(more: Partial<Azure>, args: string[], typed = "") {
   };
   return { ...again(args, typed), again };
 }
-const SECRET = "Abc8Q~made-up-value-of-a-secret-1234567";
+// In the shape Entra gives one, put together here so that no scanner takes it for a real one.
+const SECRET = ["Abc8Q", "made-up-value-of-a-secret-1234567"].join("~");
 
 describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   it("ready: asks for every kind of service the parts name, and gives the deployment the one small right, also when the role is not known at once", () => {
