@@ -22,10 +22,11 @@ const Proof = z.object({
 }).strict();
 export type Proof = z.infer<typeof Proof>;
 
-/** A file's JSON, when it says each thing once. JSON.parse takes the last of two fields with one name and says nothing of the first,
- *  which is the one a person reads. Throws. */
+/** A file's JSON, when it says each thing once and nothing in it can be passed over. JSON.parse takes the last of two fields with one
+ *  name and says nothing of the first, which is the one a person reads; and a copy of an object, such as zod's, leaves out a field named
+ *  "__proto__" without a word, so what stands in it would be neither compared nor hashed. Throws. */
 export function readJson(text: string): unknown {
-  const raw: unknown = JSON.parse(text);
+  const raw: unknown = JSON.parse(text, (name, value: unknown) => { if (name === "__proto__") throw new Error("it has a field named __proto__, which a program can pass over"); return value; });
   // The same text without its spaces, each string in its one writing.
   if (text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|\s+/g, (m) => (m.startsWith('"') ? JSON.stringify(JSON.parse(m)) : "")) !== JSON.stringify(raw)) throw new Error("it has a field twice, or a number in another writing");
   return raw;

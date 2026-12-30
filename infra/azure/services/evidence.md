@@ -49,8 +49,8 @@ currency and status of each) and invoice files as the first entry about this pay
 one in its terms. Nothing else in it is compared, so check the dossier itself as well (`npm run dossier -- --verify`, with the company's key). What a security key signed is in neither. So `verified` does not say that the payment was right or that a bank moved
 money, when it was (a receipt holds an order and no time), or that nothing was left out. What was false before it was written, in the first minutes, during an outage, or before what a disaster lost is written again, stays false.
 
-**One dossier in the file.** Give the answer of `GET /v1/engine/proposals/{payment}/dossier` as it came, or the dossier alone, which is what `npm run dossier` takes. A file with anything beside it, or with
-a field twice, is `not known`: two readers of it could see two payments.
+**One dossier in the file.** Give the answer of `GET /v1/engine/proposals/{payment}/dossier` as it came, or the dossier alone, which is what `npm run dossier` takes. A file with anything beside it, with
+a field twice, or with one named `__proto__` at any depth, which a program can pass over without a word, is `not known`: two readers of it could see two payments.
 
 **A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now. Nor is one with a payout more than were written: the answer says so, and
 cannot say whether it was rightly sent again or put in by somebody.
