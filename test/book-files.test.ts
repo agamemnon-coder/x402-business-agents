@@ -49,6 +49,25 @@ const ask = (a: Partial<MakeFile> = {}): MakeFile => ({ format: "exact", what: "
 const make = async (a: Partial<MakeFile> = {}) => (await makeFile(db(), me(), ask(a), NOW, MADE)).n;
 const plan = async (a: Partial<MakeFile> = {}) => { const { file } = await planFile(db(), ask(a)); return { ids: [...file.bills, ...file.credits].map((b) => b.id), entries: file.entries, left: JSON.parse(leftOutHeader(file.named) ?? "{}") as Record<string, { n: number; ids: string[] }> }; };
 
+describe("a company with many bills", () => {
+  it("names twenty of each of five reasons, and no statement carries more than the 100 values D1 takes", async () => {
+    const some = Array.from({ length: 21 }, (_, i) => String(i + 1).padStart(2, "0"));
+    for (const i of some) await doc(`AP-B${i}`);
+    await make();
+    for (const i of some) { await doc(`AP-H${i}`, { booked: false }); await doc(`AP-C${i}`, { booked: false, credit: true }); await doc(`AP-V${i}`, { code: "" }); await doc(`AP-S${i}`, { vendor: "Gamma" }); }
+    const bound: number[] = [], sql = c.env.sql;
+    // Every statement as it goes out, with how many values it carries.
+    const counted = new Proxy(sql, { get: (of, k) => { const f = Reflect.get(of, k) as unknown; return typeof f !== "function" ? f : (...a: unknown[]) => { if (Array.isArray(a[1])) bound.push(a[1].length); return (f as (...x: unknown[]) => unknown).apply(of, a); }; } });
+    const seen = (await previewFile(new TenantDb(counted, t.id), ask())) as { left: Record<string, { n: number; ids: string[] }>; names: Record<string, string> };
+    const five = Object.values(seen.left).filter((x) => x.n === 21);
+    expect([five.length, five.map((x) => x.ids.length)]).toEqual([5, [20, 20, 20, 20, 20]]);
+    expect(Object.keys(seen.names)).toHaveLength(100);
+    expect(bound.length).toBeGreaterThan(2); expect(Math.max(...bound)).toBeLessThanOrEqual(100);
+    // The names are of this company's own bills alone.
+    expect((await previewFile(db(o), ask())) as object).toMatchObject({ left: {}, names: {} });
+  });
+});
+
 describe("who makes a file, and what is none", () => {
   it("a person who does the books, in a session; never a key, a viewer or the CFO; a wrong question is refused and writes nothing", async () => {
     await doc("AP-1");
