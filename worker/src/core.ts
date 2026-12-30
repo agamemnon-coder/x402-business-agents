@@ -811,6 +811,11 @@ export class Relay {
     }
   }
 
+  /** An event that no request to this instance brought (./decoyDesk.ts): `ip` an address or its network's first. */
+  note(kind: SecurityKind, ip: string, route: string, status: number, detail: Record<string, unknown>): void {
+    this.securityEvent(kind, new Request("https://relay.internal/", { headers: { "cf-connecting-ip": ip } }), route, status, detail);
+  }
+
   /** Whether an event anyone can cause still gets its row (src/lib/securityEvents.ts STRANGER_KINDS); past the cap it is counted. */
   private strangerRow(kind: SecurityKind, ip: string, route: string, now: Date): boolean {
     const hour = windowStart(now, 3600), day = windowStart(now, 86_400), seen = `rows-seen:${kind}:${ip}`;
