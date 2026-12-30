@@ -9,7 +9,7 @@
       "values": { "keys": { "is": "list", "like": "^[a-z][a-z0-9-]{1,40}$" } }
     },
     {
-      "name": "monitor", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it", "euro": [16, 16], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
+      "name": "monitor", "told": "AZURE_MONITOR_ENDPOINT", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it", "euro": [16, 16], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
       "right": "/dataCollectionRules/purser-security-log$",
       "values": {
         "tell": { "is": "text", "like": "^[^@\\s,]+@[^@\\s,]+\\.[^@\\s,.]{2,}( *, *[^@\\s,]+@[^@\\s,]+\\.[^@\\s,.]{2,})*$", "must": true },
@@ -18,7 +18,7 @@
       }
     },
     {
-      "name": "mail", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
+      "name": "mail", "told": "AZURE_MAIL_CONTAINER", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
       "right": "/storageAccounts/pursermail|/namespaces/purser-mail-[^/]+/queues/mail-",
       "values": {
         "scannerPrincipal": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
@@ -28,7 +28,7 @@
       }
     },
     {
-      "name": "m365", "what": "Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint", "euro": [0, 0], "and": "a Microsoft 365 licence at Microsoft, 7.00 US dollars a user", "page": "services/m365.md", "providers": [], "needs": [],
+      "name": "m365", "told": "PURSER_AZURE_M365_TENANT", "what": "Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint", "euro": [0, 0], "and": "a Microsoft 365 licence at Microsoft, 7.00 US dollars a user", "page": "services/m365.md", "providers": [], "needs": [],
       "right": "/secrets/m365-client-secret$", "secret": "m365-client-secret",
       "values": {
         "directory": { "is": "text", "like": "^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|organizations)$", "must": true },
@@ -37,7 +37,7 @@
       }
     },
     {
-      "name": "events", "what": "Hears of a new Outlook mail within minutes instead of asking for it", "euro": [0, 1], "page": "services/events.md", "providers": ["Web", "ServiceBus"], "needs": ["mail", "m365"],
+      "name": "events", "told": "AZURE_EVENTS_BUS", "what": "Hears of a new Outlook mail within minutes instead of asking for it", "euro": [0, 1], "page": "services/events.md", "providers": ["Web", "ServiceBus"], "needs": ["mail", "m365"],
       "right": "/queues/mailbox-looks$", "secret": "azure-events-state",
       "values": {
         "stateDigests": { "is": "list", "like": "^[0-9a-f]{64}$", "most": 2, "must": true },
@@ -45,7 +45,7 @@
       }
     },
     {
-      "name": "teams", "what": "In Teams: what waits for you, and one message for each payment. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
+      "name": "teams", "told": "PURSER_AZURE_TEAMS_TENANT", "what": "In Teams: what waits for you, and one message for each payment. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
       "right": "/secrets/teams-client-secret$", "secret": "teams-client-secret",
       "values": {
         "directory": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
@@ -55,11 +55,11 @@
       }
     },
     {
-      "name": "copilot", "what": "Ask Microsoft 365 Copilot how the invoices stand. It only reads", "euro": [0, 0], "and": "perhaps a Copilot licence at Microsoft, 18.20 a user", "page": "services/copilot.md", "providers": [], "needs": [],
+      "name": "copilot", "told": "PURSER_AZURE_COPILOT", "what": "Ask Microsoft 365 Copilot how the invoices stand. It only reads", "euro": [0, 0], "and": "perhaps a Copilot licence at Microsoft, 18.20 a user", "page": "services/copilot.md", "providers": [], "needs": [],
       "values": {}
     },
     {
-      "name": "readers", "what": "Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
+      "name": "readers", "told": "AZURE_READERS", "what": "Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-(openai|documents)-",
       "values": {
         "read": { "is": "model", "must": true },
@@ -71,12 +71,12 @@
       }
     },
     {
-      "name": "shield", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
+      "name": "shield", "told": "AZURE_SHIELD_ENDPOINT", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-shield-",
       "values": {}
     },
     {
-      "name": "fraudlab", "what": "Every night made-up forged invoices attack the sandbox, and a page says how many got through", "euro": [0, 1], "page": "services/fraudLab.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
+      "name": "fraudlab", "told": "AZURE_FRAUDLAB_RECORDS", "what": "Every night made-up forged invoices attack the sandbox, and a page says how many got through", "euro": [0, 1], "page": "services/fraudLab.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/fraud-lab$", "secret": "fraud-lab-key",
       "values": {
         "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
@@ -85,11 +85,11 @@
       }
     },
     {
-      "name": "auditCopy", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
+      "name": "auditCopy", "told": "AZURE_AUDIT_COPY_HOST", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
       "values": {}
     },
     {
-      "name": "evidence", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
+      "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
       "values": { "administrator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true } }
     }
   ]

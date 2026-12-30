@@ -2,7 +2,7 @@
 // parts.bicep, deploy.sh). Each step runs for real against stand-ins (./support/azureRig.ts); the templates are read as text,
 // and compiled by the workflow. No network. What Azure itself does is known only after a first real run.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -237,6 +237,32 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
 
   it("no step that makes something goes on without that look", () => {
     for (const s of ["foundation", "parts", "rights"]) { const r = rig(there(), { fresh: true }), o = r.run(s); expect([s, o.status, o.said.includes("which parts are on was not read"), r.calls()]).toEqual([s, 1, true, ""]); }
+  });
+
+  it("the setting by which a server is seen to have a part is one its template gives", () => {
+    for (const p of LIST.parts as (Part & { told?: string })[]) if (p.name !== "vault") expect([p.name, ["parts.bicep", p.page.replace(/md$/, "bicep")].some((f) => existsSync(`infra/azure/${f}`) && text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
+  });
+
+  it("a part that Azure does not make is left out with those that need it, the others go on, and the run ends red and says which", () => {
+    const r = rig(there({ failing: { mail: true, auditCopy: true } }), { fresh: true });
+    r.run("parts_same", { ...all(), SHOWN: "x" });
+    const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
+    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, m365, /)]);
+    expect(given).toContain("m365"); expect(given.filter((n) => ["mail", "events", "auditCopy"].includes(n))).toEqual([]);
+    expect(r.calls()).not.toContain("jobs/purser-audit-copy/start");
+    expect(visible(o.said)).not.toMatch(SECRETLY);
+    const end = r.run("rights"); expect([end.status, end.said]).toEqual([1, expect.stringContaining("the server runs, without what Azure did not make: auditCopy, events, mail.")]);
+  });
+
+  it("nothing is left out that is on in the server there is, or when Azure does not say which part it was; and with none left there is just the server", () => {
+    const go = (more: object, parts: string) => { const r = rig(there(more), { fresh: true }); r.run("parts_same", { ...all({}, parts), SHOWN: "x" }); const o = r.run("parts"); return { o, r, asked: r.calls().match(/deployment group create[^\n]*parts\.json/g)!.length }; };
+    const world = there({}) as World, guarded = go({ failing: { auditCopy: true }, app: { ...world.app!, env: ["AZURE_AUDIT_COPY_HOST"] } }, "monitor auditCopy");
+    expect([guarded.o.status, guarded.asked, guarded.o.said]).toEqual([1, 1, expect.stringMatching(/auditCopy is on in the server there is now[\s\S]*a part was not made/)]);
+    for (const odd of ["something-else", "None"]) expect(go({ failing: { mail: odd } }, "monitor mail")).toMatchObject({ asked: 1, o: { status: 1 } });
+    const none = go({ failing: { mail: true } }, "mail"); expect([none.o.status, none.asked, none.o.said]).toEqual([0, 1, expect.stringContaining("No part is on beside the server")]);
+    expect(none.r.run("rights").status).toBe(1);
+    // Nothing left out: the last step is green.
+    const well = go({}, "monitor"); expect([well.o.status, well.r.run("rights").status]).toEqual([0, 0]);
   });
 
   it("a secret that was not put in the vault is named, in the what-if already; a part Azure refuses leaves the old server alone", () => {

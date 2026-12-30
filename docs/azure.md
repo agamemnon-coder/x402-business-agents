@@ -122,6 +122,9 @@ whether Microsoft still takes a secret that has the right form, and it does not 
 **A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. `owner.sh` lets the Cloud Shell in for the moment that takes, and shuts it again. Or in the portal: at the vault under Networking, let your own
 address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these four parts cannot be on at the very first start, when there is no vault yet.
 
+**Several at once.** A part that Azure does not make is left out, with those that need it: the others go on, the new server starts without it, and the run ends red and names it. Two things still stop the run before the old server is
+touched: a part that is on in the server there is now, since that server may be guarded by it, and a failure for which Azure does not name the part. Tried on a stand-in only (`test/azure-parts.test.ts`).
+
 ### Switching a part off
 
 Take its name out of `AZURE_PARTS` and run `new version`. The new server is not given its settings, so it asks nothing of it any more, and the run takes the server's rights for it away. **What was made for it stays, and goes on

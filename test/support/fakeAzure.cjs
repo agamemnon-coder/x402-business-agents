@@ -36,10 +36,17 @@ if (line.startsWith("acr login")) done("registry-token");
 if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? [] });
 // The newest foundation; nothing at all when none was made.
 if (line.startsWith("deployment group list")) done(w.kek && !w.behind ? { registry: { value: "pursertail123" }, vaultKey: { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${Object.keys(w.kek)[0]}` } } : "");
+// Which pieces of a deployment failed, by the names of the modules in it (parts.bicep).
+if (line.startsWith("deployment operation group list")) done((w.failedNow ?? []).join("\n"));
 if (line.startsWith("deployment group")) {
   if (args[2] === "show") done(w.outputs === undefined ? { settings: { value: [] }, secrets: { value: [] } } : w.outputs);
   const one = args[2] === "create" && /purser-(parts|foundation)-/.exec(after("--name") ?? "")?.[1];
   if (args[2] === "create" && one === "parts" && (w.unseenPart ?? 0) > 0) { w.unseenPart--; fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "PrincipalNotFound", "message": "Principal ${SUB} does not exist in the directory"}]}`); }
+  if (args[2] === "create" && one === "parts" && w.failing) {
+    const on = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters.on.value, module = (n) => (w.failing[n] === true ? `part-${n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}` : w.failing[n]);
+    w.failedNow = on.filter((n) => w.failing[n]).map(module);
+    if (w.failedNow.length) fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "LocationIsOfferRestricted", "message": "about ${SUB}/x"}]}`);
+  }
   if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
   if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   // The copy of the audit logs comes with the job that makes its tables (infra/azure/services/auditCopy.bicep).
@@ -118,7 +125,7 @@ if (args[0] === "rest") {
   if ((m = /jobs\/([^/]+)$/.exec(path))) { if (!w.jobs?.[m[1]]) notFound(); if (method === "delete") { delete w.jobs[m[1]]; done(); } done({ properties: { template: { containers: [{ image: w.jobImage ?? "" }] } } }); }
   if (!w.app) notFound();
   if (/containerApps\/purser$/.test(path) && w.app.changing) { if (--w.app.changing === 0 && w.app.then) w.app.revisions[w.app.then] = { active: true, replicas: 1, health: "Healthy" }; done({ properties: { provisioningState: "InProgress" } }); }
-  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", template: { containers: [{ env: w.app.given?.vaultKey ? [{ name: "PURSER_AZURE_VAULT_KEY", value: w.app.given.vaultKey.value }] : [] }] }, configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
+  if (/containerApps\/purser$/.test(path)) done({ properties: { provisioningState: w.app.state ?? "Succeeded", latestRevisionName: w.app.latest ?? Object.keys(w.app.revisions).at(-1) ?? "", template: { containers: [{ env: w.app.env ? w.app.env.map((name) => ({ name, value: "x" })) : w.app.given?.vaultKey ? [{ name: "PURSER_AZURE_VAULT_KEY", value: w.app.given.vaultKey.value }] : [] }] }, configuration: { secrets: Object.entries(w.app.given?.keyUrls?.value ?? {}).map(([name, keyVaultUrl]) => ({ name, keyVaultUrl })), ingress: { fqdn: "purser.made-up.swedencentral.azurecontainerapps.io" } } } });
   if ((m = /revisions\/([^/]+)\/deactivate$/.exec(path))) { w.app.revisions[m[1]].active = false; done(); }
   if ((m = /revisions\/([^/]+)\/replicas$/.exec(path))) {
     const r = w.app.revisions[m[1]];
