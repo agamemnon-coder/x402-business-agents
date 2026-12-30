@@ -43,6 +43,14 @@ Ministry's validation, FA(3), and fetching invoices from KSeF itself (that needs
 and the KSeF API: planned, not built). Fixture: `fixtures/ksef/handcrafted-fa2-invoice.xml` (made by hand, labelled);
 tests: `test/einvoice-intake.test.ts`.
 
+## A PDF inside that is on file already
+
+Of a file inside an e-invoice only the SHA-256 is taken. Where a document with that hash is on file, the e-invoice is a
+second copy of that bill: blocked as a `duplicate`, whatever number, date or amount it names, on arrival and on every later
+check (`src/ap/pdfInside.ts`, `test/ubl-pdf-inside.test.ts`). A paper that was filed and is no bill, such as a supplier's
+general terms, makes no copy. Not covered: the PDF on its own, filed after the e-invoice it is inside of. It is compared
+as any bill, by its number, supplier, amount and date.
+
 ## Fixtures and tests
 
 - `fixtures/peppol/handcrafted-*.xml` are **handcrafted** test files, labelled so in each file: a clean BIS 3.0 invoice and credit note from a supplier on file in the test world, and two attack files (an XXE external entity and entity expansion).

@@ -92,6 +92,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   ],
   "finding.duplicate": [
     ["^(\\S+) is the same invoice (\\S+) from ([\\s\\S]+) \\(([a-z ]+)\\); a second copy is never paid$", "$1 is dezelfde factuur $2 van $3 (⟦$4⟧); een tweede exemplaar wordt nooit betaald"],
+    ["^the PDF inside this file is on file already \\((.+)\\): this is a copy of it, and a second copy is never paid$", "de pdf in dit bestand heb je al ($1): dit is daar een kopie van, en een tweede exemplaar wordt nooit betaald"],
     ["^this file was made by Purser from the supplier's invoice \\((.+)\\), for the bookkeeping; a second copy is never paid$", "dit bestand is door Purser gemaakt uit de factuur van de leverancier ($1), voor de boekhouding; een tweede exemplaar wordt nooit betaald"],
     ["^([\\s\\S]+); a second copy is never paid$", "⟦$1⟧; een tweede exemplaar wordt nooit betaald"],
   ],

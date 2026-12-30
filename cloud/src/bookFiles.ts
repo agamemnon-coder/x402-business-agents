@@ -124,8 +124,10 @@ const said = (l: LeftOut): LeftSaid => JSON.parse(leftOutHeader(l) ?? "{}") as L
 /** Whose the left-out bills are, for the page: "Supplier, number" by id, only for the ids it shows. */
 async function namesFor(db: TenantDb, left: LeftSaid): Promise<Record<string, string>> {
   const ids = [...new Set(Object.values(left).flatMap((x) => x.ids))].filter((id) => !/^\d+$/.test(id));
-  if (!ids.length) return {};
-  return Object.fromEntries((await db.select<{ id: string; vendor: string; invoice_no: string }>("invoices", { id: { in: ids } })).map((r) => [r.id, [r.vendor, r.invoice_no].filter(Boolean).join(", ")]));
+  const rows: { id: string; vendor: string; invoice_no: string }[] = [];
+  // D1 takes 100 values a statement, the company's id among them.
+  for (let i = 0; i < ids.length; i += 90) rows.push(...await db.select<(typeof rows)[number]>("invoices", { id: { in: ids.slice(i, i + 90) } }));
+  return Object.fromEntries(rows.map((r) => [r.id, [r.vendor, r.invoice_no].filter(Boolean).join(", ")]));
 }
 
 /** Suppliers whose code the page asks for at once: the rest after these are saved. */

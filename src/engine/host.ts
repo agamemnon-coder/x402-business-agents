@@ -34,6 +34,7 @@ import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/s
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { acceptCreditNote, creditCounts, creditUnverified } from "../ap/credits.js";
+import { creditNow, heldByCredit } from "../ap/fraudFacts.js";
 import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
@@ -581,6 +582,8 @@ export interface InvoiceView {
    * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
    */
   hold?: HoldAsked & { refusal: string | null };
+  /** 30 Dec 2026: credit notes that still hold this bill though a person refused one, or corrected it so that it names this bill no more: which, and when. */
+  credited_by?: { id: string; is: "refused" | "corrected"; at: string }[];
   /**
    * 22 Dec 2026: the supplier says it collects this bill itself, and no person released that: its words, and the latest
    * notice (a release is of exactly that one). Also on an invoice that waits for its signature, where the mail came later.
@@ -615,7 +618,8 @@ export interface InvoiceView {
   outside?: OutsideView;
   /** 22 Dec 2026: a credit note, and the number of the invoice it credits ("" when it names none). Its amounts are money owed back: shown and added as a minus, never paid. */
   /** accepted: when a person accepted it (src/ap/credits.ts); can: whether a person can accept it now. */
-  credit_note?: { of: string; accepted: string | null; can: boolean };
+  /** holds: the bills that wait because of it; refusing it ends none of those waits. */
+  credit_note?: { of: string; accepted: string | null; can: boolean; holds?: string[] };
   /**
    * 22 Dec 2026 (src/ap/correct.ts): what a person may do about the reading, and did. can: it may be corrected now; unread:
    * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
@@ -1479,6 +1483,7 @@ export class EngineHost {
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv)),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
+      ...((c) => (c.length ? { credited_by: c } : {}))(HELD.has(inv.status) ? inv.findings.flatMap((f) => (f.code === "credited_by_note" && f.of && !f.cleared ? creditNow(this.deps.db, inv.id, f.of) ?? [] : [])) : []),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv, links)),
@@ -1487,7 +1492,7 @@ export class EngineHost {
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(inv.status === "needs_vendor" && !inv.unopened ? { new_supplier: this.newSupplierOf(inv, held) } : {}),
       ...(this.deps.sandbox && !inv.unopened && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
-      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "", accepted: creditCounts(inv) ? inv.credit_accepted_at : null, can: creditUnverified(inv) && !inv.unopened } } : {}),
+      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "", accepted: creditCounts(inv) ? inv.credit_accepted_at : null, can: creditUnverified(inv) && !inv.unopened, ...((h) => (h.length ? { holds: h } : {}))(heldByCredit(this.deps.db, inv.id)) } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
       ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),

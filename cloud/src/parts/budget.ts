@@ -49,8 +49,8 @@ export const PORTAL_BUDGET = {
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
-    // 30 December 2026 (was 62,400): the question about a credit note, and a booked bill as a UBL file.
-    invoiceView: 62_600, suppliersView: 17_000, payeeView: 16_000,
+    // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
+    invoiceView: 62_900, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same
