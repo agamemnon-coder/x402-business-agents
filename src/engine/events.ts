@@ -170,6 +170,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.quarantine_kept": NONE,
   "ap.email_attachments_capped": NONE,
   "ap.email_without_pdf": NONE,
+  "ap.einvoice_beside_pdf": copy("invoice_id"),
   "payee.add_requested": copy("currency"),
   "payee.add_verified": NONE,
   "payee.add_closed": NONE,
