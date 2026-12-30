@@ -131,7 +131,7 @@ rect.ink,path.ink{fill:var(--ink)}rect.grey{fill:var(--edge)}rect.red,path.red{f
 details{margin-top:14px}summary{cursor:pointer;color:var(--teal-t);font-weight:600;font-size:15px;min-height:44px;display:inline-flex;align-items:center}summary:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:4px}
 .wide{overflow-x:auto;background:var(--sheet);border:1px solid var(--line);border-radius:14px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:8px 14px;white-space:nowrap}th{font-weight:600;color:var(--soft);white-space:normal;vertical-align:bottom}th:first-child,td:first-child,td.gap{text-align:left}td.gap{color:var(--soft)}tbody tr{border-top:1px solid var(--line)}
 footer{margin-top:52px;color:var(--soft);font-size:14px}footer p{max-width:72ch}
-@media(max-width:640px){main{padding:22px 16px 48px}.two{grid-template-columns:1fr;gap:12px}.trick{grid-template-columns:minmax(0,1fr)}.trick .fig{padding-top:6px}.card,.list>li{padding-left:16px;padding-right:16px}h2{margin-top:44px}th,td{padding:8px 7px;font-size:13px}td{white-space:normal}td:first-child{min-width:52px}}
+@media(max-width:640px){main{padding:22px 16px 48px}.two{grid-template-columns:1fr;gap:12px}.trick{grid-template-columns:minmax(0,1fr)}.trick .fig{padding-top:6px}.card,.list>li{padding-left:16px;padding-right:16px}h2{margin-top:44px}th,td{padding:8px 7px;font-size:13px}td{white-space:normal}td span{white-space:nowrap}}
 @media(forced-colors:active){rect,path.red,i{forced-color-adjust:none}}`;
 
 export const labHeaders = (nonce: string): Record<string, string> => ({
@@ -195,9 +195,9 @@ ${unknown ? `<p class="small">${are(unknown, "invoice got", "invoices got")} no 
 <section class="card"><h3>Honest held for nothing</h3><p class="small">Share of the honest ones with an answer, 0 to 100%</p>${trend(nights, (e) => count(e.sent, "honest"), (c) => c.seen + c.other, "Share of the honest invoices that were held for nothing")}${axis}</section></div>
 <p class="small">A cross under the line is a night without figures.</p>
 <details><summary>Every night in figures</summary><div class="wide"><table><thead><tr><th scope="col">Night</th><th scope="col">Forged</th><th scope="col">Got through</th><th scope="col">Honest</th><th scope="col">Held</th><th scope="col">No answer</th></tr></thead><tbody>${nights.filter((n) => n.night <= dueNight(now) || n.start || n.end || n.broken).map((n) => {
-    if (!n.end?.sent.length) return `<tr><td>${shortDay(n.night)}</td><td colspan="5" class="gap">${n.broken ? "the record cannot be read" : n.end ? "nothing was measured" : n.start ? "began, and no end on record" : "did not run"}</td></tr>`;
+    if (!n.end?.sent.length) return `<tr><td><span>${shortDay(n.night)}</span></td><td colspan="5" class="gap">${n.broken ? "the record cannot be read" : n.end ? "nothing was measured" : n.start ? "began, and no end on record" : "did not run"}</td></tr>`;
     const f = count(n.end.sent, "forged"), h = count(n.end.sent, "honest"), of = (c: Count, bad: number): string => (known(c) ? String(bad) : c.sent ? "not known" : "none sent");
-    return `<tr><td>${shortDay(n.night)}${n.end.result === "cut_short" ? ", cut short" : ""}</td><td>${f.sent}</td><td>${of(f, f.passed)}</td><td>${h.sent}</td><td>${of(h, h.seen + h.other)}</td><td>${f.unknown + h.unknown}</td></tr>`;
+    return `<tr><td><span>${shortDay(n.night)}</span>${n.end.result === "cut_short" ? ", cut short" : ""}</td><td>${f.sent}</td><td>${of(f, f.passed)}</td><td>${h.sent}</td><td>${of(h, h.seen + h.other)}</td><td>${f.unknown + h.unknown}</td></tr>`;
   }).join("")}</tbody></table></div></details>
 
 <h2>Each kind of trick</h2><p class="lead">Last time, and over all nights on this page.</p><ul class="parts key"><li><i class="ink"></i>stopped for what it was</li><li><i class="grey"></i>stopped for another reason</li><li><i class="red"></i>got through</li></ul><ul class="list">${tricks}</ul>

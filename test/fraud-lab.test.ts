@@ -360,7 +360,7 @@ describe("the page", () => {
       expect(h1(html)).toBe("All 10 forged invoices were stopped, and 10 of 10 honest ones were held for nothing.");
       expect(html).toMatch(/record cannot be read.*It is not counted\. The figures below are of 29 December 2026/s);
       expect(html.match(/30 Dec: no figures/g)).toHaveLength(2);
-      expect(html).toContain("<td>30 Dec</td><td colspan=\"5\" class=\"gap\">the record cannot be read</td>");
+      expect(html).toContain("<td><span>30 Dec</span></td><td colspan=\"5\" class=\"gap\">the record cannot be read</td>");
       expect(html).not.toContain("aaaaaaaaaaaaaaaa");
       // Every trick is counted over one night.
       expect(new Set([...html.matchAll(/<span>(\d+ nights?):/g)].map((m) => m[1]))).toEqual(new Set(["1 night"]));
