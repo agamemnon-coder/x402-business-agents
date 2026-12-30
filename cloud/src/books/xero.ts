@@ -8,8 +8,17 @@
 // No second bill for one invoice in one organisation: books_pushes says, per organisation, what was sent, and is written
 // before the bill goes. After a sending whose answer is not known, Purser first looks at Xero for a bill with that number of
 // that supplier and only sends again when there is none. Only one with the same amount and currency counts as arrived; one
-// with another amount is not sent beside it and not taken for it, but shown with both amounts, for a person to decide. Xero's own Idempotency-Key helps for minutes only: it keeps a key
-// 6 minutes from the first call (developer.xero.com/documentation/guides/idempotent-requests/idempotency, read 30 Dec 2026).
+// with another amount is not sent beside it and not taken for it, but shown with both amounts, for a person to decide.
+// Xero's own Idempotency-Key helps for minutes only: it keeps a key 6 minutes from the first call
+// (developer.xero.com/documentation/guides/idempotent-requests/idempotency, read 30 Dec 2026).
+//
+// A bill that was in a file for Xero (../bookFiles.ts) may be there through that file: it is looked up the same way before
+// anything else is done with it. Found, it counts as arrived; not found, it is not sent but named with the day of the file,
+// because Purser cannot know whether the file is still to be imported. A person decides: the file, or these bills here after
+// all, which is a call that names them one by one. A file of everything as journals leaves no bill to find, and says so.
+//
+// Accepted credit notes do not go this way: they are named, and the file for Xero takes them.
+//
 // What this does not do: a bill somebody typed into Xero by hand is not found at a first sending, and one whose number or
 // supplier was changed in Xero is not found after a lost answer. The draft is for a person to check.
 //
@@ -30,7 +39,8 @@
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
 import { MESSAGES } from "../../../src/ui/i18n.js";
-import { billLine, bookedBills, type BookedBill } from "../bookCodes.js";
+import { billLine, bookedBills, type BookedBill, ledgerOf } from "../bookCodes.js";
+import { filesHolding, type HeldIn } from "../bookFiles.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
 import type { Sql } from "../store.js";
@@ -38,8 +48,12 @@ import { TenantDb, WriteConflict } from "../tenant.js";
 
 const API = "https://api.xero.com";
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Bills per push: one request each, or two after a lost answer: under Xero's 60 calls a minute per organisation. */
+/** Bills per push: one request each, or two after a lost answer: with the look-ups below, under Xero's 60 calls a minute per organisation. */
 export const XERO_PUSH_MAX = 25;
+/** Look-ups per push for bills that were in a file, and how many bills go in one. */
+const FILE_LOOKS = 8, FILE_LOOK_BILLS = 25;
+/** Bills one call may name as "send these after all": what one push can look up. */
+export const XERO_AFTER_ALL_MAX = FILE_LOOKS * FILE_LOOK_BILLS;
 
 interface XeroConnection { id: string; tenantId: string; tenantType?: unknown; authEventId?: unknown; updatedDateUtc?: unknown }
 /** Every connection of the person this token is of to Purser's app (GET /connections); null: Xero did not say. */
@@ -108,6 +122,13 @@ export interface XeroPushResult {
   other_amount: { invoice_id: string; xero_invoice_id: string; in_purser: string; in_xero: string }[];
   /** Bills not sent because Purser still holds them (../connections.ts bills): named, so nobody takes the push for the whole. */
   held: string[];
+  /**
+   * Bills not sent because an earlier file for Xero held them and Xero has no such bill: the newest file and when it was made.
+   * `journals`: that file had the purchases as journals, so Xero shows no bill even when it was imported.
+   */
+  in_file: ({ invoice_id: string } & HeldIn)[];
+  /** Accepted credit notes: never sent here, the file for Xero takes them. */
+  credits: string[];
   /** Invoices left for the next push (more than XERO_PUSH_MAX, or Xero asked to slow down). */
   remaining: number;
   /** Bills not sent because a line has no code yet (GET /v1/books/codes, `needs`). */
@@ -125,34 +146,60 @@ const GONE = new Set<unknown>(["DELETED", "VOIDED"]);
 const centsOf = (b: BookedBill) => b.lines.reduce((n, l) => n + l.net_cents + l.vat_cents, 0);
 const money = (currency: unknown, amount: unknown) => `${String(currency ?? "?").slice(0, 3)} ${typeof amount === "number" ? amount.toFixed(2) : "?"}`;
 
+type Call = (path: string, init?: RequestInit) => Promise<Response>;
+/** The number a bill has at Xero; from a file also with its supplier or its id behind it (../connections.ts numbersApart). */
+const numbersOf = (b: BookedBill, filed: boolean): string[] => [b.invoice_no, ...(filed ? [`${b.invoice_no} (${b.vendor})`, `${b.invoice_no} (${b.id})`] : [])].map((n) => clean(n, 255));
+/** InvoiceNumbers takes a list between commas: a bill with a comma in a number is asked for by itself, by the number's longest plain part. */
+const plain = (b: BookedBill, filed: boolean): boolean => !numbersOf(b, filed).some((n) => n.includes(","));
+
 /**
- * The bill Xero already holds for this invoice: the same number, of the same supplier, for the same amount in the same
- * currency. `id` null: there is none. `other`: one that stands there with another amount. "away": Xero did not say;
- * "unsure": it said too much to be sure. Then nothing is sent. The number is the supplier's own text: it goes as one
- * encoded parameter, never into Xero's filter language, and what comes back is compared here.
+ * What Xero has under these bills' numbers; null: it did not say. A number is the supplier's own text: it goes as part of one
+ * encoded parameter, never into Xero's filter language, and what comes back is compared in billIn.
  */
-async function billAtXero(call: (path: string, init?: RequestInit) => Promise<Response>, b: BookedBill): Promise<{ id: string | null; other?: XeroInvoice } | "away" | "unsure"> {
-  const no = clean(b.invoice_no, 255), vendor = clean(b.vendor, 255) || "Unknown supplier";
-  // InvoiceNumbers takes a list between commas: a number with a comma in it is searched by its longest plain part instead.
-  const by = no.includes(",") ? `SearchTerm=${encodeURIComponent(no.split(/[^A-Za-z0-9]+/).sort((x, y) => y.length - x.length)[0] ?? "")}` : `InvoiceNumbers=${encodeURIComponent(no)}`;
+async function askXero(call: Call, bills: readonly BookedBill[], filed: boolean): Promise<XeroInvoice[] | null> {
+  const by = bills.every((b) => plain(b, filed)) ? `InvoiceNumbers=${encodeURIComponent(bills.flatMap((b) => numbersOf(b, filed)).filter(Boolean).join(","))}`
+    : `SearchTerm=${encodeURIComponent(clean(bills[0]!.invoice_no, 255).split(/[^A-Za-z0-9]+/).sort((x, y) => y.length - x.length)[0] ?? "")}`;
   const res = await call(`/api.xro/2.0/Invoices?${by}&summaryOnly=true&page=1`).catch(() => null);
   const list = res?.ok ? ((await res.json().catch(() => null)) as { Invoices?: XeroInvoice[] } | null)?.Invoices : null;
-  if (!Array.isArray(list)) return "away";
-  const found = list.filter((x) => x.Type === "ACCPAY" && x.InvoiceNumber === no && typeof x.InvoiceID === "string" && GUID.test(x.InvoiceID) && typeof x.Contact?.Name === "string" && sameName(x.Contact.Name, vendor));
-  if (!found.length && list.length >= LOOK_PAGE) return "unsure";
+  return Array.isArray(list) ? list : null;
+}
+
+/**
+ * The bill Xero already holds for this invoice: the same number, of the same supplier, for the same amount in the same
+ * currency. `id` null: there is none. `other`: one that stands there with another amount. "unsure": Xero said too much to be
+ * sure. Then nothing is sent.
+ */
+function billIn(list: readonly XeroInvoice[], b: BookedBill, filed: boolean): { id: string | null; other?: XeroInvoice } | "unsure" {
+  const no = numbersOf(b, filed), vendor = clean(b.vendor, 255) || "Unknown supplier";
+  const found = list.filter((x) => x.Type === "ACCPAY" && typeof x.InvoiceNumber === "string" && no.includes(x.InvoiceNumber) && typeof x.InvoiceID === "string" && GUID.test(x.InvoiceID) && typeof x.Contact?.Name === "string" && sameName(x.Contact.Name, vendor));
   const same = found.filter((x) => x.CurrencyCode === b.currency && typeof x.Total === "number" && Math.round(x.Total * 100) === centsOf(b));
   // One a person deleted in Xero did arrive: it is not sent again behind their back. One with another amount that they
   // deleted is their decision made: this one may go.
   const at = same.find((x) => !GONE.has(x.Status)) ?? same[0], other = found.find((x) => !GONE.has(x.Status));
+  if (!at && list.length >= LOOK_PAGE) return "unsure";
   return at ? { id: at.InvoiceID as string } : { id: null, ...(other ? { other } : {}) };
+}
+
+/** The bills of earlier files in look-ups of a safe length: up to 25 in one, and one with a comma in its number alone. */
+function inLooks(bills: readonly BookedBill[]): BookedBill[][] {
+  const out: BookedBill[][] = [];
+  let length = 0;
+  for (const b of bills) {
+    const n = encodeURIComponent(numbersOf(b, true).join(",")).length, last = out.at(-1);
+    if (last && plain(b, true) && plain(last[0]!, true) && last.length < FILE_LOOK_BILLS && length + n <= 4_000) { last.push(b); length += n; } else { out.push([b]); length = n; }
+  }
+  return out;
 }
 
 /**
  * Sends the company's supplier invoices that its connected Xero organisation does not hold yet (issued between `from` and
  * `to` when given) as draft bills. Stops when Xero refuses the connection, asks to slow down or does not answer a look-up
- * (the rest wait for the next push).
+ * (the rest wait for the next push). Bills no file held go first, so that one waiting for a person's choice never holds up another.
+ *
+ * `afterAll`: the bills of an earlier file a person wants sent here after all. Then only those are sent, each looked up first;
+ * an id that is not such a bill of this company changes nothing.
  */
-export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: string; by: string; from: string | null; to: string | null; now: Date }): Promise<XeroPushResult> {
+export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: string; by: string; from: string | null; to: string | null; afterAll?: readonly string[]; now: Date }): Promise<XeroPushResult> {
   const tok = await accessToken(sql, a.tenantId, "xero", env, a.now);
   const org = tok.account;
   if (!org || !GUID.test(org)) throw new ConnectRefused(409, "the connected Xero organisation is not known; disconnect and connect Xero again");
@@ -163,14 +210,15 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   const rows = await db.select<Row>("books_pushes", { provider: "xero", organisation: { in: [org, ""] } });
   const mine = new Map(rows.filter((r) => r.organisation === org).map((r) => [r.invoice_id, r])), before = new Set(rows.filter((r) => r.organisation === "").map((r) => r.invoice_id));
   const isDone = (id: string) => !!mine.get(id)?.remote_id;
-  const { bills: all, needs, held } = await bookedBills(db, a.from, a.to);
+  const ledger = await ledgerOf(db), [{ bills: all, credits, needs, held }, files] = await Promise.all([bookedBills(db, a.from, a.to, { ledger }), filesHolding(db, "xero", ledger)]);
   const todo = all.filter((b) => !isDone(b.id));
-  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], other_amount: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
+  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], other_amount: [], in_file: [], credits: credits.map((b) => b.id), remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
   const key = (id: string) => ({ provider: "xero", organisation: org, invoice_id: id });
   const no = (id: string, why: Why) => out.failed.push({ invoice_id: id, reason: MESSAGES.en[`cs.conn.xero_why.${why}`], why });
-  let i = 0;
-  for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
-    const b = todo[i]!, row = mine.get(b.id);
+  const differs = (b: BookedBill, x: XeroInvoice) => out.other_amount.push({ invoice_id: b.id, xero_invoice_id: x.InvoiceID as string, in_purser: money(b.currency, centsOf(b) / 100), in_xero: money(x.CurrencyCode, x.Total) });
+  /** Sends one bill; false: Xero takes no more now. `looked`: it was looked up already, and is not there. */
+  const send = async (b: BookedBill, looked: boolean): Promise<boolean> => {
+    const row = mine.get(b.id);
     // The sending's own moment, kept before it goes: a retry after a lost answer carries the same key, one after a refusal a new one.
     let sent = row?.pushed_at ?? at;
     const lost = !!row && row.remote_id === null;
@@ -184,19 +232,12 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
       sent = at;
       taken = (await db.change(db.update("books_pushes", { ...key(b.id), remote_id: "", pushed_at: row.pushed_at }, { remote_id: null, pushed_at: at, pushed_by: a.by }))) === 1;
     }
-    if (!taken) { no(b.id, "taken"); continue; }
-    if (lost || (!row && before.has(b.id))) {
-      const there = await billAtXero(call, b);
-      if (typeof there === "string") {
-        no(b.id, "unseen");
-        if (there === "unsure") continue;
-        i++; break;
-      }
-      if (there.id) { await isIn(there.id); out.already++; continue; }
-      if (there.other) {
-        out.other_amount.push({ invoice_id: b.id, xero_invoice_id: there.other.InvoiceID as string, in_purser: money(b.currency, centsOf(b) / 100), in_xero: money(there.other.CurrencyCode, there.other.Total) });
-        continue;
-      }
+    if (!taken) { no(b.id, "taken"); return true; }
+    if (!looked && (lost || (!row && before.has(b.id)))) {
+      const list = await askXero(call, [b], false), there = list && billIn(list, b, false);
+      if (!there || there === "unsure") { no(b.id, "unseen"); return !!there; }
+      if (there.id) { await isIn(there.id); out.already++; return true; }
+      if (there.other) { differs(b, there.other); return true; }
     }
     let res: Response;
     try {
@@ -206,25 +247,50 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
       });
     } catch {
       no(b.id, "no_answer");
-      continue;
+      return true;
     }
-    if (res.status === 401 || res.status === 403) { await refused(); no(b.id, "refused"); i++; break; }
-    if (res.status === 429) { await refused(); no(b.id, "slow"); i++; break; }
+    if (res.status === 401 || res.status === 403) { await refused(); no(b.id, "refused"); return false; }
+    if (res.status === 429) { await refused(); no(b.id, "slow"); return false; }
     const j = (await res.json().catch(() => ({}))) as { Invoices?: { InvoiceID?: unknown; StatusAttributeString?: unknown; ValidationErrors?: { Message?: unknown }[] }[]; Elements?: { ValidationErrors?: { Message?: unknown }[] }[]; Message?: unknown };
     const inv = j.Invoices?.[0];
     const id = typeof inv?.InvoiceID === "string" && GUID.test(inv.InvoiceID) && inv.StatusAttributeString !== "ERROR" ? inv.InvoiceID : null;
     if (res.ok && id) {
       await isIn(id);
       out.pushed.push({ invoice_id: b.id, xero_invoice_id: id });
-      continue;
+      return true;
     }
     const errs = [...(inv?.ValidationErrors ?? []), ...(j.Elements?.[0]?.ValidationErrors ?? [])].map((v) => (typeof v.Message === "string" ? clean(v.Message) : "")).filter(Boolean);
     // Refused for what it says: it did not arrive. Any other answer leaves that open, and the next try looks first.
     if (errs.length) await refused();
     if (errs.length) out.failed.push({ invoice_id: b.id, reason: `Xero: ${errs.slice(0, 3).join("; ")}` });
     else no(b.id, "no_answer");
+    return true;
+  };
+  /** A bill of an earlier file that is at Xero: it arrived, without a sending from here. */
+  const arrived = async (b: BookedBill, remote_id: string) => {
+    if (mine.has(b.id)) await db.change(db.update("books_pushes", key(b.id), { remote_id }));
+    else try { await db.apply([db.insert("books_pushes", { ...key(b.id), remote_id, pushed_at: at, pushed_by: a.by })]); } catch (e) { if (!(e instanceof WriteConflict)) throw e; }
+    out.already++;
+  };
+  const chosen = a.afterAll && new Set(a.afterAll);
+  let done = 0, sending = 0, open = true;
+  for (const b of chosen ? [] : todo.filter((x) => !files.has(x.id)).slice(0, XERO_PUSH_MAX)) { if (!open) break; done++; sending++; open = await send(b, false); }
+  for (const some of inLooks(todo.filter((b) => files.has(b.id) && (!chosen || chosen.has(b.id)))).slice(0, FILE_LOOKS)) {
+    if (!open || (chosen && sending >= XERO_PUSH_MAX)) break;
+    const list = await askXero(call, some, true);
+    if (!list) { done++; no(some[0]!.id, "unseen"); break; }
+    for (const b of some) {
+      if (!open) break;
+      const there = billIn(list, b, true);
+      if (there !== "unsure" && !there.id && !there.other && chosen && sending >= XERO_PUSH_MAX) continue;
+      done++;
+      if (there === "unsure") no(b.id, "unseen");
+      else if (there.id) await arrived(b, there.id);
+      else if (there.other) differs(b, there.other);
+      else if (chosen) { sending++; open = await send(b, true); } else out.in_file.push({ invoice_id: b.id, ...files.get(b.id)! });
+    }
   }
-  out.remaining = todo.length - i;
-  logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, held: out.held.length, remaining: out.remaining }, a.now);
+  out.remaining = todo.length - done;
+  logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, held: out.held.length, in_file: out.in_file.length, remaining: out.remaining }, a.now);
   return out;
 }

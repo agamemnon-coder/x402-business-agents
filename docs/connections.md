@@ -161,7 +161,12 @@ owner, the accountant or the AP clerk, signed in) makes a file; everyone who may
 - The default is what no earlier file for the same package held. A period (issue day for bills, posting day for journals)
   leaves that out too, unless a person ticks that it goes in again, for a file that was never imported. A bill that went along
   as a bill is not in a later "all" for that package, nor the other way round; what went to Xero through its link is not in
-  Xero's file.
+  Xero's file, not even with that tick.
+- The other way round, the link does not send a bill that was in a file for Xero (`bills` or `all`). It looks at Xero for the
+  bill first. Found, it counts as arrived. Not found, it is named with the day of the file, and a person chooses: import that
+  file, or send exactly these bills through the link after all (`after_all`) and leave the file. Purchases that went as
+  journals are no bills in Xero, so there Purser cannot see whether the file was imported, and says so. The link sends no
+  credit notes: it names them, and the file takes them.
 - Every file is kept as a record (`book_exports`): who, when, what was in it by id, and its SHA-256. Asked for again it is made
   from the same ledger entries and handed out only when it is the same to the byte; otherwise the answer is that it changed.
 - Purser does not see what happened in the package. Two packages, or two administrations in one package, are kept apart by

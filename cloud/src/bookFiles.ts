@@ -12,6 +12,7 @@
 // made from the same ledger entries, and handed out only when it is byte for byte the same; otherwise the answer says it changed.
 import { z } from "zod";
 import type { Caller } from "./auth.js";
+import type { LedgerEntryIn } from "./chains.js";
 import { bookedBills, booksPerson, type JournalKey, ledgerOf, type PackageCodes, packageCodes, purchaseEntries, standingAccruals } from "./bookCodes.js";
 import { billsCsv, CSV_FORMATS, type CsvFile, type CsvFormat, journalsCsv, type LeftOut, leftOutHeader } from "./connections.js";
 import { canUbl, ublZip, ZIP_DOCS } from "./bookUbl.js";
@@ -62,6 +63,19 @@ async function handedOver(db: TenantDb, format: FileFormat): Promise<{ bills: Ma
   return { bills, entries, files: rows.length };
 }
 
+/** An earlier file that holds a purchase: its number, when it was made, and whether it had the purchases as journals. */
+export interface HeldIn { file: number; made_at: string; journals: boolean }
+
+/** Every bill and credit note that was in a file for this package, as a bill or by its ledger entry, with the newest such file. */
+export async function filesHolding(db: TenantDb, format: FileFormat, ledger: LedgerEntryIn[]): Promise<Map<string, HeldIn>> {
+  const rows = await db.select<Row>("book_exports", { format }, { order: ["n"] }), bought = rows.length ? purchaseEntries(ledger) : new Map<number, string>(), out = new Map<string, HeldIn>();
+  for (const r of rows) {
+    const i = itemsOf(r), at: HeldIn = { file: r.n, made_at: r.at, journals: r.what !== "bills" };
+    for (const id of [...Object.keys(i.b), ...i.e.flatMap((n) => bought.get(n) ?? [])]) out.set(id, at);
+  }
+  return out;
+}
+
 /** The journal this file goes into, where the package refuses a row without its code (Exact's template marks it as required). */
 const journalOf = (a: Pick<MakeFile, "format" | "what">): JournalKey | null => (a.format !== "exact" ? null : a.what === "bills" ? "purchase" : "memorial");
 
@@ -76,13 +90,16 @@ export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFi
   const bought = purchaseEntries(ledger), standing = standingAccruals(ledger), again = a.again === true, from = a.from ?? null, to = a.to ?? null;
   // A bill that went along inside a whole ledger is with the package as much as one that went along as a bill.
   const inJournal = new Set([...had.entries].flatMap((n) => bought.get(n) ?? []));
-  // What went to Xero through the link (./books/xero.ts) is there as well; '' is one Xero refused.
+  // What went to Xero through the link (./books/xero.ts) is there as well, also when a person asks for an earlier file's bills
+  // again; '' is one Xero refused.
   const linked = new Set(a.format === "xero" ? (await db.select<{ invoice_id: string; remote_id: string | null }>("books_pushes", { provider: "xero" })).filter((r) => r.remote_id !== "").map((r) => r.invoice_id) : []), sent = new Set<string>();
   const formless = new Set<string>(), before = new Set<string>(), changed = new Set<string>();
-  const known = (id: string): boolean => { if (linked.has(id)) { sent.add(id); return true; } const e = had.bills.get(id); if (e === undefined) return false; (standing.get(id)?.entry_id === e ? before : changed).add(id); return true; };
+  const viaLink = (id: string): boolean => linked.has(id) && !!sent.add(id);
+  const known = (id: string): boolean => { const e = had.bills.get(id); if (e === undefined) return false; (standing.get(id)?.entry_id === e ? before : changed).add(id); return true; };
   let file: CsvFile;
   if (a.what === "bills") {
-    file = await billsCsv(db, csvOf(a.format), from, to, { ledger, bill: (b) => { const seen = known(b.id) || (inJournal.has(b.id) && !!(had.entries.has(b.entry_id) ? before : changed).add(b.id));
+    file = await billsCsv(db, csvOf(a.format), from, to, { ledger, bill: (b) => { if (viaLink(b.id)) return false;
+      const seen = known(b.id) || (inJournal.has(b.id) && !!(had.entries.has(b.entry_id) ? before : changed).add(b.id));
       if (seen && !again) return false;
       if (a.format === "exact" && !codes.supplier(b.vendor)) { nameless.set(b.id, b.vendor); return false; }
       if (a.format === "ubl" && !canUbl(b)) { formless.add(b.id); return false; }
@@ -91,7 +108,7 @@ export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFi
   } else {
     file = await journalsCsv(db, a.format as "xero" | "exact", from, to, a.what === "all" ? "in" : "left_out", { ledger, entry: (n) => {
       const bill = bought.get(n);
-      if (bill !== undefined && a.what === "all" && known(bill)) return again;
+      if (bill !== undefined && a.what === "all") { if (viaLink(bill)) return false; if (known(bill)) return again; }
       if (!had.entries.has(n)) return true;
       if (bill === undefined || a.what === "all") before.add(bill ?? String(n));
       return again;
@@ -100,9 +117,9 @@ export async function planFile(db: TenantDb, a: MakeFile): Promise<{ file: CsvFi
   // Gone from the books, and nothing that said so went along: "all" carries the entry that took a purchase back by itself.
   const last = new Map([...bought].map(([n, id]) => [id, n] as const));
   const gone = a.what === "journals" ? [] : [...had.bills.keys(), ...(a.what === "bills" ? [...inJournal].filter((id) => !had.bills.has(id) && !had.entries.has(last.get(id)!)) : [])].filter((id) => !standing.has(id));
-  if (!again) Object.assign(file.named, { before: [...before].sort(), changed: [...changed].filter((id) => standing.has(id)).sort(), sent: [...sent].sort() } satisfies LeftOut);
+  if (!again) Object.assign(file.named, { before: [...before].sort(), changed: [...changed].filter((id) => standing.has(id)).sort() } satisfies LeftOut);
   if (a.what === "all") { const b = await bookedBills(db, from, to, { ledger }); Object.assign(file.named, { held: b.held, unaccepted: b.unaccepted } satisfies LeftOut); }
-  Object.assign(file.named, { gone: gone.sort(), supplier: [...nameless.keys()], form: [...formless] } satisfies LeftOut);
+  Object.assign(file.named, { sent: [...sent].sort(), gone: gone.sort(), supplier: [...nameless.keys()], form: [...formless] } satisfies LeftOut);
   return { file, first: had.files === 0, asks: { journal: journal && !codes.journal[journal] ? journal : null, suppliers: [...new Set(nameless.values())].sort() } };
 }
 
