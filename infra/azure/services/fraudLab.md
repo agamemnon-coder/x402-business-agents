@@ -82,12 +82,15 @@ Azure's price list for swedencentral, before tax, read on 30 December 2026 (pric
 | AI | 0. With code alone reading there is none. While an AI reads in the sandbox the job sends nothing, unless `costCents` allows a cost, at most 5 US dollars a night |
 
 With the part [`readers`](readers.md) on, an AI reads the lab's invoices too: set `costCents` to more than 50 then, or the lab sends nothing and its page says why.
+**That lasts about two nights.** The lab's company is no pilot, and for such a company an AI is asked to read 40 invoices, and for 5 US dollars, counted over all time; a reading that was not used counts too. At 20 a night the third night is read by code alone, and so is every night after it: the lab then no
+longer measures the readers. The page says how many an AI read. No setting raises that number; a new company for the lab, with a new key, starts again at 40.
 With `costCents` above 0 the job asks the sandbox before each invoice what it has spent, and stops while the dearest single invoice (half a dollar) would still fit. It believes the sandbox's own
 count (`spent_micros` of `GET /v1/engine`); whether that count holds what the readers on Azure cost was not tried.
 
 ## What it does not protect, and what it does not test
 
-- **It stops nothing.** It measures the checks that are there. With the part [`shield`](shield.md) on, Azure is asked about each of its invoices that nothing else holds, below 0.05 euro a night; the page then says so.
+- **It stops nothing.** It measures the checks that are there. With the part [`shield`](shield.md) on, Azure is asked about each of its invoices that nothing else holds, below 0.05 euro a night. The page says how many it looked at, and for how many
+  it gave no answer: those are held, and the headline says how many forged ones were stopped for that alone. This comes from what the sandbox says of each invoice, not from what is switched on.
 - **A fixed list.** The makers of the checks wrote the tricks. Somebody who sees what was stopped does it differently.
 - **Only PDF files with text, through the API.** No scans, photos, e-mails, senders or electronic invoices.
 - **Few suppliers, many invoices.** Two suppliers are on file in a new company, and one of them has a fixed contract, so all of it comes from one. Two invoices that come to almost the same sum look like a copy, and that is
@@ -108,6 +111,8 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
 6. Add `fraudlab` to `AZURE_PARTS`, with `"fraudlab": { "company": "fraud-lab" }` in `AZURE_PARTS_VALUES`, and run **azure-deploy**, `new version`. The run refuses it without the key in the vault, or when the company is not
    among `companies`. The next night is the first.
+
+With `readers` on, set `costCents` too, and expect an AI to read about two nights in all ([What it costs](#what-it-costs)).
 
 A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night the job reads the whole list of the company's invoices, and that list only grows.
 
