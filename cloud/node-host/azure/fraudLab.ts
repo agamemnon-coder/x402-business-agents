@@ -53,8 +53,8 @@ export function labNights(store: NightStore, now: () => Date): () => Promise<rea
   };
 }
 
-export function fraudLabRoute(o: { store: NightStore; now?: () => Date }): Route {
-  const now = o.now ?? (() => new Date()), nights = labNights(o.store, now);
+export function fraudLabRoute(o: { nights: ReturnType<typeof labNights>; now?: () => Date }): Route {
+  const now = o.now ?? (() => new Date()), { nights } = o;
   return { method: "GET", path: LAB_PATH, summary: "How the fraud lab's last night went in this sandbox: forged and honest made-up invoices, what was held and what got through. A page, for everybody; it holds nothing of a company.", need: "public", run: async () => {
     const all = await nights(), nonce = randomToken(16);
     return new Response(labPage({ nights: all, now: now(), nonce }), { status: all ? 200 : 503, headers: { ...labHeaders(nonce), ...(all ? {} : { "retry-after": "60" }) } });
@@ -65,9 +65,9 @@ export function fraudLabRoute(o: { store: NightStore; now?: () => Date }): Route
  * Adds the page to the Worker's routes. Called once, before the first request. `token`: the server's managed identity for
  * https://storage.azure.com/, made before the environment is emptied (../main.ts), since what it is asked with is in there.
  */
-export function startFraudLab(o: { settings: FraudLabSettings; token: TokenSource; fetch?: Fetch; now?: () => Date }): { stop(): Promise<void> } {
-  const route = fraudLabRoute({ store: blobNights({ url: o.settings.records, token: o.token, ...(o.fetch ? { fetch: o.fetch } : {}) }), ...(o.now ? { now: o.now } : {}) });
+export function startFraudLab(o: { settings: FraudLabSettings; token: TokenSource; fetch?: Fetch; now?: () => Date }): { stop(): Promise<void>; /** The nights as the page has them, looked up no more often for whoever else asks (./about.ts). */ nights: ReturnType<typeof labNights> } {
+  const nights = labNights(blobNights({ url: o.settings.records, token: o.token, ...(o.fetch ? { fetch: o.fetch } : {}) }), o.now ?? (() => new Date())), route = fraudLabRoute({ nights, ...(o.now ? { now: o.now } : {}) });
   if (ROUTES.some((r) => r.path === LAB_PATH)) throw new Error("the fraud lab's page is there already");
   ROUTES.push(route);
-  return { stop: async () => { const at = ROUTES.indexOf(route); if (at >= 0) ROUTES.splice(at, 1); } };
+  return { nights, stop: async () => { const at = ROUTES.indexOf(route); if (at >= 0) ROUTES.splice(at, 1); } };
 }

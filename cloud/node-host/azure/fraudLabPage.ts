@@ -44,13 +44,18 @@ const BECAUSE: Record<Why, string> = {
   no_answer: "The sandbox did not answer.", time: "It took too long, and the lab stopped itself.", fault: "Something in the lab itself went wrong.",
 };
 
+/** The night to speak of: one that is there already although it is not due yet, or else the one that is due. */
+export const lastNight = (nights: readonly NightRead[], now: Date): NightRead | undefined => { const due = dueNight(now); return nights.find((x) => x.night > due && (x.start || x.end || x.broken)) ?? nights.find((x) => x.night === due); };
+/** Whether a night that began and has no end may still be at work. */
+export const mayRun = (n: Night, now: Date): boolean => !!n.start && now.getTime() - Date.parse(n.start.at) < MAY_RUN_MS;
+
 /** What became of the night that is due, when it is not simply done; null when it is. */
 export function trouble(nights: readonly NightRead[], now: Date): { head: string; text: string } | null {
-  const due = dueNight(now), n = nights.find((x) => x.night > due && (x.start || x.end || x.broken)) ?? nights.find((x) => x.night === due);
+  const due = dueNight(now), n = lastNight(nights, now);
   if (!n || (!n.start && !n.end && !n.broken)) return { head: "The lab did not run last night", text: `There is no record of the night of ${day(due)}.` };
   if (n.broken) return { head: "Last night's record cannot be read", text: `Something is on record for ${day(n.night)}, and it is not what the lab writes. It is not counted.` };
   if (!n.end) {
-    return now.getTime() - Date.parse(n.start!.at) < MAY_RUN_MS ? { head: "The lab is running now", text: `It began at ${hour(n.start!.at)} UTC. Its figures are here when it is done.` }
+    return mayRun(n, now) ? { head: "The lab is running now", text: `It began at ${hour(n.start!.at)} UTC. Its figures are here when it is done.` }
       : { head: "The lab began last night and did not finish", text: `It began on ${day(n.night)} at ${hour(n.start!.at)} UTC, and nothing was written down after that.` };
   }
   if (n.end.result === "failed") return { head: "The lab could not do its work last night", text: `${BECAUSE[n.end.why!]} Nothing was measured on ${day(n.night)}.` };

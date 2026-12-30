@@ -31,7 +31,7 @@ Azure keeps the public addresses and the load balancer of the environment in a r
 
 ## The parts
 
-Beside the server there are thirteen parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+Beside the server there are fourteen parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
 
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
@@ -46,21 +46,23 @@ Beside the server there are thirteen parts. **All are off.** The first start the
 | 9 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
 | 10 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | Nothing. Name the made-up companies first: of any other nothing is sent, and the invoice waits. No person read Microsoft's terms for it, software did ([what stays open](../infra/azure/services/shield.md#what-was-read-and-where)) |
 | 11 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
-| 12 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 17.66 | Nothing: the run makes its tables before the new server asks it. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
-| 13 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
+| 12 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
+| 13 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 17.66 | Nothing: the run makes its tables before the new server asks it. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
+| 14 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
 
 Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 110 to 165; with all thirteen, 217 to 273. Each page has how its price is made up.
+53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 110 to 165; with all fourteen, 217 to 273. Each page has how its price is made up.
 The backup's was read on 30 December. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose. Then one at a time, each tried
 before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
 the sandbox as it is in that night, so it is also right to have it on before those two, and to look at its page after each.
+The page about the sandbox needs none of the others and can be on from the first day: it says what is on, and what is off.
 The copy of the audit logs late, since from then on nobody is paid while it is away: first everything that pays should run. The ledger of proofs last, for its price.
 
 ### Without the ledger of proofs
 
-It costs more than the twelve others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
+It costs more than the thirteen others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
 
 - the passkey's signature over the exact terms of each payment above the limit, and a [dossier](dossier.md) of each payment that carries the company's signature and that anyone with the company's key checks on a computer of their own;
 - the audit log as a chain of hashes, with signed checkpoints;
@@ -345,7 +347,7 @@ What the parts leave outside that group, and nothing above takes away:
 | `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |
 | `auditCopy` | Nothing. With its database the copy is gone; made anew, it begins with the ledgers as they are then |
 | `evidence` | Nothing. **With the ledger every proof in it is gone for good**: take the companies' files out first. When an owner set the lock against deleting, that one goes first |
-| `monitor`, `events`, `vault` | Nothing but what is said above of the second vault |
+| `monitor`, `events`, `vault`, `about` | Nothing but what is said above of the second vault |
 
 ## Not proven until it has run
 

@@ -69,7 +69,7 @@ export interface AzureMail {
   /** What the Worker is given: where it puts a message for each mail it kept, and the domain it takes mail for. */
   bindings: { INBOX_QUEUE: MailQueue; MAIL_DOMAIN: string };
   /** Starts taking mail. stop(): takes nothing new, and is over when what is under way is done. */
-  start(worker: MailHandlers, b: Bindings): { stop(): Promise<void> };
+  start(worker: MailHandlers, b: Bindings): { stop(): Promise<void>; /** When the hourly look into the drop last got an answer; null: not since this start. */ looked(): number | null };
 }
 
 /** What became of a mail the company has, by its bytes ('queued', 'done', 'refused'), or null. The Worker's email() does not say it. */
@@ -121,8 +121,8 @@ export function azureMail(o: AzureMailOptions): AzureMail {
     start: (worker, b) => {
       const stop = new AbortController(), sql = d1Sql(b.DB);
       const drop = mailDrop({ container: o.settings.container, domain: o.settings.domain, token: o.tokens.storage, email: (m) => worker.email(m, b), known: (company, sha256) => mailKnown(b, company, sha256), clean: cleanNotes(sql, o.now ?? Date.now), ...more });
-      let under: Promise<unknown> | null = null;
-      const sweep = (): void => { under ??= drop.sweep(stop.signal).catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }).finally(() => { under = null; }); };
+      let under: Promise<unknown> | null = null, looked: number | null = null;
+      const sweep = (): void => { under ??= drop.sweep(stop.signal).then(() => { looked = (o.now ?? Date.now)(); }).catch((e: unknown) => { logEvent("error", "mail_drop_not_listed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }).finally(() => { under = null; }); };
       sweep();
       const hourly = setInterval(sweep, SWEEP_MS);
       const engine = (company: string): EngineApi => engineStubs(b.ENGINE as EngineNamespace, placementLookup(sql))(company);
@@ -136,7 +136,7 @@ export function azureMail(o: AzureMailOptions): AzureMail {
           if (done && of) await followed({ sql, engine }, of);
         } }).run(stop.signal),
       ]);
-      return { stop: async () => { stop.abort(); clearInterval(hourly); await Promise.all([both, under]); } };
+      return { looked: () => looked, stop: async () => { stop.abort(); clearInterval(hourly); await Promise.all([both, under]); } };
     },
   };
 }

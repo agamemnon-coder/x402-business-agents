@@ -30,6 +30,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ALL } from "./fakes/azure.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
 import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
+import { IDENTITY } from "./fakes/azureVault.js";
 import { AzureWorld, CHANNEL, SERVICES, SLY, type Service } from "./support/azureWorld.js";
 import { boundProof, ORIGIN, RP, signIn, signInAssertion, stepUpHeaders, type TestCloud } from "./support/cloud.js";
 import { ask as signInOf, consentOf, form, VERIFIER } from "./support/copilotDesk.js";
@@ -468,6 +469,22 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
   it("the lab changed nothing of another company, and paid nothing", async () => {
     expect((await items("/v1/engine/invoices")).filter((i) => /Fraud Lab/i.test(JSON.stringify(i)))).toEqual([]);
     expect(w.strange).toEqual([]);
+  });
+});
+
+describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () => {
+  it("says that every part is on, when the ones with a clock last gave a sign of life, and nothing of the company that was at work all the while", async () => {
+    type State = { running_since: string; parts: { name: string; on: boolean; started: boolean; life: Record<string, unknown> | string | null }[] };
+    const read = async () => { const s = (await at.ask("/v1/azure/state")).json as unknown as State; return { s, life: Object.fromEntries(s.parts.map((p) => [p.name, p.life])) }; };
+    // Looked up once in half a minute: the first look into the drop may not have ended at the first.
+    const { s, life } = await until("a look into the drop", async () => { const r = await read(); return (r.life.mail as { last_look_at: string | null }).last_look_at ? r : null; }, 70_000, 2_000);
+    expect(s.parts.filter((p) => !p.on || !p.started)).toEqual([]);
+    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
+    for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
+      const { status, text } = await at.ask(p);
+      expect([p, status]).toEqual([p, 200]);
+      for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
+    }
   });
 });
 
