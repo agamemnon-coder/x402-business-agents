@@ -102,7 +102,7 @@ const Shape = z.object({
   own_checked: opt(z.boolean()), own_debit: opt(z.object({ says: opt(z.string()) }).nullable()), account_sha256: opt(z.string().refine(isAccountFingerprint)), reading: opt(z.object({ account_sha256: opt(z.string().refine(isAccountFingerprint)), account_token: opt(z.string().regex(ACCOUNT_TOKEN)) })),
 });
 
-/** copied: a practice copy of it was made and is not turned down, so what is left to do is done there (./consoleToday.ts homeCount). */
+/** copied: a practice copy of it was made and is not turned down, so what is left to do is done there, unless this one is held itself (./consoleToday.ts homeCount). */
 export type WithOwn<T> = T & { own?: OwnAnswer & { words: string; copied?: true } };
 /**
  * The invoices with `own` beside those that get an answer, against this company's own list; the others as they came.
@@ -114,9 +114,10 @@ export async function withOwn<T>(db: TenantDb, items: readonly T[], tokens?: (ha
   const bills = items.map((i) => { const r = Shape.safeParse(i); return r.success && r.data.status === "blocked" && r.data.findings.some((f) => f.code === "sandbox_real_iban") ? r.data : null; });
   if (!bills.some(Boolean)) return items.map(asItCame);
   const list = new Map((await db.select<OwnListed & { name_key: string }>("supplier_list", {}, { limit: 1000 })).map((r) => [r.name_key, r] as const));
-  // The practice copies made of these, without those that were turned down.
-  const log = await readLog(db, ["ap.practice_copy"]), { copyOf } = paymentLogOf(log), ids = log.flatMap((r) => (r.subject ? [r.subject] : []));
-  const copied = new Set((ids.length ? await db.select<{ id: string; status: string }>("invoices", { id: { in: ids } }, { limit: 1000 }) : []).filter((r) => r.status !== "rejected").map((r) => copyOf(r.id)));
+  // The practice copies made of these, without those that were turned down; D1 takes 100 values a statement.
+  const log = await readLog(db, ["ap.practice_copy"]), { copyOf } = paymentLogOf(log), here = new Set(bills.map((b) => b?.id)), ids = [...new Set(log.map((r) => r.subject ?? ""))].filter((id) => here.has(copyOf(id) ?? ""));
+  const copied = new Set<string | null>();
+  for (let n = 0; n < ids.length; n += 90) for (const r of await db.select<{ id: string; status: string }>("invoices", { id: { in: ids.slice(n, n + 90) } }, { limit: 90 })) if (r.status !== "rejected") copied.add(copyOf(r.id));
   let marker: ReturnType<TenantDb["accountMarker"]> | undefined;
   const accountOf = (b: (typeof bills)[number]) => b?.account_sha256 ?? b?.reading?.account_token ?? b?.reading?.account_sha256;
   const plain = [...new Set(bills.map(accountOf))].filter((v): v is string => !!v && /^[0-9a-f]{64}$/.test(v));

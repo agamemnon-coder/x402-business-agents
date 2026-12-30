@@ -4,6 +4,7 @@
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ENDS_PER_MINUTE, endFacts, ENOUGH_ID, subjectOf, timesOf, tookOf, type EndFacts } from "../cloud/src/endReport.js";
+import { withOwn } from "../cloud/src/ownInvoice.js";
 import { SECURITY_ROUTES } from "../cloud/src/securityAudit.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { PRICES_READ } from "../src/claude/pricing.js";
@@ -93,6 +94,9 @@ describe("other months", () => {
     const t = await firm([FIVE[2]!, FIVE[3]!, check("AP-6", "no_text"), check("AP-7", "sum_mismatch"), check("AP-8", "sandbox_real_iban", true), check("AP-9", "sandbox_real_iban", true), { id: "AP-10", supplier: "Klaar B.V.", cents: 7_000, end: "ready", checked: 2 }, { id: "AP-11", supplier: "Kopie B.V.", cents: 7_000, end: "ready", checked: 2 }, { id: "AP-12", supplier: "Nieuw B.V.", cents: 7_000, end: "waiting", checked: 3, finding: { code: "new_supplier", level: "wait" } }]);
     const { sql } = c.env, copy = () => sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 900000, '2026-12-28T10:00:00.000Z', 'human', 'ap.practice_copy', 'AP-11', ?, ?, ?)", [t.id, JSON.stringify({ of: "AP-9", by: "x" }), "a".repeat(64), "b".repeat(64)]);
     const home = async () => { const items = (await c.req("GET", "/v1/invoices?limit=200", { key: t.session })).json.items as object[]; return PAGE.homeCount({ scopes: ["admin", "ap"], approves: true }, items); };
+    // Purser looked at it, and only its supplier is not on the list yet: no hold of its own.
+    const set = (patch: object) => sql.run("UPDATE invoices SET body_json = json_patch(body_json, ?) WHERE tenant_id = ? AND id = 'AP-9'", [JSON.stringify(patch), t.id]);
+    await sql.run("UPDATE invoices SET body_json = json_set(body_json, '$.own_checked', json('true'), '$.own_debit', json('null')) WHERE tenant_id = ? AND id = 'AP-9'", [t.id]);
     for (const made of [false, true]) {
       if (made) await copy();
       // AP-9 has a practice copy then, ready to be paid with test money: the copy speaks for it, on both.
@@ -102,6 +106,21 @@ describe("other months", () => {
       expect(Object.values(f.ended).reduce((a, b) => a + b, 0)).toBe(f.invoices.total); expect(row(f, "AP-8")).toMatchObject({ how: "stopped", why: "w_not_checked" });
       expect(saysOf(f, "en")).toBe(`9 invoices. You signed 1, ${made ? 4 : 5} were stopped, 1 waits for you and 2 are ready to pay.`.replace("9 ", made ? "8 " : "9 ")); expect(saysOf(f, "nl")).toContain("2 zijn klaar om te betalen");
     }
+    // Later a second one comes in: the invoice itself is held now, and no copy speaks for that. Both stand there, on Home and in the report.
+    await set({ findings: [{ code: "sandbox_real_iban", level: "review", detail: "made up" }, { code: "duplicate", level: "review", detail: "the same bill as AP-8" }] });
+    const f = await get(t), h = await home();
+    expect(h.held.map((i) => (i as { id: string }).id)).toContain("AP-9"); expect(row(f, "AP-9").how).toBe("stopped"); expect(row(f, "AP-11").how).toBe("ready");
+    expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: 5, waiting: 1, ready: 2, other: 0 }); expect({ stopped: h.held.length, ready: h.ready.length }).toEqual({ stopped: 5, ready: 2 }); expect(f.invoices.total).toBe(9);
+  });
+  it("a company with more than a hundred practice copies: asked for in parts, as D1 takes 100 values a statement", async () => {
+    const own = (id: string): EndBill => ({ id, supplier: `Leverancier ${id}`, cents: 7_000, end: "stopped", checked: 2, own: true, finding: { code: "sandbox_real_iban", level: "review" } }), n = 205;
+    const t = await firm([own("AP-1"), own("AP-2"), ...Array.from({ length: n }, (_, i): EndBill => ({ id: `C-${i}`, supplier: "Kopie B.V.", cents: 7_000, end: "ready", checked: 2 }))]), { sql } = c.env;
+    for (let i = 0; i < n; i++) await sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, '2026-12-28T10:00:00.000Z', 'human', 'ap.practice_copy', ?, ?, ?, ?)", [t.id, 900_000 + i, `C-${i}`, JSON.stringify({ of: "AP-1", by: "x" }), "a".repeat(64), "b".repeat(64)]);
+    let most = 0;
+    const counting = new Proxy(sql, { get: (o, k) => { const f = Reflect.get(o, k) as unknown; return typeof f !== "function" ? f : (q: unknown, p?: unknown) => { if (Array.isArray(p)) most = Math.max(most, p.length); return (f as (...a: unknown[]) => unknown).call(o, q, p); }; } });
+    const items = (await c.req("GET", "/v1/invoices?limit=200", { key: t.session })).json.items as { id: string; status: string }[], mine = ["AP-1", "AP-2"].map((id) => items.find((i) => i.id === id) ?? { id, status: "blocked", findings: [{ code: "sandbox_real_iban", level: "review" }] });
+    const said = await withOwn(new TenantDb(counting, t.id), mine);
+    expect(said.map((i) => i.own?.copied)).toEqual([true, undefined]); expect(most).toBeGreaterThan(80); expect(most).toBeLessThanOrEqual(100);
   });
   it("a payment that lay still after the signature lay still: not Purser's work, and not the person's either", async () => {
     const f = await get(await firm([{ ...FIVE[2]!, begun: 690, paid: 691 }]));

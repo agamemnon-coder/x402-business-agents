@@ -113,6 +113,10 @@ export async function endFacts(db: TenantDb, sql: Sql, now: Date): Promise<EndFa
   const [kept, use, reads, told, tenant] = await Promise.all([newest([...KEEP_EVENTS, "ap.received", "proposal.executing"]), newest(USE_EVENTS),
     db.upTo<{ doc: string; ms: number | null }>("claude_reads", { reader: "claude" }, { order: ["started_at"], desc: true, max: READ_MAX }), readTold(db), sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [db.tenantId])]);
   const log = kept.rows.reverse(), { invoices: all, partial } = await loadInvoices(db, sql, { limit: END_INVOICES, audit: log }), { own, practice } = apart(all), mine = new Set(own.map((i) => i.row.id));
+  const says = new Map((await withOwn(db, all.map((i) => ({ ...(parseJson(i.row.body_json) as object | null ?? {}), id: i.row.id, status: i.status, vendor: i.row.vendor })))).map((i) => [i.id, i.own]));
+  // An invoice that is held itself stands beside its copy that can still be paid, as on Home: two lines, not one.
+  const heldItself = (id: string | null | undefined) => says.get(id ?? "")?.say === "hold";
+  practice.push(...all.filter((i) => i.copy_of && i.status === "ready" && heldItself(i.copy_of) && !practice.includes(i)));
   const rows = await keepRows(db, all, [...own, ...practice], log), at = new Map(all.map((i) => [i.row.id, i]));
   const docOf = (id: string): string | null => { const d = (at.get(id)?.row as { doc_sha256?: string } | undefined)?.doc_sha256; return d && /^[0-9a-f]{64}$/.test(d) ? d.slice(0, 16) : null; };
 
@@ -135,11 +139,10 @@ export async function endFacts(db: TenantDb, sql: Sql, now: Date): Promise<EndFa
     if (of && /^ap\.pay\./.test(a.subject ?? "")) of.payer.push({ ts: a.ts, ms: u.ms });
   }
 
-  // What stands still now, by Home's own rule: a practice copy speaks for the invoice it was made of, a bill to pay at one's own bank and a new supplier are not stopped.
-  const says = new Map((await withOwn(db, all.map((i) => ({ ...(parseJson(i.row.body_json) as object | null ?? {}), id: i.row.id, status: i.status, vendor: i.row.vendor })))).map((i) => [i.id, i.own]));
+  // What stands still now, by Home's own rule: a practice copy speaks for the invoice it was made of unless that one is held itself, a bill to pay at one's own bank and a new supplier are not stopped.
   const copyOf = new Map(all.filter((i) => i.copy_of && i.status !== "rejected").map((i) => [i.copy_of!, i]));
   const howOf = (r: KeepRow): EndRow["how"] => {
-    const i = copyOf.get(r.id) ?? at.get(r.id)!;
+    const i = (heldItself(r.id) ? null : copyOf.get(r.id)) ?? at.get(r.id)!;
     if (!["waiting", "checked", "open"].includes(r.how)) return r.how;
     if (i.status === "ready") return "ready";
     const fresh = i.status === "needs_vendor" && i.findings.every((f) => f.code === "new_supplier" || f.level === "warn" || f.level === "info");

@@ -150,7 +150,7 @@ ${/** How many of the invoices are this person's to act on, and which: to sign f
 const TD_ON=['signed','alone','running','file'];
 function homeCount(m,items,stands){const at=stands||{},sc=m.scopes||[],may=!!m.approves||sc.includes('approve'),own=sc.includes('admin'),work=own||sc.includes('ap');
   const mine=(i)=>{const s=at[i.id];return s==='guard'?own:s==='blocked'?may||own:s==='unfinished'||s==='refused_there'?may||work:may};
-  const wait=items.filter((i)=>i.status==='waiting_cfo'&&!TD_ON.includes(at[i.id])),out=items.filter((i)=>i.status==='waiting_cfo'&&TD_ON.includes(at[i.id])),sign=wait.filter(mine),others=wait.filter((i)=>!mine(i)),held=items.filter((i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!(i.own&&i.own.copied)&&!newSup(i)),fresh=items.filter(newSup),ready=items.filter((i)=>i.status==='ready');
+  const wait=items.filter((i)=>i.status==='waiting_cfo'&&!TD_ON.includes(at[i.id])),out=items.filter((i)=>i.status==='waiting_cfo'&&TD_ON.includes(at[i.id])),sign=wait.filter(mine),others=wait.filter((i)=>!mine(i)),held=items.filter((i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!(i.own&&i.own.copied&&i.own.say!=='hold')&&!newSup(i)),fresh=items.filter(newSup),ready=items.filter((i)=>i.status==='ready');
   const k=sign.length?'sign':work&&held.length?'held':work&&fresh.length?'fresh':work&&ready.length?'ready':null;
   return {may,sign,others,out,held,fresh,ready,k,n:k?({sign,held,fresh,ready})[k].length:0}}
 const wayRows=(out,at)=>out.filter((i)=>at[i.id]!=='file');
