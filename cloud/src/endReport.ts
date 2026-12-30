@@ -25,8 +25,9 @@ import { AuthError, withinRate, type Caller } from "./auth.js";
 import { heldReason } from "./consoleToday.js";
 import { apart, HOWS, KEEP_EVENTS, keepRows, PAID, sumOf, type How, type KeepRow, type Sum } from "./keepsFacts.js";
 import type { LogRow } from "./paymentLog.js";
+import { withOwn, type OwnAnswer } from "./ownInvoice.js";
 import { companyMode, PilotRefused } from "./pilot.js";
-import { loadInvoices, parseJson, READ_MAX } from "./pilotFigures.js";
+import { HELD_STATUSES, loadInvoices, parseJson, READ_MAX } from "./pilotFigures.js";
 import { callsOf, ownMinutes, practiceMinutes, readTold, savingsOf, toldOf, USE_EVENTS, type TimeTold } from "./savings.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -41,7 +42,9 @@ const LIES_STILL_MS = 30_000;
 export interface Used { calls: number; input: number; output: number; cost_usd_micros: number }
 export interface EndRow {
   id: string; supplier: string; invoice_no: string; currency: string; cents: number | null;
-  own: boolean; how: How;
+  own: boolean;
+  /** How it ended (./keepsFacts.ts), with two of them said as Home says them (./consoleToday.ts homeCount), so the two never give another number: held by a check is "stopped", and one that can be paid now is "ready". */
+  how: How | "ready";
   /** Why it was held, as a key of the portal's own words (./consoleToday.ts TODAY_WORDS), and the invoice it is about. */
   why: string | null; of: string;
   received_at: string;
@@ -60,8 +63,8 @@ export interface Took { n: number; middle_ms: number; quickest_ms: number }
 export interface EndFacts {
   company: string; as_of: string; from: string | null;
   invoices: { total: number; own: number; practice: number; credits: number; /** Only the newest were read. */ partial: boolean };
-  ended: { alone: number; signed: number; stopped: number; waiting: number; other: number };
-  by: Record<How, number>;
+  ended: { alone: number; signed: number; stopped: number; waiting: number; ready: number; other: number };
+  by: Record<How | "ready", number>;
   paid: Sum; stopped: Sum;
   time: { checked: Took | null; paid: Took | null; waited: Took | null; /** Invoices without a duration on record. */ unknown: number };
   claude: Used & { /** Invoices Claude worked on. */ invoices: number; /** On average, of those; null when none. */ each_usd_micros: number | null; /** Calls that belong to no invoice in the list. */ rest: Used; models: string[]; prices_read: string; partial: boolean };
@@ -110,6 +113,10 @@ export async function endFacts(db: TenantDb, sql: Sql, now: Date): Promise<EndFa
   const [kept, use, reads, told, tenant] = await Promise.all([newest([...KEEP_EVENTS, "ap.received", "proposal.executing"]), newest(USE_EVENTS),
     db.upTo<{ doc: string; ms: number | null }>("claude_reads", { reader: "claude" }, { order: ["started_at"], desc: true, max: READ_MAX }), readTold(db), sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [db.tenantId])]);
   const log = kept.rows.reverse(), { invoices: all, partial } = await loadInvoices(db, sql, { limit: END_INVOICES, audit: log }), { own, practice } = apart(all), mine = new Set(own.map((i) => i.row.id));
+  const says = new Map((await withOwn(db, all.map((i) => ({ ...(parseJson(i.row.body_json) as object | null ?? {}), id: i.row.id, status: i.status, vendor: i.row.vendor })))).map((i) => [i.id, i.own]));
+  // An invoice that is held itself stands beside its copy that can still be paid, as on Home: two lines, not one.
+  const heldItself = (id: string | null | undefined) => says.get(id ?? "")?.say === "hold";
+  practice.push(...all.filter((i) => i.copy_of && i.status === "ready" && heldItself(i.copy_of) && !practice.includes(i)));
   const rows = await keepRows(db, all, [...own, ...practice], log), at = new Map(all.map((i) => [i.row.id, i]));
   const docOf = (id: string): string | null => { const d = (at.get(id)?.row as { doc_sha256?: string } | undefined)?.doc_sha256; return d && /^[0-9a-f]{64}$/.test(d) ? d.slice(0, 16) : null; };
 
@@ -132,24 +139,36 @@ export async function endFacts(db: TenantDb, sql: Sql, now: Date): Promise<EndFa
     if (of && /^ap\.pay\./.test(a.subject ?? "")) of.payer.push({ ts: a.ts, ms: u.ms });
   }
 
+  // What stands still now, by Home's own rule: a practice copy speaks for the invoice it was made of unless that one is held itself, a bill to pay at one's own bank and a new supplier are not stopped.
+  const copyOf = new Map(all.filter((i) => i.copy_of && i.status !== "rejected").map((i) => [i.copy_of!, i]));
+  const howOf = (r: KeepRow): EndRow["how"] => {
+    const i = (heldItself(r.id) ? null : copyOf.get(r.id)) ?? at.get(r.id)!;
+    if (!["waiting", "checked", "open"].includes(r.how)) return r.how;
+    if (i.status === "ready") return "ready";
+    const fresh = i.status === "needs_vendor" && i.findings.every((f) => f.code === "new_supplier" || f.level === "warn" || f.level === "info");
+    return HELD_STATUSES.has(i.status) && says.get(i.row.id)?.say !== "pay" && !fresh ? "stopped" : r.how;
+  };
+  /** A bill of the company's own: its own answer first, as the page's heldOf has it. */
+  const ownWhy = (o: OwnAnswer | undefined): string => (o?.say === "check" ? "w_own_check" : o?.say === "hold" ? { not_checked: "w_not_checked", direct_debit: "w_debit" }[o.code ?? ""] ?? "" : "");
   const list = rows.map((r): EndRow => {
+    const how = howOf(r);
     const ids = r.copy ? [r.id, r.copy.id] : [r.id], doc = docOf(r.id), claude = nothing(), payer: { ts: string; ms: number }[] = [];
     for (const k of ids.flatMap((id) => [id, docOf(id)])) { const x = k ? byKey.get(k) : undefined; if (x) { add(claude, x.used); payer.push(...x.payer); } }
-    const held = ["stopped", "waiting", "refused"].includes(r.how) ? heldReason({ status: at.get(r.id)!.status, ...Findings.parse(parseJson(at.get(r.id)!.row.body_json) ?? {}) } as Parameters<typeof heldReason>[0]) : null;
-    return { id: r.id, supplier: r.supplier, invoice_no: r.invoice_no, currency: r.currency, cents: r.cents, own: mine.has(r.id), how: r.how, why: held && r.held ? held.key : null, of: held && r.held ? held.of : "",
+    const held = ["stopped", "waiting", "refused"].includes(how) ? heldReason({ status: at.get(r.id)!.status, ...Findings.parse(parseJson(at.get(r.id)!.row.body_json) ?? {}) } as Parameters<typeof heldReason>[0]) : null;
+    return { id: r.id, supplier: r.supplier, invoice_no: r.invoice_no, currency: r.currency, cents: r.cents, own: mine.has(r.id), how, why: !held || !(r.held || how === "stopped") ? null : (how === "stopped" && ownWhy(says.get(r.id))) || held.key, of: held && r.held ? held.of : "",
       received_at: r.received_at, read_ms: doc ? byKey.get(doc)?.read ?? null : null, signed_at: r.decided?.by === "person" ? r.decided.at : null, paid_at: r.paid_at,
       ...timesOf(r, measured.get(r.id) ?? (doc ? took.get(doc) : undefined) ?? null, (r.proposal && begun.get(r.proposal)) || null, payer), claude };
   });
 
-  const n = Object.fromEntries(HOWS.map((h) => [h, rows.filter((r) => r.how === h).length])) as Record<How, number>;
+  const n = Object.fromEntries([...HOWS, "ready" as const].map((h) => [h, list.filter((r) => r.how === h).length])) as Record<How | "ready", number>;
   // One a person let go and Purser's code then paid was not signed for: it stands with the rest, by its own name.
   const signed = rows.filter((r) => r.how === "signed" || (r.how === "cleared" && r.decided?.by === "person")).length, worked = list.filter((r) => r.claude.calls > 0), tied = worked.reduce((c, r) => c + r.claude.cost_usd_micros, 0);
   const s = told ? savingsOf(toldOf(told), all, null) : null;
   return {
     company: tenant?.name ?? "", as_of: now.toISOString(), from: rows[0]?.received_at ?? null,
     invoices: { total: rows.length, own: own.length, practice: practice.length, credits: all.filter((i) => i.credit).length, partial: partial || kept.cut },
-    ended: { alone: n.alone, signed, stopped: n.stopped, waiting: n.waiting, other: rows.length - n.alone - signed - n.stopped - n.waiting }, by: n,
-    paid: sumOf(rows.filter((r) => PAID.has(r.how))), stopped: sumOf(rows.filter((r) => r.how === "stopped")),
+    ended: { alone: n.alone, signed, stopped: n.stopped, waiting: n.waiting, ready: n.ready, other: rows.length - n.alone - signed - n.stopped - n.waiting - n.ready }, by: n,
+    paid: sumOf(rows.filter((r) => PAID.has(r.how))), stopped: sumOf(list.filter((r) => r.how === "stopped")),
     time: { checked: tookOf(list.map((r) => r.checked_ms)), paid: tookOf(list.map((r) => r.work_ms)), waited: tookOf(list.filter((r) => r.signed_at !== null).map((r) => r.waited_ms)), unknown: list.filter((r) => r.checked_ms === null).length },
     claude: { ...sum, invoices: worked.length, each_usd_micros: worked.length ? Math.ceil(tied / worked.length) : null, rest, models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m), prices_read: PRICES_READ, partial: use.cut },
     saved: { told, by_hand_minutes: told ? toldOf(told).minutes_per_invoice : null, own_minutes: told ? ownMinutes(told, all) : null, practice_minutes: told ? practiceMinutes(told, all) : null, month_minutes: s?.month?.saved_minutes ?? null },

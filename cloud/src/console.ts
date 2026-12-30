@@ -598,6 +598,8 @@ const L=LS[langOf(PREF,null)];
 const ACCT=ACCOUNTS[L.lang]||ACCOUNTS.en;
 __I18N__
 __EVENT_LINE__
+${/* Face ID is Apple's name. Elsewhere the page says what the device asks for: a table of words is put right once, as it comes in (29 Dec 2026). No word a supplier wrote goes through here. */""}
+const UA=navigator.userAgent,fid=(m)=>{if(/Android|Windows/.test(UA))for(const k in m)if(typeof m[k]==='object')fid(m[k]);else if(typeof m[k]==='string')m[k]=m[k].replace(/([.!?] )?Face ID/g,(x,a,at)=>{const w=NL?'vingerafdruk of pincode':'fingerprint or PIN';return a||!at?(a||'')+w[0].toUpperCase()+w.slice(1):w});return m};fid(L.m);
 document.documentElement.lang=L.lang;
 for(const a of document.querySelectorAll('[data-t]'))a.textContent=(a.classList.contains('tl')?' ':'')+t(a.dataset.t);
 ${/* The footer is written by footLine once the shell knows the session (jury round 2: a guest saw the sandbox line for
@@ -644,6 +646,16 @@ ${/* What a passkey signs to sign in, step up or prove a new key (30 Nov): SHA-2
 const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(t.length+n.length);u.set(t,0);u.set(n,t.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 const assertionOf=(cred)=>({authenticatorData:b64u(cred.response.authenticatorData),clientDataJSON:b64u(cred.response.clientDataJSON),signature:b64u(cred.response.signature)});
 const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
+${/* A link tapped in another app (LinkedIn, Instagram, some mail apps) opens in that app's own browser, where a passkey often cannot be made (29 Dec 2026): known by its
+   name, or on an iPhone by the "Safari" it leaves out. Such a browser, and one without passkeys, is told once where to go; the link is on the button. It still works there: only the
+   first passkey uses it up. startLink: the link this page was opened with, in memory only; without it (after a reload) there is no button. */""}
+const IN_APP=/FBA[NV]|Instagram|LinkedInApp|Snapchat|TikTok|GSA\/|; wv\)/.test(UA)||/iP(?:hone|ad|od).*AppleWebKit(?!.*Safari)/.test(UA)&&!navigator.standalone;
+let startLink='';
+function otherBrowser(){if(!IN_APP&&hasPasskeys())return null;
+  const said=el('span','',[el('b','',inLang(['Open this link in Safari or Chrome.','Open deze link in Safari of Chrome.'])),' '+si('oth')]),b=startLink?btn(inLang(['Copy the link','Kopieer de link'])):null,box=el('div','oth',[said,b]);box.id='other-browser';said.setAttribute('role','status');
+  if(b)b.onclick=async()=>{const link=startLink;try{await navigator.clipboard.writeText(link);said.textContent=inLang(['Copied. Paste it in Safari or Chrome.','Gekopieerd. Plak hem in Safari of Chrome.'])}
+    catch(e){${/* No clipboard here: the link itself, chosen, to copy by hand. */""}const f=el('input','field');f.readOnly=true;f.value=link;f.setAttribute('aria-label',b.textContent);b.replaceWith(f);f.focus();f.select()}};
+  return box}
 
 ${/* The session: in this tab only, gone when it closes, or once it sat idle too long (15 minutes for an owner or CFO, 30
    for the other roles) or reached 8 hours (cloud/src/auth.ts SESSION_IDLE_MS). Each answer says what is left. */""}
@@ -807,7 +819,7 @@ function termsBox(b){
 function consentBox(b){
   const box=el('input','');box.type='checkbox';box.id='privacy-ok';
   const a=lawLink('privacy',t('cs.privacy_notice'));
-  const lb=el('label','consent',[box,el('span','',[t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').'])]);lb.htmlFor='privacy-ok';
+  const lb=el('label','consent',[box,el('span','',[t('cs.privacy_accept'),a,' (',nb(day(CFG.privacyNotice)),').'])]);lb.htmlFor='privacy-ok';
   const was=b.disabled;b.disabled=true;box.onchange=()=>{b.disabled=!box.checked||was};
   return lb;
 }
@@ -819,7 +831,7 @@ ${/* --- A passkey made and enrolled: two prompts, one to make it, one to prove 
 const pkPhone=(on)=>on?{hints:['hybrid']}:{};
 function phoneRetry(b,o){const ph=el('button','linkish',t('cs.passkey_use_phone'));ph.type='button';ph.onclick=()=>{o.phone=true;b.click()};return el('p','',[ic('scan-face'),' ',ph])}
 ${/* What a failed enrolment shows: its reason, and under a passkey that was not saved the way to the phone. */""}
-function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
+function passkeyFail(e,b,how){${/* On a phone "use your phone" helps nobody. */""}if(e.name==='NotAllowedError'&&/Android|iP(?:hone|ad|od)/.test(UA))return [note(t('cs.face_not_on'),'bad'),IN_APP?otherBrowser():null].filter(Boolean);const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
 ${/* The passkey was saved, and only the log-in after it was cancelled or failed: one button, which logs in and does nothing
    else. The starter key or invite is used up, so the address and the language button open the log-in page from here. */""}
 function savedLogIn(e,slug,status,put,then){siKeep=null;history.replaceState(null,'','#/sign-in');
@@ -856,6 +868,9 @@ function startView(q){
   ${/* Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts). */""}
   if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}
   if(inv&&inviteLang(q.get('l')))return;
+  ${/* Tapped again by somebody who is in: on they go. */""}
+  if(inv&&S&&S.slug===inv.c&&S.via!=='starter'){history.replaceState(null,'','#/overview');return route()}
+  if(inv)startLink=location.origin+'/'+siKeep+'&l='+L.lang;
   const box=el('div','card auth start'),pass=companyPass();
   ${/* The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below. */""}
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
@@ -875,10 +890,21 @@ function startView(q){
   ${/* A key that opens nothing (28 Dec 2026): most often one that was used, by the very person who has the passkey now. So the way in stands under it. */""}
   ${/* Somebody who comes in with the link of their invite (28 Dec 2026) has nothing to set up: a welcome, the terms, one button. The key's
      field and the three steps come back only when the key does not open. */""}
-  const invited=()=>{const h=box.querySelector('h1'),l=h&&h.nextElementSibling,g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);if(h)h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);if(l)l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot']);
-    ${/* Which company the link opens, and what it ends: said before the press, for a link that somebody else sent. */""}
-    if(l&&!$('#start-for')){const f=el('p','hint',[inLang(['This link opens the company ','Deze link opent het bedrijf ']),el('b','',inv.c),'.',S&&S.via!=='starter'&&S.slug!==inv.c?inLang([' You are logged in to ',' Je bent hier ingelogd bij '])+S.slug+inLang([' here: opening it logs you out there.',': openen logt je daar uit.']):'']);f.id='start-for';l.after(f)}};
-  const deadKey=()=>{box.classList.remove('given');const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',inv&&inv.c)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
+  const h=el('h1','',t('cs.setup')),l=el('p','',t('cs.setup_lede'));
+  const invited=()=>{const g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot']);
+    const other=otherBrowser();if(other)l.after(other);
+    ${/* Which company the link opens, and what it ends: said before the press to somebody who is logged in to another one, for a link that somebody else sent. */""}
+    if(S&&S.via!=='starter'&&S.slug!==inv.c&&!$('#start-for')){const f=el('p','hint',[inLang(['This link opens the company ','Deze link opent het bedrijf ']),el('b','',inv.c),'.',inLang([' You are logged in to ',' Je bent hier ingelogd bij '])+S.slug+inLang([' here: opening it logs you out there.',': openen logt je daar uit.'])]);f.id='start-for';l.after(f)}};
+  ${/* The link of an invite that opens nothing (29 Dec 2026): somebody who comes back the next day saw the whole welcome again, and the answer under the screen. Now the answer takes its
+     place. A key that was ended was used by the passkey made with it, or a newer link was sent (./starterLink.ts): the page cannot tell which, so it says both, and the one button logs in. Any
+     other reason: a new link is needed. The address is the log-in page's from here on, for a reload; the language button opens the link again, which gives the same answer (siKeep). */""}
+  const deadLink=(e)=>{const used=/revoked/.test(String(e&&e.message)),said=el('div','si-st'),a=btn(si('passkey'),'primary big wide','scan-face');const in_=(w)=>{const x=siLink(w,'#/sign-in');x.onclick=(e)=>{e.preventDefault();go('#/sign-in')};return x};said.setAttribute('role','status');a.id='start-login';startLink='';history.replaceState(null,'','#/sign-in');
+    h.tabIndex=-1;h.textContent=inLang(['This link does not work any more.','Deze link werkt niet meer.']);l.textContent=used?si('used'):inLang(['A link works for 7 days. Ask Purser for a new one.','Een link werkt 7 dagen. Vraag Purser om een nieuwe.']);
+    ${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}
+    a.onclick=()=>S?switchTo('#/sign-in',inv.c):siPasskey(a,said,inv.c,null,true);
+    body.replaceChildren();for(const x of [$('#start-for'),$('#other-browser'),box.querySelector('.st-state')])if(x)x.remove();
+    status.replaceChildren(...(used?[a,said,el('p','hint',[si('used_p')+' ',in_(si('more'))])]:[el('p','hint',in_(t('cs.log_in')))]));(used?a:h).focus()};
+  const deadKey=(e)=>{if(inv&&key===inv.k)return deadLink(e);const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',null)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
@@ -895,12 +921,12 @@ function startView(q){
     b.onclick=async()=>{key=keyOf(k.value);
       if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
       if(!/^pck_/.test(key))return deadKey();
-      let got;try{got=await api('/v1/me',{token:key})}catch(e){if(e.status===401||e.status===403)deadKey();else status.replaceChildren(note(signInWords(e),'bad'));return}
+      let got;try{got=await api('/v1/me',{token:key})}catch(e){if(e.status===401||e.status===403)deadKey(e);else status.replaceChildren(note(signInWords(e),'bad'));return}
       info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
       if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
       ${/* A pilot key opens the company at once (23 Dec 2026, the owner: "first just get into the sandbox after putting in the key"). */""}
       if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();if(S&&S.via!=='starter'&&S.slug!==info.tenant.slug){await logOff();notice=null}
-        try{await lookAround(key,info)}catch(e){b.disabled=false;if(e.status===401||e.status===403)deadKey();else status.replaceChildren(note(signInWords(e),'bad'))}return}
+        try{await lookAround(key,info)}catch(e){b.disabled=false;if(e.status===401||e.status===403)deadKey(e);else status.replaceChildren(note(signInWords(e),'bad'))}return}
       slug=info.tenant.slug;stage2()};
   }
   function stage2(){
@@ -952,11 +978,11 @@ function startView(q){
     key='';
   }
   ${/* The company's pass on the left (./consoleStart.ts: it says test money), the three steps on the right. */""}
-  box.append(pass.el,el('div','st-main',[el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),steps,sub,body,status]));
+  box.append(pass.el,el('div','st-main',[h,l,steps,sub,body,status]));
   siFrame(box);pass.show();stage1();
   ${/* From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing. */""}
   const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
-  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');if(inv)invited();for(const h of body.querySelectorAll('.hint:not(.keep)'))h.remove();o.focus()}}
+  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');if(inv){invited();${/* A link that was used says so at once, not after the tick. Asking uses nothing up: the key stays good. That it was asked is on record (last_used_at, ./auth.ts). */""}api('/v1/me',{token:give}).catch((e)=>{if(e.status===401||e.status===403)deadLink(e)})}for(const h of body.querySelectorAll('.hint:not(.keep)'))h.remove();o.focus({preventScroll:true})}}
   ${/* A reload, or "Open in Safari": the key left the address on purpose and is kept nowhere, so the page says where it is. */""}
   else if(!inv&&!typed)status.replaceChildren(note(inLang(['Open the link in your mail once more, or paste it here.','Open de link in je mail nog een keer, of plak hem hier.']),'info'))
 }
@@ -1355,7 +1381,7 @@ async function invoicesView(q,embed){
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
   ${/* The mails that brought no invoice (./consoleMailLeft.ts), above the list: they are not in it. */""}
   const mails=files&&mlMay(mine)?mailCard(mine,{filed:reload}):null;
-  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files&&agClosed(mine)&&agTick(mine)?agHand():null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),files?agClosed(mine)?t('cs.eng.invoices_lede0'):t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),agTick(mine)?'info':'warn'):null,files&&agClosed(mine)&&agTick(mine)?agHand():null,files&&!agClosed(mine)?uploadRow({filed:reload}):null,mails?mails.el:null,files&&eng&&!embed?stoppedLine():null,wrap,
     ${/* The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for. */""}
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -1536,7 +1562,7 @@ function payCard(o){
   const box=el('section','card panel pay');box.id='pay';
   const said=el('div','');said.setAttribute('role','status');
   ${/* The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign. */""}
-  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng,p.pq_large):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
+  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng,p.pq_large,p.practice_now):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
     const by=p.cosigned_by||[];seal.so(by.length>0,by.some((k)=>myIds().includes(k)));return seal};
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   ${/* A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it. */""}
@@ -1544,8 +1570,10 @@ function payCard(o){
   let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
   ${/* A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first. */""}
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
+  ${/* The Face ID window was closed: that nothing was paid, in one line; what may help is one tap away. In view, wherever the page stood. */""}
+  const notSigned=()=>{const k=myKey(),n=el('div','',[note(t('cs.eng.not_signed'),'bad'),el('details','',[el('summary','',t('cs.eng.help_q')),el('p','',t('cs.eng.help')+(k?' '+t('cs.eng.other_device',{name:k.label}):''))])]);setTimeout(()=>n.scrollIntoView({block:'center'}),0);return n};
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
-    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
+    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?notSigned():answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
   ${/* The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
      phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last. */""}
@@ -1623,8 +1651,7 @@ function payCard(o){
        stays for keys without one; the security key as before. */""}
     await wraps;
     const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
-    try{c=await approvalCredential(p,allow,keyNext||legged,pqExt())}
-    catch(e){if(e&&e.name==='NotAllowedError')throw new Error(t('cs.eng.cancelled')+' '+t('cs.eng.other_device',{name:mine.label}));throw e}
+    c=await approvalCredential(p,allow,keyNext||legged,pqExt());
     ${/* A hybrid key's ML-DSA leg, from the same ceremony (./pqHybridUi.ts); a classical key's body is as before. */""}
     const body=await approvalBody(c,p);
     ${/* An answer that did not arrive, or a second tap's "already": the proposal is read again (a few times, bounded) and the
@@ -1635,7 +1662,7 @@ function payCard(o){
     const z=sealOf(p),st=sealAfter(x,p,myIds());if(st!=='signed')z.to(st,x.answer&&x.answer.terms_sha256);
     if(!x.answer&&['cosigned','key'].includes(st)){said.replaceChildren();proposal(x.proposal);return}
     if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
-      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
+      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();if(x.state==='paid')scrollTo({top:0});return}
     const r=x.answer;
     ${/* One key of a high-risk payment: the page says why and asks for the other one. */""}
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));sealOf(q.proposal).to(sealStateOf(q.proposal,myIds()));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
@@ -1652,7 +1679,8 @@ function payCard(o){
     ${/* The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold. */""}
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(plainly(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
-    await o.moved();if(!supplies||s.error)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
+    await o.moved();${/* The answer stands at the top of the page, whatever the payment was; a file for the bank is still to be taken from this card. */""}
+    if(s.error||s.transfer_status==='FILED'||p.kind==='payee_add'&&!supplies)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
   ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
      made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
   async function signOn(p){if(p.needs_two||p.read_first)return;for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
@@ -2105,7 +2133,7 @@ async function sandboxView(){
   const n=pickOne(stw('many'),'gp-n',['5','10','25'].map((v)=>({v,h:v})),'10');
   const gen=btn(t('cs.sbx.generate'),'primary','sparkles');gen.id='sb-gen';
   gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
-    try{let r={filed:[],not_filed:[]};await liveMake({pack:pack.value(),n:Number(n.value())},{stay:true,done:async(rs)=>{r={filed:rs.filter((x)=>x.answer).map((x)=>x.answer),not_filed:rs.filter((x)=>x.error).map((x)=>({reason:x.error.message}))};engineStale();recount();readClaude()},go:{to:'#/invoices'}});if(!live())return;
+    try{let r={filed:[],not_filed:[]};await liveMake({pack:pack.value(),n:Number(n.value())},{stay:true,done:async(rs)=>{r={filed:rs.filter((x)=>x.answer).map((x)=>x.answer),not_filed:rs.filter((x)=>x.error).map((x)=>({reason:x.error.message}))};if(r.filed.length)wlMark('pack');engineStale();recount();readClaude()},go:{to:'#/invoices'}});if(!live())return;
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
       const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
       genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...[filedRows(r.filed)].filter(Boolean),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
@@ -3234,7 +3262,9 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
+    // The tables of words of the first file that say Face ID go through fid() above, each right after it stands. One's own invoice loads later and asks for itself (./consoleOwn.ts owi).
+    .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W|HO_W|BLC_W|BO_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">

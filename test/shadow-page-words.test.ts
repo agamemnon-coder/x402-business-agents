@@ -1,4 +1,4 @@
-// Shadow mode and Face ID and keys in the portal (cloud/src/consoleShadow.ts, cloud/src/consolePq.ts): what the server says
+// Shadow mode and Log-in and keys in the portal (cloud/src/consoleShadow.ts, cloud/src/consolePq.ts): what the server says
 // of an invoice and of a key is told in the reader's own language, never as a code, a name of a table or of a setting.
 import { describe, expect, it } from "vitest";
 import { PQ_WORDS } from "../cloud/src/consolePq.js";
@@ -32,7 +32,7 @@ describe("Shadow mode, in the reader's words", () => {
   });
 });
 
-describe("Face ID and keys", () => {
+describe("Log-in and keys", () => {
   it("says in both languages how each thing is protected", () => {
     for (const w of [PQ_WORDS.en, PQ_WORDS.nl] as Record<string, string>[]) for (const s of ["hybrid", "partial", "classical", "off", "broken"]) expect(w[`s_${s}`]).toBeTruthy();
   });

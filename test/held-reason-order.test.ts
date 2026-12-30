@@ -26,6 +26,7 @@ const CASES: [string, HeldInvoice, string, RegExp][] = [
   ["only a new supplier", inv([NEW, REAL]), "w_new", /^Nieuwe leverancier/],
   ["only the real account", inv([REAL]), "w_real", /echte rekening/],
   ["fraud said by its signal", inv([{ ...f("possible_fraud", "block"), signals: [{ code: "bank_details_changed" }] }, REAL]), "w_bank", /^Rekeningnummer/],
+  ["one letter of the name changed, and so another account", inv([{ ...f("possible_fraud", "block"), signals: [{ code: "lookalike_vendor" }, { code: "bank_details_changed" }] }]), "w_look", /^De naam lijkt op een leverancier/],
   ["no finding, a supplier to verify", { status: "needs_vendor", findings: [] }, "w_new", /^Nieuwe leverancier/],
 ];
 

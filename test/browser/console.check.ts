@@ -619,7 +619,7 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   await p.waitForSelector("#pay .btn");
   await p.click("#pay .btn");
   await p.waitForSelector("#pay >> text=High-risk: amount at or above EUR 1000.00", { timeout: 20_000 });
-  ok((await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "second key: a high-risk payment says why before anything is signed, and asks for Face ID first");
+  ok((await p.textContent("#pay .btn"))?.trim() === "Sign with Face ID", "second key: a high-risk payment says why before anything is signed, and asks for Face ID first");
   const signs = async (authenticatorId: string) => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials.reduce((n, c) => n + c.signCount, 0);
   const usbBefore = await signs(usb);
   await p.click("#pay .btn");
@@ -875,7 +875,7 @@ type Proposal = { id: string; status: string; terms_sha256: string; challenge: s
 async function enginePay(E: EnginePass): Promise<Proposal> {
   const p = E.page;
   await p.waitForSelector("#pay");
-  ok((await p.textContent("#pay"))!.includes("Nothing is paid until a passkey signs this exact amount to this exact account."), "engine pass: the payment card says a signature is next, and that nothing is paid before a passkey approves");
+  ok((await p.textContent("#pay"))!.includes("Nothing is paid until exactly this amount to exactly this account is signed."), "engine pass: the payment card says a signature is next, and that nothing is paid before a passkey approves");
   ok(await p.locator("#pay .btn").count() === 1 && (await p.textContent("#pay .btn"))?.trim() === "Read and sign", "engine pass: the card's one button reads \"Read and sign\"");
   ok(await p.locator("#view #work").count() === 1, "engine pass: the panel \"At work\" is on the invoice's page too");
   // The answer is held back a moment, so the button can be seen working meanwhile.
@@ -920,7 +920,7 @@ async function engineSetUp(E: EnginePass) {
   await p.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const pk = (await apiAs(E, "/v1/engine")).passkey as { credential_id: string; label: string } | null;
   ok(!!pk && /^[A-Za-z0-9_-]{16,}$/.test(pk.credential_id) && pk.label === "The CFO", `engine pass: the passkey made in the page is the engine's approval passkey now (${JSON.stringify(pk)})`);
-  ok((await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "engine pass: the button now reads \"Approve with passkey\"");
+  ok((await p.textContent("#pay .btn"))?.trim() === "Sign with Face ID", "engine pass: the button now reads \"Sign with Face ID\"");
 }
 
 /**
@@ -979,7 +979,7 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   await p.waitForSelector("#pay .note-bad");
   ok((await p.textContent("#pay .note-bad"))?.trim() === refused.message, "engine pass: the page shows the refusal as the engine words it");
   ok(!/\bPaid on\b/.test((await p.textContent(".dhead .dst")) ?? "") && await p.locator("#pay .note-ok").count() === 0, "engine pass: nothing on the page says paid or approved");
-  ok(!(await p.isDisabled("#pay .btn")) && (await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "engine pass: the button is back");
+  ok(!(await p.isDisabled("#pay .btn")) && (await p.textContent("#pay .btn"))?.trim() === "Sign with Face ID", "engine pass: the button is back");
   await p.click("#pay details:has(dd.mono) summary");
   await engineShot(E, "02-refused", 390, "light");
   await p.unroute("**/v1/engine/invoices");

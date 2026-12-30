@@ -217,7 +217,7 @@ describe("the console of a cloud with an engine", () => {
     }
     expect(MESSAGES.en["cs.eng.pay"]).toBe("Read and sign");
     expect(MESSAGES.en["cs.eng.setup"]).toBe("Make my passkey for signing");
-    expect(MESSAGES.en["cs.eng.approve"]).toBe("Approve with passkey");
+    expect(MESSAGES.en["cs.eng.approve"]).toBe("Sign with Face ID");
     // The honesty line beside the phone page's facts (which name the Airwallex fee): this payment never reaches Airwallex.
     expect(MESSAGES.en["cs.eng.stand_in"]).toMatch(/stand-in bank inside Purser.*test money.*Nothing is sent to Airwallex/);
     expect(MESSAGES.nl["cs.eng.stand_in"]).toMatch(/nagebootste bank binnen Purser.*testgeld.*niets naar Airwallex/);

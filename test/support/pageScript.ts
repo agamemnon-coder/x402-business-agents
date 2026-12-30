@@ -28,6 +28,10 @@ export interface PageRun {
   delays?: number[];
   /** navigator.credentials: a test counts what asks for a passkey. */
   credentials?: object;
+  /** navigator.userAgent: which phone or app the page is in. */
+  userAgent?: string;
+  /** The browser makes no passkeys: window.PublicKeyCredential is not there. */
+  noPasskeys?: boolean;
   /** The page's clock, for a test that moves it; without it the real one. */
   clock?: DateConstructor;
   /** The address's fragment (#agents); as in a browser, it is gone once the page has replaced the address without it. */
@@ -49,7 +53,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
   const where = { pathname: "/", origin: o.origin, href: `${o.origin}/`, hash: o.hash ?? "", search: "" };
   const g: Record<string, unknown> = {
     document: doc, sessionStorage: store, localStorage: store, location: where, history: { state: null, replaceState: (_s: unknown, _t: string, url?: string) => { if (url) where.hash = /#.*$/.exec(url)?.[0] ?? ""; }, pushState: none },
-    navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Element: FakeElement, Text: FakeText,
+    navigator: { language: "en", userAgent: o.userAgent ?? "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Element: FakeElement, Text: FakeText,
     crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, scrollY: 0, innerHeight: 800,
     setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(Object.assign(() => f(), { ms, toString: () => String(f) })); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, cancelAnimationFrame: none, addEventListener: (type: string, fn: (e: object) => unknown) => { o.listeners?.push({ type, fn }); }, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
     FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
@@ -60,9 +64,11 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
     },
   };
   if (o.clock) g.Date = o.clock;
+  if (o.noPasskeys) delete g.PublicKeyCredential;
   g.window = g; g.self = g;
   const tag = '<script type="module" nonce="n">', from = html.lastIndexOf(tag) + tag.length;
   const page = createContext(g);
-  runInContext(html.slice(from, html.indexOf("</script>", from)), page);
+  // Strict, as a module is in the browser: a name that was never declared is an error here too.
+  runInContext("\"use strict\";" + html.slice(from, html.indexOf("</script>", from)), page);
   return runInContext(expose, page) as F;
 }

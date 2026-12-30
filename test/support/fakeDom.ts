@@ -92,6 +92,7 @@ export class FakeElement {
     p.childNodes.splice(at, 0, ...nodes);
   }
   remove(): void { this.parentElement?.removeChild(this); }
+  select(): void { /* text chosen, to copy */ }
   focus(): void { this.focused++; this.doc.activeElement = this; }
 
   addEventListener(type: string, fn: Listener): void { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }

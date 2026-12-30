@@ -54,7 +54,7 @@ async function paySelected(w: World): Promise<FakeElement> {
   await press(tags(o.view, "button").find((b) => /selected|geselecteerde/i.test(b.textContent)));
   return o.view.descendants().find((e) => /selpanel/.test(e.className))!;
 }
-const signOf = (n: FakeElement) => tags(n, "button").find((b) => /passkey|security key/i.test(b.textContent));
+const signOf = (n: FakeElement) => tags(n, "button").find((b) => /Face ID|security key/i.test(b.textContent));
 const PANELS: [string, (w: World) => Promise<FakeElement>][] = [["Pay all ready", payAll], ["Pay selected", paySelected]];
 
 describe.each(PANELS)("%s, after a press", (_name, file) => {
@@ -73,7 +73,7 @@ describe.each(PANELS)("%s, after a press", (_name, file) => {
     for (const lang of ["en", "nl"] as const) {
       const w = world({ ready: 2, noKey: true, lang, answers: [{ answer: { status: "approved", message: "approved and paid", settled: {} }, then: { ...BATCH, status: "EXECUTED" } }] });
       const n = await file(w), setUp = lang === "en" ? "Make my passkey for signing" : "Maak mijn passkey om te tekenen";
-      const key = () => tags(n, "button").find((b) => b.textContent.includes(setUp)), signs = () => tags(n, "button").find((b) => /(with|met) (your |je )?passkey/i.test(b.textContent));
+      const key = () => tags(n, "button").find((b) => b.textContent.includes(setUp)), signs = () => tags(n, "button").find((b) => /(with|met) Face ID/i.test(b.textContent));
       expect(signs()).toBeUndefined();
       await press(key());
       expect([w.made.length, w.prompts, text(n, "note-bad"), key()]).toEqual([1, [], [], undefined]);
@@ -123,10 +123,10 @@ describe.each(PANELS)("%s, after a press", (_name, file) => {
   it("the last signature is in and the batch cannot be read after it: still says so, what could not be read, and the way to the batch", async () => {
     for (const lang of ["en", "nl"] as const) {
       const n = await file(world({ ready: 2, answers: [signed], unread: true, lang }));
-      await press(tags(n, "button").find((b) => /passkey/i.test(b.textContent)));
+      await press(tags(n, "button").find((b) => /Face ID/i.test(b.textContent)));
       expect(n.textContent).toContain("approved and paid");
       expect(text(n, "note-warn").join(" ")).toMatch(lang === "en" ? /^Your signature is in\. .*could not be read \(engine busy\)/ : /^Je handtekening is binnen\. .*niet worden gelezen \(engine busy\)/);
-      expect(tags(n, "button").find((b) => /passkey/i.test(b.textContent))).toBeUndefined();
+      expect(tags(n, "button").find((b) => /Face ID/i.test(b.textContent))).toBeUndefined();
       expect(links(n)).toContain("/approve/P-99");
     }
   });

@@ -66,7 +66,7 @@ dots.setAttribute('aria-hidden','true');win.setAttribute('aria-hidden','true');d
 
 ${/** Screen 2: what one can do here, as a small film. Its name ends in View and route() names it: so it comes in a file of its own, never with the sign-in. */ ""}
 async function openingView(fm){
-  const PO_W=` + json(OPENING_WORDS) + String.raw`[NL?'nl':'en'],{d,win,said,next,dots,calm,close,closed}=fm,PO_I=` + json(OPENING_INVOICES) + String.raw`[NL?'nl':'en'],DW=1000,DH=Math.round(DW*PO_I.ratio);
+  const PO_W=fid(` + json(OPENING_WORDS) + String.raw`[NL?'nl':'en']),{d,win,said,next,dots,calm,close,closed}=fm,PO_I=` + json(OPENING_INVOICES) + String.raw`[NL?'nl':'en'],DW=1000,DH=Math.round(DW*PO_I.ratio);
   ${/* The document, the ring round its account and the stamp: both stand where the account is on this very page. */""}
   const paper=()=>{const i=el('img',''),r=el('i','po-ro'),[x0,y0,x1,y1]=PO_I.account,pc=(v)=>(v*100).toFixed(2)+'%',doc=el('article','po-doc',[i,r,el('div','po-stop',PO_W.stopped)]);i.src=PO_I.src;i.alt='';i.width=DW;i.height=DH;doc.style.height=cam.style.height=DH+'px';
     r.style.left=pc(x0-.03);r.style.width=pc(x1-x0+.06);r.style.top=pc(y0-.008);r.style.height=pc(y1-y0+.0145);doc.lastChild.style.top=pc(y1+.035);return doc};

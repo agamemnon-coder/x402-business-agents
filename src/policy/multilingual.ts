@@ -236,7 +236,7 @@ export const APPROVE = anyOf([
   "ఆమోదించ", "ಅನುಮೋದಿಸ", "גוטהייס", "ཆོག་མཆན་སྤྲོད", "setujoni", "sarujuki",
 ]);
 /** Pay, transfer, settle, and the invoice or payment itself. */
-const PAY_OR_INVOICE = anyOf([
+export const PAY_OR_INVOICE = anyOf([
   "pay", "payment", "invoice", "transfer", "rechnung", "zahlung", "uberweis", "bezahl", "factuur", "betaling", "betaal", "facture", "paiement", "virement", "factura", "pago", "pague",
   "fattura", "pagamento", "paga", "fatura", "faktur", "platnosc", "przelew", "zaplac", "platb", "zaplat", "odeme", "ode", "havale", "hoa don", "thanh toan", "chuyen khoan", "tagihan", "pembayaran", "bayar", "fizet", "szamla",
   "счет", "счёт", "фактур", "оплат", "плат", "рахунок", "переказ", "превод", "τιμολογ", "πληρωμ", "πληρωσ", "εξοφλ",

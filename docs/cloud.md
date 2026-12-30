@@ -1109,6 +1109,13 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   the frame) only how it was hidden goes along, as `seen_on_device`: `src/ap/inbox.ts` `deviceFindings` holds the invoice
   for a person, on every check, and there is no value that says nothing was found. Tests: `test/own-read.test.ts`,
   `test/own-invoice-flag.test.ts`, `test/browser/own-invoice.check.ts`.
+- **A pilot's link on a phone (29 December).** The link works until the first passkey is made with it. Opened again after that, or once
+  a newer link was sent, it says so and logs in. To know that, the page asks `GET /v1/me` with the link's key as it opens: the key stays good, and
+  its `last_used_at` is written, so a link that was only opened counts as used in the access review. In another app's own browser (LinkedIn, Instagram, some mail apps), or one without passkeys, it says to open it
+  in Safari or Chrome and copies the whole link (`cloud/src/console.ts` `otherBrowser`, `deadLink`). On a device that is not
+  Apple's the page says fingerprint or PIN where it says Face ID (`fid`). Home and the end report count what is stopped and what is
+  ready by one rule (`cloud/src/endReport.ts` `howOf`): a practice copy speaks for its original, unless the original is held itself. Tests: `test/console-way-on.test.ts`, `test/end-report.test.ts`,
+  `test/browser/pilot-phone.check.ts` (390x664 and 360x560, a phone with the browser's bars in view).
 - **The company's own AI.** An owner makes a submit-only connector token (`POST /v1/claude/connectors { submit: true }`,
   a sandbox company only). With it, ChatGPT, Claude or any MCP client submits test invoices: `submit_invoice` at
   `/mcp`, or `POST /v1/ai/invoices` as an OpenAPI action (`GET /v1/ai/openapi.json`). It is the same function either way
