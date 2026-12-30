@@ -126,6 +126,9 @@ export class CompanyStorage implements DoStorage {
     return this.guarded(() => (this.db.prepare("SELECT at FROM _cf_node_alarm WHERE id = 1").get() as { at: number } | undefined)?.at ?? null);
   }
 
+  /** Hands on the file itself, for a copy of it (./snapshot.ts), as guarded as every statement. */
+  whole<T>(read: (db: Database.Database) => T): T { return this.guarded(() => read(this.db)); }
+
   /** false once it was closed, or its file failed. */
   get open(): boolean { return !this.latch.shut; }
 
