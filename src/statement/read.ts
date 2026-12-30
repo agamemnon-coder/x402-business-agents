@@ -10,9 +10,6 @@ import { accountsPrinted } from "../ap/accountPrinted.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
 
-/** `classified_by` of a document its own heading and lines call a statement of account. It is filed as "other": nothing of it can be paid. */
-export const BY_STATEMENT = "rules:statement";
-
 export interface StatementLine {
   /** Which line of the text it was read from, and its amount as printed there: what `proven` looks for. */
   at: number; said: string;

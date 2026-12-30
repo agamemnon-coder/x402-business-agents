@@ -6,7 +6,7 @@
 //
 // The script goes into the console after ./consoleFinder.ts and uses ./consoleShadow.ts's and ./consoleToday.ts's parts
 // (vxw, vxMoney, vxLink, vxWriter, nb, td) and the console's helpers.
-import { BY_STATEMENT } from "../../src/statement/read.js";
+import { BY_STATEMENT } from "../../src/lib/statementMark.js";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 

@@ -2890,8 +2890,10 @@ async function route(anew){
     if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
     ${/* The stage where Purser is seen at work (./consoleLive.ts): there before somebody presses. */""}
     if(['/fool','/sandbox','/own'].includes(path)&&inSandbox(ME))pwFilm('liveView').catch(()=>{});
+    const stm=/^\/invoices\/([^/]+)\/statement$/.exec(path);
+    if(stm){await statementView(decodeURIComponent(stm[1]));return navCountOnce()}
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
-    if(m){await (m[2]==='statement'?statementView(decodeURIComponent(m[1])):invoiceView(decodeURIComponent(m[1]),m[2]));FAST.near.clear();return navCountOnce()}
+    if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);FAST.near.clear();return navCountOnce()}
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const bo=/^\/batch\/(P-\d{4,12})(?:\/(P-\d{4,12}))?$/.exec(path);

@@ -13,10 +13,11 @@ import { REAL_IBAN_FINDING } from "../lib/holdClear.js";
 import { ibanSha } from "../lib/ibanSha.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
+import { BY_STATEMENT } from "../lib/statementMark.js";
 import { ownBankState } from "../payouts/ownBank.js";
 import { compareStatement, type Booked, type Compared } from "./compare.js";
 import { statementDraft, type StatementDraft } from "./draft.js";
-import { BY_STATEMENT, isStatement, letterhead, proven, readStatement } from "./read.js";
+import { isStatement, letterhead, proven, readStatement } from "./read.js";
 
 /** Why nothing was compared: said in plain words on the page, and nothing is guessed. */
 export type StatementStop = "not_statement" | "no_text" | "not_opened" | "unknown_supplier" | "mixed_currency" | "no_currency";
