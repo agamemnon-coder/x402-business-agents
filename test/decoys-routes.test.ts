@@ -93,7 +93,7 @@ describe("no decoy is an address of a host", () => {
   });
 
   it("no route of the API, no page, no well-known address, no probe of ours is one", () => {
-    const real = [...ROUTES.map((r) => r.path.replace(/\{[^}]+\}/g, "bay-copy-1abc")), ...Object.keys(CONSOLE_PATHS), ...WORKER_FIRST.map((p) => p.replace("*", "x")), ...SITEMAP_URLS.map((u) => new URL(u).pathname), ...UPTIME_TARGETS.map((t) => new URL(t.url).pathname),
+    const real = [...ROUTES.map((r) => r.path.replace(/\{[^}]+\}/g, "bay-copy-1abc")), ...Object.keys(CONSOLE_PATHS), ...WORKER_FIRST.map((p) => p.replaceAll("*", "x")), ...SITEMAP_URLS.map((u) => new URL(u).pathname), ...UPTIME_TARGETS.map((t) => new URL(t.url).pathname),
       "/", "/health", "/health/live", "/robots.txt", "/sitemap.xml", "/llms.txt", "/inbox", "/tools/admin-key", "/try", "/status.json", "/favicon.ico", "/admin", "/admin/passkey", ...["security.txt", "change-password", "assetlinks.json", "apple-app-site-association", "openid-configuration", "agent-card.json", "mcp.json", "webauthn", "acme-challenge/x"].map((n) => `/.well-known/${n}`)];
     expect(real.length).toBeGreaterThan(400);
     for (const p of real) for (const q of [p, p.endsWith("/") ? p.slice(0, -1) : `${p}/`]) expect([q, placeOf(q)]).toEqual([q, null]);

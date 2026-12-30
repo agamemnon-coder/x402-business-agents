@@ -12,6 +12,7 @@ import { DE, EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { ORIGIN, testCloud } from "../support/cloud.js";
 import "../support/fieldSealKey.js";
+import { inScript } from "../support/inScript.js";
 import { ANNA, BORIS, FakeTeams, tie, withTeams } from "../support/fakeTeams.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
@@ -28,9 +29,9 @@ interface Att { id: string; name: string; size?: number; attachmentType?: string
 const att = (a: Att) => ({ attachmentType: "file", isInline: false, contentType: "application/octet-stream", size: a.file?.length ?? 40_000, ...a, file: a.file?.toString("base64") ?? null });
 const LOGO: Att = { id: "logo", name: "image001.png", isInline: true, contentType: "image/png" };
 /** What the pane asks of Outlook, and no more: whatever else it would ask is not there, and would show as an error. */
-const outlook = (o: { atts: Att[]; token: string; lang: string; dark: boolean }) => `(()=>{const A=${JSON.stringify(o.atts.map(att))};window.asked=[];window.opened=[];
-window.OfficeRuntime={auth:{getAccessToken:async()=>{const t=${JSON.stringify(o.token)};if(!t)throw {code:13001};return t}}};
-window.Office={onReady:async()=>({host:'Outlook',platform:'OfficeOnline'}),context:{displayLanguage:'${o.lang}',officeTheme:{bodyBackgroundColor:'${o.dark ? "#292929" : "#FFFFFF"}'},requirements:{isSetSupported:()=>true},ui:{openBrowserWindow:(u)=>window.opened.push(u)},
+const outlook = (o: { atts: Att[]; token: string; lang: string; dark: boolean }) => `(()=>{const A=${inScript(o.atts.map(att))};window.asked=[];window.opened=[];
+window.OfficeRuntime={auth:{getAccessToken:async()=>{const t=${inScript(o.token)};if(!t)throw {code:13001};return t}}};
+window.Office={onReady:async()=>({host:'Outlook',platform:'OfficeOnline'}),context:{displayLanguage:${inScript(o.lang)},officeTheme:{bodyBackgroundColor:'${o.dark ? "#292929" : "#FFFFFF"}'},requirements:{isSetSupported:()=>true},ui:{openBrowserWindow:(u)=>window.opened.push(u)},
 mailbox:{item:{attachments:A.map(({file,...a})=>a),getAttachmentContentAsync:(id,f)=>{window.asked.push(id);const a=A.find((x)=>x.id===id);setTimeout(()=>f(a&&a.file?{status:'succeeded',value:{format:'base64',content:a.file}}:{status:'failed',error:{}}),20)}}}}}})();`;
 const shell = (o: { width: number; dark: boolean }) => `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;height:100vh;display:flex;background:${o.dark ? "#1f1f1f" : "#f3f2f1"}"><i style="flex:1"></i><iframe id="pane" style="width:${o.width}px;height:100%;border:0" src="${ORIGIN}/v1/teams/outlook?_host_Info=Outlook"></iframe>`;
 

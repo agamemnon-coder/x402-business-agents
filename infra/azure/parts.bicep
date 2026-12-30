@@ -102,7 +102,6 @@ module mail 'services/mail.bicep' = if (contains(on, 'mail')) {
     tags: union(tags, { part: 'mail' })
     serverIdentity: names.server
     appsSubnetId: network::apps.id
-    scannerPrincipal: values.?mail.?scannerPrincipal ?? ''
     droppers: values.?mail.?droppers ?? []
     dropFrom: values.?mail.?dropFrom ?? []
   }

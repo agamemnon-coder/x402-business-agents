@@ -46,7 +46,7 @@ me() { az ad signed-in-user show --query id -o tsv; }
 
 # Only asks. What a new subscription, or one that runs on credit, is refused is better known before a run than in one.
 look() {
-  local sub kind region k models off=()
+  local sub kind region k models allowed off=()
   group > /dev/null
   sub=$(az account show --query id -o tsv)
   region=$(az group show --name "$GROUP" --query location -o tsv)
@@ -54,6 +54,13 @@ look() {
   say "Kind of subscription: ${kind:-not told}"
   for k in "${KINDS[@]}"; do [ "$(az provider show --namespace "Microsoft.$k" --query registrationState -o tsv 2> /dev/null)" = Registered ] || off+=("$k"); done
   if [ "${#off[@]}" = 0 ]; then say "Kinds of service: all on"; else say "Kinds of service, not on yet: ${off[*]} (bash owner.sh ready)"; fi
+  # Microsoft lets some kinds of subscription make things in a few regions only, and says so when something is made (RequestDisallowedByAzure).
+  if az policy assignment list --disable-scope-strict-match -o json > "$WORK/policies" 2> /dev/null; then
+    allowed=$(jq -r '[.[]? | .parameters? // {} | to_entries[] | select(.key | test("location"; "i")) | .value.value | if type == "array" then .[] else . end | strings] | unique | join(" ")' "$WORK/policies" 2> /dev/null || true)
+    if [ -z "$allowed" ]; then say "Regions: no rule of this subscription names any"
+    elif grep -qw "$region" <<< "$allowed"; then say "Regions: $region is allowed (all: $allowed)"
+    else say "Regions: $region is NOT among the allowed ones: $allowed"; fi
+  else say "Regions: Azure did not say which are allowed"; fi
   # For auditCopy: the one size of database it asks for (infra/azure/services/auditCopy.bicep).
   if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "Database for auditCopy: Azure did not say. $(head -c 300 "$WORK/error")"
   elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "Database for auditCopy: Standard_B1ms is offered in $region"
@@ -276,7 +283,7 @@ package() {
 }
 
 values() {
-  local mail companies budget from scanner digest="" outlook teams
+  local mail companies budget from digest="" outlook teams
   group > "$WORK/id"
   read -rp "Who gets the e-mails when something is wrong (your address): " mail
   [[ "$mail" =~ ^[^@[:space:],]+@[^@[:space:],]+\.[^@[:space:],.]{2,}$ ]] || stop "that is no e-mail address"
@@ -290,8 +297,6 @@ values() {
   from=$(az rest --method get --url "https://management.azure.com$(cat "$WORK/id")/providers/Microsoft.Consumption/budgets/purser-azure-month?api-version=2024-08-01" --query properties.timePeriod.startDate -o tsv 2> /dev/null || true)
   from=${from:0:10}
   [[ "$from" =~ ^20[0-9]{2}-[01][0-9]-01$ ]] || from=$(date -u -d "$(date -u +%Y-%m-%d) +7 days" +%Y-%m-01)
-  scanner=$(az ad sp list --display-name StorageDataScanner --query "[?displayName=='StorageDataScanner'].id" -o tsv 2> /dev/null || true)
-  [[ "$scanner" =~ ^[0-9a-f-]{36}$ ]] || { scanner=""; say "The mail's scanner is not there yet: after the first run with \`mail\`, give this command once more."; }
   outlook=$(app_called Purser) teams=$(app_called "Purser for Teams")
   if [ -n "$(the_vault)" ]; then
     open_vault
@@ -303,10 +308,10 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg scanner "$scanner" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" '
+  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" '
     { companies: ($companies | split(" ") | map(select(. != ""))),
       monitor: { tell: $mail, budgetAMonth: $budget, budgetFrom: $from },
-      mail: ({ droppers: [$me] } + if $scanner == "" then {} else { scannerPrincipal: $scanner } end),
+      mail: { droppers: [$me] },
       fraudlab: { company: "fraud-lab" },
       evidence: { administrator: $me } }
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end

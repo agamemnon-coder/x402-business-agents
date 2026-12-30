@@ -38,7 +38,7 @@ Beside the server there are thirteen parts. **All are off.** The first start the
 | 1 | [`vault`](../infra/azure/services/vault.md) | The server's six keys lie wrapped by a key in an HSM | 4.6 | Nothing. But decide before the first start: later it is worth less |
 | 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it | 16 | Nothing. Choose who gets the e-mails and the month's budget |
 | 3 | [`backup`](../infra/azure/services/backup.md) | Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out | 0 to 2 | Nothing. Read once what a person does [after a loss](../infra/azure/services/backup.md#after-a-loss): no command does it |
-| 4 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | First a small role on the whole subscription, with the commands on its page. After the run, look up the scanner's id and run again |
+| 4 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | First a small role on the whole subscription, with the commands on its page. |
 | 5 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
 | 6 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
 | 7 | [`teams`](../infra/azure/services/teams.md) | In Teams, Outlook and Microsoft 365: what waits for you, one message for each payment, and beside a mail a button that hands in its invoice. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
@@ -94,7 +94,7 @@ In GitHub: Settings, Environments, `azure`.
      "companies": ["bakery-test", "fraud-lab"],
      "vault": { "keys": ["settings-1"] },
      "monitor": { "tell": "owner@example.test", "budgetAMonth": 300, "budgetFrom": "2027-01-01" },
-     "mail": { "scannerPrincipal": "<object id>", "droppers": ["<object id>"], "dropFrom": ["203.0.113.7"], "domain": "mail.invalid" },
+     "mail": { "droppers": ["<object id>"], "dropFrom": ["203.0.113.7"], "domain": "mail.invalid" },
      "m365": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret" },
      "events": { "stateDigests": ["<SHA-256 of the word>"], "alwaysReady": 0 },
      "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },

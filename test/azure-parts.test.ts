@@ -248,6 +248,9 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     r.run("parts_same", { ...all(), SHOWN: "x" });
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
     expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, backup, m365, /)]);
+    // Which part, what kind of thing and Azure's code for it; no name and no id of ours, for the log is public.
+    expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {4}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n/);
+    expect(o.said).not.toMatch(/purser-secret-name|subscriptions\/|Resource '/);
     expect(given).toContain("m365"); expect(given.filter((n) => ["mail", "events", "auditCopy"].includes(n))).toEqual([]);
     expect(r.calls()).not.toContain("jobs/purser-audit-copy/start");
     expect(visible(o.said)).not.toMatch(SECRETLY);
@@ -489,7 +492,7 @@ describe("one list for the deployment, the server and the page", { timeout: 60_0
   it("what a part needs is before it in the order, and its values are what its template takes", () => {
     LIST.parts.forEach((p, i) => { for (const n of p.needs) expect(names.indexOf(n), `${p.name} needs ${n}`).toBeLessThan(i); });
     const t = text("parts.bicep");
-    for (const p of LIST.parts.filter((x) => x.name !== "vault")) for (const v of Object.keys(p.values)) expect(t, `${p.name}.${v}`).toContain(v === "tell" ? "tell: tell" : `values.?${p.name}.?${v}`);
+    for (const p of LIST.parts.filter((x) => x.name !== "vault")) for (const [v, r] of Object.entries(p.values) as [string, { no_longer?: string }][]) if (r.no_longer) expect(t, `${p.name}.${v}`).not.toContain(v); else expect(t, `${p.name}.${v}`).toContain(v === "tell" ? "tell: tell" : `values.?${p.name}.?${v}`);
     expect([...t.matchAll(/values\.\?(\w+)\.\?(\w+)/g)].filter(([, p, v]) => !Object.hasOwn(part(p!).values, v!))).toEqual([]);
   });
 });

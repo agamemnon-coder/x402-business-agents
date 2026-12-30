@@ -39,8 +39,8 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-09-01' = {
     restrictOutboundNetworkAccess: true
     allowedFqdnList: []
     publicNetworkAccess: 'Enabled' // to the subnet below only: a rule for a subnet needs it
+    // Without `bypass`: Azure refuses it for this kind of account (NetworkAclsBypassNotSupported, run 13, 30 Dec 2026), and lets nobody past.
     networkAcls: {
-      bypass: 'None'
       defaultAction: 'Deny'
       ipRules: []
       virtualNetworkRules: [{ id: subnetId }]

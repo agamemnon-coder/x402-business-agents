@@ -13,8 +13,6 @@ param appsSubnetId string
 param droppers array = []
 @description('Public addresses the drop also answers, for a person who puts a made-up mail there by hand. Empty: none.')
 param dropFrom array = []
-@description('Object id of the service principal Defender for Storage publishes its results with. Empty: no result arrives, and so no mail is ever taken. mail.md says how to find it.')
-param scannerPrincipal string = ''
 @description('GB a month that are scanned; beyond it nothing is scanned, and so nothing is taken. Microsoft may go 20 GB over.')
 @minValue(1)
 param scanGBPerMonth int = 10
@@ -30,7 +28,6 @@ var role = {
   writeBlobs: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' // Storage Blob Data Contributor
   receive: '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0' // Azure Service Bus Data Receiver
   send: '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39' // Azure Service Bus Data Sender
-  publish: 'd5a91429-5739-47e2-a06b-3470a27159e7' // EventGrid Data Sender
 }
 
 resource server 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = { name: serverIdentity }
@@ -288,15 +285,8 @@ resource resultsSend 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource scannerPublishes 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(scannerPrincipal)) {
-  name: guid(results.id, scannerPrincipal, role.publish)
-  scope: results
-  properties: {
-    principalId: scannerPrincipal
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role.publish)
-  }
-}
+// The scanner's right to send to that topic is none of this template's: Defender gives it itself as it is switched on, and Azure
+// refuses the same right a second time (RoleAssignmentExists, run 13, 30 Dec 2026).
 
 @description('The server\'s settings for this part, without AZURE_MAIL_DOMAIN: which domain it takes mail for is the owner\'s to say.')
 output settings array = [

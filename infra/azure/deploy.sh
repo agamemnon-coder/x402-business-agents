@@ -425,7 +425,24 @@ deploy() { # <template> <parameters or nothing> <another name than the template'
   [ -z "$2" ] || more=(--parameters "@$2")
   az deployment group create --resource-group "$GROUP" --name "purser-${3:-$1}-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none > /dev/null 2> "$WORK/error" && return 0
   echo "Azure refused it: $(codes) (the whole answer: portal, $GROUP, Deployments, purser-${3:-$1}-$RUN)"
+  what_failed "purser-${3:-$1}-$RUN"
   return 1
+}
+
+# Of what failed: in which part, what kind of thing, and Azure's code for it. No name or id of anything of ours: this log is public.
+what_failed() { # <the deployment's name>. Says nothing where Azure does not answer; the run stops for its own reason
+  local part said codes='[.properties.statusMessage | .. | objects | .code? | strings | select(test("^[A-Za-z]{3,60}$"))] | unique | map(select(test("^(DeploymentFailed|ResourceDeploymentFailure)$") | not)) | join(" ")'
+  operations "$1" "$WORK/of-it.json" || return 0
+  jq -r "select(.properties.targetResource.resourceName | test(\"^part-[a-z-]{2,20}\$\")) | [.properties.targetResource.resourceName, ($codes)] | @tsv" "$WORK/of-it.json" | sort -u > "$WORK/failed-parts" || return 0
+  while IFS=$'\t' read -r part said; do
+    echo "  $part: $said"
+    # The part has a deployment of its own, unless Azure refused it before it began.
+    operations "$part" "$WORK/of-part.json" || continue
+    jq -r "select(.properties.targetResource.resourceType | test(\"^[A-Za-z]+([.][A-Za-z]+)+(/[A-Za-z]+)+\$\")) | \"    \\(.properties.targetResource.resourceType): \\($codes)\"" "$WORK/of-part.json" | sort -u || true
+  done < "$WORK/failed-parts"
+}
+operations() { # <a deployment's name> <where to>: its failed operations, one JSON object after the other
+  az deployment operation group list --resource-group "$GROUP" --name "$1" --query "[?properties.provisioningState=='Failed']" -o json > "$2.all" 2> /dev/null && jq -c '.[]? | select(.properties.targetResource.resourceName and .properties.targetResource.resourceType)' "$2.all" > "$2" 2> /dev/null
 }
 
 # The first time a job or the server is made, Azure may not see its identity yet and says that it cannot read the keys with it

@@ -37,6 +37,13 @@ if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? []
 // The newest foundation; nothing at all when none was made.
 if (line.startsWith("deployment group list")) done(w.kek && !w.behind ? { registry: { value: "pursertail123" }, vaultKey: { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${Object.keys(w.kek)[0]}` } } : "");
 // Which pieces of a deployment failed, by the names of the modules in it (parts.bicep).
+if (line.startsWith("deployment operation group list") && line.includes("-o json")) {
+  // The whole of what failed: names, ids and words of Azure's among it, none of which the public log may show.
+  const of = /--name (\S+)/.exec(line)[1], said = (code) => ({ status: "Failed", error: { code: "DeploymentFailed", target: `/subscriptions/${SUB}/x`, details: [{ code, message: `Resource 'purser-secret-name' in ${SUB}` }] } });
+  const op = (type, name, code) => ({ id: `/subscriptions/${SUB}/op`, properties: { provisioningState: "Failed", targetResource: { id: `/subscriptions/${SUB}/${name}`, resourceType: type, resourceName: name }, statusMessage: said(code) } });
+  done(JSON.stringify(of.startsWith("part-") ? [op("Microsoft.Web/serverfarms", "purser-secret-name", "RequestDisallowedByAzure"), op("Microsoft.Authorization/roleAssignments", SUB, "RoleAssignmentExists"), { properties: { provisioningState: "Failed" } }]
+    : (w.failedNow ?? []).map((n) => op("Microsoft.Resources/deployments", n, "LocationIsOfferRestricted"))));
+}
 if (line.startsWith("deployment operation group list")) done((w.failedNow ?? []).join("\n"));
 if (line.startsWith("deployment group")) {
   if (args[2] === "show") done(w.outputs === undefined ? { settings: { value: [] }, secrets: { value: [] } } : w.outputs);
