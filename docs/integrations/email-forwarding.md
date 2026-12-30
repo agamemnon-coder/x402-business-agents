@@ -2,8 +2,10 @@
 
 Every company in Purser Cloud has its own invoice address: `<company>@<mail domain>`, shown in Settings, Company,
 Inbox (for example `northwind@in.purser.example`). `<company>+anything@<mail domain>` reaches the same inbox. Purser
-files every PDF attached to a message sent there (at most 20 per message; an e-mail inside an e-mail is not opened) and
-checks each invoice as it does an upload. Nothing that arrives by e-mail is paid without the CFO's passkey.
+files every PDF and every e-invoice (an XML file in UBL, or KSeF's own format) attached to a message sent there (at most 20
+per message; an e-mail inside an e-mail is not opened) and checks each as it does an upload. With a PDF and an e-invoice of
+the same bill in one message there is one invoice, read from the PDF. The same bill means the same number, currency, total,
+supplier and account: when one of them differs, both are filed and the checks compare them. Nothing that arrives by e-mail is paid without the CFO's passkey.
 
 The address works once the platform has set up the mail domain ([owner-setup.md](owner-setup.md), "E-mail inbox").
 Until then Settings says "not routed" and "Your connections" says "not available yet".
@@ -37,7 +39,7 @@ What is built and what is not (20 Nov 2026):
    a minute. Only the code and the Gmail address are read from that message; its links are never shown.
 3. Back in Gmail, enter the code and **Verify**.
 4. Forward invoices only, not all your mail: Gmail search box, **Show search options**, "Has the words":
-   `filename:pdf (invoice OR factuur OR rechnung)`, "Has attachment" ticked, **Create filter**, **Forward it to** the
+   `(filename:pdf OR filename:xml) (invoice OR factuur OR rechnung)`, "Has attachment" ticked, **Create filter**, **Forward it to** the
    Purser address, **Create filter**.
 
 ## Google Workspace (an administrator, for a shared mailbox such as invoices@company.com)

@@ -63,7 +63,7 @@ import { cleanText, parseApFallback } from "./reading.js";
 import { SECOND_ACCOUNT_FINDING } from "../lib/oneIban.js";
 import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
-import { fromCents } from "../lib/money.js";
+import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
@@ -75,7 +75,7 @@ import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
 import { SEEN_WHYS, type HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText, paperText } from "./docText.js";
-import { looksLikeXml } from "./peppol.js";
+import { looksLikeXml, PeppolRefused } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
@@ -302,8 +302,8 @@ export function senderFinding(senderAuth: string | undefined): Finding | null {
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
 }
 
-/** Every way in calls this. A PDF is filed and read; an e-mail's PDFs are each filed; anything else is refused. */
-/** The most PDFs filed from one e-mail; the rest are refused with the reason (a mail of thousands costs thousands of reads). */
+/** Every way in calls this. A PDF or an e-invoice is filed and read; an e-mail's are each filed; anything else is refused. */
+/** The most documents filed from one e-mail; the rest are refused with the reason (a mail of thousands costs thousands of reads). */
 export const MAX_EMAIL_ATTACHMENTS = 20;
 
 /**
@@ -884,8 +884,25 @@ async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"
   await recheckUnsent(db, deps, ended.map((h) => h.invoice_id));
 }
 
+/** A plain decimal in cents, or null: compared, never booked or paid. */
+const centsOf = (s: string): number | null => { try { return s ? toCents(s) : null; } catch { return null; } };
 /**
- * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. What the
+ * Whether an e-invoice is the bill that a PDF of the same mail was read as: the same kind, number, currency and total, no
+ * other account, and the same supplier by its account, its VAT number or its name. Anything else is another document: it is
+ * filed too, and the checks compare the two as they compare any two bills.
+ */
+function sameBill(inv: ApInvoiceRow, e: StructuredResult): boolean {
+  const a = inv.reading, b = e.reading, both = (x: string, y: string) => !!x && !!y && x === y;
+  const total = centsOf(a.total);
+  if (inv.doc_kind !== e.invoice.kind || !a.invoice_no || !sameInvoiceNo(a.invoice_no, b.invoice_no) || !both(a.currency, b.currency) || total === null || total !== centsOf(b.total)) return false;
+  if (a.iban && b.iban ? a.iban !== b.iban : a.account_number && b.account_number && a.account_number !== b.account_number) return false;
+  return both(a.iban, b.iban) || both(a.vat_id, b.vat_id) || sameName(a.vendor, b.vendor);
+}
+
+/**
+ * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject, and then
+ * each e-invoice (30 Dec 2026), read and checked as the upload of the same file. One that is the bill of a PDF in the same
+ * mail is not filed again: there is one invoice, read from the page a person sees. What the
  * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
  * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
  */
@@ -906,13 +923,17 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   let stopped: { error: unknown; away: boolean } | null = null;
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
+  /** What is kept of the mail with each document it files. */
+  const about = {
+    source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}),
+    meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+  };
   mail.attachments.slice(taken.length).forEach((_, i) => opts.left?.push({ n: taken.length + i + 1, why: "too_many" }));
   for (const [i, a] of taken.entries()) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
     try {
       results.push(await ingestDocument(db, deps, {
-        bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
-        meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+        ...about, bytes: a.bytes, filename: a.filename, mime: a.mime, ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         // The same mail tried again after its first try was stopped: what it had filed gets its invoice now.
       }, 1, { resumeUnread: true }));
     } catch (e) {
@@ -922,6 +943,39 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       if (why && !stopped?.away) stopped = { error: e, away: why === "away" };
       opts.left?.push({ n: i + 1, why: whyLeft((e as Error).message, a.filename) });
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
+    }
+  }
+  // The e-invoices (UBL, or KSeF's own) after the PDFs, within the same number a mail may file. Other XML is no invoice and
+  // stays among the files that are not looked at; an e-invoice that can't be read is on record, and told where nothing was filed.
+  const bills = results.map((r) => (r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null)).filter((x): x is ApInvoiceRow => !!x);
+  for (const [i, a] of mail.xml.entries()) {
+    if (!looksLikeXml(a.bytes)) continue;
+    const n = mail.attachments.length + i + 1, name = a.filename;
+    const refused = (e: Error, why = whyLeft(e.message, name)) => {
+      if (!results.length) opts.left?.push({ n, why });
+      audit(db, "system", "ap.attachment_refused", null, { filename: name.slice(0, 200), reason: e.message.slice(0, 300), from: sender });
+    };
+    let read: StructuredResult;
+    try {
+      if (a.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${name} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
+      read = receiveStructured(a.bytes, { filed: true });
+    } catch (e) {
+      if (!(e instanceof PeppolRefused && e.code === "not_structured")) refused(e as Error, e instanceof PeppolRefused ? "not_invoice" : undefined);
+      continue;
+    }
+    const same = bills.find((x) => sameBill(x, read));
+    if (same) { audit(db, "system", "ap.einvoice_beside_pdf", same.id, { invoice_id: same.id, doc_sha256: same.doc_sha256, einvoice_sha256: createHash("sha256").update(a.bytes).digest("hex"), from: sender }); continue; }
+    if (taken.length + i >= MAX_EMAIL_ATTACHMENTS) { opts.left?.push({ n, why: "too_many" }); continue; }
+    try {
+      const r = await ingestDocument(db, deps, { ...about, bytes: a.bytes, filename: name, mime: a.mime }, 1, { resumeUnread: true });
+      results.push(r);
+      const of = r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null;
+      if (of) bills.push(of);
+    } catch (e) {
+      if (e instanceof DocUnopenable) throw e;
+      const why = fileRefusal((e as Error).message);
+      if (why && !stopped?.away) stopped = { error: e, away: why === "away" };
+      refused(e as Error);
     }
   }
   // An invoice in a Word file or a zip is not opened, and not lost without a word: kept apart, for a person to see.

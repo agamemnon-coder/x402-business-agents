@@ -7,6 +7,7 @@
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
+import { closingEnds } from "./connect.js";
 import { exportCardRows } from "./cardOwnership.js";
 import { cfoGoneStmt, endLeaveStmt } from "./cfoGone.js";
 import { closingKeysMarker } from "./closing.js";
@@ -391,7 +392,8 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
     { sql: "UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND revoked_at IS NULL", params: [iso, tenantId] },
     // Every session ends at once (fromSession also refuses a closed company).
     { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ?", params: [tenantId] },
-    // The company's OAuth tokens go at once (docs/real-customers.md): a closed company calls no provider again.
+    // The company's OAuth tokens go at once (docs/real-customers.md): a closed company calls no provider again. What only asks
+    // a provider to end its connection stays until it did, some days at most (./connectEnd.ts), and goes with the purge.
     { sql: "DELETE FROM oauth_connections WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [tenantId] },
@@ -411,14 +413,16 @@ const purgeAfter = async (sql: Sql, tenantId: string, now: Date, archive: boolea
  * `engine`: the company has one, so the marker of its approval keys is stored in the same write (./closing.ts): they go
  * right after it, not only with the purge.
  */
-export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false, deployment: Deployment = {}): Promise<{ closed_at: string; purge_after: string }> {
+export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false, deployment: Deployment = {}): Promise<{ closed_at: string; purge_after: string; connections_left?: string[] }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
   const purge_after = await purgeAfter(sql, tenantId, now, false);
   const iso = now.toISOString(), elsewhere = await copyList(sql, tenantId, "company", now, deployment);
-  await sql.batch([...elsewhere.stmts, ...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
-  return { closed_at: iso, purge_after };
+  const ends = await closingEnds(sql, deployment.connect, tenantId, now);
+  await sql.batch([...elsewhere.stmts, ...ends.stmts, ...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
+  const left = await ends.ask();
+  return { closed_at: iso, purge_after, ...(left.length ? { connections_left: left } : {}) };
 }
 
 /**
@@ -441,6 +445,8 @@ export interface OffboardResult {
   sessions_removed: number;
   keys_revoked: number;
   hooks_removed: number;
+  /** The connected accounts whose provider has not confirmed the end, or has no way for an app to ask: the owner removes Purser there. */
+  connections_left?: string[];
   kept_until_purge: readonly string[];
   /** The other places that may hold a copy, who asks there and by when (./copiesElsewhere.ts); kept as the answer. */
   copies_elsewhere: CopyAnswer | null;
@@ -524,9 +530,11 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
   const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks")) + (await db.count("headless_push_subs")) + (await db.count("headless_channel_links")) + (await db.count("evidence_sinks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
+  const ends = await closingEnds(sql, a.deployment?.connect, a.tenantId, a.now);
   await db.apply([
       a.guard,
       ...elsewhere.stmts,
+      ...ends.stmts,
       ...closeStatements(a.tenantId, iso, purge_after),
       // The approval keys in the company's engine go right after this write (./closing.ts), and until then this says so.
       ...(a.engine ? [closingKeysMarker(a.tenantId, iso)] : []),
@@ -554,7 +562,8 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
   ]);
-  return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES, copies_elsewhere: await copiesOf(sql, a.tenantId, "company") };
+  const left = await ends.ask();
+  return { closed_at: iso, ...detail, ...(left.length ? { connections_left: left } : {}), kept_until_purge: STATUTORY_TABLES, copies_elsewhere: await copiesOf(sql, a.tenantId, "company") };
 }
 
 /**
@@ -566,7 +575,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
 export const EDGE_TENANT_TABLES = ["company_quotas", "api_key_bindings", "sign_in_places", "session_places", "approval_browsers", "cfo_old_passkeys", "key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "approval_log_anchors", "approval_log_leaves", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "runner_ended", "key_renewals", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
-export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
+export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oauth_revocations", "oidc_states", "tenant_deks"] as const;
 
 /**
  * Tables that name the company in a column called `tenant`, not `tenant_id` (review, 21 Dec): the deployment's daily

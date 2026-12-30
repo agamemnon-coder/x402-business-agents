@@ -65,7 +65,7 @@ function offboardingViewOf(m,t,el,btn,a,f){
       goMsg.replaceChildren(el('p','note-ok',t('cs.off.done',{name:name})),
         el('p','note-info',t(r.archive?'cs.off.kept_archive':'cs.off.kept',{day:f.day(r.purge_after)})),
         el('p','note-info',t('cs.off.removed',{people:r.people_pseudonymised,passkeys:r.passkeys_removed,links:r.sign_in_links_removed,sessions:r.sessions_removed,keys:r.keys_revoked,hooks:r.hooks_removed})),
-        ...(r.approval_keys==='pending'?[el('p','note-info',t('cs.off.keys_pending'))]:[]),...copiesLink(r,t,el),el('p','note-info',t('cs.off.signed_out')));
+        ...(r.approval_keys==='pending'?[el('p','note-info',t('cs.off.keys_pending'))]:[]),...(r.connections_left?[el('p','note-info',t('cs.off.connections',{names:r.connections_left.join(', ')}))]:[]),...copiesLink(r,t,el),el('p','note-info',t('cs.off.signed_out')));
       a.signedOut()}
     catch(e){fail(goMsg,e)}finally{sync()}};
 

@@ -83,7 +83,7 @@ describe("the Moneybird card (Connections, 21 Nov; was Settings, Koppelingen)", 
       expect(MESSAGES.nl[k], k).toBeTruthy();
       expect(MESSAGES.en[k], k).toBeTruthy();
     }
-    expect(MESSAGES.nl["cs.int.title"]).toBe("Moneybird op je runner");
+    expect(MESSAGES.nl["cs.int.title"]).toBe("Moneybird");
     const page = html.slice(html.indexOf("async function connectionsView(q,one){"), html.indexOf("// --- The router"));
     expect(page).toContain("api('/v1/integrations')");
   });

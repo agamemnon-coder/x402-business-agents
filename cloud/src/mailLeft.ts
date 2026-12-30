@@ -50,8 +50,11 @@ export async function mailSummary(sql: Sql, blobs: Blobs, tenantId: string, id: 
   if (!bytes) return "gone";
   const mail = parseEml(Buffer.from(bytes)), left = new Map(leftOf(r).map((x) => [x.n, x.why]));
   const files = mail.attachments.map((a, i) => ({ name: headerWords(a.filename, 120), filed: r.status === "done" && !left.has(i + 1), why: left.get(i + 1) ?? null }));
+  // An e-invoice that was not filed has its place after the PDFs (src/ap/inbox.ts ingestEmail).
+  const xml = [...left].flatMap(([n, why]) => { const f = mail.xml[n - mail.attachments.length - 1]; return f ? [{ name: headerWords(f.filename, 120), filed: false, why }] : []; });
+  files.push(...xml);
   // An e-invoice's XML or the terms beside a PDF that was filed is nothing to look at; without one it is all there is.
-  if (!r.filed) files.push(...mail.other.map((n) => ({ name: headerWords(n, 120), filed: false, why: "not_pdf" as const })));
+  if (!r.filed) files.push(...mail.other.map((n) => ({ name: headerWords(n, 120), filed: false, why: "not_pdf" as const })).filter((f) => !xml.some((x) => x.name === f.name)));
   const why = at.why === "no_file" && files.length ? "not_pdf" : at.why;
   const bill = /invoice|factu|rechnung|bill|pdf|download/i;
   const links = [...mail.links].sort((a, b) => Number(bill.test(b)) - Number(bill.test(a))).slice(0, 5);

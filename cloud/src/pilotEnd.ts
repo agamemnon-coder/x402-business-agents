@@ -22,6 +22,7 @@
 // channel alone is no owner, and an address of someone deactivated is not an owner's any more. Until then it is sent
 // again on every run, the company stays open, and the platform admin sees it waits (pilotsNotTold).
 // Every query names its company, but for the one that finds which pilots' ends are near.
+import type { ConnectEnv } from "./connect.js";
 import { dlpText } from "../../src/lib/dlp.js";
 import type { Caller } from "./auth.js";
 import { keepNumber, liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
@@ -82,7 +83,7 @@ export function closeDays(endsAt: string, reachedAt: string | null, a: Asked): {
   return { on: a.open ? latest : closes, closes, latest };
 }
 
-export interface PilotEndEnv { sql: Sql; origin: string; /** The platform owner's phone (./app.ts operatorPing): a firm's address and days, never more. */ operatorNtfy?: { url: string; token?: string } | undefined; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined }
+export interface PilotEndEnv { sql: Sql; origin: string; /** The platform owner's phone (./app.ts operatorPing): a firm's address and days, never more. */ operatorNtfy?: { url: string; token?: string } | undefined; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined; connect?: ConnectEnv | undefined }
 export const receiptUrl = (origin: string, receipt: string): string => `${origin.replace(/\/$/, "")}/#/deleted?r=${receipt}`;
 
 /** What each notice says, in the company's language. Plain words, no company data, one link: the deletion receipt. */
@@ -138,7 +139,7 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date,
   const people = await sql.all<{ id: string; role: string; email: string | null }>(`SELECT u.id, u.role, u.email FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
     WHERE u.tenant_id = ? AND u.erased_at IS NULL AND pa.deactivated_at IS NULL ORDER BY u.id`, [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
-  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine), deployment: { mail: mailedBy(env.alerts) } });
+  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine), deployment: { mail: mailedBy(env.alerts), ...(env.connect ? { connect: env.connect } : {}) } });
   if (!out) return false;
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);

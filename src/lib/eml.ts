@@ -1,12 +1,12 @@
-// Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
-// attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
+// Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF and
+// XML attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
 import { headersOf } from "./mailAuth.js";
 import { closedFormat, type ClosedFormat } from "./closedFormats.js";
 import { fewMarks } from "./marks.js";
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** Attached files of a kind that is never opened (./closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true; /** Names of the files attached that are no PDF and no photo: not filed. */ other: string[]; /** Web links in it, http and https only: shown to a person as text, never opened. */ links: string[] }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached, MAX_XML at most: an e-invoice among them is filed by the inbox (src/ap/inbox.ts ingestEmail), and each is looked at for one payment code (src/policy/directDebit.ts attachedDebit). */ xml: EmlAttachment[]; /** Attached files of a kind that is never opened (./closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true; /** Names of the files attached that are no PDF and no photo: not filed. */ other: string[]; /** Web links in it, http and https only: shown to a person as text, never opened. */ links: string[] }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -148,6 +148,8 @@ export function headerWords(s: string, max = 200): string {
   }).replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+/** The most XML files of one e-mail that are looked at. */
+const MAX_XML = 10;
 /** The most of an e-mail's Office files, archives and programs that are named. */
 const MAX_CLOSED = 20;
 function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, seen: { other: string[]; links: Set<string> }, depth = 0): void {
@@ -184,7 +186,7 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   }
   if (/^(?:application|text)\/(?:[\w.-]+\+)?xml$/.test(mime) || /\.xml$/i.test(filename)) {
     other();
-    if (xml.length < 10) xml.push({ bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
+    if (xml.length < MAX_XML) xml.push({ filename: filename || "attachment.xml", mime: "application/xml", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
     return;
   }
   // The mail's own words. A text file attached to it is no part of what it says.

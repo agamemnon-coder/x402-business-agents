@@ -4,7 +4,7 @@
 
 # Moneybird
 
-**Purser's first accounting link for small companies: each booked or paid supplier invoice lands in Moneybird.**
+**Purser's first accounting link for small companies: each supplier invoice put up for payment lands in Moneybird.**
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Run live once, in a Moneybird sandbox administration with test data, 12 November](assets/badges/run_live-once_~C2~B7_sandbox_administration_~C2~B7_12_Nov-007f78.svg)](runs/2026-11-12-moneybird-sandbox.md)&nbsp;[![Every purchase invoice read back; no difference with Purser's ledger, to the cent](assets/badges/read_back-no_difference~2C_to_the_cent-007f78.svg)](runs/2026-11-12-moneybird-sandbox.md)&nbsp;[![A second sync sent nothing](assets/badges/a_second_sync-sent_nothing-007f78.svg)](#how-it-behaves)&nbsp;[![Not done: a real company's administration, OAuth for customers](assets/badges/a_real_company~2C_OAuth-not_done-46596a.svg)](#going-live-max)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
@@ -12,9 +12,10 @@
 
 </div>
 
-Purser's first accounting link for small companies. When Purser has booked or paid a supplier invoice, the
-invoice lands in the company's Moneybird administration, together with its supplier, the PDF, the VAT, the ledger
-account and the payment.
+Purser's first accounting link for small companies. When a supplier invoice is booked and put up for payment, the
+invoice lands in the company's Moneybird administration, together with its supplier, the PDF and, once made, the payment.
+It goes as one line on one ledger account; Dutch VAT of 21% or 9% stands apart, other VAT is part of the cost
+(`src/erp/source.ts`). A booked invoice that was never put up for payment is not sent.
 
 Moneybird has no CSV import for purchase invoices or journal entries, so there is no Moneybird CSV: the runner's
 connector posts them through Moneybird's API.

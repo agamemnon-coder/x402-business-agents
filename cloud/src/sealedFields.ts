@@ -209,9 +209,12 @@ export async function openFieldOrNull(table: SealedTable, tenantId: string, rowI
   }
 }
 
-/** The OAuth tokens' sealed columns (./connect.ts), each bound to its company, provider and field. */
-const TOKEN_TABLES = ["oauth_connections", "books_connections"] as const;
-const TOKEN_COLUMNS = { access_sealed: "access", refresh_sealed: "refresh" } as const;
+/** The OAuth tokens' sealed columns (./connect.ts, ./connectEnd.ts), each bound to its company, provider and field. */
+export const TOKEN_FIELDS = [
+  ["oauth_connections", "access_sealed", "access"], ["oauth_connections", "refresh_sealed", "refresh"],
+  ["books_connections", "access_sealed", "access"], ["books_connections", "refresh_sealed", "refresh"],
+  ["oauth_revocations", "token_sealed", "revoke"],
+] as const;
 
 const noTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
 
@@ -351,17 +354,15 @@ export async function resealAll(sql: Sql, now: Date = new Date(), papersARun = P
   };
   for (const [table, columns] of Object.entries(SEALED_CONTENT)) await papers(table, columns, "id", (c, t, k) => contentAad(table as ContentTable, c, t, k));
   for (const [table, columns] of Object.entries(OWN_CONTENT)) await papers(table, columns, "tenant_id", (c, t, k) => contentAad(table as OwnTable, c, t, k), OWN_KEYS_ID);
-  for (const table of TOKEN_TABLES) {
-    for (const [col, field] of Object.entries(TOKEN_COLUMNS)) {
-      let rows: { tenant_id: string; provider: string; v: string | null }[];
-      try { rows = await sql.all(`SELECT tenant_id, provider, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`); } catch (e) { unreadable(e); continue; }
-      for (const r of rows) {
-        if (!r.v || isEnvelope(r.v)) continue;
-        if ((await ownKey(r.tenant_id)) || (await current(r.tenant_id, "oauth", r.v))) { named(r.tenant_id, r.v); continue; }
-        const done = await reseal({ table, column: col, keyCol: "provider", tenantId: r.tenant_id, key: r.provider, v: r.v, purpose: "oauth", aad: aadOf(r.tenant_id, r.provider, field) });
-        if (done) out.tokens++;
-        else if (done === false) out.left++;
-      }
+  for (const [table, col, field] of TOKEN_FIELDS) {
+    let rows: { tenant_id: string; provider: string; v: string | null }[];
+    try { rows = await sql.all(`SELECT tenant_id, provider, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`); } catch (e) { unreadable(e); continue; }
+    for (const r of rows) {
+      if (!r.v || isEnvelope(r.v)) continue;
+      if ((await ownKey(r.tenant_id)) || (await current(r.tenant_id, "oauth", r.v))) { named(r.tenant_id, r.v); continue; }
+      const done = await reseal({ table, column: col, keyCol: "provider", tenantId: r.tenant_id, key: r.provider, v: r.v, purpose: "oauth", aad: aadOf(r.tenant_id, r.provider, field) });
+      if (done) out.tokens++;
+      else if (done === false) out.left++;
     }
   }
   // A connection being made holds its PKCE verifier sealed for ten minutes: its data key is kept too.
@@ -471,12 +472,10 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
   }
   const since = (await customerKeyOf(tenantId)).enabled_at;
   if (!marked && settled && since !== null && now.getTime() - Date.parse(since) >= PAPERS_SETTLE_MS) await sql.run("INSERT INTO paper_seal_state (tenant_id, id, customer_key_at) VALUES (?, 'main', ?) ON CONFLICT(tenant_id, id) DO UPDATE SET customer_key_at = COALESCE(customer_key_at, excluded.customer_key_at)", [tenantId, now.toISOString()]);
-  for (const table of TOKEN_TABLES) {
-    for (const [col, field] of Object.entries(TOKEN_COLUMNS)) {
-      let rows: { provider: string; v: string | null }[];
-      try { rows = await sql.all(`SELECT provider, ${col} AS v FROM ${table} WHERE tenant_id = ? AND ${col} IS NOT NULL`, [tenantId]); } catch (e) { if (noTable(e)) continue; throw e; }
-      for (const r of rows) if (r.v && !isEnvelope(r.v)) await move(table, col, "provider", r.provider, r.v, "oauth", aadOf(tenantId, r.provider, field));
-    }
+  for (const [table, col, field] of TOKEN_FIELDS) {
+    let rows: { provider: string; v: string | null }[];
+    try { rows = await sql.all(`SELECT provider, ${col} AS v FROM ${table} WHERE tenant_id = ? AND ${col} IS NOT NULL`, [tenantId]); } catch (e) { if (noTable(e)) continue; throw e; }
+    for (const r of rows) if (r.v && !isEnvelope(r.v)) await move(table, col, "provider", r.provider, r.v, "oauth", aadOf(tenantId, r.provider, field));
   }
   return out;
 }

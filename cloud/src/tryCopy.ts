@@ -1319,6 +1319,7 @@ export const LIVE = {
     "ap.quarantine_kept": "A person kept a stopped file as evidence.",
     "ap.attachment_refused": "An e-mail attachment was refused and not filed.",
     "ap.email_attachments_capped": "An e-mail had too many attachments. The others were not filed.",
+    "ap.einvoice_beside_pdf": "An e-mail held the same invoice as a PDF and as an e-invoice. It was added once.",
     "ap.email_without_pdf": "An e-mail came in with no invoice attached.",
     "payee.add_requested": "A new supplier account was put forward. It is checked first.",
     "payee.add_verified": "You checked the new supplier account.",

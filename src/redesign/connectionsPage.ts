@@ -132,11 +132,11 @@ export function connectRows(groups = connectGroups()): { id: string; title: stri
     return { id: g.id, title: g.title, line: g.line, rows: rows.filter((r) => !folded.includes(r.id)), more: rows.filter((r) => folded.includes(r.id)) };
   });
 }
-/** How far a product is: the state of each of its parts, the weakest one too, and what a link can't do yet. */
+/** How far a product is: the state of each of its parts, the weakest one too. */
 export function rowStatus(r: ConnectionRow): string {
   if (r.parts.length === 1) return ROW_WORDS[r.parts[0]!.kind].replace("WHOSE", WHOSE[r.id] ?? "a");
   const says = (c: SiteConnection) => (c.kind === "format export" ? "File download works." : c.kind === "built, not tested live" ? `${PART[c.id] ?? "Live link"} ${STATE_WORDS[c.kind]}.` : `${PART[c.id] ?? "Live link"}: ${STATE_WORDS[c.kind]}.`);
-  return [...new Set([...r.parts.map(says), ...(r.parts.some((c) => /Sending bills is planned/.test(c.what)) ? ["It can't send bills yet."] : [])])].join(" ");
+  return [...new Set(r.parts.map(says))].join(" ");
 }
 
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";

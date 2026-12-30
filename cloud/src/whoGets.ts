@@ -9,6 +9,7 @@
 // A service that never gets a company's data (a public list Purser reads, the code's own tools, the notices to Purser's
 // owner) is not shown, each with its reason below. test/who-gets-your-data.test.ts holds the rules to the register, so a
 // new service cannot be left out. Every query carries the tenant id.
+import type { ConnectEnv } from "./connect.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { AZURE, notHere } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
@@ -27,7 +28,7 @@ export interface Party { id: string; name: string; does: string; data: string[];
  * What this deployment sends with: its e-mail service, and whether this company's payments can go to Airwallex.
  * `bank: false` only where its engine says so (Purser's own test bank pays); not known counts as yes.
  */
-export interface Deployment { /** "cloudflare": through the service that serves Purser itself (./mailOut.ts); true: through Resend. */ mail?: boolean | "cloudflare"; bank?: boolean }
+export interface Deployment { /** "cloudflare": through the service that serves Purser itself (./mailOut.ts); true: through Resend. */ mail?: boolean | "cloudflare"; bank?: boolean; /** How to reach the providers of the accounts it connected, so a closing asks them to end it (./connect.ts closingEnds). */ connect?: ConnectEnv }
 export const mailedBy = (a: { email?: { name: string } } | undefined): boolean | "cloudflare" => (a?.email?.name === "cloudflare" ? "cloudflare" : !!a?.email);
 
 type Provider = { id: string; name: string; service: string; location: string; criticality: string; transfer: { data_country: string }; data_shared?: { level: string; what: string }[] };

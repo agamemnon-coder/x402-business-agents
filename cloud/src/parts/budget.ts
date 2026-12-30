@@ -26,7 +26,10 @@ export const PORTAL_BUDGET = {
     // 29 December 2026, later: the names a test stands in for are a word and a number, so two tests are never taken for one another (131 bytes over 18,700).
     // And last: the tick under what was found on a small phone, a scan that says Purser can read it too, and the words for a device without Face ID (was 18,900).
     ownView: 19_300,
-    agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
+    agentsView: 32_500, booksView: 23_000,
+    // 30 December 2026 (was 21,500): each connection says whether it ever ran for real, how many things one does and our advice;
+    // and a connection that ends by not being used, or that its provider has not confirmed ended, says so with what to do.
+    connectionsView: 21_800,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
     // 29 December 2026: Home says to a pilot with nothing in it what to start with, and lays its agents beside what happened: 210 bytes.

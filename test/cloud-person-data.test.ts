@@ -153,7 +153,7 @@ describe("every table that names a person is in a list", () => {
   it("shown as the person's own, as a row they made, or named with why not", () => {
     const NAMES_A_PERSON = /(^|_)(user|user_id|by|by_user|by_actor|by_id|actor)$|^(owner_id|deputy_user|cfo_user|created_by_user|proposed_by_user|consent_by)$/;
     // Tables a migration makes, fills and renames: by their own names, for a real table may end in _next too (pilot_next).
-    const REBUILD = new Set(["alert_targets_with_ntfy", "claude_reads_next", "inbound_mail_next", "identity_links_next", "users_with_clerk"]);
+    const REBUILD = new Set(["alert_targets_with_ntfy", "claude_reads_next", "inbound_mail_next", "books_pushes_next", "identity_links_next", "users_with_clerk"]);
     const missing: string[] = [];
     for (const [table, v] of schemaTables()) {
       if (![...v.files].some((f) => f.startsWith("cloud/")) || !v.columns.has("tenant_id") || REBUILD.has(table)) continue;

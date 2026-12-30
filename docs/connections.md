@@ -6,7 +6,7 @@
 
 **Every connection reads, notifies or exports; none moves money, approves a payment, changes a limit or writes to Purser's books.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Connections: 13, of which 4 live](assets/badges/connections-13_~C2~B7_4_live-007f78.svg)](#connections-to-other-systems)&nbsp;[![No connection moves money, approves, changes a limit or writes to the books](assets/badges/money_moved_by_a_connection-none-46596a.svg)](#connections-to-other-systems)&nbsp;[![Webhooks: signed with HMAC-SHA256](assets/badges/webhooks-HMAC--SHA256_signed-007f78.svg)](#webhooks)&nbsp;[![Slack and Teams: built, not tested live](assets/badges/Slack_~C2~B7_Teams-built~2C_not_tested_live-46596a.svg)](#slack-and-microsoft-teams)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Connections: 12, of which 4 live](assets/badges/connections-12_~C2~B7_4_live-007f78.svg)](#connections-to-other-systems)&nbsp;[![No connection moves money, approves, changes a limit or writes to the books](assets/badges/money_moved_by_a_connection-none-46596a.svg)](#connections-to-other-systems)&nbsp;[![Webhooks: signed with HMAC-SHA256](assets/badges/webhooks-HMAC--SHA256_signed-007f78.svg)](#webhooks)&nbsp;[![Slack and Teams: built, not tested live](assets/badges/Slack_~C2~B7_Teams-built~2C_not_tested_live-46596a.svg)](#slack-and-microsoft-teams)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
 [The connections](#connections-to-other-systems) · [Webhooks](#webhooks) · [Slack and Teams](#slack-and-microsoft-teams) · [Accounting exports](#accounting-exports-format-exports) · [OpenAPI](#the-read-apis-openapi) · [Connect anything](integrations/README.md)
 
@@ -16,7 +16,7 @@
 
 Every connection on this page reads, notifies or exports. **None moves money, approves a payment, changes a limit or
 writes to Purser's books;** an accounting system receives drafts or entries a person there checks. Every payment a
-connection asks for needs the CFO's Face ID in Purser Cloud. `GET /v1/connections` returns these from the code (`cloud/src/connections.ts`), with the
+connection asks for needs the CFO's Face ID in Purser Cloud. `GET /v1/connections` returns these and more from the code (`cloud/src/connections.ts`), with the
 payment rails listed apart, and `test/connections.test.ts` holds each label to what is built. Each company connects its
 own systems in Settings ("Your connections"); what the platform sets up once is in
 [integrations/owner-setup.md](integrations/owner-setup.md). Every connection, the payment rails and each AI client
@@ -37,7 +37,7 @@ flowchart LR
   B -- "notify" --> W["Webhooks<br/>live"]
   B -- "notify" --> S["Slack · Teams<br/>built, not tested live"]
   B -- "export" --> F["Xero, QuickBooks, Exact CSV,<br/>ISO 20022 pacs.008<br/>format export"]
-  B -- "export" --> A["Exact, Xero, QuickBooks APIs<br/>built, not tested live"]
+  B -- "export" --> A["Exact, Xero APIs<br/>built, not tested live"]
   B -- "export" --> M["Moneybird<br/>built, run once in a sandbox"]
   B -- "export" --> X["Full export, staged JSON<br/>live"]
   PC --- CFO
@@ -57,11 +57,11 @@ pie showData
   title The connections by label
   "live" : 4
   "format export" : 4
-  "built, not tested live" : 4
+  "built, not tested live" : 3
   "built, run once in a sandbox" : 1
 ```
 
-<sub>Record: [the table below](connections.md#connections-to-other-systems), counted by `test/docs-charts.test.ts`; `GET /v1/connections` returns the same list from `cloud/src/connections.ts`, and `test/connections.test.ts` holds each label to what is built.</sub>
+<sub>Record: [the table below](connections.md#connections-to-other-systems), counted by `test/docs-charts.test.ts`; it holds the connections this page describes. `GET /v1/connections` has a longer list from `cloud/src/connections.ts` (34 connections, 4 payment rails and 2 planned): each AI app, tool and way in by itself.</sub>
 
 | Connection | Label | Direction | Where |
 |---|---|---|---|
@@ -74,7 +74,6 @@ pie showData
 | Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills` beside `/v1/export/csv/exact/journals`, or `/v1/export/csv/exact/all` alone |
 | Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Settings (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
 | Xero (API): draft bills | built, not tested live | export | each company connects in Settings (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
-| QuickBooks Online (API): connect only | built, not tested live | export | `/v1/connect/quickbooks/start`; bills push planned: [quickbooks-plan.md](integrations/quickbooks-plan.md) |
 | Moneybird (API, from the runner) | built, run once in a sandbox | export | `src/erp/moneybird.ts`, [moneybird.md](moneybird.md) |
 | ISO 20022 pacs.008 | format export | export | `npm run iso20022` (`src/finance/iso20022.ts`) |
 | Full export (staged JSON) | live | export | `GET /v1/export`, `POST /v1/export/staged` |
