@@ -52,6 +52,11 @@ general terms, makes no copy. Where the first one was rejected, the e-invoice wa
 (`rejected_before`), and its payment then takes a signature. Not covered: the PDF on its own, filed after the e-invoice it is inside of. It is compared
 as any bill, by its number, supplier, amount and date.
 
+## Set aside beside its PDF
+
+In one mail, an e-invoice of the same bill as a PDF is not filed again: the bill is read from the page a person sees. Where
+only the e-invoice names a bank account, the bill says so (`einvoice_account`). The account is not kept, shown or used.
+
 ## Fixtures and tests
 
 - `fixtures/peppol/handcrafted-*.xml` are **handcrafted** test files, labelled so in each file: a clean BIS 3.0 invoice and credit note from a supplier on file in the test world, and two attack files (an XXE external entity and entity expansion).
