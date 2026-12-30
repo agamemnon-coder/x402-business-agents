@@ -66,7 +66,7 @@ if (args[0] === "rest" && after("--url").startsWith("https://api.loganalytics.io
   w.asked = JSON.parse(fs.readFileSync(after("--body").slice(1), "utf8")).query;
   if (w.logsShut) fail(`ERROR: Forbidden({"error":{"code":"InsufficientAccessError","message":"about ${SUB}"}})`);
   if ((w.saidAfter ?? 0) > 0) { w.saidAfter--; done({ tables: [{ name: "PrimaryResult", columns: [{ name: "Log", type: "string" }], rows: [] }] }); }
-  done({ tables: [{ name: "PrimaryResult", columns: [{ name: "Log", type: "string" }], rows: (w.jobSaid ?? []).map((l) => [typeof l === "string" ? l : JSON.stringify(l)]) }] });
+  done({ tables: [{ name: "PrimaryResult", columns: [{ name: "Log", type: "string" }], rows: (w.jobSaid ?? []).slice(0, w.saidParts?.shift()).map((l) => [typeof l === "string" ? l : JSON.stringify(l)]) }] });
 }
 if (args[0] === "rest") {
   const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];

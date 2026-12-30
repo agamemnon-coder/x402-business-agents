@@ -35,7 +35,7 @@ export function rig(world: World, o: { fresh?: true } = {}) {
   return {
     run: (step: string, env: Record<string, string> = {}) => {
       const r = spawnSync("bash", ["infra/azure/deploy.sh", step], { encoding: "utf8", env: {
-        PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: at, GITHUB_STEP_SUMMARY: page, GITHUB_OUTPUT: output, WORLD: file, CALLS: calls, BUNDLE: at, IMAGES: "images", WHAT: "new version", COMMIT, RUN: "12-1", POLL_SECONDS: "0", LOG_TRIES: "4", STOP_WITHIN: "2", HEALTHY_WITHIN: "2",
+        PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: at, GITHUB_STEP_SUMMARY: page, GITHUB_OUTPUT: output, WORLD: file, CALLS: calls, BUNDLE: at, IMAGES: "images", WHAT: "new version", COMMIT, RUN: "12-1", POLL_SECONDS: "0", LOG_TRIES: "8", LOG_QUIET: "2", STOP_WITHIN: "2", HEALTHY_WITHIN: "2",
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_URL: "https://x.invalid/?a=b", CLIENT: ID, TENANT: ID, SUBSCRIPTION: ID, ADMIN_KEYS: ADMINS, ...env } });
       return { status: r.status, said: r.stdout + r.stderr };
     },

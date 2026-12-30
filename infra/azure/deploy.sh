@@ -26,6 +26,7 @@ API_ROLES=2022-04-01
 API_LOGS=2025-02-01
 # How often a failed job's own words are asked for: about a quarter of an hour. They come some 7 to 9 minutes late.
 LOG_TRIES=${LOG_TRIES:-90}
+LOG_QUIET=${LOG_QUIET:-12}
 # The list of the parts, of this commit, beside this script.
 PARTS_LIST=$(dirname "${BASH_SOURCE[0]}")/parts.json
 WORK=${RUNNER_TEMP:?}/azure
@@ -494,7 +495,7 @@ runs_of() { # <job>; 4: there is no such job
 # JSON, and of those only the fields named here: this log is public, so an address or an identifier in them is taken out. Whatever
 # goes wrong here changes nothing: the job failed already, and the run says so.
 job_said() { # <job> <since>
-  local id n line
+  local id n line same=0 before=""
   ask get Microsoft.OperationalInsights/workspaces/purser-logs "$API_LOGS" "$WORK/workspace.json" || { echo "The workspace with the logs did not answer ($(codes))"; return 0; }
   id=$(jq -r '.properties.customerId // ""' "$WORK/workspace.json")
   [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "The workspace with the logs has no identifier to ask with"; return 0; }
@@ -509,7 +510,10 @@ job_said() { # <job> <since>
           | gsub("([0-9]{1,3}\\.){3}[0-9]{1,3}"; "<address>") | .[0:300];
         [.tables[0].rows[]?[0] | fromjson? | objects | select(.event | type == "string")
           | [to_entries[] | select(.key | IN("event", "part", "ok", "passed", "by", "machines", "type", "options", "killed", "commits", "frozen", "opened_after_ms", "taken_over_after_ms", "why", "error")) | "\(.key): \(.value | clean)"] | "- " + join(", ")] | .[-40:][]' "$WORK/answer.json" > "$WORK/said" 2> "$WORK/error" || : > "$WORK/said"
-      if [ -s "$WORK/said" ]; then
+      # They come in parts, and the last one says why (run 7, 30 Dec 2026, stopped at the first part): when nothing was added for a while.
+      if [ -s "$WORK/said" ] && [ "$(cat "$WORK/said")" = "$before" ]; then same=$((same + 1)); else same=0; fi
+      before=$(cat "$WORK/said")
+      if [ "$same" -ge "$LOG_QUIET" ] || { [ -n "$before" ] && [ "$n" = "$LOG_TRIES" ]; }; then
         say "What \`$1\` said:"
         say ""
         while IFS= read -r line; do say "$line"; done < "$WORK/said"
