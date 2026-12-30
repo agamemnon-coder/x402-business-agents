@@ -7,21 +7,23 @@ key and no account, and after the install no internet. Back to the [README](../R
 ## Start
 
 You need [Node.js](https://nodejs.org) 22.20 or newer (or 24.5 or newer) and [git](https://git-scm.com). Open a terminal
-(on Windows: PowerShell) and type:
+(on Windows: Command Prompt, since PowerShell may refuse to run `npm`) and type:
 
 ```sh
 git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents.git purser
 cd purser
-npm ci
+npm ci --ignore-scripts
 npm run local
 ```
+
+`--ignore-scripts` keeps npm from building the database part itself, which on Windows asks for Visual Studio: a ready one comes with it.
 
 Your browser opens. Tick the terms, make your log-in with Windows Hello, Touch ID, your phone or a PIN (the page calls it Face
 ID), and you are in. The Sandbox makes practice invoices, and you can drop in a PDF of your own: it stays on your computer.
 
 - **Stop:** press Ctrl+C in that window. Windows may ask whether to end the batch job: answer Y.
 - **The next time:** `npm run local` in the same folder. The same company opens, and you log in as you did before.
-- **A newer version:** `git pull`, `npm ci`, `npm run local`. Your company stays.
+- **A newer version:** `git pull`, `npm ci --ignore-scripts`, `npm run local`. Your company stays.
 
 ## Where your data is, and how to remove it
 

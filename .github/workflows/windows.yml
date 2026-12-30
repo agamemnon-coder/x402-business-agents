@@ -54,8 +54,8 @@ jobs:
       - name: npm run verify-approval (offline, the README's third command)
         run: npm run verify-approval
 
-  # Purser on one's own computer (docs/local.md), on the two systems people have at home: a whole install as they do it, and
-  # npm run local started, stopped and started again by its own test. Not a check main requires.
+  # Purser on one's own computer (docs/local.md), on the two systems people have at home: the install its page gives, without
+  # build tools, and npm run local started, stopped and started again by its own test. Not a check main requires.
   local:
     strategy:
       fail-fast: false
@@ -72,6 +72,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: npm run local starts, keeps its company and stops
         run: npx vitest run test/local-start.test.ts

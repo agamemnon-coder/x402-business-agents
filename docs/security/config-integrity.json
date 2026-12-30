@@ -53,7 +53,7 @@
   ".github/workflows/threat-model.yml": "2a0ef0a560163232f5fd4d73ac146d1438804d8a50efc5fda7a368488d1d0f11",
   ".github/workflows/tls-scan.yml": "2414078441a65eee13f90799ef0a7f4539e9a53292ccd639e50a426cf720623c",
   ".github/workflows/uptime-probe.yml": "70ce6f160859af8b2d4d2c1e33285e12d9b87f6e02d986218cb9e172eeecc8f0",
-  ".github/workflows/windows.yml": "190127498b423330bb3c6d6716c62bcaec03496ebb3229ba545a9458915430e4",
+  ".github/workflows/windows.yml": "0be6d11c3cfe117631c08d44320be9c4bb094ee73c54e11f0a36ada374df15e5",
   ".github/workflows/workstation-base-copy.yml": "06f02cece6f7e96844582ca3003f2c88e3dc149daae78bccf3d575f398b5b4ec",
   ".github/workflows/workstation-image.yml": "4fd27d0709c0df1916d4db3597a9416f2d9428aa2ebb6995135784817f26db35",
   ".github/CODEOWNERS": "654b964313467f240dfc91a3180f991cbc1a4109e394d98b7e0a7890fc273888",

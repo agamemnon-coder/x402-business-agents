@@ -56,7 +56,7 @@ function openBrowser(url: string, env: NodeJS.ProcessEnv): void {
 
 async function main(): Promise<void> {
   const { registerHooks } = await import("node:module");
-  if (typeof registerHooks !== "function") throw new Stop(`This needs Node.js 22.20 or newer, or 24.5 or newer; this is ${process.versions.node}. Get it at https://nodejs.org, then run npm ci and npm run local again.`);
+  if (typeof registerHooks !== "function") throw new Stop(`This needs Node.js 22.20 or newer, or 24.5 or newer; this is ${process.versions.node}. Get it at https://nodejs.org, then run npm ci --ignore-scripts and npm run local again.`);
   let a;
   try { a = parseArgs({ options: { data: { type: "string" }, port: { type: "string" }, fresh: { type: "boolean" }, "no-open": { type: "boolean" } } }).values; } catch (e) { throw new Stop(`${(e as Error).message}\nIt takes --fresh, --port <number>, --data <folder> and --no-open.`); }
   if (a.port !== undefined && !(/^\d{1,5}$/.test(a.port) && Number(a.port) >= 1024 && Number(a.port) <= 65_535)) throw new Stop("--port is a number from 1024 to 65535.");

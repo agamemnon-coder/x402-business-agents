@@ -22,7 +22,8 @@ const running = new Set<ChildProcess>();
 let n = 0;
 const folder = (): string => join(root, `case-${++n}`);
 afterEach(() => { for (const c of running) c.kill("SIGKILL"); running.clear(); forgetDeployment(); });
-afterAll(() => { rmSync(root, { recursive: true, force: true }); });
+// Windows lets go of a file a moment after the process that held it is gone.
+afterAll(() => { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const freePort = (): Promise<number> => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => { ok(port); }); }); });
 
@@ -45,11 +46,12 @@ class Run {
     }
     throw new Error(`it did not start:\n${this.said}`);
   }
+  /** Ctrl+C. On Windows only a window can send that: there a program that is told to stop is simply ended, as by a closed window. */
   stop(): Promise<number | null> { this.child.kill("SIGINT"); return this.gone; }
 }
 function start(dir: string, args: string[] = [], o: { env?: Record<string, string>; input?: string } = {}): Run {
   const child = spawn(process.execPath, ["--require", resolve("test/support/no-network.cjs"), "--import", "tsx", "scripts/local.ts", "--data", dir, "--no-open", ...args],
-    { env: { PATH: process.env.PATH, HOME: root, SystemRoot: process.env.SystemRoot, LANG: "en_GB.UTF-8", ...o.env }, stdio: ["pipe", "pipe", "pipe"] });
+    { env: { PATH: process.env.PATH, HOME: root, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP, LANG: "en_GB.UTF-8", ...o.env }, stdio: ["pipe", "pipe", "pipe"] });
   child.stdin!.end(o.input ?? "");
   return new Run(child);
 }
@@ -77,7 +79,7 @@ describe("npm run local", () => {
     // This computer, by its own address on the network: nothing answers.
     expect(await reached("127.0.0.1", port)).toBe(true);
     for (const a of Object.values(networkInterfaces()).flat().filter((i) => i && !i.internal && i.family === "IPv4")) expect([a!.address, await reached(a!.address, port)]).toEqual([a!.address, false]);
-    expect(await run.stop()).toBe(0);
+    expect(await run.stop()).toBe(process.platform === "win32" ? null : 0);
     expect(companies(dir)).toMatchObject([{ slug: SLUG }]);
     expect(read(dir, "SELECT sandbox, pilot FROM company_modes")).toEqual([{ sandbox: 1, pilot: 0 }]);
     expect(read(dir, "SELECT claude FROM company_claude")).toEqual([{ claude: "off" }]);

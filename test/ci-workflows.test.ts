@@ -95,11 +95,12 @@ describe("the README's offline check on Windows", () => {
     expect(win).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(win).toContain("runs-on: windows-latest");
     expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval",
-      // Purser on one's own computer (docs/local.md), installed whole as a person does it.
-      "npm ci", "npx vitest run test/local-start.test.ts"]);
+      // Purser on one's own computer, installed as docs/local.md says: a plain npm ci wants Visual Studio on Windows.
+      "npm ci --ignore-scripts", "npx vitest run test/local-start.test.ts"]);
     // On a Mac too (P18-023), under its own name: the required check keeps the name verify-windows.
     expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"], ["local", "${{ matrix.os }}"]]);
     expect(read("README.md")).toContain("npm run verify-approval");
+    expect(read("docs/local.md").match(/npm ci(?! --ignore-scripts)/)).toBeNull();
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
   });
 
