@@ -895,14 +895,15 @@ function startView(q){
     ${/* Which company the link opens, and what it ends: said before the press to somebody who is logged in to another one, for a link that somebody else sent. */""}
     if(S&&S.via!=='starter'&&S.slug!==inv.c&&!$('#start-for')){const f=el('p','hint',[inLang(['This link opens the company ','Deze link opent het bedrijf ']),el('b','',inv.c),'.',inLang([' You are logged in to ',' Je bent hier ingelogd bij '])+S.slug+inLang([' here: opening it logs you out there.',': openen logt je daar uit.'])]);f.id='start-for';l.after(f)}};
   ${/* The link of an invite that opens nothing (29 Dec 2026): somebody who comes back the next day saw the whole welcome again, and the answer under the screen. Now the answer takes its
-     place: the link was used by the passkey made with it, so the one button logs in. Any other reason: a new link is needed. */""}
-  const deadLink=(e)=>{const used=/revoked/.test(String(e&&e.message)),said=el('div','si-st'),a=btn(si('passkey'),'primary big wide','scan-face');said.setAttribute('role','status');a.id='start-login';siKeep=null;startLink='';
-    h.tabIndex=-1;h.textContent=inLang(used?['You already opened this pilot.','Je hebt deze pilot al geopend.']:['This link does not work any more.','Deze link werkt niet meer.']);l.textContent=used?si('used'):inLang(['A link works for 7 days. Ask Purser for a new one.','Een link werkt 7 dagen. Vraag Purser om een nieuwe.']);
+     place. A key that was ended was used by the passkey made with it, or a newer link was sent (./starterLink.ts): the page cannot tell which, so it says both, and the one button logs in. Any
+     other reason: a new link is needed. The address is the log-in page's from here on, for a reload; the language button opens the link again, which gives the same answer (siKeep). */""}
+  const deadLink=(e)=>{const used=/revoked/.test(String(e&&e.message)),said=el('div','si-st'),a=btn(si('passkey'),'primary big wide','scan-face');const in_=(w)=>{const x=siLink(w,'#/sign-in');x.onclick=(e)=>{e.preventDefault();go('#/sign-in')};return x};said.setAttribute('role','status');a.id='start-login';startLink='';history.replaceState(null,'','#/sign-in');
+    h.tabIndex=-1;h.textContent=inLang(['This link does not work any more.','Deze link werkt niet meer.']);l.textContent=used?si('used'):inLang(['A link works for 7 days. Ask Purser for a new one.','Een link werkt 7 dagen. Vraag Purser om een nieuwe.']);
     ${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}
-    a.onclick=()=>S?switchTo('#/sign-in',inv.c):siPasskey(a,said,inv.c);
+    a.onclick=()=>S?switchTo('#/sign-in',inv.c):siPasskey(a,said,inv.c,null,true);
     body.replaceChildren();for(const x of [$('#start-for'),$('#other-browser'),box.querySelector('.st-state')])if(x)x.remove();
-    status.replaceChildren(...(used?[a,said,el('p','hint',[si('used_p')+' ',siLink(si('more'),'#/sign-in')])]:[el('p','hint',siLink(t('cs.log_in'),'#/sign-in'))]));(used?a:h).focus()};
-  const deadKey=(e)=>{if(inv)return deadLink(e);const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',null)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
+    status.replaceChildren(...(used?[a,said,el('p','hint',[si('used_p')+' ',in_(si('more'))])]:[el('p','hint',in_(t('cs.log_in')))]));(used?a:h).focus()};
+  const deadKey=(e)=>{if(inv&&key===inv.k)return deadLink(e);const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',null)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
@@ -980,7 +981,7 @@ function startView(q){
   siFrame(box);pass.show();stage1();
   ${/* From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing. */""}
   const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
-  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');if(inv){invited();${/* A link that was used says so at once, not after the tick. Asking uses nothing up. */""}api('/v1/me',{token:give}).catch((e)=>{if(e.status===401||e.status===403)deadLink(e)})}for(const h of body.querySelectorAll('.hint:not(.keep)'))h.remove();o.focus({preventScroll:true})}}
+  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');if(inv){invited();${/* A link that was used says so at once, not after the tick. Asking uses nothing up: the key stays good. That it was asked is on record (last_used_at, ./auth.ts). */""}api('/v1/me',{token:give}).catch((e)=>{if(e.status===401||e.status===403)deadLink(e)})}for(const h of body.querySelectorAll('.hint:not(.keep)'))h.remove();o.focus({preventScroll:true})}}
   ${/* A reload, or "Open in Safari": the key left the address on purpose and is kept nowhere, so the page says where it is. */""}
   else if(!inv&&!typed)status.replaceChildren(note(inLang(['Open the link in your mail once more, or paste it here.','Open de link in je mail nog een keer, of plak hem hier.']),'info'))
 }
@@ -1625,7 +1626,7 @@ function payCard(o){
     const say=mine?signSay(signTerms(p),b,{due:i.due_date,again:()=>signTerms(p),frees:mayFree,apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{1,4}/.test(payee.textContent)?[payee]:[])}):null;
     const needs=el('div',''),two=(n)=>el('p','sg-two',[el('b','',t('cs.eng.sign_step',{n})),' '+(n===1?t('cs.eng.step1'):t('cs.eng.step2'))]);
     draw([sealOf(p),lone(),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,p.account_differs?note(t('av.account_differs'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...shown,noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
-      say,earlierNote(p,was),mine?made?two(2):null:two(1),el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
+      say,earlierNote(p,was),mine?made?two(2):null:two(1),el('div','acts',[b]),mine?otherWay(/Android|Windows/.test(UA)):null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
   ${/* The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
      hashes the exact terms itself and shows the amount, the payee and every signed field first. */""}
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
@@ -1660,7 +1661,7 @@ function payCard(o){
     const z=sealOf(p),st=sealAfter(x,p,myIds());if(st!=='signed')z.to(st,x.answer&&x.answer.terms_sha256);
     if(!x.answer&&['cosigned','key'].includes(st)){said.replaceChildren();proposal(x.proposal);return}
     if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
-      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
+      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();if(x.state==='paid')scrollTo({top:0});return}
     const r=x.answer;
     ${/* One key of a high-risk payment: the page says why and asks for the other one. */""}
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));sealOf(q.proposal).to(sealStateOf(q.proposal,myIds()));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
@@ -1677,7 +1678,8 @@ function payCard(o){
     ${/* The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold. */""}
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(plainly(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
-    await o.moved();if(!supplies||s.error)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
+    await o.moved();${/* The answer stands at the top of the page, whatever the payment was; a file for the bank is still to be taken from this card. */""}
+    if(s.error||s.transfer_status==='FILED')return;if(p.kind!=='payee_add')scrollTo({top:0});else if(supplies)await paysNext()}
   ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
      made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
   async function signOn(p){if(p.needs_two||p.read_first)return;for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
@@ -3255,7 +3257,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
   const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
     // The tables of words of the first file that say Face ID go through fid() above, each right after it stands. One's own invoice loads later and asks for itself (./consoleOwn.ts owi).
-    .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
+    .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W|HO_W|BLC_W|BO_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">

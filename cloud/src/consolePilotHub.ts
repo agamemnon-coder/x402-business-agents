@@ -14,13 +14,13 @@ export const HUB_WORDS = {
     h: "Your pilot", hu_h: "Tell me what you think.", lede: "What works, and what does not? That is what this pilot is for. I read every note myself.", a_note: "Write me a note", a_mine: "See what I sent", a_new: "Max answered your note",
     q_h: "Would you use this for your own invoices?", q_yes: "Yes", q_maybe: "Maybe", q_no: "No", q_ok: "Thank you. You can change it at any time.", q_why: "Tell me why", c_p: "Purser counts the steps your company takes here, to see whether the pilot works.", c_off: "Do not count us", c_on: "Count us again", c_no: "Your company is left out of the count.",
     en_b: "I have seen enough", en_h: "Seen enough?", en_p: "See what it cost, how long it took and what was stopped. Nothing ends: you can go on after it.", try_h: "What you can try", y_film: "The welcome", y_film_p: "Two screens, once more.", y_sandbox: "The Sandbox", y_sandbox_p: "Make invoices, also with a trap in them.", y_team: "Let a colleague try", y_team_p: "Invite someone with their own passkey.", y_look: "Set how it looks", y_look_p: "Light or dark, larger words, more contrast.",
-    o_seen: "This link was opened before, on {when}. Was that not you? Tell me first: whoever turns on Face ID first owns this company.", l_done: "Done", 
+    o_seen: "This link was opened before, on {when}. Was that not you? Report it first, under Help: whoever turns on Face ID first owns this company.", l_done: "Done", 
   },
   nl: {
     h: "Jouw pilot", hu_h: "Vertel me wat je vindt.", lede: "Wat werkt, en wat niet? Daar is deze pilot voor. Ik lees elk bericht zelf.", a_note: "Schrijf me", a_mine: "Bekijk wat ik stuurde", a_new: "Max heeft geantwoord",
     q_h: "Zou je dit voor je eigen facturen gebruiken?", q_yes: "Ja", q_maybe: "Misschien", q_no: "Nee", q_ok: "Dank je wel. Je kunt het altijd nog aanpassen.", q_why: "Vertel me waarom", c_p: "Purser telt welke stappen je bedrijf hier zet, om te zien of de pilot werkt.", c_off: "Tel ons niet mee", c_on: "Tel ons weer mee", c_no: "Je bedrijf telt niet mee.",
     en_b: "Ik heb genoeg gezien", en_h: "Genoeg gezien?", en_p: "Zie wat het kostte, hoe lang het duurde en wat is tegengehouden. Er stopt niets: je kunt daarna gewoon verder.", try_h: "Wat je kunt proberen", y_film: "Het welkom", y_film_p: "Twee schermen, nog een keer.", y_sandbox: "De sandbox", y_sandbox_p: "Maak facturen, ook met een valstrik.", y_team: "Laat een collega meekijken", y_team_p: "Nodig iemand uit met een eigen passkey.", y_look: "Kies hoe het eruitziet", y_look_p: "Licht of donker, grotere tekst, meer contrast.",
-    o_seen: "Deze link is eerder geopend, op {when}. Was jij dat niet? Vertel het me eerst: wie als eerste Face ID aanzet, is de baas van dit bedrijf.", l_done: "Klaar", 
+    o_seen: "Deze link is eerder geopend, op {when}. Was jij dat niet? Meld het eerst, bij Hulp: wie als eerste Face ID aanzet, is de baas van dit bedrijf.", l_done: "Klaar", 
   },
 } as const;
 

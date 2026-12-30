@@ -14,6 +14,7 @@ import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { ownPdf, plumber } from "../fakes/ownInvoices.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 import { onWelcome } from "./pilotEnter.js";
 
@@ -88,6 +89,19 @@ async function walk(lang: "en" | "nl"): Promise<void> {
   const first = await done(); ok(first.join() === "pdf,trap,sign", `the Sandbox's list: an invoice of one's own, a trap and a signature, and no week of invoices (${first.join(", ")})`);
   await page.click("#sb-gen"); for (let n = 0; n < 200 * SLOW && !await page.locator(".sb-out .note-ok").count(); n++) await page.waitForTimeout(300); ok((await done()).includes("ten"), "after a pack was made that is ticked too");
 
+  // --- A ready invoice, and the practice copy of one's own PDF: after the signature the page says at its top that it was paid. ---
+  const signed = async (what: string) => {
+    await page.click("#pay .btn.primary, #pay .btn.sign"); await page.waitForSelector("#pay .btn.sign:not([disabled])"); await page.waitForTimeout(900); const low = await page.evaluate("(()=>{document.querySelector('#pay .btn.sign').scrollIntoView({block:'center'});return scrollY})()"); if (await page.locator(".dhead .dst").innerText().then((x) => !/Paid on|Betaald op/.test(x))) await page.click("#pay .btn.sign");
+    for (let n = 0; n < 100 * SLOW && !/Paid on|Betaald op/.test(await words(".dhead .dst")); n++) await page.waitForTimeout(200); await page.waitForTimeout(1800);
+    ok(/Paid on|Betaald op/.test(await words(".dhead .dst")) && await page.evaluate("(()=>{const r=document.querySelector('.dhead .dst').getBoundingClientRect(),h=document.querySelector('header.top,.ctop').getBoundingClientRect().bottom;return r.top>=h-1&&r.bottom<=document.querySelector('#btabs').getBoundingClientRect().top})()"), `${what}: signed from ${String(low)} px down, and in view it says ${await words(".dhead .dst")}`);
+  };
+  const ready = await page.evaluate("(async()=>(await api('/v1/engine/invoices')).items.filter((x)=>x.status==='ready'&&x.payable).map((x)=>x.id))()") as string[];
+  await to(`#/invoices/${ready[0]}`, "#pay .btn.primary, #pay .btn.sign"); await signed("a ready invoice"); await shot("6b-ready-paid");
+  await to("#/own", "#own-plain"); const [pick] = await Promise.all([page.waitForEvent("filechooser"), page.getByText(W("Choose your invoice", "Kies je factuur")).first().click()]);
+  await pick.setFiles({ name: "own.pdf", mimeType: "application/pdf", buffer: await ownPdf(plumber) }); await page.waitForSelector(".oi-k [data-k=vendor].on"); await page.waitForTimeout(700); await page.check(".oi-ok input"); await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 60_000 * SLOW }); await page.waitForTimeout(700); await page.click("#wl-own"); await page.waitForSelector(".would"); await page.waitForTimeout(1200);
+  const checks = await words(".findings"); ok(checks.includes(W("Purser does not understand one sentence on this invoice.", "Purser begrijpt één zin op deze factuur niet.")) && !/due date|vervaldatum/.test(await words(".would")), `one's own invoice says no more than the record (${checks})`); await shot("6c-own");
+  await page.click(".would .btn"); await page.waitForSelector("#pay .btn.primary, #pay .btn.sign"); await page.waitForTimeout(1200); ok(!/passkey/i.test(await words("#pay .lead")), `before the signature: ${await words("#pay .lead")}`); await signed("a practice copy"); await shot("6d-copy-paid");
+
   // --- Every page opens at its top, also one that is ready at once while the thumb still moves the page before it. ---
   await to("#/invoices", "a.row"); await to("#/sandbox", ".sm-board"); await page.evaluate("scrollTo(0,1400)"); await page.waitForTimeout(300); const low = await page.evaluate("scrollY") as number;
   await page.evaluate("(()=>{location.hash='#/invoices';const t=Date.now(),f=()=>{if(!document.querySelector('#view > [inert]'))return Date.now()-t<400&&setTimeout(f,4);scrollBy(0,40)};f()})()"); await page.waitForSelector("a.row"); await page.waitForTimeout(900);
@@ -98,20 +112,35 @@ async function walk(lang: "en" | "nl"): Promise<void> {
   await to("#/report", ".rp-p"); const R = await page.evaluate("(async()=>{const r=await api('/v1/sandbox/end');return {...r.ended,total:r.invoices.total}})()") as { stopped: number; ready: number; other: number; total: number };
   ok(R.stopped === home.stopped && R.ready === home.ready && R.other === 0 && R.stopped > 2, `Home and the report agree (${says} | ${JSON.stringify(R)} | ${await words("#view h1")})`); ok(!/First, turn on|Zet eerst/.test(await words(".wl-q")), `the two questions are sentences (${await words(".wl-q")})`); await shot("9-report");
   // An empty note says so; and one that was sent says who reads it.
-  await to("#/welcome", ".wg h1"); await page.click("#wl-say"); await page.click("#fbx-send"); ok(await words(".fbpanel .note-bad") === W("Write something first.", "Schrijf eerst iets op."), "an empty note is asked for"); await page.fill("#fbx-text", "Hallo"); await page.click("#fbx-send"); await page.waitForSelector(".fbpanel .note-ok"); ok(!/team/i.test(await words(".fbpanel")) && await inView(".fbpanel .note-ok"), `a note was sent (${await words(".fbpanel .note-ok")})`);
+  await to("#/welcome", ".wg h1"); await page.click("#wl-say"); await page.click("#fbx-send"); ok(await words(".fbpanel .note-bad") === W("Write something first.", "Schrijf eerst iets op.") && await inView(".fbpanel .note-bad"), "an empty note is asked for, in view"); await page.fill("#fbx-text", "Hallo"); await page.click("#fbx-send"); await page.waitForSelector(".fbpanel .note-ok"); ok(!/team/i.test(await words(".fbpanel")) && await inView(".fbpanel .note-ok"), `a note was sent (${await words(".fbpanel .note-ok")})`);
 
   // --- The next day, the same link: in the tab it was opened in, and in a new one. ---
   await page.goto(link); await page.waitForSelector(".td-now h1, .wg h1"); ok(await page.locator("#terms-ok").count() === 0, "tapped again while logged in: on they go");
   const next = await ctx.newPage(); next.setDefaultTimeout(20_000 * SLOW); await next.goto(link); await next.waitForSelector("#start-login"); await next.waitForTimeout(500);
-  ok(await words(".auth.start h1", next) === W("You already opened this pilot.", "Je hebt deze pilot al geopend.") && await next.locator("#start-key, #terms-ok").count() === 0 && await inView("#start-login", next) && await next.evaluate("document.activeElement.id") === "start-login", `the next day the link says it was used, and how to log in (${await words(".auth.start", next)})`); await shot("a-next-day", next);
+  ok((await words(".auth.start", next)).includes(W("It was already used, or a newer one was sent.", "Hij is al gebruikt, of er is een nieuwere gestuurd.")) && await next.locator("#start-key, #terms-ok").count() === 0 && await inView("#start-login", next) && await next.evaluate("document.activeElement.id") === "start-login", `the next day the link says it was used, and how to log in (${await words(".auth.start", next)})`); await shot("a-next-day", next);
   const cdp = await ctx.newCDPSession(next); await cdp.send("WebAuthn.enable"); await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false } });
-  await next.evaluate("navigator.credentials.get=()=>Promise.reject(new DOMException('no','NotAllowedError'))"); await next.click("#start-login"); await next.waitForSelector(".auth.start .note-bad"); ok(await inView("#start-login", next) && await inView(".auth.start .note-bad", next), `turned down there: ${await words(".auth.start .note-bad", next)}`);
+  await next.evaluate("navigator.credentials.get=()=>Promise.reject(new DOMException('no','NotAllowedError'))"); await next.click("#start-login"); await next.waitForSelector(".auth.start .note-bad"); ok(await inView("#start-login", next) && await inView(".auth.start .note-bad", next) && !/First time|Eerste keer/.test(await words(".auth.start", next)), `turned down there: ${await words(".auth.start .note-bad", next)}`);
+  // The other language: the same answer in it. A reload, which a phone may do by itself: the log-in page, never the field for a pilot key alone.
+  await next.click(".si-lang"); await next.waitForSelector(`html[lang=${nl ? "en" : "nl"}] #start-login`); ok((await words(".auth.start", next)).includes(nl ? "It was already used, or a newer one was sent." : "Hij is al gebruikt, of er is een nieuwere gestuurd."), "the other language gives the same answer");
+  await next.click(".si-lang"); await next.waitForSelector(`html[lang=${lang}] #start-login`); await next.reload(); await next.waitForSelector("#passkey"); ok(/#\/sign-in$/.test(next.url()), "a reload gives the log-in page");
   await next.goto(`${ORIGIN}/#/sign-in`); await next.waitForSelector("#passkey"); ok((await words("#passkey", next)).includes(P.face) && !/passkey/i.test(await words("#passkey", next)), `the log-in page says it in the same words (${await words("#passkey", next)})`); await shot("b-log-in", next);
+  await ctx.close();
+}
+
+/** A laptop with Windows, in Dutch: the longest words this page has. No item of the menu leaves it, whatever it says. */
+async function laptop(): Promise<void> {
+  const made = await (await handle(new Request(`${ORIGIN}/v1/admin/tenants`, { method: "POST", headers: { authorization: `Bearer ${admin.key}`, "content-type": "application/json" }, body: JSON.stringify({ slug: "phone-laptop", name: "Pilot 02", owner: { display_name: "Pilot 02" }, sandbox: true, language: "nl" }) }), { ...env, adminPasskeys: "registered" } as CloudEnv)).json() as { api_key: string };
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 800 }, locale: "nl-NL", colorScheme: "light", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" }), page = await ctx.newPage(); page.setDefaultTimeout(20_000 * SLOW); page.on("pageerror", (e) => seen.push(String(e)));
+  await page.goto(`${ORIGIN}/#/start?c=phone-laptop&k=${made.api_key}&l=nl`); await onWelcome(page, { ten: false }); await page.waitForTimeout(900);
+  const out = () => page.evaluate("(()=>{const m=document.querySelector('.appbar').getBoundingClientRect(),all=[...document.querySelectorAll('#tabs > *')].filter((e)=>e.getClientRects().length);return {n:all.length,out:all.filter((e)=>{const r=e.getBoundingClientRect(),i=e.querySelector('.ic');return r.left<m.left+8||r.right>m.right-8||i&&i.getBoundingClientRect().left<m.left+8}).map((e)=>e.textContent),cut:all.filter((e)=>e.scrollWidth>e.clientWidth+2).map((e)=>e.textContent)}})()") as Promise<{ n: number; out: string[]; cut: string[] }>;
+  const a = await out(); ok(a.n > 15 && !a.out.length && !a.cut.length, `a Dutch laptop with Windows: all ${a.n} lines of the menu stand in it, whole (${[...a.out, ...a.cut].join(", ")})`); if (shots) await page.screenshot({ path: join(shots, "nl-windows-menu.png") });
+  await page.evaluate("document.querySelector('#tabs a[data-tab=pq]').append(' en nog een heel lang woord erbij')"); const b = await out(); ok(!b.out.length && b.cut.length === 1, "one label that is too long moves none of the others");
   await ctx.close();
 }
 
 try {
   await seedCommittedSanctionsList(env.sql);
+  if (langs.some((x) => x === "nl")) await laptop();
   for (const lang of langs) await walk(lang);
   ok(seen.length === 0, `nothing broke on any page${seen.length ? `: ${seen.slice(0, 3).join(" | ")}` : ""}`);
 } finally { await browser.close(); server.close(); rmSync(dir, { recursive: true, force: true }); }

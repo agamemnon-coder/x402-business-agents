@@ -68,6 +68,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
   g.window = g; g.self = g;
   const tag = '<script type="module" nonce="n">', from = html.lastIndexOf(tag) + tag.length;
   const page = createContext(g);
-  runInContext(html.slice(from, html.indexOf("</script>", from)), page);
+  // Strict, as a module is in the browser: a name that was never declared is an error here too.
+  runInContext("\"use strict\";" + html.slice(from, html.indexOf("</script>", from)), page);
   return runInContext(expose, page) as F;
 }

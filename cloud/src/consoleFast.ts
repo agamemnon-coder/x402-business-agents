@@ -48,10 +48,10 @@ async function fastAfter(run){const used=FAST.used,n=FAST.n;FAST.used=null;if(!u
   const anew=()=>{if(!same())return;if(inUse()){setTimeout(anew,1000);return}route(true)};anew()}
 ${/* The page that is left stays until the next one is drawn. The grey form waits in it, hidden, and takes its place after 150 ms; the next page begins at its top, unless its address names a place on it (?at=). The browser itself may have moved the page meanwhile, so where it stands says nothing (29 Dec 2026). */""}
 let fastAt='';
-function fastLeave(run){const v=view(),sk=el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]),old=[...v.children].find((c)=>c.className==='skel'),y=scrollY,other=fastAt!==location.hash;fastAt=location.hash;
+function fastLeave(run){const v=view(),sk=el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]),old=[...v.children].find((c)=>c.className==='skel'),other=fastAt!==location.hash;fastAt=location.hash;
   if(old)old.remove();if(!v.children.length){v.append(sk);return}
   sk.hidden=true;for(const c of v.children)c.inert=true;v.append(sk);
-  const o=new MutationObserver(()=>{if(sk.isConnected)return;o.disconnect();if(other&&y&&!/[?&]at=/.test(location.hash))scrollTo(0,0)});o.observe(v,{childList:true});
+  const o=new MutationObserver(()=>{if(sk.isConnected)return;o.disconnect();if(other&&!/[?&]at=/.test(location.hash))scrollTo(0,0)});o.observe(v,{childList:true});
   setTimeout(()=>{if(run===RUN&&sk.isConnected){sk.hidden=false;v.replaceChildren(sk);if(other)scrollTo(0,0)}},150)}
 ${/* The press itself: seen at once, and for at least 90 ms. What was read ahead for another page is no answer for a button. One invoice is read when its link is pressed, never because somebody went over it: each read of it stands in the security log. */""}
 {let P=null,soon=0;const at=(e,q)=>e.target&&e.target.closest?e.target.closest(q):null,up=()=>{const x=P;P=null;if(x)setTimeout(()=>x.classList.remove('pressed'),90)};

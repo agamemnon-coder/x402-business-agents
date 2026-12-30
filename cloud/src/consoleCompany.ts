@@ -59,7 +59,7 @@ export const CO_WORDS = {
     fbx_chk_h: "Did Purser say this?", fbx_chk_s: "Paste an answer, word for word. Purser looks whether it gave your company that answer.", fbx_chk_ph: "Paste the answer here", fbx_chk_go: "Check",
     fbx_chk_yes: "Yes. Purser gave this answer on {at}.", fbx_chk_true: "That says it was given, not that it is right.", fbx_chk_no: "Not found: exactly these words are not in your company's record. One other word is enough.",
     fbx_open: "Report a problem", fbx_h: "Your note", fbx_t_report: "Write", fbx_t_ask: "Ask Purser", fbx_t_mine: "What I sent", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Write instead; Max answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_page: "Max also sees which page you are on.", fbx_empty: "Write something first.", fbx_k_bug: "Problem", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. Max reads every note himself.", fbx_fail: "Not sent: ", 
-    fb_h: "Feedback", fb_sub: "Tell us what works and what does not. Max reads it himself; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
+    fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
   nl: {
@@ -96,7 +96,7 @@ export const CO_WORDS = {
     fbx_chk_h: "Zei Purser dit?", fbx_chk_s: "Plak een antwoord, woord voor woord. Purser kijkt of het je bedrijf dat antwoord gaf.", fbx_chk_ph: "Plak het antwoord hier", fbx_chk_go: "Controleer",
     fbx_chk_yes: "Ja. Purser gaf dit antwoord op {at}.", fbx_chk_true: "Dat zegt dat het gegeven is, niet dat het klopt.", fbx_chk_no: "Niet gevonden: precies deze woorden staan niet in jullie gegevens. Eén ander woord is genoeg.",
     fbx_open: "Meld een probleem", fbx_h: "Je bericht", fbx_t_report: "Schrijven", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Wat ik stuurde", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Schrijven; Max antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_page: "Max ziet ook op welke pagina je bent.", fbx_empty: "Schrijf eerst iets op.", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Max leest elk bericht zelf.", fbx_fail: "Niet verstuurd: ", 
-    fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Max leest het zelf; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
+    fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
 } as const;
@@ -314,7 +314,7 @@ function fbReport(page,what){
   for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
   const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));ta.value=fbDraft;ta.oninput=()=>{fbDraft=ta.value};
   const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','arrow-right');send.id='fbx-send';
-  send.onclick=async()=>{const text=ta.value.trim();if(!text){out.replaceChildren(note(cwm('fbx_empty'),'bad'));ta.focus();return}send.disabled=true;out.replaceChildren();
+  send.onclick=async()=>{const text=ta.value.trim();if(!text){out.replaceChildren(note(cwm('fbx_empty'),'bad'));ta.focus();out.scrollIntoView({block:'nearest'});return}send.disabled=true;out.replaceChildren();
     try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value=fbDraft='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cwm('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false;out.scrollIntoView({block:'nearest'})}};
   return {node:el('div','fb-pane',[seg,ta,el('p','fb-page',cwm('fbx_page')),send,out]),open:()=>ta.focus()}}

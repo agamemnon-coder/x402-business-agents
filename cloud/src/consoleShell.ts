@@ -3,7 +3,7 @@
 //   Home
 //   Money      Invoices, Payments, Suppliers, Cash and currency, Receivables, Books
 //   Agents     Your agents, Passports and requests, Tokenisation
-//   Security   Security centre, Approvals, Face ID and keys
+//   Security   Security centre, Approvals, Log-in and keys
 //   Connect    Bank, books and Claude (its tabs: Airwallex, Claude), Your pilot (its tabs: Sandbox, Onboarding progress,
 //              Pilot report), Settings
 // NAV_UNDER says which pages are a tab of another: they keep their own address, are found by the search and light their

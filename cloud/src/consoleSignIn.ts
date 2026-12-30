@@ -28,7 +28,7 @@ export const SIGN_UP_WITH: Readonly<Record<string, string>> = Object.fromEntries
 
 export const SIGNIN_WORDS = {
   en: {
-    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with Face ID", used: "Log in with Face ID.", used_p: "On another phone, or no Face ID yet? Ask Purser for a new link.", oth: "Here Face ID often does not work.", passkey_p: "Your face, finger or PIN: the passkey you made.", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
+    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with Face ID", used: "It was already used, or a newer one was sent. Log in with Face ID, or open the newest link.", used_p: "On another phone, or nothing set up yet? Ask Purser for a new link.", oth: "Here Face ID often does not work.", passkey_p: "Your face, finger or PIN: the passkey you made.", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
     pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
     su_h: "Sign up", su_p: "Ask for a pilot in one minute. A person at Purser reads it and answers you.", su_mail: "Use my e-mail", su_have: "Already have an account?",
     more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Purser is software, not a bank. Test money only.", law_p: "Privacy", law_t: "Terms", law_c: "Cookies", site: "Purser's website",
@@ -52,7 +52,7 @@ export const SIGNIN_WORDS = {
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
     inv_note: "With a passkey you can sign payments and change settings. With an account alone you can look.", inv_bad: "This invite doesn't work any more",
     inv_bad_p: "It was used, replaced or has expired. Ask an owner of your company to invite you again: Settings, People.",
-    pn_h: "You're in. Make your passkey", pn_p: "{p} lets you look around. Your passkey, Face ID or Windows Hello, is what signs payments and changes settings. It takes one minute.",
+    pn_h: "You're in. Make your passkey", pn_p: "{p} lets you look around. Your passkey (your face, finger or PIN) is what signs payments and changes settings. It takes one minute.",
     pn_go: "Make my passkey", pn_later: "Look around first", pn_until: "You can still make it with this invite until {time}.", pn_done: "Passkey made. Purser asks for it when you sign or change something.",
     ro: "You're logged in with {p}, so you can look. Purser asks for your passkey when you sign or change something.", ro_none: "You're logged in with {p}, so you can look. To sign or change something, make your passkey first.",
     ro_b: "Use passkey now", ro_page: "Part of this page opens with your passkey.", ro_face: "Turn on Face ID to see all of this page.", ro_on: "Turn on Face ID", an_account: "an account",
@@ -60,7 +60,7 @@ export const SIGNIN_WORDS = {
     linked: "{p} is linked. Next time, log in with one tap.", signed_as: "Logged in with {p}",
   },
   nl: {
-    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met Face ID", used: "Log in met Face ID.", used_p: "Op een andere telefoon, of nog geen Face ID? Vraag Purser om een nieuwe link.", oth: "Hier werkt Face ID vaak niet.", passkey_p: "Je gezicht, vinger of pincode: de passkey die je maakte.", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
+    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met Face ID", used: "Hij is al gebruikt, of er is een nieuwere gestuurd. Log in met Face ID, of open de nieuwste link.", used_p: "Op een andere telefoon, of nog niets ingesteld? Vraag Purser om een nieuwe link.", oth: "Hier werkt Face ID vaak niet.", passkey_p: "Je gezicht, vinger of pincode: de passkey die je maakte.", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
     pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
     su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. Iemand van Purser leest het en antwoordt je.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
     more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Purser is software, geen bank. Alleen testgeld.", law_p: "Privacy", law_t: "Voorwaarden", law_c: "Cookies", site: "De website van Purser",
@@ -84,7 +84,7 @@ export const SIGNIN_WORDS = {
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
     inv_note: "Met een passkey teken je betalingen en wijzig je instellingen. Met alleen een account kun je kijken.", inv_bad: "Deze uitnodiging werkt niet meer",
     inv_bad_p: "Hij is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om je opnieuw uit te nodigen: Instellingen, Mensen.",
-    pn_h: "Je bent binnen. Maak je passkey", pn_p: "Met {p} kun je rondkijken. Met je passkey, Face ID of Windows Hello, teken je betalingen en wijzig je instellingen. Het kost één minuut.",
+    pn_h: "Je bent binnen. Maak je passkey", pn_p: "Met {p} kun je rondkijken. Met je passkey (je gezicht, vinger of pincode) teken je betalingen en wijzig je instellingen. Het kost één minuut.",
     pn_go: "Maak mijn passkey", pn_later: "Eerst rondkijken", pn_until: "Met deze uitnodiging kan het nog tot {time}.", pn_done: "Passkey gemaakt. Purser vraagt erom als je iets tekent of wijzigt.",
     ro: "Je bent ingelogd met {p} en kunt dus kijken. Purser vraagt je passkey als je iets tekent of wijzigt.", ro_none: "Je bent ingelogd met {p} en kunt dus kijken. Maak eerst je passkey om iets te tekenen of te wijzigen.",
     ro_b: "Gebruik nu passkey", ro_page: "Een deel van deze pagina opent met je passkey.", ro_face: "Zet Face ID aan om alles op deze pagina te zien.", ro_on: "Zet Face ID aan", an_account: "een account",
@@ -141,9 +141,10 @@ ${/* page the last session ended on, or the Overview. */""}
 async function siDone(slug,link){try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}
   if(link){try{const o=await api('/v1/me/identities/'+link+'/start',{method:'POST'});oidcPending({purpose:'link',provider:link,browser_secret:o.browser_secret,then:'#/overview'});location.assign(o.url);return}catch(e){if(e instanceof Expired)return}}
   go(takePage(slug)||'#/overview')}
-async function siPasskey(b,status,slug,link){b.disabled=true;
+${/* dead: from a link that was used, which is not the one to open again. */""}
+async function siPasskey(b,status,slug,link,dead){b.disabled=true;
   try{await signIn(slug||null,status);await siDone(S.slug,link)}
-  catch(e){if(!(e instanceof Expired))status.replaceChildren(...[note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'),e.name==='NotAllowedError'?el('p','fine',si('pk_first')):null].filter(Boolean))}finally{b.disabled=false}}
+  catch(e){if(!(e instanceof Expired))status.replaceChildren(...[note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'),e.name==='NotAllowedError'&&!dead?el('p','fine',si('pk_first')):null].filter(Boolean))}finally{b.disabled=false}}
 const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
 ${/* A pilot key as somebody pasted it: the key alone, or the whole start link it came in. What is not one comes back as it is. */""}
 const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,200})(?:&|$)/.exec(s);return m?m[1]:s};

@@ -466,7 +466,7 @@ describe("GET /v1/pq and the console's Post-quantum page", { timeout: 30_000 }, 
   it("is one entry under Security in the console's menu, its script on board and no inline style", async () => {
     const { consolePage } = await import("../cloud/src/console.js");
     const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
-    expect(page).toContain('<a href="#/pq" data-tab="pq" data-t="cs.nav.pq">Face ID and keys</a>');
+    expect(page).toContain('<a href="#/pq" data-tab="pq" data-t="cs.nav.pq">Log-in and keys</a>');
     expect(page).toContain("async function pqView()");
     expect(page).toContain("'/pq':pqView");
     const { PQ_JS } = await import("../cloud/src/consolePq.js");

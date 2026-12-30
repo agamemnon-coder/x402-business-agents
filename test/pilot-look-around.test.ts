@@ -138,6 +138,9 @@ describe("what it is not", () => {
     const n = await c.req("POST", `/v1/admin/tenants/${B.id}/starter-link`, { key: ADMIN_TOKEN, body: { reason: "test" } });
     expect(n.status, JSON.stringify(n.json)).toBeLessThan(300);
     expect((await c.req("GET", "/v1/me", { key: s })).status).toBe(401);
+    // The older link says the same as one that was used, though nobody made a passkey: so its page may not say that somebody opened it (./console-way-on.test.ts).
+    const old = await c.req("GET", "/v1/me", { key: B.key }); expect(old.status).toBe(401); expect(String(old.json.error)).toMatch(/revoked/);
+    expect(await c.env.sql.first("SELECT 1 AS x FROM credentials WHERE tenant_id = ?", [B.id])).toBeFalsy();
   });
 });
 

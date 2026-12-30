@@ -2,6 +2,7 @@
 // (22 Dec 2026, the last reading). Each case runs the page's own script (./support/pageScript.ts).
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { SIGNIN_WORDS } from "../cloud/src/consoleSignIn.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
@@ -116,7 +117,7 @@ describe.each(["en", "nl"] as const)("the link of an invite (%s)", (lang) => {
   /** The start page as the link opens it; what the server says of its key; what was asked. */
   const opened = (says: PageAnswer, o: Partial<PageRun> = {}) => {
     const asked: string[] = [], bodies: string[] = [];
-    const p = open<{ view: FakeElement; start(): void }>(`({view:view(),start:()=>startView(new URLSearchParams(${JSON.stringify(LINK + lang)}))})`, { lang, ...o, answer: (m, path, body) => {
+    const p = open<{ view: FakeElement; start(): void; at(): string[] }>(`({view:view(),at:()=>[location.hash,siKeep],start:()=>startView(new URLSearchParams(${JSON.stringify(LINK + lang)}))})`, { lang, ...o, answer: (m, path, body) => {
       asked.push(`${m} ${path}`); if (body) bodies.push(body);
       return path === "/v1/me" ? says : path === "/v1/auth/challenge" ? ok({ challenge: "AAAA", challenge_id: "c1" }) : no(404, "none");
     } });
@@ -127,11 +128,19 @@ describe.each(["en", "nl"] as const)("the link of an invite (%s)", (lang) => {
 
   it("opened again the next day, after Face ID was made: it says so at once, with one button that logs in to that company", async () => {
     const p = opened(no(401, "this API key was revoked"), { credentials: { get: cancelled } }); await settle();
-    expect(textOf(p.view)).toContain(lang === "en" ? "You already opened this pilot." : "Je hebt deze pilot al geopend.");
+    expect(textOf(p.view)).toContain(lang === "en" ? "It was already used, or a newer one was sent. Log in with Face ID" : "Hij is al gebruikt, of er is een nieuwere gestuurd. Log in met Face ID");
     for (const id of ["start-key", "terms-ok", "start-go"]) expect(p.has(id), id).toBe(false);
     const b = p.view.descendants().find((e) => e.id === "start-login")!; expect(textOf(b)).toBe(lang === "en" ? "Log in with Face ID" : "Inloggen met Face ID");
     await press(b); expect(p.asked).toEqual(["GET /v1/me", "POST /v1/auth/challenge"]); expect(p.bodies).toEqual([JSON.stringify({ tenant: "acme" })]);
     expect(textOf(p.view), "cancelled: said, and the button is still there").toContain(M[lang]["cs.passkey_cancelled"]); expect(p.has("start-login")).toBe(true);
+    // Not told to open the link they just opened. A reload shows the log-in page; the language button opens this link again.
+    expect(textOf(p.view)).not.toContain(SIGNIN_WORDS[lang].pk_first); expect(p.at()).toEqual(["#/sign-in", `#/start?c=acme&k=${KEY}`]);
+  });
+
+  it("an address that lost part of its key: the field stays, also after a typing mistake", async () => {
+    const p = open<{ view: FakeElement; start(): void }>("({view:view(),start:()=>startView(new URLSearchParams('c=acme&k=pck_x'))})", { lang, answer: () => no(401, "unknown API key") });
+    p.start(); await settle();
+    for (const typed of ["pkc_aaaaaaaaaaaa", "pck_aaaaaaaaaaaa"]) { p.view.descendants().find((e) => e.id === "start-key")!.value = typed; await press(button(p.view, M[lang]["cs.continue"]!)!); expect(textOf(p.view)).toContain(M[lang]["cs.starter_bad"]); expect(p.view.descendants().some((e) => e.id === "start-key")).toBe(true); }
   });
 
   it("too old, or not one of ours: a new link is what helps, and no button promises more", async () => {

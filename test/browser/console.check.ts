@@ -875,7 +875,7 @@ type Proposal = { id: string; status: string; terms_sha256: string; challenge: s
 async function enginePay(E: EnginePass): Promise<Proposal> {
   const p = E.page;
   await p.waitForSelector("#pay");
-  ok((await p.textContent("#pay"))!.includes("Nothing is paid until a passkey signs this exact amount to this exact account."), "engine pass: the payment card says a signature is next, and that nothing is paid before a passkey approves");
+  ok((await p.textContent("#pay"))!.includes("Nothing is paid until exactly this amount to exactly this account is signed."), "engine pass: the payment card says a signature is next, and that nothing is paid before a passkey approves");
   ok(await p.locator("#pay .btn").count() === 1 && (await p.textContent("#pay .btn"))?.trim() === "Read and sign", "engine pass: the card's one button reads \"Read and sign\"");
   ok(await p.locator("#view #work").count() === 1, "engine pass: the panel \"At work\" is on the invoice's page too");
   // The answer is held back a moment, so the button can be seen working meanwhile.
