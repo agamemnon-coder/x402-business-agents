@@ -9,7 +9,7 @@ PostgreSQL, where rows are only added. **A ledger that is older than its copy pl
 
 ## What it does for a customer
 
-- **An old backup cannot pay a bill twice unnoticed.** Before each payment is planned, begins, and goes to the bank, the newest row of the copy must be in
+- **An old backup cannot pay a bill twice unnoticed.** Before each payment is planned, begins, and is sent to the bank, the newest row of the copy must be in
   the ledger with the same hash, and every newer row of the ledger must have reached the copy.
 - **A log that was rewritten is found from outside.** Whoever changes a copied row and hashes the rest anew has another hash than the copy.
 - **It holds no invoice, name, account or amount.** Per row: the company's id, the position, the row's hash, the hash before it, and when it was copied.
@@ -21,25 +21,34 @@ PostgreSQL, where rows are only added. **A ledger that is older than its copy pl
 | The ledger's new rows do not verify | No payment, and they are not copied |
 | The server's own role could change the copy, or one of the tables' refusals is off | No payment: such a copy proves nothing |
 | The copy does not answer, or not clearly, when a payment is planned or begins | No payment until it does. One that was approved stays approved, and a person tries again. All else goes on |
-| It answered when the payment began, and falls silent right before the bank | It is asked up to three times, within 20 seconds in all. Its turn behind other companies that stand at their bank counts in those 20 seconds, so many at once can mean fewer tries. Still nothing: nothing is sent, and **that payment is over**. It needs a new request and a new signature. A restart of the database server at that moment does this |
+| It answered when the payment began, and falls silent before the bank is asked | It is asked up to three times, within 20 seconds in all. Its turn behind other companies that are about to pay counts in those 20 seconds, so many at once can mean fewer tries. Still nothing: nothing is sent, and **that payment is over**. It needs a new request and a new signature. A restart of the database server at that moment does this. One that may already be at the bank stays under way, and is looked up there again |
 | The copy is behind, or empty | It is filled up, and payments go on |
 
 **Why no answer stops payments.** A payment made without the copy is one no copy knows of. An older ledger put back after that would look like the
 newest one, and pay it again. So the copy's hours are the payments' hours: one small server without a standby.
 
-**What changes during the wait counts, with one exception.** Right before the bank the copy is asked first, since that can take seconds. Everything
-that was asked before that wait is then asked again, just before anything is sent: whether the platform is frozen, Airwallex switched off (which counts within five
-seconds), the company closed, a pilot past its last day, or all payments stopped by a person; and last the signed payment itself: the window the
-CFO signed for, its approval, the payee's account, the limits, the holds and the sanctions list. A payment whose window ends while the copy is awaited is
-not sent, and needs a new signature. A batch held back right before its submission stays at Airwallex as a draft that nobody submitted: a person deletes it there,
-and until then its bills count as under way.
+**The copy is asked first, the last checks come after it.** Its answer can take seconds, so nothing waits for it between a last check and the bank.
+Before each payment, conversion, batch and resend the order is: the copy; then whether the company still pays, the platform freeze and Airwallex's
+switches (which count within five seconds); then what Purser always checks last, in the order it always had: the payee's account as Airwallex has it now, the
+signed terms and their window, the holds, the limits, the sanctions list, and the stop. So what changed during the wait is seen: an account changed at Airwallex, a
+window that ended, a stop by a person. A batch asks twice: before its lines are added, and before Airwallex's draft is read back and submitted. One
+that is refused there has its draft deleted at Airwallex, and its bills are free for a new request.
 
-The exception: a company's engine does one action at a time. "Stop all payments" by a signed-in person does not wait for that. The CFO's emergency stop, the pause
-an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it, only the next.
-That is at most those 20 seconds, and what the bank itself takes.
+A payment that a crash or a lost answer left under way is looked up at the bank first. What the bank has is taken over without asking the copy, since nothing is sent.
+Only if it has nothing is the copy asked, and then the checks. **A payment for which the copy was not asked is refused** by the same code that hands
+it to the bank, so a way to pay that is added later cannot leave it out. A file for the company's own bank is not made while the copy says no, and not handed out.
 
-Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. What was held back right before the bank is in the
-company's own log too, with the reason (`transfer.held_before_create`).
+Two things are not looked at again after the wait:
+
+- **The floor of the balance, where Purser judges it when the payment begins:** for a batch, for the first send of an invoice payment in euros, and for the conversion
+  before a payment. Its money is held from then on. What leaves the account outside Purser in those seconds is not seen; the bank refuses what is not there.
+  A supplier payment, a conversion by itself and every resend are judged after the wait.
+- **What waits for its turn.** A company's engine does one action at a time. "Stop all payments" by a signed-in person does not wait for that. The CFO's emergency
+  stop, the pause an alarm sets, and a hold or a freeze by Sentinel Guard do: asked for during the wait, they begin after that payment, so they do not stop it,
+  only the next. That is at most those 20 seconds, and what the bank itself takes.
+
+Each refusal is a line in the server's log: `audit_copy_refused`, `audit_copy_not_kept` or `audit_copy_no_answer`. What was held back before the bank is in the
+company's own log too, with the reason (`transfer.held_before_create`, for a conversion by itself `fx.held_before_create`, for a batch `awx_batch.refused_and_deleted`).
 
 ## The pieces
 
@@ -48,10 +57,10 @@ company's own log too, with the reason (`transfer.held_before_create`).
 | `auditCopy.bicep`, `auditCopy-owner.bicep` | The server, its own subnet, who reaches it, and who administers it |
 | `auditCopy-job.bicep` | The job that makes the tables, and lets a company go on after a restore |
 | `cloud/node-host/azure/auditCopy.ts` | The settings, the comparison and the copying |
-| `cloud/node-host/azure/auditCopyLast.ts` | What is asked of the signed payment once more after the wait |
 | `cloud/node-host/azure/auditCopyPg.ts` | A small client of PostgreSQL's protocol |
 | `cloud/node-host/azure/auditCopySql.ts`, `auditCopySetup.ts` | Every statement there is, and the job's program |
 | `cloud/src/engine/auditCopied.ts` | The place in the engine. Without a copy it does nothing |
+| `src/executors/beforeCreate.ts`, `src/airwallex/routedRail.ts` | Where each payment asks it, and where one that did not is refused |
 
 | Setting | |
 |---|---|
@@ -93,7 +102,8 @@ the one before. They refuse a change, a deletion and an emptying themselves, to 
 ## What it does not protect
 
 - **The last moment.** What was written after the last answer from the copy (at most one action, or what was done while the copy was away) is not in it.
-  A disk put back to within that moment looks like the newest. Every row up to the bank's being asked is in it.
+  A disk put back to within that moment looks like the newest. That a payment had begun is always in it before the bank is asked. What the last checks note after the copy's answer (a batch's draft read back, an
+  account at Airwallex that can be read again) goes there with the next rows.
 - **Both put back, or both changed.** Whoever can restore the disk and the database agrees them with each other. The database's owner is the job's
   identity, and [whoever may start that job](https://learn.microsoft.com/azure/container-apps/jobs#permissions) can act as it. Whoever may change the
   resource group can delete the server. Microsoft's own operators are above both.
