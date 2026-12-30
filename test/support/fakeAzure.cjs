@@ -57,6 +57,8 @@ if (line.startsWith("deployment group")) {
 if (args[0] === "rest") {
   const method = after("--method"), path = /providers\/([^?]+)/.exec(after("--url"))[1];
   const notFound = () => fail(`ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"${SUB}"}})`, 3);
+  // What lies in a vault: nobody has seen yet how Azure's management says that it does not. "missing" is that answer, a 404 without any body unless a test says otherwise.
+  const notInVault = () => fail(w.missing ?? "ERROR: Not Found", 3);
   // An address without a group in it is a 404 too, and says nothing about what is in the group.
   if (!after("--url").includes(SUB)) fail(`ERROR: Not Found({"error":{"code":"InvalidResourceType","message":"no such type"}})`);
   if (w.down && path.includes(w.down)) fail(`ERROR: Internal Server Error ${SUB}`);
@@ -78,8 +80,11 @@ if (args[0] === "rest") {
     done();
   }
   if (/vaults\/purser-kek-tail123\/keys$/.test(path)) list([{ name: "settings-0" }, { name: "settings-1" }]);
-  if ((m = /keys\/([^/]+)\/versions\/([^/]+)$/.exec(path))) { const k = m[1] === "settings-1" ? w.kek?.[m[2]] : undefined; if (!k) notFound(); done({ properties: { attributes: { enabled: k === "on" }, keyUriWithVersion: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${m[2]}` } }); }
-  if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notFound(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` }, tags: w.tags?.[m[1]] }); }
+  if ((m = /keys\/([^/]+)\/versions$/.exec(path))) list(m[1] === "settings-1" ? Object.keys(w.kek ?? {}).map((name) => ({ name })) : [{ name: "0".repeat(32) }]);
+  if ((m = /keys\/([^/]+)\/versions\/([^/]+)$/.exec(path))) { const k = m[1] === "settings-1" ? w.kek?.[m[2]] : undefined; if (!k) notInVault(); done({ properties: { attributes: { enabled: k === "on" }, keyUriWithVersion: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${m[2]}` } }); }
+  // As in Microsoft's example of this list: no tags.
+  if (/vaults\/purser-tail123\/secrets$/.test(path)) list(w.listed ?? Object.keys(w.keys ?? {}).filter((name) => w.keys[name]).map((name) => ({ name })));
+  if ((m = /secrets\/(.+)$/.exec(path))) { if (!w.keys?.[m[1]]) notInVault(); done({ properties: { secretUriWithVersion: `https://purser-tail123.vault.azure.net/secrets/${m[1]}/${w.keys[m[1]]}` }, tags: w.tags?.[m[1]] }); }
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-server") done({ properties: { principalId: w.principal ?? "33333333-3333-4333-8333-333333333333" } });
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
   if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }

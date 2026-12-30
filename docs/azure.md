@@ -280,6 +280,9 @@ What the parts leave outside that group, and nothing above takes away:
 - That Container Apps fills in a key from a vault that only its own subnet may reach. Microsoft's pages say the call leaves through that subnet;
   people have [reported](https://learn.microsoft.com/en-us/answers/questions/5509977/) it failing with a vault that is closed altogether. If it fails, the deployment
   says so before any payment exists.
+- That Azure's management gives the list of what lies in a vault, by name, and an empty one for a new vault. The first start and every new version look there for the keys, and for the parts' secrets.
+  Microsoft [describes the list](https://github.com/Azure/azure-rest-api-specs/blob/main/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2024-11-01/secrets.json) and says that it is meant for deployments; what it answers about one secret that is not there it does not say, so that is not asked. If it is
+  otherwise, the first start stops before the keys are made ("about the list of secrets in the vault"), and starting again does not help: the script has to be changed. Until then what was made costs about 33 euro a month.
 - That the share passes its check, and how it is mounted.
 - That going back to an older version by hand works.
 - That a version can be stopped while it has all the traffic, and how soon its container is gone.

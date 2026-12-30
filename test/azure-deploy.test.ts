@@ -419,9 +419,28 @@ describe("its steps", { timeout: 60_000 }, () => {
       r.run("push_setup");
       for (const s of ["jobs_ready", "make_keys"]) { const o = r.run(s); expect(o.status, `${s}: ${o.said}`).toBe(0); }
     });
+    // Nobody has seen yet how Azure's management says that a secret is not in a vault: whatever it is, the first start goes on, and what is missing is named.
+    it.each([
+      ["a 404 without a body", "ERROR: Not Found"], ["the vault's own code", 'ERROR: Not Found({"error":{"code":"SecretNotFound","message":"x"}})'],
+      ["NotFound", 'ERROR: Not Found({"error":{"code":"NotFound","message":"x"}})'], ["ResourceNotFound", 'ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"x"}})'],
+    ])("a secret that is not there, answered with %s", (_what, missing) => {
+      for (const [PARTS, had] of [["", {}], ["vault", {}], ["", { "session-secret": "v1" }]] as const) {
+        const r = rig({ environment: true, keys: had, jobs: { "purser-keys": [], ...first }, missing } as unknown as World), w = r.run("what_if", { PARTS, WHAT: "first start" });
+        expect(w.status, w.said).toBe(0);
+        const o = r.run("make_keys");
+        expect(o.status, o.said).toBe(0);
+        const early = r.run("app_valid");
+        expect([early.status, early.said.includes("is not in the vault. Never made: do the first start")], early.said).toEqual([1, true]);
+      }
+      const part = rig(running({ environment: true, missing } as unknown as World), { fresh: true }).run("what_if", { PARTS: "m365", PARTS_VALUES: JSON.stringify({ companies: ["bakery-test"], m365: { directory: "00000000-0000-4000-8000-000000000001", clientId: "00000000-0000-4000-8000-000000000002", proof: "secret" } }) });
+      expect([part.status, part.said.includes("the secret m365-client-secret is not in the vault")], part.said).toEqual([1, true]);
+      // Two keys in the HSM: the version is of the second, and the first one is asked before it.
+      expect(valid({ kek: { [V1]: "on" }, tags: tagged(V1), missing }).out.status).toBe(0);
+    });
     it("how the keys lie is not known: no key is made", () => {
-      for (const fails of [{ "secrets/oauth-token-key": 9 }, { "KeyVault/vaults": 9 }]) {
-        const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, fails } as unknown as World), o = r.run("make_keys");
+      // No answer about one, about the vaults or about the list; a list with an entry that says no name; and a list that names a key which then is not there.
+      for (const odd of [{ fails: { "secrets/oauth-token-key": 9 } }, { fails: { "KeyVault/vaults": 9 } }, { fails: { "/secrets?": 9 } }, { listed: [{}] }, { listed: [{ name: "oauth-token-key" }], keys: {} }]) {
+        const r = rig({ environment: true, keys: keys(), jobs: { "purser-keys": [] }, ...odd } as unknown as World), o = r.run("make_keys");
         expect([o.status, o.said.includes("Nothing was made")], o.said).toEqual([1, true]);
         expect(r.calls()).not.toContain("--method post");
       }

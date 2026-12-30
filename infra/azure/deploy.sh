@@ -6,7 +6,8 @@
 # of the sandbox or a value: what Azure's tools say themselves goes to a file that is removed at the end.
 #
 # What Azure did not say is never taken for "there is none". Only the answer 404 with the code ResourceNotFound is; anything
-# else is asked a few times more, and then stops the run (or, where the question is asked in a loop, is no yes).
+# else is asked a few times more, and then stops the run (or, where the question is asked in a loop, is no yes). For what lies
+# in a vault not even that is relied on: its list is asked (in_vault).
 set -euo pipefail
 umask 077
 
@@ -88,6 +89,14 @@ there() { # <path> <api version> <what it is> <what to say when it is not known>
   ask get "$1" "$2" "$WORK/there.json" || code=$?
   case "$code" in 0) return 0 ;; 4) return 1 ;; *) unclear "$3" "$4" ;; esac
 }
+# The names of the secrets in the server's vault, into $WORK/in-vault. The list is asked, and not each secret: which answer Azure's
+# management gives for one that is not there is on no page of Microsoft's, and an empty vault has an empty list.
+in_vault() { # <what to say when it is not known>
+  only Microsoft.KeyVault/vaults
+  ask_all "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets" "$API_VAULT" "$WORK/secrets.json" || unclear "the list of secrets in the vault" "$1"
+  jq -r '.value[] | .name | strings // error("no name")' "$WORK/secrets.json" > "$WORK/in-vault" 2> "$WORK/error" || unclear "the list of secrets in the vault" "$1"
+}
+lies_there() { grep -qxF -- "$1" "$WORK/in-vault"; }
 server_there() { there "Microsoft.App/containerApps/$APP" "$API_APP" "the server" "Whether one runs is not known, so nothing new was started"; }
 only() { # the name of the one resource of this type, into $WORK/only
   local names
@@ -196,13 +205,10 @@ parts_same() {
 
 # A secret is put in the vault by hand. One that is not there is said here, by its name, and not by a code of Azure's.
 part_secrets() {
-  local name code
-  only Microsoft.KeyVault/vaults
+  local name
+  in_vault "The server that runs was not touched"
   while IFS= read -r name; do
-    code=0
-    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$name" "$API_VAULT" "$WORK/secret.json" || code=$?
-    [ "$code" != 5 ] || unclear "the secret $name" "The server that runs was not touched"
-    [ "$code" = 0 ] || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
+    lies_there "$name" || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
   done < <(secret_names)
 }
 # The secrets that the parts that are on need: of the two with a proof of who they are, only where that is a secret.
@@ -453,15 +459,15 @@ no_server_yet() {
 
 # How the six keys that are there already lie in the vault: "plain", "wrapped" or both, into keys-lie. Nothing while there is no vault, or none of them.
 how_keys_lie() {
-  local vaults key code
+  local vaults key
   : > "$WORK/keys-lie"
   vaults=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?!starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "Nothing was made"
   [ -n "$vaults" ] || return 0
-  only Microsoft.KeyVault/vaults
+  in_vault "Nothing was made"
   for key in "${KEYS[@]}"; do
-    code=0
-    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || code=$?
-    case "$code" in 0) ;; 4) continue ;; *) unclear "the key $key" "Nothing was made" ;; esac
+    lies_there "$key" || continue
+    # Its tag comes from the key itself: Microsoft's example of the list shows none, and a tag left out would read as "plain".
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || unclear "the key $key" "Nothing was made"
     jq -r 'if (.tags["wrapped-by"] // "") == "" then "plain" else "wrapped" end' "$WORK/key.json" >> "$WORK/keys-lie"
   done
 }
@@ -487,13 +493,11 @@ first_start() { run_job purser-first-start 1200; }
 # Each key's address with its version, from Azure's management, which gives no value. A server that runs keeps the versions it
 # was given: a value put in the vault since then would not open what is written, so it is not used, and that is said.
 key_versions() {
-  local key code found="{}" by="{}" had now
-  only Microsoft.KeyVault/vaults
+  local key found="{}" by="{}" had now
+  in_vault "The server that runs was not touched"
   for key in "${KEYS[@]}"; do
-    code=0
-    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || code=$?
-    [ "$code" != 5 ] || unclear "the key $key" "The server that runs was not touched"
-    [ "$code" = 0 ] || stop "the key $key is not in the vault. Never made: do the first start. Was there: bring it back, do not make a new one"
+    lies_there "$key" || stop "the key $key is not in the vault. Never made: do the first start. Was there: bring it back, do not make a new one"
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")/secrets/$key" "$API_VAULT" "$WORK/key.json" || unclear "the key $key" "The server that runs was not touched"
     found=$(jq -c --arg key "$key" --slurpfile a "$WORK/key.json" '.[$key] = ($a[0].properties.secretUriWithVersion // error("no version"))' <<< "$found")
     by=$(jq -c --arg key "$key" --slurpfile a "$WORK/key.json" '.[$key] = { same: (($a[0].tags["same-key-as"] // "") | split(",")), wrapped: ($a[0].tags["wrapped-by"] // "") }' <<< "$by")
   done
@@ -517,7 +521,7 @@ key_versions() {
 # The key in the HSM that wrapped the six, by its address with its version: the server is given exactly that one and opens
 # nothing with another. Everything that cannot be so is refused here, while the old server still runs.
 wrapping_key() { # <what the six say wrapped them>
-  local vault name code
+  local vault name
   : > "$WORK/vault-key"
   vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "The server that runs was not touched"
   if [ -z "$1" ]; then
@@ -529,9 +533,10 @@ wrapping_key() { # <what the six say wrapped them>
   hide "$vault"
   ask_all "Microsoft.KeyVault/vaults/$vault/keys" "$API_VAULT" "$WORK/wrapping-keys.json" || stop "the keys in the HSM could not be listed"
   while IFS= read -r name; do
-    code=0
-    ask get "Microsoft.KeyVault/vaults/$vault/keys/$name/versions/$1" "$API_VAULT" "$WORK/wrapping-key.json" || code=$?
-    case "$code" in 0) ;; 4) continue ;; *) unclear "the key in the HSM" "The server that runs was not touched" ;; esac
+    # During a change of the key there are two, and the version is one of either: the list again, as in in_vault.
+    ask_all "Microsoft.KeyVault/vaults/$vault/keys/$name/versions" "$API_VAULT" "$WORK/wrapping-versions.json" || unclear "the key in the HSM" "The server that runs was not touched"
+    jq -e --arg version "$1" 'any(.value[]; .name == $version)' "$WORK/wrapping-versions.json" > /dev/null || continue
+    ask get "Microsoft.KeyVault/vaults/$vault/keys/$name/versions/$1" "$API_VAULT" "$WORK/wrapping-key.json" || unclear "the key in the HSM" "The server that runs was not touched"
     [ "$(jq -r '.properties.attributes.enabled' "$WORK/wrapping-key.json")" = true ] || stop "the version of the key in the HSM that wrapped the six is disabled: a new server could not start. The server that runs was not touched"
     # As Azure writes it, with :443 or without: the server and the jobs read both (cloud/node-host/azure/vault.ts).
     jq -er '.properties.keyUriWithVersion' "$WORK/wrapping-key.json" > "$WORK/vault-key" && return 0
