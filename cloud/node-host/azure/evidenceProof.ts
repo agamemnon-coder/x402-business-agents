@@ -1,65 +1,79 @@
-// One proof as a company takes it with it, and the check of it. The same check runs in Purser (./evidence.ts) and on anybody's
-// own computer (../../scripts/evidenceCheck.ts). It answers "verified", "not_verified" or "not_known", and never the first when
-// something could not be asked.
+// One proof as a company takes it with it, and the steps of its check. Purser takes them (./evidence.ts), and so does anybody on a
+// computer of their own (../../scripts/evidenceCheck.ts). A check answers "verified", "not_verified" or "not_known", and never the
+// first when something could not be asked or was not given.
 //
-// WHAT "verified" SHOWS: the ledger with this name has taken in these hashes, and what Purser's books say of the payment today
-// still has the same ones: the same exact terms, the same signature, the same payout, the same invoice file. Whoever changed one
-// of them afterwards cannot make THIS ledger say so. On somebody's own computer the books are looked at only when a dossier is given.
+// WHAT "verified" SAYS is one sentence (verifiedSays), and nothing more: what was compared with the first entry about that payment in
+// the ledger with that certificate. WHOM A CHECK CATCHES is one table, in infra/azure/services/evidence.md: each cell of it has
+// one test of its own (test/azure-evidence.test.ts).
 //
-// WHICH LEDGER is the other half of it. A name can be given to another ledger once the first is deleted, and Purser's own check runs on
-// Purser's own server. So against whoever holds that server and can make a ledger, it takes a certificate that was noted earlier
-// where they cannot reach it, or a proof's file that was kept there.
-//
-// WHICH PAYMENT is the third. The ledger is searched by the company's id and the payment's, and a proof's file brings both along. So
-// "nothing earlier for the same one" says something only to whoever knows those two from elsewhere and holds them against it.
-//
-// WHAT IT DOES NOT SHOW: that the payment was right, or that a bank moved money; when it was written (a ledger's receipt holds no
-// time, only an order); that Purser wrote down every payment (one it left out is not there to be found; the day's hash of
-// the whole audit log is what an auditor lays beside it); that what was written was true at that moment. And whoever owns the
-// Azure subscription can delete the whole ledger, never one line of it: then nothing can be asked there any more.
+// WHICH LEDGER, WHICH COMPANY and WHICH PAYMENT are for the reader to say, as they noted them: whoever made the file, or holds the
+// server, wrote those in it themselves.
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
-import { COLLECTION, Entry, entryOf, entryText, Facts, nameOf } from "./evidenceEntry.js";
-import { fingerprint, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
+import { COLLECTION, Entry, entryOf, entryText, Facts, nameOf, refOf } from "./evidenceEntry.js";
+import { LEDGER_NAME } from "./evidenceLedger.js";
+import { fingerprint, ledgerCertificate, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
 
-export const Proof = z.object({
+const Proof = z.object({
   format: z.literal("purser.evidence-proof/v1"),
-  /** The ledger's name in Azure, and the certificate Microsoft named for it when the receipt was fetched: to compare, not to trust. */
-  ledger: z.string().max(40), certificate: z.string().max(8_000), collection: z.literal(COLLECTION),
+  /** The ledger's name in Azure, and its certificate when the receipt was fetched: exactly one, to compare with the noted one. */
+  ledger: z.string().regex(LEDGER_NAME), certificate: z.string().max(8_000).refine((s) => ledgerCertificate(s) !== null), collection: z.literal(COLLECTION),
   facts: Facts, entry: Entry, receipt: Receipt,
 }).strict();
 export type Proof = z.infer<typeof Proof>;
 
+/** A proof's file, when it holds exactly what a proof has and nothing beside it, at any depth. */
+export function readProof(text: string): Proof | null {
+  try {
+    const raw: unknown = JSON.parse(text), p = Proof.parse(raw);
+    return jcs(raw as Json) === jcs(p as unknown as Json) ? p : null;
+  } catch { return null; }
+}
+
 export type Verdict = "verified" | "not_verified" | "not_known";
-/** `ok` null: it could not be asked, or nobody asked. */
+/** `ok` null: it could not be asked, or was not given. */
 export interface Step { what: "named" | "facts" | "books" | "receipt" | "ledger_certificate" | "ledger_now"; ok: boolean | null; says: string }
 
 /** One thing that is wrong makes it not verified; one thing that is not known, not known. */
 export const verdictOf = (steps: readonly Step[]): Verdict => (steps.some((s) => s.ok === false) ? "not_verified" : !steps.length || steps.some((s) => s.ok === null) ? "not_known" : "verified");
 
+/** What "verified" says, whole. `books`: whose words were laid beside the entry, or for logs which parts; `noted`: whose word the certificate is. */
+export function verifiedSays(f: Facts, o: { ledger: string; certificate: string; books: string; noted: string }): string {
+  const where = `the first entry about ${nameOf(f)} in the ledger ${o.ledger}, whose certificate ${fingerprint(o.certificate) ?? ""} is the one ${o.noted}`;
+  return f.schema === "purser.evidence-payment/v1"
+    ? `verified: ${o.books} the same exact terms (SHA-256 ${f.terms_sha256}), signatures, payout (its ids, amount, currency and status) and invoice files as ${where}.`
+    : `verified: beside ${where}, ${o.books}.`;
+}
+
+/** Whether it is about the one the reader means. `how`: where to say which one that is. */
+export function namedStep(what: "company" | "payment", mine: string | null, its: string, how: string): Step {
+  // Quoted, and letter by letter: a space at an end is a difference too.
+  if (mine === null) return { what: "named", ok: null, says: `you did not say which ${what} you mean, as you noted it (${how}): this is about "${its}"` };
+  return { what: "named", ok: mine === its, says: mine === its ? `it is about the ${what} you named, "${mine}"` : `it is about the ${what} "${its}", not about "${mine}", which you named` };
+}
 /** Whether the facts are those the entry is the hash of. */
 export function factsStep(p: Pick<Proof, "facts" | "entry">): Step {
   const ok = entryText(entryOf(p.facts)) === entryText(p.entry);
   return { what: "facts", ok, says: ok ? "the kept facts have the hash that was written" : "the kept facts are not the ones that were written: they were changed since" };
 }
-/** Whether what the books say now is what was written. `now` null: they could not be asked, and `why`. */
-export function booksStep(facts: Facts, now: Facts | null, why = "Purser's books were not looked at"): Step {
-  if (!now) return { what: "books", ok: null, says: why };
-  const ok = jcs(facts as unknown as Json) === jcs(now as unknown as Json);
-  if (ok) return { what: "books", ok, says: "Purser's books say the same today" };
-  const then = facts as Record<string, unknown>, today = now as Record<string, unknown>;
-  const other = Object.keys(then).filter((k) => JSON.stringify(then[k]) !== JSON.stringify(today[k]));
-  // A payment that came back and is paid anew takes its invoice along: no longer with this one, which is no change of it.
-  if (other.join() === "invoices" && (today.invoices as string[]).length === 0) return { what: "books", ok: null, says: "Purser's books say the same today, but the invoice is with another payment now" };
-  return { what: "books", ok, says: `Purser's books say something else today (${other.join(", ")})` };
+/** Whether what the books say now is what was written, and which part is not. */
+export function booksStep(then: Facts, now: Facts, whose: string): Step {
+  if (jcs(then as unknown as Json) === jcs(now as unknown as Json)) return { what: "books", ok: true, says: `${whose} the same as what was written` };
+  const was = then as Record<string, unknown>, is = now as Record<string, unknown>;
+  const other = Object.keys(was).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(is[k]));
+  const status = "payout" in then && "payout" in now && then.payout.status !== now.payout.status ? `: its payout was ${then.payout.status} then and is ${now.payout.status} now` : "";
+  return { what: "books", ok: false, says: `${whose} something else than what was written (${other.join(", ")})${status}` };
 }
-/** What is said when the ledger's list has this entry, and has it first. Of logs that is less: another state of them has an id of its own. */
-export const firstSays = (f: Facts): string => `the ledger holds it today, and nothing earlier for ${nameOf(f)}${f.schema === "purser.evidence-logs/v1" ? "; another state of these logs would be an entry of its own, and was not looked for" : ""}`;
-/** The receipt itself, and whose it is. `certificate`: the one Microsoft names for the ledger now; null when it could not be asked. */
-export function receiptSteps(p: Pick<Proof, "entry" | "receipt">, certificate: string | null, why = "the ledger's certificate was not asked of Microsoft", whose = "that Microsoft names now"): Step[] {
+export function receiptStep(p: Pick<Proof, "entry" | "receipt">): Step {
   const problem = receiptProblem(p.receipt, { collection: COLLECTION, contents: entryText(p.entry), transaction: p.receipt.transactionId });
-  const own: Step = { what: "receipt", ok: problem === null, says: problem === null ? `the receipt is whole, for this entry, as transaction ${p.receipt.transactionId}` : `the receipt does not hold: ${problem}` };
-  if (certificate === null) return [own, { what: "ledger_certificate", ok: null, says: why }];
-  const ok = signedByLedger(p.receipt, certificate);
-  return [own, { what: "ledger_certificate", ok, says: ok ? `it is signed by the ledger ${whose} (certificate ${fingerprint(certificate) ?? ""})` : `it is not signed by the ledger ${whose}` }];
+  return { what: "receipt", ok: problem === null, says: problem === null ? `the receipt is whole, for this entry, as transaction ${p.receipt.transactionId}` : `the receipt does not hold: ${problem}` };
+}
+export function signedStep(receipt: Receipt, certificate: string, whose: string): Step {
+  const ok = signedByLedger(receipt, certificate);
+  return { what: "ledger_certificate", ok, says: ok ? `it is signed by the ledger with the certificate ${whose}` : `it is not signed by the ledger with the certificate ${whose}` };
+}
+/** Whether the ledger's list has this very entry, and has it first. Of logs that is less: another state of them has an id of its own. */
+export function firstStep(p: Pick<Proof, "entry" | "facts">, transaction: string, first: { sha256: string; tx: string } | null): Step {
+  const ok = first?.sha256 === p.entry.sha256 && first.tx === transaction;
+  return { what: "ledger_now", ok, says: ok ? `the ledger holds it today, and nothing earlier for ${nameOf(p.facts)}${p.facts.schema === "purser.evidence-logs/v1" ? `; logs of another length than ${refOf(p.facts)} would be an entry of their own, and were not looked for` : ""}` : first ? `the ledger's first entry for this one is another (transaction ${first.tx})` : "the ledger does not hold it" };
 }

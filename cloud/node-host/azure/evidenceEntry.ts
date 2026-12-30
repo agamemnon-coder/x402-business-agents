@@ -32,8 +32,9 @@ const PaymentFacts = z.object({
   terms_sha256: Hash,
   /** What the approval stands on (src/policy/signedApproval.ts), and the hash of each passkey's signed answer. */
   approval: z.object({ by: z.enum(["passkey", "batch", "limit", "code"]), signed_in: Id.nullable(), signed_terms_sha256: Hash.nullable(), signatures: z.array(Hash).max(50) }).strict(),
-  /** The payout: Purser's own request id and the id the paying side gave it. */
-  payout: z.object({ request_id: Id, transfer_id: Id.nullable() }).strict(),
+  /** The payout: Purser's own request id, the id the paying side gave it, and how it stands. Its amount and currency are those of
+   *  the terms, or there are no facts (paymentFacts): so they are in the hash of the terms, and stand here in no other way. */
+  payout: z.object({ request_id: Id, transfer_id: Id.nullable(), status: z.string().regex(/^[A-Z_]{1,40}$/) }).strict(),
   /** SHA-256 of each invoice file that was paid. */
   invoices: z.array(Hash).max(500),
 }).strict();
@@ -110,10 +111,12 @@ export function paymentFacts(company: string, d: PaymentDossier, signedIn: Payme
   const all = d.rail.transfers.filter((t) => (payout === undefined ? done.includes(t.status) : t.request_id === payout));
   const own = all.find((t) => t.request_id === d.terms.terms.transfer_request_id) ?? all[0];
   if (!own) throw new NotYet(payout === undefined ? "no payout of it is paid" : "its payout is not in the books");
+  const { amount, currency } = d.terms.terms;
+  if (typeof amount !== "string" || own.amount !== amount || own.currency !== currency) throw new NotYet("its payout is not of the amount and currency in its terms");
   return PaymentFacts.parse({
     schema: "purser.evidence-payment/v1", company, proposal_id: d.payment.proposal_id, kind: d.payment.kind, terms_sha256: hash,
     approval: { by: s.by, signed_in: s.signed_in, signed_terms_sha256: signedIn ? termsHashOf(signedIn) : null, signatures },
-    payout: { request_id: own.request_id, transfer_id: own.transfer_id },
+    payout: { request_id: own.request_id, transfer_id: own.transfer_id, status: own.status },
     invoices: [...new Set(d.checks.invoices.map((i) => i.doc_sha256))].sort(),
   });
 }

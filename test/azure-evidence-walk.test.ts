@@ -84,11 +84,11 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     const text = ledger.taken[0]!.contents, sent = ledger.asked.map((a) => `${a.url} ${a.body ?? ""}`).join("\n");
     expect(text).toMatch(/^\{"v":"purser\.evidence\/v1","id":"[0-9a-f]{64}","sha256":"[0-9a-f]{64}"\}$/);
     for (const w of [CO, d.payment.payee, d.payment.amount, d.payment.reference!, d.payment.account, d.payment.proposal_id, d.terms.sha256, d.rail.transfers[0]!.request_id, "NL91"]) expect(sent, w).not.toContain(w);
-    const r = (await ev.check(CO, signed.proposal.id))!;
-    expect(r.steps.map((s) => [s.what, s.ok])).toEqual([["facts", true], ["books", true], ["receipt", true], ["ledger_certificate", true], ["ledger_now", true]]);
+    const r = (await ev.check(CO, signed.proposal.id, CO))!;
+    expect(r.steps.map((s) => [s.what, s.ok])).toEqual([["named", true], ["facts", true], ["books", true], ["receipt", true], ["ledger_certificate", true], ["ledger_now", true]]);
     expect(r.verdict).toBe("verified");
     const kept = JSON.parse((await d1Sql(host.db).first<{ facts_json: string }>("SELECT facts_json FROM evidence_entries"))!.facts_json) as Record<string, unknown>;
-    expect(kept).toMatchObject({ terms_sha256: signed.proposal.terms_sha256, approval: { by: "passkey", signatures: [expect.any(String)] }, payout: { request_id: d.rail.transfers[0]!.request_id }, invoices: [expect.any(String)] });
+    expect(kept).toMatchObject({ terms_sha256: signed.proposal.terms_sha256, approval: { by: "passkey", signatures: [expect.any(String)] }, payout: { request_id: d.rail.transfers[0]!.request_id, status: "PAID" }, invoices: [expect.any(String)] });
   });
 
   it("does not wait for a ledger that never answers", async () => {
@@ -120,12 +120,12 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     const { ref } = (await sql.first<{ ref: string }>("SELECT ref FROM evidence_entries WHERE kind = 'logs' AND state = 'proved'"))!;
     expect(ref).toMatch(/^log-\d+\.checkpoint-[1-9]\d*\.security-1$/);
     const before = ledger.taken.length;
-    expect([(await ev.check(CO, signed.proposal.id))?.verdict, (await ev.check(CO, ref))?.verdict]).toEqual(["verified", "verified"]);
+    expect([(await ev.check(CO, signed.proposal.id, CO))?.verdict, (await ev.check(CO, ref, CO))?.verdict]).toEqual(["verified", "verified"]);
     // The log goes on: an invoice more.
     await engineStubs(first.namespace)(CO).uploadSample("dutch");
     await first.stop();
     const next = await start(dir), again = await on(next);
-    expect([(await again.check(CO, signed.proposal.id))?.verdict, (await again.check(CO, ref))?.verdict]).toEqual(["verified", "verified"]);
+    expect([(await again.check(CO, signed.proposal.id, CO))?.verdict, (await again.check(CO, ref, CO))?.verdict]).toEqual(["verified", "verified"]);
     await again.round();
     expect(ledger.taken).toHaveLength(before);
     await next.stop();
@@ -135,7 +135,7 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     cpSync(dir, cut, { recursive: true });
     change(dir, (db) => { db.prepare("UPDATE audit_log SET actor = 'somebody' WHERE seq = 3").run(); });
     change(cut, (db) => { db.prepare("DELETE FROM audit_log WHERE seq > 5").run(); });
-    for (const d of [dir, cut]) { const h = await start(d); expect((await (await on(h)).check(CO, ref))!.steps.filter((s) => s.ok === false).map((s) => s.what), d).toEqual(["books"]); await h.stop(); }
+    for (const d of [dir, cut]) { const h = await start(d); expect((await (await on(h)).check(CO, ref, CO))!.steps.filter((s) => s.ok === false).map((s) => s.what), d).toEqual(["books"]); await h.stop(); }
   });
 
   it.each([
@@ -146,10 +146,13 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     }],
     ["the invoice file it was read from", (db: Database.Database, id: string) => { db.pragma("foreign_keys = OFF"); db.prepare("UPDATE ap_invoices SET doc_sha256 = ? WHERE proposal_id = ?").run("a".repeat(64), id); }],
     ["the id of its payout", (db: Database.Database) => { db.pragma("foreign_keys = OFF"); db.prepare("UPDATE transfers SET transfer_id = 'tr_other'").run(); }],
+    ["the amount of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET amount = '9850.00'").run(); }],
+    ["the currency of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET currency = 'USD'").run(); }],
+    ["what became of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET status = 'RETURNED'").run(); }],
   ])("changed on the disk afterwards, %s: not verified", async (_what, how) => {
     const dir = folder("proved");
     change(dir, (db) => { how(db, signed.proposal.id); });
-    const r = (await (await on(await start(dir))).check(CO, signed.proposal.id))!;
+    const r = (await (await on(await start(dir))).check(CO, signed.proposal.id, CO))!;
     expect(r.steps.filter((s) => s.ok !== true).map((s) => `${s.what} ${s.ok}`)).toEqual(["books false"]);
     expect(r.verdict).toBe("not_verified");
   });

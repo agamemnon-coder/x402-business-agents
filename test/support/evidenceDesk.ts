@@ -13,7 +13,7 @@ const VENDOR = "Bergtex Textil GmbH", AMOUNT = "1850.00", ACCOUNT = "DE89 3704 0
 /** What a dossier says that must never leave: a name, an amount, an account number, who signed. None of them can stand in a hash or in base64 by chance. */
 export const PRIVATE_WORDS = [VENDOR, "Bergtex", AMOUNT, ACCOUNT, "DE89 3704", "Olivia"];
 
-export interface Change { status?: string; signs?: boolean; by?: PaymentDossier["signature"]["by"]; signedIn?: string | null; amount?: string; doc?: string | null; transfer?: string; signature?: string; kind?: string; wrongHash?: boolean; passkey?: boolean }
+export interface Change { status?: string; signs?: boolean; by?: PaymentDossier["signature"]["by"]; signedIn?: string | null; amount?: string; doc?: string | null; transfer?: string; paid?: string; paidIn?: string; signature?: string; kind?: string; wrongHash?: boolean; passkey?: boolean }
 /** One paid payment's dossier, as src/dossier/dossier.ts gives it, as far as it is read. */
 export function dossierOf(id: string, o: Change = {}): PaymentDossier {
   const terms = { schema: TERMS_SCHEMA, kind: o.kind ?? "supplier_payment", proposal_id: id, expires_at: "2026-11-09T10:00:00Z", amount: o.amount ?? AMOUNT, currency: "EUR", beneficiary_name: VENDOR, account: ACCOUNT, transfer_request_id: `req-${id}` };
@@ -23,7 +23,7 @@ export function dossierOf(id: string, o: Change = {}): PaymentDossier {
     approvals: [{ decision: "APPROVED", approver: "Olivia", passkeys: o.passkey === false ? [] : [{ credential_id: "cred-1", label: "Olivia", outcome: "APPROVED", receipt: { credential_id: "cred-1", terms_sha256: sha, assertion: { authenticatorData: "a", clientDataJSON: "c", signature: o.signature ?? `sig-${id}` } } }] }],
     signature: { verifies: o.signs ?? true, by: o.by ?? "passkey", signed_in: o.signedIn ?? null },
     checks: { invoices: o.doc === null ? [] : [{ doc_sha256: h(o.doc ?? `file of ${id}`) }] },
-    rail: { transfers: [{ transfer_id: o.transfer ?? `tr-${id}`, request_id: `req-${id}`, status: o.status ?? "PAID" }] },
+    rail: { transfers: [{ transfer_id: o.transfer ?? `tr-${id}`, request_id: `req-${id}`, status: o.status ?? "PAID", amount: o.paid ?? terms.amount, currency: o.paidIn ?? "EUR" }] },
   } as unknown as PaymentDossier;
 }
 

@@ -96,8 +96,8 @@ export class FakeLedger {
       if (ca !== undefined) throw new Error("Microsoft's identity service has a public certificate");
       return u.pathname === `/ledgerIdentity/${this.name}` ? json(200, { ledgerId: this.name, ledgerTlsCertificate: this.service.cert }) : json(404, {});
     }
-    // As the TLS of a real one: with another certificate there is no connection.
-    if (ca !== this.service.cert) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "SELF_SIGNED_CERT_IN_CHAIN" } });
+    // As the TLS of a real one: every certificate in the text is trusted, and with none of them this ledger's there is no connection.
+    if (!ca?.includes(this.service.cert.trim())) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "SELF_SIGNED_CERT_IN_CHAIN" } });
     if (u.hostname !== `${this.name}.confidential-ledger.azure.com` || u.searchParams.get("api-version") !== "2026-02-23") return no(400, "InvalidApiVersion");
     const collection = u.searchParams.get("collectionId") ?? "subledger:0";
     if (method === "POST" && u.pathname === "/app/transactions") {

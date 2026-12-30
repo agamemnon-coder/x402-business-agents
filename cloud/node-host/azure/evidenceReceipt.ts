@@ -15,7 +15,15 @@
 import { createHash, createHmac, verify, X509Certificate } from "node:crypto";
 import { z } from "zod";
 
-const Hash = z.string().regex(/^[0-9a-f]{64}$/i).transform((s) => s.toLowerCase()), Pem = z.string().min(100).max(8_000);
+/** The one certificate this text is; null for a text with a second one in it, or with anything else. Node reads the first of
+ *  several and says nothing of the others, and TLS trusts them all. */
+export function oneCertificate(pem: string): X509Certificate | null {
+  const body = /^-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\s]+)-----END CERTIFICATE-----\s*$/.exec(pem)?.[1];
+  if (!body) return null;
+  try { const der = Buffer.from(body, "base64"), c = new X509Certificate(der); return c.raw.equals(der) ? c : null; } catch { return null; }
+}
+
+const Hash = z.string().regex(/^[0-9a-f]{64}$/i).transform((s) => s.toLowerCase()), Pem = z.string().max(8_000).refine((s) => oneCertificate(s) !== null);
 const Side = z.union([z.object({ left: Hash }).strict(), z.object({ right: Hash }).strict()]);
 export const Receipt = z.object({
   /** One claim, of an entry with its text. The other kind Microsoft has holds only a digest, and Purser writes none of those. */
@@ -45,11 +53,11 @@ function claimsDigest(c: Receipt["applicationClaims"][0]["ledgerEntry"]): string
 /** The ledger's own certificate, or null for what is none: it has to be one that signs others, and to be signed by itself. */
 export function ledgerCertificate(pem: string): X509Certificate | null {
   try {
-    const c = new X509Certificate(pem);
-    return c.ca && c.publicKey.asymmetricKeyType === "ec" && c.verify(c.publicKey) ? c : null;
+    const c = oneCertificate(pem);
+    return c?.ca && c.publicKey.asymmetricKeyType === "ec" && c.verify(c.publicKey) ? c : null;
   } catch { return null; }
 }
-/** What a person compares a ledger's certificate by. */
+/** What a person compares a ledger's certificate by. Null: it is not exactly one certificate of a ledger. */
 export const fingerprint = (pem: string): string | null => ledgerCertificate(pem)?.fingerprint256.replaceAll(":", "").toLowerCase() ?? null;
 
 /** Why this is no receipt for that text in that collection under that transaction; null when it is one. Never throws. */

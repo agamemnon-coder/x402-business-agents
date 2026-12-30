@@ -75,10 +75,13 @@ export function oneCertificateFetch(blockList: BlockList = PRIVATE, connectMs = 
   return async (url, init, ca) => {
     if (ca === undefined) return fetch(url, init);
     if (kept?.ca !== ca) {
+      // Written out again from what was read: TLS would trust every certificate that stands in the text.
+      const one = ledgerCertificate(ca)?.toString();
+      if (one === undefined) throw new Error("what is to be trusted is not exactly one certificate of a ledger");
       await (await fetch("data:,")).arrayBuffer(); // the first fetch of a process puts the agent there; this one asks nobody
       const Agent = (globalThis as unknown as Record<symbol, { constructor: new (o: object) => object } | undefined>)[AGENT]?.constructor;
       if (Agent?.name !== "Agent") throw new Error("this version of Node does not let this server choose whose certificate it trusts");
-      kept = { ca, dispatcher: new Agent({ connect: connector(ca) }) };
+      kept = { ca, dispatcher: new Agent({ connect: connector(one) }) };
     }
     return fetch(url, { ...init, dispatcher: kept.dispatcher } as RequestInit);
   };
@@ -101,8 +104,9 @@ export async function certificateOf(name: string, call: LedgerFetch, timeoutMs =
   try { r = await call(IDENTITY + name, { redirect: "error", headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) }); } catch (e) { throw new LedgerAway(`Microsoft's identity service did not answer (${nameOf(e)})`); }
   const p = Named.safeParse(await jsonOf(r));
   if (r.status !== 200 || !p.success) throw new LedgerAway(`Microsoft's identity service named no certificate for it: ${r.status}`, r.status);
-  if (p.data.ledgerId.toLowerCase() !== name || !ledgerCertificate(p.data.ledgerTlsCertificate)) throw new LedgerAway("Microsoft's identity service answered with something that is not this ledger's certificate");
-  return p.data.ledgerTlsCertificate;
+  const one = ledgerCertificate(p.data.ledgerTlsCertificate);
+  if (p.data.ledgerId.toLowerCase() !== name || !one) throw new LedgerAway("Microsoft's identity service answered with something that is not this ledger's one certificate");
+  return one.toString();
 }
 
 const nameOf = (e: unknown): string => { const c = (e as { cause?: { code?: unknown } }).cause?.code; return typeof c === "string" && /^\w{1,60}$/.test(c) ? c : e instanceof Error ? e.name : "unknown"; };
