@@ -10,11 +10,11 @@ import { NodeHost } from "../cloud/node-host/host.js";
 import { localLease } from "../cloud/node-host/localLease.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { engineStubs } from "../cloud/src/engine/client.js";
+import { forgetDeployment } from "../cloud/src/aiReader.js";
 import { d1Sql } from "../cloud/src/store.js";
+import { azureElsewhere } from "../src/azure/elsewhere.js";
 import { TEXT_MAX } from "../src/ap/textBounds.js";
 import type { NoTextOpinion, TextOpinion } from "../src/ap/textOpinion.js";
-import { fallbackRecorded } from "../src/compliance/recordedServices.js";
-import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
 import { CO, envOf, seedCloud } from "./support/nodeHostWorld.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
@@ -72,31 +72,12 @@ describe("the settings", () => {
   it("while the register of third parties does not hold it in full, the server does not start with it, and needs nothing without it", () => {
     expect(problems(ENV, false)).toEqual([expect.stringContaining("azure-content-safety")]);
     expect(readShieldSettings({}, false)).toBeNull();
-    // As the register stands today.
-    expect(() => readShieldSettings(ENV)).toThrow(SettingsRefusedHere);
+    // As the register stands today it holds it, so both settings are enough; without them it stays off.
+    expect([readShieldSettings(ENV), readShieldSettings({})]).toEqual([settings, null]);
   });
   it("takes its token from the container's managed identity, and says so when there is none", () => {
     expect(() => shieldToken(settings, {})).toThrow(/no managed identity/);
     expect(shieldToken(settings, { IDENTITY_ENDPOINT: "http://127.0.0.1:1/token", IDENTITY_HEADER: "h" })).toHaveProperty("get");
-  });
-});
-
-describe("the row prepared for a person to confirm (docs/compliance/prepared/azure-content-safety.json)", () => {
-  interface Prepared { note: string; row: { id: string; contract: string; criticality: string; transfer: TransferRow }; read: { fact: string; page: string; page_dated: string; read_on: string }[] }
-  const { note, row, read } = JSON.parse(readFileSync("docs/compliance/prepared/azure-content-safety.json", "utf8")) as Prepared;
-  it("counts for nothing yet: what a person has to look at is open, and the register and the switch still say no", () => {
-    expect(note).toMatch(/for a person to check/);
-    expect([row.id, row.criticality]).toEqual(["azure-content-safety", "optional"]);
-    expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
-    const held = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; transfer?: TransferRow }[] }).providers.find((p) => p.id === row.id);
-    expect(transferGaps(held?.transfer)).toContain("the day it was checked");
-    expect(fallbackRecorded("azure-content-safety")).toBe(false);
-  });
-  it("needs those two and nothing else; every fact names its page and the day, and every page is a link of the row", () => {
-    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05" })).toEqual([]);
-    expect(row.contract).toMatch(/^none/);
-    expect(JSON.stringify(row)).not.toMatch(/not recorded|not in use/i);
-    for (const f of read) expect([f.read_on, f.page_dated !== "", row.transfer.links?.includes(f.page)], f.fact).toEqual(["2026-12-30", true, true]);
   });
 });
 
@@ -220,10 +201,14 @@ describe("a long text", () => {
 describe("on the Node host, with the company's own engine", () => {
   const real = () => performance.timeOrigin + performance.now();
   let dir: string, host: NodeHost | null = null;
-  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "purser-shield-")); });
-  afterEach(async () => { await host?.stop(100); host = null; rmSync(dir, { recursive: true, force: true }); });
-  const start = async (more: object, prepare: (sql: ReturnType<typeof d1Sql>) => Promise<unknown> = async () => undefined) => {
-    host = await NodeHost.start({ dataDir: join(dir, "data"), create: true, prepare: async (db) => { await seedCloud(db); await prepare(d1Sql(db)); }, lease: localLease(join(dir, "host.lease"), real), leaseOptions: { clock: { wall: real, steady: () => performance.now() } }, env: { ...envOf(null), ...more } });
+  beforeEach(() => { forgetDeployment(); dir = mkdtempSync(join(tmpdir(), "purser-shield-")); });
+  afterEach(async () => { forgetDeployment(); await host?.stop(100); host = null; rmSync(dir, { recursive: true, force: true }); });
+  type Prepare = (sql: ReturnType<typeof d1Sql>) => Promise<unknown>;
+  /** The company as the owner of that sandbox has it: on the list of made-up ones, and made as a sandbox company. */
+  const MADE_UP: Prepare = (sql) => sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, set_at, set_by) VALUES (?, 'main', 1, '2026-12-01', 'x')", [CO]);
+  const start = async (more: object, prepare: Prepare = MADE_UP, listed: readonly string[] | null = ["node-host-co"]) => {
+    forgetDeployment();
+    host = await NodeHost.start({ dataDir: join(dir, "data"), create: true, prepare: async (db) => { await seedCloud(db); await prepare(d1Sql(db)); }, lease: localLease(join(dir, "host.lease"), real), leaseOptions: { clock: { wall: real, steady: () => performance.now() } }, env: { ...envOf(null), ...(listed ? { ELSEWHERE: azureElsewhere(null, listed, true) } : {}), ...more } });
     const up = await engineStubs(host.namespace)(CO).uploadSample("unknown");
     return up!.invoice!;
   };
@@ -250,7 +235,17 @@ describe("on the Node host, with the company's own engine", () => {
     expect([inv.status, inv.findings.map((f) => f.code)]).toEqual(["needs_review", expect.arrayContaining(["second_look_missing"])]);
     expect(inv.text_opinion).toBe("none");
     await host!.stop(100); host = null; rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(join(tmpdir(), "purser-shield-"));
-    const a = azure(() => verdict(true)), own = await start({ TEXT_OPINION: a.shield }, (sql) => sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u_owner', '2026-12-01')", [CO]));
+    const a = azure(() => verdict(true)), own = await start({ TEXT_OPINION: a.shield }, async (sql) => { await MADE_UP(sql); await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u_owner', '2026-12-01')", [CO]); });
     expect([a.asked.length, own.status, own.text_opinion]).toEqual([0, "needs_vendor", "off"]);
+  }, 60_000);
+  it.each<[string, Prepare, readonly string[] | null]>([
+    ["not on the list of made-up ones", MADE_UP, ["another-co"]],
+    ["on it, and not made as a sandbox company", async () => undefined, ["node-host-co"]],
+    ["with nobody on the list", MADE_UP, []],
+    ["on a host that is not the sandbox on Azure, as the live product", MADE_UP, null],
+  ])("a company %s: none of its text is sent, and the invoice waits for a person", async (_what, prepare, listed) => {
+    const a = azure(), inv = await start({ TEXT_OPINION: a.shield }, prepare, listed);
+    expect([a.asked.length, a.token.given, inv.status, inv.text_opinion]).toEqual([0, 0, "needs_review", "none"]);
+    expect(inv.findings).toContainEqual(expect.objectContaining({ code: "second_look_missing", level: "review" }));
   }, 60_000);
 });

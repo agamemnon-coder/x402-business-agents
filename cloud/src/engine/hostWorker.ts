@@ -25,7 +25,7 @@ import { EUR_FLOOR_CENTS, TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from ".
 import { PRACTICE_FREE_CENTS } from "../../../src/config/practice.js";
 import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
-import { useTextOpinion, type TextOpinion } from "../../../src/ap/textOpinion.js";
+import { NoTextOpinion, useTextOpinion, type TextOpinion } from "../../../src/ap/textOpinion.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
 import { convertAccounts } from "../../../src/db/accountConvert.js";
@@ -87,6 +87,7 @@ import { proofForGateway, tellKeys, gatewayWithRecord } from "./proofForGateway.
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { companySaidClaudeOff } from "../pilotReads.js";
+import { madeUpThere } from "../pilotAgreement.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
@@ -238,8 +239,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   useLedgerSeal(db, companyFiles.seal);
   await companyFiles.enter();
   // A company that chose to read without AI sends nothing here either. Whether it did is not guessed: unread, there is no opinion, and the invoice waits.
+  // And only of a made-up company does the text leave (30 Dec 2026): asked again at each text, since the list of them can change. Of any other the invoice waits.
   const opinion = env.TEXT_OPINION;
-  if (opinion) useTextOpinion(db, { name: opinion.name, ask: (text) => opinion.ask(text), off: () => companySaidClaudeOff(sql, tenantId) });
+  if (opinion) useTextOpinion(db, { name: opinion.name, ask: async (text) => { if (!(await madeUpThere(sql, tenantId))) throw new NoTextOpinion("not_made_up"); return opinion.ask(text); }, off: () => companySaidClaudeOff(sql, tenantId) });
   // 24 Dec 2026: its accounts as marks and its account numbers encrypted, once and in one transaction, before anything else
   // here reads or holds one (../../../src/db/accountConvert.ts). A failure leaves the ledger as it was, working, and is said.
   if (env.PURSER_SEAL_ACCOUNTS === "on") {

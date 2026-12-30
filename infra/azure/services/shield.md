@@ -5,7 +5,7 @@ sentences in every invoice (`src/policy/injection.ts`). With this part the [Node
 Safety, whose [Prompt Shields](https://learn.microsoft.com/azure/ai-services/content-safety/concepts/jailbreak-detection) was made for it. If it
 says yes, or says nothing, the invoice waits for a person.
 
-**State on 30 December 2026: written and tested against stand-ins, never run on Azure, and it cannot be switched on yet.** Test money only, as
+**State on 30 December 2026: written and tested against stand-ins, never run on Azure. It is off, and can be switched on.** Test money only, as
 the whole sandbox. The live product on Cloudflare has no way to it.
 
 ## What it does for a customer
@@ -31,20 +31,17 @@ the whole sandbox. The live product on Cloudflare has no way to it.
 | `AZURE_SHIELD_ENDPOINT` | `https://<name>.cognitiveservices.azure.com`, the output `endpoint` of `shield.bicep` |
 | `AZURE_SHIELD_IDENTITY` | The client id of the server's managed identity |
 
-Neither set: it is off. One of them, or a wrong one: the server does not start (exit 2) and says which. Both: it starts only once Microsoft's row
-`azure-content-safety` in [third-parties.json](../../../docs/compliance/third-parties.json) is complete, which today it is not. That is Purser's rule
-for every optional service: no invoice's text goes to a company the register does not describe in full.
+Neither set: it is off. One of them, or a wrong one: the server does not start (exit 2) and says which. Both: it starts only while Microsoft's row
+`azure-content-safety` in [third-parties.json](../../../docs/compliance/third-parties.json) is complete. That is Purser's rule for every optional service: no
+invoice's text goes to a company the register does not describe in full.
 
-The row is [prepared](../../../docs/compliance/prepared/azure-content-safety.json) (30 December 2026), with each fact, its page and its date. Software read those
-pages. The register says that a person did, so two things in it are left to a person: to look Microsoft Corporation up on the
-[framework's list](https://www.dataprivacyframework.gov/participant/6474), and to read the links and write down the day. The row also lists what the pages could not show.
+**The row is complete since 30 December 2026, and no person read the pages it rests on.** Software read them, on the instruction of the repository's owner, who
+accepted the open points that day without reading the pages. The row says so (`read_by`), and names what the pages could not show ([below](#what-was-read-and-where)).
 
-The same change that completes the row says `optional` in it instead of `not-in-product`, says `true` in `src/compliance/recordedServices.ts`, and moves the
-service from `NEVER` to `RULES` in `cloud/src/whoGets.ts`, for this sandbox only: otherwise its companies would not see on their own page that Microsoft gets
-the text. It also takes `not_yet` out of the line for `shield` in [parts.json](../parts.json): until then a run with `shield` in `AZURE_PARTS` is refused before anything is
-made, and says why.
+**Only for made-up companies.** The text leaves only for a company that `PURSER_AZURE_MADE_UP_COMPANIES` names and that was made as a sandbox company. The
+server looks again at each invoice. Of any other company nothing is sent, and the invoice waits for a person. A company sees on its own page that Microsoft gets the text.
 
-After that, to switch it on: add `shield` to the variable `AZURE_PARTS` and run **azure-deploy**, `new version` ([docs/azure.md](../../../docs/azure.md#the-parts)). It needs no value and no secret.
+To switch it on: name the made-up companies in `companies` (`AZURE_PARTS_VALUES`), add `shield` to the variable `AZURE_PARTS` and run **azure-deploy**, `new version` ([docs/azure.md](../../../docs/azure.md#the-parts)). It needs no value of its own and no secret.
 
 ## What leaves
 
@@ -61,6 +58,25 @@ also one that was ready, and also when the choice can be read again later.
 One request takes [at most 10,000 characters](https://learn.microsoft.com/azure/ai-services/content-safety/language-support). A longer text goes in parts,
 each beginning 1,000 characters back in the one before, so a sentence on a cut is whole in one of the two. The longest text Purser's checks read,
 100,000 characters, takes 11 requests. All parts together have 20 seconds, and the first "yes" ends it.
+
+## What was read, and where
+
+Each page was read by software on 30 December 2026.
+
+| What | Page | Its date |
+|---|---|---|
+| Content Safety stores no input text during detection, trains on none, and makes none available to Microsoft's people for review; only a customer's own blocklists are stored, and Purser has none | [privacy](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy) | 2026-11-24 |
+| Text sent to it stays in the region chosen and is not transmitted to other regions | [privacy](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy) | 2026-11-24 |
+| Prompt Shields is offered in Sweden Central. Some features need global or data zone routing and can be processed outside the region; the page does not say which | [regions](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability) | 2026-11-30 |
+| The agreement for a customer in the Netherlands is with Microsoft Ireland Operations Limited, under Irish law, and takes in the Data Protection Addendum | [Customer Agreement, sample](https://www.microsoft.com/licensing/docs/view/Microsoft-Customer-Agreement---Samples) | 2023-03 |
+| Transfers out of the EU are under the standard contractual clauses of 2021; the addendum also names the EU-US Data Privacy Framework; a new subprocessor for customer data is announced 6 months ahead, one for AI 30 days ahead with a way to leave it off | [Data Protection Addendum](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA) | 2026-11-01 |
+| Content Safety is in the list of Azure's Core Services, and Azure services that can be deployed in a region of the EU Data Boundary belong to it | [Product Terms](https://www.microsoft.com/licensing/terms/product/PrivacyandSecurityTerms/MCA) | not shown on the page |
+| Customer data can still leave the EU in rare cases: access from elsewhere by Microsoft's staff for a repair, and the investigation of an attack | [EU Data Boundary](https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-transfers-for-all-services) | 2026-12-09 |
+| The list of subprocessors names none for Content Safety by name. It does name one for any online service (Akamai, for delivery and network traffic, worldwide), five AI companies for Microsoft Online Services as a whole, and the companies that lend Microsoft staff | [subprocessors](https://aka.ms/subprocessor) | 2026-12-09 |
+| The list shows Microsoft Corporation as active under the EU-US Data Privacy Framework, for data other than of staff too; its next certification is due on 31 August 2027 | [the framework's list](https://www.dataprivacyframework.gov/participant/6474) | not shown on the page |
+
+What stays open: which Microsoft company and agreement Purser's own subscription has (nobody looked at its invoice), whether Prompt Shields always works in the
+region, whether the free tier is inside the EU Data Boundary, and what Microsoft's own logs keep of a request.
 
 ## What it costs
 

@@ -51,7 +51,7 @@ import { recordTestAgreement } from "./support/pilotAgreement.js";
 /** The sandbox on Azure, as its host says it: another reader, and with it who keeps the data. */
 const READER: OtherReader = () => ({ ask: async () => { throw new Error("not asked here"); } });
 const THERE = azureElsewhere(READER), azure = (): void => { forgetDeployment(); useDeployment({ ELSEWHERE: THERE }); };
-const AZURE = "microsoft-azure", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
+const AZURE = "microsoft-azure", TEXT_CHECK = "azure-content-safety", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
 afterEach(() => forgetDeployment());
 
 describe("the pages' own sentences", () => {
@@ -102,7 +102,7 @@ describe("the pages' own sentences", () => {
     const live = await texts({ consolePage, approveViewPage, sealedData, retentionHere, engineStands });
     vi.resetModules();
     const id = <T>(x: T): T => x;
-    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, connectPiece: () => "", named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE, useDeployment: () => undefined }));
+    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, connectPiece: () => "", named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE || x === TEXT_CHECK, TEXT_CHECK, useDeployment: () => undefined }));
     const [a, b, c, d] = await Promise.all([import("../cloud/src/console.js"), import("../cloud/src/approveView.js"), import("../cloud/src/yourData.js"), import("../cloud/src/engine/placed.js")]);
     const without = await texts({ consolePage: a.consolePage, approveViewPage: b.approveViewPage, sealedData: c.sealedData, retentionHere: c.retentionHere, engineStands: d.engineStands });
     vi.doUnmock("../cloud/src/aiReader.js"); vi.resetModules();
@@ -204,7 +204,7 @@ describe("who gets the data", () => {
   });
 
   it("a company's own invoices are closed there, whatever agreement, consent and register say: none names who would get them", async () => {
-    const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "SE", dpf_checked: "2026-11-01: listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01" };
+    const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "SE", dpf_checked: "2026-11-01: listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01", read_by: "a person" };
     const rows = new Map([...["cloudflare", "anthropic", AZURE, "resend", "twilio"].map((id) => [id, full] as const)]), now = c.clock.now;
     const owner = { kind: "session", user: T.owner, role: "owner" } as never;
     expect(await ownInvoicesState(c.env.sql, T.id, now, rows)).toBe("open");
@@ -247,7 +247,7 @@ describe("who gets the data", () => {
     const { row, note } = JSON.parse(readFileSync("docs/compliance/prepared/microsoft-azure.json", "utf8")) as { note: string; row: { id: string; transfer: TransferRow; code: string[] } };
     expect(row.id).toBe(AZURE);
     expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
-    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05" })).toEqual([]);
+    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05", read_by: "a person" })).toEqual([]);
     expect(JSON.stringify(row)).not.toMatch(/No company uses it|is planned|not recorded/);
     expect(note).toMatch(/for a person to check/);
     expect(fallbackRecorded(AZURE)).toBe(false);

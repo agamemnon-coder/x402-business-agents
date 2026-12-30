@@ -39,14 +39,14 @@ import { testKyb } from "./support/pilotKyb.js";
 import { workerdPeople } from "./support/workerdPeople.js";
 import { withoutStyle } from "./support/withoutStyle.js";
 
-// The readers and the shield may not be asked yet: no evaluation has measured the readers, and Microsoft's rows in the register are not
-// whole (src/azure/readers.ts, cloud/node-host/azure/shield.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
+// The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
+// whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
 // has the server as it is today, which asks none.
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
     b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace('"microsoft-azure": false', '"microsoft-azure": true').replace('"azure-content-safety": false', '"azure-content-safety": true'); if (t.match(/azure[a-z-]*": true/g)?.length !== 2) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace('"microsoft-azure": false', '"microsoft-azure": true'); if (t.match(/azure[a-z-]*": true/g)?.length !== 2) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });

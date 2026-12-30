@@ -14,7 +14,7 @@
 // staged export, POST /v1/users/{id}/erase). Reads only; every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
-import { allNamed, AZURE, elsewhere, notHere } from "./aiReader.js";
+import { allNamed, AZURE, elsewhere, notHere, TEXT_CHECK } from "./aiReader.js";
 import { CLOSE_DAYS, WAIT_DAYS } from "./pilotEnd.js";
 import { companySaidClaudeOff, mayChooseClaude } from "./pilotReads.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
@@ -49,7 +49,7 @@ export const claudeChoice = async (sql: Sql, tenantId: string): Promise<Receiver
 /** The services of the register that get company data: the level Restricted (docs/security/data-classification.md), so not a public list Purser only reads; `claude`: the company's say over Claude. */
 export const receivers = (claude: Receiver["company"]): Receiver[] => (REGISTER as { providers: Provider[] }).providers
   .filter((p) => p.criticality !== "not-in-product" && !notHere(p.id))
-  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional" || p.id === AZURE, ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
+  .map((p) => ({ id: p.id, name: p.name, gets: p.data_shared.filter((d) => d.level === "Restricted").map((d) => d.what).join("; "), where: p.location, always: p.criticality !== "optional" || p.id === AZURE || (p.id === TEXT_CHECK && claude !== "off"), ...(CLAUDE_WAYS.has(p.id) ? { company: claude, ...(claude === "off" ? { always: false } : {}) } : {}) }))
   .filter((p) => p.gets);
 export const REGISTER_AS_OF = (REGISTER as { as_of: string }).as_of;
 

@@ -82,6 +82,7 @@
         "dpf_checked": "2026-12-22: not listed",
         "mechanism": "EU standard contractual clauses (2021/914, Module Two or Three), part of its Data Processing Addendum, which its Commercial Terms incorporate; the transfer assessment is a draft (templates/tia-anthropic.md)",
         "checked": "2026-12-22",
+        "read_by": "a person",
         "links": [
           "https://www.anthropic.com/legal/commercial-terms",
           "https://www.anthropic.com/legal/data-processing-addendum",
@@ -138,18 +139,45 @@
     {
       "id": "azure-content-safety",
       "name": "Microsoft (Azure AI Content Safety)",
-      "service": "Not in use, until it is switched on in the separate sandbox on Azure, which refuses it while this row is not complete. Then it says of an invoice's text whether that tries to steer the software that reads it. The live product has no way to it",
-      "functions": ["Would give one more opinion on an invoice's text, which can only hold the invoice for a person; never clears, approves or pays"],
-      "criticality": "not-in-product",
+      "service": "Only in the separate sandbox on Azure, for made-up companies and test money: says of an invoice's text whether it tries to steer the software that reads it (Prompt Shields). The live product has no way to it",
+      "functions": ["Gives one more opinion on an invoice's text, which can only hold the invoice for a person; never clears, approves or pays"],
+      "criticality": "optional",
       "hosts": [],
-      "configured_hosts": "The owner's own Azure resource, only when its two settings are on that sandbox (infra/azure/services/shield.md)",
+      "configured_hosts": "The owner's own Azure resource, <resource>.cognitiveservices.azure.com, only when its two settings are on that sandbox (infra/azure/services/shield.md)",
       "data_shared": [
-        { "level": "Restricted", "what": "Nothing today. Switched on: the text of an invoice that nothing else holds, with the names and account numbers printed in it; not the file, not the e-mail it came in, not the company's name beside it" }
+        { "level": "Restricted", "what": "The text of an invoice of a made-up company that nothing else holds, with the names and account numbers printed in it; not the file, not the e-mail it came in, not the company's name beside it" }
       ],
-      "location": "The region of the resource (Sweden Central is planned); in use on no deployment as of 29 Dec 2026",
-      "contract": "none: off unless the owner configures it, on Azure's standard terms",
+      "location": "The region of the resource: planned in Sweden Central, and none has been made yet. Microsoft writes that the text stays in the region chosen and is not stored",
+      "contract": "none: Azure's standard terms on the owner's subscription, nothing negotiated",
       "substitutes": "Leave it off: Purser's own screen of the text (src/policy/injection.ts) runs either way",
-      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "transfer": {
+        "contracting_entity": "Microsoft Ireland Operations Limited (for a customer in the Netherlands, by Microsoft's sample of its Customer Agreement)",
+        "entity_country": "IE",
+        "data_country": "SE",
+        "dpf_checked": "2026-12-30: listed",
+        "mechanism": "The EU standard contractual clauses of 2021 between Microsoft Ireland Operations Limited and Microsoft Corporation, for what still leaves the EU (Microsoft Products and Services Data Protection Addendum of 1 November 2026, Data Transfers), which also names the EU-US Data Privacy Framework",
+        "checked": "2026-12-30",
+        "read_by": "software, on the owner's instruction, who accepted the open points on 2026-12-30",
+        "links": [
+          "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/content-safety/data-privacy",
+          "https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability",
+          "https://www.microsoft.com/licensing/docs/view/Microsoft-Customer-Agreement---Samples",
+          "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+          "https://www.microsoft.com/licensing/terms/product/PrivacyandSecurityTerms/MCA",
+          "https://aka.ms/subprocessor",
+          "https://learn.microsoft.com/en-us/legal/pay/netherlands",
+          "https://azure.microsoft.com/nl-nl/support/legal/subscription-agreement/",
+          "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-transfers-for-all-services",
+          "https://www.dataprivacyframework.gov/participant/6474"
+        ],
+        "not_verified": [
+          "the company on Purser's own subscription, and which agreement it accepted: the sample for the Netherlands is of March 2023, Microsoft's payment page for the Netherlands also names Microsoft B.V. on invoices, and its older Online Subscription Agreement names Microsoft Corporation on the page that opened; the invoice of the subscription names it, and nobody looked at one",
+          "that Prompt Shields is none of the features that work outside the region of the resource: the page on privacy says that all text stays in the region, the page on regions says that some features are routed elsewhere and does not name them",
+          "whether the free tier (F0) falls under the EU Data Boundary: Microsoft says that only paid services that are generally available do, and that free trials do not",
+          "what Microsoft's system logs keep of a request: the pages say that the text is not stored, and that personal data in logs can leave the EU under a pseudonym",
+          "the region of the resource itself: none has been made; Sweden Central is where it is planned"
+        ]
+      },
       "code": ["cloud/node-host/azure/shield.ts", "src/ap/textOpinion.ts"]
     },
     {
@@ -176,6 +204,7 @@
         "dpf_checked": "2026-12-22: listed",
         "mechanism": "EU-US Data Privacy Framework (its Customer DPA, section 6.4); the EU standard contractual clauses apply if that decision falls (section 6.2)",
         "checked": "2026-12-22",
+        "read_by": "a person",
         "links": [
           "https://www.cloudflare.com/cloudflare-customer-dpa/",
           "https://www.dataprivacyframework.gov/participant/5666",
@@ -452,6 +481,7 @@
         "dpf_checked": "2026-12-22: listed",
         "mechanism": "EU-US Data Privacy Framework; its Data Processing Addendum also attaches the EU standard contractual clauses (2021/914)",
         "checked": "2026-12-22",
+        "read_by": "a person",
         "links": [
           "https://resend.com/legal/dpa",
           "https://resend.com/legal/terms-of-service",
@@ -483,6 +513,7 @@
         "dpf_checked": "2026-12-22: listed",
         "mechanism": "EU-US Data Privacy Framework (Twilio Inc.), then its binding corporate rules, then the EU standard contractual clauses, in that order (its Data Protection Addendum, Schedule 3)",
         "checked": "2026-12-22",
+        "read_by": "a person",
         "links": [
           "https://www.twilio.com/en-us/legal/tos",
           "https://www.twilio.com/en-us/legal/data-protection-addendum",

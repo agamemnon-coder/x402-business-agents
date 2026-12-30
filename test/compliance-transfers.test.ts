@@ -8,12 +8,34 @@ import { describe, expect, it } from "vitest";
 import { transfers } from "../src/compliance/gdpr.js";
 import { transferClass } from "../src/compliance/templates.js";
 import { transferGaps } from "../src/compliance/transferRecord.js";
-import { ADEQUATE, chapterV, EEA, loadRegister, type Provider } from "../src/compliance/thirdParties.js";
+import { ADEQUATE, chapterV, EEA, loadRegister, registerMarkdown, type Provider } from "../src/compliance/thirdParties.js";
 
-/** The providers whose own terms a person read (22 Dec 2026). */
-const RECORDED = ["anthropic", "cloudflare", "resend", "twilio"];
+/** The providers whose own terms a person read (22 Dec 2026), and the one whose terms software read on the owner's instruction (30 Dec 2026). */
+const BY_A_PERSON = ["anthropic", "cloudflare", "resend", "twilio"], BY_SOFTWARE = ["azure-content-safety"], RECORDED = [...BY_A_PERSON, ...BY_SOFTWARE];
 const base = loadRegister().providers.find((p) => p.id === "anthropic")!;
 const with_ = (t: Partial<NonNullable<Provider["transfer"]>>): Provider => ({ ...base, transfer: { ...base.transfer!, ...t } });
+
+describe("who read a recorded row", () => {
+  const rows = loadRegister().providers, of = (id: string) => rows.find((p) => p.id === id)!.transfer!;
+  it("each says it, a person or software; a row that says neither, or only half of it, is not recorded", () => {
+    expect(rows.filter((p) => p.transfer?.read_by === "a person").map((p) => p.id).sort()).toEqual(BY_A_PERSON);
+    expect(rows.filter((p) => p.transfer?.read_by && p.transfer.read_by !== "a person").map((p) => [p.id, p.transfer!.read_by])).toEqual(BY_SOFTWARE.map((id) => [id, "software, on the owner's instruction, who accepted the open points on 2026-12-30"]));
+    for (const id of RECORDED) {
+      const { read_by: _, ...none } = of(id);
+      expect(transferGaps(none), id).toEqual(["who read it"]);
+      for (const x of ["", "software", "somebody", "a person, or software", "software, on the owner's instruction"]) expect(transferGaps({ ...none, read_by: x }), `${id}: ${x}`).toEqual(["who read it"]);
+    }
+  });
+  it("the page says it at the row, and says of no row that a person read it when software did", () => {
+    const md = registerMarkdown(), at = (name: string) => md.split("### Where each recorded row was read")[1]!.split("\n").find((l) => l.startsWith(`| **${name}`))!;
+    expect(md).not.toContain("Recorded means that a person read it");
+    expect(md).toContain("Where that is software, no person read those pages");
+    expect(at("Microsoft (Azure AI Content Safety)")).toContain("| **software, on the owner's instruction, who accepted the open points on 2026-12-30** |");
+    for (const id of BY_A_PERSON) expect(at(rows.find((p) => p.id === id)!.name), id).toContain("| a person |");
+    // What stays open is on the row, the company on the invoice first.
+    expect(at("Microsoft (Azure AI Content Safety)")).toContain("nobody looked at one");
+  });
+});
 
 describe("Chapter V: outside the EEA and not adequate", () => {
   it("every provider records its contracting entity, its country, where data is processed, the DPF check and the mechanism", () => {

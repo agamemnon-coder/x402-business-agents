@@ -8,7 +8,7 @@
 import { ownBadges } from "../ui/ownBadges.js";
 import { readFileSync } from "node:fs";
 import { HONEST_LINE } from "./controls.js";
-import type { TransferRow } from "./transferRecord.js";
+import { readBySoftware, type TransferRow } from "./transferRecord.js";
 
 export const REGISTER_FILE = "docs/compliance/third-parties.json";
 export const REGISTER_FORMAT = "purser.ict-third-parties/v1";
@@ -50,8 +50,8 @@ export interface OpenQuestion { topic: string; status: "to confirm by owner"; qu
  * Who Purser would contract with and where the data goes: the contracting entity and its country (an ISO 3166 code, or
  * "not recorded"), where the data is processed (a code, "public chain" or "not recorded"), the day the entity's listing
  * under the EU-US Data Privacy Framework was checked ("not checked", or "YYYY-MM-DD: listed" / "YYYY-MM-DD: not listed")
- * and the Chapter V mechanism the provider's own terms name ("none recorded" until a person read them). Since 22 Dec 2026
- * a row also carries the pages it was read from, the day, and what those pages could not show (./transferRecord.ts).
+ * and the Chapter V mechanism the provider's own terms name ("none recorded" until they were read). Since 22 Dec 2026
+ * a row also carries the pages it was read from, the day, who read them, and what those pages could not show (./transferRecord.ts).
  */
 export type Transfer = TransferRow;
 
@@ -144,11 +144,11 @@ export function registerMarkdown(r: Register = loadRegister()): string {
   const read = r.providers.filter((p) => p.transfer?.checked);
   if (read.length) {
     L.push("### Where each recorded row was read", "");
-    L.push("Recorded means that a person read it on the provider's own page on that day. It does not say that a transfer is lawful, that Purser's own account is under those terms, or that a lawyer agreed. Purser Cloud takes in no invoice of a company's own while the row of a service that would touch it is incomplete, also not with an owner's tick ([agreement-gate.md](../pilot/agreement-gate.md)).", "");
-    L.push("| Provider | Checked | Read from | Not verified |", "|---|---|---|---|");
+    L.push("Recorded means that it was read on the provider's own page on that day, by whom the column Read by names. Where that is software, no person read those pages: the owner told it to, and accepted the points under Not verified without reading the pages. Recorded does not say that a transfer is lawful, that Purser's own account is under those terms, or that a lawyer agreed. Purser Cloud takes in no invoice of a company's own while the row of a service that would touch it is incomplete, also not with an owner's tick ([agreement-gate.md](../pilot/agreement-gate.md)).", "");
+    L.push("| Provider | Checked | Read by | Read from | Not verified |", "|---|---|---|---|---|");
     for (const p of read) {
       const t = p.transfer!;
-      L.push(`| **${cell(p.name)}** | ${t.checked} | ${(t.links ?? []).map((l) => `<${l}>`).join("<br>")} | ${(t.not_verified ?? []).map((x) => cell(`${x[0]!.toUpperCase()}${x.slice(1)}.`)).join("<br>") || "nothing noted"} |`);
+      L.push(`| **${cell(p.name)}** | ${t.checked} | ${readBySoftware(t) ? `**${cell(t.read_by!)}**` : cell(t.read_by ?? "not said")} | ${(t.links ?? []).map((l) => `<${l}>`).join("<br>")} | ${(t.not_verified ?? []).map((x) => cell(`${x[0]!.toUpperCase()}${x.slice(1)}.`)).join("<br>") || "nothing noted"} |`);
     }
     L.push("");
   }
