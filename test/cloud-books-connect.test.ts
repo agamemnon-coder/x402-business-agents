@@ -4,11 +4,13 @@
 // gets its own sealed tokens, which only that company's calls use (two companies, two Xero organisations, neither sees
 // or uses the other's token); Xero's token request uses HTTP Basic and PKCE; a refresh rotates the token; bills go to
 // the company's own organisation as DRAFT bills, once each; disconnecting removes the tokens and revokes them at Xero;
-// QuickBooks keeps the company (realmId) the redirect named; Exact's token is refreshed only in its last 30 seconds;
+// QuickBooks is not offered while nothing uses it; Exact's token is refreshed only in its last 30 seconds;
 // and "Your connections" says, per company, what is connected, not connected or not available.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { challengeOf, OAUTH_PROVIDERS } from "../src/lib/oauth.js";
 import { accessToken } from "../cloud/src/connect.js";
+import { aadOf, sealKeyring } from "../cloud/src/sealed.js";
+import { sealUnderDek } from "../cloud/src/tenantDek.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const TOKEN_KEY = Buffer.alloc(32, 9).toString("base64");
@@ -54,6 +56,7 @@ class Fakes {
       this.refresh.delete(form.refresh_token!);
       return r ? json(200, pair(r.org)) : json(400, { error: "invalid_grant" });
     }
+    if (url === OAUTH_PROVIDERS.quickbooks.revokeUrl) { this.revoked.push((JSON.parse(String(init?.body)) as { token: string }).token); return json(200, {}); }
     if (url === "https://identity.xero.com/connect/revocation") { this.revoked.push(form.token!); return json(200, {}); }
     const token = (h.get("authorization") ?? "").replace(/^Bearer /, "");
     if (url === "https://api.xero.com/connections") {
@@ -82,13 +85,20 @@ beforeEach(async () => {
 });
 afterEach(() => c.close());
 
-async function connect(t: TestTenant, provider: string, org: string, realm?: string) {
+/** A connection from before Purser stopped offering it, its tokens sealed as the cloud seals them. */
+async function connectedBefore(t: TestTenant, provider: "quickbooks", account: string) {
+  const ring = await sealKeyring(TOKEN_KEY), now = c.clock.now.toISOString();
+  const sealed = (field: "access" | "refresh") => sealUnderDek(c.env.sql, ring, t.id, "oauth", `${provider}-${field}`, aadOf(t.id, provider, field));
+  await c.env.sql.run("INSERT INTO books_connections (tenant_id, provider, status, account_ref, scope, access_sealed, refresh_sealed, refreshing_until, connected_by, connected_at, updated_at) VALUES (?, ?, 'connected', ?, '', ?, ?, 0, ?, ?, ?)", [t.id, provider, account, await sealed("access"), await sealed("refresh"), t.owner, now, now]);
+}
+
+async function connect(t: TestTenant, provider: string, org: string) {
   const s = await c.req("POST", `/v1/connect/${provider}/start`, { key: t.session });
   expect(s.status, JSON.stringify(s.json)).toBe(200);
   const u = new URL(s.json.url as string);
-  const back = await c.req("GET", `/v1/connect/${provider}/callback?code=${f.issue(provider, u.toString(), org)}&state=${u.searchParams.get("state")}${realm ? `&realmId=${realm}` : ""}`);
+  const back = await c.req("GET", `/v1/connect/${provider}/callback?code=${f.issue(provider, u.toString(), org)}&state=${u.searchParams.get("state")}`);
   const frag = new URLSearchParams(new URL(back.res.headers.get("location")!).hash.split("?")[1]);
-  return c.req("POST", `/v1/connect/${provider}/finish`, { key: t.session, body: { code: frag.get("code"), state: frag.get("state"), ...(frag.get("realm_id") ? { realm_id: frag.get("realm_id") } : {}) } });
+  return c.req("POST", `/v1/connect/${provider}/finish`, { key: t.session, body: { code: frag.get("code"), state: frag.get("state") } });
 }
 
 /** A token as the cloud's own calls take it (books/xero.ts): the route for the runner gives none for Xero. */
@@ -211,7 +221,7 @@ describe("each company connects its own Xero", () => {
 describe("a token for the company's runner", () => {
   it("is given for Exact Online, and refused for what only the cloud calls, connected or not", async () => {
     await connect(a, "xero", ORG_A);
-    await connect(a, "quickbooks", "", "9130350000000000");
+    await connectedBefore(a, "quickbooks", "9130350000000000");
     await connect(a, "exact", "");
     c.clock.now = new Date(c.clock.now.getTime() + 3_590_000);
     const before = f.calls.length;
@@ -230,9 +240,25 @@ describe("a token for the company's runner", () => {
 });
 
 describe("QuickBooks Online and Exact Online", () => {
-  it("QuickBooks keeps the company the redirect named, and refuses a finish without one", async () => {
-    expect((await connect(a, "quickbooks", "", "9130350000000000")).json.connection).toMatchObject({ provider: "quickbooks", account: "9130350000000000" });
-    expect((await connect(b, "quickbooks", "")).status).toBe(400);
+  it("QuickBooks is not offered while nothing uses it: start and finish are refused with what to do instead, and a connected company disconnects", async () => {
+    const start = await c.req("POST", "/v1/connect/quickbooks/start", { key: a.session });
+    expect(start.status).toBe(409);
+    expect(start.json.error).toMatch(/^Purser does not send bills to QuickBooks yet.*QuickBooks file under Books/);
+    const finish = await c.req("POST", "/v1/connect/quickbooks/finish", { key: a.session, body: { code: "code-1", state: "s".repeat(43), realm_id: "9130350000000000" } });
+    expect([finish.status, finish.json.error]).toEqual([409, start.json.error]);
+    // Nothing was asked of Intuit and nothing is kept.
+    expect(f.calls).toEqual([]);
+    expect(await c.env.sql.all("SELECT * FROM oauth_states")).toEqual([]);
+    const seen = async (t: TestTenant) => ((await c.req("GET", "/v1/connect", { key: t.session })).json.connections as { provider: string }[]).find((x) => x.provider === "quickbooks");
+    expect(await seen(a)).toMatchObject({ offered: false, status: "not_connected" });
+    await connectedBefore(a, "quickbooks", "9130350000000000");
+    expect(await seen(a)).toMatchObject({ offered: false, status: "connected", account: "9130350000000000" });
+    expect(await seen(b)).toMatchObject({ offered: false, status: "not_connected" });
+    // Another company's owner ends nothing here.
+    expect((await c.req("DELETE", "/v1/connect/quickbooks", { key: b.session })).json).toMatchObject({ disconnected: false });
+    expect((await c.req("DELETE", "/v1/connect/quickbooks", { key: a.session })).json).toMatchObject({ disconnected: true, revoked_at_provider: true });
+    expect(f.revoked).toEqual(["quickbooks-refresh"]);
+    expect(await seen(a)).toMatchObject({ offered: false, status: "disconnected" });
   });
 
   it("Exact's token is refreshed only in its last 30 seconds", async () => {
@@ -249,7 +275,7 @@ describe("Your connections", () => {
     await connect(a, "xero", ORG_A);
     const items = (await c.req("GET", "/v1/connections/mine", { key: a.session })).json.items as { id: string; status: string }[];
     const st = Object.fromEntries(items.map((x) => [x.id, x.status]));
-    expect(st).toMatchObject({ xero: "connected", quickbooks: "not_connected", exact: "not_connected", airwallex: "not_available", moneybird: "not_available", slack: "not_connected", api_keys: "connected", sign_in_google: "not_available", inbox: "not_available" });
+    expect(st).toMatchObject({ xero: "connected", quickbooks: "not_available", exact: "not_connected", airwallex: "not_available", moneybird: "not_available", slack: "not_connected", api_keys: "connected", sign_in_google: "not_available", inbox: "not_available" });
     expect(((await c.req("GET", "/v1/connections/mine", { key: b.session })).json.items as { id: string; status: string }[]).find((x) => x.id === "xero")!.status).toBe("not_connected");
   });
 });

@@ -14,7 +14,7 @@ const count = (...s: string[]) => s.join(" ").split(/\s+/).filter(Boolean).lengt
 /** Machinery: names of settings, commands, sign-in protocols, headers, paths, formats, and Purser's own word "runner". */
 const JARGON = /\bnpm\b|\bnpx\b|OAuth|PKCE|\brunner\b|\bconnector (?:token|posts)|Bearer|HMAC|x-purser|\bheaders?\b|\bGET\b|\bPOSTs?\b|\bJSON\b|\bCSV\b|\bUBL\b|\bREST\b|\bRPC\b|OpenAPI|Block Kit|Adaptive Card|\bSPF\b|\bDKIM\b|\bDMARC\b|pacs\.|pain\.|Resend|Twilio|\bmock\b|stand-ins?|nabootsing|[A-Z0-9]+_[A-Z0-9_]+|\b[a-z]+_[a-z_]+\b|\b[a-z]+\.[a-z]+\b|(?:^|\s)[~.]?\/[a-z.]|--[a-z]|\bsrc\b|https?:|the platform\b|het platform\b|\bscope\b|x402|on chain|op de chain/;
 /** What only Purser can do first: until it has, the entry must say so before it asks anything of the company. */
-const PURSER_FIRST = ["airwallex", "exact", "xero", "quickbooks", "inbox", "sign-in"];
+const PURSER_FIRST = ["airwallex", "exact", "xero", "inbox", "sign-in"];
 
 describe("the registry's words", () => {
   it("are plain sentences: no machinery, at most 40 words in English and 46 in Dutch, what it does and what it takes together", () => {
@@ -44,7 +44,7 @@ describe("the registry's words", () => {
   it("promise nothing the label does not: the limits of each stay in its words, in both languages", () => {
     const says = (id: string, en: RegExp, nl: RegExp) => { const c = all.find((x) => x.id === id)!, d = CONNECTIONS_NL[id]!; expect(`${c.what} ${c.needs}`).toMatch(en); expect(`${d.what} ${d.needs}`).toMatch(nl); };
     says("airwallex", /its own test account, with test money/, /eigen testrekening, met testgeld/); says("alta", /Test money only/, /Alleen testgeld/); says("visa-airi", /test card/, /testkaart/);
-    says("quickbooks", /Sending bills is planned/, /Facturen versturen staat gepland/); says("xero", /as drafts\. Purser never approves or pays/, /als concept.*keurt daar nooit een factuur goed en betaalt er nooit een/);
+    says("quickbooks", /Planned, not built/, /Gepland, niet gebouwd/); says("xero", /as drafts\. Purser never approves or pays/, /als concept.*keurt daar nooit een factuur goed en betaalt er nooit een/);
     says("peppol-ubl", /never received one over the Peppol network/, /nog nooit een ontvangen via het Peppol-netwerk/); says("iso20022", /No bank sent it/, /Geen bank heeft het verstuurd/); says("t0", /moves no money/, /niets betaald/);
     for (const id of ["mcp", "sdks", "zapier-make", "n8n", "slack-teams", "alerts"]) says(id, /never approve|cannot approve|Nobody can approve/, /[Gg]oedkeuren/);
     for (const c of all) expect(`${c.what} ${c.needs}`).not.toMatch(/\b(?:certified by|partner|guarantee|instantly|secure|encrypted|production)\b/i);
@@ -62,7 +62,7 @@ describe("the registry's words", () => {
       "zapier-make": ["read and propose", "HTTP", "webhook", "OpenAPI", "have not been run in Zapier, Make"], n8n: ["n8n-nodes-purser", "Community Nodes", "read and propose", "Not yet"],
       "xero-csv": ["*ContactName", "journals", "/v1/export/csv/"], "quickbooks-csv": ["Bill No", "RFC 4180"], "exact-csv": ["Inkoopboekingen", "Memoriaalboekingen"], "xero-runner": ["ERP_XERO_CLIENT_ID", "mock", "`DRAFT` by default", "ManualJournals"],
       exact: ["ERP_EXACT_OAUTH=on", "sealed per company", "REST API", "/v1/connect/exact/start", "not yet run against a live Exact administration"], xero: ["OAuth2 with PKCE", "sealed per company", "refreshed", "disconnects", "stand-in", "Demo Company", "DRAFT"],
-      quickbooks: ["OAuth2", "sealed", "disconnects", "Intuit", "planned, not built", "not yet run against an Intuit"], moneybird: ["ERP_MONEYBIRD_TOKEN", "**`documents`** scope", "OAuth application", "no CSV import", "sandbox"],
+      quickbooks: ["OAuth2", "sealed", "disconnects", "Intuit", "planned, not built", "not yet run against an Intuit", "`POST /v1/connect/quickbooks/start` answers 409"], moneybird: ["ERP_MONEYBIRD_TOKEN", "**`documents`** scope", "OAuth application", "no CSV import", "sandbox"],
       "bc-odoo": ["--dry-run", "Dynamics 365", "Odoo (17, 18)", "ERP_BC_CLIENT_ID", "ERP_ODOO_API_KEY", "not been tested against a live system"], "peppol-ubl": ["UBL", "BIS", "handcrafted", "official OpenPeppol examples", "no message received from the network"],
       iso20022: ["npm run iso20022", "pacs.008.001.08", "official schema", "not a message a bank sent"], "slack-teams": ["Block Kit", "Adaptive Card", "20 failed events in a row", "30 an hour", "Send a test", ...BUSINESS_EVENTS],
       inbox: ["SPF, DKIM, DMARC", "sender_unverified", "routed since 18 December", "confirmation code", "Cloudflare Email", "Microsoft 365"], "sign-in": ["stand-in provider", "OIDC_GOOGLE_CLIENT_ID", "passkey"], alerts: ["Resend", "Twilio", "stand-in", "not yet sent live", "why it waits"],

@@ -5,6 +5,7 @@
 
 import type { ConnectEnv } from "./connect.js";
 import { CONNECT_PROVIDERS } from "./connect.js";
+import { NOT_OFFERED } from "./connectWords.js";
 import type { OidcEnv } from "./oidc.js";
 import { IDPS } from "./oidc.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
@@ -40,10 +41,11 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
       status: !a.mailDomain ? "not_available" : (await ownInvoicesState(sql, a.tenantId, a.now)) === "open" ? "connected" : "not_connected", detail: a.mailDomain ? `${slug}@${a.mailDomain}` : null, where: "#/settings" },
   ];
   for (const p of CONNECT_PROVIDERS) {
-    const offered = Boolean(a.connect?.clients[p]);
+    const configured = Boolean(a.connect?.clients[p]), offered = configured && !NOT_OFFERED[p];
     const table = p === "airwallex" || p === "moneybird" ? "oauth_connections" : "books_connections";
-    const row = offered ? await sql.first<{ status: string }>(`SELECT status FROM ${table} WHERE tenant_id = ? AND provider = ?`, [a.tenantId, p]) : null;
-    items.push({ id: p, name: NAMES[p]!, status: !offered ? "not_available" : row?.status === "connected" ? "connected" : "not_connected", detail: null, where: "#/connections" });
+    // One made before Purser stopped offering it still stands, to be disconnected.
+    const row = configured || (a.connect && NOT_OFFERED[p]) ? await sql.first<{ status: string }>(`SELECT status FROM ${table} WHERE tenant_id = ? AND provider = ?`, [a.tenantId, p]) : null;
+    items.push({ id: p, name: NAMES[p]!, status: row?.status === "connected" ? "connected" : offered ? "not_connected" : "not_available", detail: null, where: "#/connections" });
   }
   const linked = a.userId ? (await db.select<{ provider: string }>("identity_links", { user_id: a.userId })).map((r) => r.provider) : [];
   for (const p of IDPS) {

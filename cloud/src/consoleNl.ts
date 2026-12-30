@@ -35,6 +35,7 @@ import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
+import { NOT_OFFERED } from "./connectWords.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
 
 // ---- The agents: their names, roles and jobs ----------------------------------------------------------------------
@@ -157,7 +158,7 @@ export const CONNECTIONS_NL: Readonly<Record<string, { name?: string; what: stri
   "exact-csv": { what: "Je inkoopboekingen en memoriaalboekingen als bestanden, in de kolommen van de import van Exact.", needs: "Je downloadt een bestand in Purser, bij Boeken, en importeert het in Exact. Controleer de eerste keer de btw-codes." },
   exact: { what: "Stuurt je inkoopfacturen en memoriaalposten naar je eigen Exact Online.", needs: "Purser moet eerst zijn app aanmelden bij Exact. Daarna druk je op Koppel Exact Online, log je in, geef je toestemming en draai je Purser op je eigen computer." },
   xero: { name: "Xero-facturen (gekoppeld in Purser Cloud)", what: "Stuurt je inkoopfacturen als concept naar Xero. Purser keurt daar nooit een factuur goed en betaalt er nooit een.", needs: "Purser moet eerst zijn app aanmelden bij Xero. Daarna druk je op Koppel Xero, kies je je organisatie, stuur je de facturen en controleer je ze daar." },
-  quickbooks: { what: "Koppelt je QuickBooks Online aan Purser. Facturen versturen staat gepland; tot dan download je het bestand.", needs: "Purser moet eerst zijn app aanmelden bij Intuit, de maker van QuickBooks. Daarna druk je op Koppel QuickBooks en log je in." },
+  quickbooks: { what: "Stuurt je inkoopfacturen rechtstreeks naar QuickBooks Online. Gepland, niet gebouwd.", needs: "Je gebruikt tot dan het bestand: download het in Purser, bij Boeken, en importeer het in QuickBooks." },
   moneybird: { what: "Stuurt je inkoopfacturen en memoriaalposten naar Moneybird, met de pdf.", needs: "Je maakt een sleutel in Moneybird en draait Purser op je eigen computer. Koppelen zonder sleutel kan zodra Purser zijn app bij Moneybird aanmeldt." },
   "bc-odoo": { name: "Business Central en Odoo (API)", what: "Stuurt je leveranciers, inkoopfacturen en journaalposten naar Business Central of Odoo.", needs: "Je draait Purser op je eigen computer, met toegang tot je systeem. Eerst doe je een proefrun: die toont wat er verstuurd zou worden en verstuurt niets." },
   "peppol-ubl": { name: "Peppol-facturen (UBL, BIS Billing 3.0)", what: "Leest een Peppol-factuur of -creditnota uit het bestand en controleert die als een pdf.", needs: "Je voegt het bestand toe aan je inbox in Purser, net als een pdf. Purser heeft er nog nooit een ontvangen via het Peppol-netwerk." },
@@ -314,6 +315,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: inloggen met een account kan weer als het voorbij is");
   // A file the malware scan refused (./engine/inboxRefusal.ts).
   for (const w of Object.values(FILE_REFUSED)) add(w.en, w.nl);
+  for (const w of Object.values(NOT_OFFERED)) add(w.en, w.nl);
   // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
   add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
   add(AGREEMENT_WITHDRAWN, "Je eigen facturen kunnen niet meer binnenkomen: de vastlegging van je pilotovereenkomst is ingetrokken. Er is niets binnengekomen. Wat hier al is, blijft. Vraag je contactpersoon bij Purser; tot die tijd kun je met oefenfacturen werken.");

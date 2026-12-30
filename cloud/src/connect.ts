@@ -2,7 +2,8 @@
 // ("Connect your Airwallex account") and its Moneybird administration (its books); and, self-service per company (20 Nov,
 // docs/integrations/owner-setup.md), its Xero organisation, its QuickBooks Online company and its Exact Online
 // administration. Purser registers one OAuth app at each provider, once; each company's owner then connects the
-// company's own account with one click and can disconnect and connect again. Purser Cloud runs the authorization
+// company's own account and can disconnect and connect again (QuickBooks: only disconnect, while nothing here uses the
+// connection, ./connectWords.ts). Purser Cloud runs the authorization
 // code flow (state, and PKCE where the provider documents it), exchanges the code server side, keeps the tokens sealed
 // per company (cloud/src/sealed.ts), refreshes them one at a time, and hands only a short-lived access token to the
 // company's own runner, for the systems the runner calls itself (Airwallex, Moneybird, Exact Online), which then makes
@@ -17,6 +18,7 @@ import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
+import { NOT_OFFERED } from "./connectWords.js";
 import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
@@ -55,7 +57,7 @@ const REFRESH_LOCK_MS = 30_000;
 
 export interface ConnectionView {
   provider: OAuthProviderName;
-  /** Whether Purser offers this connection on this cloud at all (an OAuth application is configured for it). */
+  /** Whether a company can make this connection here: an OAuth application is configured, and Purser does something with it (./connectWords.ts NOT_OFFERED). */
   offered: boolean;
   status: "not_connected" | "connected" | "disconnected";
   /** Airwallex: the connected account's id (acct_…). Moneybird: null (the administration is chosen in the runner). */
@@ -79,6 +81,13 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
   const c = env.clients[provider];
   if (!c) throw new ConnectRefused(404, `connecting ${provider} is not switched on`);
   return c;
+}
+
+/** The application for a new connection: refused, with what to do instead, where Purser would do nothing with it. */
+function offerOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
+  const no = NOT_OFFERED[provider];
+  if (no) throw new ConnectRefused(409, no.en);
+  return clientOf(env, provider);
 }
 
 /** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts); the KEK of the data keys. */
@@ -129,7 +138,7 @@ export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | 
   for (const provider of CONNECT_PROVIDERS) {
     const r = env ? await rowOf(sql, tenantId, provider) : null;
     out.push({
-      provider, offered: Boolean(env?.clients[provider]), status: r ? r.status : "not_connected", account: r?.account_ref ?? null, scope: r?.scope || null,
+      provider, offered: Boolean(env?.clients[provider]) && !NOT_OFFERED[provider], status: r ? r.status : "not_connected", account: r?.account_ref ?? null, scope: r?.scope || null,
       connected_at: r?.connected_at ?? null, connected_by: r?.connected_by ?? null, ended_reason: r?.ended_reason ?? null,
       refresh_expires_at: r?.status === "connected" && r.refresh_expires_at ? new Date(r.refresh_expires_at).toISOString() : null,
     });
@@ -142,7 +151,7 @@ export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | 
  * a PKCE verifier (sealed). Returns the provider's own sign-in and consent URL.
  */
 export async function startConnect(sql: Sql, tenantId: string, userId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): Promise<{ url: string; expires_at: string }> {
-  const client = clientOf(env, provider);
+  const client = offerOf(env, provider);
   const p = OAUTH_PROVIDERS[provider];
   const key = await ringOf(env);
   const state = randomState();
@@ -162,7 +171,7 @@ export async function startConnect(sql: Sql, tenantId: string, userId: string, p
  * sealed for this company. An Airwallex account already connected to another company is refused.
  */
 export async function finishConnect(sql: Sql, tenantId: string, userId: string, provider: OAuthProviderName, env: ConnectEnv, a: { code: string; state: string; realmId?: string }, now: Date): Promise<ConnectionView> {
-  const client = clientOf(env, provider);
+  const client = offerOf(env, provider);
   const p = OAUTH_PROVIDERS[provider];
   const key = await ringOf(env);
   const hash = await sha256Hex(a.state);

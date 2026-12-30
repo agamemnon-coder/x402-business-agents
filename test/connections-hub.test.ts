@@ -70,7 +70,7 @@ describe("the hub, docs/integrations/README.md", () => {
       else expect({ name: r.name, label: c?.kind ?? "not in cloud/src/connections.ts" }).toEqual({ name: r.name, label: r.label });
       expect({ name: r.name, quickstart: r.quickstart.length > 10, guide: /\]\(/.test(r.guide) }).toEqual({ name: r.name, quickstart: true, guide: true });
     }
-    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Open banking payment initiation (PSD2)", "Peppol network (an Access Point)"]);
+    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Open banking payment initiation (PSD2)", "QuickBooks Online (API)", "Peppol network (an Access Point)"]);
   });
 
   it("holds every catalogue entry once, under its group's section", () => {
@@ -221,7 +221,8 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(Object.keys(PRODUCTS)).toEqual(["Exact Online", "Xero", "QuickBooks Online", "Peppol invoices"]);
     expect(statusOf(rowOf(card, "Xero"))).toEqual(["File download works", "Live link built, not tried live yet"]);
     expect(statusOf(rowOf(card, "Exact Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
-    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
+    // Nothing uses a QuickBooks connection yet: the file, and the link as planned.
+    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Planned"]);
     // No file beside it: the plain words, and the planned way said too.
     expect(statusOf(rowOf(card, "Peppol invoices"))).toEqual(["Built, not tried live yet", "Planned"]);
     // Each way's own button is in the product's view, not on its row.

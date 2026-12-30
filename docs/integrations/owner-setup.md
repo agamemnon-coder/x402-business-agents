@@ -170,8 +170,8 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 | Redirect URI | `<origin>/v1/connect/quickbooks/callback` (in both Development and Production settings). |
 | Set | `QUICKBOOKS_OAUTH_CLIENT_ID`, `QUICKBOOKS_OAUTH_CLIENT_SECRET` (secrets). |
 | Cost | Free to register; Intuit's App Partner Program meters some API use on paid tiers (check current price). Listing on the **QuickBooks App Store** is a separate review. |
-| What Purser does then | Each company clicks "Connect QuickBooks"; Purser keeps that company's tokens and its company id. Sending bills is **planned** ([quickbooks-plan.md](quickbooks-plan.md)); until then the QuickBooks CSV export. |
-| Label | connect flow built, not tested live; bills push planned. |
+| What Purser does then | Nothing yet: sending bills is **planned** ([quickbooks-plan.md](quickbooks-plan.md)), and Purser offers no connection it would not use. A company downloads the QuickBooks file. |
+| Label | planned. There is no need to register this app before it is built. |
 
 ### 1.8 Exact Online
 
@@ -234,7 +234,7 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Approval alerts | Connections, Alerts: an e-mail address, WhatsApp number, or a Slack or Teams webhook for "a payment waits". | Twilio / Resend for those channels |
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
-| QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |
+| QuickBooks Online | Books, **QuickBooks Online · bills**: download the file and import it in QuickBooks. | none |
 | Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. | 1.0, 1.8 |
 | Moneybird, Airwallex | Settings, Connect. | as before |
 | Sign in with Google, Microsoft, GitHub, Apple | Each **person**: accept the invite with it, or Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: the provider's button on the sign-in page, **read only**; Face ID raises the same session. **Unlink** at any time. | 1.2, 1.3, 1.4, 1.4b |
