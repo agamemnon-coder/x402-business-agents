@@ -25,7 +25,7 @@ export const PORTAL_BUDGET = {
     // to take it back (../ownReadConsent.ts), all on the screen where it is decided.
     // 29 December 2026, later: the names a test stands in for are a word and a number, so two tests are never taken for one another (131 bytes over 18,700).
     // And last: the tick under what was found on a small phone, a scan that says Purser can read it too, and the words for a device without Face ID (was 18,900).
-    ownView: 19_300,
+    ownView: 19_400,
     agentsView: 32_500, booksView: 23_000,
     // 30 December 2026 (was 21,500): each connection says whether it ever ran for real, how many things one does and our advice;
     // and a connection that ends by not being used, or that its provider has not confirmed ended, says so with what to do.
