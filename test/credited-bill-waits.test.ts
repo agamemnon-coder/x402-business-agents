@@ -7,13 +7,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
 import { fraudFacts } from "../src/ap/fraudFacts.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
+import { autopilotPass, type AutopilotDeps } from "../src/ap/autopilot.js";
 import { correctReading, recheck } from "../src/ap/inbox.js";
+import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { syncLedger } from "../src/ledger/feed.js";
+import { approveWithinLimit, beginExecution, cancelApproved, closeAsStale } from "../src/policy/approvals.js";
+import { signerStopped } from "../src/policy/signedApproval.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { no, openConsole } from "./support/consoleRun.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -30,9 +34,14 @@ async function engine(sandbox?: { ibanAllowed(iban: string): boolean }) {
   useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => docs.get(p)! });
   const store = { text: null as string | null, load() { return this.text; }, save(t: string) { this.text = t; } };
   const clock = { t: Date.parse("2026-11-12T10:00:00Z") }, now = () => new Date(clock.t += 1000);
-  const start = () => { const bank = standInBank(store); return new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now, ...(sandbox ? { sandbox } : {}),
+  let rail: ReturnType<typeof standInBank>;
+  const start = () => { const bank = rail = standInBank(store); return new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now, ...(sandbox ? { sandbox } : {}),
     rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Signs Co", lang: "en" }, vault: null, feed: null, aloneLimit: { currency: "EUR", amount: "500.00" } } as never); };
-  const e = { db, now, host: start(),
+  const e = { db, now, clock, host: start(),
+    /** A request for its payment that waits for the CFO, as one an agent outside asks for: never paid alone. */
+    file: async (id: string) => { const out = await payApInvoice(db, rail, id, now(), undefined, { on: false, neverAlone: true }); if (out.kind !== "proposed") throw new Error(out.reason); return out.proposal.proposal_id; },
+    pay: (id: string) => payApInvoice(db, rail, id, now(), undefined, { on: false }),
+    pass: (o: Partial<AutopilotDeps> = {}) => autopilotPass(db, { inbox: { dir: "unused", reader: parserOnly, now, agents: false }, folders: [], rail, execute: async (_db, p) => { throw new Error(`${p} was to be paid`); }, now, owner: { id: "a", pid: 1, host: "h" }, alive: () => true, ...o }),
     async restart() { e.host = start(); await e.host.resume(); },
     upload: async (text: string) => (await e.host.upload({ bytes: await pdfOf(text), filename: "a.pdf" })).invoice!.id,
     refuse: async (id: string) => expect(await e.host.doNotPay({ person: "u_clerk", invoice_id: id, reason: "not agreed with them" })).toMatchObject({ ok: true }),
@@ -75,6 +84,9 @@ async function endedByOwner(e: Engine, id: string) {
     await again(e, id);
     expect([how, apInvoice(e.db, id)!.status, holds(e.db, id)]).toEqual([how, "ready", []]);
   }
+  await endedByOwnerAlready(e, id);
+}
+async function endedByOwnerAlready(e: Engine, id: string) {
   const r = await e.host.propose(id);
   expect(r).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code" } });
   expect(r).not.toHaveProperty("alone");
@@ -206,6 +218,94 @@ describe("a credit note that named the bill", { timeout: 120_000 }, () => {
     expect(waysWords("en", c.host.invoice(b))).toContain(`Credit note ${n} named this bill and was corrected on`);
     expect(await c.clear(b)).toMatchObject({ ok: true });
     expect(c.host.invoice(b)).not.toHaveProperty("credited_by");
+  });
+});
+
+/** How a request that waits ends without a payment. `status`: the word its proposal then has. */
+const ENDS: Record<string, (e: Engine, p: string) => void> = {
+  expired: (e) => { e.clock.t += 30 * 86_400_000; },
+  "cancelled after it was signed": (e, p) => { e.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(p); expect(cancelApproved(e.db, p, { by: "u_owner", how: "test" }, e.now())).toMatchObject({ ok: true }); },
+  "closed as out of date": (e, p) => { expect(closeAsStale(e.db, p, { error: "the rate moved" }, {}, e.now())).toBe(true); },
+  superseded: (e, p) => { e.db.prepare("UPDATE proposals SET status = 'SUPERSEDED' WHERE proposal_id = ?").run(p); },
+  failed: (e, p) => { e.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(p); },
+};
+const statusOf = (db: DB, p: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p) as { status: string }).status;
+
+describe("a credit note that comes while a request for the bill's payment waits", { timeout: 120_000 }, () => {
+  const states = ["open", "accepted", "refused"] as const;
+  it.each(Object.keys(ENDS).flatMap((end) => states.map((state) => [end, state] as const)))("the request %s, the note %s: held, and every way to pay it declines until the owner's answer", async (end, state) => {
+    const e = await engine(), id = await e.upload(BILL), other = await e.upload(as("BTX-2026-31", 2)), p = await e.file(id), terms = e.db.prepare("SELECT terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(p);
+    const note = await e.upload(NOTE("BTX-2026-21"));
+    if (state === "accepted") await e.accept(note);
+    if (state === "refused") await e.refuse(note);
+    // What waits for the signature says it, and is itself unchanged.
+    expect([statusOf(e.db, p), apInvoice(e.db, id)!.status]).toEqual(["PENDING_APPROVAL", "waiting_cfo"]);
+    expect(e.host.proposal(p)!.warnings).toContainEqual(expect.stringContaining(`redit note ${note}`));
+    expect(e.db.prepare("SELECT terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(p)).toEqual(terms);
+    ENDS[end]!(e, p);
+    await syncPayments(e.db, { now: e.now, bills: null });
+    await waits(e, id, note, `${end}, ${state}`);
+    // A batch leaves it out and takes the ordinary bill; the autopilot plans neither it nor its payment.
+    expect(await e.host.proposeBatch([id, other])).toMatchObject({ ok: true, planned: [{ id: other }], not_planned: [{ id, reason: expect.stringContaining("names this bill") }] });
+    await e.pass();
+    await waits(e, id, note, "after the autopilot");
+    // Whatever its row says: the last look before a payment is planned finds the note again.
+    e.db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(id);
+    await expect(e.pay(id)).rejects.toThrow(/names this bill/);
+    await waits(e, id, note, "set ready by hand");
+    e.db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(id);
+    await e.pass();
+    await waits(e, id, note, "set ready by hand, then the autopilot");
+    await endedByOwner(e, id);
+  });
+
+  it("the owner carried on, the request ended without a payment: ready again, signed again, never alone", async () => {
+    const e = await engine(), id = await e.upload(BILL), note = await e.upload(NOTE("BTX-2026-21"));
+    expect(await e.clear(id)).toMatchObject({ ok: true });
+    const p = await e.file(id);
+    expect(e.host.proposal(p)!.warnings.join("\n")).not.toContain(note);
+    // The same document's own words are no news to whoever signs; code still never approves it.
+    expect(approveWithinLimit(e.db, { proposalId: p, limit: { currency: "EUR", amount: "500.00" }, rule: "x", agent: "payer" }, e.now())).toMatchObject({ ok: false, reason: expect.stringContaining("names this bill") });
+    ENDS["closed as out of date"]!(e, p); await syncPayments(e.db, { now: e.now, bills: null });
+    expect(apInvoice(e.db, id)!.status).toBe("ready");
+    await endedByOwnerAlready(e, id);
+  });
+
+  it("a payment code approved before the note came sends nothing on that approval; the bill waits", async () => {
+    const e = await engine(), id = await e.upload(BILL), p = await e.file(id);
+    expect(approveWithinLimit(e.db, { proposalId: p, limit: { currency: "EUR", amount: "500.00" }, rule: "x", agent: "payer" }, e.now())).toEqual({ ok: true });
+    const note = await e.upload(NOTE("BTX-2026-21"));
+    expect(() => beginExecution(e.db, p, () => undefined, e.now())).toThrow(/names this bill/);
+    expect(signerStopped(e.db, p)).toMatch(/names this bill/);
+    expect(sent(e.db)).toBe(0);
+    ENDS["closed as out of date"]!(e, p); await syncPayments(e.db, { now: e.now, bills: null });
+    await waits(e, id, note, "approved by code, then closed");
+  });
+
+  it("the autopilot's own gate approves no request of a bill that a credit note names", async () => {
+    const e = await engine(), id = await e.upload(BILL), other = await e.upload(as("BTX-2026-31", 2)), p = await e.file(id), q = await e.file(other), approved: string[] = [];
+    await e.upload(NOTE("BTX-2026-21"));
+    await e.pass({ gate: { name: "test", limit: () => ({ currency: "EUR", amount: "500.00" }), approve: (_db: DB, x: string) => { approved.push(x); } } as unknown as AutopilotDeps["gate"] });
+    expect(approved).toEqual([q]); expect(statusOf(e.db, p)).toBe("PENDING_APPROVAL"); expect(sent(e.db)).toBe(0);
+  });
+
+  it("in a batch that waits: said at its line, in both languages of the company's pages, with the batch's terms as they are", async () => {
+    const e = await engine(), id = await e.upload(BILL), other = await e.upload(as("BTX-2026-31", 2)), b = await e.host.proposeBatch([id, other]);
+    if (!b.ok) throw new Error(b.reason);
+    const note = await e.upload(NOTE("BTX-2026-21")), seen = e.host.proposal(b.proposal.id)!;
+    expect(seen.terms_sha256).toBe(b.proposal.terms_sha256);
+    expect(seen.batch_card!.lines.map((l) => l.warnings.some((w) => w.includes(`redit note ${note}`)))).toEqual([true, false]);
+    expect(seen.other_language!.warnings.join("\n")).toContain(`Creditnota ${note}`);
+  });
+
+  it.each(Object.keys(ENDS))("an ordinary bill whose request %s is ready again, and is paid as before", async (end) => {
+    const e = await engine(), id = await e.upload(BILL); await e.upload(NOTE("BTX-2026-99"));
+    const p = await e.file(id); expect(e.host.proposal(p)!.warnings.join("\n")).not.toMatch(/redit note/);
+    ENDS[end]!(e, p); await syncPayments(e.db, { now: e.now, bills: null });
+    expect([apInvoice(e.db, id)!.status, holds(e.db, id)]).toEqual(["ready", []]);
+    // A person's cancellation asks for a signature; after anything else it is within the limit to pay alone.
+    const r = await e.host.propose(id);
+    if (end.startsWith("cancelled")) expect(r).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } }); else expect(r).toMatchObject({ ok: true, alone: expect.anything() });
   });
 });
 

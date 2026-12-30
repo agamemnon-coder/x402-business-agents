@@ -51,6 +51,7 @@ import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latest
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { deviceBoundOn, deviceBoundRefusal, keysThatMayApprove } from "../policy/deviceBound.js";
 import { LAST_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
+import { creditWarnings } from "../policy/creditHold.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { paidElsewhereSql } from "../policy/paidOutside.js";
 import { actOutside, outsideView, type OutsideAct, type OutsideResult, type OutsideView } from "../ap/paidElsewhere.js";
@@ -1778,10 +1779,12 @@ export class EngineHost {
       ? nearSuppliers(shownTerms.vendor, (this.deps.db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' ORDER BY name").all() as { name: string }[]).map((r) => r.name)).slice(0, 3) : [];
     // 24 Dec 2026: and a new supplier, one of whose earlier invoices does not open: its account was not compared.
     const unread = p.kind === "payee_add" && ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? unreadAccountTold(this.deps.db, p.proposal_id) : null;
+    // 30 Dec 2026: a credit note that names this bill and came after it was filed (src/policy/creditHold.ts). A batch says it at the line.
+    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...(unread ? [findingWords(unread, lang)] : []), ...strays(lang), ...noted(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...(unread ? [findingWords(unread, lang)] : []), ...strays(lang), ...noted(lang), ...credits.map((f) => findingWords(f, lang)), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
@@ -1807,7 +1810,7 @@ export class EngineHost {
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
       const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...thrownFileWarnings(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, lang), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
-      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...found] };
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id).map((f) => findingWords(f, lang)), ...found] };
     }) };
   }
 

@@ -18,6 +18,7 @@ import { spcTermsOf, type SpcTerms } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
+import { creditWarnings } from "../policy/creditHold.js";
 import { directDebitWarnings } from "../policy/debitHold.js";
 
 export interface RelayProposal {
@@ -161,7 +162,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     if (p.kind !== BATCH_KIND) return null;
     const out = batchLinesOf(db, p.proposal_id).map((l): [string, string[]] => {
       const q = db.prepare("SELECT evidence_json, terms_json FROM proposals WHERE proposal_id = ?").get(l.proposal_id) as { evidence_json: string | null; terms_json: string } | undefined;
-      return [l.proposal_id, [...(q ? plantedIn(q) : []), ...cloneHoldWarnings(db, l.proposal_id)]];
+      return [l.proposal_id, [...(q ? plantedIn(q) : []), ...cloneHoldWarnings(db, l.proposal_id), ...creditWarnings(db, l.proposal_id).map((f) => f.detail)]];
     }).filter(([, w]) => w.length);
     return out.length ? Object.fromEntries(out) : null;
   };
@@ -172,7 +173,9 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     // Round 7: an invoice this pays held as a possible copy of another supplier's (src/policy/cloneHold.ts).
     ...cloneHoldWarnings(db, p.proposal_id),
     // A bill its supplier collects itself (src/policy/debitHold.ts).
-    ...directDebitWarnings(db, p.proposal_id)];
+    ...directDebitWarnings(db, p.proposal_id),
+    // A credit note that names it and came after it was filed (src/policy/creditHold.ts); a batch says it at the line.
+    ...(p.kind === BATCH_KIND ? [] : creditWarnings(db, p.proposal_id).map((f) => f.detail))];
     let canonical = p.terms_json;
     let group = p.proposal_id;
     let advice: RelayProposal["agent_advice"];

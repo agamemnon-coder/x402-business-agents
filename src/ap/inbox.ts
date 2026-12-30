@@ -621,7 +621,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (partly) findings.push(partly);
     // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
     const was = again ? apInvoice(db, again) : null;
-    if (was) findings.push(...keptCredits(db, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
+    if (was) findings.push(...keptCredits(db, was.id, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
@@ -1084,7 +1084,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.
-      findings.push(...keptCredits(db, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
+      findings.push(...keptCredits(db, inv.id, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });

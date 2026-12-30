@@ -10,6 +10,7 @@ import type { DB } from "../db/open.js";
 import { creditStands } from "../lib/creditNote.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { sameName } from "../policy/fraudCore.js";
+import { creditedFinding, creditHead } from "./creditFinding.js";
 import type { FraudFacts } from "./fraudChecks.js";
 import type { ApReading } from "./reading.js";
 import type { ApInvoiceRow, Finding } from "./store.js";
@@ -103,12 +104,36 @@ export function creditedBills(db: DB, note: Pick<ApInvoiceRow, "id">): string[] 
 }
 
 /**
- * The credit notes that held this bill before and are not among what the checks found now: a bill corrected twice, a note
- * that was read again as something else. They hold it all the same, in the words they had, with the bill's own total as it is.
+ * What every credit note that counts for this bill says of it, in the words the checks give it: the bill as it stands and as
+ * it stood before each correction. From the rows and the audit log alone, so it answers while a document does not open.
  */
-export function keptCredits(db: DB, before: readonly Finding[], found: readonly Finding[], pays: string): Finding[] {
-  return before.filter((f) => f.code === "credited_by_note" && !!f.of && !found.some((x) => x.code === f.code && x.of === f.of) && !archived(log(db, f.of)))
+export function creditFindings(db: DB, billId: string): Finding[] {
+  const b = db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(billId) as Row | undefined;
+  if (b?.doc_kind !== "invoice") return [];
+  const all = versions(b, log(db, b.id)), first = all.at(-1)!, out: Finding[] = [];
+  for (const v of [b, first, ...all]) for (const n of creditsOf(db, v, b.id)) {
+    if (out.some((f) => f.of === n.id)) continue;
+    const read = v === first && v !== b, f = creditedFinding(n, read ? first : b);
+    out.push(read ? { ...f, detail: `as it was first read: ${f.detail}` } : f);
+  }
+  return out;
+}
+
+/** Those no owner carried on with: their passkey was about that note and its amount (./holdClearance.ts). */
+export const openCredits = (db: DB, bill: Pick<ApInvoiceRow, "id" | "findings">): Finding[] =>
+  creditFindings(db, bill.id).filter((f) => !bill.findings.some((x) => x.code === f.code && x.of === f.of && !!x.cleared && creditHead(x.detail) === creditHead(f.detail)));
+
+/** The findings with these credit notes among them, each once and as a hold. */
+export const withCredits = (findings: readonly Finding[], open: readonly Finding[]): Finding[] => [...findings.filter((f) => !open.some((x) => x.code === f.code && x.of === f.of)), ...open];
+
+/**
+ * The credit notes that held this bill before and are not among what the checks found now: a bill corrected twice, a note
+ * that was read again as something else; and one that names it as it stood between two corrections. They hold it all the same, in the words they had, with the bill's own total as it is.
+ */
+export function keptCredits(db: DB, billId: string, before: readonly Finding[], found: readonly Finding[], pays: string): Finding[] {
+  const kept = before.filter((f) => f.code === "credited_by_note" && !!f.of && !found.some((x) => x.code === f.code && x.of === f.of) && !archived(log(db, f.of)))
     .map((f) => ({ ...f, detail: f.detail.replace(/(: carrying on pays the full ).+\.$/, `$1${pays}.`) }));
+  return [...kept, ...creditFindings(db, billId).filter((f) => ![...found, ...kept].some((x) => x.code === f.code && x.of === f.of))];
 }
 
 /** The bills that wait because this credit note names them, for its own page: not one an owner carried on with. */
