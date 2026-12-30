@@ -10,7 +10,8 @@
 // DELETING before that is asked, so a lost answer is finished the next time. A draft that is gone closes as the refusal would
 // have: the payout rows CANCELLED, the record REFUSED, every proposal NEEDS_REAPPROVAL, so each bill needs a new request and a
 // new signature. A deleted batch is "not found" at Airwallex (docs/runs/2026-11-19-airwallex-coverage.md, call 6), and so is
-// every batch at another account: notDeleted below tells the two apart, and until it can no bill is free. A batch past its
+// every batch at another account: notDeleted below tells the two apart, and until it can no bill is free. (No record shows
+// whether a deleted batch stays in the list by request id, or whether a look-up finds a booked line's transfer.) A batch past its
 // draft is said once and left to a person: its rows stay under way, so no bill in it is paid again. Nothing is created, added
 // or submitted here.
 import type { AwxBatch, BatchTransferRail } from "../airwallex/batchTransfers.js";
