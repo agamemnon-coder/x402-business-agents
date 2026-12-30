@@ -46,6 +46,7 @@ import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
+import { askedFirst } from "./beforeCreate.js";
 import { convertOnce, sentBeforeExchange } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
@@ -170,15 +171,16 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
         return convertOnce(db, {
           proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack, now,
           find: () => rail.findConversionByRequestId(c.request_id),
-          before: async (again) => {
+          first: () => askedFirst(db, rail, "conversion", c.request_id, terms, now),
+          before: async (again, kept) => {
             // Nothing under its request id on a re-run: it is made now, so its floor is checked again on fresh balances.
-            if (again) await exclusive(db, async () => {
+            if (again && !kept) await exclusive(db, async () => {
               const fresh = treasuryState(db, await snapshot(db, rail, `resume:${proposalId}`));
               if (fresh.usdAvailableCents - toCents(c.sell_amount) - heldPayoutCents(db, "USD", proposalId) < fresh.usdFloorCents) throw new Error("USD would now drop under its floor; a new proposal is needed");
               holdPayout(db, proposalId, c.request_id, "USD", toCents(c.sell_amount));
             });
             // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
-            refuseIfHeld(db, terms, sha, "conversion", false, now());
+            refuseIfHeld(db, terms, sha, "conversion", false, now(), kept);
           },
           create: () => rail.createConversion({
             requestId: c.request_id,
@@ -354,6 +356,9 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     if (recordTransfer(db, t, made, sha)) auditAdopted(db, t, made, sha);
     return made;
   }
+  // Before the checks from here to the create, which its answer may outlast (./beforeCreate.ts). A no holds the payment as they do.
+  const kept = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now);
+  if (kept) refuseIfHeld(db, t, sha, "transfer", false, now(), kept);
   // A later run's resend (a re-run or a resume, nothing found under the request_id): money leaves now, so the EUR floor
   // is checked again on a fresh balance first, as a supplier payment's re-run does; the precondition skipped it because
   // the payout step had begun (outside audit 2.4, 20 November). Refused, the row stays SUBMITTING, its euros under way.
@@ -458,7 +463,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       else {
         // The resend after a lost answer: the submit seal first. Refused, nothing is sent and the row stays SUBMITTING
         // (the first send may be at Airwallex), to be looked up by its request id.
-        const atBank = await payeeAtBankRefusal(db, rail, t);
+        const atBank = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now) ?? await payeeAtBankRefusal(db, rail, t);
         const sealed = submitSealRefusal(db, t, sha);
         // Sentinel Guard's hold or freeze set since the first send, or an approval whose key was stopped, the same way,
         // or its invoice held or let go meanwhile (src/policy/letGo.ts): the same list as before the first send (refuseIfHeld).
@@ -633,8 +638,9 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
       // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance. Both reads at
       // Airwallex (the balance, the payee) come first, so nothing waits between the checks below and the resend.
-      const floor = await floorReason(db, rail, t);
-      const atBank = await payeeAtBankRefusal(db, rail, t);
+      const kept = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now);
+      const floor = kept ?? await floorReason(db, rail, t);
+      const atBank = kept ?? await payeeAtBankRefusal(db, rail, t);
       const late = windowOver(db, t, now()) ? `the approved terms expired at ${t.expires_at} during the wait` : null;
       // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
       const sealed = submitSealRefusal(db, t, sha);

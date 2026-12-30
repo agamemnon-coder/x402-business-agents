@@ -7,9 +7,10 @@
 //
 //   an engine opens     the newest row of the copy must be in the ledger, with the same hash; then the rows it lacks are added
 //   an action is done   its rows are added before it answers
-//   before a payment    (when it is planned, when it begins, and right before the bank is asked) the copy is asked again, and
-//                       every row of the ledger so far is added. Only then does the payment go on. So whatever the bank was
-//                       asked, the copy knew the ledger up to that moment
+//   before a payment    (when it is planned, when it begins, and before each create at a bank) the copy is asked again, and
+//                       every row of the ledger so far is added. Only then does the payment go on: to the last checks of its
+//                       executor, and at once to the bank (../../../src/executors/beforeCreate.ts). So whatever the bank was
+//                       asked, the copy knew that the payment had begun
 //
 // The answers, each in words that are recorded with the payment:
 //   the copy is ahead of the ledger      refused: the ledger is an older one
@@ -19,8 +20,8 @@
 //   it does not answer, or not clearly   refused, for as long as that lasts. Paying on without it would leave payments that no
 //                                        copy knows of, and an older ledger put back afterwards would look like the newest.
 //                                        Everything else goes on: reading, signing, rejecting, stopping. When a payment begins
-//                                        that leaves it approved; right before the bank it ends the payment and its signature,
-//                                        so there the copy is asked up to three times first, all of it within RAIL_MS
+//                                        that leaves it approved; before a create it ends the payment and its signature, so
+//                                        there the copy is asked up to three times first, all of it within CREATE_MS
 //   the copy is behind                   filled up. That is a copy made later than the ledger, or one put back itself
 //
 // A company goes on after a restore only when a person has compared it with the bank and accepted that very ledger
@@ -29,7 +30,6 @@ import { z } from "zod";
 import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "../../../src/audit/log.js";
 import { ledgerTag } from "../../../src/audit/ledgerTenant.js";
 import type { DB } from "../../../src/db/open.js";
-import type { CreateKind } from "../../../src/policy/emergencyStop.js";
 import type { AuditCopy, CopiedLedger } from "../../src/engine/auditCopied.js";
 import { askedAgain } from "../../src/engine/closedCompany.js";
 import { logEvent } from "../../src/log.js";
@@ -82,11 +82,8 @@ export const otherWords = (row: number): string =>
 export const BROKEN_WORDS = `the newest rows of this company's log do not follow from the ones copied outside this server. ${PERSON}`;
 export const OPEN_WORDS = `the copy of this company's log outside this server could be changed from here, or was not set up whole, so it proves nothing. ${WAITS} until Purser has put that right`;
 export const UNREAD_WORDS = `Purser could not ask the copy of this company's log that is kept outside this server, so it cannot tell whether these records are the newest. ${WAITS} until it can; try again in a few minutes`;
-/** The same right before the bank, where trying again is not what helps: the payment is closed there. */
-export const UNREAD_AT_RAIL_WORDS = "Purser could not ask the copy of this company's log that is kept outside this server right before the payment was to be sent, so it could not tell whether these records are the newest. Nothing was sent";
-
-/** The copy answered, and then the signed payment itself could not be looked at once more. */
-export const LAST_UNREAD_WORDS = "Purser could not check the signed payment once more right before it was to be sent. Nothing was sent";
+/** The same before a create, where trying again is not what helps: the payment is closed there. */
+export const UNREAD_BEFORE_CREATE_WORDS = "Purser could not ask the copy of this company's log that is kept outside this server right before the payment was to be sent, so it could not tell whether these records are the newest. Nothing was sent";
 
 /** An answer of the database, as it must be; anything else is no answer. */
 const Newest = z.tuple([z.string(), z.string().regex(/^\d{1,9}$/), z.string().regex(/^\d{1,15}$/), z.string().regex(/^[0-9a-f]{64}$/)])
@@ -104,23 +101,16 @@ export async function newestOf(s: PgSession, company: string): Promise<Newest> {
   return read.data;
 }
 
-type AskedLast = (db: DB, what: CreateKind, ref: string, at: Date) => string | null;
-
 export interface AuditCopyOptions extends Pick<PgOptions, "ca" | "address" | "port" | "timeoutMs"> {
   host: string;
   token: TokenSource;
   now?: () => number;
-  /**
-   * What the executors ask last before a create, asked again after the wait for the copy (./auditCopyLast.ts askedLast). Fetched
-   * when the first engine opens: it brings the executors along, which may not be loaded before ../outbound.ts has its hold on fetch.
-   */
-  last: () => Promise<AskedLast>;
-  /** For the tests: RAIL_MS, shorter. */
-  railMs?: number;
+  /** For the tests: CREATE_MS, shorter. */
+  createMs?: number;
 }
 
-/** The most a payment waits right before the bank, its turn behind other companies and every asking again included. */
-export const RAIL_MS = 20_000;
+/** The most a payment waits before a create, its turn behind other companies and every asking again included. */
+export const CREATE_MS = 20_000;
 /** Rows in one go, and goes in one turn: a company with many rows to copy then lets the others have theirs. */
 const ROWS = 200, GOES = 20;
 /** After no answer, what is not a payment leaves the copy alone for this long, so a person does not wait for it each time. */
@@ -135,8 +125,8 @@ class LedgerUnread extends Error {}
 /** There are rows left to copy: another turn. */
 const MORE = Symbol("more");
 
-/** One payment's wait right before a bank. */
-interface Rail { over: boolean }
+/** One payment's wait before a create at a bank. */
+interface Create { over: boolean }
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : "unknown");
 
@@ -161,15 +151,16 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
   /**
    * One at a time, on the one connection. A connection that was open before may have ended meanwhile, or an answer on it was
    * lost: then once more, on a new one, which is safe since every question begins by asking what is there. Who waited while
-   * another got no answer gets none either, so nobody waits longer than for the one before and for themselves. Not so right
-   * before a bank (`rail`): no answer ends a signed payment there, and another company's lost answer must not end this one's.
-   * It waits RAIL_MS at the most; when that is over before its turn came, it is not asked at all and holds nobody up.
+   * another got no answer gets none either, so nobody waits longer than for the one before and for
+   * themselves. Not so before a create (`create`): no answer ends a signed payment there, and another company's
+   * lost answer must not end this one's. It waits CREATE_MS at the most; when that is over before its turn came, it is not
+   * asked at all and holds nobody up.
    */
-  function inTurn<T>(ask: (s: PgSession) => Promise<T>, rail: Rail | null): Promise<T> {
+  function inTurn<T>(ask: (s: PgSession) => Promise<T>, create: Create | null): Promise<T> {
     const seen = failures;
     const run = last.then(async () => {
-      if (rail?.over) throw new Error("its turn did not come in time");
-      if (!rail && failures !== seen) throw failed!.error;
+      if (create?.over) throw new Error("its turn did not come in time");
+      if (!create && failures !== seen) throw failed!.error;
       clearTimeout(idle);
       for (let kept = session !== null; ; kept = false) {
         try {
@@ -184,7 +175,7 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
         } catch (e) {
           if (e instanceof LedgerUnread) throw e;
           drop();
-          if (kept && !rail?.over) continue;
+          if (kept && !create?.over) continue;
           failures++;
           failed = { at: now(), error: e };
           throw e;
@@ -196,7 +187,6 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
   }
 
   async function follow(company: string, db: DB): Promise<CopiedLedger> {
-    const askedLast = await o.last();
     const hashAt = (seq: number): string | null => (seq === 0 ? GENESIS : (db.prepare("SELECT row_hash FROM audit_log WHERE seq = ?").get(seq) as { row_hash: string } | undefined)?.row_hash ?? null);
     const end = (): { seq: number; hash: string } => (db.prepare("SELECT seq, row_hash AS hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; hash: string } | undefined) ?? { seq: 0, hash: GENESIS };
     /** The row up to which the copy is known to have this ledger. */
@@ -242,10 +232,10 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
     }
 
     /** null: all is well. Never throws. */
-    const asked = async (rail: Rail | null): Promise<string | null> => {
+    const asked = async (create: Create | null): Promise<string | null> => {
       try {
-        let why = await inTurn(bring, rail);
-        while (why === MORE) why = await inTurn(bring, rail);
+        let why = await inTurn(bring, create);
+        while (why === MORE) why = await inTurn(bring, create);
         if (why === null && said) { said = ""; logEvent("info", "audit_copy_agrees", { tenant: company, row: upTo?.seq }); }
         return why;
       } catch (e) {
@@ -261,19 +251,13 @@ export function azureAuditCopy(o: AuditCopyOptions): AuditCopy & { close(): void
     await refusal();
     return {
       refusal,
-      atRail: async () => {
-        const rail: Rail = { over: false };
+      beforeCreate: async () => {
+        const create: Create = { over: false };
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const over = new Promise<typeof UNREAD_WORDS>((ok) => { timer = setTimeout(() => { rail.over = true; ok(UNREAD_WORDS); }, o.railMs ?? RAIL_MS); });
-        const why = await Promise.race([askedAgain(() => asked(rail), (w) => w === UNREAD_WORDS), over]);
+        const over = new Promise<typeof UNREAD_WORDS>((ok) => { timer = setTimeout(() => { create.over = true; ok(UNREAD_WORDS); }, o.createMs ?? CREATE_MS); });
+        const why = await Promise.race([askedAgain(() => asked(create), (w) => w === UNREAD_WORDS), over]);
         clearTimeout(timer);
-        return why === UNREAD_WORDS ? UNREAD_AT_RAIL_WORDS : why;
-      },
-      last: (what, ref) => {
-        try { return askedLast(db, what, ref, new Date(now())); } catch (e) {
-          logEvent("error", "audit_copy_last_unread", { tenant: company, why: words(e) });
-          return LAST_UNREAD_WORDS;
-        }
+        return why === UNREAD_WORDS ? UNREAD_BEFORE_CREATE_WORDS : why;
       },
       after: async () => {
         try {

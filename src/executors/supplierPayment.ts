@@ -26,6 +26,7 @@ import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
+import { askedFirst } from "./beforeCreate.js";
 import { convertOnce, sentBeforeExchange } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
@@ -134,15 +135,16 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         return convertOnce(db, {
           proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack, now,
           find: () => rail.findConversionByRequestId(c.request_id),
-          before: async (again) => {
+          first: () => askedFirst(db, rail, "conversion", c.request_id, terms, now),
+          before: async (again, kept) => {
             // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-            if (again) await exclusive(db, async () => {
+            if (again && !kept) await exclusive(db, async () => {
               const fresh = await rail.balancesAll();
               if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
               hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
             });
             // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
-            refuseIfHeld(db, terms, sha, "conversion", false, now());
+            refuseIfHeld(db, terms, sha, "conversion", false, now(), kept);
           },
           create: () => rail.createConversionAny({
             requestId: c.request_id, approvalSha256: sha,
@@ -276,6 +278,11 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     const found = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
     if (found && !isThis(found, t)) throw notThis(found);
     if (found) return adopt(found);
+  }
+  // Before the checks from here to the create, which its answer may outlast (./beforeCreate.ts). A no holds the payment as they do.
+  const kept = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now);
+  if (kept) refuseIfHeld(db, t, sha, "transfer", false, now(), kept);
+  if (existing) {
     // Should-fix 3 (2 Dec): adopted on the signatures it began on, never sent again on them once a key behind them stopped.
     const stopped = resendStopped(db, proposalId, t.transfer_request_id);
     if (stopped) throw new Error(stopped);

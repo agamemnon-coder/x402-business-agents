@@ -75,7 +75,7 @@ import { airwallexActions, type ActNote, type ActStore } from "../../../src/engi
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import { supplierBank, type Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
-import { copyAtRail, withAuditCopy, type AuditCopy } from "./auditCopied.js";
+import { askCopy, withAuditCopy, type AuditCopy } from "./auditCopied.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
@@ -296,9 +296,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), ...(copy ? { around: copyAtRail({ db, sql, guard, copy }) } : {}), filed: { ...register, over, otherLedger } });
-  // With a copy, nothing is planned or begun either while this ledger may be older than it.
-  if (copy) awx.routed.outside!.otherLedger = async () => await otherLedger() ?? await copy.refusal();
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  // With a copy, nothing is planned, begun or sent while this ledger may be older than it.
+  if (copy) askCopy(awx.routed, { sql, guard, copy, otherLedger, over: async () => await closedWords(sql, tenantId) ?? await over() });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the

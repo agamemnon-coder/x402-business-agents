@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { rootCertificates } from "node:tls";
 import { X509Certificate } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { auditCopyToken, azureAuditCopy, BROKEN_WORDS, LAST_UNREAD_WORDS, olderWords, OPEN_WORDS, otherWords, RAIL_MS, readAuditCopySettings, UNREAD_AT_RAIL_WORDS, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
+import { auditCopyToken, azureAuditCopy, BROKEN_WORDS, CREATE_MS, olderWords, OPEN_WORDS, otherWords, readAuditCopySettings, UNREAD_BEFORE_CREATE_WORDS, UNREAD_WORDS, type AuditCopyOptions } from "../cloud/node-host/azure/auditCopy.js";
 import { pgSession, PgRefused, type PgOptions } from "../cloud/node-host/azure/auditCopyPg.js";
 import { auditCopyJob } from "../cloud/node-host/azure/auditCopySetup.js";
 import { ADD, NEWEST, RIGHTS } from "../cloud/node-host/azure/auditCopySql.js";
@@ -27,7 +27,7 @@ const token = (): TokenSource & { forgot: number } => ({ forgot: 0, get: async (
 let cert: Cert, other: Cert, pg: FakeAuditPg;
 const ledgers = new AuditLedgers(), closing: { close(): void }[] = [];
 const where = (o: Partial<PgOptions> = {}) => ({ host: HOST, address: "127.0.0.1", port: pg.port, ca: cert.cert, timeoutMs: 400, token: token(), ...o });
-const copy = (o: Partial<AuditCopyOptions> = {}) => { const c = azureAuditCopy({ ...where(), last: async () => () => null, ...o }); closing.push(c); return c; };
+const copy = (o: Partial<AuditCopyOptions> = {}) => { const c = azureAuditCopy({ ...where(), ...o }); closing.push(c); return c; };
 const session = async (o: Partial<PgOptions> = {}) => { const s = await pgSession({ ...where(o), user: "someone", database: "db" }); closing.push(s); return s; };
 /** What was logged, by event. */
 let log: Record<string, unknown>[] = [];
@@ -376,72 +376,63 @@ describe("a copy that does not answer", () => {
     // The open connection's time, and that of the new one it is asked again on.
     expect(performance.now() - begun).toBeLessThan(4 * 400);
   });
-  it("right before a bank, another company's lost answer is not this one's: it is asked for itself, up to three times", async () => {
+  it("before a create, another company's lost answer is not this one's: it is asked for itself, up to three times", async () => {
     const one = copy(), [x, y] = await Promise.all(["t_railone0001", "t_railtwo0001"].map(async (co) => one.follow(co, ledgers.make(co, 1)))) as [CopiedLedger, CopiedLedger];
     // The first company asks on and on and gets no answer; the second waits behind it every time.
     let done = false;
     const on = async (): Promise<void> => { while (!done) await x.refusal(); };
     pg.instead = (asked, own) => (asked[0]!.sql === NEWEST && asked[0]!.values[0] === "t_railone0001" ? null : own());
     const going = on();
-    expect(await y.atRail()).toBeNull();
+    expect(await y.beforeCreate()).toBeNull();
     done = true;
     await going;
     // Of the same two, one that is only planned takes the other's: it stays approved, so nothing is lost by it.
     expect(await Promise.all([x.refusal(), y.refusal()])).toEqual([UNREAD_WORDS, UNREAD_WORDS]);
 
     let lost = 0;
-    expect(await y.atRail()).toBeNull();
+    expect(await y.beforeCreate()).toBeNull();
     // On the connection that stood, on a new one, and once more: the fourth is answered.
     pg.instead = (_, own) => (++lost > 3 ? own() : null);
-    expect(await y.atRail()).toBeNull();
+    expect(await y.beforeCreate()).toBeNull();
     pg.instead = () => null;
-    expect(await y.atRail()).toBe(UNREAD_AT_RAIL_WORDS);
+    expect(await y.beforeCreate()).toBe(UNREAD_BEFORE_CREATE_WORDS);
   }, 20_000);
-  it("right before a bank, nobody waits longer than the limit, however many companies stand there, and who gave up holds nobody up", async () => {
-    const one = copy({ railMs: 1_000 }), ids = Array.from({ length: 6 }, (_, i) => `t_manyrail0${i}`);
+  it("before a create, nobody waits longer than the limit, however many companies stand there, and who gave up holds nobody up", async () => {
+    const one = copy({ createMs: 1_000 }), ids = Array.from({ length: 6 }, (_, i) => `t_manyrail0${i}`);
     const all = await Promise.all(ids.map(async (co) => one.follow(co, ledgers.make(co, 1))));
     pg.instead = () => null;
     const begun = performance.now(), before = pg.asked.length;
-    expect(new Set(await Promise.all(all.map((c) => c.atRail())))).toEqual(new Set([UNREAD_AT_RAIL_WORDS]));
+    expect(new Set(await Promise.all(all.map((c) => c.beforeCreate())))).toEqual(new Set([UNREAD_BEFORE_CREATE_WORDS]));
     expect(performance.now() - begun).toBeLessThan(1_300);
     // The question under way when the time was over runs out, on its one connection; none of those behind it is asked any more.
     pg.instead = null;
-    expect(await all[5]!.atRail()).toBeNull();
+    expect(await all[5]!.beforeCreate()).toBeNull();
     expect(performance.now() - begun).toBeLessThan(1_800);
     const asked = pg.asked.slice(before).filter((a) => a[0]!.sql === NEWEST).map((a) => a[0]!.values[0]);
     expect(asked.length).toBeLessThanOrEqual(4);
     expect(asked.filter((c) => c === ids[5])).toHaveLength(1);
   });
-  it("right before a bank, the limit ends the wait for a question under way too, and that one is not asked again", async () => {
-    const c = await copy({ timeoutMs: 900, railMs: 200 }).follow(CO, ledgers.make(CO, 1)), before = pg.asked.length;
+  it("before a create, the limit ends the wait for a question under way too, and that one is not asked again", async () => {
+    const c = await copy({ timeoutMs: 900, createMs: 200 }).follow(CO, ledgers.make(CO, 1)), before = pg.asked.length;
     pg.instead = () => null;
     const begun = performance.now();
-    expect(await c.atRail()).toBe(UNREAD_AT_RAIL_WORDS);
+    expect(await c.beforeCreate()).toBe(UNREAD_BEFORE_CREATE_WORDS);
     expect(performance.now() - begun).toBeLessThan(600);
     await new Promise((ok) => setTimeout(ok, 1_500));
     expect(pg.asked).toHaveLength(before + 1);
   });
-  it("right before a bank, companies that wait for a copy which comes back in time all go on", async () => {
-    const one = copy({ railMs: 3_000 }), all = await Promise.all(Array.from({ length: 6 }, async (_, i) => one.follow(`t_backrail0${i}`, ledgers.make(`t_backrail0${i}`, 1))));
+  it("before a create, companies that wait for a copy which comes back in time all go on", async () => {
+    const one = copy({ createMs: 3_000 }), all = await Promise.all(Array.from({ length: 6 }, async (_, i) => one.follow(`t_backrail0${i}`, ledgers.make(`t_backrail0${i}`, 1))));
     const begun = performance.now();
     pg.instead = (_, own) => (performance.now() - begun > 1_000 ? own() : null);
-    expect(await Promise.all(all.map((c) => c.atRail()))).toEqual(all.map(() => null));
+    expect(await Promise.all(all.map((c) => c.beforeCreate()))).toEqual(all.map(() => null));
   });
-  it("the limit is 20 seconds, and what it is for says so", () => { expect(RAIL_MS).toBe(20_000); });
-  it("the signed payment that cannot be looked at once more is not sent", async () => {
-    const db = ledgers.make(CO, 1), at: unknown[] = [];
-    const sees = await copy({ now: () => 5_000, last: async () => (...a) => { at.push(a); return "made up"; } }).follow(CO, db);
-    expect(sees.last("batch", "ref-1")).toBe("made up");
-    expect(at).toEqual([[db, "batch", "ref-1", new Date(5_000)]]);
-    const fails = await copy({ last: async () => () => { throw new Error("no such column"); } }).follow(CO, db);
-    expect(fails.last("transfer", "ref-1")).toBe(LAST_UNREAD_WORDS);
-    expect(events()).toContain("audit_copy_last_unread");
-  });
-  it("right before a bank, a clear no is not asked again", async () => {
+  it("the limit is 20 seconds, and what it is for says so", () => { expect(CREATE_MS).toBe(20_000); });
+  it("before a create, a clear no is not asked again", async () => {
     const db = ledgers.make(CO, 2), c = await copy().follow(CO, db);
     pg.chain.get(CO)!.push({ restart: 0, seq: 3, prev: newest(db).hash, hash: "c".repeat(64) });
     const before = pg.asked.length;
-    expect(await c.atRail()).toBe(olderWords(3, 2));
+    expect(await c.beforeCreate()).toBe(olderWords(3, 2));
     expect(pg.asked).toHaveLength(before + 1);
   });
   it("a connection that ended while nobody used it is opened again, and the payment goes on", async () => {
@@ -500,7 +491,7 @@ describe("a host without a copy", () => {
     const api = { pay: async (n: number) => n + 1, fails: async () => { throw new Error("no"); }, wipe: async () => undefined, name: "x" };
     expect(withAuditCopy(api, null)).toBe(api);
     let after = 0;
-    const with_ = withAuditCopy(api, { refusal: async () => null, atRail: async () => null, last: () => null, after: async () => { after++; } });
+    const with_ = withAuditCopy(api, { refusal: async () => null, beforeCreate: async () => null, after: async () => { after++; } });
     expect(await with_.pay(1)).toBe(2);
     await expect(with_.fails()).rejects.toThrow("no");
     await with_.wipe();
@@ -510,7 +501,7 @@ describe("a host without a copy", () => {
     const hook = readFileSync("cloud/src/engine/auditCopied.ts", "utf8"), host = readFileSync("cloud/src/engine/hostWorker.ts", "utf8");
     for (const text of [hook, host]) expect(text).not.toMatch(/(?:from|import\()\s*"[^"]*node-host/);
     // Only the engine's own files, all of which it had before.
-    for (const [, from] of hook.matchAll(/^import .* from "(.*)";$/gm)) expect(from).toMatch(/^(\.\/(awxWire|closedCompany)|\.\.\/(store|platformFreeze)|(\.\.\/){3}src\/[a-zA-Z/]+)\.js$/);
+    for (const [, from] of hook.matchAll(/^import .* from "(.*)";$/gm)) expect(from).toMatch(/^(\.\/closedCompany|\.\.\/(store|platformFreeze)|(\.\.\/){3}src\/[a-zA-Z/]+)\.js$/);
   });
 });
 

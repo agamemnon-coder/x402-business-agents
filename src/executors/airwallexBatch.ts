@@ -39,6 +39,7 @@ import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind,
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
+import { askedFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
@@ -273,7 +274,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
   // Hash first (19 November): the batch's own signed terms, and each line's own terms against its own approval and the
   // hash the batch signed for it, before anything outside Purser is called (the balance read below included).
   hashFirst(db, batchId);
-  const signedLines = (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string }).terms_json) as BatchTerms).lines;
+  const terms = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string }).terms_json) as BatchTerms;
+  const signedLines = terms.lines;
   for (const l of signedLines) {
     const why = signedHashRefusal(db, l.proposal_id);
     if (why) throw new Error(why);
@@ -412,6 +414,11 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
     let read: AwxBatchItem[] = [];
     if (batch.status === "DRAFTING") {
+      // Before the checks that end in the lines being added, and again before those that end in the submission, the read-back
+      // among them: the host's question, which they may not wait for in between (./beforeCreate.ts).
+      const first = () => askedFirst(db, rails.rail, "batch", batch.id, terms, now);
+      const kept = await first();
+      if (kept) return await refuse(batch, [kept], []);
       // The batch's approval itself, before anything is added: a restart may be here to look up a batch begun on an
       // approval that does not stand (hashFirst). A draft is deleted; past DRAFTING it is adopted, below.
       const stopped = signerStopped(db, batchId);
@@ -423,6 +430,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       if (elsewhere.length) return await refuse(batch, elsewhere, []);
       const items = lines.map((l) => itemOf(l, sha));
       for (let i = 0; i < items.length; i += 100) batch = await rails.batches.addItems(batch.id, items.slice(i, i + 100));
+      const keptThen = await first();
+      if (keptThen) return await refuse(batch, [keptThen], []);
       // 5: the quote fills each item's transfer draft; then the read-back, item by item.
       batch = await rails.batches.quoteBatch(batch.id, "MIN_15");
       read = await rails.batches.listItems(batch.id);

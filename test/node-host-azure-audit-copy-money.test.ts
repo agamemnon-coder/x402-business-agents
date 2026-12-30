@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { azureAuditCopy, olderWords, UNREAD_AT_RAIL_WORDS, UNREAD_WORDS } from "../cloud/node-host/azure/auditCopy.js";
+import { azureAuditCopy, olderWords, UNREAD_BEFORE_CREATE_WORDS, UNREAD_WORDS } from "../cloud/node-host/azure/auditCopy.js";
 import { NEWEST } from "../cloud/node-host/azure/auditCopySql.js";
 import { NodeHost } from "../cloud/node-host/host.js";
 import { localLease } from "../cloud/node-host/localLease.js";
@@ -38,7 +38,7 @@ type Kept = Pick<FakeAuditPg, "chain" | "accepted">;
 const made = {} as Record<"simulated" | "airwallex", { signed: Signed; kept: Kept }>;
 let n = 0;
 
-const copyOf = (pg: FakeAuditPg) => { const c = azureAuditCopy({ host: HOST, address: "127.0.0.1", port: pg.port, ca: cert.cert, timeoutMs: 300, token: { get: async () => "test.token", forget: () => undefined }, last: async () => (await import("../cloud/node-host/azure/auditCopyLast.js")).askedLast }); copies.push(c); return c; };
+const copyOf = (pg: FakeAuditPg) => { const c = azureAuditCopy({ host: HOST, address: "127.0.0.1", port: pg.port, ca: cert.cert, timeoutMs: 300, token: { get: async () => "test.token", forget: () => undefined } }); copies.push(c); return c; };
 async function server(kept?: Kept): Promise<FakeAuditPg> {
   const pg = await FakeAuditPg.start(cert);
   servers.push(pg);
@@ -64,7 +64,7 @@ function rows<T>(dir: string, sql: string): T[] {
   try { return db.prepare(sql).all() as T[]; } finally { db.close(); }
 }
 /** Why a payment was held back right before a bank. */
-const held = (dir: string) => rows<{ p: string }>(dir, "SELECT payload_json AS p FROM audit_log WHERE event = 'transfer.held_before_create'").map((r) => JSON.parse(r.p) as { checked: string; reason: string });
+const held = (dir: string) => rows<{ p: string }>(dir, "SELECT payload_json AS p FROM audit_log WHERE event = 'transfer.held_before_create'").map((r) => (JSON.parse(r.p) as { reason: string }).reason);
 /**
  * A host whose signed payment is due and begins. `atRail` says what the copy does with each question from the one right before
  * the bank on (n = 1); the one before it, when the payment begins, is answered.
@@ -203,19 +203,19 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
     await minutes(3);
     await host.stop();
     expect(bank.fake.creates).toBe(0);
-    expect(rows<{ status: string }>(dir, "SELECT status FROM transfers").map((r) => r.status)).toEqual(["CANCELLED"]);
-    expect(held(dir).map((h) => h.checked)).toEqual(["rail"]);
+    expect(rows(dir, "SELECT 1 FROM transfers WHERE status <> 'CANCELLED'")).toEqual([]);
+    expect(held(dir)).toEqual([expect.stringContaining("older than the copy of their log")]);
   });
 
   /** The payment at its bank's rail, the copy's answer held back while `meanwhile` happens, then given. How often that bank paid. */
-  async function heldBack(which: "simulated" | "airwallex", meanwhile: (host: NodeHost, expires: number) => unknown): Promise<{ paid: number; dir: string }> {
+  async function heldBack(which: "simulated" | "airwallex", meanwhile: (host: NodeHost, expires: number, bank: KeptBank | null) => unknown): Promise<{ paid: number; dir: string }> {
     const { signed, kept } = made[which], dir = folder(which), pg = await server(kept), bank = which === "airwallex" ? new KeptBank(join(dir, "bank.json")) : null;
     const [{ e }] = rows<{ e: string }>(dir, `SELECT json_extract(terms_json, '$.expires_at') AS e FROM proposals WHERE proposal_id = '${signed.proposal.id}'`) as [{ e: string }];
     const { host, atRail } = await toTheRail(dir, pg, bank, signed);
     let answer: Buffer | null = null;
     atRail((n, own) => { if (n > 1) return own(); answer = own(); return null; });
     await vi.waitFor(() => { expect(answer).not.toBeNull(); }, { timeout: 20_000, interval: 5 });
-    await meanwhile(host, Date.parse(e));
+    await meanwhile(host, Date.parse(e), bank);
     pg.say(answer!);
     await pause(1_000);
     await minutes(3);
@@ -226,9 +226,10 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
   const FROZEN = onSql((sql) => setFreeze(sql, { on: true, by: "test", reason: "made up", now: new Date() }));
 
   // The copy can take seconds to answer. What was asked before that wait says nothing about the moment after it.
-  it.each<[string, "simulated" | "airwallex", (host: NodeHost, expires: number) => unknown, string]>([
+  it.each<[string, "simulated" | "airwallex", (host: NodeHost, expires: number, bank: KeptBank | null) => unknown, string]>([
     ["the window the CFO signed for ends", "airwallex", (_, expires) => { vi.setSystemTime(new Date(expires)); }, "the approved terms expired at"],
     ["the window the CFO signed for ends", "simulated", (_, expires) => { vi.setSystemTime(new Date(expires)); }, "the approved terms expired at"],
+    ["the payee's account is changed at Airwallex", "airwallex", (_, __, bank) => { for (const b of bank!.fake["beneficiaries"]) Object.assign(b, JSON.parse(JSON.stringify(b).replace("NL91ABNA0417164300", "NL20INGB0001234567"))); }, "payee_at_bank: the payee at Airwallex is not the one on file any more"],
     ["Airwallex is switched off", "airwallex", async (host) => { await d1Sql(host.db).run("UPDATE try_switches SET value = 'off' WHERE key = 'awx_act'"); later(6_000); }, "switched off (awx_act)"],
     ["a person stops all payments", "airwallex", (host) => engineStubs(host.namespace)(CO).paymentStop({ by: "Test Owner", by_id: "u_owner" }), "stopped_by_person"],
     ["the company closes", "airwallex", onSql((sql) => sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [new Date().toISOString(), CO])), CLOSED_WORDS],
@@ -242,8 +243,9 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
   ])("%s while the copy takes its time right before the %s bank: nothing is sent", async (_, which, meanwhile, words) => {
     const { paid, dir } = await heldBack(which, meanwhile);
     expect(paid).toBe(0);
-    expect(held(dir)).toEqual([expect.objectContaining({ checked: "rail", reason: expect.stringContaining(words) as string })]);
-    expect(rows<{ status: string }>(dir, "SELECT status FROM transfers").map((r) => r.status)).toEqual(["CANCELLED"]);
+    expect(held(dir)).toEqual([expect.stringContaining(words)]);
+    // Nothing stays under way: the payout row is closed, or was not written yet when the check said no.
+    expect(rows(dir, "SELECT 1 FROM transfers WHERE status <> 'CANCELLED'")).toEqual([]);
   });
   it.each(["simulated", "airwallex"] as const)("the copy's answer comes a few seconds before that window ends: the %s bank is asked once", async (which) => {
     const { paid, dir } = await heldBack(which, (_, expires) => { vi.setSystemTime(new Date(expires - 5_000)); });
@@ -282,8 +284,8 @@ describe("a payment and the copy", { timeout: 120_000 }, () => {
     await minutes(3);
     await host.stop();
     expect(bank.fake.creates).toBe(0);
-    expect(held(dir)).toEqual([expect.objectContaining({ checked: "rail", reason: UNREAD_AT_RAIL_WORDS })]);
-    expect(rows<{ status: string }>(dir, "SELECT status FROM transfers").map((r) => r.status)).toEqual(["CANCELLED"]);
+    expect(held(dir)).toEqual([UNREAD_BEFORE_CREATE_WORDS]);
+    expect(rows(dir, "SELECT 1 FROM transfers WHERE status <> 'CANCELLED'")).toEqual([]);
   });
 
   it("a host without a copy asks right before the bank what it asked before there was one, the company first, and nothing of the freeze", async () => {
