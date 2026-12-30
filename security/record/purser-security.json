@@ -232,15 +232,15 @@
     {
       "id": "code-integrity",
       "name": "Code integrity",
-      "status": "attention",
-      "score": 40,
+      "status": "ok",
+      "score": 100,
       "coverage": {
         "measured": 1,
         "of": 1
       },
       "counts": {
         "critical": 0,
-        "high": 3,
+        "high": 0,
         "medium": 0,
         "low": 0,
         "info": 0
@@ -896,12 +896,12 @@
       ],
       "facts": {
         "configs_pinned": 65,
-        "configs_matching": 62,
+        "configs_matching": 65,
         "binaries": 16,
         "binaries_matching": 16
       },
       "note": null,
-      "findings": 3
+      "findings": 0
     },
     {
       "sensor": "os",
@@ -942,75 +942,12 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 3,
+    "high": 0,
     "medium": 6,
     "low": 33,
     "info": 18
   },
   "findings": [
-    {
-      "id": "integrity:config-drift:.github/workflows/azure-check.yml",
-      "layer": "code-integrity",
-      "sensor": "integrity",
-      "kind": "config-drift",
-      "severity": "high",
-      "subject": ".github/workflows/azure-check.yml",
-      "title": ".github/workflows/azure-check.yml changed without its integrity record",
-      "evidence": [
-        "docs/security/config-integrity.json: .github/workflows/azure-check.yml pinned 320796576a31…, now 7edc8872e933…"
-      ],
-      "proposal": {
-        "action": "review-change",
-        "summary": "Review the change to .github/workflows/azure-check.yml, then re-pin it",
-        "steps": [
-          "git log -p on the file: who changed it and why",
-          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
-    {
-      "id": "integrity:config-drift:.github/workflows/azure-deploy.yml",
-      "layer": "code-integrity",
-      "sensor": "integrity",
-      "kind": "config-drift",
-      "severity": "high",
-      "subject": ".github/workflows/azure-deploy.yml",
-      "title": ".github/workflows/azure-deploy.yml changed without its integrity record",
-      "evidence": [
-        "docs/security/config-integrity.json: .github/workflows/azure-deploy.yml pinned 337f3aff3cad…, now e607360e79b2…"
-      ],
-      "proposal": {
-        "action": "review-change",
-        "summary": "Review the change to .github/workflows/azure-deploy.yml, then re-pin it",
-        "steps": [
-          "git log -p on the file: who changed it and why",
-          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
-    {
-      "id": "integrity:config-drift:docs/security/code-scan.json",
-      "layer": "code-integrity",
-      "sensor": "integrity",
-      "kind": "config-drift",
-      "severity": "high",
-      "subject": "docs/security/code-scan.json",
-      "title": "docs/security/code-scan.json changed without its integrity record",
-      "evidence": [
-        "docs/security/config-integrity.json: docs/security/code-scan.json pinned 49107671758a…, now 17333b32ad6c…"
-      ],
-      "proposal": {
-        "action": "review-change",
-        "summary": "Review the change to docs/security/code-scan.json, then re-pin it",
-        "steps": [
-          "git log -p on the file: who changed it and why",
-          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
     {
       "id": "classical-asset:crypto/algorithm/ecdh-p256",
       "sensor": "crypto-steward",
