@@ -121,7 +121,11 @@ function words(part: Part, type: string, budget: { html: number; parts?: number 
  * text: a pattern tried the divider at every character of a body that almost repeats it (dashes), seven times the cost.
  */
 export function splitAt(text: string, divider: string): string[] {
-  const out: string[] = [];
+  return dividedAt(text, divider).map(([from, to]) => text.slice(from, to));
+}
+/** The same as places in the text: a part of a mail is then read where it lies, and not copied once more at each depth. */
+function dividedAt(text: string, divider: string): [number, number][] {
+  const out: [number, number][] = [];
   let from = 0;
   for (let at = text.indexOf(divider); at !== -1; at = text.indexOf(divider, from)) {
     let start = at, end = at + divider.length;
@@ -131,10 +135,10 @@ export function splitAt(text: string, divider: string): string[] {
     while (text[end] === " " || text[end] === "\t") end++;
     if (text[end] === "\r") end++;
     if (text[end] === "\n") end++;
-    out.push(text.slice(from, start));
+    out.push([from, start]);
     from = end;
   }
-  return [...out, text.slice(from)];
+  return [...out, [from, text.length]];
 }
 
 const MAX_LINKS = 50;
@@ -152,6 +156,11 @@ export function headerWords(s: string, max = 200): string {
 const MAX_XML = 10;
 /** The most of an e-mail's Office files, archives and programs that are named. */
 const MAX_CLOSED = 20;
+/** Nothing but white space. */
+function blank(b: Uint8Array): boolean {
+  for (const x of b) if (x > 32 && x !== 160) return false;
+  return true;
+}
 function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, seen: { other: string[]; links: Set<string> }, depth = 0): void {
   if (depth > 8) return;
   // A mail of a few MB can hold a million empty parts: the first ones are read, and the mail says it was cut.
@@ -163,11 +172,11 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
     // RFC 2046 allows 70 characters. A body that almost repeats a boundary may cost its length times the boundary's, at each
     // depth: 1,000 characters took 26 seconds for 15 MB. One of 100,000 made the runtime throw.
     if (!boundary || boundary.length > MAX_BOUNDARY) return;
-    const text = part.body.toString("latin1");
-    const pieces = splitAt(text, `--${boundary}`);
-    for (const piece of pieces.slice(1)) {
-      if (!piece.trim()) continue;
-      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, closed, budget, seen, depth + 1);
+    // One character for each byte, so a place in the text is a place in the body.
+    const pieces = dividedAt(part.body.toString("latin1"), `--${boundary}`).slice(1).map(([from, to]) => part.body.subarray(from, to));
+    for (const piece of pieces) {
+      if (blank(piece)) continue;
+      walk(splitPart(piece), out, said, xml, closed, budget, seen, depth + 1);
     }
     return;
   }

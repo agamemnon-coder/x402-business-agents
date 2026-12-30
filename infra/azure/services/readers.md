@@ -21,7 +21,7 @@ Code: `src/azure/`. Template: [readers.bicep](readers.bicep).
 The server asks only a model that was measured on Purser's own made-up invoices, and only once Microsoft's row in the register of third parties is complete. Neither is so
 on 30 December 2026: `src/azure/evaluated.ts` is empty. Until then the server starts, says `azure_readers_off` with the reason in its log, and its parser reads.
 
-1. Switch the part on with two models of your choice, your own public address in `from` and your object id in `evaluator`. That makes the two accounts and the two deployments.
+1. `bash owner.sh look` in the portal's Cloud Shell names the models that stay in the EU and that this subscription may have; with none, leave the part off. Switch the part on with two of them, your own public address in `from` and your object id in `evaluator`. That makes the two accounts and the two deployments.
 2. On your own machine, signed in with `az login`: `AZURE_READERS='<the setting>' npm run eval:azure-readers` says what it would cost, and asks nothing. The
    setting is in the portal, at the Container App, among its environment variables. With `-- --yes --max-usd 2` it asks, and writes `docs/evals/azure-readers.json`.
 3. The readers the record calls fit go into `src/azure/evaluated.ts`, and a person completes Microsoft's row (`docs/compliance/prepared/microsoft-azure.json` is prepared). Both by pull request.

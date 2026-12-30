@@ -81,7 +81,8 @@ In GitHub: Settings, Environments, `azure`.
    bash owner.sh values
    ```
 
-   `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory. `bash owner.sh word` makes the
+   `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
+   `bash owner.sh package teams` and `package copilot <id>` make the files to put in Teams, and `package events` puts the code of `events` on its function; for these it fetches this repository and installs its packages by the lock file. `bash owner.sh word` makes the
    word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
 3. Environment **secret** `AZURE_PARTS_VALUES`: what the parts have to be told, as one piece of JSON. It is a secret because it names people and directories; no key and no password belongs in it.
@@ -120,6 +121,9 @@ whether Microsoft still takes a secret that has the right form, and it does not 
 
 **A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. `owner.sh` lets the Cloud Shell in for the moment that takes, and shuts it again. Or in the portal: at the vault under Networking, let your own
 address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these four parts cannot be on at the very first start, when there is no vault yet.
+
+**Several at once.** A part that Azure does not make is left out, with those that need it: the others go on, the new server starts without it, and the run ends red and names it. Two things still stop the run before the old server is
+touched: a part that is on in the server there is now, since that server may be guarded by it, and a failure for which Azure does not name the part. Tried on a stand-in only (`test/azure-parts.test.ts`).
 
 ### Switching a part off
 

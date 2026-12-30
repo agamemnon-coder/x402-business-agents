@@ -176,10 +176,14 @@ parts_read() {
             ($p.values | to_entries[] | .key as $k | .value as $r | if $mine | has($k) then (if ($mine[$k] | right($r; $mine)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
   [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
   parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
+  parts_parameters
+  if has_job; then setup_image "$(not_pushed)"; fi
+}
+# What parts.bicep is given, for the parts that are on.
+parts_parameters() {
   # Who gets the e-mails is a parameter of its own, which no deployment shows. While nobody does it is still an address: the template asks for one.
   parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
-  if has_job; then setup_image "$(not_pushed)"; fi
 }
 # Two parts have a job of their own, whose program is in the setup image.
 has_job() { is_on fraudlab || is_on auditCopy; }
@@ -240,7 +244,7 @@ secret_names() { jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | s
 
 # Makes what is on, while the server that runs still does, and keeps what the new one has to be given.
 parts() {
-  local n
+  local n round=1 name=parts
   [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
   no_parts
   if jq -e '(.on - ["vault"] | length) == 0 and (.values.companies // [] | length) == 0' "$WORK/on.json" > /dev/null; then say "- No part is on beside the server"; return 0; fi
@@ -250,9 +254,13 @@ parts() {
     [ -s "$WORK/setup.image" ] || push_setup
     setup_image "$(cat "$WORK/setup.image")"
   fi
-  deploy_seen parts "$WORK/parts.parameters.json" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
+  while ! deploy_seen parts "$WORK/parts.parameters.json" "$name"; do
+    leave_out "$name" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
+    if jq -e '.on - ["vault"] | length == 0' "$WORK/on.json" > /dev/null; then say "- No part is on beside the server"; return 0; fi
+    round=$((round + 1)) name="parts-$round"
+  done
   for ((n = 1; n <= TRIES; n++)); do
-    if az deployment group show --resource-group "$GROUP" --name "purser-parts-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
+    if az deployment group show --resource-group "$GROUP" --name "purser-$name-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
       jq '{ settings: .settings.value, secrets: .secrets.value }' "$WORK/outputs.json" > "$WORK/made.json"
       say "- Parts in place: $(jq -r '.on - ["vault"] | join(", ")' "$WORK/on.json")"
       # A server that is given this copy pays nothing while its tables are not there, so they are made before it. Made already: nothing changes.
@@ -262,6 +270,28 @@ parts() {
     sleep "$POLL"
   done
   unclear "the parts that were made" "The server that runs was not touched"
+}
+# One that Azure did not make keeps the others off no longer: it is left out, with those that need it, and the run goes on and ends
+# red. Never one that is on in the server there is now: that server may be guarded by it, and it would be gone without a word. And
+# only when Azure names the parts that failed; anything else that failed stops the run, as does a second failure of the same.
+leave_out() { # <the deployment's name>
+  local out used why
+  why=$(codes)
+  az deployment operation group list --resource-group "$GROUP" --name "purser-$1-$RUN" --query "[?properties.provisioningState=='Failed'].properties.targetResource.resourceName" -o tsv > "$WORK/failed" 2> "$WORK/error" || return 1
+  out=$(jq -ncR --slurpfile p "$WORK/on.json" --slurpfile list "$PARTS_LIST" '
+    [inputs | select(. != "")] as $failed | $list[0].parts as $parts | $p[0].on as $on
+    | [$failed[] | . as $f | [$parts[].name | select("part-" + (gsub("(?<c>[A-Z])"; "-" + .c) | ascii_downcase) == $f)][0]] as $named
+    | if $failed == [] or any($named[]; . == null) then empty else
+        [$named | recurse(. as $o | ([$parts[] | select(.needs - $o != .needs) | .name] - $o) as $more | if $more == [] then empty else $o + $more end)] | last | unique | map(select(. as $n | $on | index($n))) end' < "$WORK/failed") || return 1
+  [ -n "$out" ] && [ "$out" != "[]" ] || return 1
+  used='[]'
+  if server_there; then used=$(jq -c --argjson out "$out" --slurpfile list "$PARTS_LIST" '[.properties.template.containers[]?.env[]?.name] as $env | [$list[0].parts[] | select(.name as $n | $out | index($n)) | select(.told as $t | $env | index($t)) | .name]' "$WORK/there.json") || return 1; fi
+  if [ "$used" != "[]" ]; then echo "$(jq -r 'join(", ")' <<< "$used") is on in the server there is now, so the run does not go on without it"; return 1; fi
+  jq --argjson out "$out" '.on -= $out' "$WORK/on.json" > "$WORK/on.new" && mv "$WORK/on.new" "$WORK/on.json" || return 1
+  jq -r 'join(", ")' <<< "$out" >> "$WORK/left-out"
+  say "- **Not made, and left out: $(jq -r 'join(", ")' <<< "$out")** ($why). The whole answer: portal, $GROUP, Deployments, purser-$1-$RUN. The others go on"
+  parts_parameters || return 1
+  if has_job; then setup_image "$(cat "$WORK/setup.image")" || return 1; fi
 }
 no_parts() { echo '{ "settings": [], "secrets": [] }' > "$WORK/made.json"; }
 
@@ -280,6 +310,8 @@ rights() {
     .value[] | select(.properties.principalId == $who) | . as $r | $list[0].parts[] | select(.right) | select(.name as $n | $p[0].on | index($n) == null)
     | select(.right as $re | $r.properties.scope | test($re)) | "\(.name)\t\($r.id)"' "$WORK/roles.json")
   if ! is_on fraudlab; then lab_ends; fi
+  # The last thing of the run: it is not green when something that was asked for is not there.
+  [ ! -s "$WORK/left-out" ] || stop "the server runs, without what Azure did not make: $(paste -sd ',' "$WORK/left-out" | sed 's/,\([^ ]\)/, \1/g'). Repair that, or take it out of AZURE_PARTS, and run a new version"
 }
 take_right() { # <the part> <the right's own address>: only what is in this group
   [[ "$2" == "$(cat "$WORK/group")"/*/providers/Microsoft.Authorization/roleAssignments/* ]] || stop "a right has an address that is not in $GROUP; the server runs, and that right was not taken away"

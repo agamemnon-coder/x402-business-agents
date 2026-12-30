@@ -40,11 +40,13 @@ export type TieRole = (typeof MAY_TIE)[number];
 export interface Tied { tenant_id: string; user_id: string; role: TieRole; lang: "en" | "nl"; until: number; directory: string; person: string }
 export interface TieView { user: string; name: string; account: string | null; tied_at: string; until: string }
 
-/** Everything a tie takes to be one but its days, in one place; LIVE: those too. Whoever is not in that answer has none. */
+/** Everything a tie takes to be one but its days, in one place: its person is there, and still has a passkey of the time of the tie (after a recovery
+ *  with new ones only, whoever holds the old laptop and its Teams sees nothing any more); LIVE: those too. Whoever is not in that answer has none. */
 const STANDS = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u.role, COALESCE(u.language, t.language) AS lang FROM teams_ties x
   JOIN tenants t ON t.id = x.tenant_id AND t.closed_at IS NULL
   JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id AND u.erased_at IS NULL AND u.role IN ('owner', 'cfo')
-  WHERE NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)`, LIVE = `${STANDS} AND x.until > ?`;
+  WHERE NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)
+    AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = x.tenant_id AND c.user_id = x.user_id AND c.created_at <= x.tied_at)`, LIVE = `${STANDS} AND x.until > ?`;
 
 export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null; /** Told of each tie that ended by its days alone, once. */ ended?: (t: { tenant_id: string; user_id: string }) => Promise<void> }
 

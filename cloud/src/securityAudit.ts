@@ -149,6 +149,9 @@ const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine
   // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
   "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
+/** The same for the routes a host adds to these, which are not on the API's own list: the tab in Teams on Azure (cloud/node-host/azure/teams.ts). */
+const HOST_ROUTES: Record<string, SecurityKind> = { "GET /v1/teams/mine": "data.access" };
+
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {
   const t = credentialOf(authorization).token;
@@ -169,7 +172,7 @@ export function securityKindOf(method: string, pattern: string, status: number, 
   if (status === 202 && typeof audit.detail?.pending_change === "string" && typeof audit.detail?.proposed === "string") return "access.change";
   if (status === 200 && audit.refused === "unread") return null;
   if (status === 200 && audit.refused) return audit.refused === "signature" ? "passkey.failure" : "access.denied";
-  if (status >= 200 && status < 300) return audit.platform ? "admin.action" : SECURITY_ROUTES[key] ?? null;
+  if (status >= 200 && status < 300) return audit.platform ? "admin.action" : SECURITY_ROUTES[key] ?? HOST_ROUTES[key] ?? null;
   return null;
 }
 

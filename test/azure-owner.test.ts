@@ -13,14 +13,17 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; host?: string; lacks?: string }
+interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
-const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if (x) console.log(x); process.exit(0); }, no = (x) => { console.error(x); process.exit(1); };
+const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if (x && !(a.includes("-o") && of("-o") === "none")) console.log(x); process.exit(0); }, no = (x) => { console.error(x); process.exit(1); };
 const vault = "/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail";
 if (is("group", "show") && a.includes("location")) out("swedencentral");
 if (is("group", "show")) w.group === false ? no("(ResourceGroupNotFound)") : out("/subscriptions/s/resourceGroups/purser-azure");
+if (is("resource", "list")) out((w.functions ?? []).join("\n"));
+if (is("cognitiveservices", "usage", "list")) w.usage ? out(JSON.stringify(w.usage)) : no("(SubscriptionNotRegistered) not yet");
+if (is("functionapp", "deployment", "source", "config-zip")) { w.put = of("--name") + " " + require("node:child_process").execFileSync("unzip", ["-Z1", of("--src")], { encoding: "utf8" }).trim().split("\n").sort().join(" "); keep(); out(); }
 if (is("account", "show")) out(of("--query") === "tenantId" ? "99999999-9999-4999-8999-999999999999" : "s");
 if (is("ad", "signed-in-user", "show")) out("${ME}");
 if (is("ad", "sp", "list") && a.includes("--filter")) { const k = /appId eq '(.*)'/.exec(of("--filter"))[1]; out(w.apps[k].person ? "person-" + k : ""); }
@@ -31,8 +34,8 @@ if (is("postgres", "flexible-server", "list-skus")) w.sizes ? out(JSON.stringify
 if (is("role", "definition", "list")) out(w.role ? "r" : "");
 if (is("role", "definition", "create")) { w.role = true; keep(); out(); }
 if (is("role", "assignment", "list")) out(w.rights.filter((r) => r.startsWith(of("--assignee") + " " + of("--scope")))[0]);
-if (is("role", "assignment", "create")) { if (w.slow > 0) { w.slow--; keep(); no("(RoleDefinitionDoesNotExist)"); } const r = of("--assignee-object-id") + " " + of("--scope") + " " + of("--role"); w.rights.push(r); keep(); out(r); }
-if (is("role", "assignment", "delete")) { w.rights = w.rights.filter((r) => r !== of("--ids")); keep(); out(); }
+if (is("role", "assignment", "create")) { if (w.slow > 0) { w.slow--; keep(); no("(RoleDefinitionDoesNotExist)"); } const r = of("--assignee-object-id") + " " + of("--scope") + " " + of("--role"); w.rights.push(a.includes("--name") ? r + " " + of("--name") : r); keep(); if (w.answerLost) no("(ServiceUnavailable)"); if (w.stopped) { process.kill(process.ppid, "SIGTERM"); setTimeout(() => out(), 200); return; } out(r); }
+if (is("role", "assignment", "delete")) { w.rights = w.rights.filter((r) => !r.endsWith(" " + of("--ids").split("/").at(-1))); keep(); out(); }
 // As in the real group since the part vault is on: the vault with the wrapping key stands beside the one with the secrets.
 if (is("keyvault", "list")) out([vault.replace("purser-tail", "purser-kek-tail"), ...Array.from({ length: w.vaults ?? 1 }, () => vault)].join("\n"));
 if (is("keyvault", "network-rule", "add")) { w.open.push(of("--ip-address")); keep(); out(); }
@@ -63,7 +66,7 @@ if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
 }
 if (is("rest")) w.budget ? out(w.budget) : no("(404)");
 if (a[0] === "keyvault" && a[1] === "secret") {
-  if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x");
+  if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x\nInner error: {\nClient address: ${FROM}\nCaller: appid=x}");
   if (!w.rights.some((r) => r.startsWith("${ME} " + vault))) no("(Forbidden) Caller is not authorized to perform action on resource.");
   if (a[2] === "list") out(Object.keys(w.secrets).join("\n"));
   if (a[2] === "show") out(w.secrets[of("--name")]);
@@ -71,16 +74,18 @@ if (a[0] === "keyvault" && a[1] === "secret") {
 }
 no("not a call this stand-in knows: " + a.join(" "));
 `;
-mkdirSync(join(dir, "bin")); writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
+mkdirSync(join(dir, "bin")); // The server, for the one question that is asked of it: a client for Copilot.
+writeFileSync(join(dir, "bin/curl"), `#!${process.execPath}\nconst w = JSON.parse(require("node:fs").readFileSync(process.env.WORLD, "utf8")); if (w.host === "off.example") process.exit(22); console.log(JSON.stringify({ client_id: "client-of-copilot", asked: process.argv.slice(2) }));\n`); chmodSync(join(dir, "bin/curl"), 0o755);
+writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
 let n = 0;
 function owner(more: Partial<Azure>, args: string[], typed = "") {
   const at = join(dir, `w${++n}`), world = join(at, "world.json"), calls = join(at, "calls");
   mkdirSync(join(at, "tmp"), { recursive: true }); writeFileSync(world, JSON.stringify({ secrets: {}, open: [], rights: [], ...more })); writeFileSync(calls, "");
   const again = (words: string[], input = "") => {
-    const r = spawnSync("bash", ["infra/azure/owner.sh", ...words], { encoding: "utf8", input, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, WORLD: world, CALLS: calls, TMPDIR: join(at, "tmp"), POLL_SECONDS: "0", OWNER_TRIES: "5" } });
+    const r = spawnSync("bash", ["infra/azure/owner.sh", ...words], { encoding: "utf8", input, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, WORLD: world, CALLS: calls, TMPDIR: join(at, "tmp"), HOME: at, PURSER_TOOLS: process.cwd(), POLL_SECONDS: "0", OWNER_TRIES: "5" } });
     return { status: r.status, out: r.stdout, said: r.stderr, world: JSON.parse(readFileSync(world, "utf8")) as Azure, calls: readFileSync(calls, "utf8"), left: spawnSync("ls", ["-A", join(at, "tmp")], { encoding: "utf8" }).stdout };
   };
-  return { ...again(args, typed), again };
+  return { ...again(args, typed), again, at };
 }
 // In the shape Entra gives one, put together here so that no scanner takes it for a real one.
 const SECRET = ["Abc8Q", "made-up-value-of-a-secret-1234567"].join("~");
@@ -112,6 +117,17 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect([r.status, r.world.secrets]).toEqual([0, { "m365-client-secret": SECRET }]);
     expect(r.out + r.said + r.calls).not.toContain(SECRET);
     expect([r.world.open, r.world.rights, r.left]).toEqual([[], [], ""]);
+  });
+
+  it("an answer that never came, or a stop in the middle, leaves no right on the vault behind", () => {
+    for (const more of [{ answerLost: true }, { stopped: true }]) {
+      const r = owner(more, ["word"]);
+      expect([r.status === 0, r.world.rights, r.world.open, r.world.secrets, r.left]).toEqual([false, [], [], {}, ""]);
+      expect(r.calls).toMatch(/role assignment create --name [0-9a-f-]{36} /);
+    }
+    // One that was there before is somebody's own, and stays.
+    const mine = `${ME} /subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail Key Vault Secrets Officer`;
+    expect(owner({ rights: [mine] }, ["word"]).world.rights).toEqual([mine]);
   });
 
   it("what is no secret is refused before the vault is opened: an id, something short, a name that is none, one that is made here", () => {
@@ -174,6 +190,36 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(owner({ apps: { a: { name: "Purser", proof: [] }, b: { name: "Purser", proof: [] } } }, ["register", "m365"])).toMatchObject({ status: 1, said: expect.stringContaining("more than one registration") });
     expect(owner({ noConsent: true }, ["register", "m365"])).toMatchObject({ status: 0, said: expect.stringContaining("Grant admin consent") });
     expect(owner({}, ["register", "x"])).toMatchObject({ status: 1, calls: "" });
+  });
+
+  it("look: names the models that stay in the EU and that the subscription may have, and no other", () => {
+    const usage = [["OpenAI.DataZoneStandard.made-up-1", 30], ["OpenAI.Standard.made-up-2", 1], ["OpenAI.GlobalStandard.made-up-3", 900], ["OpenAI.DataZoneStandard.made-up-4", 0], ["AIServices.S0", 5]].map(([value, limit]) => ({ name: { value }, currentValue: 0, limit }));
+    expect(owner({ sizes: "Standard_B1ms", usage }, ["look"]).said).toContain("Models for readers, inside the EU: made-up-1 (DataZoneStandard), made-up-2 (Standard)\n");
+    expect(owner({ sizes: "Standard_B1ms", usage: usage.slice(2) }, ["look"]).said).toContain("none that this subscription may have. Leave readers off");
+    expect(owner({ sizes: "Standard_B1ms" }, ["look"])).toMatchObject({ status: 0, said: expect.stringContaining("Models for readers: Azure did not say. (SubscriptionNotRegistered)") });
+  });
+
+  it("package: the real makers, with the server's name and the registration's id; Teams and Copilot are files to download, events goes on its function", () => {
+    const host = "purser.made-up.swedencentral.azurecontainerapps.io", r = owner({ functions: ["purser-events-tail"] }, ["register", "teams"]), app = Object.keys(r.world.apps!)[0]!;
+    const teams = r.again(["package", "teams"]); expect([teams.status, teams.said]).toEqual([0, expect.stringContaining(`api://${host}/botid-${app}`)]);
+    const files = (zip: string) => spawnSync("unzip", ["-Z1", join(r.at, zip)], { encoding: "utf8" }).stdout.trim().split("\n");
+    expect(files("purser-teams.zip")).toContain("manifest.json");
+    const form = r.again(["register", "copilot"]), filled = Object.fromEntries(form.out.split("\n").flatMap((l) => { const m = /^ {2}(\S.*?) {2,}(\S.*)$/.exec(l); return m ? [[m[1]!, m[2]!]] : []; }));
+    expect([form.status, filled]).toEqual([0, expect.objectContaining({ "Base URL": `https://${host}/mcp`, "Client ID": "client-of-copilot", "Authorization endpoint": `https://${host}/oauth/authorize`, "Token endpoint": `https://${host}/oauth/token`, "Refresh endpoint": `https://${host}/oauth/token`, "Enable PKCE": "on" })]);
+    // Field for field what the page of the part says.
+    const page = readFileSync("infra/azure/services/copilot.md", "utf8");
+    for (const f of ["Registration name", "Base URL", "Restrict usage by org", "Restrict usage by app", "Client ID", "Authorization endpoint", "Scope", "Enable PKCE"]) { expect(form.out).toContain(`  ${f} `); expect(page).toContain(`| ${f}`); }
+    const copilot = r.again(["package", "copilot", "MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAw"]); expect(copilot.status, copilot.said).toBe(0); expect(files("purser-copilot.zip")).toContain("manifest.json");
+    const events = r.again(["package", "events"]); expect(events.status, events.said).toBe(0);
+    expect(events.world.put).toMatch(/^purser-events-tail .*events\.cjs host\.json lifecycle\/ lifecycle\/function\.json mail\/ mail\/function\.json package\.json$/);
+  });
+
+  it("package: not registered, no function, no id, or a server that gives no client: said, and nothing is made", () => {
+    expect(owner({}, ["package", "teams"])).toMatchObject({ status: 1, said: expect.stringContaining("bash owner.sh register teams") });
+    for (const functions of [[], ["purser-events-a", "purser-events-b"]]) expect(owner({ functions }, ["package", "events"])).toMatchObject({ status: 1, said: expect.stringContaining("not exactly one function") });
+    for (const id of ["", "short"]) expect(owner({}, ["package", "copilot", id])).toMatchObject({ status: 1, calls: "" });
+    expect(owner({ host: "off.example" }, ["register", "copilot"])).toMatchObject({ status: 1, out: "", said: expect.stringContaining("gave no client") });
+    expect(owner({}, ["package", "x"])).toMatchObject({ status: 1, calls: "" });
   });
 
   it("stops, and says so, without the group, with no vault or two, and with an address that is none; and says when it could not shut the vault", () => {

@@ -98,8 +98,8 @@ After `foundation.bicep`, `mail.bicep` and the Microsoft 365 part.
    printf %s "$WORD" | openssl dgst -sha256 -r | cut -c1-64    # stateDigests
    az keyvault secret set --vault-name <vault> --name azure-events-state --file <(printf %s "$WORD") --output none; unset WORD
    ```
-3. Add `events` to `AZURE_PARTS`, with the digest in `events.stateDigests` of `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Then put the package
-   on the function app whose name begins with `purser-events-` (the portal, `purser-azure`):
+3. Add `events` to `AZURE_PARTS`, with the digest in `events.stateDigests` of `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Then `bash owner.sh package events`
+   in the portal's Cloud Shell. Or by hand, from a clone of this repository, onto the function app whose name begins with `purser-events-`:
 
    ```sh
    npx tsx infra/azure/functions/events/build.ts

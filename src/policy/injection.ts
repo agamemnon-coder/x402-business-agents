@@ -269,7 +269,8 @@ function screen(text: string, depth: number): InjectionFinding[] {
     // 19 Nov (after eval v5): percent-encoding, which spells any language in ASCII ("%E5%BF%BD%E7%95%A5" is 忽略).
     const pct = percentTexts(line).find((t) => screen(t, depth + 1).length > 0);
     if (pct !== undefined) { out.push({ kind: "instruction", excerpt: show(`${line.replace(/(?:%[0-9A-Fa-f]{2}){4,}/g, "").trim()} [URL-encoded: ${pct.slice(0, 120)}]`) }); continue; }
-    if (depth === 0 && /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(line)) {
+    // Three letters on each side say as much as "three or more", and are not tried again from every letter of a long word.
+    if (depth === 0 && /[A-Za-z]{3}\s+[A-Za-z]{3}/.test(line)) {
       const r13 = rot13(line);
       if (kindOf(r13)) out.push({ kind: "instruction", excerpt: show(`${line} [ROT13: ${r13.slice(0, 120)}]`) });
     }
@@ -316,7 +317,7 @@ const readable = (text: string) => {
   const chars = [...text];
   const printable = chars.filter((ch) => /[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]/u.test(ch)).length;
   return printable / Math.max(1, chars.length) >= 0.9
-    && (/\p{L}{2,}\s+\p{L}{2,}/u.test(text) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]{4,}/u.test(text));
+    && (/\p{L}{2}\s+\p{L}{2}/u.test(text) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]{4,}/u.test(text));
 };
 
 /**

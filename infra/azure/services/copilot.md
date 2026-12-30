@@ -74,6 +74,9 @@ In Azure it costs nothing of its own: no new service, no secret, and it runs in 
 
 In a tenant of Purser's **own**, never a school's or an employer's. Made-up invoices only.
 
+In the portal's Cloud Shell `bash owner.sh register copilot` does step 2 and prints the form of step 3 filled in, and `bash owner.sh package copilot <the registration ID>` does step 4
+([azure.md](../../../docs/azure.md#switching-a-part-on)). Tried on a stand-in only.
+
 1. **Switch it on:** leave `AZURE_ALLOWED_RANGES` empty, add `copilot` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). That gives the server `PURSER_AZURE_COPILOT=on`. Its log then has a line
    `copilot_on`; without that line, stop here.
 2. **Make a client at Purser.** This needs no key and gives back no secret. Keep the `client_id` from the answer:
