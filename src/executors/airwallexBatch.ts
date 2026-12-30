@@ -39,6 +39,7 @@ import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind,
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
+import { closeRefusedBatch } from "./batchDrafts.js";
 import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -392,17 +393,14 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     return { proposal_id: l.proposal_id, request_id: l.terms.transfer_request_id, item_id: i?.id ?? null, status: i?.status ?? "missing" };
   });
 
-  /** Refuses the batch while DRAFTING: the intent is recorded first, then Airwallex deletes it; nothing is submitted. */
+  /** Refuses the batch while DRAFTING: the intent is recorded first, then Airwallex deletes it; nothing is submitted. A deletion that does not come about is made later (./batchDrafts.ts). */
   const refuse = async (batch: AwxBatch, differences: string[], read: AwxBatchItem[]): Promise<OneBatchResult> => {
     // The refusal closes the lines' payouts, so their bills' next plans take the next ids: said of those, so none is planned
     // while another batch there holds one.
     for (const l of sentBefore?.inBatch ?? []) recordLedgerBehind(db, replacementRequestId(l.requestId), l.held, l.approvalSha256);
     setAwx(db, batchId, { status: "DELETING", detail: { differences } });
     if (batch.status === "DRAFTING") await rails.batches.deleteBatch(batch.id);
-    db.transaction(() => {
-      for (const l of lines) db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = 'READ_BACK_DIFFERS', updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(now().toISOString(), l.terms.transfer_request_id);
-      setAwx(db, batchId, { status: "REFUSED" });
-    }).immediate();
+    closeRefusedBatch(db, batchId, lines.map((l) => l.terms.transfer_request_id), now());
     audit(db, "awx-executor", "awx_batch.refused_and_deleted", batch.id, { batch_id: batchId, reason: "refused before submit; deleted while DRAFTING, nothing submitted", differences: differences.slice(0, 20) });
     finishAll("NEEDS_REAPPROVAL", { awx_batch_id: batch.id, error: `refused before submit: ${differences.join("; ").slice(0, 280)}` });
     return { batch_id: batchId, awx_batch_id: batch.id, request_id: requestId, outcome: "REFUSED", status: "CANCELLED", differences, items: itemsOf(read) };

@@ -541,7 +541,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // Open item A: a restart's resume, for the object's alarm only (not one of the actions the Worker may ask for): each
   // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
   // Items D and E in the Cloud: the hourly reconciliation of the payouts open at Airwallex, for the object's alarm only,
-  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
+  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts), but for a refused batch's draft, which it
+  // deletes there (src/executors/batchDrafts.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
     settleLeft: async () => { await kept(acts.settleLeft()); },

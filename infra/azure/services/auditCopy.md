@@ -32,7 +32,8 @@ Before each payment, conversion, batch and resend the order is: the copy; then w
 switches (which count within five seconds); then what Purser always checks last, in the order it always had: the payee's account as Airwallex has it now, the
 signed terms and their window, the holds, the limits, the sanctions list, and the stop. The floor of the balance is judged after the wait too, on what the
 bank says then. So what changed during the wait is seen: an account changed at Airwallex, a window that ended, money that left, a stop by a person. A batch asks twice: before its lines are added, and before Airwallex's draft is read back and submitted. One
-that is refused there has its draft deleted at Airwallex, and its bills are free for a new request.
+that is refused there has its draft deleted at Airwallex, and its bills are free for a new request. If Airwallex is switched off or frozen by then, it cannot
+be asked for that either: nothing is sent, the bills stay under way, and the hourly look at Airwallex deletes the draft and frees them once it may be used again.
 
 A payment that a crash or a lost answer left under way is looked up at the bank first. What the bank has is taken over without asking the copy, since nothing is sent.
 Only if it has nothing is the copy asked, and then the checks. **A payment for which the copy was not asked is refused** by the same code that hands
