@@ -7,7 +7,7 @@
 //   npm run local -- --data <folder>   another folder for the data
 //   npm run local -- --no-open         does not open the browser
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -27,7 +27,7 @@ export function dataFolder(platform: NodeJS.Platform, env: Record<string, string
 }
 
 /** Settings of a Purser that is live, or of a bank: whoever has them set is in the window of something else. None would be used here. */
-const LIVE = /^(?:(?:AIRWALLEX|AWX|METAL|ALTA|KIT11|AIRI|T0|PILOT|OPERATOR|TWILIO|MONEYBIRD|XERO|QUICKBOOKS|EXACT|OIDC|BYOK|LOG_SINK|RESEND|CLOUDFLARE)_\w+|PURSER_(?!LOCAL_)\w+|ENGINE_(?:MODE|CLAUDE|JURISDICTION|TEST_DEFAULTS)|SESSION_SECRET\w*|OAUTH_TOKEN_KEY\w*|ADMIN_(?:KEYS|MAIL|TOKEN_SHA256|ACCESS_\w+)|AWS_BEARER_TOKEN_BEDROCK|HANDS_ON|DEPLOYMENT)$/;
+const LIVE = /^(?:(?:AIRWALLEX|AWX|METAL|ALTA|KIT11|AIRI|T0|PILOT|OPERATOR|TWILIO|MONEYBIRD|XERO|QUICKBOOKS|EXACT|OIDC|BYOK|LOG_SINK|RESEND|CLOUDFLARE)_\w+|PURSER_\w+|ENGINE_(?:MODE|CLAUDE|JURISDICTION|TEST_DEFAULTS)|SESSION_SECRET\w*|OAUTH_TOKEN_KEY\w*|ADMIN_(?:KEYS|MAIL|TOKEN_SHA256|ACCESS_\w+)|AWS_BEARER_TOKEN_BEDROCK|HANDS_ON|DEPLOYMENT)$/;
 export const liveSettings = (env: Record<string, string | undefined>): string[] => Object.keys(env).filter((n) => env[n]?.trim() && LIVE.test(n)).sort();
 
 /** Whether something answers on the port, or this program may not have it. Both addresses: a browser asks either for localhost. */
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   const live = liveSettings(process.env);
   if (live.length) throw new Stop(`Purser does not start here: settings of a live Purser or a bank are set in this window (${live.join(", ")}).\nThis one is for made-up money only. Open a new window without them and try again.`);
   // Kept as it was for the browser: this process's own is emptied, and then holds the secrets.
-  const had = { ...process.env }, modelKey = process.env.PURSER_LOCAL_CLAUDE_KEY?.trim() || undefined;
+  const had = { ...process.env };
   const dir = a.data ? resolve(a.data) : dataFolder(process.platform, process.env, homedir());
   const place = join(dir, "place.json"), log = join(dir, "purser.log");
   const kept = (): number | null => { try { const p = (JSON.parse(readFileSync(place, "utf8")) as { port?: unknown }).port; return typeof p === "number" ? p : null; } catch { return null; } };
@@ -73,14 +73,15 @@ async function main(): Promise<void> {
   await import("../cloud/node-host/register.js");
   const { OURS, processLock, startLocal } = await import("./local/host.js");
   const lock = processLock(join(dir, "host.lock"));
-  if ((await lock.acquire(0)) === null) {
+  const free = await lock.acquire(0);
+  if (free === null) {
     const url = `http://localhost:${kept() ?? PORT}`;
     if (a.fresh) throw new Stop(`Purser is running now, at ${url}. Stop it first (Ctrl+C in its window), then run this again.`);
     say(`Purser is running already: ${url}\nTo stop it, press Ctrl+C in the window it was started in.`);
     if (!a["no-open"]) openBrowser(url, had);
     return;
   }
-  await lock.release();
+  await lock.release(free);
 
   if (a.fresh && existsSync(join(dir, "secrets.json"))) {
     if ((await ask(`This removes your company, with every invoice and payment in it, from ${dir}.\nIt cannot be undone. Type yes to go on: `)) !== "yes") throw new Stop("Nothing was removed.");
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
 
   // What Windows itself and its libraries look for is left in the environment; everything else goes (cloud/node-host/settings.ts keepOnly).
   const windows = Object.fromEntries(Object.entries(process.env).filter(([n]) => /^(?:path|system(?:root|drive)|windir|temp|tmp|userprofile|(?:local)?appdata|comspec)$/i.test(n)));
-  const purser = await startLocal({ dir, port, lock, modelKey, nl: /^nl\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale), onFailed: () => { broke(new Error("a file of your company could not be read or written; the disk may be full")); } });
+  const purser = await startLocal({ dir, port, lock, nl: /^nl\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale), onFailed: () => { broke(new Error("a file of your company could not be read or written; the disk may be full")); } });
   Object.assign(process.env, windows);
   writeFileSync(place, `${JSON.stringify({ port })}\n`);
 

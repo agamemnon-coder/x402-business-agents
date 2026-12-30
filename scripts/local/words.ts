@@ -18,11 +18,11 @@ const NONE = "scripts/local.ts";
 
 /**
  * `slug`: the one company here. Its invoices stay on the person's own computer, so no agreement with anybody is asked before
- * they are taken in; null where a key of the person's sends them to a model after all: then that gate stays as it is.
+ * they are taken in.
  */
-export function onThisComputer(slug: string | null): () => Elsewhere {
+export function onThisComputer(slug: string): () => Elsewhere {
   const it: Elsewhere = {
-    reader: null, own: true, madeUp: slug === null ? [] : [slug],
+    reader: null, own: true, madeUp: [slug],
     named: (text) => RIGHT.reduce((t, [was, is]) => t.replace(was, is), text),
     backups: {
       en: { kind: "Backups", how_long: "None", then: "No backup is made. Copy the folder yourself while Purser is stopped", rule: NONE },

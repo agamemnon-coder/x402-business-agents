@@ -148,7 +148,7 @@ Visa and Alta Awards ([record](docs/evidence/airwallex-hackathon-2026.json)).
 
 - **Judges:** [JUDGES.md](JUDGES.md), the 2-minute path: what is real, what is sandbox, the honest limits.
 - **Pilot companies:** [the pilot guide](docs/pilot/guide.md) · [for enterprises](docs/enterprise.md) · [Purser Cloud](docs/cloud.md) · [the business case, a hypothesis](docs/business/README.md)
-- **Developers:** [install](docs/install.md) · [run it with sandbox keys](docs/run-it.md) · [architecture](docs/architecture.md) · [contributing](CONTRIBUTING.md)
+- **Developers:** [install](docs/install.md) · [Purser on your own computer](docs/local.md) · [run it with sandbox keys](docs/run-it.md) · [architecture](docs/architecture.md) · [contributing](CONTRIBUTING.md)
 - **Security reviewers:** [security](docs/security.md) · [assurance](docs/assurance.md) · [controls matrix](docs/controls-matrix.md) · [formal proofs (Dafny)](docs/evidence/formal-proofs.md) · [mutation tests](docs/evidence/mutation-testing.md) · [adversarial evals](docs/evals/adversarial-v17.md)
 - **AI agents:** [llms.txt](llms.txt) · [/for-agents](https://purseragent.com/for-agents) · [the agent card (A2A)](https://purseragent.com/.well-known/agent-card.json) · [agent passports](docs/integrations/agent-passports.md) · the MCP server `https://purser-try.max-31b.workers.dev/mcp`, which reads and proposes, never approves or pays ([docs/mcp.md](docs/mcp.md), [connect any AI](docs/connect-any-ai.md))
 - **Clients:** [sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md) · [the skill for outside agents](skills/purser-spend/SKILL.md)

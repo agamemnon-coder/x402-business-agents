@@ -32,8 +32,6 @@ const at = (path: string): string => fileURLToPath(new URL(`../../${path}`, impo
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 /** The one company of this computer. */
 export const SLUG = "my-company";
-/** The one host a key of the person's own may be used at. */
-const MODEL_HOST = "api.anthropic.com";
 /** What this program makes in its folder: all that a fresh start removes. */
 export const OURS = ["secrets.json", "place.json", "ledgers", "files", "public", "host.lock", "purser.log"] as const;
 
@@ -74,14 +72,10 @@ export function secretsOf(dir: string): Record<string, string> {
   return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
 }
 
-/** Every fetch of this process, refused unless it goes to one of `hosts`: before a name is looked up or a byte is sent. */
-export function onlyTo(hosts: readonly string[], real: typeof fetch = globalThis.fetch): typeof fetch {
-  return async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.protocol !== "data:" && !(url.protocol === "https:" && hosts.includes(url.hostname))) throw new TypeError(`Purser on this computer calls nobody: ${url.hostname} was not asked`);
-    return real(input, init);
-  };
-}
+/** This process's fetch: refused whatever it asks for, before a name is looked up or a byte is sent. */
+export const noCalls: typeof fetch = async (input) => {
+  throw new TypeError(`Purser on this computer calls nobody: ${new URL(input instanceof Request ? input.url : String(input)).hostname} was not asked`);
+};
 
 /** The static files, as cloud/scripts/pdfjs.ts puts them beside a deployment. */
 function publicFiles(dir: string): string {
@@ -123,19 +117,19 @@ export interface Local {
 }
 
 /**
- * Starts it on `dir`, at `port`. `lock`: from processLock, not taken yet. `modelKey`: the person's own key for Claude; without
- * it Purser's own reader reads. Throws, with nothing left open, when it may not run.
+ * Starts it on `dir`, at `port`. `lock`: from processLock, not taken yet. No model is asked: Purser's own reader reads.
+ * Throws, with nothing left open, when it may not run.
  */
-export async function startLocal(o: { dir: string; port: number; lock: LeaseStore; nl: boolean; modelKey?: string | undefined; onFailed: () => void }): Promise<Local> {
+export async function startLocal(o: { dir: string; port: number; lock: LeaseStore; nl: boolean; onFailed: () => void }): Promise<Local> {
   const origin = `http://localhost:${o.port}`;
   const s = readSettings({ ...secretsOf(o.dir), ORIGIN: origin, RP_ID: "localhost", PORT: String(o.port), PURSER_HOST_ADDRESS: "127.0.0.1", ENGINE_JURISDICTION: "global", STATS: "off" });
   keepOnly(process.env, s);
-  globalThis.fetch = onlyTo(o.modelKey ? [MODEL_HOST] : []);
-  const ledgers = join(o.dir, "ledgers"), assets = staticFiles(publicFiles(join(o.dir, "public"))), ELSEWHERE = onThisComputer(o.modelKey ? null : SLUG);
+  globalThis.fetch = noCalls;
+  const ledgers = join(o.dir, "ledgers"), assets = staticFiles(publicFiles(join(o.dir, "public"))), ELSEWHERE = onThisComputer(SLUG);
   let docs: R2Like | null = null;
   const files = (): R2Like => { if (!docs) throw new Error("the documents are not open yet"); return docs; };
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (q) => files().list(q) };
-  const shared = { ...s.worker, DOCS, ASSETS: assets, ELSEWHERE, ...(o.modelKey ? { ENGINE_CLAUDE: "on", KIT11_ANTHROPIC_API_KEY: o.modelKey } : {}) };
+  const shared = { ...s.worker, DOCS, ASSETS: assets, ELSEWHERE };
 
   const host = await NodeHost.start({
     dataDir: ledgers, create: !existsSync(join(ledgers, "host.sqlite")), lease: o.lock, leaseOptions: { ttlMs: LOCK_MS }, onFileFailed: o.onFailed,
@@ -161,8 +155,8 @@ export async function startLocal(o: { dir: string; port: number; lock: LeaseStor
     await (await worker.fetch(new Request(`${origin}/`), bindings, ctx)).body?.cancel();
     if ((await companyId(sql)) === null) await makeCompany({ sql, blobs: r2Blobs(DOCS), sessionSecret: s.worker.SESSION_SECRET, rpId: "localhost", origin }, o.nl);
     const id = (await companyId(sql))!;
-    // The company's own choice to read without Claude, so that no page says that Claude reads, or gets anything, without a key.
-    await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, 'purser', ?) ON CONFLICT (tenant_id) DO UPDATE SET claude = excluded.claude", [id, o.modelKey ? "on" : "off", new Date().toISOString()]);
+    // The company's own choice to read without Claude, so that no page says that Claude reads here or gets anything.
+    await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'purser', ?) ON CONFLICT (tenant_id) DO UPDATE SET claude = 'off'", [id, new Date().toISOString()]);
     // A start link is kept nowhere: until somebody has a passkey each start makes a new one, and the one before it stops.
     const open = (await hasStarted(sql, id)) ? `${origin}/#/sign-in` : await newStarterLink(sql, id, new Date()).then((k) => `${origin}/#/start?c=${SLUG}&k=${k.key}&l=${o.nl ? "nl" : "en"}`);
 
