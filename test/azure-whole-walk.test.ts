@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { count, labPage } from "../cloud/node-host/azure/fraudLabPage.js";
+import { backupDrillJob } from "../cloud/node-host/azure/backupDrill.js";
 import { fraudLabJob } from "../cloud/node-host/azure/fraudLabJob.js";
 import { nightOf, suppliersOnFile } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { End } from "../cloud/node-host/azure/fraudLabRecord.js";
@@ -27,6 +28,7 @@ import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ALL } from "./fakes/azure.js";
+import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
 import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
 import { AzureWorld, CHANNEL, SERVICES, SLY, type Service } from "./support/azureWorld.js";
 import { boundProof, ORIGIN, RP, signIn, signInAssertion, stepUpHeaders, type TestCloud } from "./support/cloud.js";
@@ -143,6 +145,8 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(at.said).not.toMatch(/azure_part_not_started|azure_readers_off/);
     await at.until("azure_monitor_beat");
     expect((await at.ask("/-/ready")).json).toEqual({ state: "ready" });
+    // The first backup is made at once, and nobody waited for it.
+    await at.until("backup_made");
   });
 
   it("a new version looks at its settings beside the server that serves, and says what is wrong with them without stopping it", async () => {
@@ -568,5 +572,21 @@ describe("the data folder put back to before a payment", { timeout: 180_000 }, (
     await until("a payment from the newer folder", async () => await paid() === had + 2);
     await down();
     expect(new Set(atBank(data)).size).toBe(had + 2);
+  });
+});
+
+describe("the backup of the night after", { timeout: 180_000 }, () => {
+  it("has every company and every document of all this, and the drill passes it", async () => {
+    w.later += 24 * 3_600_000;
+    at = await up();
+    const { set, files } = await until("the backup", () => at.events("backup_made")[0]) as { set: string; files: number };
+    expect(await down()).toBeLessThan(25_000);
+    expect(at.said).not.toMatch(/"backup_(?:not_made|clock_failed|late)"/);
+    const names = [...w.backups.files.keys()].filter((k) => k.startsWith(`backups/${set}/`)).map((k) => k.slice(`backups/${set}/`.length));
+    expect(names).toEqual(expect.arrayContaining([company, lab].map((c) => `ledgers/companies/${c}.sqlite`)));
+    expect(names.filter((x) => x.startsWith("files/objects/") && x.includes(`/${company}/`)).length).toBeGreaterThan(5);
+    expect(names).toHaveLength(files + 1);
+    expect(await backupDrillJob(BACKUP, { token: { ...storage, get: async () => "token-for-storage" }, fetch: w.backups.fetch, now: () => new Date(w.now()), under: join(root, "drill") })).toBe(0);
+    expect([...w.backups.files].filter(([k]) => k.startsWith(new URL(DRILLS).pathname.slice(1))).map(([, f]) => JSON.parse(f.bytes.toString()) as object)).toMatchObject([{ set, files, passed: true, unfinished: 0 }]);
   });
 });
