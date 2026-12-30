@@ -16,8 +16,10 @@
 //   the receipt       is fetched when the entry is there for good, checked by our own code (./evidenceReceipt.ts), and kept.
 //   an outage         what is to be written waits in the cloud's database, oldest first, as long as it takes.
 //
-// NO PAYMENT WAITS FOR IT. It runs on a clock of its own, reads the books and asks nothing of the engine that pays; whatever goes
-// wrong here is said in the log and tried again.
+// NO PAYMENT WAITS FOR THE LEDGER. This runs on a clock of its own, and whatever goes wrong here is said in the log and tried again.
+// It does read the books, and those are the engine's that pays: a dossier for each payment that is noted or checked, and the whole log
+// for a day's entry. While one is made this server does nothing else, for longer the longer the log is, and a payment due in that
+// moment comes after it. Making a dossier can also write the company's signed checkpoint when one is due (src/dossier/dossier.ts).
 //
 // WHICH LEDGER. Azure lets the owner of the subscription delete a ledger and make another of the same name. So the certificate is
 // kept, and when Microsoft names another one, an entry written earlier has to be in there, signed by the new one, or nothing more is
@@ -113,12 +115,12 @@ export function evidence(d: EvidenceDeps): Evidence {
   /** Asking the engine of a company that has none would make one. */
   const hasEngine = async (tenantId: string): Promise<boolean> => !!(await newest("SELECT 1 AS x FROM engine_companies WHERE tenant_id = ?", tenantId));
 
-  async function factsOfPayment(tenantId: string, id: string, payout?: string): Promise<Facts | null> {
+  async function factsOfPayment(tenantId: string, id: string, since = false): Promise<Facts | null> {
     if (!(await hasEngine(tenantId))) throw new Error("this company has no engine on record, so its books cannot be asked");
     const e = d.engine(tenantId), dossier = await e.dossier(id);
     if (!dossier) return null;
     const at = dossier.signature.signed_in;
-    return paymentFacts(tenantId, dossier, at === null ? null : await e.dossier(at), payout);
+    return paymentFacts(tenantId, dossier, at === null ? null : await e.dossier(at), since);
   }
   /** How far the company's logs are now; null when it has none. */
   async function factsOfLogs(tenantId: string): Promise<LogFacts | null> {
@@ -348,13 +350,14 @@ export function evidence(d: EvidenceDeps): Evidence {
   async function books(r: Row, f: Facts): Promise<Step> {
     try {
       if (f.schema === "purser.evidence-payment/v1") {
-        const today = await factsOfPayment(r.tenant_id, f.proposal_id, f.payout.request_id);
+        const today = await factsOfPayment(r.tenant_id, f.proposal_id, true);
         return today ? booksStep(f, today, "Purser's books say today") : { what: "books", ok: false, says: "Purser's books do not hold this payment any more" };
       }
       return await logsStep(r.tenant_id, f);
     } catch (e) {
       // The books answered, and do not hold together: that is an answer too.
       if (e instanceof NotYet) return { what: "books", ok: false, says: `Purser's books do not bear it out today: ${e.message}` };
+      if (e instanceof z.ZodError) return { what: "books", ok: false, says: "Purser's books say something today that is no payment as it should be" };
       return { what: "books", ok: null, says: "Purser's books could not be asked" };
     }
   }

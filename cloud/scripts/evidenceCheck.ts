@@ -8,9 +8,11 @@
 //   --company       your company's id and
 //   --payment       the payment's id, both as you noted them and not as the file or the dossier gives them. Compared letter by letter.
 //                   For a day's proof --payment takes its ref (log-...)
-//   --dossier       the payment's dossier as JSON (GET /v1/engine/proposals/{id}/dossier). Its exact terms, its signatures, the ids, amount,
-//                   currency and status of its payout and its invoice files are compared, and nothing else in it. npm run dossier
-//                   checks the dossier itself. A day's proof has none, so it is never more than not known here
+//   --dossier       the payment's dossier as JSON (GET /v1/engine/proposals/{id}/dossier): that answer as it came, or the dossier alone. A
+//                   file with anything beside it, a second dossier say, is not compared. Its exact terms, the passkey signatures that
+//                   approved them, the ids, amount, currency and status of its payouts and its invoice files are compared, and the
+//                   payment at its head has to be the one in those terms. Nothing else in it is compared: npm run dossier -- --verify
+//                   checks the dossier itself, and takes it alone. A day's proof has none, so it is never more than not known here
 //   the token       of somebody with the role Reader in the ledger, to read its list: whether this entry is the first about that payment.
 //                   az account get-access-token --resource https://confidential-ledger.azure.com --query accessToken -o tsv
 //
@@ -19,19 +21,25 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import type { PaymentDossier } from "../../src/dossier/dossier.js";
-import { nameOf, NotYet, paymentFacts, readEntry, refOf, type Facts } from "../node-host/azure/evidenceEntry.js";
+import { DOSSIER_FORMAT, paymentOfTerms, type PaymentDossier } from "../../src/dossier/dossier.js";
+import { nameOf, NotYet, PAYMENT_ID, paymentFacts, readEntry, refOf, type Facts } from "../node-host/azure/evidenceEntry.js";
 import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, type LedgerFetch } from "../node-host/azure/evidenceLedger.js";
-import { booksStep, factsStep, firstStep, namedStep, readProof, receiptStep, signedStep, verdictOf, verifiedSays, type Proof, type Step } from "../node-host/azure/evidenceProof.js";
+import { booksStep, factsStep, firstStep, namedStep, readJson, readProof, receiptStep, signedStep, verdictOf, verifiedSays, type Proof, type Step } from "../node-host/azure/evidenceProof.js";
 import { fingerprint } from "../node-host/azure/evidenceReceipt.js";
 
 export interface CheckDeps { fetch: LedgerFetch; read: (file: string) => string; say: (line: string) => void; env: Record<string, string | undefined> }
 const EXIT = { verified: 0, not_verified: 1, not_known: 2 } as const, FLAGS = ["--fingerprint", "--company", "--payment", "--dossier"];
 
-/** The dossier as the API gives it or as a file of its own, as far as it is read here. */
+/** Everything a dossier has at its first level: the compiler holds this to src/dossier/dossier.ts. */
+const PARTS: Record<keyof Required<PaymentDossier>, true> = { format: true, note: true, made_at: true, payment: true, terms: true, approvals: true, signature: true, policy: true, checks: true, rail: true, audit: true, verify: true, company_signature: true };
+
+/** The one dossier in the file, as far as it is read here: as the API gives it, or alone. With anything beside it, somebody else could
+ *  read another payment in the same file, so it is not read at all. */
 function dossierIn(text: string): PaymentDossier {
-  const raw = JSON.parse(text) as { dossier?: unknown };
-  const p = z.looseObject({ payment: z.looseObject({ proposal_id: z.string() }), terms: z.looseObject({ terms: z.record(z.string(), z.unknown()), sha256: z.string() }), approvals: z.array(z.looseObject({ passkeys: z.array(z.looseObject({})) })), signature: z.looseObject({ verifies: z.boolean() }), checks: z.looseObject({ invoices: z.array(z.looseObject({ doc_sha256: z.string() })) }), rail: z.looseObject({ transfers: z.array(z.looseObject({ request_id: z.string(), amount: z.string(), currency: z.string(), status: z.string() })) }) }).parse(raw.dossier ?? raw);
+  const raw = z.record(z.string(), z.unknown()).parse(readJson(text)), alone = Object.keys(raw).join() === "dossier" ? z.record(z.string(), z.unknown()).parse(raw.dossier) : raw;
+  const beside = Object.keys(alone).filter((k) => !Object.hasOwn(PARTS, k)).length;
+  if (beside) throw new Error(`the file is no dossier alone: ${beside} of its fields ${beside === 1 ? "is" : "are"} no part of one`);
+  const p = z.looseObject({ format: z.literal(DOSSIER_FORMAT), payment: z.looseObject({ proposal_id: z.string() }), terms: z.looseObject({ terms: z.record(z.string(), z.unknown()), sha256: z.string() }), approvals: z.array(z.looseObject({ passkeys: z.array(z.looseObject({})) })), signature: z.looseObject({ verifies: z.boolean() }), checks: z.looseObject({ invoices: z.array(z.looseObject({ doc_sha256: z.string() })) }), rail: z.looseObject({ transfers: z.array(z.looseObject({ transfer_id: z.string().nullable(), request_id: z.string(), amount: z.string(), currency: z.string(), status: z.string() })) }) }).parse(alone);
   return p as unknown as PaymentDossier;
 }
 
@@ -43,9 +51,17 @@ function dossierStep(f: Facts, read: (() => string) | null): Step {
   try {
     const doc = dossierIn(read());
     // What was signed elsewhere (a batch, a limit) is in that one's dossier, which this file does not hold.
-    if (doc.signature.signed_in) return open(`the dossier says it was signed in ${doc.signature.signed_in}: that one's signature is not in it`);
-    return booksStep(f, paymentFacts(f.company, doc, null, f.payout.request_id), "the dossier says");
-  } catch (e) { return e instanceof NotYet ? { what: "books", ok: false, says: `the dossier does not bear it out: ${e.message}` } : open("the dossier cannot be read"); }
+    // Its words are the file's: only an id is said again.
+    const at: unknown = doc.signature.signed_in;
+    if (at) return open(typeof at === "string" && PAYMENT_ID.test(at) ? `the dossier says it was signed in ${at}: that one's signature is not in it` : "the dossier says it was signed elsewhere, and not where: the place it names is no id of Purser's");
+    const now = paymentFacts(f.company, doc, null, true), said = paymentOfTerms(now.kind, doc.terms.terms);
+    // What a person reads first, by the derivation that wrote it, as npm run dossier asks too.
+    if ((Object.keys(said) as (keyof typeof said)[]).some((k) => doc.payment[k] !== said[k])) return { what: "books", ok: false, says: "the payment at the dossier's head is not the one its terms say" };
+    return booksStep(f, now, "the dossier says");
+  } catch (e) {
+    if (e instanceof NotYet) return { what: "books", ok: false, says: `the dossier does not bear it out: ${e.message}` };
+    return open(`the dossier cannot be read${e instanceof z.ZodError || e instanceof SyntaxError || !(e instanceof Error) ? "" : `: ${e.message}`}`);
+  }
 }
 
 /** The ledger's own list, read from the ledger with the certificate in the file, which is the noted one. */

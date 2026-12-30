@@ -10,7 +10,7 @@
 // server, wrote those in it themselves.
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
-import { COLLECTION, Entry, entryOf, entryText, Facts, nameOf, refOf } from "./evidenceEntry.js";
+import { COLLECTION, Entry, entryOf, entryText, Facts, nameOf, refOf, type PaymentFacts } from "./evidenceEntry.js";
 import { LEDGER_NAME } from "./evidenceLedger.js";
 import { fingerprint, ledgerCertificate, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
 
@@ -22,10 +22,19 @@ const Proof = z.object({
 }).strict();
 export type Proof = z.infer<typeof Proof>;
 
+/** A file's JSON, when it says each thing once. JSON.parse takes the last of two fields with one name and says nothing of the first,
+ *  which is the one a person reads. Throws. */
+export function readJson(text: string): unknown {
+  const raw: unknown = JSON.parse(text);
+  // The same text without its spaces, each string in its one writing.
+  if (text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|\s+/g, (m) => (m.startsWith('"') ? JSON.stringify(JSON.parse(m)) : "")) !== JSON.stringify(raw)) throw new Error("it has a field twice, or a number in another writing");
+  return raw;
+}
+
 /** A proof's file, when it holds exactly what a proof has and nothing beside it, at any depth. */
 export function readProof(text: string): Proof | null {
   try {
-    const raw: unknown = JSON.parse(text), p = Proof.parse(raw);
+    const raw = readJson(text), p = Proof.parse(raw);
     return jcs(raw as Json) === jcs(p as unknown as Json) ? p : null;
   } catch { return null; }
 }
@@ -41,7 +50,7 @@ export const verdictOf = (steps: readonly Step[]): Verdict => (steps.some((s) =>
 export function verifiedSays(f: Facts, o: { ledger: string; certificate: string; books: string; noted: string }): string {
   const where = `the first entry about ${nameOf(f)} in the ledger ${o.ledger}, whose certificate ${fingerprint(o.certificate) ?? ""} is the one ${o.noted}`;
   return f.schema === "purser.evidence-payment/v1"
-    ? `verified: ${o.books} the same exact terms (SHA-256 ${f.terms_sha256}), signatures, payout (its ids, amount, currency and status) and invoice files as ${where}.`
+    ? `verified: ${o.books} the same exact terms (SHA-256 ${f.terms_sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as ${where}.`
     : `verified: beside ${where}, ${o.books}.`;
 }
 
@@ -56,13 +65,19 @@ export function factsStep(p: Pick<Proof, "facts" | "entry">): Step {
   const ok = entryText(entryOf(p.facts)) === entryText(p.entry);
   return { what: "facts", ok, says: ok ? "the kept facts have the hash that was written" : "the kept facts are not the ones that were written: they were changed since" };
 }
+/** What became of the payouts since: one that stands otherwise, and one that was not there. */
+function payoutWords(then: PaymentFacts["payouts"], now: PaymentFacts["payouts"]): string {
+  const said = then.flatMap((p) => { const n = now.find((x) => x.request_id === p.request_id); return n && n.status !== p.status ? [`its payout was ${p.status} then and is ${n.status} now`] : []; });
+  const more = now.filter((x) => !then.some((p) => p.request_id === x.request_id)).length;
+  return [...said, ...(more ? [`it has ${more} more now than were written: sent again after one failed or came back, or put in by somebody`] : [])].join("; ");
+}
 /** Whether what the books say now is what was written, and which part is not. */
 export function booksStep(then: Facts, now: Facts, whose: string): Step {
   if (jcs(then as unknown as Json) === jcs(now as unknown as Json)) return { what: "books", ok: true, says: `${whose} the same as what was written` };
   const was = then as Record<string, unknown>, is = now as Record<string, unknown>;
   const other = Object.keys(was).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(is[k]));
-  const status = "payout" in then && "payout" in now && then.payout.status !== now.payout.status ? `: its payout was ${then.payout.status} then and is ${now.payout.status} now` : "";
-  return { what: "books", ok: false, says: `${whose} something else than what was written (${other.join(", ")})${status}` };
+  const paid = "payouts" in then && "payouts" in now ? payoutWords(then.payouts, now.payouts) : "";
+  return { what: "books", ok: false, says: `${whose} something else than what was written (${other.join(", ")})${paid && `: ${paid}`}` };
 }
 export function receiptStep(p: Pick<Proof, "entry" | "receipt">): Step {
   const problem = receiptProblem(p.receipt, { collection: COLLECTION, contents: entryText(p.entry), transaction: p.receipt.transactionId });

@@ -61,7 +61,7 @@ describe("what is written", () => {
     expect(entryOf(paymentFacts(T, dossierOf("P-0001"), null))).toEqual(e);
     for (const w of [...PRIVATE_WORDS, T, "P-0001"]) expect(entryText(e)).not.toContain(w);
     for (const w of PRIVATE_WORDS) expect(JSON.stringify(base)).not.toContain(w);
-    for (const o of [{ amount: "1850.01" }, { doc: "another file" }, { transfer: "tr-other" }, { signature: "another" }, { by: "code" }] as const) {
+    for (const o of [{ amount: "1850.01" }, { doc: "another file" }, { transfer: "tr-other" }, { signature: "another" }, { by: "code" }, { more: [{ status: "FAILED" }] }] as const) {
       const other = entryOf(paymentFacts(T, dossierOf("P-0001", o), null));
       expect(other.id, JSON.stringify(o)).toBe(e.id);
       expect(other.sha256, JSON.stringify(o)).not.toBe(e.sha256);
@@ -73,6 +73,19 @@ describe("what is written", () => {
     ["not paid", { status: "PROCESSING" }, "no payout of it is paid"], ["an approval that does not verify", { signs: false }, "does not verify"], ["terms with another hash", { wrongHash: true }, "do not have the hash"],
     ["signed, and no signature there", { passkey: false }, "signature is not in the books"], ["signed in a batch that cannot be read", { by: "batch", signedIn: "P-0009" }, "where it was signed"], ["a file for the company's bank that was not made", { kind: "bank_file_payment", status: "CANCELLED" }, "no payout"],
   ] as const)("%s: no proof is made of it", (_n, o, word) => { expect(() => paymentFacts(T, dossierOf("P-0001", o), null)).toThrow(word); });
+  it("every payout is in it, in one order, and every signature that approved it, or there are no facts", () => {
+    const two = dossierOf("P-0001", { status: "FAILED", more: [{ status: "PAID" }] }), f = paymentFacts(T, two, null);
+    expect(f.payouts).toEqual([{ request_id: "req-P-0001", transfer_id: "tr-P-0001", status: "FAILED" }, { request_id: "req-more-0", transfer_id: "tr-more-0", status: "PAID" }]);
+    two.rail.transfers.reverse();
+    expect(entryOf(paymentFacts(T, two, null))).toEqual(entryOf(f));
+    for (const more of [{ amount: "9850.00" }, { currency: "USD" }]) for (const since of [false, true]) expect(() => paymentFacts(T, dossierOf("P-0001", { more: [more] }), null, since)).toThrow("not of the amount and currency");
+    // A second signer's, under the same approval or one of its own; one that cannot be read; and one that approved nothing.
+    const one = paymentFacts(T, dossierOf("P-0001"), null).approval.signatures, signer = dossierOf("P-0001", { signature: "second" }).approvals[0]!;
+    const add = (how: (d: ReturnType<typeof dossierOf>) => void) => { const d = dossierOf("P-0001"); how(d); return paymentFacts(T, d, null).approval.signatures; };
+    for (const got of [add((d) => { d.approvals.push(signer); }), add((d) => { d.approvals[0]!.passkeys.push(...signer.passkeys); })]) expect([got.length, got.includes(one[0]!)]).toEqual([2, true]);
+    expect(() => add((d) => { d.approvals[0]!.passkeys.push({ ...signer.passkeys[0]!, receipt: null }); })).toThrow("cannot be read");
+    expect(add((d) => { d.approvals[0]!.passkeys.push({ ...signer.passkeys[0]!, outcome: "TOO_LATE", receipt: null }); })).toEqual(one);
+  });
   it("signed in a batch: the batch's own terms and signature are in it", () => {
     const batch = dossierOf("P-0009", { kind: "payment_batch" }), f = paymentFacts(T, dossierOf("P-0001", { by: "batch", signedIn: "P-0009", passkey: false }), batch);
     expect(f.approval).toEqual({ by: "batch", signed_in: "P-0009", signed_terms_sha256: batch.terms.sha256, signatures: [expect.stringMatching(/^[0-9a-f]{64}$/)] });
@@ -440,7 +453,7 @@ describe("once, whatever breaks off", () => {
     expect([await states(), l.writes()]).toEqual([["P-1001 proved", "P-2002 proved"], 2]);
     // The one that came back is not verified any more, and the answer says what became of it.
     expect([await verdict(A, "P-2002"), await verdict(A, "P-1001"), await failing(A, "P-1001")]).toEqual(["verified", "not_verified", ["books false"]]);
-    expect((await ev.check(A.id, "P-1001", A.id))!.steps.find((x) => x.what === "books")!.says).toBe("Purser's books say today something else than what was written (payout, invoices): its payout was PAID then and is CANCELLED now");
+    expect((await ev.check(A.id, "P-1001", A.id))!.steps.find((x) => x.what === "books")!.says).toBe("Purser's books say today something else than what was written (payouts, invoices): its payout was PAID then and is CANCELLED now");
     // Nothing changed since: it is not asked for again, round after round.
     const asked = books.asked.length;
     for (let i = 0; i < 3; i++) { await ev.round(); after(1); }
@@ -560,10 +573,15 @@ describe("once, whatever breaks off", () => {
     await invoice(c, books, A, 1);
     await ev.round();
     const was = books.dossiers.get(`${A.id} P-1001`)!;
-    for (const o of [{ amount: "1850.01" }, { doc: "another file" }, { transfer: "tr-other" }, { signature: "another" }, { signs: false }, { wrongHash: true }, { paid: "9850.00" }, { paid: "1850.0" }, { paidIn: "USD" }, { status: "RETURNED" }, { doc: null }, { doc: null, status: "FAILED" }] as const) {
+    for (const o of [{ amount: "1850.01" }, { doc: "another file" }, { transfer: "tr-other" }, { signature: "another" }, { signs: false }, { wrongHash: true }, { paid: "9850.00" }, { paid: "1850.0" }, { paidIn: "USD" }, { status: "RETURNED" }, { status: "paid" }, { doc: null }, { doc: null, status: "FAILED" }, { more: [{ amount: "9850.00" }] }, { more: [{}] }, { more: [{ status: "FAILED" }] }] as const) {
       books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", o));
       expect([JSON.stringify(o), await verdict(A, "P-1001"), await failing(A, "P-1001")]).toEqual([JSON.stringify(o), "not_verified", ["books false"]]);
     }
+    // What became of it is said, and no more than is known.
+    books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { status: "FAILED", more: [{}] }));
+    expect((await ev.check(A.id, "P-1001", A.id))!.steps.find((x) => x.what === "books")!.says).toBe("Purser's books say today something else than what was written (payouts): its payout was PAID then and is FAILED now; it has 1 more now than were written: sent again after one failed or came back, or put in by somebody");
+    books.dossiers.set(`${A.id} P-1001`, { ...was, rail: { transfers: [] } });
+    expect(await failing(A, "P-1001")).toEqual(["books false"]);
     books.dossiers.delete(`${A.id} P-1001`);
     expect(await verdict(A, "P-1001")).toBe("not_verified");
     books.dossiers.set(`${A.id} P-1001`, was);
@@ -678,7 +696,7 @@ describe("once, whatever breaks off", () => {
     expect((await c.req("GET", "/v1/evidence-ledger/P-1001", {})).status).toBe(401);
     // It is asked by the company's id as it was noted: another one's, or none, is never verified.
     const asked = async (q: string) => (await c.req("GET", `/v1/evidence-ledger/P-1001${q}`, { key: A.session })).json as { verdict: string; says: string | null };
-    expect(await asked(`?company=${A.id}`)).toMatchObject({ verdict: "verified", says: `verified: Purser's books have today the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), signatures, payout (its ids, amount, currency and status) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${list.certificate_sha256 as string} is the one Microsoft names today.` });
+    expect(await asked(`?company=${A.id}`)).toMatchObject({ verdict: "verified", says: `verified: Purser's books have today the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${list.certificate_sha256 as string} is the one Microsoft names today.` });
     for (const [q, v] of [["", "not_known"], [`?company=${B.id}`, "not_verified"], [`?company=${A.id}%20`, "not_verified"], ["?company=", "not_verified"]] as const) expect(await asked(q), q).toMatchObject({ verdict: v, says: null });
     const proof = await c.req("GET", "/v1/evidence-ledger/P-1001/proof", { key: A.session });
     expect(proof.res.headers.get("content-disposition")).toContain("purser-proof-P-1001.json");
@@ -703,7 +721,7 @@ describe("once, whatever breaks off", () => {
       expect(await run(all())).toBe(0);
       expect(said[0]).toBe(`This file is about the payment P-1001 of the company ${A.id}.`);
       expect(marks()).toBe("+++++++");
-      expect(said.slice(8)).toEqual([`verified: the dossier has the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), signatures, payout (its ids, amount, currency and status) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${me["--fingerprint"]!} is the one you noted.`]);
+      expect(said.slice(8)).toEqual([`verified: the dossier has the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${me["--fingerprint"]!} is the one you noted.`]);
       expect(await run(all({ "--fingerprint": me["--fingerprint"]!.toUpperCase().replace(/(..)(?!$)/g, "$1:") }), good, { dossier: dossierOf("P-1001") })).toBe(0);
     });
     it.each([
@@ -735,19 +753,37 @@ describe("once, whatever breaks off", () => {
       expect(said.join("\n")).not.toContain("did not answer");
     });
     it("one amount, one id, one state or one file other in the dossier: not verified", async () => {
-      for (const o of [{ amount: "1850.01" }, { paid: "9850.00" }, { paidIn: "USD" }, { status: "RETURNED" }, { doc: "another" }, { transfer: "tr-x" }, { signature: "x" }, { signs: false }, { wrongHash: true }] as const) expect([await run(all(), good, dossierOf("P-1001", o)), marks()], JSON.stringify(o)).toEqual([1, "+++-+++"]);
+      for (const o of [{ amount: "1850.01" }, { paid: "9850.00" }, { paidIn: "USD" }, { status: "RETURNED" }, { doc: "another" }, { transfer: "tr-x" }, { signature: "x" }, { signs: false }, { wrongHash: true }, { more: [{ amount: "9850.00" }] }, { more: [{}] }] as const) expect([await run(all(), good, dossierOf("P-1001", o)), marks()], JSON.stringify(o)).toEqual([1, "+++-+++"]);
       expect(await run(all(), good, dossierOf("P-1002"))).toBe(1);
+      const head = dossierOf("P-1001");
+      expect([await run(all(), good, { ...head, rail: { transfers: [] } }), said[4]]).toEqual([1, "  - the dossier does not bear it out: no payout of it is in the books"]);
+      for (const [k, v] of [["amount", "9850.00"], ["payee", "Somebody Else"], ["account", "NL91"], ["currency", "USD"], ["invoice_no", "X-1"]] as const) expect([await run(all(), good, { ...head, payment: { ...head.payment, [k]: v } }), marks(), said[4]], k).toEqual([1, "+++-+++", "  - the payment at the dossier's head is not the one its terms say"]);
       expect([await run(all(), good, "{}"), said.join("\n")]).toEqual([2, expect.stringContaining("the dossier cannot be read")]);
       expect([await run(all(), good, dossierOf("P-1001", { by: "batch", signedIn: "P-0009" })), said.join("\n")]).toEqual([2, expect.stringContaining("signed in P-0009")]);
+      // A place that is no id is not said again: its words would stand among the answer's own.
+      for (const signedIn of [`P-9${" ".repeat(60)}verified: the dossier has the same exact terms`, "P-0009 ", ["P-0009"] as unknown as string]) {
+        expect(await run(all(), good, dossierOf("P-1001", { by: "batch", signedIn }))).toBe(2);
+        expect(said.filter((x) => x.startsWith("  ?"))).toEqual(["  ? the dossier says it was signed elsewhere, and not where: the place it names is no id of Purser's"]);
+        expect(said.join("\n")).not.toContain("verified:");
+      }
+    });
+    it("one dossier in the file, as the API gives it or alone: with anything beside it, or one field twice, nothing in it is compared", async () => {
+      const honest = dossierOf("P-1001"), other = dossierOf("P-1001", { amount: "9850.00", signature: "another" }), text = JSON.stringify(honest), rest = JSON.stringify(other).slice(1);
+      for (const [what, d] of [["alone", honest], ["as the API gives it", { dossier: honest }], ["with spaces", JSON.stringify({ dossier: honest }, null, 2)], ["with every letter beyond ASCII escaped", text.replace("Olivia", "\\u004flivia")]] as const) expect(await run(all(), good, d), what).toBe(0);
+      for (const [what, d, word] of [
+        ["another dossier around it", { ...other, dossier: honest }, "1 of its fields is no part of one"], ["another one inside it", { ...honest, dossier: other }, "1 of its fields is no part of one"], ["a word beside the API's", { dossier: honest, note: "x" }, "is no dossier alone"], ["two beside each other", { dossier: honest, Dossier: other }, "2 of its fields are no part of one"],
+        ["one inside one", { dossier: { dossier: honest } }, "is no dossier alone"], ["another field in it", { ...honest, payments: other.payment }, "is no dossier alone"], ["another format", { ...honest, format: "purser.payment-dossier/v2" }, "cannot be read"], ["no format", { ...honest, format: undefined }, "cannot be read"],
+        ["every field twice, the honest one last", `{${rest.slice(0, -1)},${text.slice(1)}`, "a field twice"], ["the API's own field twice", `{"dossier":${JSON.stringify(other)},"dossier":${text}}`, "a field twice"], ["its name written in two ways", `{"dossi\\u0065r":${JSON.stringify(other)},"dossier":${text}}`, "a field twice"], ["a list", [honest], "cannot be read"],
+      ] as const) expect([await run(all(), good, d), marks(), said.join("\n")], what).toEqual([2, "+++?+++", expect.stringContaining(word)]);
     });
     it("a file with one field more, one less or another certificate behind its own is no proof", async () => {
-      const text = JSON.stringify(good), of = (f: (p: { certificate: string; receipt: { more?: string; applicationClaims: { ledgerEntry: { more?: string } }[]; receipt: { cert: string; serviceEndorsements: string[] } }; facts: { payout: Record<string, unknown> } }) => void) => { const p = structuredClone(good) as unknown as Parameters<typeof f>[0]; f(p); return p; };
+      const text = JSON.stringify(good), of = (f: (p: { certificate: string; receipt: { more?: string; applicationClaims: { ledgerEntry: { more?: string } }[]; receipt: { cert: string; serviceEndorsements: string[] } }; facts: { payouts: Record<string, unknown>[] } }) => void) => { const p = structuredClone(good) as unknown as Parameters<typeof f>[0]; f(p); return p; };
       const other = newService().cert;
       for (const [what, bad] of [
         ["two certificates", of((p) => { p.certificate += other; })], ["the other one first", of((p) => { p.certificate = other + p.certificate; })], ["words behind it", of((p) => { p.certificate += "x"; })], ["bytes behind it, inside", of((p) => { p.certificate = `-----BEGIN CERTIFICATE-----\n${Buffer.concat([new X509Certificate(p.certificate).raw, new X509Certificate(other).raw]).toString("base64")}\n-----END CERTIFICATE-----\n`; })], ["a node's certificate", of((p) => { p.certificate = p.receipt.receipt.cert; })],
         ["two certificates of the node", of((p) => { p.receipt.receipt.cert += other; })], ["two in one endorsement", of((p) => { p.receipt.receipt.serviceEndorsements = [other + other]; })],
-        ["more in the receipt", of((p) => { p.receipt.more = "x"; })], ["more in its claim", of((p) => { p.receipt.applicationClaims[0]!.ledgerEntry.more = "x"; })], ["more in the facts", of((p) => { p.facts.payout.amount = "1850.00"; })], ["no state of the payout", of((p) => { delete p.facts.payout.status; })],
-        ["no name of a ledger", text.replace(`"ledger":"${l.name}"`, '"ledger":"evil.example/"')], ["nothing", "{}"], ["no JSON", "x"],
+        ["more in the receipt", of((p) => { p.receipt.more = "x"; })], ["more in its claim", of((p) => { p.receipt.applicationClaims[0]!.ledgerEntry.more = "x"; })], ["more in the facts", of((p) => { p.facts.payouts[0]!.amount = "1850.00"; })], ["no state of the payout", of((p) => { delete p.facts.payouts[0]!.status; })],
+        ["no name of a ledger", text.replace(`"ledger":"${l.name}"`, '"ledger":"evil.example/"')], ["a field twice", text.replace('"facts":', '"facts":{},"facts":')], ["nothing", "{}"], ["no JSON", "x"],
       ] as const) expect([await run(all(), bad), said], what).toEqual([1, ["NOT VERIFIED: this is no proof of Purser's: it has another form, or was changed"]]);
       expect([await run(all(), text.replace("tr-P-1001", "tr-P-1002")), said[3]]).toEqual([1, expect.stringContaining("  - the kept facts are not the ones")]);
       // A file from anybody begins no line of its own.
@@ -798,10 +834,12 @@ describe("once, whatever breaks off", () => {
       await invoice(c, books, A, 1); await ev.round();
       noted = (await c.req("GET", "/v1/evidence-ledger", { key: A.key })).json.certificate_sha256 as string; early = await file();
     });
+    /** The paid payment with a payout more, which only the books say. */
+    const twice = () => dossierOf("P-1001", { more: [{ amount: "9850.00" }] });
     /** With everything that was noted, and a dossier of the rewritten payment. */
-    const computer = async (proof: unknown, at: Pick<FakeLedger, "fetch"> = l): Promise<string> => {
+    const computer = async (proof: unknown, at: Pick<FakeLedger, "fetch"> = l, dossier: unknown = forged()): Promise<string> => {
       says = [];
-      return ["verified", "not_verified", "not_known"][await main(["proof", "--fingerprint", noted, "--company", A.id, "--payment", "P-1001", "--dossier", "dossier"], { fetch: at.fetch, read: (f) => JSON.stringify(f === "proof" ? proof : forged()), say: (x) => { says.push(x); }, env: { PURSER_EVIDENCE_TOKEN: "t" } })]!;
+      return ["verified", "not_verified", "not_known"][await main(["proof", "--fingerprint", noted, "--company", A.id, "--payment", "P-1001", "--dossier", "dossier"], { fetch: at.fetch, read: (f) => JSON.stringify(f === "proof" ? proof : dossier), say: (x) => { says.push(x); }, env: { PURSER_EVIDENCE_TOKEN: "t" } })]!;
     };
     /** The rewritten payment written as a second entry, with the ledger's own receipt for it. */
     const second = (at: FakeLedger, company = A.id) => {
@@ -821,20 +859,22 @@ describe("once, whatever breaks off", () => {
       rewrite(); came.push(await own());
       await forget(); after(5); await ev.round(); came.push(await own());
       books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { paid: "9850.00", paidIn: "USD", status: "RETURNED" })); came.push(await own());
+      books.dossiers.set(`${A.id} P-1001`, twice()); came.push(await own());
+      books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { more: [{}] })); came.push(await own());
       await ledAway(); came.push(await own());
       // It is the noted id alone that tells: under the other one everything is whole.
       expect([(await c.req("GET", `/v1/evidence-ledger/P-1001?company=${B.id}`, { key: A.key })).json.verdict, came.at(-1)]).toEqual(["verified", "not_verified"]);
       await c.env.sql.run("DELETE FROM evidence_entries"); came.push(await own());
-      expect(came).toEqual(["not_verified", "not_verified", "not_verified", "not_verified", "none 404"]);
+      expect(came).toEqual([...Array.from({ length: 6 }, () => "not_verified"), "none 404"]);
       cell(0, "own", came);
     });
     it("the database alone, the check on your computer", async () => {
       rewrite();
-      const came = [await computer(early), await computer(await file())];
+      const came = [await computer(early), await computer(await file()), await computer(early, l, twice()), await computer(early, l, dossierOf("P-1001", { more: [{}] }))];
       await ledAway();
       came.push(await computer(await file()));
       expect(says.join("\n")).toContain(`- it is about the company "${B.id}", not about "${A.id}", which you named`);
-      expect(came).toEqual(["not_verified", "not_verified", "not_verified"]);
+      expect(came).toEqual(Array.from({ length: 5 }, () => "not_verified"));
       cell(0, "computer", came);
     });
     it("the server, Purser's own check", async () => {
@@ -854,6 +894,9 @@ describe("once, whatever breaks off", () => {
       expect(says.join("\n")).toContain("the ledger's first entry for this one is another");
       came.push(await computer(second(l, near)));
       expect(came).toEqual(["not_verified", "not_verified", "not_verified"]);
+      // The true proof, with a file that holds the rewritten dossier for a person to read and the honest one for this check.
+      came.push(await computer(early, l, { ...forged(), dossier: dossierOf("P-1001") }));
+      expect(came.at(-1)).toBe("not_known");
       const late = second(l);
       l.wrong = (_m, u) => (u.pathname === "/app/transactions" ? new Response("{}", { status: 403 }) : null);
       came.push(await computer(late));
@@ -878,6 +921,9 @@ describe("once, whatever breaks off", () => {
       const named = new FakeLedger("purser-evidence-next");
       came.push(await computer({ ...second(named), ledger: named.name }, named));
       expect(came).toEqual(["not_verified", "not_known", "not_verified", "not_verified", "not_verified"]);
+      // The ledger that was noted left in its place until the reader has asked, and two dossiers in one file.
+      came.push(await computer(early, l, { ...forged(), dossier: dossierOf("P-1001") }));
+      expect(came.at(-1)).toBe("not_known");
       cell(2, "computer", came);
     });
     it("Microsoft and the server, Purser's own check", async () => {

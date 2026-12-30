@@ -32,9 +32,10 @@ const PaymentFacts = z.object({
   terms_sha256: Hash,
   /** What the approval stands on (src/policy/signedApproval.ts), and the hash of each passkey's signed answer. */
   approval: z.object({ by: z.enum(["passkey", "batch", "limit", "code"]), signed_in: Id.nullable(), signed_terms_sha256: Hash.nullable(), signatures: z.array(Hash).max(50) }).strict(),
-  /** The payout: Purser's own request id, the id the paying side gave it, and how it stands. Its amount and currency are those of
-   *  the terms, or there are no facts (paymentFacts): so they are in the hash of the terms, and stand here in no other way. */
-  payout: z.object({ request_id: Id, transfer_id: Id.nullable(), status: z.string().regex(/^[A-Z_]{1,40}$/) }).strict(),
+  /** Every payout the books have for it, one that failed and the one sent in its place alike: Purser's own request id, the id the
+   *  paying side gave it, and how it stands. The amount and currency of each are those of the terms, or there are no facts
+   *  (paymentFacts): so they are in the hash of the terms, and stand here in no other way. */
+  payouts: z.array(z.object({ request_id: Id, transfer_id: Id.nullable(), status: z.string().regex(/^[A-Z_]{1,40}$/) }).strict()).min(1).max(50),
   /** SHA-256 of each invoice file that was paid. */
   invoices: z.array(Hash).max(500),
 }).strict();
@@ -82,10 +83,11 @@ export class NotYet extends Error {}
 type Receipt = NonNullable<PaymentDossier["approvals"][number]["passkeys"][number]["receipt"]>;
 /** One passkey's signed answer: which key, over which terms, and the signature itself. */
 const signatureHash = (r: Receipt): string => sha256(jcs({ credential_id: r.credential_id, terms_sha256: r.terms_sha256, assertion: { ...r.assertion } } as unknown as Json));
-const signaturesOf = (d: PaymentDossier): string[] => {
-  const a = d.approvals.find((x) => x.decision === "APPROVED");
-  return [...new Set((a?.passkeys ?? []).flatMap((p) => (p.outcome === "APPROVED" && p.receipt ? [signatureHash(p.receipt)] : [])))].sort();
-};
+/** Every one that approved it, whichever approval it stands under: one that cannot be read is not passed over. */
+const signaturesOf = (d: PaymentDossier): string[] => [...new Set(d.approvals.filter((a) => a.decision === "APPROVED").flatMap((a) => a.passkeys).filter((p) => p.outcome === "APPROVED").map((p) => {
+  if (!p.receipt) throw new NotYet("one of its passkey signatures cannot be read");
+  return signatureHash(p.receipt);
+}))].sort();
 
 /** The hash of a dossier's terms, made here and not taken over. */
 function termsHashOf(d: PaymentDossier): string {
@@ -97,10 +99,10 @@ function termsHashOf(d: PaymentDossier): string {
 
 /**
  * What a payment's dossier says of it, in hashes. `signedIn`: the dossier of the batch or of the limit it stands on, when the
- * signature is there. `payout`: the request id that was recorded, to find that very payout again; without it, the one that is paid.
- * Throws NotYet when it is not paid, or when Purser's own books do not hold together: that is no proof to keep.
+ * signature is there. `since`: it was written before, and is stated again to compare, however its payouts stand now; without it, one
+ * of them has to be paid. Throws NotYet when none is, or when Purser's own books do not hold together: that is no proof to keep.
  */
-export function paymentFacts(company: string, d: PaymentDossier, signedIn: PaymentDossier | null, payout?: string): PaymentFacts {
+export function paymentFacts(company: string, d: PaymentDossier, signedIn: PaymentDossier | null, since = false): PaymentFacts {
   const hash = termsHashOf(d), s = d.signature;
   if (!s.verifies || !s.by) throw new NotYet("the approval on record does not verify in Purser's own books");
   if (s.signed_in !== null && signedIn?.payment.proposal_id !== s.signed_in) throw new NotYet("where it was signed cannot be read");
@@ -108,15 +110,14 @@ export function paymentFacts(company: string, d: PaymentDossier, signedIn: Payme
   if (s.by !== "code" && !signatures.length) throw new NotYet("the passkey's signature is not in the books");
   // A payment by a file for the company's own bank stays FILED: Purser makes the file, and that bank pays.
   const done = d.payment.kind === "bank_file_payment" ? ["FILED", "PAID"] : ["PAID"];
-  const all = d.rail.transfers.filter((t) => (payout === undefined ? done.includes(t.status) : t.request_id === payout));
-  const own = all.find((t) => t.request_id === d.terms.terms.transfer_request_id) ?? all[0];
-  if (!own) throw new NotYet(payout === undefined ? "no payout of it is paid" : "its payout is not in the books");
-  const { amount, currency } = d.terms.terms;
-  if (typeof amount !== "string" || own.amount !== amount || own.currency !== currency) throw new NotYet("its payout is not of the amount and currency in its terms");
+  const all = d.rail.transfers, { amount, currency } = d.terms.terms;
+  if (!all.length) throw new NotYet("no payout of it is in the books");
+  if (!since && !all.some((t) => done.includes(t.status))) throw new NotYet("no payout of it is paid");
+  if (typeof amount !== "string" || all.some((t) => t.amount !== amount || t.currency !== currency)) throw new NotYet("a payout of it is not of the amount and currency in its terms");
   return PaymentFacts.parse({
     schema: "purser.evidence-payment/v1", company, proposal_id: d.payment.proposal_id, kind: d.payment.kind, terms_sha256: hash,
     approval: { by: s.by, signed_in: s.signed_in, signed_terms_sha256: signedIn ? termsHashOf(signedIn) : null, signatures },
-    payout: { request_id: own.request_id, transfer_id: own.transfer_id, status: own.status },
+    payouts: all.map((t) => ({ request_id: t.request_id, transfer_id: t.transfer_id, status: t.status })).sort((a, b) => (a.request_id < b.request_id ? -1 : 1)),
     invoices: [...new Set(d.checks.invoices.map((i) => i.doc_sha256))].sort(),
   });
 }

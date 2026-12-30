@@ -8,9 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { evidence, evidenceTables, startEvidence, type Evidence } from "../cloud/node-host/azure/evidence.js";
+import { COLLECTION, entryOf, type Facts } from "../cloud/node-host/azure/evidenceEntry.js";
 import type { LedgerFetch } from "../cloud/node-host/azure/evidenceLedger.js";
+import { fingerprint } from "../cloud/node-host/azure/evidenceReceipt.js";
 import { NodeHost } from "../cloud/node-host/host.js";
 import { localLease } from "../cloud/node-host/localLease.js";
+import { main } from "../cloud/scripts/evidenceCheck.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { engineStubs } from "../cloud/src/engine/client.js";
 import { makeSecurityCheckpoint } from "../cloud/src/securityCheckpoints.js";
@@ -88,7 +91,15 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     expect(r.steps.map((s) => [s.what, s.ok])).toEqual([["named", true], ["facts", true], ["books", true], ["receipt", true], ["ledger_certificate", true], ["ledger_now", true]]);
     expect(r.verdict).toBe("verified");
     const kept = JSON.parse((await d1Sql(host.db).first<{ facts_json: string }>("SELECT facts_json FROM evidence_entries"))!.facts_json) as Record<string, unknown>;
-    expect(kept).toMatchObject({ terms_sha256: signed.proposal.terms_sha256, approval: { by: "passkey", signatures: [expect.any(String)] }, payout: { request_id: d.rail.transfers[0]!.request_id, status: "PAID" }, invoices: [expect.any(String)] });
+    expect(kept).toMatchObject({ terms_sha256: signed.proposal.terms_sha256, approval: { by: "passkey", signatures: [expect.any(String)] }, payouts: [{ request_id: d.rail.transfers[0]!.request_id, status: "PAID" }], invoices: [expect.any(String)] });
+    // And on a computer of one's own, with the dossier as the engine makes it, alone and as the API gives it.
+    const row = (await d1Sql(host.db).first<{ certificate: string; receipt_json: string }>("SELECT certificate, receipt_json FROM evidence_entries"))!;
+    const proof = { format: "purser.evidence-proof/v1", ledger: ledger.name, certificate: row.certificate, collection: COLLECTION, facts: kept, entry: entryOf(kept as unknown as Facts), receipt: JSON.parse(row.receipt_json) as unknown };
+    for (const file of [d, { dossier: d }]) {
+      const said: string[] = [];
+      const code = await main(["proof", "--fingerprint", fingerprint(row.certificate)!, "--company", CO, "--payment", signed.proposal.id, "--dossier", "dossier"], { fetch: ledger.fetch, read: (f) => JSON.stringify(f === "proof" ? proof : file, null, 1), say: (x) => { said.push(x); }, env: { PURSER_EVIDENCE_TOKEN: "t" } });
+      expect([code, said.at(-1)]).toEqual([0, expect.stringMatching(/^verified: the dossier has the same exact terms/)]);
+    }
   });
 
   it("does not wait for a ledger that never answers", async () => {
@@ -148,6 +159,10 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     ["the id of its payout", (db: Database.Database) => { db.pragma("foreign_keys = OFF"); db.prepare("UPDATE transfers SET transfer_id = 'tr_other'").run(); }],
     ["the amount of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET amount = '9850.00'").run(); }],
     ["the currency of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET currency = 'USD'").run(); }],
+    ...["9850.00", "484.00"].map((amount): [string, (db: Database.Database) => void] => [`a payout of ${amount} more, beside the paid one`, (db) => {
+      db.exec("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) SELECT 'X-2', vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status FROM invoices LIMIT 1");
+      db.prepare("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, replaces_request_id, approval_sha256, updated_at) SELECT 'tr_second', 'req_second', 'X-2', ?, currency, method, fee_estimate, 'PAID', request_id, approval_sha256, updated_at FROM transfers").run(amount);
+    }]),
     ["what became of its payout", (db: Database.Database) => { db.prepare("UPDATE transfers SET status = 'RETURNED'").run(); }],
   ])("changed on the disk afterwards, %s: not verified", async (_what, how) => {
     const dir = folder("proved");
