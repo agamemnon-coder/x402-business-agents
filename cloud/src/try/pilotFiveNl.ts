@@ -150,6 +150,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   text_under_picture: "Er staat tekst onder een afbeelding",
   read_from_scan: "Gelezen van een scan: iemand controleert de bedragen",
   overdue: "De vervaldatum is voorbij",
+  second_look_missing: "Een tweede controle van de tekst gaf geen uitslag",
   released_file: "Iemand liet dit bestand binnen nadat de bestandscontrole het tegenhield",
   sender_unverified: "De afzender kon niet worden gecontroleerd",
   currency_not_paid: "Purser betaalt niet in deze valuta",

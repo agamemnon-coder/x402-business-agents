@@ -104,6 +104,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   ],
   "finding.iban_invalid": [["^the IBAN ending (\\S+) fails its checksum: .+$", "het IBAN dat eindigt op $1 klopt niet (controlegetal): een typefout of een vervalst nummer; er wordt niets op betaald"]],
   "finding.instructions_in_document": [
+    ["^a second check of its text \\((.+)\\) says that it tries to steer the software that reads it; .+$", "een tweede controle van de tekst ($1) zegt dat die de software die hem leest probeert te sturen. Purser volgt die nooit, en iemand leest de factuur zelf voordat er iets betaald wordt"],
     ["^the person's own device found words in the PDF these values are from that try to steer who reads it(?:, or look like it, as an ordinary line can)?\\. .+$", "het eigen apparaat van de gebruiker vond in de pdf woorden die de lezer proberen te sturen, of daarop lijken, zoals een gewone regel kan. De pdf bleef op dat apparaat, dus daar kijkt iemand ernaar voordat er iets betaald wordt"],
     ["^code's screen found text in the document \\(in (.+)\\) that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur (⟦$1⟧): ⟦$2⟧. Purser volgt die nooit. " + ORDINARY],
     ["^code's screen found text in the document that tries to steer its reader \\((.+)\\); .+$", "Purser stopte bij woorden op deze factuur: ⟦$1⟧. Purser volgt die nooit. " + ORDINARY],
@@ -222,6 +223,18 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   "finding.reminder_words": [["^the document mentions a reminder: .+$", "noemt een herinnering: controleer of dit de factuur zelf is voordat er iets betaald wordt"]],
   "finding.sandbox_real_iban": [["^the bank account on this invoice is not one of the published test IBANs: .+$", "dit is een echte bankrekening: gelezen en gecontroleerd, in de pilot nooit betaald"]],
   "finding.sandbox_second_account": [["^beside the test IBAN stands (.+?): .+$", "naast het test-IBAN staat ⟦$1⟧; een testleverancier heeft één rekening, alleen dat IBAN, dus dit wordt nooit betaald"]],
+  "finding.second_look_missing": [
+    ["^a second check of its text gave no result: it could not be reached\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst was niet bereikbaar. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it did not answer in time\\. .+$", "een tweede controle van de tekst gaf geen uitslag: het antwoord kwam niet op tijd. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it was too busy\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst was te druk. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it refused the question\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst weigerde de vraag. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: its answer could not be read\\. .+$", "een tweede controle van de tekst gaf geen uitslag: het antwoord was niet te lezen. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it did not see the whole text\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de dienst zag niet de hele tekst. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: there is no text to send\\. .+$", "een tweede controle van de tekst gaf geen uitslag: er is geen tekst om te sturen. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it was not asked yet\\. .+$", "een tweede controle van de tekst gaf geen uitslag: de vraag is nog niet gesteld. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result: it was not known whether the company reads without AI\\. .+$", "een tweede controle van de tekst gaf geen uitslag: het was niet bekend of het bedrijf zonder AI leest. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+    ["^a second check of its text gave no result.*$", "een tweede controle van de tekst gaf geen uitslag. Iemand leest de factuur zelf voordat er iets betaald wordt"],
+  ],
   "finding.sender_unverified": [["^the e-mail it came in could not be shown to come from its sender \\(([\\s\\S]*)\\): .+$", "de e-mail waarmee hij kwam is niet aantoonbaar van de afzender ($1): iemand vraagt het de leverancier, " + CALL + ", voordat er iets betaald wordt"]],
   "finding.sum_mismatch": [
     ["^the subtotal (\\S+) plus tax (\\S+) is (\\S+), not the total (\\S+)$", "subtotaal $1 plus btw $2 is $3, niet het totaal $4"],

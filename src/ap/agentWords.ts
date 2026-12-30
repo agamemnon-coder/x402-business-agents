@@ -29,6 +29,7 @@ export const FINDING_LINES: Record<string, Words> = {
   no_bank_details: w("the bill names no account to pay to", "op de rekening staat geen rekeningnummer"),
   new_supplier: w("this supplier is not on file yet", "deze leverancier staat nog niet in uw lijst"),
   payee_blocked: w("this supplier is blocked", "deze leverancier is geblokkeerd"),
+  second_look_missing: w("a second check of the text gave no result", "een tweede controle van de tekst gaf geen uitslag"),
   released_file: w("a person let this file in after the file check stopped it", "iemand liet dit bestand binnen nadat de bestandscontrole het tegenhield"),
   sender_unverified: w("the e-mail could not be shown to come from the supplier", "het is niet zeker dat de e-mail van de leverancier komt"),
   unusual_for_supplier: p("this supplier numbers its bills in another way", "deze leverancier nummert zijn rekeningen anders"),
