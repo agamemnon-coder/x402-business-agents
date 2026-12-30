@@ -2,7 +2,7 @@
 // machine's own disk: as two processes that find each other through the folder, as its two containers do; and on a disk that
 // loses commits or locks, which it has to refuse. What it says about the real share only the real share can show.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -62,5 +62,24 @@ describe("the check of the file share", { timeout: 240_000 }, () => {
     const { code, lines } = await run([share(), "--alone"], { CHECK_EXPECTS_NFS: "yes" });
     expect([code, lines.filter((l) => l.ok)]).toEqual([1, []]);
     expect(lines.map((l) => l.why).join()).toMatch(/it is mounted as \w+, not as nfs4/);
+  });
+
+  it("a share that gives up on a write, or keeps its locks to one machine, is refused, and it says how it was mounted", async () => {
+    const at = share(), mounts = join(at, "..", `mounts-${process.pid}`);
+    for (const [options, why] of [["rw,vers=4.1,soft,addr=10.0.1.4", "it is mounted soft: a write that is not answered in time is given up (rw,vers=4.1,soft)"], ["rw,softerr", "is given up (rw,softerr)"], ["rw,hard,local_lock=all", "its locks are kept on this machine only (rw,hard,local_lock=all)"]] as const) {
+      writeFileSync(mounts, `overlay / overlay rw 0 0\nacct.file.invalid:/x ${at} nfs4 ${options} 0 0\n`);
+      const { code, lines } = await run([at, "--alone"], { CHECK_EXPECTS_NFS: "yes", CHECK_MOUNTS: mounts });
+      expect([options, code, lines.some((l) => String(l.why).includes(why)), lines.filter((l) => l.ok)]).toEqual([options, 1, true, []]);
+      expect(JSON.stringify(lines)).not.toMatch(/10\.0\.1\.4|acct/);
+    }
+    // One mounted as it is asked for goes on to the next part.
+    writeFileSync(mounts, `acct.file.invalid:/x ${at} nfs4 rw,vers=4.1,hard,noresvport,local_lock=none 0 0\n`);
+    expect((await run([at, "--alone"], { CHECK_EXPECTS_NFS: "yes", CHECK_MOUNTS: mounts })).lines.find((l) => l.part === "mount")).toMatchObject({ ok: true, type: "nfs4" });
+  }, 120_000);
+
+  it("the server and every job ask Azure for the same mount: one that waits", () => {
+    const shared = readFileSync("infra/azure/shared.bicep", "utf8"), of = (f: string) => readFileSync(`infra/azure/${f}.bicep`, "utf8");
+    expect(/var ledgerVolumes = (.*)/.exec(shared)![1]).toBe("[{ name: 'ledgers', storageType: 'NfsAzureFile', storageName: 'ledgers', mountOptions: 'vers=4.1,hard,noresvport' }]");
+    for (const f of ["app", "jobs"]) { expect([f, of(f).includes("NfsAzureFile"), (of(f).match(/^ +volumes: (?!ledgerVolumes$)/gm) ?? []).length]).toEqual([f, false, 0]); expect(of(f)).toContain("volumes: ledgerVolumes"); }
   });
 });
