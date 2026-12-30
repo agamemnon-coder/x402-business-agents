@@ -64,7 +64,7 @@ ${/** Once after signing in: what the AI can get wrong. It blocks nothing; gone 
 function aiCard(m){
   if(!m.ai_told_due||m.ai_told_due!==AI_T.version||S.via==='starter')return null;
   const b=btn(myw('ai_b'),'primary'),msg=el('div','');msg.setAttribute('role','status');
-  const c=el('div','card ai-told',[el('h2','',myw('ai_h')),el('ul','',AI_T[NL?'nl':'en'].map((s)=>el('li','',s))),el('div','acts',[b]),msg]);c.id='ai-told';
+  const c=el('div','card ai-told',[el('h2','',myw('ai_h')),el('ul','',fid(AI_T[NL?'nl':'en']).map((s)=>el('li','',s))),el('div','acts',[b]),msg]);c.id='ai-told';
   b.onclick=async()=>{b.disabled=true;try{await api('/v1/me/ai-told',{method:'POST',body:{version:AI_T.version}});m.ai_told_due=null;c.replaceChildren(note(myw('ai_ok'),'ok'))}
     catch(e){if(e instanceof Expired)return;b.disabled=false;msg.replaceChildren(note(e.status===409?myw('ai_again'):e.message,'bad'))}};
   return c}

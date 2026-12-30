@@ -101,16 +101,16 @@ function letterOf(m: KeepMailInput, lang: Lang): Letter {
         : { subject: `Purser in ${month}`, title: month.charAt(0).toUpperCase() + month.slice(1), first: "Wat Purser vorige maand betaalde, wat iemand tekende en wat het tegenhield. In het verslag staat elke regel en wie besliste.", facts, names: 206, then, foot: `Het verslag staat bij Verantwoording, Maandverslag. Een eigenaar kan deze mail daar uitzetten.${m.test_money ? ` ${test}` : ""}` };
     }
     case "ending": return en
-      ? { subject: `Your Purser pilot ends on ${dayOf(m.ends, lang)}`, title: "Your pilot ends soon", first: `It runs until ${dayOf(m.ends, lang)}, and until then nothing changes. If you want to go on, ask for more time on the Pilot desk.`,
+      ? { subject: `Your Purser pilot ends on ${dayOf(m.ends, lang)}`, title: "Your pilot ends soon", first: `It runs until ${dayOf(m.ends, lang)}, and until then nothing changes. If you want to go on, ask for more time: open Help, then Report a problem.`,
           then: ["Before it ends, download two things: the report of your month, for whoever decides, and your export, under Settings, Your data."], foot: none }
-      : { subject: `Je Purser-pilot eindigt op ${dayOf(m.ends, lang)}`, title: "Je pilot eindigt bijna", first: `Hij loopt tot ${dayOf(m.ends, lang)} en tot dan verandert er niets. Wil je verder, vraag dan om meer tijd via de Pilotdesk.`,
+      : { subject: `Je Purser-pilot eindigt op ${dayOf(m.ends, lang)}`, title: "Je pilot eindigt bijna", first: `Hij loopt tot ${dayOf(m.ends, lang)} en tot dan verandert er niets. Wil je verder, vraag dan om meer tijd: open Hulp en dan Meld een probleem.`,
           then: ["Download voor die tijd twee dingen: het verslag van je maand, voor wie beslist, en je export, bij Instellingen, Je gegevens."], foot: none };
     case "ended": return en
       ? { subject: "Your Purser pilot has ended", title: "Your pilot has ended", first: `It ended on ${dayOf(m.ends, lang)}. Purser takes in no new invoices and pays nothing more. You can still read everything.`,
-          facts: [["First", "Take your export: Settings, Your data. You may have to keep your books for years; Purser will not."], ["Go on", `Ask for more time on the Pilot desk, before ${dayOf(m.closes, lang)}.`], ["Or stop", `Purser closes your account on ${dayOf(m.closes, lang)} and deletes its data 30 days later.`]],
+          facts: [["First", "Take your export: Settings, Your data. You may have to keep your books for years; Purser will not."], ["Go on", `Ask for more time before ${dayOf(m.closes, lang)}: open Help, then Report a problem.`], ["Or stop", `Purser closes your account on ${dayOf(m.closes, lang)} and deletes its data 30 days later.`]],
           then: [`Afterwards you can check that the data is gone. Keep this address: ${m.receipt}`], foot: none }
       : { subject: "Je Purser-pilot is afgelopen", title: "Je pilot is afgelopen", first: `Hij eindigde op ${dayOf(m.ends, lang)}. Purser neemt geen facturen meer aan en betaalt niets meer. Je kunt alles nog lezen.`,
-          facts: [["Eerst", "Maak je export: Instellingen, Je gegevens. Misschien moet je je boeken jaren bewaren; Purser doet dat niet."], ["Verder", `Vraag om meer tijd via de Pilotdesk, vóór ${dayOf(m.closes, lang)}.`], ["Of stoppen", `Purser sluit je account op ${dayOf(m.closes, lang)} en verwijdert de gegevens 30 dagen later.`]],
+          facts: [["Eerst", "Maak je export: Instellingen, Je gegevens. Misschien moet je je boeken jaren bewaren; Purser doet dat niet."], ["Verder", `Vraag vóór ${dayOf(m.closes, lang)} om meer tijd: open Hulp en dan Meld een probleem.`], ["Of stoppen", `Purser sluit je account op ${dayOf(m.closes, lang)} en verwijdert de gegevens 30 dagen later.`]],
           then: [`Daarna kun je controleren dat de gegevens weg zijn. Bewaar dit adres: ${m.receipt}`], foot: none };
   }
 }

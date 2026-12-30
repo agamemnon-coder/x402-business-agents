@@ -48,7 +48,7 @@ function partCss(rules){
 ${/* The end of a file: its rules, its views, then it counts as in. */""}
 function partIn(id,rules,views){partCss(rules);Object.assign(PART_VIEW,views);PART_IN.add(id)}
 ${/* The words only late files say: in the page's one catalogue before the file's own code runs. */""}
-const partWords=(m)=>{Object.assign(L.m,m)};
+const partWords=(m)=>{Object.assign(L.m,fid(m))};
 ${/* Whether a file of this page is gone from the server: Purser was renewed since this tab was opened. */""}
 async function partGone(name){for(const id of PARTS.views[name]||[])if(!PART_IN.has(id)){try{if((await fetch(PARTS.files[id][0],{cache:'no-store',signal:AbortSignal.timeout(5000)})).status===404)return true}catch(e){}}return false}
 function partFailed(gone){const w=PARTS.words,b=btn(gone?w.again:w.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();

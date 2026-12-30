@@ -98,7 +98,7 @@ ${/** The line under the terms of such a payment, where the others name their ba
 const obHow=()=>{const p=el('p','fine',obw('how'));p.id='pay-bank';return p};
 ${/** The other way to pay a bill that is ready: only where the engine could (euro), and asked for by who files payments. */ ""}
 function obOffer(i,act,go){
-  const box=el('div','ob-offer');box.id='own-bank-pay';if(String(i.currency)!=='EUR')return null;
+  const box=el('div','ob-offer');box.id='own-bank-pay';${/* A practice invoice, or the practice copy of one's own, is paid with test money: no bank account is asked for beside it. */""}if(String(i.currency)!=='EUR'||i.practice||i.practice_copy)return null;
   engineCall('/v1/engine/own-account',{bg:true}).then((r)=>{const a=r.account||{};
     if(!a.set){const l=el('a','',obw('pay_set'));l.href='#/settings?at=own-bank';box.replaceChildren(el('p','fine',obw('pay_need')),l);return}
     const b=btn(obw('pay'),'','landmark');b.dataset.act='own_bank';act(b,go);box.replaceChildren(b,el('p','fine',obw('pay_s',{last4:a.iban_last4||''})))},()=>undefined);

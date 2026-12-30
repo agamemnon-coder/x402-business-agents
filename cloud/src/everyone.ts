@@ -21,7 +21,7 @@ export const EVERYONE_WORDS = {
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
     press_none: "This press signed nothing.", file_batch: "Another account is on file for {name}. Do not sign this batch.", file_stops_batch: "It stops at {time}.", file_stops: "It stops at {time}.", file_batch_then: "After that you can file the others again.", file_one: "Another account is on file for {name}. Do not sign this.", file_one_then: "This invoice asks for a different account: call the supplier on a number you already have and ask for a new invoice.", undrawn: "This batch is not shown on the page, so nothing is signed. Reload the page and look at it first.", file_open: "Open this supplier", batch_one: "You sign 1 payment.", batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
-    other_way: "No Face ID? Your device then asks for a fingerprint or its PIN. Another phone or a security key works too, once it holds your passkey.",
+    other_face: "No Face ID? Your device then asks for a fingerprint or its PIN. ", other_way: "Another phone or a security key works too, once it holds your passkey.",
     easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
   },
   nl: {
@@ -30,7 +30,7 @@ export const EVERYONE_WORDS = {
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
     press_none: "Met deze druk is niets getekend.", file_batch: "Voor {name} is een ander rekeningnummer bekend. Teken deze batch niet.", file_stops_batch: "Hij stopt om {time}.", file_stops: "Het stopt om {time}.", file_batch_then: "Daarna kun je de andere opnieuw indienen.", file_one: "Voor {name} is een ander rekeningnummer bekend. Teken dit niet.", file_one_then: "Op deze factuur staat een andere rekening: bel de leverancier op een nummer dat je al hebt en vraag om een nieuwe factuur.", undrawn: "Deze batch staat niet op de pagina, dus er is niets getekend. Laad de pagina opnieuw en bekijk hem eerst.", file_open: "Open deze leverancier", batch_one: "Je tekent 1 betaling.", batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
-    other_way: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
+    other_face: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. ", other_way: "Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
     easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}", acts: "Wat je kunt doen",
   },
 } as const;
@@ -172,7 +172,8 @@ const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)retur
 ${/* "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it. */""}
 const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{1,4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{1,4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
-const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
+${/* On the console the button itself says what this device asks for (fid, ./console.ts): then nothing about Face ID under it. */""}
+const otherWay=()=>evEl('p','fine ev-other',(typeof fid==='function'&&/Android|Windows/.test(navigator.userAgent)?'':evw('other_face'))+evw('other_way'));
 ${/* The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read. */""}
 const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file'),t=e.querySelector('.bt-take');if(t)t.before(s);else e.append(s);return s});
 function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error',short:evw('file_error'),say:evw('file_error')};if(!x)return s.remove();

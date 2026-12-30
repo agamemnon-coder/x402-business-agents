@@ -22,14 +22,14 @@ export const OWN_COPY = {
   en: {
     money: "No. I can only read: I can't pay, approve, sign or change a limit. You do that yourself: open the invoice under Invoices, check it, and sign with Face ID, your fingerprint or your PIN.",
     rules: "No. I only answer questions about your own company and about Purser, and I never show another company's data.",
-    unknown: "I can't answer that. I can tell you what waits for you, what is held and why, what you spent at a supplier, your VAT and your limit, and how Purser works. To ask a person, open Help, then Pilot desk.",
+    unknown: "I can't answer that. I can tell you what waits for you, what is held and why, what you spent at a supplier, your VAT and your limit, and how Purser works. To ask a person, open Help, then Report a problem.",
     off: "Ask Purser is switched off for your company. An owner can switch it on again in Settings.",
     unread: "I couldn't read your records just now. Nothing changed. Try again in a minute.",
   },
   nl: {
     money: "Nee. Ik kan alleen lezen: ik kan niet betalen, goedkeuren, tekenen of een limiet veranderen. Dat doe je zelf: open de factuur bij Facturen, controleer hem en teken met Face ID, je vingerafdruk of je pincode.",
     rules: "Nee. Ik beantwoord alleen vragen over je eigen bedrijf en over Purser, en ik laat nooit gegevens van een ander bedrijf zien.",
-    unknown: "Dat kan ik niet beantwoorden. Ik kan wel zeggen wat er op je wacht, wat wordt vastgehouden en waarom, wat je bij een leverancier uitgaf, je btw en je limiet, en hoe Purser werkt. Liever een mens? Open Hulp en dan Pilotdesk.",
+    unknown: "Dat kan ik niet beantwoorden. Ik kan wel zeggen wat er op je wacht, wat wordt vastgehouden en waarom, wat je bij een leverancier uitgaf, je btw en je limiet, en hoe Purser werkt. Liever een mens? Open Hulp en dan Meld een probleem.",
     off: "Vraag Purser staat uit voor je bedrijf. Een eigenaar kan het bij Instellingen weer aanzetten.",
     unread: "Ik kon je gegevens nu niet lezen. Er is niets veranderd. Probeer het over een minuut opnieuw.",
   },
