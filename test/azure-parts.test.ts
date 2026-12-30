@@ -406,6 +406,11 @@ describe("one list for the deployment, the server and the page", { timeout: 60_0
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 
+  it("what each part's template gives out is handed on to the server: a part that is made and paid for, and that the server does not know of, would do nothing and say nothing", () => {
+    const t = text("parts.bicep"), handed = t.slice(t.indexOf("\noutput settings array"), t.indexOf("\n@description", t.indexOf("\noutput settings array")));
+    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.endpoint)`));
+  });
+
   it("the page has every part, in this order, with its words, its price and its own page; and one command for every provider", () => {
     const page = readFileSync("docs/azure.md", "utf8"), rows = [...page.matchAll(/^\| \d+ \| \[`(\w+)`\]\(\.\.\/infra\/azure\/([^)]+)\) \| ([^|]+) \| ([^|]+) \|/gm)].map((m) => m.slice(1, 5));
     expect(rows).toEqual(LIST.parts.map((p) => [p.name, p.page, p.what, price(p)]));
