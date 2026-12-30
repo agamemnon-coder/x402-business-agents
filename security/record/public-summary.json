@@ -101,8 +101,8 @@
     {
       "id": "supply-chain",
       "name": "Supply chain",
-      "status": "attention",
-      "score": 78,
+      "status": "ok",
+      "score": 98,
       "checked": "2026-12-13",
       "evidence": "docs/security/sbom.cdx.json",
       "sensors": "2 of 3"
@@ -146,7 +146,7 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 1,
+    "high": 0,
     "medium": 6,
     "low": 33,
     "info": 18

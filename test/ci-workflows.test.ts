@@ -96,9 +96,9 @@ describe("the README's offline check on Windows", () => {
     expect(win).toContain("runs-on: windows-latest");
     expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval",
       // Purser on one's own computer, installed as docs/local.md says: a plain npm ci wants Visual Studio on Windows.
-      "npm ci --ignore-scripts", "npx vitest run test/local-start.test.ts"]);
+      ...["windows", "macos"].flatMap(() => ["npm ci --ignore-scripts", "npx vitest run test/local-start.test.ts"])]);
     // On a Mac too (P18-023), under its own name: the required check keeps the name verify-windows.
-    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"], ["local", "${{ matrix.os }}"]]);
+    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"], ["local-windows", "windows-latest"], ["local-macos", "macos-latest"]]);
     expect(read("README.md")).toContain("npm run verify-approval");
     expect(read("docs/local.md").match(/npm ci(?! --ignore-scripts)/)).toBeNull();
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
@@ -527,7 +527,7 @@ describe("every checkout and every Linux job", () => {
     for (const f of workflows) {
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
     }
-    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos", "windows.yml local"]);
+    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos", "windows.yml local-windows", "windows.yml local-macos"]);
   });
 });
 
