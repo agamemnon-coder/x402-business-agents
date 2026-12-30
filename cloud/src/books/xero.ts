@@ -23,7 +23,8 @@
 //   bill's number is not unique in Xero (two suppliers may use the same one), so the supplier is compared here.
 //   A contact named that does not exist yet is made by Xero. TaxType is left to the account's default tax rate unless
 //   the company named its own for the VAT code, and TaxAmount carries Purser's VAT (Xero takes an override of its own calculation); the draft is for a person to check.
-//   GET https://api.xero.com/connections: the organisations a token may call (tenantId, authEventId).
+//   GET https://api.xero.com/connections: the organisations a token may call (id, tenantId, authEventId); DELETE
+//        https://api.xero.com/connections/{connectionId} ends one of them.
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
@@ -39,19 +40,39 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Bills per push: one request each, or two after a lost answer: under Xero's 60 calls a minute per organisation. */
 export const XERO_PUSH_MAX = 25;
 
+interface XeroConnection { id: string; tenantId: string; tenantType?: unknown; authEventId?: unknown; updatedDateUtc?: unknown }
+/** Every connection of the person this token is of to Purser's app (GET /connections); null: Xero did not say. */
+async function connectionsAt(f: typeof fetch, token: string): Promise<XeroConnection[] | null> {
+  const res = await f(`${API}/connections`, { method: "GET", headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const list: unknown = res?.ok ? await res.json().catch(() => null) : null;
+  return Array.isArray(list) ? list as XeroConnection[] : null;
+}
+
 /** The organisation a fresh token was issued for: the connection of this consent (authEventId), else the newest one. */
 export async function xeroTenantOf(f: typeof fetch, token: string): Promise<string | null> {
-  let res: Response;
-  try { res = await f(`${API}/connections`, { method: "GET", headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); } catch { return null; }
-  if (!res.ok) return null;
-  const list = (await res.json().catch(() => [])) as { tenantId?: unknown; tenantType?: unknown; authEventId?: unknown; updatedDateUtc?: unknown }[];
-  if (!Array.isArray(list)) return null;
-  const orgs = list.filter((c) => typeof c.tenantId === "string" && GUID.test(c.tenantId) && (c.tenantType === undefined || c.tenantType === "ORGANISATION"));
+  const orgs = ((await connectionsAt(f, token)) ?? []).filter((c) => typeof c.tenantId === "string" && GUID.test(c.tenantId) && (c.tenantType === undefined || c.tenantType === "ORGANISATION"));
   let event: unknown = null;
   try { event = (JSON.parse(new TextDecoder().decode(fromB64(token.split(".")[1] ?? ""))) as { authentication_event_id?: unknown }).authentication_event_id; } catch { event = null; }
   const mine = orgs.find((c) => typeof event === "string" && c.authEventId === event);
   const newest = [...orgs].sort((x, y) => String(y.updatedDateUtc ?? "").localeCompare(String(x.updatedDateUtc ?? "")))[0];
-  return ((mine ?? newest)?.tenantId as string | undefined) ?? null;
+  return (mine ?? newest)?.tenantId ?? null;
+}
+
+/**
+ * Ends one organisation's connection to Purser and leaves the person's others (developer.xero.com, "Managing Connections",
+ * read 30 Dec 2026: DELETE https://api.xero.com/connections/{connectionId}, the id from GET /connections). Then asks what this
+ * login still has with Purser: "last" when nothing, "others" when something, null when Xero did not end it or did not say.
+ * Only that something is left is used, never which organisation.
+ */
+export async function endXeroConnection(f: typeof fetch, token: string, org: string): Promise<"last" | "others" | null> {
+  let list = await connectionsAt(f, token);
+  for (const c of list?.filter((x) => x.tenantId === org) ?? []) {
+    if (typeof c.id !== "string" || !GUID.test(c.id)) return null;
+    const res = await f(`${API}/connections/${c.id}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (!res?.ok) return null;
+    list = await connectionsAt(f, token);
+  }
+  return !list || list.some((x) => x.tenantId === org) ? null : list.length ? "others" : "last";
 }
 
 const clean = (s: string, n = 200) => [...s].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? " " : ch)).join("").replace(/ +/g, " ").trim().slice(0, n);

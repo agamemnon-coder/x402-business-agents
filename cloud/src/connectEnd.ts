@@ -3,9 +3,15 @@
 // kept for KEEP_DAYS, sealed for this one use, and asked with again by itself (the Worker's cron) until the provider
 // confirms or the days are over; then it is deleted. What is left to do stands on the accounts page until then.
 //
+// Xero is asked in another way: revoking a token there removes every connection of the person who gave it, and a bookkeeper
+// connects several companies with one login. So only this organisation's connection is ended (./books/xero.ts
+// endXeroConnection), and the token is revoked only when Xero says that this login has no other left. While it does not say,
+// nothing is revoked, and the page says how a person removes the app.
+//
 // Nothing else can use what is kept: it is in a table of its own that no other code reads, and it is sealed with a field
 // name of its own ("revoke"), so put back in a connection it does not open as that connection's token (./sealed.ts aadOf).
-import { OAUTH_PROVIDERS, revokeToken, type OAuthProviderName } from "../../src/lib/oauth.js";
+import { OAUTH_PROVIDERS, OAuthRefused, refreshTokens, revokeToken, type OAuthProviderName } from "../../src/lib/oauth.js";
+import { endXeroConnection } from "./books/xero.js";
 import { ringOf, seal, unseal, type ConnectEnv } from "./connect.js";
 import { logEvent } from "./log.js";
 import { aadOf } from "./sealed.js";
@@ -21,17 +27,17 @@ const A_RUN = 10;
 /** The next try: after 5 minutes, then four times as long each time, once a day at most. */
 const nextAfter = (tries: number) => Math.min(FIRST_MS * 4 ** tries, DAY_MS);
 
-interface Kept { tenant_id: string; provider: OAuthProviderName; token_sealed: string; tries: number; next_at: number; keep_until: number; since: string }
+interface Kept { tenant_id: string; provider: OAuthProviderName; account_ref: string | null; token_sealed: string; tries: number; next_at: number; keep_until: number; since: string }
 type Stmt = { sql: string; params: SqlValue[] };
 
 /** The row that keeps what is needed to ask again; without a token (it did not open) only that a person has to do it. */
-export async function keepToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, token: string | null, now: Date): Promise<Stmt> {
+export async function keepToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, account: string | null, token: string | null, now: Date): Promise<Stmt> {
   const sealed = token === null ? null : await seal(sql, await ringOf(env), tenantId, token, aadOf(tenantId, provider, "revoke")).catch(() => null);
   const iso = now.toISOString();
   return {
-    sql: `INSERT INTO oauth_revocations (tenant_id, provider, token_sealed, tries, next_at, keep_until, since, given_up_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)
-      ON CONFLICT (tenant_id, provider) DO UPDATE SET token_sealed = excluded.token_sealed, tries = 0, next_at = excluded.next_at, keep_until = excluded.keep_until, since = excluded.since, given_up_at = excluded.given_up_at`,
-    params: [tenantId, provider, sealed, now.getTime() + FIRST_MS, now.getTime() + KEEP_DAYS * DAY_MS, iso, sealed === null ? iso : null],
+    sql: `INSERT INTO oauth_revocations (tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since, given_up_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
+      ON CONFLICT (tenant_id, provider) DO UPDATE SET account_ref = excluded.account_ref, token_sealed = excluded.token_sealed, tries = 0, next_at = excluded.next_at, keep_until = excluded.keep_until, since = excluded.since, given_up_at = excluded.given_up_at`,
+    params: [tenantId, provider, account, sealed, now.getTime() + FIRST_MS, now.getTime() + KEEP_DAYS * DAY_MS, iso, sealed === null ? iso : null],
   };
 }
 
@@ -59,26 +65,48 @@ export async function endLeftConnections(sql: Sql, env: ConnectEnv | undefined, 
   await sql.run("DELETE FROM oauth_revocations WHERE given_up_at < ?", [new Date(ms - SAY_DAYS * DAY_MS).toISOString()]);
   if (!env) return out;
   const away = new Set<string>();
-  for (const r of await sql.all<Kept>("SELECT tenant_id, provider, token_sealed, tries, next_at, keep_until, since FROM oauth_revocations WHERE token_sealed IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?", [ms, A_RUN])) {
+  for (const r of await sql.all<Kept>("SELECT tenant_id, provider, account_ref, token_sealed, tries, next_at, keep_until, since FROM oauth_revocations WHERE token_sealed IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?", [ms, A_RUN])) {
     if (away.has(r.provider)) continue;
-    // Not while the company makes this connection again: the provider may end every connection of the person who asks.
+    // Not while the company makes this connection again: asking now could end the new one.
     const claimed = await sql.run(`UPDATE oauth_revocations SET tries = tries + 1, next_at = ? WHERE tenant_id = ? AND provider = ? AND next_at = ? AND token_sealed = ?
       AND NOT EXISTS (SELECT 1 FROM oauth_states s WHERE s.tenant_id = oauth_revocations.tenant_id AND s.provider = oauth_revocations.provider AND s.expires_at > ?)`,
     [ms + nextAfter(r.tries + 1), r.tenant_id, r.provider, r.next_at, r.token_sealed, ms]);
     if (claimed.changes !== 1) continue;
     out.asked++;
-    const done = await askToEnd(sql, env, r.tenant_id, r.provider, r.token_sealed);
-    if (done) { await nothingToEnd(sql, r.tenant_id, r.provider); out.ended++; } else away.add(r.provider);
+    const how = await askToEnd(sql, env, r.tenant_id, r.provider, now), done = how === "ended";
+    if (done) out.ended++; else if (how === "never") out.given_up++; else away.add(r.provider);
     logEvent(done ? "info" : "warn", "oauth_end_asked_again", { tenant: r.tenant_id, provider: r.provider, done, tries: r.tries + 1 }, now);
   }
   return out;
 }
 
-/** Asks the provider with what is kept. False for any other answer than its confirmation, and when the token does not open now. */
-async function askToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, sealed: string): Promise<boolean> {
-  const client = env.clients[provider];
-  if (!client) return false;
+/**
+ * Asks the provider with what is kept, and writes down what came of it. "ended": it confirmed, and the row is gone. "later": no
+ * confirmation; the row stands and is asked with again. "never": the token is dead there or does not open, so no more asking
+ * helps; it goes, and the page says what a person can do. Used by the disconnect itself and by the cron.
+ */
+export async function askToEnd(sql: Sql, env: ConnectEnv, tenantId: string, provider: OAuthProviderName, now: Date): Promise<"ended" | "later" | "never"> {
+  const p = OAUTH_PROVIDERS[provider], client = env.clients[provider], aad = aadOf(tenantId, provider, "revoke");
+  const kept = await sql.first<Pick<Kept, "account_ref"> & { token_sealed: string | null }>("SELECT account_ref, token_sealed FROM oauth_revocations WHERE tenant_id = ? AND provider = ?", [tenantId, provider]);
+  if (!kept?.token_sealed) return "never";
+  if (!client) return "later";
   try {
-    return await revokeToken(env.fetch, OAUTH_PROVIDERS[provider], client, await unseal(sql, await ringOf(env), tenantId, sealed, aadOf(tenantId, provider, "revoke")));
-  } catch { return false; }
+    const ring = await ringOf(env);
+    let token = await unseal(sql, ring, tenantId, kept.token_sealed, aad), done = false;
+    if (provider === "xero") {
+      const t = await refreshTokens(env.fetch, p, client, token);
+      // Xero gives a new refresh token with each use and ends the one before half an hour later: kept before anything else.
+      token = t.refreshToken ?? token;
+      await sql.run("UPDATE oauth_revocations SET token_sealed = ? WHERE tenant_id = ? AND provider = ? AND token_sealed = ?", [await seal(sql, ring, tenantId, token, aad), tenantId, provider, kept.token_sealed]);
+      const left = kept.account_ref ? await endXeroConnection(env.fetch, t.accessToken, kept.account_ref) : null;
+      done = left === "others" || (left === "last" && await revokeToken(env.fetch, p, client, token));
+    } else done = await revokeToken(env.fetch, p, client, token);
+    if (!done) return "later";
+    await nothingToEnd(sql, tenantId, provider);
+    return "ended";
+  } catch (e) {
+    if (!(e instanceof OAuthRefused && e.permanent)) return "later";
+    await sql.run("UPDATE oauth_revocations SET token_sealed = NULL, given_up_at = ? WHERE tenant_id = ? AND provider = ? AND token_sealed IS NOT NULL", [now.toISOString(), tenantId, provider]);
+    return "never";
+  }
 }

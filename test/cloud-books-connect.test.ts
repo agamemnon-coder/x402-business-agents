@@ -27,6 +27,7 @@ class Fakes {
   refresh = new Map<string, { provider: string; org: string }>();
   access = new Map<string, string>();
   revoked: string[] = [];
+  ended: string[] = [];
   bills: { org: string; token: string; idem: string; body: { Invoices: Record<string, unknown>[] } }[] = [];
   calls: { url: string; auth: string; form: Record<string, string> }[] = [];
   issue(provider: string, url: string, org: string) { const code = `code-${++this.n}`; this.codes.set(code, { provider, org, challenge: new URL(url).searchParams.get("code_challenge") }); return code; }
@@ -60,9 +61,11 @@ class Fakes {
     if (url === OAUTH_PROVIDERS.quickbooks.revokeUrl) { this.revoked.push((JSON.parse(String(init?.body)) as { token: string }).token); return json(200, {}); }
     if (url === "https://identity.xero.com/connect/revocation") { this.revoked.push(form.token!); return json(200, {}); }
     const token = (h.get("authorization") ?? "").replace(/^Bearer /, "");
-    if (url === "https://api.xero.com/connections") {
+    if (url.startsWith("https://api.xero.com/connections")) {
       const org = this.access.get(token);
-      return org ? json(200, [{ id: "conn-1", tenantId: org, tenantType: "ORGANISATION", tenantName: "Org", updatedDateUtc: "2026-11-08T12:00:00" }]) : json(401, {});
+      if (org && init?.method === "DELETE") { this.ended.push(org); return new Response(null, { status: 204 }); }
+      if (org && this.ended.includes(org)) return json(200, []);
+      return org ? json(200, [{ id: "cccccccc-0000-4000-8000-000000000001", tenantId: org, tenantType: "ORGANISATION", tenantName: "Org", updatedDateUtc: "2026-11-08T12:00:00" }]) : json(401, {});
     }
     if (url.startsWith("https://api.xero.com/api.xro/2.0/Invoices")) {
       const org = h.get("xero-tenant-id") ?? "";
@@ -203,7 +206,7 @@ describe("each company connects its own Xero", () => {
     expect((await c.req("POST", "/v1/connect/xero/bills", { key: b.session, body: {} })).status).toBe(404);
   });
 
-  it("refreshes a token near its end (rotating the refresh token), and disconnecting revokes it at Xero", async () => {
+  it("refreshes a token near its end (rotating the refresh token), and disconnecting ends the organisation's connection at Xero and, as its login's last, revokes it", async () => {
     await connect(a, "xero", ORG_A);
     const start = c.clock.now;
     expect((await cloudToken(a, "xero")).access_token).toBe("xero-access-2");
@@ -212,7 +215,9 @@ describe("each company connects its own Xero", () => {
     c.clock.now = start;
     const off = await c.req("DELETE", "/v1/connect/xero", { key: a.session });
     expect(off.json).toMatchObject({ disconnected: true, revoked_at_provider: true });
-    expect(f.revoked).toEqual(["xero-refresh-3"]);
+    expect(f.ended).toEqual([ORG_A]);
+    expect(f.revoked).toEqual(["xero-refresh-4"]);
+    f.ended = [];
     await expect(cloudToken(a, "xero")).rejects.toMatchObject({ status: 404 });
     // And it can be connected again.
     expect((await connect(a, "xero", ORG_A)).status).toBe(201);

@@ -27,7 +27,7 @@ beforeEach(async () => {
     if (answers === "nothing") throw new TypeError("network");
     return new Response("{}", { status: answers });
   };
-  c.env.connect = { tokenKey: TOKEN_KEY, fetch: f, clients: { airwallex: app("airwallex"), moneybird: app("moneybird"), xero: app("xero"), exact: app("exact") } };
+  c.env.connect = { tokenKey: TOKEN_KEY, fetch: f, clients: { airwallex: app("airwallex"), moneybird: app("moneybird"), xero: app("xero"), quickbooks: app("quickbooks"), exact: app("exact") } };
   a = await c.tenant("company-a");
   b = await c.tenant("company-b");
 });
@@ -49,13 +49,13 @@ const kept = () => c.env.sql.all<{ tenant_id: string; provider: string; token_se
 
 describe("a disconnect the provider does not confirm", () => {
   it("ends in Purser at once, is asked again by itself, and is gone from the page once the provider confirms", async () => {
-    await connected(a, "xero");
-    const r = await off(a, "xero");
+    await connected(a, "moneybird");
+    const r = await off(a, "moneybird");
     expect(r.json).toMatchObject({ disconnected: true, revoked_at_provider: false });
-    expect(r.json.note).toMatch(/asks again by itself for 7 days.*remove Purser in Xero's settings/);
-    await expect(accessToken(c.env.sql, a.id, "xero", c.env.connect!, c.clock.now)).rejects.toMatchObject({ status: 404 });
-    expect(await seen(a, "xero")).toMatchObject({ status: "disconnected", at_provider: { state: "trying", until: new Date(c.clock.now.getTime() + KEEP_DAYS * DAY).toISOString() } });
-    expect(((await c.req("GET", "/v1/connections/mine", { key: a.session })).json.items as { id: string }[]).find((x) => x.id === "xero")).toMatchObject({ status: "not_connected", ending: "trying" });
+    expect(r.json.note).toMatch(/asks again by itself for 7 days.*remove Purser in Moneybird's settings/);
+    await expect(accessToken(c.env.sql, a.id, "moneybird", c.env.connect!, c.clock.now)).rejects.toMatchObject({ status: 404 });
+    expect(await seen(a, "moneybird")).toMatchObject({ status: "disconnected", at_provider: { state: "trying", until: new Date(c.clock.now.getTime() + KEEP_DAYS * DAY).toISOString() } });
+    expect(((await c.req("GET", "/v1/connections/mine", { key: a.session })).json.items as { id: string }[]).find((x) => x.id === "moneybird")).toMatchObject({ status: "not_connected", ending: "trying" });
     // Sealed, and in no answer.
     const [row] = await kept();
     expect(row!.token_sealed).toMatch(/^v4\./);
@@ -70,10 +70,10 @@ describe("a disconnect the provider does not confirm", () => {
     later(15 * MIN);
     answers = 200;
     expect(await run()).toEqual({ asked: 1, ended: 1, given_up: 0 });
-    expect(asked.map((x) => x.token)).toEqual(Array(3).fill(`${a.id}-xero-refresh`));
-    expect(new Set(asked.map((x) => x.url))).toEqual(new Set([OAUTH_PROVIDERS.xero.revokeUrl]));
+    expect(asked.map((x) => x.token)).toEqual(Array(3).fill(`${a.id}-moneybird-refresh`));
+    expect(new Set(asked.map((x) => x.url))).toEqual(new Set([OAUTH_PROVIDERS.moneybird.revokeUrl]));
     expect(await kept()).toEqual([]);
-    expect((await seen(a, "xero")).at_provider).toBeNull();
+    expect((await seen(a, "moneybird")).at_provider).toBeNull();
   });
 
   it("confirmed at once leaves nothing behind", async () => {
@@ -116,13 +116,13 @@ describe("a disconnect the provider does not confirm", () => {
 
 describe("what is kept", () => {
   it("opens for nothing else: put back in the connection, or in another company's, it is refused", async () => {
-    await connected(a, "xero"); await connected(b, "xero");
-    await off(a, "xero");
+    await connected(a, "moneybird"); await connected(b, "moneybird");
+    await off(a, "moneybird");
     const sealed = (await kept())[0]!.token_sealed!;
-    await connected(a, "xero");
+    await connected(a, "moneybird");
     for (const [t, column] of [[a, "access_sealed"], [b, "access_sealed"]] as const) {
-      await c.env.sql.run(`UPDATE books_connections SET ${column} = ? WHERE tenant_id = ?`, [sealed, t.id]);
-      await expect(accessToken(c.env.sql, t.id, "xero", c.env.connect!, c.clock.now)).rejects.toMatchObject({ status: 409 });
+      await c.env.sql.run(`UPDATE oauth_connections SET ${column} = ? WHERE tenant_id = ?`, [sealed, t.id]);
+      await expect(accessToken(c.env.sql, t.id, "moneybird", c.env.connect!, c.clock.now)).rejects.toMatchObject({ status: 409 });
     }
     // The other company's row with it asks nothing either: it does not open there.
     asked = [];
@@ -133,11 +133,11 @@ describe("what is kept", () => {
   });
 
   it("is one company's alone: the other sees and ends nothing of it", async () => {
-    await connected(a, "xero"); await connected(b, "xero");
-    await off(a, "xero");
-    expect((await seen(b, "xero"))).toMatchObject({ status: "connected", at_provider: null });
+    await connected(a, "moneybird"); await connected(b, "moneybird");
+    await off(a, "moneybird");
+    expect((await seen(b, "moneybird"))).toMatchObject({ status: "connected", at_provider: null });
     answers = 200;
-    await off(b, "xero");
+    await off(b, "moneybird");
     expect((await kept()).map((x) => x.tenant_id)).toEqual([a.id]);
   });
 
@@ -159,8 +159,8 @@ describe("what is kept", () => {
   });
 
   it("is claimed before it is asked with: a second run at the same moment asks nothing", async () => {
-    await connected(a, "xero");
-    await off(a, "xero");
+    await connected(a, "moneybird");
+    await off(a, "moneybird");
     later(5 * MIN);
     asked = [];
     const [x, y] = await Promise.all([run(), run()]);
@@ -169,26 +169,26 @@ describe("what is kept", () => {
   });
 
   it("a provider that is away is asked once a run, whoever waits for it", async () => {
-    for (const t of [a, b]) { await connected(t, "xero"); await off(t, "xero"); }
-    await connected(a, "moneybird"); await off(a, "moneybird");
+    for (const t of [a, b]) { await connected(t, "moneybird"); await off(t, "moneybird"); }
+    await connected(a, "quickbooks"); await off(a, "quickbooks");
     later(5 * MIN);
     asked = [];
     expect((await run()).asked).toBe(2);
-    expect(asked.map((x) => x.url).sort()).toEqual([OAUTH_PROVIDERS.xero.revokeUrl, OAUTH_PROVIDERS.moneybird.revokeUrl].sort());
+    expect(asked.map((x) => x.url).sort()).toEqual([OAUTH_PROVIDERS.quickbooks.revokeUrl, OAUTH_PROVIDERS.moneybird.revokeUrl].sort());
   });
 
   it("a token that does not open leaves only what a person can do", async () => {
-    await connected(a, "xero");
-    await c.env.sql.run("UPDATE books_connections SET refresh_sealed = 'v4.broken' WHERE tenant_id = ?", [a.id]);
-    expect((await disconnect(c.env.sql, a.id, "xero", c.env.connect!, c.clock.now)).note).toMatch(/did not confirm it: also remove Purser in Xero's settings/);
+    await connected(a, "moneybird");
+    await c.env.sql.run("UPDATE oauth_connections SET refresh_sealed = 'v4.broken' WHERE tenant_id = ?", [a.id]);
+    expect((await disconnect(c.env.sql, a.id, "moneybird", c.env.connect!, c.clock.now)).note).toMatch(/did not confirm it: also remove Purser in Moneybird's settings/);
     expect(asked).toEqual([]);
     expect(await kept()).toMatchObject([{ token_sealed: null }]);
-    expect((await seen(a, "xero")).at_provider).toMatchObject({ state: "given_up" });
+    expect((await seen(a, "moneybird")).at_provider).toMatchObject({ state: "given_up" });
   });
 
   it("goes with the company, and its data key stays while it is there", async () => {
-    await connected(a, "xero");
-    await off(a, "xero");
+    await connected(a, "moneybird");
+    await off(a, "moneybird");
     await resealAll(c.env.sql, c.clock.now);
     later(5 * MIN);
     asked = [];
@@ -197,5 +197,91 @@ describe("what is kept", () => {
     const { closeTenant } = await import("../cloud/src/privacy.js");
     await closeTenant(c.env.sql, a.id, c.clock.now);
     expect(await kept()).toEqual([]);
+  });
+});
+
+describe("Xero: one login, several organisations", () => {
+  const ORG = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`, ID = (n: number) => `cccccccc-0000-4000-8000-00000000000${n}`;
+  /** What the bookkeeper's login has with Purser at Xero, the calls it got, and what fails. */
+  let left: { id: string; tenantId: string }[], did: string[], fails: Set<string>, last: string, n: number;
+  beforeEach(() => {
+    left = [1, 2].map((x) => ({ id: ID(x), tenantId: ORG(x) })); did = []; fails = new Set(); n = 0;
+    c.env.connect!.fetch = async (input, init) => {
+      const url = String(input), method = init?.method ?? "GET", form = new URLSearchParams(typeof init?.body === "string" ? init.body : ""), json = (status: number, b: unknown) => new Response(status === 204 ? null : JSON.stringify(b), { status });
+      const what = url === OAUTH_PROVIDERS.xero.tokenUrl ? "refresh" : url === OAUTH_PROVIDERS.xero.revokeUrl ? "revoke" : method === "DELETE" ? "delete" : "list";
+      did.push(what === "delete" ? `delete ${url.split("/").at(-1)}` : what === "revoke" ? `revoke ${form.get("token")}` : what);
+      if (fails.has(what)) return what === "refresh" && fails.has("dead") ? json(400, { error: "invalid_grant" }) : json(503, {});
+      if (what === "refresh") { last = form.get("refresh_token")!; n++; return json(200, { access_token: `at-${n}`, refresh_token: `rt-${n}`, expires_in: 1800 }); }
+      if (what === "list") return json(200, left);
+      if (what === "revoke") { left = []; return json(200, {}); }
+      expect(url).toMatch(/^https:\/\/api\.xero\.com\/connections\//);
+      left = left.filter((x) => !url.endsWith(x.id));
+      return json(204, null);
+    };
+  });
+  const joined = async (t: TestTenant, org: number) => { await connected(t, "xero"); await c.env.sql.run("UPDATE books_connections SET account_ref = ? WHERE tenant_id = ?", [ORG(org), t.id]); };
+
+  it("ends only this organisation's connection; the login's other one stays and its token is not revoked", async () => {
+    await joined(a, 1); await joined(b, 2);
+    expect((await off(a, "xero")).json).toEqual({ disconnected: true, revoked_at_provider: true, note: null });
+    expect(did).toEqual(["refresh", "list", `delete ${ID(1)}`, "list"]);
+    expect(left).toEqual([{ id: ID(2), tenantId: ORG(2) }]);
+    expect(await kept()).toEqual([]);
+    expect((await seen(b, "xero")).status).toBe("connected");
+  });
+
+  it("the login's last one: ended, and then its token is revoked, the newest one", async () => {
+    left = left.slice(0, 1);
+    await joined(a, 1);
+    expect((await off(a, "xero")).json).toMatchObject({ revoked_at_provider: true });
+    expect(did).toEqual(["refresh", "list", `delete ${ID(1)}`, "list", "revoke rt-1"]);
+  });
+
+  it("already removed at Xero: nothing is deleted, and nothing revoked while others stand", async () => {
+    left = left.slice(1);
+    await joined(a, 1);
+    expect((await off(a, "xero")).json).toMatchObject({ revoked_at_provider: true });
+    expect(did).toEqual(["refresh", "list"]);
+  });
+
+  it("while Xero does not say what else the login has, nothing is revoked; the page says how a person removes the app, and a retry follows the same rule", async () => {
+    await joined(a, 1);
+    for (const f of ["list", "delete", "refresh"]) {
+      fails = new Set([f]); did = [];
+      if (f === "list") expect((await off(a, "xero")).json.note).toMatch(/asks again by itself.*remove Purser in Xero's settings/);
+      else { later(DAY); expect(await run()).toMatchObject({ asked: 1, ended: 0, given_up: 0 }); }
+      expect(did.some((x) => x.startsWith("revoke"))).toBe(false);
+      expect((await seen(a, "xero")).at_provider).toMatchObject({ state: "trying" });
+    }
+    // Each try used the refresh token Xero gave last, never one it had replaced.
+    fails = new Set(); did = [];
+    later(DAY);
+    expect(await run()).toEqual({ asked: 1, ended: 1, given_up: 0 });
+    expect(last).toBe("rt-2");
+    expect(did.some((x) => x.startsWith("revoke"))).toBe(false);
+    expect(left).toEqual([{ id: ID(2), tenantId: ORG(2) }]);
+  });
+
+  it("ended, and then the login's last look fails: not revoked, and asked again", async () => {
+    left = left.slice(0, 1);
+    await joined(a, 1);
+    const f = c.env.connect!.fetch;
+    c.env.connect!.fetch = async (u, i) => { if (did.some((x) => x.startsWith("delete"))) fails.add("list"); return f(u, i); };
+    expect((await off(a, "xero")).json).toMatchObject({ revoked_at_provider: false });
+    expect(did.at(-1)).toBe("list");
+    c.env.connect!.fetch = f; fails.clear();
+    later(5 * MIN);
+    expect(await run()).toMatchObject({ ended: 1 });
+    expect(did.at(-1)).toBe("revoke rt-2");
+  });
+
+  it("a login Xero knows no more cannot be asked with: said at once, with what a person can do", async () => {
+    await joined(a, 1);
+    fails = new Set(["refresh", "dead"]);
+    expect((await off(a, "xero")).json.note).toMatch(/did not confirm it: also remove Purser in Xero's settings/);
+    expect(await kept()).toMatchObject([{ token_sealed: null }]);
+    expect((await seen(a, "xero")).at_provider).toMatchObject({ state: "given_up" });
+    later(DAY);
+    expect((await run()).asked).toBe(0);
   });
 });

@@ -18,8 +18,8 @@ import { hmacHex } from "./hmacHex.js";
 import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
-import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
-import { KEEP_DAYS, keepToEnd, leftAtProvider, nothingToEnd, type AtProvider } from "./connectEnd.js";
+import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, isRunnerProvider, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
+import { askToEnd, KEEP_DAYS, keepToEnd, leftAtProvider, nothingToEnd, type AtProvider } from "./connectEnd.js";
 import { NOT_OFFERED } from "./connectWords.js";
 import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
@@ -334,20 +334,18 @@ export async function runnerToken(sql: Sql, tenantId: string, provider: OAuthPro
 /**
  * Disconnects: the connection ends in Purser at once and its tokens go, in one write with what is needed to ask the
  * provider again (./connectEnd.ts), so a stop half way loses nothing. Then the provider is asked to end it too, where it
- * documents an endpoint: Moneybird, Xero and Intuit do (one call ends both tokens). Airwallex and Exact document none for
- * apps: the owner also removes Purser there (the answer and the page say so).
+ * documents an endpoint: Moneybird and Intuit end this connection by its token, Xero by its organisation. Airwallex and
+ * Exact document none for apps: the owner also removes Purser there (the answer and the page say so).
  */
 export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): Promise<{ disconnected: boolean; revoked_at_provider: boolean; note: string | null }> {
   // Works even when the provider's application is no longer configured: then only Purser's side ends now.
-  const client = env.clients[provider];
   const r = await rowOf(sql, tenantId, provider);
   if (!r || r.status !== "connected") return { disconnected: false, revoked_at_provider: false, note: null };
   const p = OAUTH_PROVIDERS[provider], sealedToken = r.refresh_sealed ?? r.access_sealed;
   // A token that does not open here (the company's own key refuses) can't ask for anything: then only the page says what to do.
   const token = p.revokeUrl && sealedToken ? await ringOf(env).then((key) => unseal(sql, key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"))).catch(() => null) : null;
-  await sql.batch([endStatement(tenantId, provider, "owner", now), ...(p.revokeUrl ? [await keepToEnd(sql, env, tenantId, provider, token, now)] : [])]);
-  const revoked = client && token !== null ? await revokeToken(env.fetch, p, client, token).catch(() => false) : false;
-  if (revoked) await nothingToEnd(sql, tenantId, provider);
+  await sql.batch([endStatement(tenantId, provider, "owner", now), ...(p.revokeUrl ? [await keepToEnd(sql, env, tenantId, provider, r.account_ref, token, now)] : [])]);
+  const revoked = p.revokeUrl !== null && token !== null && (await askToEnd(sql, env, tenantId, provider, now)) === "ended";
   logEvent("info", "oauth_disconnected", { tenant: tenantId, provider, revoked }, now);
   const names: Record<OAuthProviderName, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks", exact: "Exact Online" };
   const left = revoked ? null : (await leftAtProvider(sql, tenantId, provider, { reason: "owner", at: now.toISOString() }, now))?.state;
