@@ -20,11 +20,12 @@ yours stands for is **missing**, not filled in.
 A bill goes into the files from its **booked lines**, one row per line. The VAT rate is the one of the line's VAT code;
 it is never worked out by dividing VAT by net. A bill is left out as a whole, and stands on the list with the reason, when
 
-- a line has no VAT code (for example 9% and 21% on one line), or the lines are not the bill's total to the cent;
+- a line has no VAT code (for example 9% and 21% on one line), or the lines are not the bill's total to the cent (`sum`);
 - your list has no VAT code, or no account, for one a line uses.
 
 The export answers with `x-purser-left-out` (how many) and `x-purser-needs-code` (which of Purser's codes). A bill that is
-not in the books yet, because a check holds it, is in neither: there is nothing booked to hand over.
+not in the books yet, because a check holds it, is in neither: there is nothing booked to hand over. `x-purser-not-in-file` names
+both, and everything else a file leaves out ([connections.md](connections.md#accounting-exports-format-exports)).
 
 ## Change booking
 
@@ -83,14 +84,14 @@ Read on 22 December 2026. None of these files was imported in a real administrat
 
 | Package | What its own page says | What Purser writes |
 |---|---|---|
-| Exact Online | The *Inkoopboekingen* template has 31 columns. In its own example row `Bedrag` is with VAT (365.33, of which 58.33 VAT at 19%). `Code` is your own supplier code. | `exact/bills`, one row per booked line, `Bedrag` with VAT. `Dagboek: Code` and `Code` stay empty: fill them in first. |
+| Exact Online | The *Inkoopboekingen* template has 31 columns. In its own example row `Bedrag` is with VAT (365.33, of which 58.33 VAT at 19%). `Code` is your own supplier code. | `exact/bills`, one row per booked line, `Bedrag` with VAT. `Dagboek: Code` and `Code` are asked once in Purser and filled in ([connections.md](connections.md#accounting-exports-format-exports)). |
 | Twinfield | An Excel template for purchase bookings (page updated 15 October 2026): first a row for the creditor with your supplier code, then net rows with `Btwcode`. No column may be removed. | No file of its own. Use **Booked lines · CSV** (`lines/bills`). |
 | SnelStart 12 | A CSV of bookings (`FldDagboek`, `FldGrootboeknummer`, `FldRelatiecode` …) with your own supplier code required; their helpdesk does not support it, and SnelStart Web does not have it. | No file of its own, same reason. |
-| Moneybird | A purchase invoice comes in as a UBL file, uploaded or mailed (page of 6 November 2025). | None yet. |
+| Moneybird | A purchase invoice comes in as a UBL file, uploaded or mailed (page of 6 November 2025, read again 30 December 2026). | A UBL file per invoice and credit note, with the supplier's PDF ([ubl-for-bookkeeping.md](integrations/ubl-for-bookkeeping.md)). |
 | Yuki | Now called Nmbrs Accounting (page of 7 December 2026): purchase invoices go in through its web service, as XML. | None yet. |
 
-Twinfield and SnelStart need your supplier's code in their own books, which Purser does not hold; an invented one would
-book the bill on another supplier. The plain file has every booked line with your codes, for an import you map yourself.
+Twinfield and SnelStart need your supplier's code in their own books. Purser never invents one, which would book the bill on
+another supplier; the codes you filled in stand in the plain file's `Supplier code`. The plain file has every booked line with your codes, for an import you map yourself.
 
 **Not verified:** whether Exact always reads `Bedrag` as an amount with VAT (only its example row shows it); whether
 Twinfield takes this as CSV; any file import with ledger codes for Moneybird or Yuki (no page of theirs describes one).
@@ -104,5 +105,6 @@ Twinfield takes this as CSV; any file import with ledger codes for Moneybird or 
 - Foreign VAT is booked to be reclaimed from that country. There is no code yet that makes it part of the cost.
 - A supplier's next bill follows the account a person chose in Purser's chart, not yet your own account beneath it, nor
   `P21N` or `P9N`: those are chosen per bill.
-- Credit notes are in the journals, not in the bills files, and their booking is not changed here.
+- A credit note a person accepted is booked and goes along in the bills files with a minus; its booking is changed here like a
+  bill's. One nobody accepted is in no ledger and no file. QuickBooks' file takes none ([connections.md](connections.md#accounting-exports-format-exports)).
 - The journals written by a self-hosted runner's own CSV sink get no row for a changed booking.

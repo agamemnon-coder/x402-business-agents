@@ -1,5 +1,5 @@
 // What is left out of a list, as the company reads it (24 Dec 2026; cloud/src/console.ts): the send to Xero
-// names the bills that are still held, as the files do, in English and Dutch; and a file asked for twice says it once;
+// names the bills that are still held, as the files do, in English and Dutch; a file is made on its own page;
 // a figure made of the newest invoices only says so. The
 // page's own script over faked answers; nothing reaches the network.
 import { describe, expect, it } from "vitest";
@@ -20,13 +20,11 @@ async function screen(lang: "en" | "nl", one: string | null, pushed: Record<stri
     if (p === "/v1/connect") return ok({ switched_on: true, connections: [XERO] });
     if (p === "/v1/connections") return ok(connectionsCatalogue("https://app.example.invalid"));
     if (m === "POST" && p === "/v1/connect/xero/bills") return ok({ organisation: "o", status: "draft", pushed: [{ invoice_id: "AP-0100" }], already: 0, failed: [], remaining: 0, held: [], ...pushed });
-    if (p.startsWith("/v1/export/csv/")) return { ...ok({}), headers: { "x-purser-not-in-file": JSON.stringify({ held: { n: 1, ids: ["AP-0002"] } }) } };
     return no(404, "none");
   }, { lang });
   await f(null, one); await settle();
   return view();
 }
-const count = (n: FakeElement, words: string) => n.textContent.split(words).length - 1;
 
 describe("sending bills to Xero", () => {
   it("names the bills that are still held and so were not sent, in both languages", async () => {
@@ -69,8 +67,10 @@ describe("figures of more than one read gives", () => {
 });
 
 describe("a file for the books, from the overview", () => {
-  it("asked for twice, what it leaves out is said once", async () => {
-    const page = await screen("en", null), file = () => tags(page, "button").find((b) => b.textContent.includes("CSV"));
-    for (let n = 0; n < 2; n++) { await press(file()); expect(count(page, "Not in this file, because they are still stopped: 1 (AP-0002)")).toBe(1); }
+  it("leads to the page where it is made, which knows what an earlier one held", async () => {
+    for (const [lang, words] of [["en", "Make a file"], ["nl", "Maak een bestand"]] as const) {
+      const links = tags(await screen(lang, null), "a").filter((a) => a.textContent.includes(words)).map((a) => String((a as unknown as { href: string }).href));
+      expect(links.sort()).toEqual(["#/books/files?f=exact", "#/books/files?f=quickbooks", "#/books/files?f=xero"]);
+    }
   }, 60_000);
 });

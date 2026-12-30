@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![512 tables, each once, by protection level](../assets/badges/tables-512_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 281 tables](../assets/badges/Restricted-281_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![514 tables, each once, by protection level](../assets/badges/tables-514_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 281 tables](../assets/badges/Restricted-281_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 197 tables](../assets/badges/Internal-197_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 281
-  "Internal" : 195
+  "Internal" : 197
   "Secret" : 36
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 512 tables, each named once; Restricted 281, Internal 195, Secret 36; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 514 tables, each named once; Restricted 281, Internal 197, Secret 36; none Public.</sub>
 
 ### Secret
 
@@ -168,6 +168,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `bank_statements`, `bank_statement_entries` | Restricted | `iban_last4`, `iban_sha256`, `amount_cents`, `expected_amount_cents`, `remittance` | camt.053 reconciliation (src/payouts/statementRecon.ts): a bank statement imported (its hash, message id, the own account's last four, who imported it: a user or key id) and each of its lines matched to a bank file payout or flagged (the EndToEndId, the amount booked and the amount signed, the counterparty's last four and the SHA-256 of its account, the remittance text as the bank gave it, the outcome); no full IBAN; runner SQLite, engine DO, kept with the books |
 | `ap_booking_changes` | Restricted | `before_json`, `coding_json`, `changed_by`, `reason` | Each change of how a bill is booked (src/ap/changeBooking.ts): the lines before and after, who, when and why; append-only; runner SQLite, engine DO, kept with the books |
 | `book_codes` | Internal | `name` | The company's own ledger accounts, cost centres and VAT codes, their names, and which of Purser's codes each stands for (cloud/src/bookCodes.ts), and who last changed them (an id); D1 (cloud) |
+| `book_export_codes` | Internal | `name` | The code of a journal and of each supplier in the company's own bookkeeping package (cloud/src/bookFiles.ts), with the supplier's name, and who last changed it (an id); D1 (cloud) |
+| `book_exports` | Internal | `by_user` | The files made for the bookkeeping package (cloud/src/bookFiles.ts): who, when, which package and period, the ids of what was in it and the file's SHA-256, never the file; D1 (cloud) |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
 | `headless_auditor_links` | Internal | `label`, `created_by` | Headless Purser: an auditor's read-only link (its label and end; the token is never stored); D1 (cloud) |

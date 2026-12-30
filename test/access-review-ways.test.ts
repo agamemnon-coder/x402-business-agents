@@ -178,6 +178,8 @@ const LEFT_OUT: Record<string, string> = {
     "finder_answers", "incident_entries", "mail_ends", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_answers", "note_answers", "own_read_consents", "pilot_next"].map((t) => [t, OWN])),
   cfo_old_passkeys: "a CFO's passkey an owner removed: it signs nobody in and approves nothing, it only stops what takes the CFO's place (cloud/src/cfoStop.ts)",
   book_codes: SETTING,
+  book_export_codes: SETTING,
+  book_exports: "which files were made for the bookkeeping package, by whom: a record, it opens nothing (cloud/src/bookFiles.ts)",
   headless_delegation_proofs: "the signature under a delegation, which is listed: public data that opens nothing",
   pilot_leak_contacts: "whom Purser calls when the company's data may have leaked: a person does, and nothing is sent there by itself",
 };

@@ -78,6 +78,7 @@ ${/**
  */ ""}
 function fixPlace(mine,may){const x=mine&&mine.fix;if(!x)return null;
   if(!x.can)return x.first&&may&&FX_W.en['first_'+x.first]?'first':null;
+  if(cnIn(mine))return may?'quiet':null;
   return x.unread||['needs_review','blocked'].includes(mine.status)?may||x.unread||x.times.length?'card':null:may?'quiet':null}
 ${/** The line under the invoice: the way into the form, or what comes first. */ ""}
 function fixLine(i,mine,o){const at=fixPlace(mine,o.may);return at==='quiet'?fixCard(i,mine,{...o,quiet:true}):at==='first'?el('p','fine fx-first',fxw('first_'+mine.fix.first)):null}

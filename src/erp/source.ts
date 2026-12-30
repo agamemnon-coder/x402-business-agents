@@ -94,7 +94,8 @@ export function ledgerItems(db: DB): SyncItem[] {
     const cents = toCents(r.amount);
     const a = inbox.get(r.invoice_no);
     if (a) {
-      if (a.status === "rejected" || !bookable(a)) continue;
+      // A credit note is money back: it never goes out as a purchase, also when it stands in the books.
+      if (a.status === "rejected" || a.doc_kind === "credit_note" || !bookable(a)) continue;
       const vat = apVat(a);
       const stored = storedPdf(db, a.doc_sha256);
       items.push({ kind: "invoice", object: {

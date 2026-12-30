@@ -108,6 +108,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
 | Keep the company's own ledger accounts, cost centres and VAT codes (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes` | yes | yes | no | yes | no | yes | none (session only) |
 | Bring those codes as a CSV from the company's package (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes/import` | yes | yes | no | yes | no | yes | none (session only) |
+| Make a file for the company's bookkeeping package, and so say what was handed over (a signed-in person; a key is refused; 30 Dec) | `POST /v1/books/files` | yes | yes | no | yes | no | yes | none (session only) |
+| Keep what that package calls its journals and suppliers (a signed-in person; a key is refused; 30 Dec) | `POST /v1/books/files/codes` | yes | yes | no | yes | no | yes | none (session only) |
 | Change how a bill is booked: account, cost centre, VAT code; never an amount, a payee, an approval or a payment (a signed-in person; a key is refused; 22 Dec) | `POST /v1/engine/invoices/{id}/booking` | yes | yes | no | yes | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
@@ -191,6 +193,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a bill was already paid another way (Purser never pays a closed bill; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere` | yes | yes | no | no | no | yes | none (session only) |
 | Open such a bill again (the CFO then signs its payment whatever its amount; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere/reopen` | yes | yes | no | no | no | yes | none (session only) |
+| Accept a credit note that was checked with its supplier (it is booked; nothing is paid and no payment changes; 30 Dec) | `POST /v1/engine/invoices/{id}/accept-credit` | yes | yes | no | no | no | yes | none (session only) |
 | See which mails brought no invoice (24 Dec) | `GET /v1/mail/no-invoice` | yes | yes | no | no | no | yes | none (session only) |
 | Read one of those mails: sender, subject, files and links (24 Dec) | `GET /v1/mail/{id}/summary` | yes | yes | no | no | no | yes | none (session only) |
 | Say what such a mail was (24 Dec) | `POST /v1/mail/{id}/settle` | yes | yes | no | no | no | yes | none (session only) |

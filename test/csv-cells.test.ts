@@ -50,7 +50,7 @@ describe("one cell guard for every CSV export", () => {
     const posting = { entry: "E-1", date: "2026-11-02", account: "4000", account_name: "x", debit_cents: 12_100, credit_cents: 0, currency: "EUR", cost_centre: "", ref: "=1+1", description: evil, proof: "" } as unknown as Posting;
     const files = {
       xero: await billsCsv(db, "xero", null, null), quickbooks: await billsCsv(db, "quickbooks", null, null), exact: await billsCsv(db, "exact", null, null),
-      journals_xero: await journalsCsv(db, "xero", null, null), journals_exact: await journalsCsv(db, "exact", null, null),
+      journals_xero: await journalsCsv(db, "xero", null, null, "in"), journals_exact: await journalsCsv(db, "exact", null, null, "in"),
       gl: journalCsv([line], [{ name: "x", value: () => evil }]), books: booksCsv([posting]),
       access: accessReviewCsv({ keys: [], agents: [], links: [], outlets: [], receivers: [], people: [{ id: "u", person: evil, role: "viewer", created: "2026-11-02", last_sign_in: null, passkeys: 1, status: "active", linked_accounts: [], credentials: [], linked: [] }] }, null, "x"),
     };

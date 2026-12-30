@@ -169,9 +169,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // And the same day: 14.06 MB. The hook for a second check of an invoice's text (src/ap/textOpinion.ts), which no Worker names anybody for, and the
   // words of its hold in two languages: 14,737,850 bytes, about 5 KB over 14.05. The compressed limit stays.
   // 30 December 2026: 14.07 MB. A batch whose draft was left at Airwallex is finished by the hourly look (src/executors/batchDrafts.ts): 14,746,155 bytes.
-  it("stays under 14.07 MB, and under 4.59 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // The same day: 14.13 MB and 4.62 MiB, were 14.07 and 4.59. The files for the bookkeeping, where nothing goes in twice, and what a package needs for them; a credit note
+  // that a person accepts; a booked bill as a UBL file (cloud/src/bookFiles.ts, bookUbl.ts, two screens in two languages): 14,805,136 bytes, 4,831,701 gzipped, 59 KB and 23 KB more.
+  it("stays under 14.13 MB, and under 4.62 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.07 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.59 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.13 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.62 * 1024 * 1024);
   });
 });

@@ -13,6 +13,8 @@
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
+import { BOOK_FILES_NL } from "./consoleBookFiles.js";
+import { CREDIT_NL } from "./consoleCredit.js";
 import { NO_DECISION, NO_PROPOSAL } from "../../src/lib/noProposal.js";
 import { ORDERS_NL } from "./consoleOrders.js";
 import { ACCOUNT_DIFFERS_NL } from "./consoleBatchOut.js";
@@ -352,7 +354,7 @@ const ASK_NL = "(Jouw pilot in het menu, dan Meld een probleem)";
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
-  ...BOOK_CODES_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
+  ...BOOK_CODES_NL, ...BOOK_FILES_NL, ...CREDIT_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.

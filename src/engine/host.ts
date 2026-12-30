@@ -33,6 +33,7 @@ import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
+import { acceptCreditNote, creditCounts, creditUnverified } from "../ap/credits.js";
 import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
@@ -613,7 +614,8 @@ export interface InvoiceView {
   /** 24 Dec 2026: whether a person closed it as paid another way, and whether they can (src/ap/paidElsewhere.ts). */
   outside?: OutsideView;
   /** 22 Dec 2026: a credit note, and the number of the invoice it credits ("" when it names none). Its amounts are money owed back: shown and added as a minus, never paid. */
-  credit_note?: { of: string };
+  /** accepted: when a person accepted it (src/ap/credits.ts); can: whether a person can accept it now. */
+  credit_note?: { of: string; accepted: string | null; can: boolean };
   /**
    * 22 Dec 2026 (src/ap/correct.ts): what a person may do about the reading, and did. can: it may be corrected now; unread:
    * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
@@ -1485,7 +1487,7 @@ export class EngineHost {
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(inv.status === "needs_vendor" && !inv.unopened ? { new_supplier: this.newSupplierOf(inv, held) } : {}),
       ...(this.deps.sandbox && !inv.unopened && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
-      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "", accepted: creditCounts(inv) ? inv.credit_accepted_at : null, can: creditUnverified(inv) && !inv.unopened } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
       ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),
@@ -4147,6 +4149,8 @@ export class EngineHost {
       try {
         const next = await rejectApInvoice(db, inv.id, a.reason, {}, this.now());
         audit(db, "human", "ap.do_not_pay", inv.id, { by: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
+        // A credit note that stood in the books is out of them with the same press, not at some next sync.
+        if (inv.credit_accepted_at) await this.settle(null);
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
@@ -4192,6 +4196,22 @@ export class EngineHost {
     });
   }
 
+  /**
+   * A person accepts a credit note they checked with its supplier (src/ap/credits.ts): it goes into the books and is set
+   * against what that supplier is owed. It pays nothing and changes no payment. Refusing one is doNotPay, like any document.
+   */
+  acceptCredit(a: { person: string; invoice_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, inv = apInvoice(db, a.invoice_id);
+      if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no such invoice in this company" };
+      try {
+        const next = acceptCreditNote(db, inv.id, a.person, a.note, this.now());
+        await this.settle(null);
+        return { ok: true as const, invoice: this.view(next), already: !!inv.credit_accepted_at };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
   /** A person who does the books changes a bill's account, cost centre and VAT code (src/ap/changeBooking.ts); then the books follow. */
   changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[]; from_bill?: boolean }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
     return this.act(async () => {
@@ -4207,7 +4227,7 @@ export class EngineHost {
   booking(a: { invoice_id: string }): BookingView | null {
     const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
     if (!inv) return null;
-    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
+    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
   }
 
   /** A person closes a bill as paid another way, or opens it again (src/ap/paidElsewhere.ts). Neither pays anything. */

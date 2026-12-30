@@ -256,7 +256,7 @@ function invoiceDoc(i,entries){
   ${/* The cost lines (accounts 4 to 9) on either side: a credit note books them as credits, shown as a minus. */""}
   const lines=accrual?accrual.lines.filter((l)=>/^[4-9]/.test(l.account)):[];
   const tb=el('tbody','');const lab=(td,l)=>{td.dataset.l=l;return td};
-  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.own_account||l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',mc(l.currency,sg*((l.debit_cents||l.credit_cents)-(/^P(9|21)N$/.test(l.vat_code||'')?l.vat_cents||0:0)))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?mc(l.currency,sg*l.vat_cents):'–'),t('cs.inv.vat_amt'))]))}
+  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.own_account||l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',mc(l.currency,sg*((l.debit_cents||l.credit_cents)-(/^P(9|21)N$/.test(l.vat_code||'')?Math.abs(l.vat_cents||0):0)))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?mc(l.currency,sg*Math.abs(l.vat_cents)):'–'),t('cs.inv.vat_amt'))]))}
   else tb.append(el('tr','',[el('td','',[el('span','',t('cs.inv.whole')),el('span','sub',entries===null?t('loading'):entries.length?t('cs.inv.as_read'):t('cs.inv.not_booked'))]),lab(el('td','r num',m1(r.subtotal)),t('cs.inv.net')),lab(el('td','r num',m1(r.tax)),t('cs.inv.vat_amt'))]));
   const tot=el('dl','totals',[el('dt','',t('dt.subtotal')),el('dd','num',m1(r.subtotal)),el('dt','',t('dt.vat')),el('dd','num',m1(r.tax)),el('dt','grand',t('dt.total')),el('dd','grand num',m1(r.total||i.total))]);
   const meta=(k,v)=>v?el('div','',[el('span','',k),el('b','',v)]):null;
@@ -345,21 +345,23 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   ${/* Held for its account: the call, and its note (./consoleBillCall.ts). An earlier "that is not our account" goes first, for everyone. */""}
   const denied=mine?billDenied(mine.account_denied,id,{vendor:mine.vendor,owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via&&!!(eng&&eng.my_passkey)}):null,call=mine&&mine.hold&&mine.hold.next==='callback'&&who.kind==='session'&&!who.demo&&who.scopes.some((s)=>CB_WORK.includes(s))?billCallAt(id,{owner:who.scopes.includes('admin'),key:!!(eng&&eng.my_passkey),may:who.scopes.includes('approve')||who.scopes.includes('admin'),own:!!ownSays(mine)}):null;
   ${/* What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page. */""}
-  const ways=mine?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread}):null;
+  ${/* A credit note is no bill to pay or to hold: one question of its own (./consoleCredit.ts), in place of the ways out of a hold. */""}
+  const credit=mine?creditCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread}):null;
+  const ways=mine&&!credit?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread}):null;
   const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
   ${/* Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard). */""}
   const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
   const fs=i.findings||[],shut=openHold(i,mine,req);const fl=el('ul','findings');
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(shut){if(!fs.length||req&&(req.supplier_collects||req.payee_frozen))fl.append(el('li','review',[ic('triangle-alert'),el('span','',(req&&req.supplier_collects?tcw('c_debit'):req&&req.payee_frozen?tcw('c_frozen'):heldWhy(i))+'.')]))}else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   ${/* What holds it stands in the card on top: here only what that card does not say. */""}
-  const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=ownFindings(i).filter((f)=>!told.has(f.code+'\n'+f.detail)&&!(f.code==='new_supplier'&&newSup(mine)));
+  const told=new Set((ways||credit)&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=ownFindings(i).filter((f)=>!told.has(f.code+'\n'+f.detail)&&!(f.code==='new_supplier'&&newSup(mine)));
   const quoted=new Set(ways&&mine.hold?mine.hold.reasons.map(waysQuote).filter(Boolean):[]);
   for(const f of more){const m=RES[f.level]||['circle-minus',f.level],q=waysQuote(f);fl.append(el('li',f.level,[ic(m[0]),findLine(quoted.has(q)?{...f,detail:NL?'':f.detail.split(': "'+q+'"').join('')}:f,m[1])]))}
-  const checks=(ways||more.length<fs.length)&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
+  const checks=(ways||credit||more.length<fs.length)&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if((ways||credit)&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
   ${/* How it is booked, and "Change booking" for whoever does the books (./consoleBookCodes.ts). */""}
-  const booked=el('div','bk-at');booked.hidden=true;bookingCard(id,again).then((c)=>{if(c){booked.replaceChildren(c);booked.hidden=false}}).catch(()=>{});
+  const booked=el('div','bk-at');booked.hidden=true;(isCn(i)&&!cnIn(i)?Promise.resolve(null):bookingCard(id,again)).then((c)=>{if(c){booked.replaceChildren(c);booked.hidden=false}}).catch(()=>{});
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
   const besides=!!ways&&waysFixed(mine.hold),fresh=newSup(mine);
   ${/* Paid by card, direct debit or from the firm's own bank (./consolePaidElsewhere.ts): closes the bill, never pays it. */""}
@@ -373,7 +375,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   ${/* What a person changed is compared with the document: the card that asks for it stands beside the page as it came in. */""}
   const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held()&&!shut;
-  stack=el('div','stack'+(pay||proof||besides||own||out?'':' later'),[besides?ways:null,own,closed?out:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,fresh?ways:null,closed?null:out,pay?noteAt:null,proof,whyBad?whyEl:null,clean||own?null:checks,booked,pay||proof||own||out||['paid','paid_elsewhere','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
+  stack=el('div','stack'+(pay||proof||besides||own||out||credit?'':' later'),[besides?ways:null,credit,own,closed?out:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,fresh?ways:null,closed?null:out,pay?noteAt:null,proof,whyBad?whyEl:null,clean||own?null:checks,booked,pay||proof||own||out||credit||['paid','paid_elsewhere','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
@@ -386,7 +388,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   readJournal();tellWhy();drawNote().then(()=>{if(live())redraw()}).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));
-  await thread();
+  ${/* The six steps are a payment's; a credit note has none. */""}
+  if(!isCn(i))await thread();
 }
 
 ${/* --- Tokenisation (14 Nov, Max: "an intensive upgrade") ---------------------------------------------------------------

@@ -11,7 +11,7 @@
 // same key with a version suffix. The ledger never loses or doubles a movement, and never changes a posted entry.
 
 import { journal } from "../accounting/gl.js";
-import { accrualEntries, accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, seededSettlementEntries } from "../ap/books.js";
+import { accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, purchaseEntries, seededSettlementEntries } from "../ap/books.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { openingLines } from "../accounting/books.js";
@@ -24,6 +24,9 @@ export const FEED_ACTOR = "purser-feed";
 
 const cents = (amount: string) => (amount.startsWith("-") ? -toCents(amount.slice(1)) : toCents(amount));
 const VERSION = /@v(\d+)$/;
+
+/** A purchase's line as a credit note's: the sides change, and its VAT counts the other way in the VAT overview (as in reverseEntry). */
+const turned = ({ debit, credit, ...l }: LineInput): LineInput => ({ ...l, ...(debit ? { credit: debit } : { debit: credit! }), ...(l.vat_cents === undefined ? {} : { vat_cents: -l.vat_cents }) });
 
 /** What identifies the source line: never its date. A card charge by card, moment and amount, not its transaction id. */
 function identityOf(db: DB, l: { source: string; ref: string; gl_account: string; bank_account: string; currency: string }): string {
@@ -117,14 +120,16 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   // owes itself, so the VAT overview counts it in its rubric and in 5b); a line without a VAT code carries none.
   // A bill a person once booked by hand is compared to the last detail, also when that booking no longer stands (a correction
   // of the reading ended it): the account it had must leave the ledger, even where the amounts stayed the same.
+  // A credit note a person accepted is the same posting the other way round, under the same kind of key: one that is refused
+  // or corrected afterwards is taken back like any bill.
   const rebooked = changedByHand(db);
-  for (const inv of hasAp(db) ? apInvoices(db).filter((i) => i.doc_kind !== "credit_note" && bookable(i)) : []) {
+  for (const inv of hasAp(db) ? apInvoices(db).filter(bookable) : []) {
     const key = ledgerInvoiceNo(inv.invoice_no, inv.vendor);
     const locked = inv.proposal_id ? signedTermsRefusal(db, inv.proposal_id, { amount_cents: toCents(inv.total), currency: inv.currency }) : null;
     if (locked) { refusals.set(inv.proposal_id!, locked); held.add(`ap-accrual|${inv.id}`); continue; }
     // Its reading does not open now, so neither does its supplier's VAT number: what is posted stands, what is not waits.
     if (inv.unopened) { held.add(`ap-accrual|${inv.id}`).add(`ap-seeded-paid|${inv.id}`); continue; }
-    const es = accrualEntries(inv);
+    const es = purchaseEntries(inv), note = inv.doc_kind === "credit_note";
     const coded = codedAccrual(inv);
     // Input VAT (1510), or a German supplier's VAT on its own account (1515, src/ap/books.ts accrualEntries).
     const vat = es.find((e) => e.account === AP_ACCOUNTS.inputVat || e.account === AP_ACCOUNTS.foreignVat);
@@ -137,10 +142,10 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
       const base: LineInput = { account: e.account, currency: e.currency, ...(debit ? { debit } : { credit }), party: inv.vendor, memo: e.memo };
       if (coded && e.account !== "2100") return { ...base, ...(e.cost_centre ? { cost_centre: e.cost_centre } : {}), ...(e.vat_code ? { vat_code: e.vat_code, vat_cents: e.vat_cents ?? 0 } : {}), ...(e.own_account ? { own_account: e.own_account } : {}) };
       if (!coded && e === net) return { ...base, ...(inv.cost_centre ? { cost_centre: inv.cost_centre } : {}), ...(code ? { vat_code: code, vat_cents: toCents(vat!.debit) } : {}) };
-      if (e.account === "2100") return { ...base, doc_ref: key, ...(inv.due_date ? { due_date: inv.due_date } : {}) };
+      if (e.account === "2100") return { ...base, doc_ref: key, ...(inv.due_date && !note ? { due_date: inv.due_date } : {}) };
       return base;
-    });
-    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
+    }).map((l) => (note ? turned(l) : l));
+    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: note ? `${inv.vendor} credit note ${inv.invoice_no} (accepted)` : `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
     // Seeded as paid with no payout (a test company's history, simulated): settled against equity, so 2100 does not stay open.
     // A bill a person closed as paid another way (src/ap/paidElsewhere.ts) is settled the same way; opening it again reverses it.
     const away = elsewhereEntries(db, inv);
