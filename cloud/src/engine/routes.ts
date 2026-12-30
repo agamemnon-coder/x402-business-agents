@@ -645,8 +645,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
         else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }
-        // Filed. Who may not ask for a sync (the clerk) gets it here, as after a correction; its failure never unsays the filing.
-        const s = r.kind === "duplicate_document" || c.caller!.scopes.has("admin") ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
+        // Filed. The lists and the invoice's own page read the cloud's copy, so it is synced here for whoever sent it in, as after a
+        // correction: a page that leads on to the invoice at once (#/own) found none before (30 Dec 2026). Its failure never unsays the filing.
+        const s = r.kind === "duplicate_document" ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
         // What the file says besides what it shows (src/lib/hiddenData.ts): the kinds, to who sent it in, never the data.
         const hidden = r.kind === "duplicate_document" ? null : hiddenNotice(bytes);
         return json(200, { ...r, ...(s?.error ? { error: s.error } : {}), ...(hidden ? { hidden } : {}) });
