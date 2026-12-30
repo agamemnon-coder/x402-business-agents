@@ -10,7 +10,8 @@
 //                   For a day's proof --payment takes its ref (log-...)
 //   --dossier       the payment's dossier as JSON (GET /v1/engine/proposals/{id}/dossier): that answer as it came, or the dossier alone. A
 //                   file with anything beside it, a second dossier say, is not compared. Its exact terms, the passkey signatures that
-//                   approved them, the ids, amount, currency and status of its payouts and its invoice files are compared, and the
+//                   approved them (none, where Purser's code approved it within a limit that nobody signed: the answer says so), the ids,
+//                   amount, currency and status of the payouts it lists and its invoice files are compared, and the
 //                   payment at its head has to be the one in those terms. Nothing else in it is compared: npm run dossier -- --verify
 //                   checks the dossier itself, and takes it alone. A day's proof has none, so it is never more than not known here
 //   the token       of somebody with the role Reader in the ledger, to read its list: whether this entry is the first about that payment.

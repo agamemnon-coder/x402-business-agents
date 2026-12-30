@@ -3,7 +3,7 @@
 // does not wait for the ledger; after days, and a restart, the books still say the same; and one amount, one invoice file or one row of the log changed on
 // the disk is not verified. The ledger is a stand-in (./support/fakeLedger.ts). Test money only; no network.
 import Database from "better-sqlite3";
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -170,6 +170,23 @@ describe("a payment the CFO signed", { timeout: 120_000 }, () => {
     const r = (await (await on(await start(dir))).check(CO, signed.proposal.id, CO))!;
     expect(r.steps.filter((s) => s.ok !== true).map((s) => `${s.what} ${s.ok}`)).toEqual(["books false"]);
     expect(r.verdict).toBe("not_verified");
+  });
+
+  it.each([
+    ["of another invoice, with this payment's own approval", (db: Database.Database) => {
+      db.exec("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) SELECT 'X-2', vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status FROM invoices LIMIT 1");
+      db.exec("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) SELECT 'tr_second', 'req_second', 'X-2', '9850.00', currency, method, fee_estimate, 'PAID', approval_sha256, updated_at FROM transfers");
+    }],
+    ["of the very same invoice, cancelled", (db: Database.Database) => { db.exec("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) SELECT 'tr_second', 'req_second', invoice_no, '9850.00', currency, method, fee_estimate, 'CANCELLED', approval_sha256, updated_at FROM transfers"); }],
+  ])("a payout put on the disk that does not name this payment's, %s: the check does not see it, and the answer and the page say so", async (_what, how) => {
+    const dir = folder("proved");
+    change(dir, how);
+    const host = await start(dir), r = (await (await on(host)).check(CO, signed.proposal.id, CO))!;
+    expect((await engineStubs(host.namespace)(CO).dossier(signed.proposal.id))!.rail.transfers.map((t) => t.request_id)).not.toContain("req_second");
+    expect([r.verdict, r.says]).toEqual(["verified", expect.stringContaining(", payouts as far as the payment's dossier lists them (the ids, amount, currency and status of each)")]);
+    const page = readFileSync("infra/azure/services/evidence.md", "utf8").replace(/\s+/g, " ");
+    expect(page).toContain("A payout in the books that names neither is seen by neither check, also when it carries this payment's approval or its invoice number");
+    expect(page).not.toMatch(/every payout|payouts? the books have/i);
   });
 
   it("in the server: its routes are there until it stops, and a stop waits for the round under way", async () => {

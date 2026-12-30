@@ -9,15 +9,15 @@ Code: `cloud/node-host/azure/evidence*.ts`. Template: `evidence.bicep`. The chec
 
 ## What it does for a customer
 
-Purser already signs its books: the CFO's passkey signs `terms_sha256`, the audit log is a chain of hashes with signed checkpoints, and a
+Purser already signs its books: above the CFO's limit a passkey signs `terms_sha256`, the audit log is a chain of hashes with signed checkpoints, and a
 dossier carries the company's signature. But Purser holds those keys and those books, so on its own word it could sign a rewritten past.
 This is a copy whose lines it cannot rewrite.
 
 - **One entry for each payment of an invoice**, a few minutes after it is paid, and **one a day** for each company whose logs went on, after the
-  daily run at 03:17 UTC. An invoice that is paid again after its payment came back gets a second entry: that is another payment, with a signature of its own.
+  daily run at 03:17 UTC. An invoice that is paid again after its payment came back gets a second entry: that is another payment, with an approval of its own.
 - **Hashes only.** An entry is `{"v","id","sha256"}`. No name, amount, account number, company or invoice number leaves Purser. `sha256` is the hash
-  of the facts Purser keeps: the company's and the payment's id, the hash of the exact terms, of each passkey signature that approved them and of each invoice file, and the ids and status of every payout
-  the books have for it. The amount and currency of each payout have to be those of the terms, or no facts are stated. For a day: how long the audit log is and the hash of its last row, and the newest signed checkpoints.
+  of the facts Purser keeps: the company's and the payment's id, the hash of the exact terms, of each passkey signature that approved them (none, where Purser's code approved the payment within a limit that nobody signed) and of each invoice file, and the ids and status of the payouts
+  [its dossier lists](#which-payouts). The amount and currency of each payout have to be those of the terms, or no facts are stated. For a day: how long the audit log is and the hash of its last row, and the newest signed checkpoints.
 - **The receipt** the ledger gives is checked by Purser's own code and kept. The company can take it along as a file.
 
 ## Two checks, and whom they catch
@@ -32,7 +32,7 @@ PURSER_EVIDENCE_TOKEN=... npx tsx cloud/scripts/evidenceCheck.ts proof.json --fi
 The token is that of somebody with the role Reader in the ledger, for its list. Both answer `verified`, `not verified` or `not known`, with each step in words. `verified` takes all that is
 asked for here; with anything missing the answer is `not known`.
 
-The table is about a payment that was written, and that somebody wants to rewrite afterwards:
+The table is about a payment that was written, and that somebody wants to rewrite afterwards: to change any of what `verified` names, below.
 
 | Who | Purser's own check | The check on your computer |
 |---|---|---|
@@ -44,21 +44,28 @@ The table is about a payment that was written, and that somebody wants to rewrit
 Each cell has one test, which reads it from this page (`test/azure-evidence.test.ts`). Another ledger can be put in this one's place by an owner of the subscription; by setting another name, also by
 whoever controls the server.
 
-**What `verified` says** is one sentence, and the answer gives it whole: that Purser's books (or the dossier you gave) have the same exact terms, passkey signatures that approved them, payouts (the ids, amount,
-currency and status of each) and invoice files as the first entry about this payment of this company in the ledger with this certificate. The payment at the head of a dossier has to be the
+**What `verified` says** is one sentence, and the answer gives it whole: that Purser's books (or the dossier you gave) have the same exact terms, passkey signatures that approved them where a person signed, payouts as far as the
+payment's dossier lists them (the ids, amount, currency and status of each) and invoice files as the first entry about this payment of this company in the ledger with this certificate. The payment at the head of a dossier has to be the
 one in its terms. Nothing else in it is compared, so check the dossier itself as well (`npm run dossier -- --verify`, with the company's key). What a security key signed is in neither. So `verified` does not say that the payment was right or that a bank moved
 money, when it was (a receipt holds an order and no time), or that nothing was left out. What was false before it was written, in the first minutes, during an outage, or before what a disaster lost is written again, stays false.
 
 **One dossier in the file.** Give the answer of `GET /v1/engine/proposals/{payment}/dossier` as it came, or the dossier alone, which is what `npm run dossier` takes. A file with anything beside it, with
 a field twice, or with one named `__proto__` at any depth, which a program can pass over without a word, is `not known`: two readers of it could see two payments.
 
-**A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now. Nor is one with a payout more than were written: the answer says so, and
+<a id="which-payouts"></a>**Which payouts.** Those the payment's dossier lists: the one under the request id in its terms, and one sent in the place of that one, which names it. A payout in the books that names neither is
+seen by neither check, also when it carries this payment's approval or its invoice number, so `verified` does not say that nothing more was paid for that invoice.
+
+**A payment that came back** after it was written is not verified any more, and the answer says what its payout was then and is now. Nor is one whose dossier lists a payout more than were written: the answer says so, and
 cannot say whether it was rightly sent again or put in by somebody.
 
 **After a disaster** Microsoft builds the ledger up again, with a new certificate. Purser's own check goes on. On your computer the answer is `not known`, with that reason, since nobody can tell it there from another
 ledger; the lines above it still hold for the file. Note the new certificate beside the old one, for what is paid from then on.
 
-**A payment signed in a batch, or under a limit**, is `not known` on your computer: that signature is in another dossier. Purser's own check reads both.
+**A payment signed in a batch, or approved by Purser's code within a limit that a person signed**, is `not known` on your computer: that signature is in another dossier. Purser's own check reads both, and its
+answer names the other one.
+
+**A payment that nobody signed.** Within a limit that nobody signed, such as a trial company's default one, Purser's code approves a payment and no person does. It can be `verified` in both checks, and the answer then says that no person's
+signature approved it.
 
 **A day's entry** is compared by Purser's own check alone: the rows of the audit log, its signed checkpoint, and the security events up to theirs, hashed again. The answer names each part. Purser keeps only the
 newest checkpoint of the audit log where this part can read it, so for an older day it says that this one was not compared; the rows it signs were. Logs rewritten to another length get an entry of their own

@@ -9,7 +9,7 @@
 //   two alike         an entry that is there already under the same id with another hash is never answered with a second one:
 //                     somebody's books changed. It stands as "differs", in the log as an error, and the check says not verified. Nor is one
 //                     called proved before the ledger's list was read as far as it: one that came just before it is seen.
-//   paid anew         a payment that came back and is paid again is another payment with a signature of its own, so it has an
+//   paid anew         a payment that came back and is paid again is another payment with an approval of its own, so it has an
 //                     entry of its own. The invoice is looked at again each time the books have a new version of it.
 //   the list          is read whole once by each process, and then as it goes on. It is kept in memory and nowhere else: whoever
 //                     can write in the database must not be able to make this server forget which entry came first.
@@ -28,8 +28,8 @@
 // WHOSE FACTS. What is kept under a payment's name is held to that name and that company each time it is read. The facts, the receipt and
 // the ledger agree among themselves also when they are another payment's.
 //
-// WHAT ITS CHECK CATCHES: whoever writes in the database and nowhere else, when it is asked with the company's id as it was noted. It
-// is this server's own answer, so it is no check of whoever controls this server; the one for that is ../../scripts/evidenceCheck.ts.
+// WHAT ITS CHECK CATCHES: whoever changes what was written, in the database and nowhere else, when it is asked with the company's id as
+// it was noted. It is this server's own answer, so it is no check of whoever controls this server; the one for that is ../../scripts/evidenceCheck.ts.
 // The table in infra/azure/services/evidence.md says so for each of them, and each of its cells has a test.
 import { z } from "zod";
 import { ROUTES } from "../../src/app.js";
@@ -439,7 +439,7 @@ export function evidence(d: EvidenceDeps): Evidence {
 
   const json = (body: unknown, more: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...more } });
   const none = () => new ConnectRefused(404, "there is no such proof: ask by the payment's own id (P-...) or by a day's ref; a payment has one from a few minutes after it is paid");
-  const SHOWS = "says is all that verified says. This answer is Purser's own server's: asked with your company's id as you noted it (?company=), it finds what was changed in the database alone, and it is no check of whoever controls this server. For that, note certificate_sha256 and your company's id outside Purser now, and each payment's id when you approve it, keep the files of your proofs, and check them on a computer of your own (cloud/scripts/evidenceCheck.ts). Whom that finds, and whom it does not: infra/azure/services/evidence.md.";
+  const SHOWS = "says is all that verified says. This answer is Purser's own server's: asked with your company's id as you noted it (?company=), it finds when any of that was changed in the database alone, and it is no check of whoever controls this server. For that, note certificate_sha256 and your company's id outside Purser now, and each payment's id when you approve it, keep the files of your proofs, and check them on a computer of your own (cloud/scripts/evidenceCheck.ts). Whom that finds, and whom it does not: infra/azure/services/evidence.md.";
   const routes: Route[] = [
     { method: "GET", path: "/v1/evidence-ledger", summary: "The company's proofs in an Azure ledger that only grows: for each invoice Purser paid, and for each day its logs went on, whether it waits, is written or is proved. Hashes, ids and times; the newest 500. ledger, certificate_sha256 and company are what to note outside Purser: a proof is held to them later.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId, of = await sql.first<{ certificate: string }>("SELECT certificate FROM evidence_ledgers WHERE name = ?", [name]);

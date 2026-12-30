@@ -47,11 +47,20 @@ export interface Step { what: "named" | "facts" | "books" | "receipt" | "ledger_
 /** One thing that is wrong makes it not verified; one thing that is not known, not known. */
 export const verdictOf = (steps: readonly Step[]): Verdict => (steps.some((s) => s.ok === false) ? "not_verified" : !steps.length || steps.some((s) => s.ok === null) ? "not_known" : "verified");
 
+/** What approved the payment, no more than is so: a payment that Purser's code approved bears no person's signature (approvalBasis, src/policy/signedApproval.ts). */
+function approvalWords({ by, signed_in }: PaymentFacts["approval"]): string {
+  switch (by) {
+    case "passkey": return "passkey signatures that approved them";
+    case "batch": return `terms and passkey signatures of ${signed_in ?? "another"}, the batch it was signed in`;
+    case "limit": return `terms and passkey signatures of ${signed_in ?? "another"}, which set the limit within which Purser's code approved it (no person's signature approved this payment itself)`;
+    case "code": return "approval by Purser's code, within a limit that nobody signed (no person's signature approved this payment)";
+  }
+}
 /** What "verified" says, whole. `books`: whose words were laid beside the entry, or for logs which parts; `noted`: whose word the certificate is. */
 export function verifiedSays(f: Facts, o: { ledger: string; certificate: string; books: string; noted: string }): string {
   const where = `the first entry about ${nameOf(f)} in the ledger ${o.ledger}, whose certificate ${fingerprint(o.certificate) ?? ""} is the one ${o.noted}`;
   return f.schema === "purser.evidence-payment/v1"
-    ? `verified: ${o.books} the same exact terms (SHA-256 ${f.terms_sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as ${where}.`
+    ? `verified: ${o.books} the same exact terms (SHA-256 ${f.terms_sha256}), ${approvalWords(f.approval)}, payouts as far as the payment's dossier lists them (the ids, amount, currency and status of each) and invoice files as ${where}.`
     : `verified: beside ${where}, ${o.books}.`;
 }
 

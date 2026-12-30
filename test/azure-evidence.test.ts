@@ -9,14 +9,21 @@ import { createServer } from "node:https";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTION, entryOf, entryText, paymentFacts, readEntry, type Facts } from "../cloud/node-host/azure/evidenceEntry.js";
 import { certificateOf, Ledger, oneCertificateFetch } from "../cloud/node-host/azure/evidenceLedger.js";
+import { verifiedSays } from "../cloud/node-host/azure/evidenceProof.js";
 import { Receipt, receiptProblem, signedByLedger } from "../cloud/node-host/azure/evidenceReceipt.js";
 import { evidenceToken, readEvidenceSettings } from "../cloud/node-host/azure/evidenceSettings.js";
 import { main } from "../cloud/scripts/evidenceCheck.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
+import { openDb } from "../src/db/open.js";
+import { paymentDossier, type PaymentDossier } from "../src/dossier/dossier.js";
+import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
+import { approveWithinLimit, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { makeSecurityCheckpoint, verifySecurityCheckpoints } from "../cloud/src/securityCheckpoints.js";
 import published from "./fixtures/azure-ledger-receipt.json" with { type: "json" };
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { Books, dossierOf, invoice, PRIVATE_WORDS, withEvidence } from "./support/evidenceDesk.js";
+import { withTestDefaults } from "./support/testDefaults.js";
 import { certify, FakeLedger, newService, noToken } from "./support/fakeLedger.js";
 
 const MINUTE = 60_000;
@@ -90,6 +97,12 @@ describe("what is written", () => {
     const batch = dossierOf("P-0009", { kind: "payment_batch" }), f = paymentFacts(T, dossierOf("P-0001", { by: "batch", signedIn: "P-0009", passkey: false }), batch);
     expect(f.approval).toEqual({ by: "batch", signed_in: "P-0009", signed_terms_sha256: batch.terms.sha256, signatures: [expect.stringMatching(/^[0-9a-f]{64}$/)] });
     expect(() => paymentFacts(T, dossierOf("P-0001", { by: "batch", signedIn: "P-0009", passkey: false }), dossierOf("P-0008"))).toThrow("where it was signed");
+  });
+  it("signed in a batch, or within a limit a person signed: verified names the other one, and never calls its signature this payment's", () => {
+    const says = (by: "batch" | "limit") => verifiedSays(paymentFacts(T, dossierOf("P-0001", { by, signedIn: "P-0009", passkey: false }), dossierOf("P-0009")), { ledger: "l", certificate: newService().cert, books: "Purser's books have today", noted: "Microsoft names today" });
+    expect(says("batch")).toContain(", terms and passkey signatures of P-0009, the batch it was signed in, payouts");
+    expect(says("limit")).toContain(", terms and passkey signatures of P-0009, which set the limit within which Purser's code approved it (no person's signature approved this payment itself), payouts");
+    for (const by of ["batch", "limit"] as const) expect(says(by)).not.toContain("signatures that approved them");
   });
   it("what the ledger hands back is an entry only when it is one, letter by letter", () => {
     const text = entryText(entryOf(paymentFacts(T, dossierOf("P-0001"), null)));
@@ -696,7 +709,7 @@ describe("once, whatever breaks off", () => {
     expect((await c.req("GET", "/v1/evidence-ledger/P-1001", {})).status).toBe(401);
     // It is asked by the company's id as it was noted: another one's, or none, is never verified.
     const asked = async (q: string) => (await c.req("GET", `/v1/evidence-ledger/P-1001${q}`, { key: A.session })).json as { verdict: string; says: string | null };
-    expect(await asked(`?company=${A.id}`)).toMatchObject({ verdict: "verified", says: `verified: Purser's books have today the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${list.certificate_sha256 as string} is the one Microsoft names today.` });
+    expect(await asked(`?company=${A.id}`)).toMatchObject({ verdict: "verified", says: `verified: Purser's books have today the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts as far as the payment's dossier lists them (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${list.certificate_sha256 as string} is the one Microsoft names today.` });
     for (const [q, v] of [["", "not_known"], [`?company=${B.id}`, "not_verified"], [`?company=${A.id}%20`, "not_verified"], ["?company=", "not_verified"]] as const) expect(await asked(q), q).toMatchObject({ verdict: v, says: null });
     const proof = await c.req("GET", "/v1/evidence-ledger/P-1001/proof", { key: A.session });
     expect(proof.res.headers.get("content-disposition")).toContain("purser-proof-P-1001.json");
@@ -721,7 +734,7 @@ describe("once, whatever breaks off", () => {
       expect(await run(all())).toBe(0);
       expect(said[0]).toBe(`This file is about the payment P-1001 of the company ${A.id}.`);
       expect(marks()).toBe("+++++++");
-      expect(said.slice(8)).toEqual([`verified: the dossier has the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${me["--fingerprint"]!} is the one you noted.`]);
+      expect(said.slice(8)).toEqual([`verified: the dossier has the same exact terms (SHA-256 ${dossierOf("P-1001").terms.sha256}), passkey signatures that approved them, payouts as far as the payment's dossier lists them (the ids, amount, currency and status of each) and invoice files as the first entry about the payment P-1001 of the company ${A.id} in the ledger ${l.name}, whose certificate ${me["--fingerprint"]!} is the one you noted.`]);
       expect(await run(all({ "--fingerprint": me["--fingerprint"]!.toUpperCase().replace(/(..)(?!$)/g, "$1:") }), good, { dossier: dossierOf("P-1001") })).toBe(0);
     });
     it.each([
@@ -778,6 +791,28 @@ describe("once, whatever breaks off", () => {
         ["another one under __proto__", `{"__proto__":${JSON.stringify(other)},"dossier":${text}}`, "a field named __proto__"], ["another one under __proto__ inside it", `{"__proto__":${JSON.stringify(other)},${text.slice(1)}`, "a field named __proto__"],
         ["another amount under __proto__ in its terms", text.replace('"terms":{"terms":{', '"terms":{"terms":{"__proto__":{"amount":"9850.00"},'), "a field named __proto__"], ["__proto__ escaped", `{"\\u005f_proto__":${JSON.stringify(other)},${text.slice(1)}`, "a field named __proto__"],
       ] as const) expect([await run(all(), good, d), marks(), said.join("\n")], what).toEqual([2, "+++?+++", expect.stringContaining(word)]);
+    });
+    it("a payment that nobody signed: what verified says of it is that Purser's code approved it, here and in Purser's own check", async () => {
+      // As Purser's own code makes such a payment and its dossier: a trial company's default limit, and no passkey anywhere.
+      const db = withTestDefaults(openDb(":memory:")), at = new Date("2026-11-08T10:00:00Z"), id = nextProposalId(db), limit = { currency: "EUR", amount: "500.00" };
+      setSystemDefaultAloneLimit(db, limit.amount, at);
+      const sha = createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: "2026-11-08T11:00:00Z", amount: "120.00", currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-9", transfer_request_id: "req-9" } as Terms, createdBy: "treasury" }, at).terms_sha256;
+      expect(approveWithinLimit(db, { proposalId: id, limit, rule: "within the EUR 500.00 limit", agent: "payer" }, at)).toEqual({ ok: true });
+      db.exec("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES ('BTX-9', 'Bergtex Textil GmbH', '120.00', 'EUR', '2026-11-16', 'x', 'x', 'x', 'PAID')");
+      db.prepare("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES ('tr-9', 'req-9', 'BTX-9', '120.00', 'EUR', 'LOCAL', '0.00', 'PAID', ?, ?)").run(sha, at.toISOString());
+      const d = JSON.parse(JSON.stringify(paymentDossier(db, id, at))) as PaymentDossier;
+      db.close();
+      expect(d.signature).toMatchObject({ verifies: true, by: "code", signed_in: null });
+
+      await invoice(c, books, A, 9);
+      for (const k of ["AP-1009", id]) books.dossiers.set(`${A.id} ${k}`, d);
+      after(5); await ev.round();
+      const proof = (await c.req("GET", `/v1/evidence-ledger/${id}/proof`, { key: A.session })).json, own = (await ev.check(A.id, id, A.id))!;
+      expect([await run(all({ "--payment": id }), proof, d), own.verdict]).toEqual([0, "verified"]);
+      for (const says of [said.at(-1)!, own.says!]) {
+        expect(says).toContain(`the same exact terms (SHA-256 ${sha}), approval by Purser's code, within a limit that nobody signed (no person's signature approved this payment), payouts`);
+        expect(says).not.toContain("passkey");
+      }
     });
     it("a file with one field more, one less or another certificate behind its own is no proof", async () => {
       const text = JSON.stringify(good), of = (f: (p: { certificate: string; receipt: { more?: string; applicationClaims: { ledgerEntry: { more?: string } }[]; receipt: { cert: string; serviceEndorsements: string[] } }; facts: { payouts: Record<string, unknown>[] } }) => void) => { const p = structuredClone(good) as unknown as Parameters<typeof f>[0]; f(p); return p; };

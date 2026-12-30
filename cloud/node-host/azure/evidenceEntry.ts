@@ -30,10 +30,12 @@ const PaymentFacts = z.object({
   schema: z.literal("purser.evidence-payment/v1"), company: Company, proposal_id: z.string().regex(PAYMENT_ID), kind: Id,
   /** SHA-256 of the exact terms: what the passkey signs. */
   terms_sha256: Hash,
-  /** What the approval stands on (src/policy/signedApproval.ts), and the hash of each passkey's signed answer. */
+  /** What the approval stands on (src/policy/signedApproval.ts), and the hash of each passkey's signed answer. "code": Purser's own code
+   *  approved it within a limit that nobody signed, so there is no signature. */
   approval: z.object({ by: z.enum(["passkey", "batch", "limit", "code"]), signed_in: Id.nullable(), signed_terms_sha256: Hash.nullable(), signatures: z.array(Hash).max(50) }).strict(),
-  /** Every payout the books have for it, one that failed and the one sent in its place alike: Purser's own request id, the id the
-   *  paying side gave it, and how it stands. The amount and currency of each are those of the terms, or there are no facts
+  /** Every payout its dossier lists (src/dossier/dossier.ts): the one under the request id in its terms, and one sent in the place of that
+   *  one, which names it. One in the books that names neither is not seen here, whatever invoice or approval it carries. Of each: Purser's
+   *  own request id, the id the paying side gave it, and how it stands. The amount and currency of each are those of the terms, or there are no facts
    *  (paymentFacts): so they are in the hash of the terms, and stand here in no other way. */
   payouts: z.array(z.object({ request_id: Id, transfer_id: Id.nullable(), status: z.string().regex(/^[A-Z_]{1,40}$/) }).strict()).min(1).max(50),
   /** SHA-256 of each invoice file that was paid. */
