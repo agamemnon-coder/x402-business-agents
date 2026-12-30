@@ -3273,7 +3273,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
 <style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
-<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}
+<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}${connectPiece("page")}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
 }

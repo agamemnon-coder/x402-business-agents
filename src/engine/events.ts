@@ -370,7 +370,8 @@ const isMore = (v: unknown): v is string[] | Record<string, string> => typeof v 
 /** An audit row as a page may show it: the event's own short list of fields, and only values that are plain. */
 export function publicEvent(row: EventRow): EngineEvent {
   // What the readers of the sandbox on Azure write is shown as Claude's rows are, under their own name (src/azure/askOnce.ts).
-  const name = row.event.replace(/^azure\.(?=(?:read|fallback|asking|capped)$)/, "claude."), pick = Object.hasOwn(EVENTS, name) ? EVENTS[name] : undefined;
+  // So is what a model on the person's own computer read (scripts/local/ai/reader.ts).
+  const whose = /^(azure|own)(?:_ai)?\.(?:read|fallback|asking|capped)$/.exec(row.event)?.[1], name = whose ? row.event.replace(/^[a-z_]+\./, "claude.") : row.event, pick = Object.hasOwn(EVENTS, name) ? EVENTS[name] : undefined;
   const fields: EngineEvent["fields"] = {};
   if (pick) {
     let payload: Payload = {};
@@ -378,7 +379,7 @@ export function publicEvent(row: EventRow): EngineEvent {
       const parsed: unknown = JSON.parse(row.payload_json);
       if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) payload = parsed as Payload;
     } catch { /* a payload that does not parse carries nothing */ }
-    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v) || isMore(v)) fields[k] = k === "source" && v === "claude" && name !== row.event ? "azure" : v;
+    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v) || isMore(v)) fields[k] = k === "source" && v === "claude" && whose ? whose : v;
   }
   return { seq: row.seq, ts: row.ts, actor: row.actor, event: row.event, subject: pick ? row.subject : null, fields };
 }

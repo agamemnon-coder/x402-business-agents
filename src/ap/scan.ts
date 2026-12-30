@@ -89,6 +89,9 @@ function instruction(expenseAccounts: Record<string, string>, order: "forward" |
   ].join("\n");
 }
 
+/** Asked ahead of the engine by a model on a person's own computer (scripts/local/ai/reader.ts), in the same words. */
+export { instruction as scanInstruction };
+
 const empty = (): ScanReading => ({
   doc_kind: "other", vendor: "", vat_id: "", invoice_no: "", issue_date: "", due_date: "", currency: "", subtotal: "", tax: "", total: "",
   iban: "", bic: "", account_number: "", routing_type: "", routing_value: "", bank_country: "", reference: "", gl_account: "", boxes: [], transcription: "",
@@ -122,7 +125,7 @@ export interface ScanResult {
   differ: string[];
   boxes: Box[];
   /** Whose model read it, and which (src/lib/readBy.ts readerName). */
-  source: "claude" | "azure";
+  source: "claude" | "azure" | "own";
   model: string;
   readings: number;
   /** What the first and the second model read where they differ (src/ap/secondReader.ts); absent: nothing to show. */

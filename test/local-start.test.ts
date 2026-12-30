@@ -15,6 +15,8 @@ import { toolsFor } from "../cloud/src/claude/mcp.js";
 import { consolePage } from "../cloud/src/console.js";
 import { yourData } from "../cloud/src/yourData.js";
 import { dataFolder, liveSettings } from "../scripts/local.js";
+import { LocalReader } from "../scripts/local/ai/reader.js";
+import { LocalAi } from "../scripts/local/ai/turn.js";
 import { noCalls, SLUG } from "../scripts/local/host.js";
 import { SHORT, shortMcp } from "../scripts/local/mcp.js";
 import { onThisComputer } from "../scripts/local/words.js";
@@ -189,7 +191,8 @@ describe("what it is made of", () => {
     const all = async () => JSON.stringify([consolePage("n", CFG), await Promise.all([true, false].map((nl) => yourData(c.env.sql, t.id, true, nl)))]);
     const live = await all();
     expect(live).toContain("is encrypted by Cloudflare");
-    useDeployment({ ELSEWHERE: onThisComputer(SLUG) });
+    const ai = new LocalAi(join(root, "no-ai.json"));
+    useDeployment({ ELSEWHERE: onThisComputer(SLUG, { ai, reader: new LocalReader(ai) }) });
     const page = consolePage("n", CFG);
     // Its own part of "Connect your AI", which the live page has nothing of; the script is still one script.
     for (const s of ["lmstudio://add_mcp?name=purser&config=", "Add to LM Studio", "Toevoegen aan LM Studio", "Which invoices need me?", "Welke facturen hebben mij nodig?"]) { expect(page).toContain(s); expect(live).not.toContain(s); }

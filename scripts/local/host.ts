@@ -27,6 +27,10 @@ import { hasStarted, newStarterLink } from "../../cloud/src/starterLink.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like, type Sql } from "../../cloud/src/store.js";
 import type { Bindings } from "../../cloud/src/worker.js";
 import { oneNameOnly } from "../../src/db/fileId.js";
+import { aiRoutes } from "./ai/routes.js";
+import { AI_SWITCHES, inOurWords, readable, uploads } from "./ai/wire.js";
+import { LocalReader } from "./ai/reader.js";
+import { LocalAi } from "./ai/turn.js";
 import { shortMcp } from "./mcp.js";
 import { onThisComputer } from "./words.js";
 
@@ -35,7 +39,7 @@ const words = (e: unknown): string => (e instanceof Error ? e.message : String(e
 /** The one company of this computer. */
 export const SLUG = "my-company";
 /** What this program makes in its folder: all that a fresh start removes. */
-export const OURS = ["secrets.json", "place.json", "ledgers", "files", "public", "host.lock", "purser.log"] as const;
+export const OURS = ["secrets.json", "place.json", "ledgers", "files", "public", "ai.json", "host.lock", "purser.log"] as const;
 
 /**
  * One Purser at a time on a folder. The lock is the operating system's own, on a small file, and goes with the process: a
@@ -75,7 +79,7 @@ export function secretsOf(dir: string): Record<string, string> {
   return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
 }
 
-/** This process's fetch: refused whatever it asks for, before a name is looked up or a byte is sent. */
+/** This process's fetch, also with a model of one's own switched on (./ai/loopback.ts has a road of its own to it): refused whatever it asks for, before a name is looked up or a byte is sent. */
 export const noCalls: typeof fetch = async (input) => {
   throw new TypeError(`Purser on this computer calls nobody: ${new URL(input instanceof Request ? input.url : String(input)).hostname} was not asked`);
 };
@@ -120,7 +124,7 @@ export interface Local {
 }
 
 /**
- * Starts it on `dir`, at `port`. `lock`: from processLock, not taken yet. No model is asked: Purser's own reader reads.
+ * Starts it on `dir`, at `port`. `lock`: from processLock, not taken yet. Purser's own reader reads, or a model on this computer that the person chose (./ai/).
  * Throws, with nothing left open, when it may not run.
  */
 export async function startLocal(o: { dir: string; port: number; lock: LeaseStore; nl: boolean; onFailed: () => void }): Promise<Local> {
@@ -128,7 +132,9 @@ export async function startLocal(o: { dir: string; port: number; lock: LeaseStor
   const s = readSettings({ ...secretsOf(o.dir), ORIGIN: origin, RP_ID: "localhost", PORT: String(o.port), PURSER_HOST_ADDRESS: "127.0.0.1", ENGINE_JURISDICTION: "global", STATS: "off" });
   keepOnly(process.env, s);
   globalThis.fetch = noCalls;
-  const ledgers = join(o.dir, "ledgers"), assets = staticFiles(publicFiles(join(o.dir, "public"))), ELSEWHERE = onThisComputer(SLUG);
+  const ledgers = join(o.dir, "ledgers"), assets = staticFiles(publicFiles(join(o.dir, "public")));
+  // The model a person chose, if any (./ai/): it reads their invoices and answers their questions, and no more than that.
+  const ai = new LocalAi(join(o.dir, "ai.json")), reader = new LocalReader(ai), ELSEWHERE = onThisComputer(SLUG, { ai, reader });
   let docs: R2Like | null = null;
   const files = (): R2Like => { if (!docs) throw new Error("the documents are not open yet"); return docs; };
   const DOCS: R2Like = { put: (...a) => files().put(...a), get: (k) => files().get(k), head: (k) => files().head(k), delete: (k) => files().delete(k), list: (q) => files().list(q) };
@@ -158,14 +164,17 @@ export async function startLocal(o: { dir: string; port: number; lock: LeaseStor
     await (await worker.fetch(new Request(`${origin}/`), bindings, ctx)).body?.cancel();
     if ((await companyId(sql)) === null) await makeCompany({ sql, blobs: r2Blobs(DOCS), sessionSecret: s.worker.SESSION_SECRET, rpId: "localhost", origin }, o.nl);
     const id = (await companyId(sql))!;
-    // The company's own choice to read without Claude, so that no page says that Claude reads here or gets anything.
-    await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'purser', ?) ON CONFLICT (tenant_id) DO UPDATE SET claude = 'off'", [id, new Date().toISOString()]);
+    // The company's own choice whether an AI reads: off, so that no page says that one does, until a person chose a model.
+    const reads = async (on: boolean): Promise<void> => { await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, 'purser', ?) ON CONFLICT (tenant_id) DO UPDATE SET claude = excluded.claude", [id, on ? "on" : "off", new Date().toISOString()]); };
+    await reads(ai.chosen !== null);
+    for (const [k, v] of Object.entries(AI_SWITCHES)) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [k, v, new Date().toISOString()]);
+    const toWorker = (req: Request): Promise<Response> => worker.fetch(req, bindings, ctx), aiRoute = aiRoutes({ ai, worker: toWorker, onChange: reads }), upload = uploads(reader, ai, toWorker);
     // A start link is kept nowhere: until somebody has a passkey each start makes a new one, and the one before it stops.
     const open = (await hasStarted(sql, id)) ? `${origin}/#/sign-in` : await newStarterLink(sql, id, new Date()).then((k) => `${origin}/#/start?c=${SLUG}&k=${k.key}&l=${o.nl ? "nl" : "en"}`);
 
     const http = new HttpHost({ port: s.port, address: s.address, origin, trusted: null });
     await http.listen();
-    http.serve(async (req) => (await assets.first(req)) ?? shortMcp(req, await worker.fetch(req, bindings, ctx)), () => host.db.prepare("SELECT 1").bind().first());
+    http.serve(async (req) => (await assets.first(req)) ?? (await aiRoute(req)) ?? (await upload(req)) ?? inOurWords(req, await shortMcp(req, await toWorker(readable(req))), ELSEWHERE().named), () => host.db.prepare("SELECT 1").bind().first());
     const crons = startCrons({ ...(await dailyKept(sql)), run: (cron) => worker.scheduled({ cron }, bindings, ctx) });
     return { origin, open, stop: async () => {
       const ended = crons.stop();

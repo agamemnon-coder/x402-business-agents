@@ -7,7 +7,7 @@ import type { Elsewhere } from "../../cloud/src/aiReader.js";
 import { aiName } from "../lib/readBy.js";
 
 /** Claude as the app a person connects, not as the reader: those sentences stay ("In Claude, open Settings", "Claude, ChatGPT or"). */
-const READER = /(?<!\b(?:for|voor|Connect|Koppel|In|in|Ask|Vraag|and|en|makes|maakt) |· )\bClaude\b(?!,(?! from| uit)| (?:Desktop|Code|·|opens?|about|iets|reads your books|leest je boek|should file|betalingen ter|\()|'s connection| ermee|\.ai| ?'\+)/g;
+export const READER = /(?<!\b(?:for|voor|Connect|Koppel|In|in|Ask|Vraag|and|en|makes|maakt) |· )\bClaude\b(?!,(?! from| uit)| (?:Desktop|Code|·|opens?|about|iets|reads your books|leest je boek|should file|betalingen ter|\()|'s connection| ermee|\.ai| ?'\+)/g;
 /** The two lines about Cloudflare that are about Microsoft there, English and Dutch; the one service then reads too. */
 const KEEPS = /(Runs Purser and keeps your data|Keeps everything Purser holds for your company: invoices, books and people)/g, BEWAART = /(Hier draait Purser en staan je gegevens|Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen)/g;
 /** The end of the row about deleted e-mail, about copies that nothing makes there. */

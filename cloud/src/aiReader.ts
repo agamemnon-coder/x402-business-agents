@@ -4,6 +4,7 @@
 // register's row, and the words. No setting or binding of a Worker is a function, so there it is always Claude and Cloudflare,
 // and no text changes by a letter. Every list and every page asks here (./whoGets.ts, ./yourData.ts, ./copiesElsewhere.ts,
 // ./pilotAgreement.ts, ./console.ts, ./approveView.ts).
+import type { AskModel } from "./ask/model.js";
 import type { OtherReader } from "./engine/claudeAccess.js";
 import { SettingsRefused } from "./wrappedEnv.js";
 import type { Kept } from "./yourData.js";
@@ -17,8 +18,10 @@ export interface Elsewhere {
   madeUp: readonly string[];
   /** It runs on the person's own computer (scripts/local/words.ts), so no other company keeps the data: no row names one. */
   own?: true;
-  /** Pieces of page script for the card "Connect your AI" on that computer (scripts/local/connect.ts): after its forms, and after a token was made. */
-  connect?: { card: string; token: string };
+  /** Pieces of page script on that computer (scripts/local/connect.ts): in the card "Connect your AI", after its forms and after a token was made, and at the end of the whole script. */
+  connect?: { card: string; token: string; page: string };
+  /** A model on that computer that answers in Ask Purser (./ask/routes.ts), in Claude's place. */
+  ask?: AskModel | undefined;
   /** A sentence of ours with the right names in it. */
   named(text: string): string;
   /** What is true of copies there, for the row about backups. */
@@ -44,8 +47,8 @@ export const keeperRow = (): "cloudflare" | typeof AZURE => (given ? AZURE : "cl
 export const readerRow = (): "anthropic" | typeof AZURE => (otherReader() ? AZURE : "anthropic");
 /** A service that this deployment does not have: its row is not shown, not even as one that could be switched on. */
 export const notHere = (id: string): boolean => (given ? id === "cloudflare" || (given.own === true && id === AZURE) || (!!given.reader && (id === "anthropic" || id === "aws-bedrock")) : id === AZURE);
-/** What stands at one of those two places: nothing, wherever a host gives none. */
-export const connectPiece = (at: "card" | "token"): string => given?.connect?.[at] ?? "";
+/** What stands at one of those places: nothing, wherever a host gives none. */
+export const connectPiece = (at: "card" | "token" | "page"): string => given?.connect?.[at] ?? "";
 /** A text about the reader or the keeper, and every text in a list. */
 export const named = (text: string): string => given?.named(text) ?? text;
 export const allNamed = <T>(v: T): T => (given ? JSON.parse(named(JSON.stringify(v))) as T : v);

@@ -15,7 +15,7 @@ export const SHORT: Readonly<Record<string, string>> = {
   list_transactions: "Payments out and in, newest first, 10 at a time.",
   books_report: "A report from the books. pnl: profit and loss of this year so far, never of one month. payables: what you still owe. receivables: what others owe you. vat: one quarter. balance and trial: the balance sheet and all accounts.",
   agent_decisions: "The newest events: who did what, and when.",
-  what_needs_attention: "Totals only: what is open, due soon and overdue, and how many invoices wait. list_invoices names them.",
+  what_needs_attention: "Totals of what is open, due soon and overdue, and how many invoices wait. It names no invoice: for which ones, use list_invoices.",
   cash_position: "Cash now, and what it will be per week from what is due.",
   pending_approvals: "What was put forward and waits for the signature. Invoices that are only ready to pay are in list_invoices.",
   cfo_policy: "The rules and limits for payments.",
@@ -36,7 +36,7 @@ const VALUES: Readonly<Record<string, string>> = {
 };
 
 /** A tool's input: names, kinds and choices. The server checks every value itself and says in words what is wrong with one. */
-function shortInput(schema: unknown): Json {
+export function shortInput(schema: unknown): Json {
   const properties = record(schema) && record(schema.properties) ? schema.properties : {}, required = record(schema) && Array.isArray(schema.required) ? schema.required : [];
   const short = Object.fromEntries(Object.entries(properties).map(([k, p]) => {
     return [k, { ...(record(p) ? without(p, "examples", "pattern", "maxLength", "minLength") : {}), ...(VALUES[k] ? { description: VALUES[k] } : {}), ...(k === "limit" ? { maximum: 25 } : {}) }];

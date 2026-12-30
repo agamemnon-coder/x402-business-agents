@@ -38,8 +38,8 @@ const SYSTEM = READER_SYSTEM;
 
 export interface Read<T> {
   value: T;
-  /** Whose model answered, or the caller's fallback. "azure": the readers of the sandbox on Azure (src/azure/), never of this reader. */
-  source: "claude" | "azure" | "fallback";
+  /** Whose model answered, or the caller's fallback. "azure": the readers of the sandbox on Azure (src/azure/), never of this reader. "own": a model on the person's own computer (scripts/local/ai/). */
+  source: "claude" | "azure" | "own" | "fallback";
   model: string | null;
   note?: string;
   /**
