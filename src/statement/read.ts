@@ -42,12 +42,12 @@ const linesOf = (text: string) => text.split(/\r?\n/).slice(0, LINES_CAP).map((l
 
 const DAY_OR_NO = "(?:\\s*(?:[:|–-]|per|op|van|tot(?: en met)?|t/m|voor|as (?:at|of)|at|for|to|on|no\\.?|nr\\.?|date|datum|period|periode)?\\s*[\\p{L}\\d ./-]*\\d[\\p{L}\\d ./-]*)?";
 /** How a statement names itself, as a heading of its own or at the end of the letterhead's line. */
-const OPEN_ITEMS = "(?:overzicht(?: van)?(?: uw| de)? )?(?:openstaande|open) (?:posten|facturen|rekeningen)(?:lijst|overzicht)?|(?:overview of |list of |statement of )?(?:open|outstanding) (?:items|invoices)(?: list| statement)?";
-const NAME = `(?:maandelijks |uw |your |monthly |customer |supplier )?(?:rekening-?overzicht|factuur-?overzicht|klant-?overzicht|debiteuren-?overzicht|saldo-?overzicht|saldo-?opgave|${OPEN_ITEMS}|statement of (?:your )?account|(?:customer|account|supplier|monthly|invoice) statement|statement)`;
+const OPEN_ITEMS = "(?:overzicht(?: van)?(?: uw| de)? )?(?:openstaande|open) (?:posten|facturen|rekeningen)(?:[ -]?(?:lijst|overzicht))?|(?:overview of |list of |statement of )?(?:open|outstanding) (?:items|invoices)(?: list| statement)?";
+const NAME = `(?:maandelijks |uw |your |monthly |customer |supplier )?(?:(?:rekening|factuur|facturen|klant|debiteuren|saldo)[ -]?overzicht|overzicht van (?:uw |de )?(?:open(?:staande)? )?facturen|saldo-?opgave|${OPEN_ITEMS}|statement of (?:your )?accounts?|(?:customer|account|supplier|monthly|invoice) statement|statement)`;
 /** Behind the name: a day or number, a month, or whose it is ("Rekeningoverzicht Noord B.V.", "Statement of account for Noord"). */
 const FORM = "(?:b\\.? ?v\\.?|n\\.? ?v\\.?|ltd\\.?|limited|gmbh|v\\.? ?o\\.? ?f\\.?|inc\\.?)", MONTH = "(?:jan|feb|m[aä]|apr|mei|jun|jul|aug|sep|o[kc]t|nov|dec)\\p{L}*";
-const BEHIND = `(?:${DAY_OR_NO}|\\W{0,3}${MONTH}|\\W{0,3}(?:for|voor|van)(?: [\\p{L}\\d.&'-]+){1,5}|\\W{0,3}(?:[\\p{L}\\d&'-]+ ){1,5}${FORM})`;
-const TITLE = new RegExp(`^${NAME}${BEHIND}$`, "u"), TITLE_LAST = new RegExp(`\\b(?:b\\.?v\\.?|n\\.?v\\.?|ltd\\.?|limited|gmbh|v\\.?o\\.?f\\.?) ${NAME}${DAY_OR_NO}$`, "u");
+const BEHIND = `(?:${DAY_OR_NO}|\\W{0,3}${MONTH}|\\W{0,3}(?:for|voor|van|debiteur|klant|customer)(?: [\\p{L}\\d.&'-]+){1,5}|\\W{0,2}(?:kopie|copy|duplicaat|duplicate)\\W?| [-–:] [\\p{L}\\d.&' -]{2,40}|\\W{0,3}(?:[\\p{L}\\d&'-]+ ){1,5}${FORM})`;
+const TITLE = new RegExp(`^${NAME}${BEHIND}$`, "u"), TITLE_LAST = new RegExp(`\\b(?:b\\.?v\\.?|n\\.?v\\.?|ltd\\.?|limited|gmbh|v\\.?o\\.?f\\.?) ${NAME}${BEHIND}$`, "u");
 /** Its own name as another paper: then it is that paper, whatever it lists. */
 const OTHER_PAPER = /^\W*(?:(?:tax|vat|btw|verzamel|pro-?forma)[ -]?)?(?:invoice|factuur|rechnung|credit ?-?(?:note|nota|factuur|invoice)|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|kwitantie|receipt)(?: ?(?:nr|no|number|nummer)\b\.?)?\W*(?:[\p{L}\d./-]*\d[\p{L}\d./-]*)?$/u;
 const BANK = /\bbank ?(?:statement|afschrift)|rekeningafschrift/;

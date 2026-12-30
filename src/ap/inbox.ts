@@ -52,7 +52,7 @@ import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { isStatement } from "../statement/read.js";
-import { BY_STATEMENT, BY_STATEMENT_OR_BILL } from "../lib/statementMark.js";
+import { BY_STATEMENT, BY_STATEMENT_OR_BILL, namedByRules } from "../lib/statementMark.js";
 import { statementFiled } from "../statement/ledger.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
@@ -630,7 +630,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules: RuleSignals = readFully ? ruleSignals(checkText) : { credit_note: null, reminder: null, receipt: null };
-  const says = whole && readFully && !noText ? saidWhole(db, reading, checkText, whole, ctx, cls.by === "rules") : [];
+  const says = whole && readFully && !noText ? saidWhole(db, reading, checkText, whole, ctx, namedByRules(cls.by)) : [];
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
@@ -670,7 +670,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     }
     if (cls.kind === "reminder" || rules.reminder === "title") findings.push(reminderFinding(findings));
     if (cls.kind === "invoice" && rules.receipt === "title") findings.push(OWN_RECEIPT);
-    if (cls.kind === "invoice") findings.push(...mentions(rules, cls.by === "rules", reading.currency).filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
+    if (cls.kind === "invoice") findings.push(...mentions(rules, namedByRules(cls.by), reading.currency).filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
     // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
       findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
@@ -1110,7 +1110,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const codeChecks = (): CodeChecks => {
       const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings), ...(partly ? { notInFull: true as const } : {}), ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}) };
       const c = invoiceCase(db, inv.reading, on, about);
-      const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, inv.classified_by === "rules") : [];
+      const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, namedByRules(inv.classified_by)) : [];
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.

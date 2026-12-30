@@ -588,7 +588,7 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     if (!r.vendor) continue;
     const b = parsedBody(r.body_json);
     // A statement of account is no invoice of theirs: it lists the ones that are counted here already.
-    if (b && notYetABill(b)) continue;
+    if (b && notYetABill({ ...b, status: r.status })) continue;
     const s = sup(r.vendor), credit = b?.doc_kind === "credit_note";
     // A credit note is no invoice of theirs to pay: counted apart, taken off the total once a person accepted it, and not in
     // it before. One that was rejected counts nowhere.

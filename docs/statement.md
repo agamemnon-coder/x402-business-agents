@@ -65,6 +65,8 @@ without text. An older statement than the last one is compared, says so, and get
 - A payment on the statement that names no invoice: which invoices it settled is not known, so none of them is called open.
 - Accounts that are no IBAN are not compared with the one on file.
 - A supplier that writes under another name than the one on file is not recognised.
+- A held statement that names a bill stands in that bill's way: the bill that comes in after it is held as a second one with its number until
+  a person has said what the first is.
 
 ## Measured
 

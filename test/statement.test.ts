@@ -118,7 +118,8 @@ describe("a statement is never something to pay", () => {
     expect([inv.doc_kind, inv.status]).toEqual([kind, "needs_review"]);
     await expect(clearReasons(db, { now }, inv.id, { by: "u_owner1", actor: "human", note: "it is fine to pay", hold_sha256: holdAsked(inv).hold_sha256 })).rejects.toThrow(/not an invoice to pay/);
   });
-  it.each(["Rekeningoverzicht november", "Openstaande posten november", "Rekeningoverzicht Noord B.V.", "Statement of account for Noord", "Rekeningoverzicht 30-11-2026\nFactuur TL-9002", "Statement of account\nInvoice: TL-9002", "Rekeningoverzicht 30-11-2026\nVergelijk dit met uw bankafschrift"])(
+  it.each(["Rekeningoverzicht november", "Openstaande posten november", "Rekeningoverzicht Noord B.V.", "Statement of account for Noord", "Rekeningoverzicht 30-11-2026\nFactuur TL-9002", "Statement of account\nInvoice: TL-9002", "Rekeningoverzicht 30-11-2026\nVergelijk dit met uw bankafschrift",
+    "REKENING OVERZICHT", "Rekeningoverzicht (kopie)", "Rekeningoverzicht - Noord", "Rekeningoverzicht debiteur Noord", "Snel Koeriers B.V. Rekeningoverzicht november", "Openstaande posten overzicht", "Overzicht van uw facturen", "Statement of accounts"])(
     "a statement headed %j is never ready to pay", async (head) => {
       for (const reader of [parser, eager("200.00", "TL-9002")]) {
         const inv = await ledger().file([SUPPLIER, ...head.split("\n"), "Datum: 30-11-2026", "Factuurnummer Datum Bedrag", "TL-9001 03-11-2026 € 121,00", "TL-9002 10-11-2026 € 79,00", "Totaal € 200,00", `IBAN ${IBAN}`].join("\n"), reader);

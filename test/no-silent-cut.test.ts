@@ -14,6 +14,7 @@ import { mcpAnswer, type McpCtx } from "../cloud/src/claude/mcp.js";
 import { READ_MAX } from "../cloud/src/pilotFigures.js";
 import { claudeUse, saveTold, savings } from "../cloud/src/savings.js";
 import { SELECT_MAX, TenantDb } from "../cloud/src/tenant.js";
+import { BY_STATEMENT_OR_BILL } from "../src/lib/statementMark.js";
 import { approvalsRegister, shadowDecisions, suppliersSummary } from "../cloud/src/valueRoutes.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -138,6 +139,17 @@ describe("the hours saved, Claude's tokens, the suppliers and the register", () 
     expect(await savings(db, c.env.sql)).toMatchObject({ partial: true, seen: { total: READ_MAX }, ai: { partial: true } });
     expect(await claudeUse(db)).toMatchObject({ partial: true, calls: READ_MAX });
   }, 60_000);
+
+  it("a paper that may be a statement of account is none of the supplier's invoices before a person says so, whatever its status", async () => {
+    await invoices(A, "N", 3, "ready", "2026-11-10T10:00:00Z");
+    const db = new TenantDb(c.env.sql, A.id), of = async () => ((await suppliersSummary(db, new URLSearchParams())) as { items: { invoices: number }[] }).items[0]!.invoices;
+    expect(await of()).toBe(3);
+    const as = async (status: string, more: object) => { await c.env.sql.run("UPDATE invoices SET status = ?, body_json = json_patch(body_json, ?) WHERE tenant_id = ? AND id = 'N1'", [status, JSON.stringify({ classified_by: BY_STATEMENT_OR_BILL, ...more }), A.id]); return of(); };
+    const hold = { code: "maybe_a_bill", level: "review", detail: "Is it?" };
+    for (const status of ["needs_review", "blocked", "needs_vendor"]) expect(await as(status, { findings: [hold] }), status).toBe(2);
+    expect(await as("rejected", { findings: [] })).toBe(2);
+    expect(await as("ready", { findings: [{ ...hold, cleared: "u_owner1" }] })).toBe(3);
+  });
 
   it("a supplier's bills are all counted; the register finds the bill of an old approval; past what they read, both say so", async () => {
     await invoices(A, "OLD", 1, "paid", "2026-01-10T10:00:00Z"); await proposals(A, "OLD");
