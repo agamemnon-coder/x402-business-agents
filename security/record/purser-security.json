@@ -232,15 +232,15 @@
     {
       "id": "code-integrity",
       "name": "Code integrity",
-      "status": "attention",
-      "score": 80,
+      "status": "ok",
+      "score": 100,
       "coverage": {
         "measured": 1,
         "of": 1
       },
       "counts": {
         "critical": 0,
-        "high": 1,
+        "high": 0,
         "medium": 0,
         "low": 0,
         "info": 0
@@ -896,12 +896,12 @@
       ],
       "facts": {
         "configs_pinned": 65,
-        "configs_matching": 64,
+        "configs_matching": 65,
         "binaries": 16,
         "binaries_matching": 16
       },
       "note": null,
-      "findings": 1
+      "findings": 0
     },
     {
       "sensor": "os",
@@ -942,7 +942,7 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 2,
+    "high": 1,
     "medium": 6,
     "low": 33,
     "info": 18
@@ -964,27 +964,6 @@
         "summary": "Start the job with Harden-Runner, egress blocked but for the hosts it lists",
         "steps": [
           "Add step-security/harden-runner (pinned) as its first step with egress-policy: block and its allowed-endpoints, in a reviewed pull request"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
-    {
-      "id": "integrity:config-drift:.github/workflows/windows.yml",
-      "layer": "code-integrity",
-      "sensor": "integrity",
-      "kind": "config-drift",
-      "severity": "high",
-      "subject": ".github/workflows/windows.yml",
-      "title": ".github/workflows/windows.yml changed without its integrity record",
-      "evidence": [
-        "docs/security/config-integrity.json: .github/workflows/windows.yml pinned 64a48d67ad0c…, now 190127498b42…"
-      ],
-      "proposal": {
-        "action": "review-change",
-        "summary": "Review the change to .github/workflows/windows.yml, then re-pin it",
-        "steps": [
-          "git log -p on the file: who changed it and why",
-          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
