@@ -93,7 +93,7 @@ function connectionsViewOf(cat,t,tk,el,o){
   const nm=(x)=>tk('cs.cx.n.'+x.id,cxName(x.name));
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),st!=='planned'&&x.steps?el('span','cx-short cx-n',' · '+cxSteps(x.steps,t)):null,el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(it)])]),
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),st!=='planned'&&x.steps?el('span','cx-short cx-steps',' · '+cxSteps(x.steps,t)):null,el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(it)])]),
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,nm(x),short,t('cs.cx.st.'+st),x.what])};
   ${/* A product with several ways in: one row, every way's status on it, each way with its own button in its view. */""}

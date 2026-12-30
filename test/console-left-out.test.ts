@@ -70,7 +70,7 @@ describe("figures of more than one read gives", () => {
 
 describe("a file for the books, from the overview", () => {
   it("asked for twice, what it leaves out is said once", async () => {
-    const page = await screen("en", null), file = () => tags(page, "button").find((b) => b.textContent.includes("CSV"));
+    const page = await screen("en", null), file = () => tags(page, "button").find((b) => b.textContent.includes("Download the file"));
     for (let n = 0; n < 2; n++) { await press(file()); expect(count(page, "Not in this file, because they are still stopped: 1 (AP-0002)")).toBe(1); }
   }, 60_000);
 });
