@@ -27,6 +27,7 @@ import type { DB } from "../db/open.js";
 import { negotiatedOriginal, partyOf, sameBill, type LedgerBill } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
 import { releasePayout } from "./payoutLock.js";
+import { NOT_SENT, saysNothing } from "./outsideRecord.js";
 import { finishStep } from "./saga.js";
 import { payoutUnderWay } from "./signedApproval.js";
 
@@ -45,7 +46,7 @@ interface PaymentTerms {
   invoice_no: string; vendor?: string; negotiation?: { original_invoice_no?: string } | null;
   conversion?: { request_id: string; quote_id: string; valid_to: string; buy_currency: string; buy_amount: string; sell_currency: string; sell_amount: string } | null;
 }
-interface Unanswered { proposalId: string; key: string; status: string; expiresAt: string; sentAt: string; sha: string; terms: PaymentTerms }
+interface Unanswered { proposalId: string; notSent: boolean; key: string; status: string; expiresAt: string; sentAt: string; sha: string; terms: PaymentTerms }
 
 /** The bill these terms pay, as the duplicate guards compare it. */
 export function billOf(db: DB, t: { invoice_no: string; vendor?: string | null; negotiation?: { original_invoice_no?: string } | null }, accountSha256?: string): LedgerBill {
@@ -57,14 +58,14 @@ function unanswered(db: DB): Unanswered[] {
   const rows = db.prepare(`SELECT m.action_id, m.key, m.updated_at, m.detail_json, p.status, p.expires_at, p.terms_sha256, p.terms_json FROM money_steps m JOIN proposals p ON p.proposal_id = m.action_id
     WHERE m.step = 'conversion' AND m.status = 'STARTED' AND p.kind IN ${KINDS} AND NOT EXISTS (SELECT 1 FROM fx_conversions f WHERE f.request_id = m.key) ORDER BY m.action_id`)
     .all() as { action_id: string; key: string; updated_at: string; detail_json: string | null; status: string; expires_at: string; terms_sha256: string; terms_json: string }[];
-  return rows.filter((r) => !saysNothing(r.detail_json))
-    .map((r) => ({ proposalId: r.action_id, key: r.key, status: r.status, expiresAt: r.expires_at, sentAt: r.updated_at, sha: r.terms_sha256, terms: JSON.parse(r.terms_json) as PaymentTerms }));
+  // One marked as not sent counts while its payment still runs: it may be sent any moment.
+  return rows.map((r) => ({ ...r, notSent: r.detail_json === NOT_SENT })).filter((r) => !saysNothing(r.detail_json) && !(r.notSent && r.status !== "EXECUTING"))
+    .map((r) => ({ proposalId: r.action_id, notSent: r.notSent, key: r.key, status: r.status, expiresAt: r.expires_at, sentAt: r.updated_at, sha: r.terms_sha256, terms: JSON.parse(r.terms_json) as PaymentTerms }));
 }
-const saysNothing = (detail: string | null): boolean => { try { return typeof (JSON.parse(detail ?? "null") as { nothing_converted?: unknown } | null)?.nothing_converted === "string"; } catch { return false; } };
 
 /** Whether this payment, or a line of this batch, has a conversion the bank has not answered for. */
 export function conversionUnanswered(db: DB, proposalId: string): boolean {
-  const open = unanswered(db);
+  const open = unanswered(db).filter((c) => !c.notSent);
   if (!open.length) return false;
   const ids = new Set([proposalId]);
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'batch_lines'").get()) {
@@ -119,6 +120,11 @@ export function recordNothingConverted(db: DB, proposalId: string, key: string, 
     answered(db, proposalId, now);
     audit(db, "awx-executor", "fx.nothing_converted", key, { proposal_id: proposalId, request_id: key, why: why.slice(0, 300) }, now);
   })();
+}
+
+/** Marks a conversion that no run has sent as not sent, unless its step says so already. */
+export function conversionNotSent(db: DB, proposalId: string, key: string): void {
+  db.prepare("UPDATE money_steps SET detail_json = ? WHERE action_id = ? AND step = 'conversion' AND key = ? AND status = 'STARTED' AND detail_json IS NULL").run(NOT_SENT, proposalId, key);
 }
 
 /** Marks the conversion as sent (again) now, right before the create: an earlier "nothing converted" no longer counts. */

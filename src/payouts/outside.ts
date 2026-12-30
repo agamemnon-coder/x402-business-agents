@@ -60,6 +60,11 @@ export interface OutsidePayouts {
    * also says no when it cannot be read). Asked first, on both routes, before a plan and before a payment.
    */
   otherLedger?(): Promise<string | null>;
+  /**
+   * The clock of a host whose answers here can take many seconds (the copy of its audit log, cloud/src/engine/auditCopied.ts):
+   * whether the approval still stands is then judged on the time after them. Without it, on the time the file was asked for.
+   */
+  now?(): Date;
 }
 
 /** What the rail's host keeps outside the ledger, or null for a host that keeps nothing. */

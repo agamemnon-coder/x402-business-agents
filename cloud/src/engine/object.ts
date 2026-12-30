@@ -23,7 +23,8 @@
 // Items D and E in the Cloud (the Cloud receives no Airwallex transfer webhook for a company): while the company has a
 // payout at Airwallex that is SUBMITTING, under way or was PAID within the last days, the alarm runs the engine's reconciliation of
 // those payouts once an hour (src/payouts/reconcileOpen.ts, reads only, inside the engine's action queue): one never
-// answered is adopted once by request_id, a late return is asked for so the follow-up records it. Nothing open at
+// answered is adopted once by request_id, a late return is asked for so the follow-up records it. The same alarm has the draft of
+// a batch that is never submitted any more deleted there (src/executors/batchDrafts.ts). Nothing open at
 // Airwallex (a company on the simulated bank, /try's stand-in, an idle one): no row, no alarm, no call.
 // A payment the bank has whose settle step failed in the sandbox (24 Dec 2026, src/executors/settleLeft.ts), also on the
 // simulated bank: that step alone is run again, seconds after a start, then later each time as a resume. It has its own row

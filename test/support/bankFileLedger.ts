@@ -2,6 +2,7 @@
 // test/cloud-bank-statements.test.ts on a company's engine ledger): the company's own account for bank files, the
 // supplier on file, its invoice as read, the CFO's passkey, and the payout proposed, signed over its exact terms and
 // executed as a pain.001 file (src/payouts/bankFile.ts). Documentation IBANs only, test money.
+import type { OutsidePayouts } from "../../src/payouts/outside.js";
 import { ibanSha } from "../../src/agents/invoice.js";
 import type { DB } from "../../src/db/open.js";
 import type { PayeeCheck } from "../../src/lib/terms.js";
@@ -44,8 +45,8 @@ export async function bankFileCompany(db: DB, now: Date, ownIban = COMPANY_IBAN)
   return phone;
 }
 
-/** The invoice's bank file payment proposed, signed with the CFO's passkey over its exact terms and executed: FILED. */
-export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Date): Promise<{ e2e: string; requestId: string; proposalId: string }> {
+/** The invoice's bank file payment proposed, signed with the CFO's passkey over its exact terms and executed: FILED. `outside`: what the host keeps outside the ledger. */
+export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Date, outside: OutsidePayouts | null = null): Promise<{ e2e: string; requestId: string; proposalId: string }> {
   const out = proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check(now) }, now);
   if (out.kind !== "proposed") throw new Error(out.reason);
   const { proposal_id: id, terms_sha256: hash } = out.proposal;
@@ -53,7 +54,7 @@ export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Dat
     body: JSON.stringify({ proposal_id: id, terms_sha256: hash, credential: phone.sign({ challenge: challengeFor(hash), origin: ORIGIN, rpId: RP, counter: ++counter }) }) };
   const a = await processAssertion(db, item, now);
   if (a.status !== "approved") throw new Error(`approval: ${JSON.stringify(a)}`);
-  const f = await executeBankFile(db, id, now);
+  const f = await executeBankFile(db, id, now, outside);
   return { e2e: bankFileIds(f.terms_sha256, f.request_id).endToEndId, requestId: f.request_id, proposalId: id };
 }
 

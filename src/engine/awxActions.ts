@@ -14,6 +14,7 @@
 // Every step is test money: the Airwallex sandbox or the simulated bank, never a live bank.
 
 import type { DB } from "../db/open.js";
+import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail, supplierBank } from "../airwallex/routedRail.js";
@@ -24,6 +25,7 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { oneSigns } from "../policy/testSupplier.js";
 import { whereItStands } from "../payouts/atBank.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
+import type { DraftRail } from "../executors/batchDrafts.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
 /** One line of what happened at which bank, for the invoice and the Airwallex panel. */
@@ -195,6 +197,10 @@ export function airwallexActions(d: ActDeps) {
     getTransfer: (id) => rail.within("airwallex", () => rail.getTransfer(id)),
   };
 
+  /** What a batch's draft that stayed at Airwallex needs: read, and deleted while it is a draft (src/executors/batchDrafts.ts). */
+  const ofBatches = <T>(ask: (b: BatchTransferRail) => Promise<T>): Promise<T> => rail.within("airwallex", async () => { if (!rail.batches) throw new Error("no batch transfers here"); return ask(rail.batches); });
+  const drafts: DraftRail = { getBatch: (id) => ofBatches((b) => b.getBatch(id)), listItems: (id) => ofBatches((b) => b.listItems(id)), deleteBatch: (id) => ofBatches((b) => b.deleteBatch(id)) };
+
   const after = (proposalId: string, bank: Bank, out: { settled?: Settled | null }, failure: string | null) => {
     if (out.settled?.error && failure) note(proposalId, "payment", bank, `stopped at the ${bank === "airwallex" ? "Airwallex sandbox" : "simulated bank"}: ${failure}. Nothing is sent twice; ${payoutUnderWay(db, proposalId) ? whereItStands(db, proposalId) : "try again, or Pay again for a new plan"}`);
   };
@@ -275,17 +281,18 @@ export function airwallexActions(d: ActDeps) {
 
     /**
      * Items D and E in Purser Cloud (src/payouts/reconcileOpen.ts): the payouts open at Airwallex compared with Airwallex,
-     * reads only, inside the engine's queue. Nothing is read when there is none, or while Airwallex may not be used (the
-     * admin's switches, /try's own switch): they stay open for the next time.
+     * reads only, inside the engine's queue; and a batch that is never submitted any more has its draft there deleted.
+     * Nothing is asked when there is none, or while Airwallex may not be used (the admin's switches, /try's own switch):
+     * they stay open for the next time.
      */
-    async reconcile(): Promise<OpenReconciliation & { settled: Settled | null }> {
-      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], settled: null };
+    async reconcile(): Promise<OpenReconciliation & { closed_batches: string[]; settled: Settled | null }> {
+      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], closed_batches: [], settled: null };
       const why = await guard.blocked();
-      if (why) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], settled: null, skipped: why };
-      return host.reconcile(reads, atAirwallex);
+      if (why) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], closed_batches: [], settled: null, skipped: why };
+      return host.reconcile(reads, atAirwallex, drafts);
     },
 
-    /** How many payouts at Airwallex the reconciliation would read now (read only, no call). */
+    /** How many payouts and drafts at Airwallex the reconciliation would ask about now (read only, no call). */
     reconcilable(): number {
       return host.reconcilable(atAirwallex);
     },

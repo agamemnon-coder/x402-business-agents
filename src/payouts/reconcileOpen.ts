@@ -17,7 +17,8 @@
 //               Airwallex has as FAILED or CANCELLED gets the transfer.recheck_requested row (askRecheck), once, so the
 //               follow-up records the return. A difference is recorded once while it stays the same.
 //
-// Reads only: the rail here is the two GETs of AdoptRail, so nothing can be sent. A company with no such payout is not
+// Reads only: the rail here is the two GETs of AdoptRail, so nothing can be sent. (The engine first has the drafts of batches
+// that are never submitted deleted, by a rail of their own: src/executors/batchDrafts.ts.) A company with no such payout is not
 // read at all, and nothing is written when Airwallex agrees.
 
 import { audit } from "../audit/log.js";

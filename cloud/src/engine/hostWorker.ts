@@ -77,6 +77,7 @@ import { airwallexActions, type ActNote, type ActStore } from "../../../src/engi
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import { supplierBank, type Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
+import { askCopy, withAuditCopy, type AuditCopy } from "./auditCopied.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
@@ -144,6 +145,8 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEn
   ALERT_EMAIL_FROM?: string;
   ALERT_EMAIL?: SendEmailBinding;
   ALERT_EMAIL_SENDER?: string;
+  /** A copy of each company's audit log outside this cloud, on a host that has one (./auditCopied.ts). Never on Cloudflare. */
+  AUDIT_COPY?: AuditCopy;
 }
 
 /** The Airwallex route table and notes in the object's own SQLite (ids and labels only: never a key, never an account). */
@@ -205,6 +208,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // After a restore (24 Dec 2026): whether this ledger may be another company's (./companyKeyKept.ts). Asked before the
   // checkpoints and the key log, which would write its keys and its anchor to D1 under this company.
   const otherLedger = companyKeyKept({ db, sql, tenantId });
+  // On a host that keeps a copy of the audit logs elsewhere: whether this ledger is older than its copy (./auditCopied.ts).
+  const copy = env.AUDIT_COPY ? await env.AUDIT_COPY.follow(tenantId, db) : null;
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
@@ -304,6 +309,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const register = filedRegister(sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
   const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  // With a copy, nothing is planned, begun or sent while this ledger may be older than it.
+  if (copy) askCopy(awx.routed, { sql, guard, copy, otherLedger, over: async () => await closedWords(sql, tenantId) ?? await over() });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
@@ -546,7 +553,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // Open item A: a restart's resume, for the object's alarm only (not one of the actions the Worker may ask for): each
   // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
   // Items D and E in the Cloud: the hourly reconciliation of the payouts open at Airwallex, for the object's alarm only,
-  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
+  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts), but for a refused batch's draft, which it
+  // deletes there (src/executors/batchDrafts.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
     settleLeft: async () => { await kept(acts.settleLeft()); },
@@ -564,8 +572,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   await companyFiles.leave();
   const keyModels = cloudKeyModels({ db, sql, tenantId, notice, otherLedger });
   const lists = { ensure: async () => { await sanctions.ensure(); await keyModels.ensure(); } };
-  const screened = withEngineFiles(withSanctionsList(restart, lists), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), lists), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, notesSettled: () => host.notesSettled(), readAgainAt: () => host.readAgainAt() };
+  const screened = withAuditCopy(withEngineFiles(withSanctionsList(restart, lists), companyFiles), copy);
+  return { api: withAuditCopy(withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), lists), companyFiles), copy), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, notesSettled: () => host.notesSettled(), readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
