@@ -60,6 +60,7 @@ Upload the invoice in Purser, or send it as a new message.
 | `mail_drop_taken`, `mail_drop_had_already` | Purser has it now; or had this very mail, waiting or done. The file is gone from the drop |
 | `mail_drop_refused_before` | Purser had this very mail and marked it refused. Not filed again |
 | `mail_drop_waits`, `mail_drop_not_listed` | How many files lie there, by verdict. `no_verdict`: Defender said nothing. `not_taken`: clean, and refused or never handed on. Or the drop could not be counted this hour |
+| `azure_mail_not_followed` | A mail was filed, and the copy of the record that Teams and Copilot read could not follow at once. The next act in the company brings it along |
 | `azure_message_dead`, `azure_queue_failed` | A message was given up (look in `mail-dead`); a queue does not answer |
 
 ## What it costs
