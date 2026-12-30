@@ -69,6 +69,9 @@ const counts = (n: Pick<Row, "status" | "findings_json">, rows: readonly Logged[
 const names = (n: Said, bill: Names): boolean =>
   n.doc_kind === "credit_note" && !!n.credits_no && !!n.vendor && n.currency === bill.currency && sameInvoiceNo(n.credits_no, bill.invoice_no) && sameName(n.vendor, bill.vendor);
 
+/** Which of two documents came first, by their ids: AP-9999 before AP-10000. */
+const before = (a: string, b: string): boolean => a.length < b.length || (a.length === b.length && a < b);
+
 /** What a credit note may be blocked for and still say that its bill was credited: its number is on file, or its amounts do not add up. */
 const STILL_SAYS = new Set(["duplicate", "sum_mismatch"]);
 
@@ -81,7 +84,7 @@ function blockedCounts(db: DB, n: Row, rows: readonly Logged[], bill: Names): bo
   const blocks = (JSON.parse(n.findings_json) as Finding[]).filter((f) => f.level === "block" && f.code !== "sandbox_real_iban");
   if ((n.status !== "blocked" && n.status !== "rejected") || archived(rows) || !blocks.length || !blocks.every((f) => STILL_SAYS.has(f.code))) return false;
   return !blocks.some((f) => {
-    const o = f.code === "duplicate" && f.of && f.of < n.id ? db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(f.of) as Row | undefined : undefined;
+    const o = f.code === "duplicate" && f.of && before(f.of, n.id) ? db.prepare(`SELECT ${COLUMNS} FROM ap_invoices WHERE id = ?`).get(f.of) as Row | undefined : undefined;
     if (!o) return false;
     const its = log(db, o.id);
     return versions(o, its).some((v) => names(v, bill)) && (counts(o, its) || blockedCounts(db, o, its, bill));

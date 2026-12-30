@@ -1405,7 +1405,14 @@ export class EngineHost {
     // One reading of the ledger for the whole list, not one for each invoice.
     const all = apInvoices(this.deps.db), held = heldBills(this.deps.db), naming = namingIndex(all), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
     const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
-    return all.map((i) => this.view(i, held, naming, links, history));
+    const named = this.namedOnce();
+    return all.map((i) => this.view(i, held, naming, links, history, named));
+  }
+
+  /** The bills whose number a credit note names (../ap/fraudFacts.ts), read when something first asks for them and then kept: one view, or one list of them, reads them once at most. */
+  private namedOnce(): () => readonly CreditNamed[] {
+    let named: CreditNamed[] | undefined;
+    return () => (named ??= creditNamed(this.deps.db));
   }
 
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
@@ -1469,7 +1476,7 @@ export class EngineHost {
     try { return accountMark(this.deps.db, ibanSha(inv.reading.iban)); } catch (e) { if (e instanceof AccountsHeld) return null; throw e; }
   }
 
-  private view(inv: ApInvoiceRow, held?: readonly Held[], naming?: ReadonlyMap<string, string[]>, links?: CopyLinks, history?: ReturnType<typeof ledgerHistory>): InvoiceView {
+  private view(inv: ApInvoiceRow, held?: readonly Held[], naming?: ReadonlyMap<string, string[]>, links?: CopyLinks, history?: ReturnType<typeof ledgerHistory>, named?: () => readonly CreditNamed[]): InvoiceView {
     const same = this.sameInvoice(inv, naming), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: !inv.unopened && inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
@@ -1479,7 +1486,7 @@ export class EngineHost {
       checks_passed: checksPassed(inv),
       doc_sha256: inv.doc_sha256,
       ...((o) => (o ? { text_opinion: o } : {}))(opinionKept(this.deps.db, inv.doc_sha256)),
-      proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held) : null,
+      proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv)),
@@ -1732,7 +1739,7 @@ export class EngineHost {
     return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
   }
 
-  proposal(id: string, collected?: readonly Held[]): ProposalView | null {
+  proposal(id: string, collected?: readonly Held[], named: () => readonly CreditNamed[] = this.namedOnce()): ProposalView | null {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string; expires_at: string } | undefined;
     if (!p) return null;
@@ -1780,9 +1787,7 @@ export class EngineHost {
     // 24 Dec 2026: and a new supplier, one of whose earlier invoices does not open: its account was not compared.
     const unread = p.kind === "payee_add" && ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? unreadAccountTold(this.deps.db, p.proposal_id) : null;
     // 30 Dec 2026: a credit note that names this bill and came after it was filed (src/policy/creditHold.ts). A batch says it at the line.
-    // The bills that may be meant are read once for the whole view: a batch asks for each line, in two languages.
-    const named = creditNamed(this.deps.db);
-    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id, named) : [];
+    const credits = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) && p.kind !== BATCH_KIND ? creditWarnings(this.deps.db, p.proposal_id, named()) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang, named) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
@@ -1806,13 +1811,13 @@ export class EngineHost {
    * possible copy, a line on the bank's statement that may be this bill, and what the checks found on its invoice (a scan, say).
    * Terms that are not what their hash covers, the batch's or a line's: a problem, so no button.
    */
-  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl", named: readonly CreditNamed[]): BatchCard {
+  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl", named: () => readonly CreditNamed[]): BatchCard {
     const lines = Array.isArray(terms.lines) ? terms.lines as { terms_sha256?: unknown; terms?: unknown }[] : [];
     const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
       const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...thrownFileWarnings(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, lang), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
-      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id, named).map((f) => findingWords(f, lang)), ...found] };
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...creditWarnings(this.deps.db, l.id, named()).map((f) => findingWords(f, lang)), ...found] };
     }) };
   }
 

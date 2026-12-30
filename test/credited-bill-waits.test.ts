@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import { CREDIT_NAMED, creditNamed, fraudFacts } from "../src/ap/fraudFacts.js";
+import { CREDIT_NAMED, creditFindings, creditNamed, fraudFacts } from "../src/ap/fraudFacts.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
 import { autopilotPass, type AutopilotDeps } from "../src/ap/autopilot.js";
 import { correctReading, recheck } from "../src/ap/inbox.js";
@@ -62,6 +62,12 @@ function rowLike(db: DB, id: string, over: Record<string, string | null>): void 
   const sha = createHash("sha256").update(over.id!).digest("hex"), { doc_sha256 } = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE id = ?").get(id) as { doc_sha256: string };
   copy("ap_documents", "sha256", doc_sha256, { sha256: sha });
   copy("ap_invoices", "id", id, { ...over, doc_sha256: sha });
+}
+/** How often the bills a credit note may name were read since. */
+function readsOf(db: DB): () => number {
+  let n = 0; const prepare = db.prepare.bind(db);
+  (db as { prepare: typeof prepare }).prepare = ((sql: string) => { if (sql.includes(CREDIT_NAMED)) n++; return prepare(sql); }) as typeof prepare;
+  return () => n;
 }
 const SUSPECT = { code: "possible_fraud", level: "block", detail: "x" };
 const holds = (db: DB, id: string) => apInvoice(db, id)!.findings.filter((f) => f.level === "review").map((f) => f.code);
@@ -244,6 +250,14 @@ describe("a credit note that named the bill", { timeout: 120_000 }, () => {
     await endedByOwner(e, id);
   });
 
+  it("past AP-9999 a second copy still adds no reason of its own", async () => {
+    const e = await engine(), first = await e.upload(NOTE("BTX-2026-77", "CN-2026-001"));
+    rowLike(e.db, first, { id: "AP-9999", invoice_no: "CN-2026-004", credits_no: "BTX-2026-21", status: "blocked", findings_json: JSON.stringify([{ code: "sum_mismatch", level: "block", detail: "x" }]) });
+    rowLike(e.db, first, { id: "AP-10000", invoice_no: "CN-2026-004", credits_no: "BTX-2026-21", status: "blocked", findings_json: JSON.stringify([{ code: "duplicate", level: "block", of: "AP-9999", detail: "x" }]) });
+    rowLike(e.db, first, { id: "AP-20000", doc_kind: "invoice", invoice_no: "BTX-2026-21", credits_no: null, status: "ready", findings_json: "[]" });
+    expect(creditFindings(e.db, "AP-20000").map((f) => f.of)).toEqual(["AP-9999"]);
+  });
+
   it("a note that has the number of one that does not count is no copy of it: it counts itself", async () => {
     const e = await engine(), another = await e.upload(NOTE("BTX-2026-77", "CN-2026-001"));
     // The first is one that never counted: a suspected fraud.
@@ -365,10 +379,18 @@ describe("a credit note that comes while a request for the bill's payment waits"
     const note = await e.upload(NOTE("BTX-2026-21"));
     for (let i = 0; i < 1500; i++) rowLike(e.db, other, { id: `AP-X${i}`, invoice_no: `LX-${i}`, proposal_id: null });
     expect(creditNamed(e.db).map((x) => x.id)).toEqual([id]);
-    let reads = 0; const prepare = e.db.prepare.bind(e.db);
-    (e.db as { prepare: typeof prepare }).prepare = ((sql: string) => { if (sql.includes(CREDIT_NAMED)) reads++; return prepare(sql); }) as typeof prepare;
+    const reads = readsOf(e.db);
     expect(e.host.proposal(b.proposal.id)!.batch_card!.lines.map((l) => l.warnings.some((w) => w.includes(`redit note ${note}`)))).toEqual([true, false]);
-    expect(reads).toBe(1);
+    expect(reads()).toBe(1);
+  });
+
+  it("the list of invoices reads the bills a credit note names once at most, however many have a payment, and not at all for payments that are over", async () => {
+    const e = await engine(), ids: string[] = []; for (let i = 0; i < 6; i++) ids.push(await e.upload(as(`BTX-2026-${40 + i}`, i + 1)));
+    const filed: string[] = []; for (const id of ids) filed.push(await e.file(id));
+    const note = await e.upload(NOTE("BTX-2026-41")), reads = readsOf(e.db), said = () => e.host.invoices().filter((v) => v.proposal?.warnings.some((w) => w.includes(`redit note ${note}`))).map((v) => v.id);
+    expect([said(), reads()]).toEqual([[ids[1]], 1]);
+    for (const p of filed) e.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(p);
+    expect([said(), reads()]).toEqual([[], 1]);
   });
 
   it.each(Object.keys(ENDS))("an ordinary bill whose request %s is ready again, and is paid as before", async (end) => {
