@@ -211,8 +211,9 @@ output settings array = concat(
   events.?outputs.settings ?? [],
   contains(on, 'events') ? [{ name: 'AZURE_EVENTS_STATE', secretRef: 'azure-events-state' }] : [],
   teams.?outputs.env ?? [],
-  // No service of Azure's: it is a switch in the server.
+  // No service of Azure's: these two are a switch in the server.
   contains(on, 'copilot') ? [{ name: 'PURSER_AZURE_COPILOT', value: 'on' }] : [],
+  contains(on, 'about') ? [{ name: 'AZURE_ABOUT_PAGE', value: 'on' }] : [],
   empty(values.?companies ?? []) ? [] : [{ name: 'PURSER_AZURE_MADE_UP_COMPANIES', value: join(values.companies, ',') }]
 )
 @description('Where those secrets lie in the vault, each with its version. Never a value.')

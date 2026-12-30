@@ -90,6 +90,10 @@
       }
     },
     {
+      "name": "about", "told": "AZURE_ABOUT_PAGE", "what": "A public page that says what runs here, and when each part last gave a sign of life", "euro": [0, 0], "page": "services/about.md", "providers": [], "needs": [],
+      "values": {}
+    },
+    {
       "name": "auditCopy", "told": "AZURE_AUDIT_COPY_HOST", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
       "values": {}
     },

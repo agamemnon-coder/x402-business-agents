@@ -136,7 +136,7 @@ export class AzureWorld {
     const wrapped: Record<string, string> = {};
     for (const s of Object.keys(SECRETS)) wrapped[s] = await sealer!.seal(s, SETTINGS[s]!);
     this.env = {
-      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on",
+      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on",
       AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
       AZURE_MONITOR_ENDPOINT: MONITOR, AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: IDENTITY,
       AZURE_MAIL_CONTAINER: this.az.container, AZURE_MAIL_BUS: this.az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: IDENTITY,

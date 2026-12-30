@@ -17,6 +17,8 @@ interface Rule { is: string; like?: string; must?: boolean }
 interface Part { name: string; not_yet?: string; what: string; euro: [number, number]; and?: string; page: string; providers: string[]; needs: string[]; right?: string; secret?: string; values: Record<string, Rule> }
 const text = (f: string) => readFileSync(`infra/azure/${f}`, "utf8"), LIST = JSON.parse(text("parts.json")) as { read_on: string; server: { euro: [number, number]; providers: string[] }; parts: Part[] };
 const names = LIST.parts.map((p) => p.name), part = (n: string) => LIST.parts.find((p) => p.name === n)!;
+/** Two are a switch in the server and no service of Azure's, so they have no template. */
+const SWITCHES = ["copilot", "about"];
 /** The parts that can be on now, and each one's template in services/. */
 const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), template = (p: Part) => p.page.replace(/md$/, "bicep");
 
@@ -56,8 +58,8 @@ describe("none on, as it is until the owner says otherwise", { timeout: 60_000 }
   it("the templates themselves have every part off", () => {
     expect(text("foundation.bicep")).toMatch(/^param wrappingKeys array = \[\]$/m);
     const modules = [...text("parts.bicep").matchAll(/^module (\w+) 'services\/(\w+)\.bicep' = (.*)$/gm)];
-    // The vault is the foundation's, and Copilot is a switch in the server and no service.
-    expect(modules.map((m) => m[1]).sort()).toEqual(names.filter((n) => n !== "vault" && n !== "copilot").sort());
+    // The vault is the foundation's, and Copilot and the page about the sandbox are switches in the server and no service.
+    expect(modules.map((m) => m[1]).sort()).toEqual(names.filter((n) => n !== "vault" && !SWITCHES.includes(n)).sort());
     for (const [, name, file, how] of modules) expect([`services/${file}.bicep`, how]).toEqual([template(part(name!)), `if (contains(on, '${name}')) {`]);
     expect(text("app.bicep")).toMatch(/^param partSettings array = \[\]\nparam partSecrets array = \[\]$/m);
     // Every template of a part is reached from one that is compiled, and so is in the checksums.
@@ -453,7 +455,7 @@ describe("switched off again", { timeout: 60_000 }, () => {
 
   it("every part that gives the server a right says where, or it could not be taken back", () => {
     for (const p of LIST.parts) {
-      const t = p.name === "vault" || p.name === "copilot" ? "" : text(template(p)), gives = t.includes("'Microsoft.Authorization/roleAssignments@") && /principalId: (?:server\.properties\.principalId|serverPrincipalId)/.test(t);
+      const t = p.name === "vault" || SWITCHES.includes(p.name) ? "" : text(template(p)), gives = t.includes("'Microsoft.Authorization/roleAssignments@") && /principalId: (?:server\.properties\.principalId|serverPrincipalId)/.test(t);
       expect([p.name, Boolean(p.right)]).toEqual([p.name, gives]);
     }
     // Two services keep their own list of who may do what, which no role of Azure's changes: the page says that this stays.
@@ -464,9 +466,9 @@ describe("switched off again", { timeout: 60_000 }, () => {
 
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
-    const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && p.name !== "copilot").map(template)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
+    const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).map(template)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
     const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 
