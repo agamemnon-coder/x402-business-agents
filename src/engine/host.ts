@@ -64,6 +64,7 @@ import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
+import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { addressOf } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
@@ -167,6 +168,7 @@ import { allStandAt, standsAt, whereItStands } from "../payouts/atBank.js";
 import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
+import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -528,6 +530,8 @@ export interface InvoiceView {
    */
   checks_passed?: ("not_paid_before" | "bank_on_file" | "known_supplier")[];
   doc_sha256: string;
+  /** 30 Dec 2026: what a second opinion on its words came to (src/ap/textOpinion.ts). Absent where nobody is asked, so always on the live product. It is only told: what it holds stands in findings. */
+  text_opinion?: OpinionKept;
   proposal: ProposalView | null;
   /**
    * 22 Dec 2026: another supplier's invoice with the same number and total (src/policy/cloneHold.ts, the Checker's
@@ -1467,6 +1471,7 @@ export class EngineHost {
       findings: [...(inv.unopened ? [UNOPENED] : []), ...findingsTold(inv).map((f) => this.findingView(f))],
       checks_passed: checksPassed(inv),
       doc_sha256: inv.doc_sha256,
+      ...((o) => (o ? { text_opinion: o } : {}))(opinionKept(this.deps.db, inv.doc_sha256)),
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
@@ -3465,12 +3470,15 @@ export class EngineHost {
    * the action queue, so it never runs beside an approve, a retry, a Pay or a resume. `rail` holds only the two GETs:
    * nothing is sent. When it adopted a payout, has one under way, or asked for a paid one to be read again, the payments are followed (the
    * return is recorded), booked, archived and fed; an adopted proposal is finished by the resume, which sends nothing.
+   * `drafts`, first: a batch that is never submitted any more has its draft at Airwallex deleted (src/executors/batchDrafts.ts),
+   * the one thing here that is more than a read; `closed_batches` says which. Their lines are then no open payouts any more.
    */
-  reconcile(rail: AdoptRail, include: PayoutFilter): Promise<OpenReconciliation & { settled: Settled | null }> {
+  reconcile(rail: AdoptRail, include: PayoutFilter, drafts?: DraftRails): Promise<OpenReconciliation & { closed_batches: string[]; settled: Settled | null }> {
     return this.act(async () => {
+      const closed_batches = drafts ? await finishDrafts(this.deps.db, drafts, this.now()) : [];
       const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
-      const moved = out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
-      return { ...out, settled: moved ? await this.settle(null) : null };
+      const moved = closed_batches.length > 0 || out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
+      return { ...out, closed_batches, settled: moved ? await this.settle(null) : null };
     });
   }
 
@@ -3504,9 +3512,9 @@ export class EngineHost {
     return overdueExceptions(this.deps.db, this.now(), told).map((x) => ({ id: x.id, severity: severityOf(x) }));
   }
 
-  /** How many payouts the reconciliation would read now (read only): the Durable Object arms its hourly alarm only for some. */
+  /** How many payouts the reconciliation would read now, and batches whose draft it has to delete (read only): the Durable Object arms its hourly alarm only for some. */
   reconcilable(include: PayoutFilter): number {
-    return openPayouts(this.deps.db, this.now(), include).length;
+    return openPayouts(this.deps.db, this.now(), include).length + draftsLeft(this.deps.db).length;
   }
 
   /**

@@ -113,8 +113,13 @@ sign_in() {
   done
   token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api%3A%2F%2FAzureADTokenExchange" | jq -er .value)
   hide "$token"
+  # A second sign-in would otherwise keep the first one's token, and with it its end: the run dies about an hour after it began.
+  az account clear > /dev/null 2>&1 || true
   az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token" > /dev/null 2> "$WORK/error" || stop "Azure did not let this repository in ($(codes))"
   az account set --subscription "$SUBSCRIPTION" > /dev/null 2> "$WORK/error" || stop "the subscription is not one it may use ($(codes))"
+  # The registry takes a token of its own, and GitHub's is good for five minutes. Asked for now it is kept; asked for after the
+  # foundation, which takes longer, it is refused (AADSTS700024, azure-cli issue 28708).
+  az account get-access-token --resource https://containerregistry.azure.net -o none > /dev/null 2> "$WORK/error" || echo "::warning::no token for the registry yet ($(codes))"
   groups=$(az group list --query "[].name" -o tsv 2> "$WORK/error") || stop "Azure did not say which groups it reaches ($(codes))"
   # Container Apps keeps the address and the balancer of the environment in a group of its own, whose name begins so.
   [ "$(grep -v '^ME_' <<< "$groups" || true)" = "$GROUP" ] || stop "it must reach the resource group $GROUP and no other. A role on the whole subscription that reads groups, such as Security Admin, makes it reach more: take that one away from purser-github (infra/azure/services/mail.md, Switching it on, has the one it needs)"
@@ -143,7 +148,7 @@ parts_read() {
     def price: between(0; 10000; false) and . > 0;
     def right($r; $mine):
       if $r.is == "text" then line($r) elif $r.is == "list" then type == "array" and all(.[]; line($r)) and length <= ($r.most // 100) and length == (unique | length)
-        elif $r.is == "number" then between($r.min // 0; $r.max // 1000000; $r.whole) elif $r.is == "switch" then type == "boolean"
+        elif $r.is == "number" then between($r.min // 0; $r.max // 1000000; $r.whole) and (($r.even | not) or . % 2 == 0) elif $r.is == "switch" then type == "boolean"
         else type == "object" and (.model | line({ like: "^[a-z0-9][a-z0-9.-]{0,60}$" })) and (.version | line({ like: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" })) and (.reasoning | type) == "boolean" and (.input_usd_per_million | price) and (.output_usd_per_million | price)
           and ((has("max_output_tokens") | not) or (.max_output_tokens | between(500; 64000; true))) and (keys - ["model", "version", "reasoning", "input_usd_per_million", "output_usd_per_million", "max_output_tokens"] == [])
           and (($r.unlike | not) or ([.model, .version] != ($mine[$r.unlike] | if type == "object" then [.model, .version] else [] end))) end;
@@ -153,6 +158,9 @@ parts_read() {
       # Its questions and its sign-in come from the servers of Microsoft, whose addresses nobody promises: they would all be refused, and nothing here would say so.
       (if ($on | index("copilot")) and ($ranges | test("[^\\s,]")) then "copilot is on and AZURE_ALLOWED_RANGES lets only some addresses in: Copilot asks from Microsoft\u0027s own, so it would never get an answer. Take one of the two away" else empty end),
       ($v | keys[] | select(. != "companies" and (. as $k | $parts | map(.name) | index($k) == null)) | "AZURE_PARTS_VALUES has values for a part that there is not"),
+      ($parts[] | select(.not_yet) | select(.name as $n | $on | index($n)) | "\(.name) cannot be switched on yet: \(.not_yet)"),
+      # The sandbox takes an invoice in for no other company, and the lab would write down every night that the door was closed.
+      (if ($on | index("fraudlab")) and ([$v.fraudlab | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of fraudlab is not in companies (AZURE_PARTS_VALUES): the sandbox would take no invoice from it" else empty end),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),
@@ -164,6 +172,14 @@ parts_read() {
   # Who gets the e-mails is a parameter of its own, which no deployment shows. While nobody does it is still an address: the template asks for one.
   parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
+  if has_job; then setup_image "$(not_pushed)"; fi
+}
+# Two parts have a job of their own, whose program is in the setup image.
+has_job() { is_on fraudlab || is_on auditCopy; }
+# That image, for the jobs among the parts: known only once it is in the registry.
+setup_image() {
+  jq --arg image "$1" '.parameters.setupImage = { value: $image }' "$WORK/parts.parameters.json" > "$WORK/parts.parameters.new"
+  mv "$WORK/parts.parameters.new" "$WORK/parts.parameters.json"
 }
 parameters() { # <template> <parameters as JSON>
   jq -n --argjson p "$2" '{ "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: $p }' > "$WORK/$1.parameters.json"
@@ -189,6 +205,7 @@ parts_shown() {
     [ -n "$left" ] || continue
     if is_on "$left"; then continue; fi
     if [ "$left" = vault ]; then say "- \`vault\` is off, and its key is still there and paid for. **The server's keys may still be wrapped by it: delete nothing before infra/azure/services/vault.md, To switch it off**"
+    elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than all other parts together. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
     else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
   done < <(sort -u <<< "$left")
   if { is_on mail || is_on m365; } && ! jq -e '.values.companies // [] | length > 0' "$WORK/on.json" > /dev/null; then
@@ -221,11 +238,18 @@ parts() {
   no_parts
   if jq -e '(.on - ["vault"] | length) == 0 and (.values.companies // [] | length) == 0' "$WORK/on.json" > /dev/null; then say "- No part is on beside the server"; return 0; fi
   part_secrets
+  if has_job; then
+    # A first start has pushed it already.
+    [ -s "$WORK/setup.image" ] || push_setup
+    setup_image "$(cat "$WORK/setup.image")"
+  fi
   deploy parts "$WORK/parts.parameters.json" || stop "a part was not made. The server that runs was not touched. Repair it, or take the part out of AZURE_PARTS, and start this again"
   for ((n = 1; n <= TRIES; n++)); do
     if az deployment group show --resource-group "$GROUP" --name "purser-parts-$RUN" --query properties.outputs -o json > "$WORK/outputs.json" 2> "$WORK/error" && jq -e '(.settings.value | type) == "array" and (.secrets.value | type) == "array"' "$WORK/outputs.json" > /dev/null; then
       jq '{ settings: .settings.value, secrets: .secrets.value }' "$WORK/outputs.json" > "$WORK/made.json"
       say "- Parts in place: $(jq -r '.on - ["vault"] | join(", ")' "$WORK/on.json")"
+      # A server that is given this copy pays nothing while its tables are not there, so they are made before it. Made already: nothing changes.
+      if is_on auditCopy; then run_job purser-audit-copy 900 "The copy of the audit logs is not set up, and a server that asks it would pay nothing. The server that runs was not touched"; fi
       return 0
     fi
     sleep "$POLL"
@@ -243,13 +267,33 @@ rights() {
   who=$(jq -er '.properties.principalId | select(test("^[0-9a-fA-F-]{36}$"))' "$WORK/identity.json") || stop "the server's identity has no principal; the server runs, and its rights were not looked at"
   ask_all Microsoft.Authorization/roleAssignments "$API_ROLES" "$WORK/roles.json" || unclear "who has which rights" "The server runs; the rights of parts that are off may still be there"
   while IFS=$'\t' read -r left id; do
-    # Only what is in this group, and only one of its own rights.
-    [[ "$id" == "$(cat "$WORK/group")"/*/providers/Microsoft.Authorization/roleAssignments/* ]] || stop "a right has an address that is not in $GROUP; the server runs, and that right was not taken away"
-    ask_at delete "$ARM$id?api-version=$API_ROLES" "$WORK/deleted.json" || [ $? = 4 ] || stop "a right for $left, which is off, could not be taken away ($(codes)). The server runs. Start this again, or remove it in the portal"
+    take_right "$left" "$id"
     say "- A right for \`$left\`, which is off, was taken from the server"
   done < <(jq -r --arg who "$who" --slurpfile p "$WORK/on.json" --slurpfile list "$PARTS_LIST" '
     .value[] | select(.properties.principalId == $who) | . as $r | $list[0].parts[] | select(.right) | select(.name as $n | $p[0].on | index($n) == null)
     | select(.right as $re | $r.properties.scope | test($re)) | "\(.name)\t\($r.id)"' "$WORK/roles.json")
+  if ! is_on fraudlab; then lab_ends; fi
+}
+take_right() { # <the part> <the right's own address>: only what is in this group
+  [[ "$2" == "$(cat "$WORK/group")"/*/providers/Microsoft.Authorization/roleAssignments/* ]] || stop "a right has an address that is not in $GROUP; the server runs, and that right was not taken away"
+  ask_at delete "$ARM$2?api-version=$API_ROLES" "$WORK/deleted.json" || [ $? = 4 ] || stop "a right for $1, which is off, could not be taken away ($(codes)). The server runs. Start this again, or remove it in the portal"
+}
+# The lab is the one part that does something by itself: left there, its job would attack this sandbox every night after it was
+# switched off. So the job is taken away, and what its own identity may do. Its records stay.
+lab_ends() {
+  local code=0 who id
+  if there Microsoft.App/jobs/purser-fraud-lab "$API_APP" "the fraud lab's job" "The server runs; the lab may still attack it every night"; then
+    ask delete Microsoft.App/jobs/purser-fraud-lab "$API_APP" "$WORK/deleted.json" || [ $? = 4 ] || stop "the job of \`fraudlab\`, which is off, could not be taken away ($(codes)), so it still attacks this sandbox every night. The server runs. Start this again, or delete purser-fraud-lab in the portal"
+    say "- The nightly job of \`fraudlab\`, which is off, was taken away"
+  fi
+  ask get Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab 2024-11-30 "$WORK/identity.json" || code=$?
+  [ "$code" != 4 ] || return 0
+  [ "$code" = 0 ] || unclear "the fraud lab's identity" "The server runs; what the lab may do was not looked at"
+  who=$(jq -er '.properties.principalId | select(test("^[0-9a-fA-F-]{36}$"))' "$WORK/identity.json") || stop "the fraud lab's identity has no principal; the server runs, and what the lab may do was not looked at"
+  while IFS= read -r id; do
+    take_right fraudlab "$id"
+    say "- A right of the lab's own, which is off, was taken away"
+  done < <(jq -r --arg who "$who" '.value[] | select(.properties.principalId == $who) | .id' "$WORK/roles.json")
 }
 
 # What a deployment would change: the kind of change, the type, and which properties. No name's tail and no value.
@@ -275,9 +319,10 @@ planned() { # <template> <title> <the modules in it that are on, as JSON>
   say "Cannot be compared yet: what it stands on is not there. It makes:"
   say ""
   jq -r --argjson on "$3" '
-    def made: .resources | if type == "object" then to_entries[] else .[] | { key: "", value: . } end | select(.value.existing != true)
-      | if .value.type == "Microsoft.Resources/deployments" then select(.key as $k | $on | index($k)) | .value.properties.template | made else .value.type end;
-    [made] | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
+    def each: .resources | if type == "object" then to_entries[] else .[] | { key: "", value: . } end | select(.value.existing != true);
+    # All of a module that is on, with the modules inside it; what stands under a condition of its own may not be made.
+    def made: each | if .value.type == "Microsoft.Resources/deployments" then .value.properties.template | made else .value.type + (if .value.condition then " (not always)" else "" end) end;
+    [each | if .value.type == "Microsoft.Resources/deployments" then select(.key as $k | $on | index($k)) | .value.properties.template | made else .value.type end] | group_by(.) | .[] | "- \(length) × \(.[0])"' "$BUNDLE/$1.json" | tee -a "$GITHUB_STEP_SUMMARY"
   say ""
 }
 
@@ -304,7 +349,7 @@ what_if() {
   if jq -e '.on - ["vault"] | length > 0' "$WORK/on.json" > /dev/null; then
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
       part_secrets
-      while IFS= read -r line; do say "- **Something is in the vault under \`$line\`; whether it is right cannot be seen from here.** The new server looks at it first, and by then the old one is stopped: see that it is the secret itself, and not its id"; done < <(secret_names)
+      while IFS= read -r line; do say "- **Something is in the vault under \`$line\`; whether it is right cannot be seen from here.** $([ "$line" = fraud-lab-key ] && echo "The lab looks at it first, at night, and its page then says what was wrong" || echo "The new server looks at its form before the old one is stopped, and nobody but Microsoft can say whether it is still good"): see that it is the secret itself, and not its id"; done < <(secret_names)
       say ""
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
@@ -325,16 +370,35 @@ what_if() {
 
 foundation() {
   [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
-  deploy foundation "$WORK/foundation.parameters.json" || stop "the foundation was not made; what is there stays, and the same run can be started again"
+  local n
+  for ((n = 1; ; n++)); do
+    deploy foundation "$WORK/foundation.parameters.json" && break
+    # A vault's fence takes a while to let in who it was just told to let in. Applied again, the template changes nothing else.
+    [[ $n -lt 4 && " $(codes) " == *" ForbiddenByFirewall "* ]] || stop "the foundation was not made; what is there stays, and the same run can be started again"
+    echo "The vault does not let Azure's management in yet: once more in a while"
+    sleep "$((POLL * 6))"
+  done
   say "- Foundation in place"
 }
 
-deploy() { # <template> <parameters or nothing>
+deploy() { # <template> <parameters or nothing> <another name than the template's, or nothing>
   local more=()
   [ -z "$2" ] || more=(--parameters "@$2")
-  az deployment group create --resource-group "$GROUP" --name "purser-$1-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none > /dev/null 2> "$WORK/error" && return 0
-  echo "Azure refused it: $(codes) (the whole answer: portal, $GROUP, Deployments, purser-$1-$RUN)"
+  az deployment group create --resource-group "$GROUP" --name "purser-${3:-$1}-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none > /dev/null 2> "$WORK/error" && return 0
+  echo "Azure refused it: $(codes) (the whole answer: portal, $GROUP, Deployments, purser-${3:-$1}-$RUN)"
   return 1
+}
+
+# The first time a job or the server is made, Azure may not see its identity yet and says that it cannot read the keys with it
+# (azure-container-apps issue 1174: about one in three first times, and never later). Asked again a little later, it can.
+deploy_app() { # <parameters> <another name than the template's, or nothing>
+  local n
+  for ((n = 1; ; n++)); do
+    deploy app "$1" "${2:-}" && return 0
+    [ "$n" -lt 4 ] && grep -qE 'Unable to get value using Managed identity|IdentityDoesNotExist' "$WORK/error" || return 1
+    echo "Azure does not see the new identity yet: once more in a while"
+    sleep "$((POLL * 3))"
+  done
 }
 
 # An image of the build job, as it was attested, into the registry; from here on it is known by its digest.
@@ -372,7 +436,7 @@ remove_old_images() {
   only Microsoft.ContainerRegistry/registries
   registry=$(cat "$WORK/only")
   : > "$WORK/used"
-  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start; do
+  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy; do
     code=0
     case "$path" in
       */revisions) ask_all "Microsoft.App/$path" "$API_APP" "$WORK/uses.json" || code=$? ;;
@@ -420,7 +484,7 @@ runs_of() { # <job>; 4: there is no such job
   [ "$code" != 5 ] || unclear "the job $1" "Look in the portal whether it still runs"
   return "$code"
 }
-run_job() { # <job> <seconds>
+run_job() { # <job> <seconds> <what to say when it did not succeed, or nothing>
   local before execution="" status="not started" by
   runs_of "$1" || stop "the job $1 is not there"
   before=$(jq -c '[.value[].name]' "$WORK/executions.json")
@@ -440,7 +504,7 @@ run_job() { # <job> <seconds>
     sleep "$POLL"
   done
   echo "What $execution said is in the workspace purser-logs some minutes later: ContainerAppConsoleLogs | where JobName == '$1' | order by TimeGenerated desc"
-  stop "the job $1 did not succeed ($status)"
+  stop "the job $1 did not succeed ($status)${3:+. $3}"
 }
 # Was the data folder made? Only the job that makes it can say so from here.
 data_made() { runs_of purser-first-start && jq -e 'any(.value[]; (.properties.status // .status) == "Succeeded")' "$WORK/executions.json" > /dev/null; }
@@ -463,6 +527,16 @@ how_keys_lie() {
   : > "$WORK/keys-lie"
   vaults=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.KeyVault/vaults --query "[?!starts_with(name, 'purser-kek-')].name" -o tsv 2> "$WORK/error") || unclear "the vaults" "Nothing was made"
   [ -n "$vaults" ] || return 0
+  # A first start that stopped before 30 Dec 2026 left the vault shut for Azure's management too. The foundation opens it, and
+  # make_keys looks again before any key is made; the what-if, which comes before both, cannot look and says so.
+  if [ "${WHAT:-}" = "first start" ]; then
+    only Microsoft.KeyVault/vaults
+    ask get "Microsoft.KeyVault/vaults/$(cat "$WORK/only")" "$API_VAULT" "$WORK/vault.json" || unclear "the vault" "Nothing was made"
+    if [ "$(jq -r '.properties.networkAcls.bypass // ""' "$WORK/vault.json")" = None ]; then
+      say "- The vault is still shut for Azure's own management. The foundation opens it, and what lies in it is looked at before a key is made"
+      return 0
+    fi
+  fi
   in_vault "Nothing was made"
   for key in "${KEYS[@]}"; do
     lies_there "$key" || continue
@@ -559,12 +633,17 @@ app_parameters() { # <image by digest>
        parameters: { image: { value: $image }, commit: { value: $commit }, suffix: { value: $suffix }, adminKeys: { value: $admins }, allowed: { value: $allowed }, keyUrls: { value: $keys[0] }, vaultKey: { value: $vaultKey }, partSettings: { value: $made[0].settings }, partSecrets: { value: $made[0].secrets } } }' > "$WORK/app.parameters.json"
 }
 
-# Everything that can be known beforehand is, while the old server still runs.
+# Everything that can be known beforehand is, while the old server still runs: whether Azure would take the new one, and whether the
+# new one would take its settings, its keys and what lies in the vault for its parts. The last is asked of the new server itself:
+# a job with exactly its image, settings and identity looks at them and ends (app.bicep, check).
 app_valid() {
   if { ! server_there || never_ran; } && ! data_made; then stop "there is no server and no data folder yet: choose \"first start\""; fi
   key_versions
   app_parameters "$(cat "$WORK/server.image")"
   az deployment group validate --resource-group "$GROUP" --template-file "$BUNDLE/app.json" --parameters "@$WORK/app.parameters.json" -o none > /dev/null 2> "$WORK/error" || stop "Azure would refuse the new server ($(codes)). The one that runs was not touched"
+  jq '.parameters.serve = { value: false }' "$WORK/app.parameters.json" > "$WORK/check.parameters.json"
+  deploy_app "$WORK/check.parameters.json" settings-check || stop "the look at the new server's settings could not be made. The one that runs was not touched"
+  run_job purser-settings-check 900 "The new server would not start with these settings, or could not be tried. The one that runs was not touched"
 }
 
 revisions() { ask_all "Microsoft.App/containerApps/$APP/revisions" "$API_APP" "$WORK/revisions.json"; } # its versions
@@ -628,7 +707,7 @@ stop_old() {
 }
 
 app() {
-  deploy app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
+  deploy_app "$WORK/app.parameters.json" || stop "the new server was not made, and the one before it is stopped: nothing serves now, and nothing is lost. Repair it and start this again"
 }
 
 healthy() {

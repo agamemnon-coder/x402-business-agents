@@ -21,6 +21,7 @@ import { AirwallexAmbiguous, AirwallexError } from "./client.js";
 import { UNPROVEN_PREFIX } from "./gatewayProof.js";
 import { GatewayRefused } from "./gatewayRules.js";
 import type { OutsidePayouts } from "../payouts/outside.js";
+import type { CreateKind } from "../policy/emergencyStop.js";
 
 export type Bank = "airwallex" | "simulated";
 export type Rails3 = AirwallexRail & PayoutRail & SandboxSim;
@@ -127,14 +128,23 @@ export function failureWords(e: unknown): string {
   return (e as Error)?.message?.slice(0, 200) ?? String(e);
 }
 
-/** One action's bank, its first Airwallex-side failure, and where its payee look-up went (per async context). */
-interface ActionCtx { bank: Bank; failure: string | null; payeesHere: Bank | null }
+/** One action's bank, its first Airwallex-side failure, where its payee look-up went, and the creates `first` let go and that are not made yet (per async context). */
+interface ActionCtx { bank: Bank; failure: string | null; payeesHere: Bank | null; asked: Set<string> }
+
+/** The refusal of a create whose executor did not ask `first`. */
+export const NOT_ASKED_WORDS = "Purser did not ask the copy of this company's log that is kept outside this server before this payment was to be sent. Nothing was sent"
 
 export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   private readonly als = new AsyncLocalStorage<ActionCtx>();
-  private readonly root: ActionCtx = { bank: "simulated", failure: null, payeesHere: null };
+  private readonly root: ActionCtx = { bank: "simulated", failure: null, payeesHere: null, asked: new Set() };
   /** What this rail's host keeps outside the ledger, for a ledger restored from an earlier copy (src/payouts/outside.ts). */
   outside?: OutsidePayouts;
+  /**
+   * What this rail's host asks before every create, when the answer can take seconds (cloud/src/engine/auditCopied.ts); null
+   * lets it go. The executors ask it before their last checks (src/executors/beforeCreate.ts), never the rail itself: nobody
+   * waits between those and the create. The rail refuses a create it was not asked for (halt). Unset: neither.
+   */
+  first?: (bank: Bank) => Promise<string | null>;
   private get ctx(): ActionCtx { return this.als.getStore() ?? this.root; }
   private readonly awx: Rails3;
 
@@ -176,7 +186,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
    * context, so two requests to one company's engine at the same moment never see each other's bank.
    */
   within<T>(bank: Bank, fn: () => Promise<T>): Promise<T> {
-    return this.als.run({ bank, failure: null, payeesHere: null }, fn);
+    return this.als.run({ bank, failure: null, payeesHere: null, asked: new Set() }, fn);
   }
 
   /** The bank that made an object, by its key ("ben:…", "quote:…", "req:…", "tr:…"), or null when unknown. */
@@ -233,8 +243,16 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     }
   }
 
+  /** Asks `first` for one create, in the action under way: a yes counts for that create once, in that action. */
+  async beforeCreate(what: CreateKind, ref: string): Promise<string | null> {
+    const why = this.first ? await this.first(this.ctx.bank) : null;
+    if (!why) this.ctx.asked.add(`${what} ${ref}`);
+    return why;
+  }
+
   /** The last ask before a create is sent (the emergency stop): throws, and nothing is sent, when it says no. */
   private async halt(what: "conversion" | "transfer" | "batch", ref: string, bank: Bank): Promise<void> {
+    if (this.first && !this.ctx.asked.delete(`${what} ${ref}`)) throw new HeldBeforeCreate(NOT_ASKED_WORDS);
     const why = await this.stop(what, ref, bank);
     if (why) throw new HeldBeforeCreate(why);
   }

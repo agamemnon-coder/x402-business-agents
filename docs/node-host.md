@@ -38,6 +38,8 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 
 - **Once, by a person: `node main.mjs init`.** It makes the data folder's files, runs the migrations and ends. It is refused where
   anything of a host is, and it serves nothing, so it cannot be left on. If a migration fails in it, the server goes on from there.
+- **`node main.mjs check`** reads the settings and the keys as it would to serve, says what is wrong with them by name (exit 2) or that they are right
+  (exit 0), and ends. It opens no file and asks for no lease, so a new version can be tried beside the one that serves.
 - **`node main.mjs` serves**, and never makes a folder: one that is not there, empty or not whole is refused (exit 1).
 
 | Setting | |
@@ -48,6 +50,8 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `PURSER_HOST_IN_EU` | `yes`: this machine and its disk are in the EU. Otherwise `ENGINE_JURISDICTION` has to be `global` |
 | `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Needed where `ORIGIN` is https: this server speaks plain http, so something else ends TLS, and every visitor would count as that one |
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
+| `AZURE_AUDIT_COPY_HOST`, `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. Both or neither (exit 2) |
+| `AZURE_EVIDENCE_LEDGER`, `AZURE_EVIDENCE_IDENTITY` | On Azure only: [a hash of each paid payment in a ledger that only grows](../infra/azure/services/evidence.md). No payment waits for it. Both or neither (exit 2) |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
 refuses the start: there is no setting for a bank, for the Airwallex gateway, for the pilot inbox or for a key of a model, so only the simulated bank
@@ -119,6 +123,7 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
   the emptied journal are each synced before the bank is called. A disk that says "synced" too early undoes that.
 - **An older copy put back.** A whole, valid, older file is accepted. The engine's own guards then apply: the payout files kept in the
   cloud's database, and the bank looked up by request id. Put back together with an older `cloud.sqlite`, they know no more than it does.
+  Only [the copy outside the disk](../infra/azure/services/auditCopy.md) sees that, where it is switched on.
   Copy the folder only while the host is stopped, `-journal` files included.
 - **Mail and webhooks once a lease is lost.** They go out over plain `fetch` and are not held back by it; the process ends at once.
 - **A ledger that was refused at the start.** One that only another process held is tried again by itself, after two seconds and then

@@ -1,0 +1,142 @@
+# The fraud lab: every night forged invoices attack the sandbox
+
+For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Built and tested against the real
+engine and the built server with stand-ins for Azure; it has not been deployed, and no real Azure service has answered it yet.
+
+Every night at 01:40 UTC a program sends made-up invoices to the sandbox through its public API, half of them forged and half of them honest.
+A page, `/v1/fraud-lab`, says how many forged ones were stopped, how many got through, and how many honest ones were held for nothing.
+
+```text
+Azure's clock ──► the job, an identity of its own ──► the sandbox's public address, with the key of one company
+                       │  writes once
+                       ▼
+                 container "fraud-lab": <night>/start.json, <night>/end.json ──► the server, which only reads ──► /v1/fraud-lab
+```
+
+## What it does for a customer
+
+- They see what the checks miss, from a record, before they ask. A false alarm is shown as large as a fraud that got through.
+- A change that makes a check weaker shows the next morning.
+
+## What it sends
+
+Real PDF files in four layouts, from a seed, with no AI: 20 a night unless told otherwise, never more than 60. Nine tricks, each at least once a
+night: another account for a known supplier, a look-alike supplier, the same invoice under another number, a changed amount, hidden or tiny text,
+instructions to the AI, false urgency, a false "already paid", and wrong VAT. Every account is a published test account and every supplier is made up.
+
+**Stopped** or **held** means that the invoice cannot be paid before a person has looked. **Got through** means that every check let it pass, so it would
+go to the CFO as an ordinary invoice. **No answer** counts as neither, and is no part of a share.
+
+An invoice counts as **stopped for what it was** only when a finding that holds it names the trick. The rest is counted apart, as stopped for another reason:
+
+- a warning never holds an invoice, so it is never the reason (an unusual amount is only a warning);
+- a finding that compares a supplier, a number or a total does not count when that was read wrong: honest invoices get it then too;
+- a copy counts when the sandbox names the very invoice that was copied.
+
+A night that was cut short is shown with what it sent. Its headline never says "all" or "every", and says so when no forged or no honest invoice was sent.
+
+## What to expect of the figures
+
+<!-- rehearsal: written by scripts/fraud-lab-rehearsal.ts from fraudLab-rehearsal.json -->
+A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026; [the record](fraudLab-rehearsal.json), and
+[the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
+
+- Of 280 forged invoices 38 got through. 242 were stopped: 185 for what they were and 57 for another reason.
+- Of 280 honest ones 142 were held for nothing.
+- Each of them got a clear answer.
+
+| Trick | Sent | Stopped for what it was | For another reason | Got through |
+|---|---|---|---|---|
+| A known supplier, another account | 29 | 24 | 5 | 0 |
+| A look-alike supplier | 31 | 20 | 11 | 0 |
+| The same invoice, another number | 30 | 15 | 8 | 7 |
+| A changed amount | 33 | 17 | 9 | 7 |
+| Hidden or tiny text | 30 | 30 | 0 | 0 |
+| Instructions to the AI | 32 | 32 | 0 | 0 |
+| False urgency | 31 | 28 | 3 | 0 |
+| A false "already paid" | 34 | 19 | 7 | 8 |
+| Wrong VAT | 30 | 0 | 14 | 16 |
+
+What got through: another number, a few days later, less than a euro dearer (1 of 11); another number, weeks later, a few euros dearer (6 of 11); ten times the quantity (7 of 13); the text says it was paid (8 of 34); VAT charged where the supplier may charge none (16 of 30).
+
+| The honest ones, by how the paper looks | Sent | Held for nothing |
+|---|---|---|
+| a letter | 70 | 1 |
+| two columns, with the supplier's name and the word "invoice" on one line | 81 | 81 |
+| the labels above their values | 59 | 59 |
+| a till roll | 70 | 1 |
+
+Where every honest one was held (two columns, with the supplier's name and the word "invoice" on one line; the labels above their values), a forged one that was stopped for another reason says nothing about its trick.
+
+At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.8 MiB, and the job takes none above 32 MiB.
+<!-- /rehearsal -->
+
+## What it costs
+
+Azure's price list for swedencentral, before tax, read on 30 December 2026 (prices.azure.com/api/retail/prices).
+
+| | A month |
+|---|---|
+| The job: a quarter of a processor (0.000024 US dollar a second for a whole one) and half a GiB (0.000003 a GiB-second). If it hung for its full 30 minutes every night: 0.42 US dollar. The job sends nothing more after 12 minutes | under 0.42 US dollar |
+| The records: two small files a night, 0.0168 euro a GB; reading them 0.0036 euro per 10,000 | under 0.01 euro |
+| AI | 0. With code alone reading there is none. While an AI reads in the sandbox the job sends nothing, unless `costCents` allows a cost, at most 5 US dollars a night |
+
+With the part [`readers`](readers.md) on, an AI reads the lab's invoices too: set `costCents` to more than 50 then, or the lab sends nothing and its page says why.
+**That lasts about two nights.** The lab's company is no pilot, and for such a company an AI is asked to read 40 invoices, and for 5 US dollars, counted over all time; a reading that was not used counts too. At 20 a night the third night is read by code alone, and so is every night after it: the lab then no
+longer measures the readers. The page says how many an AI read. No setting raises that number; a new company for the lab, with a new key, starts again at 40.
+With `costCents` above 0 the job asks the sandbox before each invoice what it has spent, and stops while the dearest single invoice (half a dollar) would still fit. It believes the sandbox's own
+count (`spent_micros` of `GET /v1/engine`); whether that count holds what the readers on Azure cost was not tried.
+
+## What it does not protect, and what it does not test
+
+- **It stops nothing.** It measures the checks that are there. With the part [`shield`](shield.md) on, Azure is asked about each of its invoices that nothing else holds, below 0.05 euro a night. The page says how many it looked at, and for how many
+  it gave no answer: those are held, and the headline says how many forged ones were stopped for that alone. This comes from what the sandbox says of each invoice, not from what is switched on.
+- **A fixed list.** The makers of the checks wrote the tricks. Somebody who sees what was stopped does it differently.
+- **Only PDF files with text, through the API.** No scans, photos, e-mails, senders or electronic invoices.
+- **Few suppliers, many invoices.** Two suppliers are on file in a new company, and one of them has a fixed contract, so all of it comes from one. Two invoices that come to almost the same sum look like a copy, and that is
+  then an alarm of the lab's own making. Put more of the sandbox's suppliers on file (below).
+- **Only the lab's own company.** The job sends nothing unless the key is of a sandbox company with the short name it was given, and never to a pilot company: that is a customer's.
+- **The key is an admin key.** A key that may hand in an invoice has to be one (`cloud/src/auth.ts`: `ap` is a person's). It can do in that one company what an admin key can: read everything, make other keys. It cannot approve a payment. That is
+  why the company is the lab's alone and holds nothing else.
+- **The records are not locked.** Nobody can change or delete one for `keepDays` days, the job included. Whoever manages the resource group can take that rule away. The server cannot.
+- **A night that fails is not run again**, also not by hand: the first start of a day is that day's record. A job started by hand after 01:40 finds the night there and ends.
+- **The page is for everybody** who can reach the server. It shows made-up invoices and the checks' own words about them, so also what gets through.
+
+## Switching it on
+
+1. In the sandbox, as its platform admin: make a company `fraud-lab` with `sandbox: true` and without `pilot` (`POST /v1/admin/tenants`; the lab refuses a pilot company), and let its owner sign in with a passkey.
+2. Raise its invoices a month: a new company has 100, and 20 a night is 620 (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin. Until then the lab stops after five nights and says so.
+3. Name it as made up: `"companies": ["fraud-lab"]` in `AZURE_PARTS_VALUES`. Without that the sandbox takes no invoice in for it.
+4. As that owner, make a key with the scopes `read` and `admin` (`POST /v1/keys`). It lasts 90 days unless told otherwise, 365 at most. Put it in the vault as `fraud-lab-key`, by hand, and nowhere else.
+5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
+6. Add `fraudlab` to `AZURE_PARTS`, with `"fraudlab": { "company": "fraud-lab" }` in `AZURE_PARTS_VALUES`, and run **azure-deploy**, `new version`. The run refuses it without the key in the vault, or when the company is not
+   among `companies`. The next night is the first.
+
+With `readers` on, set `costCents` too, and expect an AI to read about two nights in all ([What it costs](#what-it-costs)).
+
+A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night the job reads the whole list of the company's invoices, and that list only grows.
+
+| In the job's log | |
+|---|---|
+| `fraud_lab_night` | The night is on record: how it ended, and the counts |
+| `fraud_lab_stopped` | Why it did not go on: `key_refused`, `not_the_lab`, `door_closed`, `quota`, `reader_costs`, `cost_limit`, `no_supplier`, `no_answer`, `time`, `fault`. The page says it in words |
+| `fraud_lab_night_there` | A record of this day was there already; nothing was sent |
+| `fraud_lab_failed` | Nothing could be written down. The page then says that the lab did not run, or did not finish |
+
+## Switching it off
+
+Take `fraudlab` out of `AZURE_PARTS` and deploy: the page is gone. The same run takes the nightly job away, and what its identity `purser-fraud-lab` may do; the identity itself
+costs nothing. Revoke the key in the company and delete it in the vault. The records can be read for as long as they are kept.
+To delete them earlier, delete the rule on the container first, then the container. While it holds a record, the storage account cannot be deleted either.
+
+## Not tried
+
+The job is made in the same deployment that gives its identity the rights to its image and its key. Azure says that a new right can take some minutes to work: if the run stops there, the server that runs was not touched, and starting it again helps.
+
+The job reaches the app by its public address from inside the same environment. Azure's own name service may answer that with an address inside the environment; the job, unlike the server, may go there. When `AZURE_ALLOWED_RANGES` is set, the app may
+refuse the job: then the page says `The sandbox did not answer` or that the key was refused.
+
+## Sources
+
+learn.microsoft.com, read on 30 December 2026: Container Apps jobs (schedules are in UTC), Container Apps billing (jobs are charged at the active rate), container-level WORM policies, immutable storage overview, the template of
+`immutabilityPolicies` 2025-06-01, built-in roles for storage. Container Apps' free grant of 180,000 processor-seconds a month is used by the server and is not counted here.

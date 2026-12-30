@@ -17,7 +17,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { closeAsStale, resuming } from "./approvals.js";
 import { BLOCKED_STATUS, blockedApprovals } from "./blocked.js";
-import { outsideRecord } from "./outsideRecord.js";
+import { nothingUnanswered } from "./outsideRecord.js";
 
 export type MoneyState = "proposed" | "approved" | "blocked" | "executing" | "settled" | "failed" | "cancelled";
 
@@ -69,17 +69,18 @@ export async function step<T>(db: DB, actionId: string, n: number, name: string,
  * EUR floor, an expired quote, a hold). Nothing was sent: every outside call is a step, STARTED before the call. Before
  * this it stayed EXECUTING with no alarm, refused again at each start. Now it is closed as NEEDS_REAPPROVAL (a new
  * proposal and a new signature are needed), with the reason, and what it held is freed. Only on a resume, only while
- * still EXECUTING, and never once any outside record exists for it (outsideRecord: a step, a payout row, a conversion,
- * a used quote, a line of a batch); such a payment may have reached the bank, so it is resolved or settled by its
- * batch, never closed here. The refusal is thrown on unchanged. Returns `begin`'s value.
+ * still EXECUTING, and never while the bank may have something of it (nothingUnanswered: a payout row, a conversion sent
+ * with no answer, a line of a batch); such a payment is resolved or settled by its batch, never closed here. A step that
+ * began is no such thing by itself (30 Dec): a run can end after it and before the send, while a host's answer is waited
+ * for (src/executors/beforeCreate.ts). The refusal is thrown on unchanged. Returns `begin`'s value.
  */
 export function closedIfRefusedBeforeAnyStep<T>(db: DB, proposalId: string, begin: () => T, now = new Date()): T {
   try {
     return begin();
   } catch (e) {
-    if (resuming.has(db, proposalId) && !outsideRecord(db, proposalId)) {
+    if (resuming.has(db, proposalId) && nothingUnanswered(db, proposalId)) {
       db.transaction(() => {
-        if (!closeAsStale(db, proposalId, { error: (e as Error).message, stopped: "on resume, before any money step" }, { resuming: true }, now)) return;
+        if (!closeAsStale(db, proposalId, { error: (e as Error).message, stopped: "on resume, before anything was sent" }, { resuming: true }, now)) return;
         db.prepare("UPDATE payout_reservations SET status = 'RELEASED', updated_at = ? WHERE proposal_id = ? AND status = 'HELD'").run(now.toISOString(), proposalId);
       }).immediate();
     }

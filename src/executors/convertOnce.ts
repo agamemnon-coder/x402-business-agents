@@ -5,7 +5,7 @@ import { AirwallexError } from "../airwallex/client.js";
 import { ActCapReached, ActOff, HeldBeforeCreate, refusedOutright } from "../airwallex/routedRail.js";
 import type { Conversion } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
-import { conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
+import { conversionNotSent, conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
 
 /** The stand-in bank's refusals, which carry a code and no HTTP status. */
 const STAND_IN_REFUSALS: ReadonlySet<string> = new Set(["expired_quote", "invalid_quote", "balance_insufficient"]);
@@ -29,8 +29,10 @@ export interface Convert {
   retry: boolean;
   now: () => Date;
   find: () => Promise<Conversion | undefined>;
-  /** The checks right before the create (holds; on a retry, the floor and the hold on its money again). */
-  before: (again: boolean) => Promise<void> | void;
+  /** What the host asks before the checks below (./beforeCreate.ts askedFirst); what it refuses goes to `before`. */
+  first: () => Promise<string | null>;
+  /** The checks right before the create (holds; on a retry, the floor and the hold on its money again), and `kept`: why it may not be made, from `first`. */
+  before: (again: boolean, kept: string | null) => Promise<void> | void;
   create: () => Promise<Conversion>;
 }
 
@@ -42,13 +44,16 @@ export async function convertOnce(db: DB, c: Convert): Promise<{ conversionId: s
   if (c.retry) {
     const found = await c.find();
     if (found) return out(found, true);
-    if (Date.parse(c.validTo) <= c.now().getTime()) {
-      if (open && conversionOver(c.validTo, sentAt, c.now())) recordNothingConverted(db, c.proposalId, c.requestId, "the bank holds no conversion under its request id, and its quote is over", c.now());
-      throw new Error(`the conversion's quote expired at ${c.validTo}; nothing more is converted on this approval, a new proposal is needed`);
-    }
+  }
+  // Said before the wait: a run that ends in it leaves no question for the bank, and its payment can be closed (src/policy/saga.ts).
+  if (!open) conversionNotSent(db, c.proposalId, c.requestId);
+  const kept = await c.first();
+  if (c.retry && Date.parse(c.validTo) <= c.now().getTime()) {
+    if (open && conversionOver(c.validTo, sentAt, c.now())) recordNothingConverted(db, c.proposalId, c.requestId, "the bank holds no conversion under its request id, and its quote is over", c.now());
+    throw new Error(`the conversion's quote expired at ${c.validTo}; nothing more is converted on this approval, a new proposal is needed`);
   }
   const nothing = (e: unknown) => { if (!open) recordNothingConverted(db, c.proposalId, c.requestId, (e as Error).message, c.now()); };
-  try { await c.before(c.retry); } catch (e) { nothing(e); throw e; }
+  try { await c.before(c.retry, kept); } catch (e) { nothing(e); throw e; }
   conversionSent(db, c.proposalId, c.requestId, c.now());
   try { return out(await c.create(), false); } catch (e) { if (nothingMade(e)) nothing(e); throw e; }
 }

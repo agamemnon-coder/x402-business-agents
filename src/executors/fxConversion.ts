@@ -24,6 +24,7 @@ import { stopped } from "../policy/velocity.js";
 import { freeCents } from "../payouts/plan.js";
 import type { FxConversionTerms } from "../treasury/advisor.js";
 import { slippageProblem } from "../treasury/fxCore.js";
+import { askedFirst } from "./beforeCreate.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { exponentProblem } from "../lib/currencyExponent.js";
 
@@ -56,10 +57,17 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
   const sha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
   const key = t.conversion_request_id;
   const stop = (why: string) => { releasePayout(db, key); finishExecution(db, proposalId, "NEEDS_REAPPROVAL", { reason: why }, now()); return { outcome: "NEEDS_REAPPROVAL" as const, detail: why }; };
+  const held = (why: string, quote_id: string | null) => {
+    audit(db, "awx-executor", "fx.held_before_create", key, { proposal_id: proposalId, reason: why, quote_id, approval_sha256: sha, test_money: true }, now());
+    return new Error(why);
+  };
   try {
     // A look-up that fails says nothing about what an earlier run sent: what that run held stays held.
     let conv = await rail.findConversionByRequestId(t.conversion_request_id).catch((e: unknown) => { throw Object.assign(e as Error, { keepHold: true }); });
     if (!conv) {
+      // Before the floor, the quote and the holds, which its answer may outlast (./beforeCreate.ts).
+      const kept = await askedFirst(db, rail, "conversion", key, t, now);
+      if (kept) throw held(kept, null);
       const max = toCents(t.sell_max);
       // Judged and held under the payout lock: what other executing payments hold counts, and this one's maximum is held.
       const floorWhy = await exclusive(db, async (): Promise<string | null> => {
@@ -76,11 +84,8 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
       db.prepare("INSERT OR IGNORE INTO fx_quotes (quote_id, pair, buy_amount, sell_amount, client_rate, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(q.quoteId, `${t.sell_currency}/${t.buy_currency}`, fromCents(q.buyAmountCents), fromCents(q.sellAmountCents), q.clientRate, q.validFrom, q.validTo);
       // Nothing converted yet: a hold set since the execution began (the stop, a pause, a revocation) stops the create.
-      const held = fxHoldReason(db, t, now()) ?? signerStopped(db, proposalId);
-      if (held) {
-        audit(db, "awx-executor", "fx.held_before_create", t.conversion_request_id, { proposal_id: proposalId, reason: held, quote_id: q.quoteId, approval_sha256: sha, test_money: true }, now());
-        throw new Error(held);
-      }
+      const why = fxHoldReason(db, t, now()) ?? signerStopped(db, proposalId);
+      if (why) throw held(why, q.quoteId);
       try {
         conv = await rail.createConversionAny({ requestId: t.conversion_request_id, quote: q, approvalSha256: sha });
       } catch (e) {

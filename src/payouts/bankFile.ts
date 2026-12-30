@@ -338,6 +338,7 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
     const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha })
       ?? await closedAtAirwallexRefusal(db, outside, { bill: { invoice_no: t.invoice_no, vendor: t.vendor }, beneficiaryId: t.creditor.beneficiary_id }, now);
+    now = outside.now?.() ?? now;
     if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
     // Asked and answered: no other file and nothing in Purser's own record of what went to Airwallex. What Airwallex itself
     // once answered is over only where it was asked again, so where it holds the payee.

@@ -103,6 +103,7 @@ export const FINDING_WORDS: Record<string, string> = {
   text_under_picture: "Text sits under a picture",
   read_from_scan: "Read from a scan: a person checks the figures",
   overdue: "The due date has passed",
+  second_look_missing: "A second check of the text gave no result",
   released_file: "A person let this file in after the file check stopped it",
   sender_unverified: "The sender couldn't be verified",
   currency_not_paid: "Purser doesn't pay this currency",

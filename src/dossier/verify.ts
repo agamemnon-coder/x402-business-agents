@@ -14,6 +14,7 @@ import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { isIntent, keyIdOf, normalisePublicKey, signatureFailure, splitTrusted, type Checkpoint } from "../audit/checkpoint.js";
 import { verifyAuditRowsFrom, type AuditRowStored } from "../audit/log.js";
 import { foreignRow } from "../lib/ledgerTag.js";
+import { strictJson } from "../lib/strictJson.js";
 import { levelOfScheme, pqAvailable, PQ_LIBRARY } from "../audit/pq.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
 import { createHash } from "node:crypto";
@@ -52,9 +53,21 @@ const NEEDS_APPROVAL = new Set(["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const noFormat = (detail: string): DossierResult => ({ ok: false, verdict: "not_valid", checks: [{ check: "format", ok: false, detail }] });
+
 /** Checks a dossier; `trusted`: the company's audit public keys (Ed25519, and its ML-DSA one) the reader pins. Never throws. */
 export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): DossierResult {
-  try { return checkDossier(input, o); } catch (e) { return { ok: false, verdict: "not_valid", checks: [{ check: "format", ok: false, detail: `a field is missing or of the wrong type: ${(e as Error).message}` }] }; }
+  // As the text it is: a field that the hashes and the signature below would pass over is found there.
+  let text: string | undefined;
+  try { text = JSON.stringify(input); } catch (e) { return noFormat(`it is no JSON: ${(e as Error).message}`); }
+  return verifyDossierText(text ?? "null", o);
+}
+
+/** The same of a file's own text, where a field that is there twice can still be seen: JSON.parse keeps the last and says nothing. */
+export function verifyDossierText(text: string, o: { trusted?: string[] } = {}): DossierResult {
+  let input: unknown;
+  try { input = strictJson(text); } catch (e) { return noFormat(e instanceof SyntaxError ? `it is no JSON: ${e.message}` : `two readers of it could see two payments: ${(e as Error).message}`); }
+  try { return checkDossier(input, o); } catch (e) { return noFormat(`a field is missing or of the wrong type: ${(e as Error).message}`); }
 }
 
 function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult {
