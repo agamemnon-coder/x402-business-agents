@@ -373,6 +373,7 @@
     "guard:behaviour": "tsx scripts/guard-behaviour.ts",
     "guard:redteam": "tsx scripts/guard-redteam.ts",
     "breach:drill": "tsx --require ./test/support/no-network.cjs scripts/breach-drill.ts",
+    "azure:exercise": "tsx scripts/azure-exercise.ts",
     "eval:azure-readers": "tsx src/cli/azureReadersEval.ts",
     "evals:series": "tsx scripts/evals-series.ts",
     "evals:manifest": "tsx --require ./test/support/no-network.cjs scripts/evals-manifest.ts",

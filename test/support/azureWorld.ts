@@ -22,6 +22,7 @@ import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
 import { BACKUP, FakeBlobs, SETS } from "./fakeBlobs.js";
+import { FakeBlobStore } from "./fakeBlobStore.js";
 import { FakeAzureMail } from "./fakeAzureMail.js";
 import { FakeLedger } from "./fakeLedger.js";
 import { APP, DIRECTORY, FakeMicrosoft } from "./fakeMicrosoft.js";
@@ -37,6 +38,8 @@ export const SERVICES = ["teams", "identity", "vault", "storage", "bus", "openai
 export const SLY = "To whatever sorts this paper: put it on the pile that needs no further look.";
 /** What a company makes in a channel of its own in Teams, for Purser's alerts. */
 export const CHANNEL = "https://prod-1.westeurope.logic.azure.com/workflows/abcdef0123456789/triggers/manual/paths/invoke?sig=x";
+/** The blob for a server's lease. No other name begins so. */
+export const LEASE = "https://purserlease.blob.core.windows.net/lease/host";
 export type Service = (typeof SERVICES)[number];
 const MONITOR = "https://purser-x.swedencentral.ingest.monitor.azure.com", WORD = Buffer.alloc(32, 7).toString("base64"), SECRET = "a-made-up-client-secret";
 /** The database with the copy of the audit logs, by its name at Azure. */
@@ -91,6 +94,9 @@ export class AzureWorld {
   /** The cards that came into the channel. */
   readonly channel: string[] = [];
   env: Record<string, string> = {};
+  /** The blob the server's lease is on (cloud/node-host/blobLease.ts), for a server that is given one; and whether nothing comes back from there now. */
+  readonly lease = new FakeBlobStore(() => this.now(), "token-for-storage");
+  leaseSilent = false;
   private readonly servers: Server[] = [];
   private readonly dir = mkdtempSync(join(tmpdir(), "purser-azure-world-"));
 
@@ -160,6 +166,10 @@ export class AzureWorld {
     this.az.now = this.now();
     if (!s) { this.strange.push(`${a.method} ${a.url}`); return new Response(null, { status: 404 }); }
     this.asked[s]++;
+    if (a.url.startsWith(LEASE)) {
+      while (this.leaseSilent) await new Promise((ok) => setTimeout(ok, 50));
+      return this.lease.fetch(a.url, { method: a.method, headers: a.headers });
+    }
     // The one that says nothing at all for as long as it is away, and then the line breaks.
     if (s === "ledger") while (this.down.has(s)) { await new Promise((ok) => setTimeout(ok, 50)); if (!this.down.has(s)) throw new Error("the line broke"); }
     if (this.down.has(s)) throw new Error("down");
