@@ -4,12 +4,13 @@
 import { X509Certificate } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { BlockList, type AddressInfo } from "node:net";
+import { createServer as plainServer } from "node:http";
 import { createServer } from "node:https";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTION, entryOf, entryText, paymentFacts, readEntry, type Facts } from "../cloud/node-host/azure/evidenceEntry.js";
 import { certificateOf, Ledger, oneCertificateFetch } from "../cloud/node-host/azure/evidenceLedger.js";
 import { Receipt, receiptProblem, signedByLedger } from "../cloud/node-host/azure/evidenceReceipt.js";
-import { readEvidenceSettings } from "../cloud/node-host/azure/evidenceSettings.js";
+import { evidenceToken, readEvidenceSettings } from "../cloud/node-host/azure/evidenceSettings.js";
 import { main } from "../cloud/scripts/evidenceCheck.js";
 import published from "./fixtures/azure-ledger-receipt.json" with { type: "json" };
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -38,6 +39,16 @@ describe("its settings", () => {
       expect(said).not.toMatch(/secret-value|evil|someone/);
     }
   });
+});
+
+it("its token is for the ledger alone, from the managed identity that is named", async () => {
+  const asked: URLSearchParams[] = [], server = plainServer((q, r) => { asked.push(new URL(q.url!, "http://x").searchParams); r.end(JSON.stringify({ access_token: "tok", expires_on: 9_999_999_999 })); });
+  await new Promise<void>((ok) => { server.listen(0, "127.0.0.1", ok); });
+  vi.stubEnv("IDENTITY_ENDPOINT", `http://127.0.0.1:${(server.address() as AddressInfo).port}/msi`); vi.stubEnv("IDENTITY_HEADER", "h");
+  try {
+    expect(await evidenceToken({ ledger: "x", identity: "00000000-0000-4000-8000-000000000001" }).get()).toBe("tok");
+    expect([asked[0]!.get("resource"), asked[0]!.get("client_id")]).toEqual(["https://confidential-ledger.azure.com", "00000000-0000-4000-8000-000000000001"]);
+  } finally { vi.unstubAllEnvs(); server.close(); }
 });
 
 describe("what is written", () => {
@@ -477,6 +488,17 @@ describe("once, whatever breaks off", () => {
     expect(await states()).toEqual(["P-1001 proved", "P-1002 proved"]);
     expect(events("evidence_ledger_certificate_changed")).toHaveLength(1);
     expect(await verdict(A, "P-1001")).toBe("verified");
+  });
+  it("the copy it was built up from was older: what it lost is written again, once, and what came after is found although its numbers were given out before", async () => {
+    for (const n of [1, 2, 3]) { await invoice(c, books, A, n); await ev.round(); }
+    l.recover(2); after(40);
+    await invoice(c, books, A, 4);
+    l.wrong = (m) => (m === "POST" ? "after" : null);
+    await ev.round();
+    l.wrong = () => null; after(3); await ev.round(); after(3); await ev.round();
+    expect(await states()).toEqual(["P-1001 proved", "P-1002 proved", "P-1003 proved", "P-1004 proved"]);
+    expect(l.taken).toHaveLength(4);
+    for (const p of ["P-1001", "P-1002", "P-1003", "P-1004"]) expect(await verdict(A, p), p).toBe("verified");
   });
   it("the ledger was deleted and another made under its name: nothing more is written, it is said, and nothing is verified", async () => {
     await invoice(c, books, A, 1);

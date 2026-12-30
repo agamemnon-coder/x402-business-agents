@@ -58,7 +58,8 @@ It does not show:
 
 The entry follows from the books, so it is the same one after a crash. Before writing, Purser reads the ledger's list to its end. When an answer
 is lost, it waits two minutes, looks, and writes only what is not in there. That holds for one server at a time, as everything here does
-(the lease, `docs/node-host.md`). If a ledger keeps a write under way for over an hour and then takes it in after all, the same entry can stand in it twice; the
+(the lease, `docs/node-host.md`). After a disaster at Microsoft's the ledger is built up again
+from a copy that can be some minutes old: Purser then reads it from its beginning and writes again what was lost. If a ledger keeps a write under way for over an hour and then takes it in after all, the same entry can stand in it twice; the
 first counts.
 
 **No payment waits for it.** It has a clock of its own and is not asked by the engine that pays. While the ledger is away, entries wait in the

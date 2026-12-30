@@ -53,8 +53,9 @@ export class FakeLedger {
 
   constructor(readonly name = "purser-evidence-test") { this.service = newService(); this.node = certify(this.service, { names: `DNS:${name}.confidential-ledger.azure.com` }); }
 
-  /** Built up again after a disaster: another certificate, with everything still in it and signed by a new node. */
-  recover(): void {
+  /** Built up again after a disaster: another certificate, and everything in it but the last `gone`, whose numbers are given out again. */
+  recover(gone = 0): void {
+    if (gone) { this.taken.splice(-gone); this.seq -= 2 * gone; }
     const next = newService();
     this.before = [certify(next, { key: this.service.key, subject: "/CN=CCF Network" }).cert];
     this.endorsed = this.node;

@@ -29,7 +29,7 @@ import { d1Sql, type Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
 import { COLLECTION, entryOf, entryText, Facts, kindOf, NotYet, paymentFacts, readEntry, refOf, type Entry, type LogFacts } from "./evidenceEntry.js";
-import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, placeOf, Unsure, type LedgerFetch } from "./evidenceLedger.js";
+import { certificateOf, Ledger, LedgerAway, LedgerRefused, oneCertificateFetch, placeOf, Unsure, type LedgerFetch, type Listed } from "./evidenceLedger.js";
 import { booksStep, factsStep, receiptSteps, verdictOf, type Proof, type Step, type Verdict } from "./evidenceProof.js";
 import { fingerprint, Receipt, receiptProblem, signedByLedger } from "./evidenceReceipt.js";
 import type { EvidenceSettings } from "./evidenceSettings.js";
@@ -151,7 +151,8 @@ export function evidence(d: EvidenceDeps): Evidence {
   const seen = (id: string) => sql.first<{ sha256: string; tx: string }>("SELECT sha256, tx FROM evidence_seen WHERE ledger = ? AND id = ?", [name, id]);
 
   const sawIt = (e: Entry, tx: string) => ({ sql: "INSERT INTO evidence_seen (ledger, id, sha256, tx, place) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", params: [name, e.id, e.sha256, tx, placeOf(tx)] });
-  const saw = (e: Entry, tx: string) => { const s = sawIt(e, tx); return sql.run(s.sql, s.params); };
+  /** Of a line in the ledger's list; nothing for one that is no entry of ours. */
+  const seenOf = (x: Listed) => { const e = readEntry(x.contents); return e ? [sawIt(e, x.transaction)] : []; };
 
   /** The ledger, with the certificate Microsoft names for it. */
   async function theLedger(): Promise<Ledger> {
@@ -169,7 +170,14 @@ export function evidence(d: EvidenceDeps): Evidence {
         try { r = await ledger.receipt(first.tx); } catch (e) { if (e instanceof LedgerRefused) throw new AnotherLedger(e.message); throw e; }
         if (receiptProblem(r, { collection: COLLECTION, contents: entryText({ v: "purser.evidence/v1", id: first.id, sha256: first.sha256 }), transaction: first.tx }) !== null || !signedByLedger(r, certificate)) throw new AnotherLedger("what was written in it first is not in there");
       }
-      await sql.run("UPDATE evidence_ledgers SET certificate = ? WHERE name = ?", [certificate, name]);
+      // It was built up again from its copy, which may be some minutes old: what it holds is read anew from its beginning, and what
+      // was proved and is not in there waits to be written again.
+      const list = (await ledger.list(null)) ?? [];
+      await sql.batch([
+        { sql: "DELETE FROM evidence_seen WHERE ledger = ?", params: [name] }, ...list.flatMap(seenOf),
+        { sql: "UPDATE evidence_ledgers SET certificate = ?, upto = ? WHERE name = ?", params: [certificate, list.at(-1)?.transaction ?? null, name] },
+        { sql: "UPDATE evidence_entries SET state = 'waiting', why = 'the ledger lost it in a disaster' WHERE state = 'proved' AND ledger = ? AND id NOT IN (SELECT id FROM evidence_seen WHERE ledger = ?)", params: [name, name] },
+      ]);
       logEvent("warn", "evidence_ledger_certificate_changed", { ledger: name, certificate_sha256: fingerprint(certificate) }, now());
     }
     open = { ledger, until: now().getTime() + CERTIFICATE_MS };
@@ -185,7 +193,7 @@ export function evidence(d: EvidenceDeps): Evidence {
     for (let i = 0; i < list.length; i += 200) {
       const part = list.slice(i, i + 200);
       await sql.batch([
-        ...part.flatMap((x) => { const e = readEntry(x.contents); return e ? [sawIt(e, x.transaction)] : []; }),
+        ...part.flatMap(seenOf),
         { sql: "UPDATE evidence_ledgers SET upto = ? WHERE name = ?", params: [part.at(-1)!.transaction, name] },
       ]);
     }
@@ -239,7 +247,7 @@ export function evidence(d: EvidenceDeps): Evidence {
       return;
     }
     // Known from now on, and not only once the list is read again: by the first of these a ledger put in its place is told.
-    await saw(e, tx);
+    await sql.batch([sawIt(e, tx)]);
     await change(r, { state: "proved", receipt_json: JSON.stringify(got), certificate: ledger.certificate, proved_at: now().toISOString(), why: null });
   }
 
