@@ -40,7 +40,8 @@ async function world(copy: ((n: number) => string | null) | null = null) {
   const kept = new Map<string, Buffer>();
   useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
   const store = memoryActStore(), released: string[] = [];
-  const guard = { off: null as string | null, blocked: async () => guard.off, sendable: async () => undefined, spend: async () => true as const, release: async (k: string) => { released.push(k); } } satisfies ActGuard & { off: string | null };
+  const may: { off: string | null } = { off: null };
+  const guard: ActGuard = { blocked: async () => may.off, sendable: async () => undefined, spend: async () => true, release: async (k) => { released.push(k); } };
   await seedTreasury(db, awx, awx);
   setSetting(db, "treasury", "eur_floor", "1000.00");
   setSetting(db, "treasury", "eur_obligations", "0.00");
@@ -58,11 +59,11 @@ async function world(copy: ((n: number) => string | null) | null = null) {
     rail.outside = {} as OutsidePayouts;
     askCopy(rail, { sql: {} as Sql, guard, over: async () => null, otherLedger: async () => null, copy: { refusal: async () => null, after: async () => undefined, beforeCreate: async () => copy(++n) } });
   }
-  const host = new EngineHost({ db, now, reader: parserOnly, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never, company: { name: "Drafts Co", lang: "en" }, vault: null, feed: null, samples: [] });
+  const host = new EngineHost({ db, now, reader: parserOnly, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never, company: { name: "Drafts Co", lang: "en" }, vault: null, feed: null, samples: [] });
   const acts = airwallexActions({ host, db, rail, guard, store });
   const all = (sql: string) => (db.prepare(sql).all() as { s: string }[]).map((r) => r.s);
   return {
-    db, id, batches, guard, acts, rail, released,
+    db, id, batches, may, acts, rail, released,
     pay: () => rail.within("airwallex", () => executeAsOneAirwallexBatch(db, { batches: rail.batches!, rail }, id, { env: { AIRWALLEX_BATCH_TRANSFER: "on" }, now })),
     expires: Date.parse((db.prepare("SELECT json_extract(terms_json, '$.expires_at') AS s FROM proposals WHERE proposal_id = ?").get(id) as { s: string }).s),
     there: () => [...batches.batches.values()].map((b) => b.batch.status),
@@ -78,7 +79,7 @@ const OFF = "switched off (awx_act)";
 describe("a batch that was refused, and whose draft could not be deleted then", () => {
   it.each([1, 2])("Airwallex switched off while the copy is awaited, the %i. time: the draft goes and the bills are free once it is on again, in the window or after it", async (nth) => {
     for (const late of [false, true]) {
-      const w: World = await world((n) => { if (n === nth) w.guard.off = OFF; return null; });
+      const w: World = await world((n) => { if (n === nth) w.may.off = OFF; return null; });
       await expect(w.pay()).rejects.toThrow(OFF);
       expect([w.stands(), w.there()]).toEqual([STUCK("DELETING"), ["DRAFTING"]]);
       // The object keeps its hourly alarm for it, also where no line was added yet and so no payout is known to be at Airwallex.
@@ -87,7 +88,7 @@ describe("a batch that was refused, and whose draft could not be deleted then", 
       expect(await w.acts.reconcile()).toMatchObject({ skipped: OFF, closed_batches: [] });
       expect([w.stands(), w.batches.calls]).toEqual([STUCK("DELETING"), []]);
 
-      w.guard.off = null;
+      w.may.off = null;
       if (late) clock = new Date(w.expires + 3 * HOUR);
       expect(await w.acts.reconcile()).toMatchObject({ closed_batches: [w.id], differences: [] });
       expect([w.stands(), w.there()]).toEqual([FREE, ["CANCELLED"]]);
@@ -111,9 +112,9 @@ describe("a batch that was refused, and whose draft could not be deleted then", 
   });
 
   it("Airwallex does not answer: nothing changes, and the next hour asks again", async () => {
-    const w: World = await world(() => { w.guard.off = OFF; return null; });
+    const w: World = await world(() => { w.may.off = OFF; return null; });
     await w.pay().catch(() => undefined);
-    w.guard.off = null;
+    w.may.off = null;
     const del = w.batches.deleteBatch.bind(w.batches);
     w.batches.deleteBatch = async () => { throw new Error("away"); };
     expect(await w.acts.reconcile()).toMatchObject({ closed_batches: [] });
@@ -127,9 +128,9 @@ describe("a batch that was refused, and whose draft could not be deleted then", 
     ["it carries another batch's hash", (w) => { [...w.batches.batches.values()][0]!.batch.metadata.approval_sha256 = "0".repeat(64); }],
     ["it was cancelled there after a line was booked", (w) => { const b = [...w.batches.batches.values()][0]!; b.batch.status = "CANCELLED"; b.items[0]!.transferId = "tr_made_up"; }],
   ])("%s: nothing is deleted, no bill is free, and a person is told once", async (_, change) => {
-    const w: World = await world((n) => { if (n === 2) w.guard.off = OFF; return null; });
+    const w: World = await world((n) => { if (n === 2) w.may.off = OFF; return null; });
     await w.pay().catch(() => undefined);
-    w.guard.off = null;
+    w.may.off = null;
     change(w);
     const there = w.there();
     w.batches.calls.length = 0;
