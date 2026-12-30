@@ -25,7 +25,7 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { oneSigns } from "../policy/testSupplier.js";
 import { whereItStands } from "../payouts/atBank.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
-import type { DraftRail } from "../executors/batchDrafts.js";
+import type { DraftRails } from "../executors/batchDrafts.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
 /** One line of what happened at which bank, for the invoice and the Airwallex panel. */
@@ -199,7 +199,10 @@ export function airwallexActions(d: ActDeps) {
 
   /** What a batch's draft that stayed at Airwallex needs: read, and deleted while it is a draft (src/executors/batchDrafts.ts). */
   const ofBatches = <T>(ask: (b: BatchTransferRail) => Promise<T>): Promise<T> => rail.within("airwallex", async () => { if (!rail.batches) throw new Error("no batch transfers here"); return ask(rail.batches); });
-  const drafts: DraftRail = { getBatch: (id) => ofBatches((b) => b.getBatch(id)), listItems: (id) => ofBatches((b) => b.listItems(id)), deleteBatch: (id) => ofBatches((b) => b.deleteBatch(id)) };
+  const drafts: DraftRails = {
+    batches: { getBatch: (id) => ofBatches((b) => b.getBatch(id)), listItems: (id) => ofBatches((b) => b.listItems(id)), findBatchByRequestId: (id) => ofBatches((b) => b.findBatchByRequestId(id)), deleteBatch: (id) => ofBatches((b) => b.deleteBatch(id)) },
+    rail: { findTransferByRequestIdStrict: reads.findTransferByRequestIdStrict, readPayee: (id) => rail.within("airwallex", () => rail.readPayee(id)) },
+  };
 
   const after = (proposalId: string, bank: Bank, out: { settled?: Settled | null }, failure: string | null) => {
     if (out.settled?.error && failure) note(proposalId, "payment", bank, `stopped at the ${bank === "airwallex" ? "Airwallex sandbox" : "simulated bank"}: ${failure}. Nothing is sent twice; ${payoutUnderWay(db, proposalId) ? whereItStands(db, proposalId) : "try again, or Pay again for a new plan"}`);

@@ -222,11 +222,13 @@ export class FakeBatchTransfers implements BatchTransferRail {
   loseNextCreateAnswer = false;
   /** Change what Airwallex holds after add_items: (items) => void. */
   tamper: ((items: (AwxBatchItem & { input: BatchItemIn })[]) => void) | null = null;
+  /** The drafts deleted here: kept in `batches` for a test to look at, and gone for whoever asks, as at Airwallex. */
+  private deleted = new Set<string>();
   private n = 0;
 
   private get(id: string): FakeBatch {
-    const b = this.batches.get(id);
-    if (!b) throw Object.assign(new Error(`Airwallex /batch_transfers/${id} -> 404 not_found`), { status: 404 });
+    const b = this.deleted.has(id) ? undefined : this.batches.get(id);
+    if (!b) throw Object.assign(new Error(`Airwallex /batch_transfers/${id} -> 404 not_found`), { status: 404, code: "not_found" });
     return b;
   }
   private view(b: FakeBatch): AwxBatch {
@@ -247,10 +249,10 @@ export class FakeBatchTransfers implements BatchTransferRail {
   }
   async findBatchByRequestId(requestId: string): Promise<AwxBatch | undefined> {
     this.calls.push("findBatchByRequestId");
-    const b = [...this.batches.values()].find((x) => x.batch.requestId === requestId);
+    const b = [...this.batches.values()].find((x) => x.batch.requestId === requestId && !this.deleted.has(x.batch.id));
     return b ? this.view(b) : undefined;
   }
-  async listBatches(): Promise<AwxBatch[]> { this.calls.push("listBatches"); return [...this.batches.values()].map((b) => this.view(b)); }
+  async listBatches(): Promise<AwxBatch[]> { this.calls.push("listBatches"); return [...this.batches.values()].filter((b) => !this.deleted.has(b.batch.id)).map((b) => this.view(b)); }
   async getBatch(id: string): Promise<AwxBatch> { this.calls.push("getBatch"); return this.view(this.get(id)); }
   async addItems(id: string, items: BatchItemIn[]): Promise<AwxBatch> {
     this.calls.push("addItems");
@@ -299,6 +301,8 @@ export class FakeBatchTransfers implements BatchTransferRail {
     const b = this.get(id);
     if (b.batch.status !== "DRAFTING") throw Object.assign(new Error("Airwallex delete -> 400 batch not DRAFTING"), { status: 400 });
     b.batch.status = "CANCELLED";
+    // Read back after the deletion the sandbox answered 404 not_found (docs/runs/2026-11-19-airwallex-coverage.md, call 6).
+    this.deleted.add(id);
   }
   /** A person at Airwallex approves or rejects the batch in the web app (never Purser). */
   decideInWebApp(id: string, decision: "approve" | "reject"): void {

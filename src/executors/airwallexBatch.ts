@@ -39,7 +39,7 @@ import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind,
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
-import { closeRefusedBatch } from "./batchDrafts.js";
+import { closeRefusedBatch, notDeleted, notFoundThere } from "./batchDrafts.js";
 import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -186,6 +186,9 @@ function setAwx(db: DB, batchId: string, f: { awx_batch_id?: string | null; stat
   db.prepare("UPDATE awx_batches SET awx_batch_id = COALESCE(?, awx_batch_id), status = ?, detail_json = COALESCE(?, detail_json), updated_at = ? WHERE batch_id = ?")
     .run(f.awx_batch_id ?? null, f.status, f.detail === undefined ? null : JSON.stringify(f.detail), new Date().toISOString(), batchId);
 }
+
+/** Why a refusal that did not finish was made, as it wrote it down. */
+const refusedFor = (detail: string | null): string[] => (JSON.parse(detail ?? "{}") as { differences?: string[] }).differences ?? ["an earlier refusal, finished on a re-run"];
 
 /** The most items Airwallex takes in one call. */
 export const ITEMS_PER_CALL = 100;
@@ -394,7 +397,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
   });
 
   /** Refuses the batch while DRAFTING: the intent is recorded first, then Airwallex deletes it; nothing is submitted. A deletion that does not come about is made later (./batchDrafts.ts). */
-  const refuse = async (batch: AwxBatch, differences: string[], read: AwxBatchItem[]): Promise<OneBatchResult> => {
+  const refuse = async (batch: Pick<AwxBatch, "id" | "status">, differences: string[], read: AwxBatchItem[]): Promise<OneBatchResult> => {
     // The refusal closes the lines' payouts, so their bills' next plans take the next ids: said of those, so none is planned
     // while another batch there holds one.
     for (const l of sentBefore?.inBatch ?? []) recordLedgerBehind(db, replacementRequestId(l.requestId), l.held, l.approvalSha256);
@@ -408,7 +411,18 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
   try {
     // 3: one batch, never two.
-    let batch = await findOrCreate(db, rails.batches, batchId, requestId, sha, lines.length, !!prior || there);
+    /** A refusal that did not finish, and its batch is no draft there any more: finished when that is known to be this deletion (./batchDrafts.ts), else no bill is free. */
+    const finishRefusal = async (there: AwxBatch | null, id: string, detail: string | null): Promise<OneBatchResult> => {
+      const doubt = await notDeleted(rails, requestId, lines.map((l) => l.terms), there);
+      if (doubt) throw new Error(`${doubt.why}. Nothing is sent, and no bill in it is free`);
+      return refuse({ id, status: "CANCELLED" }, refusedFor(detail), []);
+    };
+    let batch: AwxBatch;
+    try { batch = await findOrCreate(db, rails.batches, batchId, requestId, sha, lines.length, !!prior || there); } catch (e) {
+      // The deletion went through and only its answer was lost: a deleted batch is not found there any more.
+      if (prior?.status !== "DELETING" || !prior.awx_batch_id || !notFoundThere(e)) throw e;
+      return await finishRefusal(null, prior.awx_batch_id, prior.detail_json);
+    }
     if (batch.metadata.approval_sha256 !== sha) throw new Error(`the batch under ${requestId} at Airwallex does not carry this batch's approval hash; nothing is submitted, a person checks it`);
     const was = awxRow(db, batchId)!.status;
     if (was !== "DELETING") setAwx(db, batchId, { awx_batch_id: batch.id, status: batch.status === "DRAFTING" ? "DRAFTING" : was });
@@ -417,8 +431,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
     if (was === "DELETING" && (batch.status === "DRAFTING" || batch.status === "CANCELLED")) {
       // A refusal that did not finish (its answer lost, a crash): finished now, never submitted.
-      const d = JSON.parse(awxRow(db, batchId)!.detail_json ?? "{}") as { differences?: string[] };
-      return await refuse(batch, d.differences ?? ["an earlier refusal, finished on a re-run"], []);
+      const detail = awxRow(db, batchId)!.detail_json;
+      return batch.status === "DRAFTING" ? await refuse(batch, refusedFor(detail), []) : await finishRefusal(batch, batch.id, detail);
     }
     let read: AwxBatchItem[] = [];
     if (batch.status === "DRAFTING") {

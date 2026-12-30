@@ -168,7 +168,7 @@ import { allStandAt, standsAt, whereItStands } from "../payouts/atBank.js";
 import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
-import { draftsLeft, finishDrafts, type DraftRail } from "../executors/batchDrafts.js";
+import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -3473,7 +3473,7 @@ export class EngineHost {
    * `drafts`, first: a batch that is never submitted any more has its draft at Airwallex deleted (src/executors/batchDrafts.ts),
    * the one thing here that is more than a read; `closed_batches` says which. Their lines are then no open payouts any more.
    */
-  reconcile(rail: AdoptRail, include: PayoutFilter, drafts?: DraftRail): Promise<OpenReconciliation & { closed_batches: string[]; settled: Settled | null }> {
+  reconcile(rail: AdoptRail, include: PayoutFilter, drafts?: DraftRails): Promise<OpenReconciliation & { closed_batches: string[]; settled: Settled | null }> {
     return this.act(async () => {
       const closed_batches = drafts ? await finishDrafts(this.deps.db, drafts, this.now()) : [];
       const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
