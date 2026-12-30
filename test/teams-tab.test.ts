@@ -57,6 +57,18 @@ describe("the token of the tab", () => {
     expect(rows(r.json)).toHaveLength(1);
     expect((await read(null)).status).toBe(401);
   });
+  it("each reading stands in that company's security log, with who; one that is refused says nothing of a company", async () => {
+    const log = () => c.env.sql.all<{ kind: string; tenant_id: string | null; actor: string | null }>("SELECT kind, tenant_id, actor FROM security_log WHERE route = 'GET /v1/teams/mine' AND kind = 'data.access'");
+    await read(null); await read(await ms.tabToken(BORIS));
+    expect(await log()).toEqual([]);
+    await read(await ms.tabToken());
+    expect(await log()).toEqual([{ kind: "data.access", tenant_id: A.id, actor: A.owner }]);
+  });
+  it("ends when every passkey of its time is gone: after a recovery the old laptop's Teams reads nothing", async () => {
+    await later(MIN);
+    await c.env.sql.run("UPDATE credentials SET credential_id = 'new-one', created_at = ? WHERE tenant_id = ?", [c.clock.now.toISOString(), A.id]);
+    expect((await read(await ms.tabToken())).status).toBe(403);
+  });
   const s = () => Math.floor(c.clock.now.getTime() / 1000);
   it.each<[string, () => Record<string, unknown>]>([
     ["for another application", () => ({ aud: "ffffffff-1111-4222-8333-444444444444" })],

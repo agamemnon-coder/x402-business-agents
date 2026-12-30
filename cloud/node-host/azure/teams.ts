@@ -111,6 +111,9 @@ export function teams(d: TeamsDeps): Teams {
       // The same answer whether there never was a tie, it ended, or its person may not any more.
       const t = await ties.of(who);
       if (!t) return json(403, { error: "this Teams account is not tied to anyone in Purser", code: "not_tied" });
+      // Whose records are read, and by whom, stands in the company's security log as for any other reading.
+      c.audit.tenant = t.tenant_id;
+      c.audit.actor = t.user_id;
       if (!(await withinRate(sql, `teams:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: PER_PERSON }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
       const { items, cut } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
       return json(200, tabAnswer(items, { now: c.now, origin, cut, lang: lang ? langOf(lang) : t.lang }));

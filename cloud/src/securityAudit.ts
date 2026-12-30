@@ -135,6 +135,8 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
     "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
     "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
+  // Its tab in Teams, on the sandbox on Azure (cloud/node-host/azure/teams.ts): for whom the account there is tied to.
+  "GET /v1/teams/mine": "data.access",
   // A Claude connector's tools read the same records (cloud/src/claude/).
   "POST /mcp": "data.access",
 };

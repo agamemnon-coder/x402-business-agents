@@ -39,6 +39,7 @@ shut() {
   exit "$code"
 }
 trap shut EXIT
+trap 'exit 130' INT TERM
 
 group() { az group show --name "$GROUP" --query id -o tsv 2> /dev/null || stop "there is no group $GROUP in this subscription. Is the right subscription chosen? See: az account list -o table"; }
 me() { az ad signed-in-user show --query id -o tsv; }
@@ -99,7 +100,10 @@ open_vault() {
   VAULT=${id##*/}
   who=$(me)
   if [ -z "$(az role assignment list --assignee "$who" --scope "$id" --query "[?roleDefinitionName=='Key Vault Secrets Officer'].id" -o tsv)" ]; then
-    RIGHT=$(az role assignment create --role "Key Vault Secrets Officer" --scope "$id" --assignee-object-id "$who" --assignee-principal-type User --query id -o tsv)
+    # Its name is chosen here and kept before it is asked for: an answer that never came, or a stop in the middle, leaves no right behind.
+    n=$(cat /proc/sys/kernel/random/uuid)
+    RIGHT="$id/providers/Microsoft.Authorization/roleAssignments/$n"
+    az role assignment create --name "$n" --role "Key Vault Secrets Officer" --scope "$id" --assignee-object-id "$who" --assignee-principal-type User -o none
   fi
   say "Opening the vault for this shell. A new right takes a minute or more to work."
   for ((n = 1; n <= TRIES; n++)); do

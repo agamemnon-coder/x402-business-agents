@@ -13,11 +13,11 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
+interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
-const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if (x) console.log(x); process.exit(0); }, no = (x) => { console.error(x); process.exit(1); };
+const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if (x && !(a.includes("-o") && of("-o") === "none")) console.log(x); process.exit(0); }, no = (x) => { console.error(x); process.exit(1); };
 const vault = "/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail";
 if (is("group", "show") && a.includes("location")) out("swedencentral");
 if (is("group", "show")) w.group === false ? no("(ResourceGroupNotFound)") : out("/subscriptions/s/resourceGroups/purser-azure");
@@ -34,8 +34,8 @@ if (is("postgres", "flexible-server", "list-skus")) w.sizes ? out(JSON.stringify
 if (is("role", "definition", "list")) out(w.role ? "r" : "");
 if (is("role", "definition", "create")) { w.role = true; keep(); out(); }
 if (is("role", "assignment", "list")) out(w.rights.filter((r) => r.startsWith(of("--assignee") + " " + of("--scope")))[0]);
-if (is("role", "assignment", "create")) { if (w.slow > 0) { w.slow--; keep(); no("(RoleDefinitionDoesNotExist)"); } const r = of("--assignee-object-id") + " " + of("--scope") + " " + of("--role"); w.rights.push(r); keep(); out(r); }
-if (is("role", "assignment", "delete")) { w.rights = w.rights.filter((r) => r !== of("--ids")); keep(); out(); }
+if (is("role", "assignment", "create")) { if (w.slow > 0) { w.slow--; keep(); no("(RoleDefinitionDoesNotExist)"); } const r = of("--assignee-object-id") + " " + of("--scope") + " " + of("--role"); w.rights.push(a.includes("--name") ? r + " " + of("--name") : r); keep(); if (w.answerLost) no("(ServiceUnavailable)"); if (w.stopped) { process.kill(process.ppid, "SIGTERM"); setTimeout(() => out(), 200); return; } out(r); }
+if (is("role", "assignment", "delete")) { w.rights = w.rights.filter((r) => !r.endsWith(" " + of("--ids").split("/").at(-1))); keep(); out(); }
 // As in the real group since the part vault is on: the vault with the wrapping key stands beside the one with the secrets.
 if (is("keyvault", "list")) out([vault.replace("purser-tail", "purser-kek-tail"), ...Array.from({ length: w.vaults ?? 1 }, () => vault)].join("\n"));
 if (is("keyvault", "network-rule", "add")) { w.open.push(of("--ip-address")); keep(); out(); }
@@ -117,6 +117,17 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect([r.status, r.world.secrets]).toEqual([0, { "m365-client-secret": SECRET }]);
     expect(r.out + r.said + r.calls).not.toContain(SECRET);
     expect([r.world.open, r.world.rights, r.left]).toEqual([[], [], ""]);
+  });
+
+  it("an answer that never came, or a stop in the middle, leaves no right on the vault behind", () => {
+    for (const more of [{ answerLost: true }, { stopped: true }]) {
+      const r = owner(more, ["word"]);
+      expect([r.status === 0, r.world.rights, r.world.open, r.world.secrets, r.left]).toEqual([false, [], [], {}, ""]);
+      expect(r.calls).toMatch(/role assignment create --name [0-9a-f-]{36} /);
+    }
+    // One that was there before is somebody's own, and stays.
+    const mine = `${ME} /subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail Key Vault Secrets Officer`;
+    expect(owner({ rights: [mine] }, ["word"]).world.rights).toEqual([mine]);
   });
 
   it("what is no secret is refused before the vault is opened: an id, something short, a name that is none, one that is made here", () => {

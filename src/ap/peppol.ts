@@ -29,7 +29,7 @@
 
 import { createHash } from "node:crypto";
 import { inLines } from "./eInvoiceText.js";
-import { pastBounds } from "./textBounds.js";
+import { LINE_MAX, pastBounds, TEXT_MAX } from "./textBounds.js";
 import { debitCode, directDebitClaim } from "../policy/directDebit.js";
 import { bankChangeLine } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
@@ -307,7 +307,19 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   // knows (another account, already paid, a line aimed at a machine) is read as a note, and so holds the bill; so is one
   // longer than any such place holds. An attached file's own bytes are no words.
   const shownThere = new Set<XmlElement>([...terms, ...words]), aside: string[] = [];
-  const screen = (x: string) => { if (x.length > 20_000) aside.push(x); else if ((x.match(/\p{L}{2,}/gu) ?? []).length >= 4 && (findInjections(x).length || bankChangeLine(x) || paidClaim(x) || directDebitClaim(x)) && !aside.includes(x)) aside.push(x); };
+  // As much as an invoice's whole text may be (./textBounds.ts), and none longer than a line may be: past that nothing is screened, and
+  // the words themselves go into the text, which is then past its bounds, so a person reads it.
+  const unread: string[] = [];
+  let screened = 0;
+  const screen = (x: string) => {
+    if (screened > TEXT_MAX) return;
+    if (x.length > LINE_MAX) { aside.push(x); return; }
+    if ((x.match(/\p{L}{2,}/gu) ?? []).length < 4) return;
+    screened += x.length;
+    unread.push(x);
+    if (screened > TEXT_MAX) { aside.push(unread.join("\n")); return; }
+    if ((findInjections(x).length || bankChangeLine(x) || paidClaim(x) || directDebitClaim(x)) && !aside.includes(x)) aside.push(x);
+  };
   const look = (el: XmlElement) => { for (const c of el.children) { if (!shownThere.has(c)) { if (!c.children.length && c.local !== "EmbeddedDocumentBinaryObject") screen(t(c)); for (const a of c.attrs) screen(a.value.trim()); } look(c); } };
   look(root);
   const invoice: PeppolInvoice = {
