@@ -552,15 +552,15 @@ export default {
   /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
    *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
   fetch(req, env, ctx): Promise<Response> {
-    // A login phrase from a decoy, tried anywhere on the site: told beside the answer, which it does not change.
-    const tried = env.PURSER_DECOY_KEY ? noteDecoyPhrase(req, env) : null;
-    if (tried && ctx) ctx.waitUntil(tried);
     return withRequestLine(req, async () => pageAsMade(req, withSiteBaseline(await siteFetch(req, env, ctx))));
   },
 } satisfies ExportedHandler<Env>;
 
 /** The site's routing, behind the request line. */
 async function siteFetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  // A login phrase from a decoy, tried anywhere on the site: told beside the answer, which it does not change (./decoyDesk.ts).
+  const tried = env.PURSER_DECOY_KEY ? noteDecoyPhrase(req, env) : null;
+  if (tried && ctx) ctx.waitUntil(tried);
   // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
   const toHttps = httpsRedirect(req);
   if (toHttps) return toHttps;
