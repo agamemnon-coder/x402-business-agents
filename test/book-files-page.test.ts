@@ -62,6 +62,12 @@ describe("the question about a credit note", () => {
     expect(asked.textContent).toContain("Is this credit note right?"); expect(asked.textContent).toContain("What the checks found"); expect(button(asked, "Accept credit note")).toBeDefined();
     expect(button(card({ of: "", accepted: null, can: true }, false)!, "Accept")).toBeUndefined();
     const done = card({ of: "", accepted: "2026-12-30T10:00:00Z", can: false }, true)!; expect(done.textContent).toContain("Purser does not pay or collect it."); expect(button(done, "Take it out of the books")).toBeDefined();
+    // Refusing it, open or accepted, says which bill keeps waiting and who ends that; nothing of it where no bill waits.
+    for (const [c, go] of [[{ of: "BT-1", accepted: null, can: true, holds: ["AP-1"] }, "Refuse it"], [{ of: "BT-1", accepted: "2026-12-30T10:00:00Z", can: false, holds: ["AP-1"] }, "Take it out of the books"]] as const) {
+      const v = card(c, true)!; expect(v.textContent).not.toContain("AP-1 is stopped"); button(v, go)!.onclick!();
+      expect(v.textContent).toContain("AP-1 is stopped because this credit note names it. Refusing the note does not change that: an owner ends it with their passkey.");
+    }
+    const none = card({ of: "BT-1", accepted: null, can: true }, true)!; button(none, "Refuse it")!.onclick!(); expect(none.textContent).not.toContain("is stopped");
     expect(card(undefined, true)).toBeNull(); expect(card({ of: "", accepted: null, can: false }, true)).toBeNull();
   }, 60_000);
 });

@@ -47,7 +47,8 @@ import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./book
 import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, endedNote, enforceAgain, recordChecked, recordEnded, runChecker, standingWords, statusAfter, withWords, wordsOn, type AskedBy, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { FROM_LEDGER } from "./fraudChecks.js";
-import { creditedBills } from "./fraudFacts.js";
+import { moneyForPeople } from "./lineFacts.js";
+import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
@@ -617,6 +618,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
     if (partly) findings.push(partly);
+    // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
+    const was = again ? apInvoice(db, again) : null;
+    if (was) findings.push(...keptCredits(db, asHeld(was.findings), findings, moneyForPeople(reading.currency, reading.total)));
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined, deps.reader.name));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
@@ -1075,6 +1079,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, inv.classified_by === "rules") : [];
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
+      // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.
+      findings.push(...keptCredits(db, before, findings, moneyForPeople(inv.reading.currency, inv.reading.total)));
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
@@ -1210,7 +1216,11 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
 export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
   const partners = storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
   // The invoices it was compared with are asked about again at once; what the Checker said of one stands (recheck).
-  return recheck(db, { ...deps, agents: false }, [id, ...partners]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
+  return recheck(db, { ...deps, agents: false }, [id, ...partners]).then(async (all) => {
+    // A corrected credit note: the bill it names now is held at once, and the one it named before stays held.
+    await recheckUnsent(db, { ...deps, agents: false }, creditedBills(db, { id }));
+    return all.find((x) => x.id === id) ?? apInvoice(db, id)!;
+  });
 }
 
 /**

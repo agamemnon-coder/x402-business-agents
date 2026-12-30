@@ -851,7 +851,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return json(200, { invoice: out.invoice });
     }) },
     // The two ways out of a held invoice (22 Dec 2026; docs/security/fraud-defense.md "8. The two ways out of a hold").
-    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. Said of a credit note, it takes the note out of the books where it was accepted, and a bill the note named stays held until an owner clears that with their passkey (/hold-cleared). 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
