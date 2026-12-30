@@ -9,8 +9,8 @@
   ".github/workflows/accessibility.yml": "b904a77e9a561798e26b5c9ea63e10d8b85a6515771b1aeaefef5b1fc3509c06",
   ".github/workflows/agents-nightly.yml": "e194ec7d281ca253fe223709e9b6e19a2adc166c893cde5d231ead888b79388e",
   ".github/workflows/aidefense-weekly.yml": "4a6d5dc5fd62dc5ee0df4e4f46bb5e147e216f8a3a5bff511e464e0dc371a761",
-  ".github/workflows/azure-check.yml": "320796576a31252234b3e8218544d02435ecd2cf8402df5c70beaf1a4f3179e4",
-  ".github/workflows/azure-deploy.yml": "337f3aff3cad06c937e3cb8246a488661d94dbf4763c021a79c6e1379ba34b19",
+  ".github/workflows/azure-check.yml": "7edc8872e93330a1420f51c1172c676bc005b8729ebafbe77fd6916638f0b984",
+  ".github/workflows/azure-deploy.yml": "e607360e79b2aa4e0e1cfab6809e0c38b4fd38211fb433e26d9f54abbdcfbac6",
   ".github/workflows/badges.yml": "bd016ee34d64332446e831732ec3a12b6cfc46b92fcac47ad64cd614766d1120",
   ".github/workflows/binary-artifacts.yml": "1a2a2bd4643de91dc5361bb0b0ed907a3e7d93056a19d5e125c5fc89178987c1",
   ".github/workflows/change-ticket.yml": "7ead7b785e3e1231d3591e818dd763dff960e525ab3a3a6a439828f2b197d5f1",
@@ -65,6 +65,6 @@
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
   "scripts/pr-change-ticket.ts": "51e1beb8e5f7781fb72cdab9da48cdd38577b97aa96c2c7f5a0c96cb69a37cd2",
   "scripts/deploy.ts": "1cd2e2089940864983fcfc52acead0130fbd4333b084c83053f0b3031e26c1cb",
-  "docs/security/code-scan.json": "49107671758a435a8683bc88d05c85c5c5a97ff0925b0589e71c76aee2dd003c"
+  "docs/security/code-scan.json": "17333b32ad6c014631f6e8399e13207468f530445991d7abddd6783a4e9982bc"
  }
 }
