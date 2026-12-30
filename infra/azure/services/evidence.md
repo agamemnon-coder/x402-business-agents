@@ -95,4 +95,6 @@ entry, 5,000 collections; Purser uses one collection for all companies.
 
 Take the two settings away and start the server again: nothing is written any more, the routes are gone, and payments go on as before. What was written
 stays, and so does the bill, until the ledger is deleted. **Deleting it deletes every proof in it for good**; take the companies' files out first. Switched
-on again with the same ledger, Purser writes what was paid in between.
+on again with the same ledger, Purser writes what was paid in between. While it is off, the facts of a company that is deleted meanwhile stay in the cloud's
+database until it is on again: hashes and ids, in `evidence_entries` and `evidence_looked`. With another ledger's name set, what was not proved yet goes into that one; earlier
+proofs are then checked by their file.

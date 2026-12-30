@@ -434,6 +434,11 @@ describe("once, whatever breaks off", () => {
     // Its payout moved on, as after a payment that came back: what was written then is still so.
     books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { status: "FAILED" }));
     expect(await verdict(A, "P-1001")).toBe("verified");
+    // Paid anew, and its invoice with the new payment: nothing of this one was changed, and it is no yes either.
+    books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { doc: null }));
+    expect([await verdict(A, "P-1001"), await failing(A, "P-1001")]).toEqual(["not_known", ["books null"]]);
+    books.dossiers.set(`${A.id} P-1001`, dossierOf("P-1001", { doc: null, transfer: "tr-other" }));
+    expect(await verdict(A, "P-1001")).toBe("not_verified");
     books.dossiers.set(`${A.id} P-1001`, was);
     // And in what the part itself keeps.
     const kept = (await c.env.sql.first<{ facts_json: string; receipt_json: string; tx: string }>("SELECT facts_json, receipt_json, tx FROM evidence_entries"))!;
@@ -491,6 +496,22 @@ describe("once, whatever breaks off", () => {
     after(1); await ev.round();
     expect([await verdict(A, "P-1001"), next.writes()]).toEqual(["not_verified", 0]);
     expect(events("evidence_ledger_certificate_changed")).toHaveLength(0);
+  });
+
+  it("another ledger is set: what was not proved yet is written in that one, and what was is not said to be false", async () => {
+    await invoice(c, books, A, 1); await ev.round();
+    await invoice(c, books, A, 2);
+    l.wrong = (_m, u) => (u.pathname.endsWith("/status") ? "before" : null);
+    await ev.round();
+    expect(await states()).toEqual(["P-1001 proved", "P-1002 written"]);
+    const next = new FakeLedger("purser-evidence-next");
+    next.add("x"); next.add("y");
+    ev.off();
+    ev = await withEvidence(c, next, books);
+    after(5); await ev.round();
+    expect([await states(), next.writes()]).toEqual([["P-1001 proved", "P-1002 proved"], 1]);
+    expect([await verdict(A, "P-1001"), await verdict(A, "P-1002")]).toEqual(["not_known", "verified"]);
+    expect((await c.req("GET", "/v1/evidence-ledger/P-1001/proof", { key: A.session })).json.ledger).toBe(l.name);
   });
 
   it("a company sees its own proofs and no other's, takes one with it, and anybody can check it without Purser", async () => {

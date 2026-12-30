@@ -42,6 +42,8 @@ export function booksStep(facts: Facts, now: Facts | null, why = "Purser's books
   if (ok) return { what: "books", ok, says: "Purser's books say the same today" };
   const then = facts as Record<string, unknown>, today = now as Record<string, unknown>;
   const other = Object.keys(then).filter((k) => JSON.stringify(then[k]) !== JSON.stringify(today[k]));
+  // A payment that came back and is paid anew takes its invoice along: no longer with this one, which is no change of it.
+  if (other.join() === "invoices" && (today.invoices as string[]).length === 0) return { what: "books", ok: null, says: "Purser's books say the same today, but the invoice is with another payment now" };
   return { what: "books", ok, says: `Purser's books say something else today (${other.join(", ")})` };
 }
 /** The receipt itself, and whose it is. `certificate`: the one Microsoft names for the ledger now; null when it could not be asked. */

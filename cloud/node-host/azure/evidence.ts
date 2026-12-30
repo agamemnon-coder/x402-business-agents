@@ -55,7 +55,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS evidence_looked (tenant_id TEXT NOT NULL, what TEXT NOT NULL, done INTEGER NOT NULL, ref TEXT, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, PRIMARY KEY (tenant_id, what)) WITHOUT ROWID",
   // `writing`: begun, and perhaps taken in. `written`: the ledger has it. `proved`: its receipt was checked and is here.
   `CREATE TABLE IF NOT EXISTS evidence_entries (tenant_id TEXT NOT NULL, ref TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, facts_json TEXT NOT NULL, noted_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'writing', 'written', 'proved', 'differs')),
-    tx TEXT, began_at INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, receipt_json TEXT, certificate TEXT, proved_at TEXT, PRIMARY KEY (tenant_id, ref)) WITHOUT ROWID`,
+    ledger TEXT, tx TEXT, began_at INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, receipt_json TEXT, certificate TEXT, proved_at TEXT, PRIMARY KEY (tenant_id, ref)) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS evidence_entries_open ON evidence_entries (state, noted_at)",
   // The ledger's own list as far as it was read: hashes, of no company by name. The first entry under an id is the one that counts.
   "CREATE TABLE IF NOT EXISTS evidence_seen (ledger TEXT NOT NULL, id TEXT NOT NULL, sha256 TEXT NOT NULL, tx TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (ledger, id)) WITHOUT ROWID",
@@ -63,7 +63,7 @@ const TABLES = [
 ];
 export async function evidenceTables(sql: Sql): Promise<void> { for (const t of TABLES) await sql.run(t); }
 
-interface Row { tenant_id: string; ref: string; kind: string; id: string; sha256: string; facts_json: string; noted_at: string; state: "waiting" | "writing" | "written" | "proved" | "differs"; tx: string | null; began_at: number; tries: number; next_at: number; why: string | null; receipt_json: string | null; certificate: string | null; proved_at: string | null }
+interface Row { tenant_id: string; ref: string; kind: string; id: string; sha256: string; facts_json: string; noted_at: string; state: "waiting" | "writing" | "written" | "proved" | "differs"; ledger: string | null; tx: string | null; began_at: number; tries: number; next_at: number; why: string | null; receipt_json: string | null; certificate: string | null; proved_at: string | null }
 
 const MINUTE = 60_000;
 /** After this a write whose answer was lost is in the ledger or never will be: the request had fifteen seconds, and a commit takes less than one. */
@@ -196,8 +196,8 @@ export function evidence(d: EvidenceDeps): Evidence {
   async function there(r: Row, e: Entry): Promise<boolean> {
     const s = await seen(e.id);
     if (!s) return false;
-    if (s.sha256 === e.sha256) { await change(r, { state: "written", tx: s.tx, why: null, next_at: 0 }); return true; }
-    await change(r, { state: "differs", tx: s.tx, why: "the ledger holds another entry for this one, written earlier" });
+    if (s.sha256 === e.sha256) { await change(r, { state: "written", ledger: name, tx: s.tx, why: null, next_at: 0 }); return true; }
+    await change(r, { state: "differs", ledger: name, tx: s.tx, why: "the ledger holds another entry for this one, written earlier" });
     logEvent("error", "evidence_differs", { tenant: r.tenant_id, ref: r.ref, transaction: s.tx }, now());
     return true;
   }
@@ -213,7 +213,7 @@ export function evidence(d: EvidenceDeps): Evidence {
     // On the disk before it is sent: whatever happens now, the next round looks first.
     await change(r, { state: "writing", began_at: now().getTime(), tries: r.tries + 1 });
     try {
-      await change(r, { state: "written", tx: await ledger.write(entryText(e)), why: null, next_at: 0 });
+      await change(r, { state: "written", tx: await ledger.write(entryText(e)), ledger: name, why: null, next_at: 0 });
     } catch (x) {
       if (x instanceof LedgerRefused) { await change(r, { state: "waiting", why: words(x), next_at: later(r.tries) }); logEvent("error", "evidence_refused", { tenant: r.tenant_id, ref: r.ref, status: x.status, code: x.code }, now()); return; }
       // Nothing was taken in, or nobody knows. Both are the ledger's trouble, not this entry's: the round ends.
@@ -254,6 +254,8 @@ export function evidence(d: EvidenceDeps): Evidence {
       for (const r of rows) {
         // One that cannot be read or does not fit is said, and the others go on.
         try {
+          // Its transaction is one of another ledger, which was the setting then: in this one it is looked for, and written.
+          if (r.state === "written" && r.ledger !== name) await change(r, { state: "writing", tx: null });
           if (r.state !== "written") await write(ledger, r, read);
           if ((r.state as Row["state"]) === "written") await prove(ledger, r);
         } catch (e) {
@@ -332,6 +334,8 @@ export function evidence(d: EvidenceDeps): Evidence {
     let f: Facts;
     try { f = factsIn(r); } catch { return answer([{ what: "facts", ok: false, says: "the kept facts cannot be read: they were changed since" }]); }
     const entry = entryOf(f), steps = [factsStep({ facts: f, entry: { ...entry, id: r.id, sha256: r.sha256 } }), await books(r, f)];
+    // Proved in another ledger, which was the setting then. This server asks only the one it has now.
+    if (r.state === "proved" && r.ledger !== name) return { ...answer([...steps, { what: "ledger_now", ok: null, says: `it was written in the ledger ${r.ledger ?? ""}, which this server does not ask any more: take the proof's file and check it with that name` }]), ledger: r.ledger ?? "" };
     if (r.state === "differs") return answer([...steps, { what: "ledger_now", ok: false, says: "the ledger holds another entry for this one, written earlier" }]);
     let ledger: Ledger | null = null, why = "";
     try { ledger = await theLedger(); } catch (e) {
@@ -389,7 +393,7 @@ export function evidence(d: EvidenceDeps): Evidence {
       const r = await rowOf(c.caller!.tenantId, c.params[0]!);
       if (!r) throw none();
       if (r.state !== "proved") throw new ConnectRefused(409, "this proof is not there yet: its receipt has not come");
-      const facts = factsIn(r), proof: Proof = { format: "purser.evidence-proof/v1", ledger: name, certificate: r.certificate!, collection: COLLECTION, facts, entry: entryOf(facts), receipt: Receipt.parse(JSON.parse(r.receipt_json!)) };
+      const facts = factsIn(r), proof: Proof = { format: "purser.evidence-proof/v1", ledger: r.ledger!, certificate: r.certificate!, collection: COLLECTION, facts, entry: entryOf(facts), receipt: Receipt.parse(JSON.parse(r.receipt_json!)) };
       return json(proof, { "content-disposition": `attachment; filename="purser-proof-${r.ref.replace(/[^\w.-]+/g, "_").slice(0, 80)}.json"` });
     } },
   ];
