@@ -59,8 +59,9 @@ function secretsOf(o: SecretsOptions) {
     try { return await r.json(); } catch { throw new Error(`the vault's answer for ${what} could not be read`); }
   };
   const versionFrom = (name: string, id: string): string => {
-    const v = new RegExp(`^${o.vault.replaceAll(".", "\\.")}(?::443)?/secrets/${name}/([0-9a-f]{32})$`).exec(id)?.[1];
-    if (!v) throw new Error(`the vault answered for something else than ${name}`);
+    // Azure's management writes the port as well (:443), and URL takes the usual one away.
+    const u = URL.canParse(id) ? new URL(id) : null, at = `/secrets/${name}/`, v = u?.href.slice(`${o.vault}${at}`.length) ?? "";
+    if (u?.href !== `${o.vault}${at}${v}` || !/^[0-9a-f]{32}$/.test(v)) throw new Error(`the vault answered for something else than ${name}`);
     return v;
   };
   return {
