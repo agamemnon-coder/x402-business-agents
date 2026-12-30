@@ -172,6 +172,7 @@ import { closeCopy, copiesByReceipt, copiesOf, copiesPage, copiesToAsk, namesSom
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { ANSWER_MAX, answeredAt, answerNote, ANSWERS_PER_NOTE, NoteAnswer, NoteAnswerRefused, notesOf, type OwnerNote, withAnswers } from "./noteAnswers.js";
+import { statementRoutes } from "./statement.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
 import { INCIDENT_BODIES, incidentRoutes, readsRecord } from "./incidents.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
@@ -3094,6 +3095,8 @@ export const ROUTES: Route[] = [
 
   // The Finder (cloud/src/finder.ts): money and missing paper in the company's own invoices, and what a person answered.
   ...finderRoutes<Ctx>({ json, body }),
+  // A supplier's statement of account beside the company's own invoices (cloud/src/statement.ts): a read, and nothing else.
+  ...statementRoutes<Ctx>({ json }),
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,
   // and what it brings to them (what it did in its own process, its payments file, its supplier list).
   ...valueRoutes<Ctx>({ json, body }),

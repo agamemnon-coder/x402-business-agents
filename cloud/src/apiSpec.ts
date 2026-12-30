@@ -384,6 +384,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/insights": "getInsights",
   "GET /v1/home": "getHome",
   "GET /v1/search": "searchRecords",
+  "GET /v1/statements/{id}": "getStatement",
   "GET /v1/finder": "getFindings",
   "POST /v1/finder/answers": "answerFinding",
   "GET /v1/shadow/decisions": "getShadowDecisions",
