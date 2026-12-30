@@ -46,12 +46,12 @@ Beside the server there are thirteen parts. **All are off.** The first start the
 | 9 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
 | 10 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | Nothing. Name the made-up companies first: of any other nothing is sent, and the invoice waits. No person read Microsoft's terms for it, software did ([what stays open](../infra/azure/services/shield.md#what-was-read-and-where)) |
 | 11 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
-| 12 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 17.66 | Nothing: the run makes its tables before the new server asks it. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
+| 12 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
 | 13 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
 
 Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 110 to 165; with all thirteen, 217 to 273. Each page has how its price is made up.
-The backup's was read on 30 December. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy (17.66 euro, 19.41 dollars).
+53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 92 to 165; with all thirteen, 199 to 273. Each page has how its price is made up.
+The backup's was read on 30 December, and so was that of the copy's files. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose. Then one at a time, each tried
 before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
@@ -64,9 +64,9 @@ It costs more than the twelve others together. Leave it off until somebody outsi
 
 - the passkey's signature over the exact terms of each payment above the limit, and a [dossier](dossier.md) of each payment that carries the company's signature and that anyone with the company's key checks on a computer of their own;
 - the audit log as a chain of hashes, with signed checkpoints;
-- with `auditCopy`, the hashes of that log in a database where the server can only add. A log that was rewritten or put back on the server's disk is found, and pays nothing.
+- with `auditCopy`, the hashes of that log in a place where the server can only add. A log that was rewritten or put back on the server's disk is found, and pays nothing.
 
-What only the ledger adds: whoever runs Purser holds its keys and its books, and could write a new past and sign it. With `auditCopy` they would also need the identity that owns the copy, and whoever runs the sandbox can have that. A line in the
+What only the ledger adds: whoever runs Purser holds its keys and its books, and could write a new past and sign it. With `auditCopy` they would also have to change the copy, and whoever manages the sandbox can take away what keeps it from being changed. A line in the
 ledger they cannot change; they can only delete it whole. It is paid for by the hour for as long as it is there, and deleting it deletes every proof in it.
 
 ### Switching a part on
@@ -82,7 +82,7 @@ In GitHub: Settings, Environments, `azure`.
    bash owner.sh values
    ```
 
-   `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
+   `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service, makes the role with which the server may add to the files of `auditCopy` and nothing more, and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
    `bash owner.sh package teams` and `package copilot <id>` make the files to put in Teams, and `package events` puts the code of `events` on its function; for these it fetches this repository and installs its packages by the lock file. `bash owner.sh word` makes the
    word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
@@ -100,6 +100,7 @@ In GitHub: Settings, Environments, `azure`.
      "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },
      "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" },
      "fraudlab": { "company": "fraud-lab", "invoices": 20, "costCents": 0 },
+     "auditCopy": { "store": "file" },
      "evidence": { "administrator": "<object id>" }
    }
    ```
@@ -130,7 +131,7 @@ touched: a part that is on in the server there is now, since that server may be 
 
 Take its name out of `AZURE_PARTS` and run `new version`. The new server is not given its settings, so it asks nothing of it any more, and the run takes the server's rights for it away. **What was made for it stays, and goes on
 costing money**: Azure deletes nothing by itself, and this deployment does not either, with one exception: the lab's nightly job, which would go on attacking the sandbox, and what its own identity may do. The next what-if names what is left.
-**Two rights stay, because the service itself keeps them and no role of Azure's changes them:** the server's to read and add rows in the database of `auditCopy`, and its right to add entries in the ledger of `evidence`. The server is not given their
+**Two rights stay, because the service itself keeps them and no role of Azure's changes them:** the server's to read and add rows in the database of `auditCopy`, where it was kept in one (in its files the right is taken away), and its right to add entries in the ledger of `evidence`. The server is not given their
 addresses any more and asks neither; the rights end when the service is deleted. For `evidence` that also deletes every proof, for good: read [its page](../infra/azure/services/evidence.md#switching-it-off) first. Each part's page says under "Switching it off" what to delete in the portal. The vault is the exception: take the wrapping off
 first, as [its page](../infra/azure/services/vault.md) says, or no server starts again.
 
@@ -343,7 +344,7 @@ What the parts leave outside that group, and nothing above takes away:
 | `fraudlab` | Nothing outside the group. Inside it, the storage account cannot be deleted while a night's record is kept: [fraudLab.md](../infra/azure/services/fraudLab.md#switching-it-off) says how |
 | `backup` | Nothing outside the group. Inside it, the storage account cannot be deleted while a backup or a drill's record is kept, 14 days: [backup.md](../infra/azure/services/backup.md#switching-it-off) says how |
 | `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |
-| `auditCopy` | Nothing. With its database the copy is gone; made anew, it begins with the ledgers as they are then |
+| `auditCopy` | The role `Purser audit copy`, which nobody has any more: `az role definition delete --name "Purser audit copy"`. Inside the group, Azure may refuse to delete the storage account while the files are there: [auditCopy.md](../infra/azure/services/auditCopy.md#switching-it-off) says how. With the files or the database the copy is gone; made anew, it begins with the ledgers as they are then |
 | `evidence` | Nothing. **With the ledger every proof in it is gone for good**: take the companies' files out first. When an owner set the lock against deleting, that one goes first |
 | `monitor`, `events`, `vault` | Nothing but what is said above of the second vault |
 
@@ -370,8 +371,8 @@ What the parts leave outside that group, and nothing above takes away:
 - **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender publishes its results with the identity `mail.md` looks for, and that GitHub's identity may make what `mail.bicep`
   makes; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say;
   that GitHub's identity may make the ledger of `evidence`, since Microsoft's pages say only an owner of the subscription can; and what that one costs in euro.
-- That the job `purser-audit-copy` can take its image and sign in to the database minutes after it was given both rights. If not, the run stops there with the old server still running: start it again.
-- That a run which makes the database of `auditCopy` for the first time ends within the hour that its sign-in lasts. If not, it is red, the old server runs, and the next run finds the database there.
+- That the job `purser-audit-copy` can take its image minutes after it was given the right, and then sees within eleven minutes that the files of `auditCopy` are as they should be ([what only Azure can show](../infra/azure/services/auditCopy.md#what-only-azure-itself-can-show)). If not, the run stops there with the old server still running: start it again.
+- That a run which makes a database for `auditCopy` for the first time ends within the hour that its sign-in lasts. If not, it is red, the old server runs, and the next run finds the database there.
 - That Azure is content with the values the parts that are off are given in `parts.bicep`. Whether it looks at them at all when the condition is false, its pages do not say; so they are ones each template would take.
 - That the look at the settings gets the keys from the vault as the server does: it is a job and not an app, and Azure fills in a job's secrets in its own way. If it cannot, a new version stops there, with the old server still running.
 - That the files can be copied from the share as fast as here, so that the server stands still no longer than [backup.md](../infra/azure/services/backup.md#what-it-holds-up) says; and that Azure takes the rule against changes, and the one that ends old backups, on an account that keeps versions.
