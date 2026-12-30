@@ -7,7 +7,8 @@
 //
 // No second bill for one invoice in one organisation: books_pushes says, per organisation, what was sent, and is written
 // before the bill goes. After a sending whose answer is not known, Purser first looks at Xero for a bill with that number of
-// that supplier and only sends again when there is none. Xero's own Idempotency-Key helps for minutes only: it keeps a key
+// that supplier and only sends again when there is none. Only one with the same amount and currency counts as arrived; one
+// with another amount is not sent beside it and not taken for it, but shown with both amounts, for a person to decide. Xero's own Idempotency-Key helps for minutes only: it keeps a key
 // 6 minutes from the first call (developer.xero.com/documentation/guides/idempotent-requests/idempotency, read 30 Dec 2026).
 // What this does not do: a bill somebody typed into Xero by hand is not found at a first sending, and one whose number or
 // supplier was changed in Xero is not found after a lost answer. The draft is for a person to check.
@@ -100,6 +101,8 @@ export interface XeroPushResult {
   already: number;
   /** `why`: the code of Purser's own reason (../connectWords.ts); absent when it is what Xero said. */
   failed: { invoice_id: string; reason: string; why?: keyof typeof XERO_SAID }[];
+  /** Bills not sent because Xero has one of the same number and supplier with another amount: a person decides which is right. */
+  other_amount: { invoice_id: string; xero_invoice_id: string; in_purser: string; in_xero: string }[];
   /** Bills not sent because Purser still holds them (../connections.ts bills): named, so nobody takes the push for the whole. */
   held: string[];
   /** Invoices left for the next push (more than XERO_PUSH_MAX, or Xero asked to slow down). */
@@ -109,18 +112,23 @@ export interface XeroPushResult {
 }
 
 type Row = { organisation: string; invoice_id: string; remote_id: string | null; pushed_at: string };
-type XeroInvoice = { InvoiceID?: unknown; Type?: unknown; InvoiceNumber?: unknown; Status?: unknown; Contact?: { Name?: unknown } };
+type XeroInvoice = { InvoiceID?: unknown; Type?: unknown; InvoiceNumber?: unknown; Status?: unknown; Contact?: { Name?: unknown }; Total?: unknown; CurrencyCode?: unknown };
 /** A supplier's name as both sides may write it: case and spaces apart. */
 const sameName = (a: string, b: string) => clean(a, 255).toLowerCase() === clean(b, 255).toLowerCase();
 /** One page of what Xero answers: a full one may not be all there is. */
 const LOOK_PAGE = 100;
 
+const GONE = new Set<unknown>(["DELETED", "VOIDED"]);
+const centsOf = (b: BookedBill) => b.lines.reduce((n, l) => n + l.net_cents + l.vat_cents, 0);
+const money = (currency: unknown, amount: unknown) => `${String(currency ?? "?").slice(0, 3)} ${typeof amount === "number" ? amount.toFixed(2) : "?"}`;
+
 /**
- * The bill Xero already holds for this invoice: the same number, of the same supplier. Null: there is none. "away": Xero
- * did not say; "unsure": it said too much to be sure. Then nothing is sent. The number is the supplier's own text: it goes as one
+ * The bill Xero already holds for this invoice: the same number, of the same supplier, for the same amount in the same
+ * currency. `id` null: there is none. `other`: one that stands there with another amount. "away": Xero did not say;
+ * "unsure": it said too much to be sure. Then nothing is sent. The number is the supplier's own text: it goes as one
  * encoded parameter, never into Xero's filter language, and what comes back is compared here.
  */
-async function billAtXero(call: (path: string, init?: RequestInit) => Promise<Response>, b: BookedBill): Promise<{ id: string | null } | "away" | "unsure"> {
+async function billAtXero(call: (path: string, init?: RequestInit) => Promise<Response>, b: BookedBill): Promise<{ id: string | null; other?: XeroInvoice } | "away" | "unsure"> {
   const no = clean(b.invoice_no, 255), vendor = clean(b.vendor, 255) || "Unknown supplier";
   // InvoiceNumbers takes a list between commas: a number with a comma in it is searched by its longest plain part instead.
   const by = no.includes(",") ? `SearchTerm=${encodeURIComponent(no.split(/[^A-Za-z0-9]+/).sort((x, y) => y.length - x.length)[0] ?? "")}` : `InvoiceNumbers=${encodeURIComponent(no)}`;
@@ -129,8 +137,11 @@ async function billAtXero(call: (path: string, init?: RequestInit) => Promise<Re
   if (!Array.isArray(list)) return "away";
   const found = list.filter((x) => x.Type === "ACCPAY" && x.InvoiceNumber === no && typeof x.InvoiceID === "string" && GUID.test(x.InvoiceID) && typeof x.Contact?.Name === "string" && sameName(x.Contact.Name, vendor));
   if (!found.length && list.length >= LOOK_PAGE) return "unsure";
-  // One a person deleted in Xero did arrive: it is not sent again behind their back.
-  return { id: ((found.find((x) => x.Status !== "DELETED" && x.Status !== "VOIDED") ?? found[0])?.InvoiceID as string | undefined) ?? null };
+  const same = found.filter((x) => x.CurrencyCode === b.currency && typeof x.Total === "number" && Math.round(x.Total * 100) === centsOf(b));
+  // One a person deleted in Xero did arrive: it is not sent again behind their back. One with another amount that they
+  // deleted is their decision made: this one may go.
+  const at = same.find((x) => !GONE.has(x.Status)) ?? same[0], other = found.find((x) => !GONE.has(x.Status));
+  return at ? { id: at.InvoiceID as string } : { id: null, ...(other ? { other } : {}) };
 }
 
 /**
@@ -151,7 +162,7 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   const isDone = (id: string) => !!mine.get(id)?.remote_id;
   const { bills: all, needs, held } = await bookedBills(db, a.from, a.to);
   const todo = all.filter((b) => !isDone(b.id));
-  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
+  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], other_amount: [], remaining: 0, needs_code: needs.filter((n) => !isDone(n.invoice_id)).length, held: held.filter((id) => !isDone(id)) };
   const key = (id: string) => ({ provider: "xero", organisation: org, invoice_id: id });
   const no = (id: string, why: keyof typeof XERO_SAID) => out.failed.push({ invoice_id: id, reason: XERO_SAID[why], why });
   let i = 0;
@@ -179,6 +190,10 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
         i++; break;
       }
       if (there.id) { await isIn(there.id); out.already++; continue; }
+      if (there.other) {
+        out.other_amount.push({ invoice_id: b.id, xero_invoice_id: there.other.InvoiceID as string, in_purser: money(b.currency, centsOf(b) / 100), in_xero: money(there.other.CurrencyCode, there.other.Total) });
+        continue;
+      }
     }
     let res: Response;
     try {

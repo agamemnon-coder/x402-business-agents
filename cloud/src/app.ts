@@ -1333,7 +1333,7 @@ export const ROUTES: Route[] = [
     ownerSession(c);
     return json(200, await disconnect(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number and supplier). At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, held, remaining }.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). What was sent is kept per organisation and not sent there again; after a lost answer Purser first looks at Xero for the bill (its number, supplier, amount and currency); one with another amount is not sent and named in other_amount. At most 25 a push. The PDF does not go with it. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, other_amount, held, remaining }.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();

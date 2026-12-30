@@ -16,7 +16,7 @@ import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cl
 const TOKEN_KEY = Buffer.alloc(32, 13).toString("base64");
 const ORG_A = "aaaaaaaa-0000-4000-8000-00000000000a", ORG_B = "bbbbbbbb-0000-4000-8000-00000000000b";
 const MIN = 60_000;
-interface Bill { InvoiceID: string; Type: string; InvoiceNumber: string; Status: string; Contact: { Name: string }; org: string }
+interface Bill { InvoiceID: string; Type: string; InvoiceNumber: string; Status: string; Contact: { Name: string }; Total: number; CurrencyCode: string; org: string }
 
 class FakeXero {
   bills: Bill[] = [];
@@ -28,7 +28,7 @@ class FakeXero {
   constructor(readonly now: () => number) {}
   n = 0;
   put(b: Partial<Bill> & { InvoiceNumber: string; org: string }): Bill {
-    const x = { InvoiceID: `00000000-1111-4111-8111-${String(++this.n).padStart(12, "0")}`, Type: "ACCPAY", Status: "DRAFT", Contact: { Name: "Supplier" }, ...b };
+    const x = { InvoiceID: `00000000-1111-4111-8111-${String(++this.n).padStart(12, "0")}`, Type: "ACCPAY", Status: "DRAFT", Contact: { Name: "Supplier" }, Total: 121, CurrencyCode: "EUR", ...b };
     this.bills.push(x);
     return x;
   }
@@ -120,6 +120,38 @@ describe("an answer that was lost", () => {
     await push(a);
     expect(await push(a)).toMatchObject({ pushed: [{ invoice_id: "AP-1" }], already: 1, failed: [] });
     expect(x.bills).toHaveLength(4);
+  });
+
+  it("one there with another amount or currency is not taken for it and not sent beside it: both amounts are shown, each time, until a person decides", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "002");
+    x.next = ["lost_before", "lost_before"];
+    await push(a);
+    const less = x.put({ InvoiceNumber: "001", Total: 120.99, org: ORG_A }), dollars = x.put({ InvoiceNumber: "002", CurrencyCode: "USD", org: ORG_A });
+    for (let i = 0; i < 2; i++) expect(await push(a)).toMatchObject({ pushed: [], already: 0, failed: [], other_amount: [
+      { invoice_id: "AP-1", xero_invoice_id: less.InvoiceID, in_purser: "EUR 121.00", in_xero: "EUR 120.99" }, { invoice_id: "AP-2", xero_invoice_id: dollars.InvoiceID, in_purser: "EUR 121.00", in_xero: "USD 121.00" }] });
+    expect((await rows(a)).map((r) => r.remote_id)).toEqual([null, null]);
+    expect(x.bills).toHaveLength(2);
+    // Corrected there: it is the same bill now. Deleted there: Purser's own may go.
+    less.Total = 121; dollars.Status = "DELETED";
+    expect(await push(a)).toMatchObject({ already: 1, pushed: [{ invoice_id: "AP-2" }], other_amount: [] });
+  });
+
+  it("the same bill beside one with another amount is the one taken; one deleted there after it arrived is not sent again", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001"); await bill(a, 2, "002");
+    x.next = ["lost_before", "lost_after"];
+    await push(a);
+    x.put({ InvoiceNumber: "001", Total: 5, org: ORG_A }); const same = x.put({ InvoiceNumber: "001", org: ORG_A });
+    x.bills.find((y) => y.InvoiceNumber === "002")!.Status = "DELETED";
+    expect(await push(a)).toMatchObject({ already: 2, pushed: [], other_amount: [] });
+    expect((await rows(a))[0]!.remote_id).toBe(same.InvoiceID);
+  });
+
+  it("an amount Xero does not say is no match", async () => {
+    await connected(a, ORG_A); await bill(a, 1, "001");
+    x.next = ["lost_before"];
+    await push(a);
+    x.put({ InvoiceNumber: "001", Total: "121.00" as unknown as number, org: ORG_A });
+    expect((await push(a)).other_amount).toMatchObject([{ in_xero: "EUR ?" }]);
   });
 
   it("Xero cannot be asked: nothing is sent, and the push stops there", async () => {
