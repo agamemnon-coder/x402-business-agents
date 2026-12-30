@@ -110,7 +110,7 @@ describe("what somebody else could have written", () => {
     expect(words(html).match(/Switched on\. How it is doing could not be read just now\./g)).toHaveLength(2);
   });
   it("and were one to come through all the same, the page escapes it", () => {
-    const life = [{ of: "backup", last_backup_at: HOSTILE, backup_late: false, drill: { last_at: HOSTILE, passed: true, late: false } }, { of: "monitor", last_round_at: HOSTILE, well: false, last_good_at: HOSTILE, late: false }] as const;
+    const life = [{ of: "backup", last_backup_at: HOSTILE, backup_late: false, drill: { last_at: HOSTILE, passed: true, late: false } }, { of: "monitor", last_round_at: HOSTILE, log_sent: "failed", last_good_at: HOSTILE, late: false }] as const;
     const s: AboutState = { looked_at: NOW.toISOString(), running_since: HOSTILE, commit: HOSTILE, test_money_only: true, made_up_companies_only: true, parts: PART_NAMES.map((name) => ({ name, on: name === "backup" || name === "monitor", started: true, life: life.find((x) => x.of === name) ?? null })) };
     for (const lang of ["en", "nl"] as const) { const html = aboutPage({ state: s, lang, nonce: HOSTILE }); expect(html).not.toMatch(/<script|onclick='/); expect(html).toContain("&#60;script&#62;"); }
   });
