@@ -3730,7 +3730,7 @@ paths:
       operationId: getSandbox
       tags:
         - Company
-      summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only."
+      summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults, admin_key (true: the page also offers a key that may read and manage everything, which an owner could always make here; only in the sandbox outside Cloudflare, for a company that is no pilot: the nightly fraud lab hands in its made-up invoices with one) }. An ordinary company answers sandbox false and nothing else changes for it. Reads only."
       security:
         - bearer:
             - read
