@@ -14,7 +14,8 @@ export const ASK_WORDS = {
     lang: "Language of the mail", open: "Open in my mail", copy: "Copy", body: "The mail", did: "I asked it", own: "Purser sends nothing. You send this mail, from your own address.",
     on: "Asked on {day} by {name}.", on2: "Asked for the second time on {day} by {name}.", someone: "someone who is no longer here", from: "Ask again from {day}.", wait2: "No answer by {day}? Then call.",
     again: "No answer yet. This is a shorter second mail.", call: "Asked twice, no answer. Call the supplier.", call_go: "To the supplier", shut: "Close this question", closed: "This question is closed.",
-    came: "This came in on {day}. Is it the corrected invoice?", came_n: "This came in on {day}.", old: "The old one", now: "The new one", amounts: "Amounts", missing: "What was missing", fits: "Fits now", wrong: "Still wrong",
+    came: "This came in on {day}. Is it the corrected invoice?", came_n: "This came in on {day}.", old: "The old one", now: "The new one", amounts: "Amounts", missing: "What was missing", fits: "Fits now", wrong: "Still wrong", unsure: "Not checked",
+    look2: "Purser could not check this. Look at the new invoice yourself. Is it right? Then end the old one with \"Do not pay this\".", none: "Nothing more to ask by mail.", above: "Above it says why this invoice is stopped.",
     take: "This one replaces the old one", then: "The old one is then never paid. An owner checks the new one with a passkey; then you sign the payment yourself.", others: "Other invoices of this supplier", beside: "Compare {no}",
     answer: "This looks like the answer to your question about {id}.", two: "Compare the two.",
     e_not_askable: "There is nothing to ask about this invoice any more.", e_already_asked: "This was asked already.", e_after_second: "This was asked twice already. Call the supplier.", e_not_open: "This question is closed already.",
@@ -24,7 +25,8 @@ export const ASK_WORDS = {
     lang: "Taal van de mail", open: "Openen in mijn mail", copy: "Kopieer", body: "De mail", did: "Ik heb het gevraagd", own: "Purser stuurt niets. Jij stuurt de mail, vanuit je eigen adres.",
     on: "Gevraagd op {day} door {name}.", on2: "Voor de tweede keer gevraagd op {day} door {name}.", someone: "iemand die hier niet meer is", from: "Vraag het opnieuw vanaf {day}.", wait2: "Op {day} nog geen antwoord? Bel dan.",
     again: "Nog geen antwoord. Dit is een kortere tweede mail.", call: "Twee keer gevraagd, geen antwoord. Bel de leverancier.", call_go: "Naar de leverancier", shut: "Sluit deze vraag", closed: "Deze vraag is gesloten.",
-    came: "Dit kwam binnen op {day}. Is dit de verbeterde factuur?", came_n: "Dit kwam binnen op {day}.", old: "De oude", now: "De nieuwe", amounts: "Bedragen", missing: "Wat ontbrak", fits: "Klopt nu", wrong: "Nog fout",
+    came: "Dit kwam binnen op {day}. Is dit de verbeterde factuur?", came_n: "Dit kwam binnen op {day}.", old: "De oude", now: "De nieuwe", amounts: "Bedragen", missing: "Wat ontbrak", fits: "Klopt nu", wrong: "Nog fout", unsure: "Niet nagekeken",
+    look2: "Purser kon dit niet nakijken. Kijk zelf op de nieuwe factuur. Klopt hij? Sluit de oude dan af met \"Deze niet betalen\".", none: "Per mail valt er niets meer te vragen.", above: "Hierboven staat waarom deze factuur stilstaat.",
     take: "Deze komt in plaats van de oude", then: "De oude wordt dan nooit betaald. De nieuwe kijkt een eigenaar na met een passkey; daarna teken je de betaling zelf.", others: "Andere facturen van deze leverancier", beside: "Vergelijk {no}",
     answer: "Dit lijkt het antwoord op je vraag over {id}.", two: "Vergelijk ze.",
     e_not_askable: "Over deze factuur valt niets meer te vragen.", e_already_asked: "Dit was al gevraagd.", e_after_second: "Dit was al twee keer gevraagd. Bel de leverancier.", e_not_open: "Deze vraag was al gesloten.",
@@ -45,8 +47,9 @@ const askPut=(s,v)=>{for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}
 const askw=(k,v)=>askPut(ASK_W[NL?'nl':'en'][k]??k,v);
 const askAt=(id)=>'/v1/invoices/'+encodeURIComponent(id)+'/question';
 const askDay=(iso)=>nb(day(iso));
-${/** What was asked, a line for each, and whether it is right on this invoice. */""}
-const askPoints=(P)=>[...new Map(P.map((p)=>[p.code==='missing_fields'?'missing':'amounts',p.fits]))].map(([k,fits])=>el('p',fits?'sq-ok':'sq-no',[ic(fits?'circle-check':'octagon-x'),el('span','',[el('b','',askw(fits?'fits':'wrong')),askw(k)])]));
+${/** What was asked, a line for each, and whether it is right on this invoice: the worst that was found, and "not checked" where nobody could (fits: null). */""}
+const askPoints=(P)=>['amounts','missing'].flatMap((k)=>{const F=P.filter((p)=>(p.code==='missing_fields')===(k==='missing')).map((p)=>p.fits);if(!F.length)return [];const no=F.includes(false),ok=!no&&!F.includes(null);
+  return [el('p',ok?'sq-ok':'sq-no',[ic(ok?'circle-check':no?'octagon-x':'info'),el('span','',[el('b','',askw(ok?'fits':no?'wrong':'unsure')),askw(k)])])]});
 ${/** The part of the card: v is the engine's view, o as waysCard has it, lead the card's sentence. Null where there is nothing to ask; it stays hidden until the server answered. */""}
 function askPart(v,o,lead){
   const R=v.hold?v.hold.reasons:[],twin=R.find((r)=>(r.code==='duplicate'||r.code==='possible_duplicate')&&r.of);
@@ -86,13 +89,14 @@ function askPart(v,o,lead){
         try{await api('/v1/engine/invoices/'+encodeURIComponent(v.id)+'/do-not-pay',{method:'POST',body:{reason:'replaced by '+x.id}});history.replaceState(null,'','#/invoices/'+encodeURIComponent(x.id));hoKeep(wyw('stop_done',{id:v.id}),'ok');await o.moved()}
         catch(e){if(e instanceof Expired)return;b.disabled=false;bad.replaceChildren(failed(e))}};
       foot.append(el('div','acts',b),el('p','sq-own',askw('then')),bad)}
+    else if(o.may&&x.points.some((p)=>p.fits===null)&&!x.points.some((p)=>p.fits===false))foot.append(el('p','sq-own',askw('look2')));
     return lay([el('h3','sq-h',askw(sure?'came':'came_n',{day:x.received_at?askDay(x.received_at):''}))],
       [el('div','sq-two',[side('old',v,askPoints(x.points.map((p)=>({code:p.code,fits:false})))),side('now',x,askPoints(x.points))]),foot])}
   function draw(Q){
     const last=Q.asked[Q.asked.length-1],live=last&&!last.closed_at,k=[];
     if(last&&!live)k.push(el('p','sq-own sq-end',askw('closed')));
-    else if(live){const n=last.n===2,told=askw(n?'on2':'on',{day:askDay(last.asked_at),name:last.asked_by_name||askw('someone')}),call=n&&last.due,came=Q.candidates.length;
-      const head=came?[el('p','sq-own',told)]:[el('h3','sq-h',last.due?askw(n?'call':'again'):askw(n?'wait2':'from',{day:askDay(last.ask_again_on)})),el('p','sq-own',told)];
+    else if(live){const n=last.n===2,told=askw(n?'on2':'on',{day:askDay(last.asked_at),name:last.asked_by_name||askw('someone')}),call=n&&last.due,came=Q.candidates.length,over=!n&&last.due&&!Q.draft;
+      const head=came?[el('p','sq-own',told)]:[el('h3','sq-h',last.due?askw(n?'call':over?'none':'again'):askw(n?'wait2':'from',{day:askDay(last.ask_again_on)})),el('p','sq-own',over?askw('above')+' '+told:told)];
       if(came)k.push(...Q.candidates.map((x)=>two(x,Q,true)));
       const go=call&&!came?el('a','btn big primary',askw('call_go')):null;
       if(go){go.href='#/suppliers';

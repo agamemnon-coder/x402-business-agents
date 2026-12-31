@@ -33,7 +33,7 @@ const bill = (no: string, o: { total?: string; iban?: string; vendor?: string; d
     `Subtotal ${cur}${net.toFixed(2)}`, `VAT 19% ${cur}${vat.toFixed(2)}`, `Total due ${cur}${o.total ?? (net + vat).toFixed(2)}`, `IBAN: ${o.iban ?? ON_FILE}`, "BIC: COBADEFFXXX", `Payment reference: ${no}`, ...(o.foot ? [o.foot] : [])].join("\n");
 };
 interface Inv { id: string; status: string; payable: boolean; findings: { code: string; level: string; message: string }[]; proposal: { id: string; status: string } | null }
-interface Cand { id: string; invoice_no: string; currency: string; total: string; received_at: string | null; points: { code: string; fits: boolean }[] }
+interface Cand { id: string; invoice_no: string; currency: string; total: string; received_at: string | null; points: { code: string; fits: boolean | null }[] }
 interface Q { on: boolean; draft: { nl: { subject: string; body: string }; en: { subject: string; body: string } } | null; why_not: string | null; gap: string | null; asked: { n: number; lang: string; codes: string[]; asked_at: string; asked_by_name: string | null; ask_again_on: string; due: boolean; closed_at: string | null; closed_why: string | null; answer_invoice_id: string | null }[]; candidates: Cand[]; others: Cand[] }
 const upload = async (text: string, t: TestTenant = A): Promise<Inv> => {
   const r = await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: `b${++seq}.pdf`, base64: (await pdfOf(text)).toString("base64") } });
@@ -159,6 +159,28 @@ describe("what is not an answer, and that nothing in the engine changes", { time
     expect((await open()).find((x) => x.invoice_id === early.id)!.answer).toEqual([a.id, b.id]);
   });
 
+  it("the wrong total again without its parts: could not be checked, never 'fits now'", async () => {
+    await at("2026-12-24T09:00:30.000Z");
+    const parts = /^(?:Subtotal|VAT 19%) .*\n/gm, old = await upload(bill("SQ-15", { net: 700, total: "868.00" }));
+    expect((await say(old.id)).status).toBe(200);
+    await at("2026-12-24T09:00:40.000Z");
+    const same = await upload(bill("SQ-15", { net: 700, total: "868.00", foot: "Again" }).replace(parts, "")), alone = await upload(bill("SQ-15", { net: 700, foot: "Once more" }).replace(parts, ""));
+    expect((await look(old.id)).candidates.map((x) => [x.id, x.total, x.points])).toEqual([[same.id, "868.00", [{ code: "sum_mismatch", fits: null }]], [alone.id, "833.00", [{ code: "sum_mismatch", fits: null }]]]);
+  });
+
+  it("the day came and there is nothing left to ask by mail: no draft, and Home does not say 'ask again'", async () => {
+    const old = await upload(bill("SQ-16", { net: 430, total: "540.00" })), mine = async () => (await open()).find((x) => x.invoice_id === old.id)!;
+    expect((await say(old.id, { act: "asked", ask_again_on: "2026-12-28" })).status).toBe(200);
+    await at("2026-12-28T09:00:00.000Z");
+    expect((await mine()).due).toBe(true);
+    await c.env.sql.run("INSERT INTO a2a_corrections (tenant_id, id, counterparty, old_task_id, old_invoice_id, new_task_id, reason, created_at) VALUES (?, 'cor_late', 'ben', 'tsk_c', ?, 'tsk_d', 'x', ?)", [A.id, old.id, NOW]);
+    try {
+      expect(await look(old.id)).toMatchObject({ draft: null, why_not: "correction", asked: [{ due: true }] });
+      expect((await mine()).due).toBe(false); expect((await say(old.id)).json.code).toBe("not_askable");
+    } finally { await c.env.sql.run("DELETE FROM a2a_corrections WHERE id = 'cor_late'", []); }
+    await at("2026-12-24T09:00:50.000Z");
+  });
+
   it("asking, looking, matching and closing leave invoices, proposals, payouts and the audit log as they were", async () => {
     const old = await upload(bill("SQ-11", { net: 410, total: "490.00" })), other = await upload(bill("SQ-12", { net: 411 }));
     const before = money(A);
@@ -241,6 +263,11 @@ describe("the night, and Christmas", { timeout: 90_000 }, () => {
     const sql = c.env.sql, broken = new Proxy(sql, { get: (o, k) => { const f = Reflect.get(o, k) as (...a: unknown[]) => unknown; return typeof f !== "function" ? f : (q: unknown, ...a: unknown[]) => (typeof q === "string" && q.includes("supplier_questions") ? Promise.reject(new Error("the table is away")) : f.call(o, q, ...a)); } });
     const night = await runAutopilot(broken, c.env.engine as (t: string) => EngineApi, { now: c.clock.now });
     expect([night.done.sort(), night.failed]).toEqual([[A.id, B.id].sort(), []]);
+    // Nor does one that never answers.
+    await sql.run("DELETE FROM autopilot_runs", []);
+    const silent = new Proxy(sql, { get: (o, k) => { const f = Reflect.get(o, k) as (...a: unknown[]) => unknown; return typeof f !== "function" ? f : (q: unknown, ...a: unknown[]) => (typeof q === "string" && q.includes("supplier_questions") ? new Promise(() => undefined) : f.call(o, q, ...a)); } });
+    const slow = await runAutopilot(silent, c.env.engine as (t: string) => EngineApi, { now: c.clock.now, timeoutMs: 3_000 });
+    expect([slow.done.sort(), slow.failed]).toEqual([[A.id, B.id].sort(), []]);
     const digests = async () => (await sql.all<{ status: string; digest_json: string }>("SELECT status, digest_json FROM autopilot_runs WHERE day = ?", [night.day])).map((r) => [r.status, r.digest_json.length > 50]);
     expect(await digests()).toEqual([["done", true], ["done", true]]);
     const before = await rows((await sql.all<{ invoice_id: string }>("SELECT invoice_id FROM supplier_questions WHERE tenant_id = ? AND closed_at IS NULL AND invoice_id IN (SELECT invoice_id FROM supplier_questions)", [A.id])).at(-1)!.invoice_id);
@@ -249,5 +276,18 @@ describe("the night, and Christmas", { timeout: 90_000 }, () => {
     await runAutopilot(sql, c.env.engine as (t: string) => EngineApi, { now: c.clock.now });
     const status = new Map((await invoices()).map((i) => [i.id, i.status])), left = await sql.all<{ invoice_id: string; closed_why: string | null }>("SELECT invoice_id, closed_why FROM supplier_questions WHERE tenant_id = ? AND closed_why IS NOT 'by_person'", [A.id]);
     for (const r of left) expect(r.closed_why === null, `${r.invoice_id} ${status.get(r.invoice_id)} ${r.closed_why}`).toBe(["blocked", "needs_review", "needs_vendor"].includes(status.get(r.invoice_id)!) );
+  });
+});
+
+describe("the number a mail may not repeat", { timeout: 60_000 }, () => {
+  it("a link, or the account of the invoice itself, as the invoice's number: the mail names the day alone", async () => {
+    // The account's last four are shown by the engine of a sandbox company only, so there the second is known to be one.
+    const S = await c.tenant("charlie", { sandbox: true });
+    for (const [t, no] of [[A, "bergtex24.de/1"], [S, "bergtex24.de/1"], [S, "0532013000"]] as const) {
+      const x = await upload(bill(no, { net: 350, total: "480.00" }), t), q = await look(x.id, t.session);
+      expect((await c.env.engine!(t.id).invoice(x.id))!.invoice_no, no).toBe(no);
+      expect(q.draft!.nl.subject, no).toBe("Jullie factuur van 21 december 2026: het bedrag klopt niet");
+      expect(JSON.stringify(q.draft), no).not.toMatch(/bergtex|0532013000/i);
+    }
   });
 });

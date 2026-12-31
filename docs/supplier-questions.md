@@ -13,7 +13,7 @@ press that ends the old one. Code writes all of it. No model is asked, and Purse
 3. On that day a shorter second mail stands there, and Home says so in one closed line. After the second there is no third:
    the page says to call.
 4. The corrected invoice comes in. Its own page says that it looks like the answer. The first one shows both side by side,
-   and of each point asked whether it fits now.
+   and of each point asked whether it fits now, is still wrong, or could not be checked.
 5. "This one replaces the old one" marks the old invoice as not to be paid. The new one then waits for an owner's passkey,
    and its payment for its own signature. That press pays nothing.
 
@@ -27,8 +27,12 @@ a person calls, as before. A supplier who is not on file yet is one of those. A 
 There is also none for a credit note, a company's own bill in the sandbox, a practice copy, an invoice its supplier's agent
 is correcting, and one that is not stopped.
 
-The mail never holds an account number, an address or a link. Of the supplier's words it repeats only the invoice number,
-and only when that reads as one. For a scan it names no amounts, because a model read them.
+The mail never holds an IBAN, an address or a link. Of the supplier's words it repeats only the invoice number, and only
+when that reads as one: at most one word, no host or address in numbers, no word that asks for something. In doubt the mail
+names the day instead. For a scan it names no amounts, because a model read them.
+
+A limit: an account number that is no IBAN and stands there alone (`0532013000`) looks like any invoice number. It is left out
+where the engine shows how the invoice's own account ends, which is in a sandbox company only.
 
 ## The day
 
@@ -39,6 +43,11 @@ Five bank days later, or two bank days before the due date when that is sooner, 
 
 An invoice that came in after the first question and that the engine stopped as this very invoice again: the same supplier
 and the same number. Nothing else may stop it but what was asked. Two are shown both; Purser chooses none.
+
+"Fits now" needs proof, not the absence of a finding (`fits`). The subtotal and the VAT were read and make the total, and
+that is not the total that was wrong. After lines that did not make the total, it is what those lines came to. Otherwise the
+page says "Not checked", asks the person to look, and does not offer to replace the old one. So a right invoice without a
+printed subtotal or VAT is not confirmed either: the person ends the old one with "Do not pay this".
 
 Not recognised by itself: a corrected invoice under a new number, also when its total is the same, since next month's bill
 looks like that too. It stands under "Other invoices of this supplier", and a person points at it.

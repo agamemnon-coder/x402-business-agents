@@ -127,6 +127,21 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   const cut = await p.$$eval("#ask .sq-side > *", (l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)); ok(!cut.length, `${at}: every amount and number fits its paper ${JSON.stringify(cut)}`);
   await narrow("side by side"); await fits("side by side"); await shot("3-side", "#ask");
 
+  // The wrong total once more, without its parts: nobody could check it, so it does not fit and there is nothing to press.
+  if (w === 1280 || lang === "nl") {
+    const no2 = `BTX-2026-${n + 200}`, first = await upload(bill(no2, net + 20, 35)); await c.req("POST", `/v1/invoices/${first.id}/question`, { key, headers: { origin: ORIGIN }, body: { act: "asked", lang } });
+    const bare = await upload(bill(no2, net + 20, 35, "Nog een keer").split("\n").filter((l) => !/^(?:Subtotaal|BTW 19%)/.test(l)).join("\n")); await open(`invoices/${first.id}`, "#ask .sq-two");
+    const side = await words("#ask .sq-two .sq-side:last-child"); ok(side.includes(bare.id) && side.includes(say("Niet nagekeken", "Not checked")) && !side.includes(say("Klopt nu", "Fits now")) && !(await p.$("#ask [data-act=replace]")), `${at}: not checked, and no button: ${side} ${await words("#ask .sq-foot")}`);
+    await narrow("not checked"); await fits("not checked"); await shot("3-unsure", "#ask");
+    await c.req("POST", `/v1/engine/invoices/${bare.id}/do-not-pay`, { key, headers: { origin: ORIGIN }, body: { reason: "not ours" } });
+    // The day came, and meanwhile the supplier's agent corrects it: nothing to send, and the page does not say there is.
+    await c.env.sql.run("UPDATE supplier_questions SET ask_again_on = '2026-01-05' WHERE tenant_id = ? AND invoice_id = ?", [t.id, first.id]);
+    await c.env.sql.run("INSERT INTO a2a_corrections (tenant_id, id, counterparty, old_task_id, old_invoice_id, new_task_id, reason, created_at) VALUES (?, 'cor_b', 'ben', 'tsk_a', ?, 'tsk_b', 'x', ?)", [t.id, first.id, new Date().toISOString()]);
+    await open(`invoices/${first.id}`, "#ask .sq-h"); ok((await words("#ask .sq-h")) === say("Per mail valt er niets meer te vragen.", "Nothing more to ask by mail.") && !(await p.$("#ask .sq-t")), `${at}: nothing more to ask: ${await words("#ask .sq-head")}`); await narrow("nothing to ask"); await fits("nothing to ask"); await shot("2-nothing", "#ways");
+    await c.env.sql.run("DELETE FROM a2a_corrections WHERE id = 'cor_b'", []); await c.env.sql.run("DELETE FROM supplier_questions WHERE tenant_id = ? AND invoice_id = ?", [t.id, first.id]);
+    await c.req("POST", `/v1/engine/invoices/${first.id}/do-not-pay`, { key, headers: { origin: ORIGIN }, body: { reason: "not ours" } });
+  }
+
   // 4. Home: one closed line, a second supplier due beside it.
   const late = await upload(bill(`BTX-2026-${n + 500}`, net + 50, 35));
   await c.req("POST", `/v1/invoices/${late.id}/question`, { key, headers: { origin: ORIGIN }, body: { act: "asked", lang } });

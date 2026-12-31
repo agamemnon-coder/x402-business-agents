@@ -81,16 +81,20 @@ async function answer(c: QuestionCtx, had?: Seen) {
   const company = why ? "" : (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.db!.tenantId]))?.name ?? "";
   const mail = (l: Lang): Mail => draftOf(v, company, l, first ? businessDay(first.asked_at) : null)!;
   const codes = [...new Set(rows.flatMap(codesOf))], live = !!first && !first.closed_at && !ended, gap = gapCents(v);
-  const side = (x: AskView) => ({ id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, points: codes.map((code) => ({ code, fits: fits(code, x) })) });
+  // Its parts stand on the one invoice, not in the list: without them no amount is said to fit.
+  const side = async (x: AskView) => {
+    const reading = codes.some((k) => k !== "missing_fields") ? (await engineOf(c)!.invoice(x.id))?.reading : undefined;
+    return { id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, points: codes.map((code) => ({ code, fits: fits(code, { ...x, reading }, v) })) };
+  };
   return {
     on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, gap: gap === null ? null : fromCents(gap),
     asked: rows.map((r) => ({ n: r.n, lang: r.lang, codes: codesOf(r), asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
       closed_at: r.closed_at, closed_why: r.closed_why ?? ended, answer_invoice_id: r.answer_invoice_id ?? (ended && all ? replacedBy(v.id, all) : null) })),
-    candidates: live ? answersTo(v.id, first.asked_at, all ?? []).slice(0, 10).map(side) : [], others: live ? othersOf(v, first.asked_at, all ?? []).map(side) : [],
+    candidates: live ? await Promise.all(answersTo(v.id, first.asked_at, all ?? []).slice(0, 10).map(side)) : [], others: live ? await Promise.all(othersOf(v, first.asked_at, all ?? []).map(side)) : [],
   };
 }
 
-/** The open questions whose invoice is still held, those that are due first. */
+/** The open questions whose invoice is still held, those that are due first. Due: the day came, and there is a second mail to send or, after that, a call to make. */
 async function openOnes(c: QuestionCtx) {
   const engine = engineOf(c), db = c.db!, rows = engine ? await openRows(db) : [];
   if (!engine || !rows.length) return [];
@@ -99,7 +103,7 @@ async function openOnes(c: QuestionCtx) {
   const items = [...last.values()].flatMap((r) => { const v = by.get(r.invoice_id); return v && !overBecause(v.status) ? [{ r, v }] : []; })
     .sort((a, b) => a.r.ask_again_on.localeCompare(b.r.ask_again_on) || a.r.invoice_id.localeCompare(b.r.invoice_id)).slice(0, LISTED);
   const name = await namesOf(db, items.map((i) => i.r.asked_by));
-  return items.map(({ r, v }) => ({ invoice_id: r.invoice_id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
+  return items.map(({ r, v }) => ({ invoice_id: r.invoice_id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on && (r.n === 2 || askable(v).ok),
     answer: answersTo(v.id, first.get(v.id)!.asked_at, all).slice(0, 10).map((x) => x.id) }));
 }
 
@@ -129,9 +133,9 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
   const no = (code: keyof typeof SAID) => kit.json(409, { error: SAID[code], code });
   const unknown = () => kit.json(404, { error: "no such invoice in this company", code: "not_found" });
   return [
-    { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come), answer (ids of invoices that may be the answer) }] }.",
+    { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), answer (ids of invoices that may be the answer) }] }.",
       run: async (c) => kit.json(200, { items: await openOnes(c) }) },
-    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
+    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
       run: async (c) => ((await known(c)) ? kit.json(200, await answer(c)) : unknown()) },
     { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, or closes the question (a key is refused, 403): { act: asked or close, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, after_second, not_open. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
       run: async (c) => {

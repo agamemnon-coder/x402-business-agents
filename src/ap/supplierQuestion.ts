@@ -29,6 +29,10 @@ export interface AskView {
   credit_note?: unknown; would?: unknown; own?: unknown; correction?: unknown; debit_hold?: unknown;
   practice_copy?: { of: string } | { id: string };
   same_invoice?: { others: { id: string }[] };
+  /** The last four of the account it names, where the engine shows them (its test company only). */
+  account_ending?: string;
+  /** What was read of its parts: on one invoice alone, never in the list. */
+  reading?: { subtotal: string; tax: string };
 }
 
 /** What only the supplier can put right. Exactly these. */
@@ -106,11 +110,22 @@ export function gapCents(v: AskView): number | null {
 
 // ── The mail ──
 
-/** An invoice number a mail may repeat: letters, digits and the marks numbers have, with a digit in it. One that holds an IBAN, a link, a formula, a sentence or a sign nobody sees is left out (""). */
-export function safeNumber(no: string): string {
-  const s = no.trim();
+/** What a mail program makes a link of: a host, also one that ends in a digit before its dot, and an address in numbers. */
+const LINK = /\bwww\b|https?|[\p{L}\d]\.\p{L}{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b/iu;
+/** Words that ask for something or name an account, whatever number stands beside them. */
+const ASKS = /(?<!\p{L})(?:pay|payee|acc|acct|account|iban|bic|swift|sort|bank|konto|rekening|rek|bel|call|tel|phone|mail|betaal|betalen|zahlen|send|stuur|urgent|spoed)(?!\p{L})/iu;
+/** A bank's code (a BIC), and a sort code with its account. */
+const bicLike = (w: string): boolean => /^[A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?$/i.test(w) && w.slice(4, 6).toUpperCase() in IBAN_LENGTHS, SORT = /\b\d\d-\d\d-\d\d\b\D+\d{8}\b/;
+/**
+ * An invoice number a mail may repeat: letters, digits and the marks numbers have, with a digit in it and at most one word.
+ * One that holds an account, a link, a formula, a sentence or a sign nobody sees is left out (""), and so is a long number
+ * that ends as the account of the invoice does (`ending`). In doubt it is left out: the mail then names the day.
+ */
+export function safeNumber(no: string, ending = ""): string {
+  const s = no.trim(), words = s.split(/[^\p{L}\d]+/u), digits = s.replace(/\D/g, "");
   if (s.length > 40 || / {2}/.test(s) || !/^[\p{L}\d][\p{L}\d ._/#-]*$/u.test(s) || !/\d/.test(s)) return "";
-  if (/\bwww\b|https?|\p{L}\.\p{L}{2,}/iu.test(s) || s.split(/[^\p{L}\d]+/u).filter((w) => /^\p{L}{4,}$/u.test(w)).length > 1 || (s.match(/ /g) ?? []).length > 3) return "";
+  if (LINK.test(s) || ASKS.test(s) || SORT.test(s) || words.some(bicLike) || words.filter((w) => /^\p{L}{2,}$/u.test(w)).length > 1 || (s.match(/ /g) ?? []).length > 3) return "";
+  if (digits.length >= 8 && /^\d{4}$/.test(ending) && digits.endsWith(ending)) return "";
   const bare = s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   for (let i = 0; i + 4 <= bare.length; i++) { const n = IBAN_LENGTHS[bare.slice(i, i + 2)]; if (n && /^\d\d$/.test(bare.slice(i + 2, i + 4)) && bare.length - i >= Math.min(n, 14)) return ""; }
   return s;
@@ -125,7 +140,7 @@ const money = (cur: string, n: string, l: Lang): string => { const [w, c] = n.sp
 
 /** Which invoice it is, as it stands after "op" or "on": its number and day, or the day alone. */
 function which(v: AskView, l: Lang): { it: string; subject: string } {
-  const no = safeNumber(v.invoice_no), at = realDate(v.issue_date) ? v.issue_date : null, came = (v.received_at ?? "").slice(0, 10), nl = l === "nl";
+  const no = safeNumber(v.invoice_no, v.account_ending), at = realDate(v.issue_date) ? v.issue_date : null, came = (v.received_at ?? "").slice(0, 10), nl = l === "nl";
   if (no) return { it: at ? `${nl ? "factuur" : "invoice"} ${no} ${nl ? "van" : "of"} ${dayWords(at, l)}` : `${nl ? "factuur" : "invoice"} ${no}`, subject: `${nl ? "Factuur" : "Invoice"} ${no}` };
   const day = at ? `${nl ? "van" : "of"} ${dayWords(at, l)}` : realDate(came) ? `${nl ? "die wij kregen op" : "that we received on"} ${dayWords(came, l)}` : "";
   return { it: `${nl ? "jullie factuur" : "your invoice"} ${day}`.trim(), subject: `${nl ? "Jullie factuur" : "Your invoice"} ${day}`.trim() };
@@ -177,9 +192,9 @@ export function draftOf(v: AskView, company: string, l: Lang, first: string | nu
 
 // ── When to ask again, and the answer ──
 
-/** Five bank days after today, or two bank days before the due date when that is sooner; never before the next bank day. */
+/** Five bank days after today, or two bank days before the due date when that is sooner; never before the next bank day. A due date that has passed: the next bank day. */
 export function askAgainOn(today: string, due: string): string {
-  const next = addBankDays(today, 1), week = addBankDays(today, 5), before = realDate(due) ? addBankDays(due, -2) : week, sooner = before < week ? before : week;
+  const next = addBankDays(today, 1), week = addBankDays(today, 5), before = !realDate(due) ? week : due > today ? addBankDays(due, -2) : next, sooner = before < week ? before : week;
   return sooner > next ? sooner : next;
 }
 
@@ -201,15 +216,27 @@ export function answersTo(old: string, since: string, all: readonly AskView[]): 
 
 /** This supplier's other later invoices, newest first, at most ten: for a person to point at one. Never told as an answer. */
 export function othersOf(first: AskView, since: string, all: readonly AskView[]): AskView[] {
+  if (!first.vendor.trim()) return [];
   const told = new Set(answersTo(first.id, since, all).map((v) => v.id));
   return all.filter((v) => later(v, first.id, since) && v.vendor === first.vendor && !told.has(v.id) && !v.credit_note && HELD.has(v.status) && !v.findings.some(doubt))
     .sort((a, b) => b.received_at!.localeCompare(a.received_at!) || b.id.localeCompare(a.id)).slice(0, 10);
 }
 
-/** Whether what was asked is right on the other invoice. An amount fits only where every amount could be checked: a total that is missing is no total that fits. */
-export function fits(code: string, v: AskView): boolean {
-  const has = (c: string) => v.findings.some((f) => f.code === c);
-  return code === "missing_fields" ? !has("missing_fields") : ![...ASKABLE, "ambiguous_total", "no_text"].some(has);
+/**
+ * Whether what was asked about `first` is right on the other invoice: true, false, or null where nobody could check it. That no
+ * check found anything is no proof: the checks say nothing of a total without its parts, or of lines they cannot read. So an
+ * amount fits only where the subtotal and the VAT were read (`reading`, on one invoice alone) and make the total, and that
+ * is not the total that was wrong; after lines that did not make the total, only where it is now what those lines came to.
+ */
+export function fits(code: string, v: AskView, first: AskView): boolean | null {
+  const has = (...codes: string[]) => v.findings.some((f) => codes.includes(f.code));
+  if (code === "missing_fields") return has(code) ? false : has("no_text") || !v.vendor || !v.invoice_no || !v.total || !v.currency ? null : true;
+  if (has(...ASKABLE, "ambiguous_total")) return false;
+  const [sub, tax, total] = [v.reading?.subtotal, v.reading?.tax, v.total].map((x) => (/^\d{1,12}\.\d{2}$/.test(x ?? "") ? CENTS(x!) : null));
+  if (has("no_text", "vat_unclear") || sub == null || tax == null || total == null || sub + tax !== total || v.currency !== first.currency || v.total === first.total) return null;
+  if (code !== "totals_mismatch") return true;
+  const asked = first.findings.map((f) => (f.code === code ? LINES.exec(f.message) : null)).find(Boolean), is = asked ? CENTS(asked[4] ? plainNo(asked[3], asked[4]) : plainNo(asked[1], asked[2]!)) : null;
+  return is !== null && Math.abs(is - total) <= 1 ? true : null;
 }
 
 /** The invoice a person took in place of the old one: they said so when they refused the old one, and the engine wrote it on the new one. */
