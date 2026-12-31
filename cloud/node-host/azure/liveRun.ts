@@ -137,16 +137,23 @@ export function verdictOf(kind: LiveKind, supplier: string, v: InvoiceView | nul
 /** What the engine's own events say of one document (docs/engine-events.md). Only whole numbers and codes pass. */
 export function roundOf(events: readonly EngineEvent[], doc: string): Round {
   const out: Round = {}, whole = (v: unknown): number => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0), list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && CODE.test(x)).slice(0, 20) : []);
-  let calls = 0, asked = 0;
+  let calls = 0, longest = 0, from = Infinity, to = 0;
   for (const e of events) {
-    if (e.event === "claude.read" || e.event === "claude.fallback") { if (e.subject?.includes(doc) && e.fields.ms !== undefined) { calls++; asked += whole(e.fields.ms); } continue; }
+    // Its readers' rows (src/azure/): some are asked side by side, so what it took is from the first question to the last answer.
+    if (/^azure\.(?:asking|read|fallback)$/.test(e.event)) {
+      if (!e.subject?.includes(doc)) continue;
+      const at = Date.parse(e.ts);
+      if (e.event === "azure.asking") from = Math.min(from, at);
+      else if (e.fields.ms !== undefined) { calls++; longest = Math.max(longest, whole(e.fields.ms)); to = Math.max(to, at); }
+      continue;
+    }
     if (e.fields.doc !== doc) continue;
     if (e.event === "ap.filed") out.filed = { ms: whole(e.fields.ms), words: whole(e.fields.words) };
     // They run a second time right before it is stored: the last row counts.
     if (e.event === "ap.checks") out.checks = { ms: whole(e.fields.ms), passed: list(e.fields.passed), failed: list(e.fields.failed), noted: list(e.fields.noted) };
     if (e.event === "ap.received") { out.ms = whole(e.fields.ms); if (e.fields.read_by === "parser" && !calls) out.read = { by: "code" }; }
   }
-  if (calls) out.read = { by: "azure", ms: asked, calls };
+  if (calls) out.read = { by: "azure", ms: Math.max(longest, Number.isFinite(to - from) ? to - from : 0), calls };
   return out;
 }
 

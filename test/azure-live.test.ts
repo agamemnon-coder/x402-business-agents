@@ -273,9 +273,9 @@ describe("what is said of it", () => {
     ] as const) expect([kind, Object.values(verdictOf(kind, "S", view, first))]).toEqual([kind, want]);
   });
   it("of the events only those of this very document, and only numbers and codes", () => {
-    const e = (event: string, fields: Record<string, unknown>, subject = "x") => ({ seq: 1, ts: "", actor: "", event, subject, fields }) as never;
-    expect(roundOf([e("ap.filed", { doc: "aa", ms: 12, words: 70 }), e("ap.filed", { doc: "bb", ms: 99, words: 1 }), e("ap.checks", { doc: "aa", ms: -1, passed: ["bank_on_file", "<script>"], failed: "x" }), e("claude.read", { ms: 900 }, "ap.read:aa"), e("claude.read", { ms: 5 }, "ap.read:bb"), e("ap.received", { doc: "aa", ms: 1_000, read_by: "azure:x" })], "aa"))
-      .toEqual({ filed: { ms: 12, words: 70 }, checks: { ms: 0, passed: ["bank_on_file"], failed: [], noted: [] }, read: { by: "azure", ms: 900, calls: 1 }, ms: 1_000 });
+    const e = (event: string, fields: Record<string, unknown>, subject = "x") => ({ seq: 1, ts: "2026-12-31T10:00:00.000Z", actor: "", event, subject, fields }) as never;
+    expect(roundOf([e("ap.filed", { doc: "aa", ms: 12, words: 70 }), e("ap.filed", { doc: "bb", ms: 99, words: 1 }), e("ap.checks", { doc: "aa", ms: -1, passed: ["bank_on_file", "<script>"], failed: "x" }), e("azure.asking", { role: "read" }, "ap.read:aa"), e("azure.read", { ms: 900 }, "ap.read:aa"), e("azure.read", { ms: 700 }, "ap.classify:aa"), e("azure.fallback", {}, "ap.read:aa"), e("azure.read", { ms: 5 }, "ap.read:bb"), e("ap.received", { doc: "aa", ms: 1_000, read_by: "azure:x" })], "aa"))
+      .toEqual({ filed: { ms: 12, words: 70 }, checks: { ms: 0, passed: ["bank_on_file"], failed: [], noted: [] }, read: { by: "azure", ms: 900, calls: 2 }, ms: 1_000 });
   });
   it("Azure's second look is told only when it was asked about this invoice, with what it said and how long it took; its answer is handed on as it was", async () => {
     let at = 0;
