@@ -78,6 +78,39 @@ describe("at most one message", () => {
   });
 });
 
+describe("a payment that may be out already", () => {
+  /** What the company's own copy holds when a payout of it was sent and nobody knows its end. */
+  const sent = (invoice: string) => w.c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, 'SUBMITTED', '2026-11-09T00:00:00.000Z', 1, '{}', '')", [w.A.id, `pay-${invoice}`, invoice]);
+  beforeEach(async () => { await w.target("ntfy", NTFY); });
+
+  it("is not told as ready on the payment day, nor in the total: it waits for a person", async () => {
+    await set(); const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-16" }); await w.bill({ no: "BTX-2026-114", amount: "243.90", due: "2026-11-16" });
+    await sent(a.id); at("2026-11-13T08:05:00Z"); clean(); await clock();
+    expect(topic()[0]).toMatch(/^(?:1 factuur staat klaar: EUR 243,90\. 1 wacht nog op jou|1 invoice is ready: EUR 243\.90\. 1 still needs you)\./);
+  });
+  it("and when its request ran out, no message says that nothing was paid or asks for a second one", async () => {
+    const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-30" }); await sent(a.id); await set();
+    expect((await w.batch([a.id])).status).toBe(201); await w.settled(); clean(); w.later(21); await clock();
+    expect(topic()[0]).toMatch(new RegExp(`${a.id}, EUR 117[.,]13\\. (?:There may already be a payment of it\\. Look in Purser first|Er kan al een betaling van lopen\\. Kijk eerst in Purser)\\.\n`));
+    clean(); at("2026-11-10T08:05:00Z"); await clock();
+    expect(topic()[0]).toMatch(/(?:Not signed in time|Niet op tijd getekend): 1\. (?:There may|Er kan)/);
+    for (const m of topic()) expect(m).not.toMatch(/nothing was paid|niets betaald|ask again|opnieuw/i);
+  });
+});
+
+describe("a chat channel that never answers", () => {
+  it("keeps no approval alert from anybody: a batch of five gives five", async () => {
+    await w.target("ntfy", NTFY); const ids: string[] = []; for (let i = 1; i <= 5; i++) ids.push((await w.bill({ no: `BTX-2026-${100 + i * 7}`, amount: (100 + i * 17.13).toFixed(2), due: "2026-11-30" })).id);
+    expect((await w.c.req("POST", "/v1/chat-hooks/slack", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey), body: { url: SLACK } })).status).toBe(200);
+    let free!: () => void; const never = new Promise<Response>((r) => { free = () => { r(new Response("{}")); }; }), was = w.c.env.outbound!; let asked = 0;
+    w.c.env.outbound = async (u, i) => (u === SLACK ? (asked++, never) : was(u, i));
+    clean(); expect((await w.batch(ids)).status).toBe(201); await w.settled();
+    expect(topic().length).toBe(5); expect(asked).toBeGreaterThan(0);
+    // Once it answers, the channel has each of the five too, once.
+    free(); await w.settled(); expect(asked).toBe(5);
+  });
+});
+
 describe("who hears nothing", () => {
   const due = async (id: string, slug: string) => {
     await w.c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at, language) VALUES (?, ?, ?, ?, 'en')", [id, slug, slug, "2026-11-01T00:00:00.000Z"]);
@@ -171,6 +204,25 @@ describe("a request that lapsed", () => {
     await file(); w.later(20.5); await w.c.env.engine!(w.A.id).sync();
     await w.c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE id = ?", [id]); clean(); w.later(1); await clock();
     expect([topic(), await told()]).toEqual([[], []]);
+  });
+  it("held by a check since: it says that a person looks first, not to ask again; in a batch, how many", async () => {
+    const other = (await w.bill({ no: "BTX-2026-114", amount: "243.90", due: "2026-11-30" })).id;
+    expect((await w.batch([id, other])).status).toBe(201); await w.settled(); w.later(20.5); await w.c.env.engine!(w.A.id).sync();
+    await w.c.env.sql.run("UPDATE invoices SET status = 'needs_review' WHERE id = ?", [id]); clean(); w.later(1); await clock();
+    expect(topic()).toEqual([expect.stringMatching(/2 (?:invoices, EUR 1,361\.03\. Nothing was paid\. Look at 1 of them first|facturen, EUR 1\.361,03\. Er is niets betaald\. Kijk eerst naar 1 ervan)\.\n/)]);
+    await w.c.env.sql.run("DELETE FROM told_messages WHERE key LIKE 'lapsed|%'", []); await w.c.env.sql.run("DELETE FROM alert_deliveries", []); await w.c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE id = ?", [other]); clean(); w.later(5); await clock();
+    expect(topic()).toEqual([expect.stringMatching(new RegExp(`${id}, EUR 1[.,]117[.,]13\\. (?:Nothing was paid\\. Look at it first|Er is niets betaald\\. Kijk er eerst naar)\\.\n`))]);
+  });
+  it("read as run out before its invoice came back: the engine is asked first, so the words are the right ones", async () => {
+    const r = await file(); w.later(21); await w.signIn();
+    // Somebody opens the request after its time: the log says expired, and the invoice still waits.
+    await w.c.env.engine!(w.A.id).sync(); await w.c.env.sql.run("UPDATE invoices SET status = 'waiting_cfo', body_json = json_set(body_json, '$.proposal_id', ?) WHERE id = ?", [r.planned[0]!.proposal_id, id]);
+    let asked = 0; await clock({ engine: (t) => { const e = w.c.env.engine!(t); return { invoices: () => e.invoices(), sync: async () => { asked++; await w.c.env.sql.run("UPDATE invoices SET status = 'ready', body_json = json_remove(body_json, '$.proposal_id') WHERE id = ?", [id]); return e.sync(); } }; } });
+    expect(asked).toBe(1); expect(topic()[0]).toMatch(/Ask again with one press|Vraag het opnieuw met één druk/);
+  });
+  it("the list of deliveries names the invoice, and for the day's message no number", async () => {
+    await file(); w.later(21); await clock(); await w.signIn(); await set(); await w.bill({ no: "BTX-2026-114", amount: "243.90", due: "2026-11-16" }); at("2026-11-13T08:05:00Z"); await clock();
+    expect(await w.c.env.sql.all("SELECT invoice_id FROM alert_deliveries WHERE event_key LIKE 'payday|%' ORDER BY created_at", [])).toEqual([{ invoice_id: id }, { invoice_id: "" }]);
   });
   it("asked again since: nothing while the new request waits, and one message for the invoice when that lapses too", async () => {
     await file(); w.later(20.5); await w.c.env.engine!(w.A.id).sync(); await w.signIn(); await file(); w.later(1); await clock();
@@ -269,6 +321,11 @@ describe("the words", () => {
     expect(short.text.split("\n")[0]).toBe("Sinds vrijdag tegengehouden: 2. Niet op tijd getekend: 1, er is niets betaald. Nieuwe leverancier: 1.");
     expect(lapseMessage("nl", { ...o, id: "AP-1021", n: 1, totals: [{ currency: "EUR", total: "1850.00" }] }).text.split("\n")[0]).toBe("Niet op tijd getekend: AP-1021, EUR 1.850,00. Er is niets betaald. Vraag het opnieuw met één druk.");
     expect(lapseMessage("en", { ...o, id: "AP-1021", n: 1, totals: [{ currency: "EUR", total: "1850.00" }] }).text.split("\n")[0]).toBe("Not signed in time: AP-1021, EUR 1,850.00. Nothing was paid. Ask again with one press.");
+    const lapse = { ...o, id: "AP-1021", n: 1, totals: [{ currency: "EUR", total: "1850.00" }] }, first = (m: { text: string }) => m.text.split("\n")[0];
+    expect(first(lapseMessage("nl", { ...lapse, look: 1 }))).toBe("Niet op tijd getekend: AP-1021, EUR 1.850,00. Er is niets betaald. Kijk er eerst naar.");
+    expect(first(lapseMessage("en", { ...lapse, look: 1 }))).toBe("Not signed in time: AP-1021, EUR 1,850.00. Nothing was paid. Look at it first.");
+    expect(first(lapseMessage("nl", { ...lapse, n: 3, look: 1, unsure: 1 }))).toBe("Niet op tijd getekend: 3 facturen, EUR 1.850,00. Van 1 ervan kan al een betaling lopen. Kijk eerst in Purser.");
+    expect(first(lapseMessage("en", { ...lapse, n: 3, look: 1, unsure: 1 }))).toBe("Not signed in time: 3 invoices, EUR 1,850.00. There may already be a payment of 1 of them. Look in Purser first.");
     for (const m of [nl, en, short]) expect(`${m.subject}${m.text}`).not.toMatch(/—|–|undefined|\{|\bbank\b/);
   });
   it("a day with nothing in it is no message", () => {

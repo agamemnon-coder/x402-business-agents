@@ -118,6 +118,20 @@ describe("the order and the totals", () => {
   });
 });
 
+describe("whether nothing is due", () => {
+  const quiet = (weekday: number | null, ...xs: PaydayInvoice[]) => at("2026-11-13", weekday, ...xs).quiet;
+  it("not while anything open is due in those seven days, the seventh included, whatever its state; a day nobody read is not known", () => {
+    expect([quiet(null), quiet(null, inv("A", { due_date: "2026-11-21" }))]).toEqual([true, true]);
+    for (const due of ["2026-11-20", "2026-11-13", "2026-11-01", ""]) for (const status of ["ready", "waiting_cfo", "needs_review", "blocked"]) expect(quiet(null, inv("A", { due_date: due, status })), `${due} ${status}`).toBe(false);
+    expect(quiet(null, inv("OWN", { own_bank: { state: "filed" }, due_date: "2026-11-16" }))).toBe(false);
+    expect(quiet(null, inv("HELD", { status: "needs_review", due_date: "2026-12-30" })), "a stopped one, due later").toBe(false);
+    expect(quiet(null, ...["paid", "paid_elsewhere", "rejected"].map((status) => inv(status, { status })), inv("C", { credit_note: { of: "Z" } }), inv("P", { practice_copy: { of: "X" } }))).toBe(true);
+  });
+  it("with a payment day: until that day", () => {
+    expect([quiet(FRIDAY, inv("A", { due_date: "2026-11-20" })), quiet(FRIDAY, inv("A", { status: "waiting_cfo", due_date: "2026-11-19" }))]).toEqual([true, false]);
+  });
+});
+
 it("neither the list nor the clock has a call that proposes, files, approves or pays", () => {
   for (const f of ["src/payouts/paydayList.ts", "cloud/src/payday.ts"]) {
     const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

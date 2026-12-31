@@ -119,7 +119,17 @@ try {
   await good(p, "filed"); await shot(p, `filed-${at(B)}`, { full: true }); await shot(p, `filed-top-${at(B)}`);
   await p.setViewportSize({ width: 390, height: 664 }); await good(p, "filed on a phone"); await shot(p, "filed-390-light-nl"); await shot(p, "filed-whole-390-light-nl", { full: true });
   await p.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" }); await shot(p, "filed-390-dark-nl"); await p.setViewportSize({ width: 1280, height: 860 }); await shot(p, "filed-1280-dark-nl");
-  const id = href.split("/").pop()!; await p.locator(".pday-sign").click(); await p.waitForURL(/\/approve\//); await p.waitForTimeout(1200);
+  await p.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  // Back on the page, as a reload does: what was filed is not gone, it waits; and Home's list of those is one press away.
+  await page(p, s.origin); ok(/^7 facturen wachten op een handtekening\.$/.test(await p.locator(".pday a.pday-q").first().innerText()) && await h1(p) === "Vink aan wat je wilt betalen.", `loaded again: ${await h1(p)} ${await p.locator(".pday a.pday-q").first().innerText()}`);
+  await good(p, "loaded again"); await shot(p, "again-1280-light-nl");
+  // The same with nothing left to tick: what waits is the sentence, and the button leads there.
+  const quiet = async (what: string, o: object, h: string) => { await p.route("**/v1/payday", async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...await a.json() as object, now: [], later: [], first: [], first_all: 0, waiting: 0, next_payday: null, ...o } }); });
+    for (const [w0, h0, scheme] of [[1280, 860, "light"], [390, 664, "dark"]] as const) { await p.setViewportSize({ width: w0, height: h0 }); await p.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" }); await page(p, s.origin); ok(await h1(p) === h, `${what}: ${await h1(p)}`); await good(p, what); await shot(p, `${what}-${w0}-${scheme}-nl`); } await p.unroute("**/v1/payday"); };
+  await quiet("waits", { waiting: 7, quiet: false }, "7 facturen wachten op een handtekening."); await quiet("nothing-ready", { first_all: 1, quiet: false }, "Er staat nu niets klaar om te betalen."); await quiet("nothing-due", { quiet: true }, "Er hoeft nu niets betaald.");
+  await p.setViewportSize({ width: 1280, height: 860 }); await p.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" }); await page(p, s.origin);
+  await p.locator(".pday a.pday-q").first().click(); await p.waitForFunction(() => location.hash === "#/invoices?f=waiting_cfo"); await p.waitForTimeout(900); ok(/SD-1190|Stadsdrukkerij Delft/.test(await p.locator("main").innerText()), "the way to what waits leads to those invoices"); await shot(p, "waiting-list-1280");
+  const id = href.split("/").pop()!; await p.goto(`${s.origin}${href}`); await p.waitForURL(/\/approve\//); await p.waitForTimeout(1200);
   ok((await p.locator("body").innerText()).includes("1.292,95"), "the batch's own page shows the same total"); await shot(p, "approve-1280");
   ok(!errors.length, `the press: no page or CSP errors ${errors.slice(0, 2).join(" | ")}`); await ctx.close();
   ok((await w.sign(id)).json.status === "approved", "one signature with the passkey"); w.later(2); await w.c.env.engine!(w.A.id).sync(); await w.settled();

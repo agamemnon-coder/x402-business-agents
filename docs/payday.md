@@ -26,6 +26,11 @@ The button calls `POST /v1/engine/batch`, the route that was there. Each invoice
 was paid, refused or stopped in between stays out, with the engine's reason. The page signs nothing: it links to the batch's
 own page. It does not promise that there is enough money; a line that does not fit is left out.
 
+What was filed and nobody signed yet is in none of the groups. The page says how many wait for a signature and leads to them.
+That nothing is due is said only when nothing waits, nothing is stopped and no open invoice is due in the days it looks at.
+One signature is promised only for one batch. After the press the page says that the request goes to the company's channels
+when a target, a chat channel or the webhook is on; that somebody read it, Purser does not know.
+
 ## The messages
 
 They go to the company's alert targets (Connections, Alerts), in the company's language. They hold counts, a total per
@@ -41,6 +46,10 @@ currency, for one lapsed request its invoice's number, and one link to Purser. N
   ran out. A stop in between loses a message; it never sends two.
 - An hour that was missed is made up for later that day, never the next day.
 - A new supplier is counted by itself, not as stopped.
+- An invoice of which a payment may be out already, or of which nobody knows, is not counted as ready and its money is in no
+  total: it waits for a person, as on the page. When its request ran out, the message never says that nothing was paid and
+  never asks for a new request, but to look in Purser first.
+- "Ask again" is said only when every invoice in the message is ready. One that a check stopped since is looked at first.
 - A company of `/try`, the demo company, a closed company and a frozen platform send nothing. A target in its first day
   hears nothing.
 - The hour's room for these messages is their own, so they never take the place of an approval alert.
@@ -51,5 +60,5 @@ by itself.
 
 ## Checks
 
-`npx vitest run test/payday-list.test.ts test/payday-cloud.test.ts test/payday-message.test.ts`, and in a browser
+`npx vitest run test/payday-list.test.ts test/payday-page.test.ts test/payday-cloud.test.ts test/payday-message.test.ts`, and in a browser
 `npx tsx test/browser/payday.check.ts <folder>`.

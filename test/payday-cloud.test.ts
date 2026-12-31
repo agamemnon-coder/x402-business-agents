@@ -8,11 +8,11 @@ import { GUARD_CRON } from "../cloud/src/guard.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import worker, { type Bindings } from "../cloud/src/worker.js";
-import { addPerson } from "./support/cloud.js";
+import { addPerson, stepUpHeaders } from "./support/cloud.js";
 import { paydayWorld, type PaydayWorld } from "./support/paydayWorld.js";
 
 interface Row { id: string; vendor: string; amount: string; currency: string; due: string | null; last: string | null; tick: boolean; why: string; note: { en: string; nl: string } | null; waits_until?: string }
-interface View { on: boolean; setting: { weekday: number | null; hour: number; brief: boolean } | null; may_set: boolean; may_file: boolean; heard: boolean; today: string; next_payday: string | null; payday: string | null; now: Row[]; later: Row[]; first: { id: string; says: { en: string; nl: string } }[]; first_all: number; totals: { currency: string; total: string }[] }
+interface View { on: boolean; setting: { weekday: number | null; hour: number; brief: boolean } | null; may_set: boolean; may_file: boolean; heard: boolean; today: string; next_payday: string | null; payday: string | null; now: Row[]; later: Row[]; first: { id: string; says: { en: string; nl: string } }[]; first_all: number; totals: { currency: string; total: string }[]; waiting: number; quiet: boolean; told: boolean }
 const NTFY = "https://ntfy.sh/purser-payday-test-topic", day = { weekday: 5, hour: 9, brief: true };
 let w: PaydayWorld;
 const view = async (key = w.A.session) => { const r = await w.c.req("GET", "/v1/payday", { key }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json as unknown as View; };
@@ -48,6 +48,15 @@ describe("who sets it, and who only reads it", () => {
     w.c.env.targetActivationHours = 0; await w.target("email", "cfo@example.com"); expect((await view()).heard).toBe(false);
     await w.target("ntfy", `${NTFY}-2`); expect((await view()).heard).toBe(true);
   });
+  it("after the press it says who is told: a Slack channel counts there, and not for the payment day's own message", async () => {
+    expect(await view()).toMatchObject({ heard: false, told: false });
+    w.c.env.targetActivationHours = 24; const slack = async () => w.c.req("POST", "/v1/chat-hooks/slack", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey), body: { url: "https://hooks.slack.com/services/T0000TEST/B0000TEST/abcdefghijklmnop" } });
+    expect((await slack()).status).toBe(200); expect(await view(), "in its first day it hears nothing").toMatchObject({ heard: false, told: false });
+    await w.c.env.sql.run("DELETE FROM target_activations", []); expect(await view()).toMatchObject({ heard: false, told: true });
+    await w.c.env.sql.run("UPDATE chat_hooks SET disabled_at = '2026-11-13T00:00:00.000Z'", []); expect(await view()).toMatchObject({ heard: false, told: false });
+    await w.c.env.sql.run("INSERT INTO webhooks (tenant_id, id, url, secret, created_at, created_by) VALUES (?, 'main', 'https://hooks.example/x', 's', '2026-11-01', 'u')", [w.A.id]); expect((await view()).told).toBe(true);
+    const B = await w.c.tenant("other-co"); expect((await view(B.session)).told).toBe(false);
+  });
   it("another company's list and setting are its own", async () => {
     const B = await w.c.tenant("other-co"); await set(w.A.session);
     const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-16" }), b = await w.bill({ no: "BTX-2026-208", amount: "208.13", due: "2026-11-16", to: B });
@@ -73,6 +82,15 @@ describe("what cannot be paid from it", () => {
     const v = await view(); expect(v.first).toEqual([]);
     expect(v.now.map((r) => [r.amount, r.why, r.tick, r.note?.nl ?? null])).toEqual([
       ["243.90", "late", false, "De vervaldatum is voorbij: ga na of hij al betaald is"], ["351.47", "due", true, null], ["117.13", "no_date", false, v.now[2]!.note?.nl ?? null]]);
+  });
+  it("after the press the list is empty, and it says that one waits for a signature, not that nothing is due", async () => {
+    expect(await view()).toMatchObject({ now: [], waiting: 0, quiet: true });
+    const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-15" }), r = await w.batch([a.id]);
+    expect(await view()).toMatchObject({ now: [], later: [], first: [], waiting: 1, quiet: false });
+    expect((await w.sign((r.json.proposal as { id: string }).id)).json.status).toBe("approved"); await w.settled();
+    expect(await view()).toMatchObject({ now: [], waiting: 0, quiet: true });
+    await w.bill({ no: "BTX-2026-900", amount: "77.10", due: "2026-11-10", iban: "NL91 ABNA 0417 1643 00" });
+    expect(await view()).toMatchObject({ now: [], waiting: 0, quiet: false });
   });
   it("one stopped, refused or paid between the list and the press stays out, with the engine's reason; pressed twice, nothing is paid twice", async () => {
     const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-16" }), b = await w.bill({ no: "BTX-2026-114", amount: "243.90", due: "2026-11-16" }), d = await w.bill({ no: "BTX-2026-121", amount: "351.47", due: "2026-11-16" });

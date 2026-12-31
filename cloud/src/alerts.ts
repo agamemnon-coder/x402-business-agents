@@ -550,8 +550,8 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
  * the company's live alert targets. Plain, like the guard's: no button and no action. Capped in a bucket of its own, so it
  * never takes the place of an approval alert.
  */
-export async function dispatchTold(env: DispatchEnv, m: { key: string; subject: string; text: string }): Promise<Delivery[]> {
-  const db = new TenantDb(env.sql, env.tenantId), ev = { key: `payday|${m.key}`, invoice_id: m.key.slice(0, 120), event: "payday.told" }, out: Delivery[] = [];
+export async function dispatchTold(env: DispatchEnv, m: { key: string; /** The one invoice it is about, else empty. */ invoice: string; subject: string; text: string }): Promise<Delivery[]> {
+  const db = new TenantDb(env.sql, env.tenantId), ev = { key: `payday|${m.key}`, invoice_id: m.invoice.slice(0, 120), event: "payday.told" }, out: Delivery[] = [];
   for (const t of await liveTargetsOf(env.sql, env.tenantId, env.now)) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, m), { bucket: `told:${env.tenantId}`, max: TOLD_PER_HOUR }));
   return out;
 }

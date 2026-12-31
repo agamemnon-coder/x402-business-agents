@@ -33,12 +33,16 @@ export interface PaydayRow {
   /** In `later`: the last payment day it can wait for, or without one its last day. */
   waits_until?: string;
 }
-export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; first: T[]; first_all: number; totals: { currency: string; total: string }[] }
+export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; first: T[]; first_all: number; totals: { currency: string; total: string }[];
+  /** Nothing is stopped, and nothing that is still open is due before the next payment day, or without one in the days looked ahead, the last included. Only then may a page say so. */
+  quiet: boolean }
 
 /** How many stopped invoices the page names. */
 export const PAYDAY_FIRST = 10;
 /** Without a fixed payment day the page looks this many days ahead. */
 const AHEAD = 7;
+/** Nobody pays these any more. In any other state, one that waits for a signature too, an invoice is still open. */
+const OVER: ReadonlySet<string> = new Set(["paid", "paid_elsewhere", "rejected"]);
 const STOPPED: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "blocked"]);
 
 const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -84,5 +88,8 @@ export function paydayList<T extends PaydayInvoice>(invoices: readonly T[], toda
     if (/^\d{1,12}\.\d{2}$/.test(i.total)) sums.set(i.currency, (sums.get(i.currency) ?? 0) + toCents(i.total));
   }
   const first = invoices.filter(isStopped).sort((a, b) => (a.id < b.id ? -1 : 1));
-  return { next, now: now.sort(byLastDay), later: later.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
+  // One without a day that could be read may be due.
+  const due = (i: T): boolean => { const d = realDay(i.due_date); return !d || (next ? d < next : d <= until); };
+  const quiet = !first.length && !invoices.some((i) => !OVER.has(i.status) && !i.credit_note && !isCopy(i) && due(i));
+  return { next, quiet, now: now.sort(byLastDay), later: later.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
 }
