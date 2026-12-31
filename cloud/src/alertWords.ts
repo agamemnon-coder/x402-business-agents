@@ -46,6 +46,12 @@ export function flattened(s: string, markup: RegExp): string {
   return s.replace(STILL_A_SIGN, "& ");
 }
 /** The same for a name that stands in a sentence of Purser's own (./guardWords.ts shownName): the marks go before the links are looked for. */
+/**
+ * A company may be called what it is found under ("bol.com", "Booking.com B.V."): "(link removed)" told nobody who is paid. The whole of a
+ * name, with at most its legal form behind it, is written with a blank after each dot: no app makes a link of that. All else goes as it went.
+ */
+const DOMAIN_NAME = /^((?!www\.)(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,3}\p{L}{2,24})((?: (?:B\.?V\.?|N\.?V\.?|V\.?O\.?F\.?|GmbH|AG|SE|Ltd\.?|Limited|LLC|Inc\.?|S\.?A\.?|S\.?A\.?R\.?L\.?))?)$/iu;
+const named = (s: string): string => { const m = DOMAIN_NAME.exec(s.trim()); return m ? `${m[1]!.replace(/\./g, ". ")}${m[2]!}` : noLinks(s); };
 export const nameWords = (s: string): string => noLinks(flattened(s, /[<>*_~`|[\]{}"\u201c\u201d]/g));
 /** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
 // P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
@@ -53,4 +59,4 @@ export const nameWords = (s: string): string => noLinks(flattened(s, /[<>*_~`|[\
 // ntfy, WhatsApp or an inbox in them.
 // What a reader does not see, and the markup, go before the links are looked for: either could split an address so that
 // noLinks does not know it, and be gone afterwards. A line end is a space.
-export const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(flattened(s, /[<>*_~`|[\]]/g)).trim()), n);
+export const plain = (s: string, n = 80) => clip(dlpText("alert", named(flattened(s, /[<>*_~`|[\]]/g)).trim()), n);

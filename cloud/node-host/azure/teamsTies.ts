@@ -42,13 +42,14 @@ export interface TieView { user: string; name: string; account: string | null; t
 
 /** Everything a tie takes to be one but its days, in one place: its person is there, and still has a passkey of the time of the tie (after a recovery
  *  with new ones only, whoever holds the old laptop and its Teams sees nothing any more); LIVE: those too. Whoever is not in that answer has none. */
-const STANDS = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u.role, COALESCE(u.language, t.language) AS lang FROM teams_ties x
+const PASSKEY = "EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = x.tenant_id AND c.user_id = x.user_id AND c.created_at <= x.tied_at)";
+const PERSON = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u.role, COALESCE(u.language, t.language) AS lang FROM teams_ties x
   JOIN tenants t ON t.id = x.tenant_id AND t.closed_at IS NULL
   JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id AND u.erased_at IS NULL AND u.role IN ('owner', 'cfo')
-  WHERE NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)
-    AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = x.tenant_id AND c.user_id = x.user_id AND c.created_at <= x.tied_at)`, LIVE = `${STANDS} AND x.until > ?`;
+  WHERE NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)`, STANDS = `${PERSON}
+    AND ${PASSKEY}`, LIVE = `${STANDS} AND x.until > ?`;
 
-export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null; /** Told of each tie that ended by its days alone, once. */ ended?: (t: { tenant_id: string; user_id: string }) => Promise<void> }
+export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null; /** Told of each tie that ended without anybody being asked, once: its days are over, or the passkeys of its time are gone. */ ended?: (t: { tenant_id: string; user_id: string }, why: "days" | "passkey") => Promise<void> }
 
 export class Ties {
   constructor(private readonly d: TieDeps) {
@@ -133,7 +134,11 @@ export class Ties {
     const now = this.d.now().getTime();
     // Ended by nobody, so nobody knows: the one end that has to be said.
     for (const t of await this.d.sql.all<{ tenant_id: string; user_id: string }>(`${STANDS} AND x.until <= ?`, [now])) {
-      if ((await this.d.sql.run("DELETE FROM teams_ties WHERE tenant_id = ? AND user_id = ? AND until <= ?", [t.tenant_id, t.user_id, now])).changes === 1) await this.d.ended?.(t);
+      if ((await this.d.sql.run("DELETE FROM teams_ties WHERE tenant_id = ? AND user_id = ? AND until <= ?", [t.tenant_id, t.user_id, now])).changes === 1) await this.d.ended?.(t, "days");
+    }
+    // A new laptop: the passkeys of its time are gone and the person is still there. Its messages would stop without a word.
+    for (const t of await this.d.sql.all<{ tenant_id: string; user_id: string }>(`${PERSON} AND NOT ${PASSKEY}`)) {
+      if ((await this.d.sql.run("DELETE FROM teams_ties WHERE tenant_id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = teams_ties.tenant_id AND c.user_id = teams_ties.user_id AND c.created_at <= teams_ties.tied_at)", [t.tenant_id, t.user_id])).changes === 1) await this.d.ended?.(t, "passkey");
     }
     await this.d.sql.run(`DELETE FROM teams_ties WHERE NOT EXISTS (SELECT 1 FROM (${LIVE}) l WHERE l.tenant_id = teams_ties.tenant_id AND l.user_id = teams_ties.user_id)`, [now]);
     await this.d.sql.run("DELETE FROM teams_states WHERE expires_at < ?", [now]);

@@ -83,10 +83,10 @@ export async function teamsTables(sql: Sql): Promise<void> { for (const t of [..
 export function teams(d: TeamsDeps): Teams {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
   // To the owners and the CFO, one of whom it is: the messages in Teams stopped, and only this says so.
-  const ended = async (t: { tenant_id: string; user_id: string }): Promise<void> => {
+  const ended = async (t: { tenant_id: string; user_id: string }, why: "days" | "passkey"): Promise<void> => {
     const who = plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [t.tenant_id, t.user_id]))?.display_name ?? "") || "A person in your company";
     await tellEveryOwner(d.tell, t.tenant_id, { kind: "teams.ended", actor: "purser", hook: "security.teams_ended", deciders: true, detail: { person: t.user_id },
-      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. A tie lasts ${TIE_DAYS} days, and this one is over.\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
+      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. ${why === "days" ? `A tie lasts ${TIE_DAYS} days, and this one is over.` : "The passkey this person had when the account was tied is gone, and the tie ended with it."}\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
   };
   const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof, ended }), tokens = new TabTokens({ settings, fetch: fetch_, now });
   const notices = settings.notices ? new Notices({ sql, ties, origin, now, bot: new Bot({ settings, fetch: fetch_, now, proof: d.proof }) }) : null;
@@ -186,7 +186,7 @@ export function teams(d: TeamsDeps): Teams {
 const NOTICES: EventWords = {
   "teams.tied": ["A Teams account can now read what waits in Purser", "Een Teams-account kan nu lezen wat er wacht in Purser"],
   "teams.untied": ["A Teams account can no longer read anything in Purser", "Een Teams-account kan niets meer lezen in Purser"],
-  "teams.ended": ["A Teams account's 90 days are over: no messages there any more", "De 90 dagen van een Teams-account zijn om: daar komen geen berichten meer"],
+  "teams.ended": ["The tie to a Teams account is over: no messages there any more", "De koppeling met een Teams-account is voorbij: daar komen geen berichten meer"],
 };
 /** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
 const EVERY_MS = 60_000, STOP_MS = 3_000;

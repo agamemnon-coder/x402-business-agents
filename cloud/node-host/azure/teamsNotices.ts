@@ -95,10 +95,10 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
 }
 
 /** The morning's few lines; null when nothing waits for this person. */
-export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string }): object | null {
+export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; /** Not all of them: then no sum, and it says so. */ cut?: boolean }): object | null {
   const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine);
   if (!sign.length && !stopped.length) return null;
-  const today = localDay(o.now.toISOString()), sum = together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
+  const today = localDay(o.now.toISOString()), sum = o.cut ? null : together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
   // The sum first, where there is one: it is what the morning is about.
   const lines = [
     ...(late ? [`${word(l, "sum_late", { n: late })}.`] : due[0] ? [`${word(l, "sum_first", { day: dayWords(due[0], today, l) })}.`] : []),
@@ -106,7 +106,7 @@ export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: 
   ];
   const head = sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : lines.pop()!;
   return message(`${word(l, "sum_h")}.`, card(l, [
-    ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), foot(`${word(l, "test")}. ${word(l, "foot")}`),
+    ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), ...(o.cut ? [run(word(l, "cut"), {}, { spacing: "Medium" })] : []), foot(`${word(l, "test")}. ${word(l, "foot")}`),
   ], word(l, "sum_open"), `${o.origin}/`));
 }
 const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), size: "Large", weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, foot(`${word(l, "hello_off")} ${word(l, "foot")}`)], word(l, "sum_open"), `${origin}/`));
@@ -194,12 +194,12 @@ export class Notices {
     const clockNow = localClock(now);
     if (!isQuiet(clockNow, r.quiet_from, r.quiet_to)) {
       const had = new Map((await sql.all<Message>("SELECT * FROM teams_messages WHERE tenant_id = ? AND user_id = ?", [t, u])).map((m) => [m.invoice_id, m]));
-      const { items } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter(followed).map((m) => m.invoice_id));
+      const { items, cut } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter(followed).map((m) => m.invoice_id));
       const day = localDay(now.toISOString()), today = new Date(`${day}T12:00:00Z`).getUTCDay();
       if (r.summary_at && r.summary_day !== day && today !== 0 && today !== 6 && minutes(clockNow) >= minutes(r.summary_at) && minutes(clockNow) < minutes(r.summary_at) + SUMMARY_WITHIN_MIN) {
         // Noted first: a morning without one is better than the same one twice.
         await sql.run("UPDATE teams_notices SET summary_day = ? WHERE tenant_id = ? AND user_id = ?", [day, t, u]);
-        const m = summaryMessage(items, o);
+        const m = summaryMessage(items, { ...o, cut });
         if (m && await stands()) { await this.d.bot.post(await there(), m); await sent(); }
       }
       const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };
