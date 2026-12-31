@@ -14,6 +14,7 @@ import { ROUTES } from "../../src/app.js";
 import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
 import { MORE_IN_CONSOLE } from "../../src/console.js";
+import type { EventWords } from "../../src/consoleEvents.js";
 import { randomToken } from "../../src/crypto.js";
 import { isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
@@ -181,7 +182,12 @@ export function teams(d: TeamsDeps): Teams {
   }, halt: () => { notices?.halt(); } };
 }
 
-const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser", "teams.ended": "A Teams account's 90 days are over: no messages there any more" };
+/** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
+const NOTICES: EventWords = {
+  "teams.tied": ["A Teams account can now read what waits in Purser", "Een Teams-account kan nu lezen wat er wacht in Purser"],
+  "teams.untied": ["A Teams account can no longer read anything in Purser", "Een Teams-account kan niets meer lezen in Purser"],
+  "teams.ended": ["A Teams account's 90 days are over: no messages there any more", "De 90 dagen van een Teams-account zijn om: daar komen geen berichten meer"],
+};
 /** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
 const EVERY_MS = 60_000, STOP_MS = 3_000;
 
@@ -196,7 +202,8 @@ export async function startTeams(o: { settings: TeamsSettings; bindings: Binding
   const it = teams({ settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
   await teamsTables(sql);
   ROUTES.push(...it.routes);
-  Object.assign(NOTICE_WORDS, NOTICES);
+  for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
+  MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
   for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices"]) SECURITY_ROUTES[r] = "access.change";
   // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
   (FREEZE_THROUGH as Set<string>).add("DELETE /v1/teams/tie/{user}");

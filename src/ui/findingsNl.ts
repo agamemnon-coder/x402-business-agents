@@ -127,6 +127,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   "finding.lookalike_vendor": [["^(\"[\\s\\S]*\" is not the allowlisted [\\s\\S]+)$", "⟦$1⟧"]],
   "finding.maybe_a_bill": [["^We think this is a bill\\. Is it\\? It also has .+$", "Wij denken dat dit een rekening is. Klopt dat? Er staat ook de kop en de lijst van een rekeningoverzicht op, dus er wordt niets betaald tot iemand ja zegt"], ["^We think this is a bill\\. .+$", "Wij denken dat dit een rekening is. Klopt dat? Dat staat er niet in woorden waar Purser zeker van is, dus er wordt niets betaald tot iemand ja zegt"]],
   "finding.missing_fields": [
+    ["^(?:needs a person: )?the total is 0\\.00: there is nothing to pay\\. .+$", "het totaal is 0,00: er valt niets te betalen. Wijs hem af, of typ het bedrag als het verkeerd is gelezen"],
     ["^(?:needs a person: )?the reading lacks (.+)$", "niet alles kon worden gelezen. Dit ontbreekt: ⟦$1⟧"],
     ["^(?:needs a person: )?the total (\"[\\s\\S]*\") is not a plain amount$", "het totaal $1 is geen gewoon bedrag"],
   ],

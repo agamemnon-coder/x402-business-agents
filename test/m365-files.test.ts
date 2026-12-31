@@ -36,6 +36,7 @@ const to = (body: unknown, headers = up, t = A) => c.req("POST", "/v1/m365/files
 const LINK = "https://made-up.sharepoint.com/sites/Finance/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FFinance%2FShared%20Documents%2FPaid&viewid=1";
 const pdfs = () => anna.names().filter((n) => n.endsWith(".pdf"));
 const books = () => anna.files.filter((f) => f.name.endsWith(".xlsx"));
+const told = async (t = A) => (await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'm365.files_wait'", [t.id])).map((e) => JSON.parse(e.detail_json) as Record<string, string>);
 const hour = () => { c.clock.now = new Date(c.clock.now.getTime() + 61 * 60_000); };
 const unzip = (b: Uint8Array): Record<string, string> => { const out: Record<string, string> = {}, v = Buffer.from(b); let at = 0; while (v.readUInt32LE(at) === 0x04034b50) { const n = v.readUInt16LE(at + 26), packed = v.readUInt32LE(at + 18), name = v.toString("utf8", at + 30, at + 30 + n); out[name] = inflateRawSync(v.subarray(at + 30 + n, at + 30 + n + packed)).toString("utf8"); at += 30 + n + packed; } return out; };
 
@@ -217,6 +218,36 @@ describe("a paid invoice and its proof", () => {
     expect(pdfs()).toHaveLength(1);
     await to({ to: null }, {}); await to({ to: "onedrive" }); await m.run(A.id);
     expect(pdfs()).toEqual(was);
+  });
+  it("Microsoft takes no file for ten hours: every owner hears it once, and each file is there when it is over", async () => {
+    await paid(A, "AP-1001");
+    ms.wrong = (how, u) => (how === "PUT" && u.pathname.endsWith("/content") ? new Response("{}", { status: 503 }) : null);
+    for (let i = 0; i < 18; i++) { await m.run(A.id); hour(); }
+    expect(await c.env.sql.all("SELECT state FROM m365_files WHERE what LIKE 'AP-%'")).toEqual([{ state: "writing" }, { state: "writing" }]);
+    expect(await told()).toMatchObject([{ files: "2", owners_told: A.owner }]);
+    ms.wrong = null; await m.run(A.id);
+    expect(pdfs()).toHaveLength(2);
+    expect(await told(B)).toEqual([]);
+  });
+  it("a file that Microsoft refuses for good is given up after twelve attempts, and every owner hears it", async () => {
+    await paid(A, "AP-1001");
+    ms.wrong = (how, u) => (how === "PUT" && decodeURIComponent(u.pathname).includes("proof.pdf") ? new Response("{}", { status: 400 }) : null);
+    for (let i = 0; i < 14; i++) { await m.run(A.id); hour(); }
+    expect(await c.env.sql.all("SELECT what, state FROM m365_files WHERE what LIKE 'AP-%' ORDER BY what")).toEqual([{ what: "AP-1001|invoice", state: "there" }, { what: "AP-1001|proof", state: "stuck" }]);
+    expect(await told()).toMatchObject([{ files: "1" }]);
+  });
+  it("every paid invoice gets its turn, however many were filed or are older than the choice", { timeout: 60_000 }, async () => {
+    const { drive_id, item_id } = (await c.env.sql.first<{ drive_id: string; item_id: string }>("SELECT drive_id, item_id FROM m365_places"))!, many: { sql: string; params: string[] }[] = [];
+    for (let i = 0; i < 10_600; i++) {
+      // The first six hundred were paid before the folder was chosen and touched since; the others are there already.
+      const id = `AP-${20_000 + i}`, old = i < 600, at = new Date(Date.parse("2026-11-01T06:00:00Z") + i * 1_000).toISOString();
+      many.push({ sql: "INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, 'B', 'x', '2026-11-16', 'EUR', '1.00', 'paid', '', ?, ?, 1, ?, 'x')", params: [A.id, id, at, at, JSON.stringify({ paid_at: old ? "2026-09-01T10:00:00.000Z" : at })] });
+      if (!old) for (const what of ["invoice", "proof"]) many.push({ sql: "INSERT INTO m365_files (tenant_id, place, what, state, name, at) VALUES (?, ?, ?, 'there', 'x', ?)", params: [A.id, `${drive_id} ${item_id}`, `${id}|${what}`, at] });
+    }
+    for (let i = 0; i < many.length; i += 500) await c.env.sql.batch(many.slice(i, i + 500));
+    await paid(A, "AP-1001");
+    await m.run(A.id);
+    expect(pdfs()).toHaveLength(2);
   });
   it("stopped by an owner: nothing more is written", async () => {
     await to({ to: null });

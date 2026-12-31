@@ -27,6 +27,7 @@ import { seedTreasury } from "../src/agents/euroBill.js";
 import { timeline } from "../src/ap/detail.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
+import { azureParts, readParts } from "../cloud/node-host/azure/parts.js";
 import { azureElsewhere } from "../src/azure/elsewhere.js";
 import { azureAsker } from "../src/azure/readers.js";
 import { fallbackRecorded } from "../src/compliance/recordedServices.js";
@@ -167,6 +168,20 @@ describe("who gets the data", () => {
     const list = receivers("can_turn_off");
     expect(list.find((r) => r.id === AZURE)).toMatchObject({ always: true });
     for (const id of ["anthropic", "cloudflare"]) expect(list.map((r) => r.id)).not.toContain(id);
+  });
+
+  it("where the nightly backup is on, Your data says so: how long what was erased is still in one, also a deleted e-mail", async () => {
+    // The host names the part by its settings alone (cloud/node-host/azure/parts.ts).
+    vi.stubEnv("IDENTITY_ENDPOINT", "http://localhost:42356/msi/token"); vi.stubEnv("IDENTITY_HEADER", "made-up");
+    const parts = azureParts(readParts({ AZURE_BACKUP_SETS: "https://madeup.blob.core.windows.net/backups", AZURE_BACKUP_DRILLS: "https://madeup.blob.core.windows.net/backup-drills", AZURE_BACKUP_IDENTITY: "11111111-2222-4333-8444-555555555555" }));
+    vi.unstubAllEnvs(); forgetDeployment(); useDeployment({ ELSEWHERE: parts.elsewhere });
+    for (const nl of [false, true]) {
+      const { retention } = await yourData(c.env.sql, T.id, false, nl), says = JSON.stringify(retention), row = (retention as { kind: string; how_long: string; then: string }[]).find((k) => /^Back-?ups/.test(k.kind))!;
+      expect(row).toMatchObject({ how_long: nl ? "Tot 50 dagen" : "Up to 50 days" });
+      expect(row.then).toMatch(nl ? /gewist .* nog/ : /erased .* still/);
+      expect(says).not.toMatch(/No backup is made|geen back-up gemaakt/);
+      expect(says).toMatch(nl ? /back-ups bewaren een verwijderd bericht nog tot 50 dagen/ : /backups keep a deleted message for up to 50 days/);
+    }
   });
 
   it("Your data says who keeps it, that no backup is made, and names no Cloudflare and no D1, in both languages", async () => {

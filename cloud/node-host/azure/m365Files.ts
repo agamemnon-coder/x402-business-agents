@@ -17,6 +17,7 @@ import { dayStart, localDay, localMonth } from "../../src/localDay.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { GraphRefused, idIn, type Call, type Graph } from "./m365Graph.js";
+import { HOURLY_TRIES, tellMissed, type Missed } from "./m365Told.js";
 import { say } from "./m365Words.js";
 import { monthWorkbook } from "./m365Workbook.js";
 
@@ -28,7 +29,7 @@ export const FILE_TABLES = [
     tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, at TEXT NOT NULL, PRIMARY KEY (tenant_id, place, what)) WITHOUT ROWID`,
 ];
 
-const MINUTE = 60_000, FILES_A_RUN = 20, MOST_TRIES = 12, MOST_NAMES = 9;
+const MINUTE = 60_000, FILES_A_RUN = 20, PAGE = 500, MOST_TRIES = 12, MOST_NAMES = 9;
 const By = z.object({ application: z.object({ id: z.string().max(100).nullish() }).nullish() }).nullish();
 const Item = z.object({ id: z.string().max(1024), name: z.string().max(1024).nullish(), webUrl: z.string().max(4096).nullish(), eTag: z.string().max(512).nullish(), cTag: z.string().max(512).nullish(), folder: z.object({}).nullish(),
   parentReference: z.object({ driveId: z.string().max(1024).nullish() }).nullish(), createdBy: By, lastModifiedBy: By });
@@ -74,7 +75,7 @@ type Stands = (kind: Place["kind"]) => Promise<boolean>;
 /** An owner stopped it, chose another folder or disconnected while a run was under way: the run ends there, and no file is to blame. */
 class NoMore extends Error {}
 
-export interface FilesDeps { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date; /** Purser's application in Entra: a file it wrote last says so. */ clientId: string }
+export interface FilesDeps { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date; /** Purser's application in Entra: a file it wrote last says so. */ clientId: string; /** How the owners hear that a file was not written. */ tell: OwnerNoticeEnv }
 
 export class FilesOut {
   constructor(private readonly d: FilesDeps) {}
@@ -183,26 +184,36 @@ export class FilesOut {
   }
 
   /** What failed for one file is that file's; what the account or Microsoft as a whole refuses ends the run. */
-  private async oneFile(p: Place, what: string, name: string, run: (was: FileRow | null) => Promise<void>): Promise<void> {
+  private async oneFile(p: Place, what: string, name: string, missed: Missed, run: (was: FileRow | null) => Promise<void>): Promise<void> {
     const was = await this.row(p, what);
     if (was && (was.state === "there" || was.state === "none" || was.next_at > this.d.now().getTime())) return;
     if (was?.state === "stuck") return;
     try { await run(was); } catch (e) {
       if (e instanceof NoMore || e instanceof GraphRefused && (e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429 || e.status === 0)) throw e;
       const now = await this.row(p, what), tries = (was?.tries ?? 0) + 1, why = say(e instanceof GraphRefused ? "file_refused" : "file_made");
-      await this.keep(p, what, { ...(now ?? {}), name: now?.name ?? name, state: tries >= MOST_TRIES ? "stuck" : now?.state ?? "writing", tries, next_at: this.d.now().getTime() + Math.min(2 ** tries, 60) * MINUTE, why });
+      // A server error of Microsoft's passes: such a file is tried every hour, for two weeks more.
+      const over = tries >= (e instanceof GraphRefused && e.status >= 500 ? MOST_TRIES + HOURLY_TRIES : MOST_TRIES);
+      if (over) missed.given_up++; else if (tries === MOST_TRIES) missed.waits++;
+      await this.keep(p, what, { ...(now ?? {}), name: now?.name ?? name, state: over ? "stuck" : now?.state ?? "writing", tries, next_at: this.d.now().getTime() + Math.min(2 ** tries, 60) * MINUTE, why });
     }
   }
 
   /** The invoices paid since the folder was chosen, with their proof. */
-  paid(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, (p, asks, go) => this.invoices(p, asks, go)); }
-  private async invoices(p: Place, g: Asks, go: () => Promise<void>): Promise<void> {
+  paid(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, async (p, asks, go) => {
+    const missed: Missed = { waits: 0, given_up: 0 };
+    try { await this.invoices(p, asks, go, missed); } finally {
+      const { waits, given_up } = missed, n = waits + given_up;
+      if (n) await tellMissed(this.d, tenantId, "m365.files_wait", `Purser could not write ${n === 1 ? "a file" : `${n} files`} of paid invoices in the folder you chose at Microsoft, after ${MOST_TRIES} attempts.${waits ? " Microsoft itself has a disturbance: Purser tries again every hour, for two weeks." : ""}${given_up ? " Look whether that folder is full or closed to changes. Then choose it again in Purser (Connections, Microsoft 365), and it tries once more." : ""}\n\nNothing is lost: the invoice and its proof are in Purser.`, { files: String(n) }, this.d.now());
+    }
+  }); }
+  private async invoices(p: Place, g: Asks, go: () => Promise<void>, missed: Missed): Promise<void> {
     const tenantId = p.tenant_id, db = new TenantDb(this.d.sql, tenantId);
-    const { rows } = await db.upTo<{ id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string }>("invoices", { status: "paid", updated_at: { op: ">=", v: dayStart(p.since) } }, { order: ["updated_at", "id"], max: 10_000 });
-    const over = new Set((await this.d.sql.all<{ what: string }>("SELECT what FROM m365_files WHERE tenant_id = ? AND place = ? AND (state IN ('there', 'none', 'stuck') OR next_at > ?)", [tenantId, placeOf(p), this.d.now().getTime()])).map((r) => r.what));
+    type Paid = { id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string };
+    // Only those with something left to do, a page at a time to the last one: a list with an end left out all that came after it (31 Dec 2026).
+    const more = (after: Pick<Paid, "updated_at" | "id">): Promise<Paid[]> => this.d.sql.all<Paid>(`SELECT i.id, i.vendor, i.invoice_no, i.doc_sha256, i.updated_at, i.body_json FROM invoices i WHERE i.tenant_id = ? AND i.status = 'paid' AND i.updated_at >= ? AND (i.updated_at, i.id) > (?, ?)
+      AND (SELECT COUNT(*) FROM m365_files f WHERE f.tenant_id = i.tenant_id AND f.place = ? AND f.what IN (i.id || '|invoice', i.id || '|proof') AND (f.state IN ('there', 'none', 'stuck') OR f.next_at > ?)) < 2 ORDER BY i.updated_at, i.id LIMIT ?`, [tenantId, dayStart(p.since), after.updated_at, after.id, placeOf(p), this.d.now().getTime(), PAGE]);
     let left = FILES_A_RUN;
-    for (const inv of rows) {
-      if (over.has(`${inv.id}|invoice`) && over.has(`${inv.id}|proof`)) continue;
+    for (let rows = await more({ updated_at: "", id: "" }); rows.length; rows = rows.length < PAGE ? [] : await more(rows.at(-1)!)) for (const inv of rows) {
       const body = JSON.parse(inv.body_json) as { paid_at?: unknown };
       const day = localDay(typeof body.paid_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.paid_at) ? body.paid_at : inv.updated_at).slice(0, 10);
       if (day < p.since) continue;
@@ -210,7 +221,7 @@ export class FilesOut {
       await go();
       const folder = await this.month(g, p, day.slice(0, 7));
       const stem = [day, fileWords(inv.vendor, 60) || "supplier", fileWords(inv.invoice_no ?? "", 40), fileWords(inv.id, 40)].filter(Boolean).join(" ");
-      await this.oneFile(p, `${inv.id}|invoice`, stem, async (was) => {
+      await this.oneFile(p, `${inv.id}|invoice`, stem, missed, async (was) => {
         const doc = inv.doc_sha256 ? await db.one<{ blob_key: string; mime: string }>("documents", { sha256: inv.doc_sha256 }) : null, bytes = doc && await this.d.blobs.get(doc.blob_key);
         // The very file the invoice was read from, or none: another one under its name would be worse than nothing.
         if (!doc || !bytes || await sha256Hex(bytes) !== inv.doc_sha256) return this.keep(p, `${inv.id}|invoice`, { state: "none", name: stem, why: "Purser does not hold the invoice's own file" });
@@ -218,7 +229,7 @@ export class FilesOut {
         if (!ext) return this.keep(p, `${inv.id}|invoice`, { state: "none", name: stem, why: "it is no PDF, photo or e-invoice" });
         await this.writeNew(g, p, folder, `${inv.id}|invoice`, stem, ext, bytes, doc.mime, { was });
       });
-      await this.oneFile(p, `${inv.id}|proof`, `${stem} proof`, async (was) => {
+      await this.oneFile(p, `${inv.id}|proof`, `${stem} proof`, missed, async (was) => {
         const e = this.d.engine(tenantId), dossier = await e.dossier(inv.id);
         // Paid from the company's own bank: its dossier holds the company's whole account number, which only some people here may see (../../src/auth.ts ownAccountGate).
         if (dossier?.payment.kind === "bank_file_payment") return this.keep(p, `${inv.id}|proof`, { state: "none", name: stem, why: "it holds the company's own account number; open it in Purser" });

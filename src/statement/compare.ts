@@ -20,7 +20,7 @@ export interface StatementItem {
   paid_on?: string;
   why?: "after" | "not_here" | "not_there" | "other_amount";
 }
-export interface StatementQuestion { why: "looks_like" | "refused" | "paid_there"; no: string; date: string; cents: number; currency: string; id: string; other: { no: string; date: string; cents: number | null; currency: string } }
+export interface StatementQuestion { why: "looks_like" | "other_year" | "refused" | "paid_there"; no: string; date: string; cents: number; currency: string; id: string; other: { no: string; date: string; cents: number | null; currency: string } }
 export interface Compared { missing: StatementItem[]; paid_here: StatementItem[]; not_there: StatementItem[]; credits: StatementItem[]; questions: StatementQuestion[] }
 
 /** A number as it is compared: worked out once for each, for a statement and the books of one supplier can both be long. */
@@ -28,6 +28,8 @@ interface Keyed { key: string; loose: string; plain: string; day: number }
 const keyed = (x: { no: string; date: string }): Keyed => { const key = invoiceKey(x.no); return { key, loose: invoiceKeyLoose(x.no), plain: key.replace(/[^\p{L}\p{N}]/gu, ""), day: x.date ? Date.parse(x.date) / 86_400_000 : NaN }; };
 /** Invoices of one amount that are held against a number that is in no book: the nearest days first. More say nothing: then the amount is no sign. */
 const NEAR = 40;
+/** The same number with days so far apart is of another year: a supplier that begins again at 1 each January. Then a person says whether it is this one. */
+const SAME_YEAR_DAYS = 183;
 
 /** Whether two numbers of the same amount that are not the same could be one, written differently. */
 function looksLike(l: Keyed, b: Keyed): boolean {
@@ -55,10 +57,10 @@ export function compareStatement(read: Pick<StatementRead, "running" | "from">, 
   const keys = new Map(books.map((b) => [b, keyed(b)])), of = (b: Booked) => keys.get(b)!;
   const byNo = grouped(books, (b) => `${b.kind} ${of(b).key}`);
   for (const l of lines) {
-    const all = byNo.get(`${l.kind} ${invoiceKey(l.no)}`) ?? [], live = all.filter((b) => b.state !== "refused");
-    const b = live.find((x) => x.cents === l.cents) ?? live[0];
-    if (!b) { if (all[0]) ask("refused", l, all[0]); else open.push(l); continue; }
-    for (const x of all) used.add(x.id);
+    const all = byNo.get(`${l.kind} ${invoiceKey(l.no)}`) ?? [], mine = keyed(l).day, near = all.filter((b) => !(Math.abs(of(b).day - mine) > SAME_YEAR_DAYS)), live = near.filter((b) => b.state !== "refused");
+    const b = live.find((x) => x.cents === l.cents) ?? live[0], turned = near[0], before = all.find((x) => x.state !== "refused");
+    if (!b) { if (turned) ask("refused", l, turned); else if (before) ask("other_year", l, before); else open.push(l); continue; }
+    for (const x of near) used.add(x.id);
     const item: StatementItem = { ...base(l), id: b.id }, other = b.cents !== l.cents || (b.currency !== "" && b.currency !== currency);
     if (other) out.not_there.push({ ...item, why: "other_amount", booked: { cents: b.cents, currency: b.currency } });
     if (l.kind === "credit") { if (l.state === "open") out.credits.push(item); continue; }

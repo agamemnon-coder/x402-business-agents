@@ -83,7 +83,9 @@ export const ASKS: Readonly<Record<string, { person: Ask; company: Ask }>> = {
     company: { way: "purser", ask: { en: "Purser has Twilio delete each WhatsApp message it sent for the company.", nl: "Purser laat Twilio elk WhatsApp-bericht verwijderen dat het voor het bedrijf stuurde." } },
   },
   slack: both(own(CHAT)), ntfy: both(own(CHAT)),
-  microsoft: { person: own(SIGN_IN), company: own({ en: `${CHAT.en} ${SIGN_IN.en}`, nl: `${CHAT.nl} ${SIGN_IN.nl}` }) },
+  // Purser's messages in Teams, and the paid invoices it filed in a folder (cloud/node-host/azure/), are in the company's own Microsoft 365.
+  microsoft: { person: own({ en: `Messages of Purser in this person's Teams stay there until the person or the company deletes them. ${SIGN_IN.en}`, nl: `Berichten van Purser in de Teams van deze persoon blijven daar tot die persoon of het bedrijf ze verwijdert. ${SIGN_IN.nl}` }),
+    company: own({ en: `Messages in Teams and files in a folder at Microsoft stand in the company's own account. The company deletes them there. ${SIGN_IN.en}`, nl: `Berichten in Teams en bestanden in een map bij Microsoft staan in het eigen account van het bedrijf. Het bedrijf verwijdert ze daar. ${SIGN_IN.nl}` }) },
   google: both(own({ en: `${SIGN_IN.en} ${PUSH.en}`, nl: `${SIGN_IN.nl} ${PUSH.nl}` })),
   apple: both(own({ en: `${SIGN_IN.en} ${PUSH.en}`, nl: `${SIGN_IN.nl} ${PUSH.nl}` })),
   mozilla: both(own(PUSH)),
@@ -118,12 +120,18 @@ async function rowsOf<T extends object>(sql: Sql, q: string, params: SqlValue[])
   try { return await sql.all<T>(q, params); } catch (e) { if (/no such table/i.test(e instanceof Error ? e.message : String(e))) return []; throw e; }
 }
 
+/** Whether an account at Microsoft was ever tied or connected, by this person or by anyone here: the company's own security events say it (cloud/node-host/azure/teams.ts, m365.ts). */
+const microsoftUsed = (sql: Sql, tenantId: string, person: string | null): Promise<object[]> =>
+  rowsOf(sql, `SELECT 1 AS n FROM security_events WHERE tenant_id = ? AND kind IN ('teams.tied', 'm365.connected')${person ? " AND json_extract(detail_json, '$.person') = ?" : ""} LIMIT 1`, [tenantId, ...(person ? [person] : [])]);
+
 /** The places that may hold something of this company (or of this person in it): what is on now, and what it used before. */
 async function placesOf(sql: Sql, tenantId: string, person: string | null, d: Deployment): Promise<string[]> {
   const all = await whoGets(sql, tenantId, d), on = new Set(all.filter((p) => p.group !== "off").map((p) => p.id));
   const sent = await rowsOf<{ v: string }>(sql, "SELECT DISTINCT channel AS v FROM alert_deliveries WHERE tenant_id = ? AND status = 'sent'", [tenantId]);
   const by: Record<string, string> = { whatsapp: "twilio", email: d.mail === "cloudflare" ? "cloudflare" : "resend", slack: "slack", teams: "microsoft", ntfy: "ntfy" };
   for (const s of sent) if (by[s.v]) on.add(by[s.v]!);
+  // Purser in Teams, or Microsoft 365: also when it was ended since, for the messages and the files are still there.
+  if ((await microsoftUsed(sql, tenantId, null)).length) on.add("microsoft");
   // Switched off since, but it read for this company before.
   if (!on.has(readerRow()) && (await rowsOf(sql, "SELECT 1 AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' LIMIT 1", [tenantId])).length) on.add(readerRow());
   if (person) {
@@ -132,6 +140,7 @@ async function placesOf(sql: Sql, tenantId: string, person: string | null, d: De
     const hosts = (await rowsOf<{ v: string }>(sql, "SELECT endpoint AS v FROM headless_push_subs WHERE tenant_id = ? AND user_id = ?", [tenantId, person])).map((r) => r.v);
     const PUSH_AT: Record<string, string> = { microsoft: "notify.windows.com", google: "fcm.googleapis.com", apple: "push.apple.com", mozilla: "updates.push.services.mozilla.com" };
     for (const [id, host] of Object.entries(PUSH_AT)) if (signs.has(id) || hosts.some((h) => h === host || h.endsWith(`.${host}`))) on.add(id); else on.delete(id);
+    if ((await microsoftUsed(sql, tenantId, person)).length) on.add("microsoft");
     if (!(await sql.first<{ email: string | null }>("SELECT email FROM users WHERE tenant_id = ? AND id = ?", [tenantId, person]))?.email) on.delete("resend");
   }
   return [...all.map((p) => p.id).filter((id) => on.has(id)), OFFSITE, WITNESSES];

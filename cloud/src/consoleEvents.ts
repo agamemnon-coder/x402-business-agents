@@ -152,8 +152,9 @@ const NL: Record<string, string> = {
   "company.closed": "Het bedrijf is afgesloten",
 };
 
+export type EventWords = Readonly<Record<string, readonly [string, string]>>;
 /** What happened, as [English, Dutch]: every notice, and the events that are written without one. */
-export const EVENT_WORDS: Readonly<Record<string, readonly [string, string]>> = {
+export const EVENT_WORDS: EventWords = {
   ...Object.fromEntries(Object.entries(NOTICE_WORDS).map(([kind, en]) => [kind, [en, NL[kind] ?? en] as const])),
   "export.staged": ["An export of the company's data was prepared", "Een export van de gegevens van het bedrijf is klaargezet"],
   "export.downloaded": ["An export of the company's data was downloaded", "Een export van de gegevens van het bedrijf is gedownload"],
@@ -177,15 +178,16 @@ export const EVENTS_CARD_WORDS = {
 
 const json = (x: unknown): string => JSON.stringify(x).replace(/</g, "\\u003c");
 /** By language first, so the portal sends a page the words of its own language alone (./parts/page.ts sameShape). */
-const inLanguage = (i: 0 | 1) => Object.fromEntries(Object.entries(EVENT_WORDS).map(([kind, w]) => [kind, w[i]]));
+const inLanguage = (i: 0 | 1, more: EventWords) => Object.fromEntries(Object.entries({ ...EVENT_WORDS, ...more }).map(([kind, w]) => [kind, w[i]]));
 
 export const EVENTS_CSS = String.raw`
 .sev{list-style:none;margin:0;padding:0}.sev li{padding:.6rem 0;border-top:1px solid var(--border)}.sev li:first-child{border-top:0}.sev .fine{display:block;overflow-wrap:anywhere}
 `;
 
-export const EVENTS_JS = String.raw`
+/** `more`: what the parts of a host of its own write there (./console.ts MORE_IN_CONSOLE). Without it an event is shown by its bare kind. */
+export const eventsJs = (more: EventWords): string => String.raw`
 ${/* --- The company's security events, read-only (./consoleEvents.ts) ------------------------------------------------------ */""}
-const SEV_W=` + json(EVENTS_CARD_WORDS) + String.raw`,SEV_K=` + json({ en: inLanguage(0), nl: inLanguage(1) }) + String.raw`;
+const SEV_W=` + json(EVENTS_CARD_WORDS) + String.raw`,SEV_K=` + json({ en: inLanguage(0, more), nl: inLanguage(1, more) }) + String.raw`;
 const sev=(k,v)=>SEV_W[NL?'nl':'en'][k].replace(/\{(\w+)\}/g,(_,n)=>v&&v[n]!=null?String(v[n]):'');
 function securityEventsCard(m){const list=el('ul','sev'),foot=el('div','');foot.setAttribute('role','status');let names={},held=[],shown=0,more=false;
   const who=(a)=>m.user&&a===m.user.id?sev('you'):/^platform:|^purser/.test(a)?'Purser':names[a]||a;
@@ -200,3 +202,5 @@ function securityEventsCard(m){const list=el('ul','sev'),foot=el('div','');foot.
   api('/v1/users').then((u)=>{names=Object.fromEntries((u.items||[]).filter((x)=>x.display_name).map((x)=>[x.id,x.display_name]))},()=>{}).then(()=>read()).then(go2,(e)=>{if(!(e instanceof Expired))foot.replaceChildren(note(sev('failed',{error:e.message}),'bad'))});
   return settingsCard([el('h3','',sev('h')),el('p','fine',sev('lede')),list,foot],{id:'security-events'})}
 `;
+/** As the live product sends it. */
+export const EVENTS_JS = eventsJs({});

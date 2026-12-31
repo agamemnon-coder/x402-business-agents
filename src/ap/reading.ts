@@ -439,6 +439,13 @@ const ONE = 1_000_000, MOST_RATE = 30 * 10_000, VAT_ROUNDED = 5;
 const ratesOn = (l: string): number[] => [...l.matchAll(RATE)].map((m) => Number(m[1]) * 10_000 + Number((m[2] ?? "").padEnd(4, "0")));
 /** Whether an amount is this rate of that one, within so many cents. All in whole numbers. */
 const isRate = (value: number, rate: number, base: number, off = 1): boolean => Math.abs(base * rate - value * ONE) <= off * ONE;
+/**
+ * Currencies without a smaller unit in use: VAT in them is rounded to a whole one, so it may miss its rate by half of it (31 Dec 2026: of
+ * the bills in forint made so, nearly half were blocked). No more than that, only for a whole amount, and only where the total names one of these and no other.
+ */
+const WHOLE_UNITS: ReadonlySet<string> = new Set(["HUF", "ISK", "JPY", "KRW", "VND"]);
+const HALF_A_UNIT = 50;
+const inWholeUnits = (totalLine: string): boolean => { const named = new Set((totalLine.match(/(?<!\p{L})[A-Z]{3}(?!\p{L})/gu) ?? []).filter((c) => ISO_CODES.has(c))); return named.size === 1 && WHOLE_UNITS.has([...named][0]!); };
 /** Whether every word of a line is one of a VAT line's (24 Dec 2026): "BTW-vrije diensten", "Tax handling" ask for something else. */
 function vatWords(l: string): boolean {
   let rest = l;
@@ -472,6 +479,7 @@ function vatOf(ls: readonly string[]): { states: (l: string) => boolean; justFee
   const single = block.filter((l) => taxLine(l) && !TAX_IN_ALL.test(l) && lastCents(l) > 0).length === 1;
   const parts = rated.reduce((n, l) => n + (lastCents(l) * ONE) / rate(l)!, 0), near = rated.reduce((n, l) => n + ONE / rate(l)!, 0);
   const together = rated.length > 1 && bases.some((b) => b > 0 && Math.abs(parts - b) <= near) ? new Set(rated) : null;
+  const wholeUnits = !!due && inWholeUnits(due.line), byRate = (value: number, r: number, base: number): boolean => isRate(value, r, base, wholeUnits && value % 100 === 0 ? HALF_A_UNIT : 1);
   const states = (l: string): boolean => {
     const amounts = amountsOn(l), words = vatWords(l), fee = FEE.test(l);
     if (!amounts.length || amounts.length > 2 || NO_VAT.test(l) || (fee && asksFee(l))) return false;
@@ -481,8 +489,8 @@ function vatOf(ls: readonly string[]): { states: (l: string) => boolean; justFee
     // No subtotal to hold it against: its words, and what it says it is over.
     const whole = block.length ? Math.max(most, toCentsPlain(due!.amount) - value) + added : null;
     if (fee && (r === null || !block.length)) return false;
-    if (over !== null) return (whole === null || over <= whole + VAT_ROUNDED) && (r !== null ? isRate(value, r, over) : words && value * ONE <= over * MOST_RATE + ONE);
-    if (r !== null && ((bases.some((b) => b > 0 && isRate(value, r, b)) && (!fee || single)) || together?.has(l))) return true;
+    if (over !== null) return (whole === null || over <= whole + VAT_ROUNDED) && (r !== null ? byRate(value, r, over) : words && value * ONE <= over * MOST_RATE + ONE);
+    if (r !== null && ((bases.some((b) => b > 0 && byRate(value, r, b)) && (!fee || single)) || together?.has(l))) return true;
     if (fee || !words || (VAT_BASE.test(l) && !OVER_BASE.test(l))) return false;
     return whole === null || value * ONE <= whole * (r ?? MOST_RATE) + VAT_ROUNDED * ONE;
   };

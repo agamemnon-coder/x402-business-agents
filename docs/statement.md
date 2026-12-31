@@ -16,7 +16,7 @@ file, a newer statement. Then four lists:
 3. **Different from your books**: in the books and not on the statement, or on it with another amount.
 4. **Credit notes not used yet.**
 
-Below them the questions code does not answer: a number that only looks like one in the books, one that was refused here,
+Below them the questions code does not answer: a number that only looks like one in the books, the same number of another year (a supplier that begins again at 1 each January), one that was refused here,
 one the supplier calls paid and the books do not. And a draft mail in Dutch or English, by the language of the statement,
 without an address. Purser sends nothing.
 
