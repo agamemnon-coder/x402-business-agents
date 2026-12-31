@@ -6,7 +6,8 @@ import { DEMO_TENANT } from "../cloud/src/guest/guest.js";
 import { dayMessage, lapseMessage, paydayClock, type ClockEnv } from "../cloud/src/payday.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { stepUpHeaders } from "./support/cloud.js";
-import { paydayWorld, type PaydayWorld } from "./support/paydayWorld.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { billText, paydayWorld, type PaydayWorld } from "./support/paydayWorld.js";
 
 const NTFY = "https://ntfy.sh/purser-payday-test-topic", OTHER = "https://ntfy.sh/purser-other-company-topic", SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/abcdefghijklmnop";
 let w: PaydayWorld;
@@ -271,7 +272,11 @@ describe("the short message", () => {
   it("says that questions to suppliers are due and that a channel switched itself off, one line each", async () => {
     const db = new TenantDb(w.c.env.sql, w.A.id);
     const q = (invoice_id: string, ask_again_on: string, closed: string | null) => db.insert("supplier_questions", { invoice_id, n: 1, codes: "[]", lang: "nl", asked_by: "u", asked_at: "2026-11-02T00:00:00.000Z", ask_again_on, closed_at: closed, closed_by: closed && "u", closed_why: closed && "released", answer_invoice_id: null });
-    await db.apply([q("AP-1", "2026-11-10", null), q("AP-2", "2026-11-11", null), q("AP-3", "2026-11-12", null), q("AP-4", "2026-11-10", "2026-11-09T00:00:00.000Z")]);
+    // Six stopped for a wrong total: two whose day came, one whose day is later, one that is closed, one that got its answer, and one nobody holds any more.
+    const wrong = async (no: string, amount: string) => { const text = billText({ no, amount, due: "2026-11-30", issued: "2026-11-01" }).replace(/^Total due .*$/m, "Total due EUR 999.00"), r = await w.c.req("POST", "/v1/engine/documents", { key: w.A.session, body: { filename: `${no}.pdf`, base64: (await pdfOf(text)).toString("base64") } }); return (r.json.invoice as { id: string }).id; };
+    const [a, b, c, d, e, f] = [await wrong("Q-1", "101.00"), await wrong("Q-2", "202.00"), await wrong("Q-3", "303.00"), await wrong("Q-4", "404.00"), await wrong("Q-5", "505.00"), await wrong("Q-6", "606.00")];
+    await db.apply([q(a!, "2026-11-10", null), q(b!, "2026-11-11", null), q(c!, "2026-11-12", null), q(d!, "2026-11-10", "2026-11-09T00:00:00.000Z"), q(e!, "2026-11-10", null), q(f!, "2026-11-10", null)]);
+    w.later(1); await w.bill({ no: "Q-5", amount: "505.00", due: "2026-11-30" }); await w.c.req("POST", `/v1/engine/invoices/${f!}/do-not-pay`, { key: w.A.session, body: { reason: "not ours" } });
     await w.c.env.sql.run("INSERT INTO webhooks (tenant_id, id, url, secret, created_at, created_by, disabled_at) VALUES (?, 'main', 'https://hooks.example/x', 's', '2026-11-01', 'u', '2026-11-09T00:00:00.000Z')", [w.A.id]);
     w.later(1); await w.bill({ no: "BTX-2026-900", amount: "77.10", due: "2026-11-30", iban: "NL91 ABNA 0417 1643 00" });
     at("2026-11-11T08:05:00Z"); clean(); await clock();

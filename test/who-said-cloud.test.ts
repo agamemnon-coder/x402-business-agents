@@ -44,13 +44,15 @@ describe("who may not, and what never comes out", () => {
     expect((await w.c.req("GET", "/v1/invoices/AP-9999/who-said", { key: w.t.session })).status).toBe(404);
   });
   it("two companies with the same invoice number: each reads its own log", async () => {
-    const B = await w.c.tenant("twin-said"), at = new Date().toISOString();
-    await w.c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) SELECT ?, id, 'Theirs', invoice_no, due_date, currency, total, 'needs_review', doc_sha256, received_at, updated_at, version, '{}', body_sha256 FROM invoices WHERE tenant_id = ? AND id = ?", [B.id, w.t.id, ids["overruled"]!]);
-    await w.c.env.sql.run("INSERT INTO supplier_questions (tenant_id, invoice_id, n, codes, lang, asked_by, asked_at, ask_again_on) VALUES (?, ?, 1, '[]', 'en', 'u', ?, '2099-01-01')", [w.t.id, ids["overruled"]!, at]);
-    expect(await said(ids["overruled"]!, B.session)).toMatchObject({ recorded: false, agreed: false, lines: [], ball: { who: "person" } });
-    expect((await said(ids["overruled"]!)).ball).toEqual({ who: "supplier", since: at });
-    await w.c.env.sql.run("UPDATE supplier_questions SET closed_at = ?, closed_why = 'by_person' WHERE tenant_id = ?", [at, w.t.id]);
-    expect((await said(ids["overruled"]!)).ball).toEqual({ who: "person" });
+    // One whose total is wrong, so its supplier can be asked; and in the other company an invoice of the same number.
+    const B = await w.c.tenant("twin-said"), id = await w.bring({ text: billText("BTX-2026-88", { net: 88_000 }).replace(/^Total due .*$/m, "Total due EUR 1,082.20") }), at = w.c.clock.now.toISOString();
+    await w.c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) SELECT ?, id, 'Theirs', invoice_no, due_date, currency, total, 'needs_review', doc_sha256, received_at, updated_at, version, '{}', body_sha256 FROM invoices WHERE tenant_id = ? AND id = ?", [B.id, w.t.id, id]);
+    const press = async (act: string) => { expect((await w.c.req("POST", `/v1/invoices/${id}/question`, { key: w.t.session, body: { act } })).status).toBe(200); };
+    await press("asked");
+    expect(await said(id, B.session)).toMatchObject({ recorded: false, agreed: false, lines: [], ball: { who: "person" } });
+    expect((await said(id)).ball).toEqual({ who: "supplier", since: at });
+    await press("close");
+    expect((await said(id)).ball).toEqual({ who: "person" });
   });
   it("a key with read gets the very answer a person gets, and no name is in it", async () => {
     const boss = await addPerson(w.c, "said-co", w.t.session, "viewer", "Viewer Someone");

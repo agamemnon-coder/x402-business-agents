@@ -8,7 +8,7 @@ import { ASK_HOME_WORDS, ASK_WORDS } from "../cloud/src/consoleQuestion.js";
 import { BANK_CODES } from "../cloud/src/apWork.js";
 import { CHECKS } from "../src/ap/detail.js";
 import { FINDING_CODES } from "../src/ap/checkerCore.js";
-import { answersTo, askable, askAgainOn, ASKABLE, draftOf, fits, gapCents, NEVER_ASK, OTHER_CODES, othersOf, safeNumber, type AskView } from "../src/ap/supplierQuestion.js";
+import { answersTo, askable, askAgainOn, ASKABLE, draftOf, fits, gapCents, NEVER_ASK, OTHER_CODES, othersOf, replacedBy, safeNumber, type AskView } from "../src/ap/supplierQuestion.js";
 import { isBankDay } from "../src/lib/bankDays.js";
 import { CLEARABLE_HOLDS } from "../src/lib/holdClear.js";
 
@@ -197,6 +197,12 @@ describe("the answer", () => {
     expect([fits("missing_fields", copy({ more: [missing] }), inv()), fits("missing_fields", copy({ more: [sum] }), inv())]).toEqual([false, true]);
     for (const o of [{ more: [{ code: "no_text", level: "review", message: "x" }] }, { currency: "" }, { vendor: "" }, { invoice_no: "" }, { total: "" }]) expect(fits("missing_fields", copy(o), inv()), JSON.stringify(o)).toBeNull();
   });
+  it("the one that took its place is known, also after an owner carried on; never another copy, and never without those words", () => {
+    const said = (id: string, by: string, more = {}) => inv({ id, status: "ready", findings: [{ level: "warn", code: "rejected_before", earlier: { id: "AP-0001" }, message: `AP-0001 was rejected by a person (rejected on the payables page: replaced by ${by}); a person decides`, ...more }] });
+    expect(replacedBy("AP-0001", [inv(), said("AP-0003", "AP-0003")])).toBe("AP-0003");
+    for (const x of [said("AP-0004", "AP-0003"), said("AP-0003", "AP-0003", { earlier: { id: "AP-0002" } }), said("AP-0003", "AP-0003", { code: "duplicate" }), said("AP-0003", "AP-0003", { message: "AP-0001 was rejected by a person" })]) expect(replacedBy("AP-0001", [inv(), x])).toBeNull();
+  });
+
   it("others: the same supplier's later held invoices, at most ten, without what is in doubt or told already", () => {
     const plain = (n: number, o: Partial<AskView> = {}) => inv({ id: `AP-${1000 + n}`, invoice_no: `TL-${n}`, received_at: new Date(Date.parse(after) + n * 1000).toISOString(), ...o });
     const all = [inv(), copy(), ...Array.from({ length: 12 }, (_, n) => plain(n)), plain(20, { vendor: "Another B.V." }), plain(21, { status: "paid" }), plain(22, { findings: [{ code: "possible_fraud", level: "block", message: "x" }] }), plain(23, { received_at: "2026-12-01T00:00:00.000Z" })];

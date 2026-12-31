@@ -40,6 +40,17 @@ describe("what gets no tick", () => {
     expect(l.now.map((r) => [r.id, r.tick])).toEqual([["DEBIT", false], ["FINE", true], ["LINE", false], ["NOTED", false], ["OUT", false], ["TWIN", false]]);
   });
 
+  it("what an owner carried on over is decided and has its tick; another note beside it takes the tick away again", () => {
+    const over = [{ level: "warn", code: "rejected_before", cleared: true }, { level: "warn", code: "cleared_by_person" }];
+    expect(at("2026-11-13", FRIDAY, inv("OVER", { findings: over }), inv("ALSO", { findings: [...over, { level: "warn", code: "unusual_amount" }] })).now.map((r) => [r.id, r.tick])).toEqual([["ALSO", false], ["OVER", true]]);
+  });
+
+  it("a stopped one whose supplier has to answer is not one to look at first, and then it is never said that nothing is due", () => {
+    const l = at("2026-11-13", FRIDAY, inv("ASKED", { status: "blocked", with_supplier: "2026-11-12T09:00:00.000Z", due_date: "2027-02-01" }), inv("HELD", { status: "blocked" }), inv("READY", { with_supplier: "2026-11-12T09:00:00.000Z" }));
+    expect([ids(l.asked), ids(l.first), l.first_all, ids(l.now)]).toEqual([["ASKED"], ["HELD"], 1, ["READY"]]);
+    expect(at("2026-11-13", FRIDAY, inv("ASKED", { status: "blocked", with_supplier: "x", due_date: "2027-02-01" })).quiet).toBe(false);
+  });
+
   it("no due date, or one that is no day: in 'pay now', last, without a tick", () => {
     const l = at("2026-11-11", FRIDAY, inv("NONE", { due_date: "" }), inv("ODD", { due_date: "2026-02-30" }), inv("WORDS", { due_date: "asap" }), inv("DUE", { due_date: "2026-11-12" }));
     expect(l.now.map((r) => [r.id, r.why, r.tick, r.due, r.last])).toEqual([["DUE", "due", true, "2026-11-12", "2026-11-12"], ["NONE", "no_date", false, null, null], ["ODD", "no_date", false, null, null], ["WORDS", "no_date", false, null, null]]);
