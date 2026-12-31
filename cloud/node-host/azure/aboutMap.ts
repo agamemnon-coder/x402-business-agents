@@ -15,11 +15,11 @@ const SIDES: readonly (readonly [PartName | "person", string, Step])[][] = [
 ];
 const W = {
   en: {
-    sides: ["Brings it work", "Guards and keeps"], person: ["A person", "Any browser"], server: "The Purser server", paper: "Invoice", example: "An example that goes round. No payment happens in it.", stop: "Stop the picture",
+    sides: ["Brings it work", "Guards and keeps"], person: ["A person", "Any browser"], server: "The Purser server", here: "On a machine of our own", paper: "Invoice", example: "An example that goes round. No payment happens in it.", stop: "Stop the picture",
     steps: ["Came in", "Checked", "Signed by a person", "Paid once", "Kept"], on: "on", off: "off", bad: "needs a look, see below",
   },
   nl: {
-    sides: ["Brengt werk", "Bewaakt en bewaart"], person: ["Een mens", "Elke browser"], server: "De Purser-server", paper: "Factuur", example: "Een voorbeeld dat rondgaat. Er gebeurt geen betaling in.", stop: "Zet het beeld stil",
+    sides: ["Brengt werk", "Bewaakt en bewaart"], person: ["Een mens", "Elke browser"], server: "De Purser-server", here: "Op een eigen machine", paper: "Factuur", example: "Een voorbeeld dat rondgaat. Er gebeurt geen betaling in.", stop: "Zet het beeld stil",
     steps: ["Binnengekomen", "Gecontroleerd", "Door een mens getekend", "Eén keer betaald", "Bewaard"], on: "aan", off: "uit", bad: "vraagt aandacht, zie onder",
   },
 } as const;
@@ -37,7 +37,7 @@ export function mapOf(l: Lang, s: AboutState, about: (n: PartName) => { name: st
     return `<li class="n is-${is}${works && !idle && step !== null ? ` at${step}` : ""}"><i class="wire"></i><i class="bus"></i>${works && !idle && step !== null ? `<i class="go"></i>` : ""}${svg(icon)}<span><b>${t.name}</b><small>${t.uses.join(", ")}</small></span><em>${w[is]}</em></li>`;
   };
   return `<div class="map"><div class="side in"><p>${w.sides[0]}</p><ul>${SIDES[0]!.map(node).join("")}</ul></div>
-<div class="srv"><p><b>${w.server}</b><small>Azure Container Apps, Azure Files</small></p><div class="paper"><b>${w.paper}</b><i class="l1"></i><i class="l2"></i><ol>${w.steps.map((x, i) => `<li class="t${i}">${svg("check")}${x}</li>`).join("")}</ol></div><p class="eg">${w.example}</p><label><input type="checkbox">${w.stop}</label></div>
+<div class="srv"><p><b>${w.server}</b><small>${s.on_azure ? "Azure Container Apps, Azure Files" : w.here}</small></p><div class="paper"><b>${w.paper}</b><i class="l1"></i><i class="l2"></i><ol>${w.steps.map((x, i) => `<li class="t${i}">${svg("check")}${x}</li>`).join("")}</ol></div><p class="eg">${w.example}</p><label><input type="checkbox">${w.stop}</label></div>
 <div class="side out"><p>${w.sides[1]}</p><ul>${SIDES[1]!.map(node).join("")}</ul></div></div>`;
 }
 

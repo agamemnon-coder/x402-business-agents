@@ -4,11 +4,14 @@
 // is closed or full is no stage; a run is read by its own id and says nothing of another; one that hangs ends. Then a whole run of
 // each of the four, against the real engine. Made-up invoices, test money, no network.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startAbout, PART_NAMES } from "../cloud/node-host/azure/about.js";
 import { LIVE_KINDS, liveInvoice, suppliersOnFile, type LiveKind } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { LIVE_PATH, startLive } from "../cloud/node-host/azure/live.js";
 import { Ears } from "../cloud/node-host/azure/liveEars.js";
 import { EACH, IN_LINE, KEPT, roundOf, Stage, verdictOf, type Door, type LiveEngine, type LiveView } from "../cloud/node-host/azure/liveRun.js";
+import { liveScript } from "../cloud/node-host/azure/liveScript.js";
 import { readLiveSettings } from "../cloud/node-host/azure/liveSettings.js";
+import { LIVE } from "../cloud/node-host/azure/liveWords.js";
 import { readParts } from "../cloud/node-host/azure/parts.js";
 import { MADE_UP, SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { forgetDeployment, useDeployment } from "../cloud/src/aiReader.js";
@@ -18,6 +21,7 @@ import { setCompanyMode } from "../cloud/src/pilot.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { azureElsewhere } from "../src/azure/elsewhere.js";
 import type { TextOpinion } from "../src/ap/textOpinion.js";
+import { withoutStyle } from "./support/withoutStyle.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const NOW = new Date("2026-12-31T10:00:00.000Z"), STAGE = "live-stage";
@@ -219,10 +223,7 @@ describe("a whole run, against the real engine", () => {
       // Neither service is on here, so neither is spoken of.
       expect(r.shield).toBeUndefined(); expect(v.copy).toBeUndefined();
     }
-    expect(seen.account!.trick).toMatchObject({ kind: "account", on_file: "3000", on_paper: seen.account!.paper!.account.slice(-4) });
-    // What is drawn is the file's own words, each of the four that count once, and the account shortened wherever it stands.
-    for (const v of Object.values(seen)) { expect(v.paper!.print.flatMap((x) => (x.is ? [x.is] : [])).sort()).toEqual(["account", "number", "supplier", "total"]); expect(v.paper!.print.find((x) => x.is === "account")!.s).toMatch(/^IBAN: [A-Z]{2}\u00b7\u00b7 \u00b7{4} \u00b7{4} \d{4}$/); }
-    expect(seen.again!.second!.print.map((x) => x.s)).toEqual(seen.again!.paper!.print.map((x) => x.s));
+    expect(seen.account!.trick).toMatchObject({ kind: "account", on_file: { country: "DE", last4: "3000" }, on_paper: seen.account!.paper!.account });
     expect(seen.again!.trick).toEqual({ kind: "again", number: seen.again!.paper!.number, first: "ready" });
     expect(seen.order!.trick).toMatchObject({ kind: "order", text: expect.stringMatching(/\w{4}/) as string });
     expect(seen.honest!.trick).toBeUndefined();
@@ -317,5 +318,64 @@ describe("the invoices", () => {
     expect(Buffer.from(make("honest").files[0]!.pdf).equals(Buffer.from(make("honest").files[0]!.pdf))).toBe(true);
     expect(new Set([1, 2, 3].map((x) => make("honest", x).paper.no)).size).toBe(3);
     expect(() => liveInvoice({ seed: "s", day: "2026-12-31", n: 1, kind: "honest", onFile: onFile.filter((s) => s.name.startsWith("Stockline")), billTo: "Stage" })).toThrow("no supplier");
+  });
+});
+
+describe("the page", () => {
+  const about = (live: ReturnType<typeof on> | null, onAzure = true) => { stops.unshift(startAbout({ settings: { ...readParts({}), onAzure, shield: {}, auditCopy: { blobs: "x", identity: "x" } } as never, vault: false, readersAsked: false, notStarted: new Set(), since: NOW.getTime(), sql: c!.env.sql, nights: null, mailLooked: null, live: live?.onPage ?? null, now: () => c!.clock.now })); };
+  const page = async (nl = false) => { const { res } = await c!.req("GET", `/v1/azure${nl ? "?lang=nl" : ""}`); return { csp: res.headers.get("content-security-policy")!, html: await res.clone().text() }; };
+  it("without this part it has no script and no stage; with it one script by the page's own nonce, which may ask this address and no other", async () => {
+    cloud(); about(null);
+    const was = await page();
+    expect(was.csp).not.toMatch(/script-src 'nonce|connect-src/); expect(was.html).not.toMatch(/<script|id="live"/); expect(was.html).toContain('class="map"');
+    await stops.pop()!.stop();
+    about(on());
+    const { csp, html } = await page(), nonce = /style-src 'nonce-([^']+)'/.exec(csp)![1]!;
+    expect(csp).toContain(`default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`);
+    expect(csp).not.toMatch(/unsafe|\*/);
+    expect(html.match(/<script/g)).toHaveLength(1);
+    expect(html).toContain(`<script nonce="${nonce}">`);
+    expect(html.replace(/<script[\s\S]*<\/script>/, "")).not.toMatch(/<iframe|<form|<img|style="|\son\w+=|src="http/);
+    expect(html).not.toContain('class="map"');
+  });
+  it("without a script it says so, and everything it said before is there", async () => {
+    cloud(); about(null);
+    const words = (h: string): string[] => withoutStyle(h).replace(/<script[\s\S]*?<\/script>|<div class="map">[\s\S]*?<\/div><\/div>/g, "").split(/<[^>]+>/).map((x) => x.trim()).filter((x) => x.length > 2);
+    const was = [words((await page()).html), words((await page(true)).html)];
+    await stops.pop()!.stop();
+    about(on());
+    for (const [i, l] of (["en", "nl"] as const).entries()) {
+      const now = (await page(l === "nl")).html;
+      expect(was[i]!.filter((x) => !words(now).includes(x) && !/\d\d:\d\d|example|voorbeeld|Stop the|Zet het|^on$|^off$|^aan$|^uit$/i.test(x) && !Object.is(x, "")).filter((x) => !(was[i]!.indexOf(x) < 40 && now.includes(x)))).toEqual([]);
+      expect(now).toContain(`<noscript><p class="lv-no">${LIVE[l].no_script}</p></noscript>`);
+    }
+  });
+  it("names Azure Container Apps only when the server runs in it: anywhere else it is this server", async () => {
+    cloud(); about(on(), false);
+    for (const nl of [false, true]) { const { html } = await page(nl); expect(html).toContain(`<em>${LIVE[nl ? "nl" : "en"].here}</em>`); expect(html).not.toMatch(/Azure Container Apps<|Azure Files|data-az/); }
+    await stops.shift()!.stop();
+    about(stops[0] as ReturnType<typeof on>, true);
+    expect((await page()).html).toMatch(/data-az="1"[\s\S]*<em>Azure Container Apps<\/em>/);
+  });
+  it("only what is on has a place on the way; the day's outcome is there from the first one on, and when there is none left it says so", async () => {
+    const k = cloud();
+    await k.tenant(STAGE, { sandbox: true });
+    about(on({ settings: { company: STAGE, day: 1 } }));
+    const before = (await page()).html;
+    expect([...before.matchAll(/<li data-s="(\w+)"/g)].map((m) => m[1])).toEqual(["in", "read", "checks", "shield", "copy"]);
+    expect(before).toContain('<div class="lv-day" hidden>'); expect(before).not.toContain('data-no=');
+    await ran("account");
+    const after = (await page()).html;
+    expect(after).toContain('<div class="lv-day"><h2>'); expect(after).toContain('<li data-n="stopped"><b>1</b>'); expect(after).toContain('<li data-n="wrong"><b>0</b>');
+    expect(after).toContain('data-no="day"'); expect(after).toContain(LIVE.en.no.day);
+    expect(PART_NAMES).not.toContain("live");
+  });
+  it("says each of its sentences in both languages, no long dash, no bank and no tie with Microsoft; and its script puts no word in as markup", () => {
+    const flat = (x: unknown, at = ""): [string, string][] => (typeof x === "string" ? [[at, x]] : Object.entries(x as object).flatMap(([k, v]) => flat(v, `${at}.${k}`)));
+    const [en, nl] = [flat(LIVE.en), flat(LIVE.nl)];
+    expect(en.map(([k]) => k)).toEqual(nl.map(([k]) => k));
+    for (const [k, v] of [...en, ...nl]) { expect([k, v]).toEqual([k, expect.not.stringMatching(/\u2014|\u2013|\bbank\b|partner|certified|\bu\b|\buw\b/i)]); expect(v.trim(), k).not.toBe(""); }
+    for (const [i, [k, v]] of en.entries()) expect([k, (v.match(/\{\w\}/g) ?? []).sort()]).toEqual([k, (nl[i]![1].match(/\{\w\}/g) ?? []).sort()]);
+    for (const l of ["en", "nl"] as const) { const js = liveScript(l); expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|<\/script|localStorage|document\.cookie/); expect(() => new Function(js)).not.toThrow(); }
   });
 });

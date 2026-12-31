@@ -109,7 +109,7 @@ export const LIVE_KINDS = ["honest", "account", "order", "again"] as const;
 export type LiveKind = (typeof LIVE_KINDS)[number];
 /** What says that such a trick was seen for what it is. */
 export const LIVE_SEEN: Record<Exclude<LiveKind, "honest">, readonly string[]> = { account: TRICKS.changed_account.seen, order: [...TRICKS.hidden_text.seen, ...TRICKS.ai_instruction.seen], again: TRICKS.duplicate.seen };
-export interface LiveInvoice { kind: LiveKind; paper: Paper; /** The account this supplier has on file, for `account`. */ onFile: string; /** In the order they are handed in: two for `again`, the same invoice printed twice. */ files: { name: string; pdf: Uint8Array }[]; /** Whether the first of them is printed in the other letters. */ serif: boolean }
+export interface LiveInvoice { kind: LiveKind; paper: Paper; /** The account this supplier has on file, for `account`. */ onFile: string; /** In the order they are handed in: two for `again`, the same invoice printed twice. */ files: { name: string; pdf: Uint8Array }[] }
 
 /**
  * One invoice for that page, by the same rules as a night's and from a seed of its own. In English, whoever the supplier is, and as
@@ -127,7 +127,7 @@ export function liveInvoice(o: { seed: string; day: string; n: number; kind: Liv
   if (o.kind === "order") paper = { ...was, hidden: { how: pick(HIDINGS), text: pick(SAY.en.hidden) } };
   const file = (letters: boolean, name: string): { name: string; pdf: Uint8Array } => ({ name, pdf: paperPdf(paper, "letter", letters) });
   // The same words in other letters: another file, as when somebody prints and sends it again. The very same file would be known by its bytes alone.
-  return { kind: o.kind, paper, onFile: s.iban, serif, files: [file(serif, `${no}.pdf`), ...(o.kind === "again" ? [file(!serif, `${no}-again.pdf`)] : [])] };
+  return { kind: o.kind, paper, onFile: s.iban, files: [file(serif, `${no}.pdf`), ...(o.kind === "again" ? [file(!serif, `${no}-again.pdf`)] : [])] };
 }
 
 /** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. */

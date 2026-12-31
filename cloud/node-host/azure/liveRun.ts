@@ -6,7 +6,7 @@
 //   take anything of a visitor's: they choose one of four words, and that is all of it that goes in
 //   go to a company that is not made up, is a pilot, is closed, or may pay anything without a person's passkey: looked at before
 //     every press and again before every run
-//   approve, propose or pay: it is given five things of an engine, and none of them does (LiveEngine)
+//   approve, propose or pay: it is given six things of an engine, and none of them does (LiveEngine)
 //   leave an invoice that could be paid later: when a run is over, and before the next one begins, whatever is unpaid in that company
 //     is put aside (the sandbox's own reset, which deletes nothing)
 //   run two at once, wait for ever, or go on without end: one at a time and four in line, 90 seconds each, a number a day, and
@@ -26,9 +26,9 @@ import { freezeState } from "../../src/platformFreeze.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import type { EngineEvent } from "../../../src/engine/events.js";
-import { groups, moneyIn } from "../../../src/sandbox/generator.js";
+import { dateIn, moneyIn } from "../../../src/sandbox/generator.js";
 import { LIVE_SEEN, liveInvoice, suppliersOnFile, type LiveInvoice, type LiveKind } from "./fraudLabInvoices.js";
-import { inkOf, type Hiding } from "./fraudLabPaper.js";
+import type { Hiding } from "./fraudLabPaper.js";
 import type { Ears } from "./liveEars.js";
 import type { LiveSettings } from "./liveSettings.js";
 
@@ -53,12 +53,16 @@ export type No = "closed" | "day" | "line" | "address";
 export interface Count { sent: number; /** Stopped for the trick itself, or honest and ready. */ right: number; /** Forged and stopped for something else. */ other: number; /** Forged and got through, or honest and held. */ wrong: number; unknown: number }
 export interface Today { day: string; forged: Count; honest: Count }
 
-/** One line of print: where it stands in points on an A4, how high, which letters (H plain, B bold, T with feet), and what it is for whoever reads it. */
-export interface Print { x: number; y: number; z: number; f: "H" | "B" | "T"; s: string; right?: true; soft?: true; is?: "supplier" | "number" | "total" | "account"; /** Where in the line that begins. */ from?: number }
-/** The paper word for word as it is in the file, but for the account, of which the last four stay; and without what is hidden in it. */
-export interface PaperView { supplier: string; number: string; total: string; account: string; print: Print[] }
+/** All of an account number that is ever told. */
+export interface Ending { country: string; last4: string }
+const ending = (iban: string): Ending => ({ country: iban.slice(0, 2), last4: iban.slice(-4) });
+/** The words of the paper as the file has them, but for the account, of which the country and the last four stay; and without what is hidden in it. */
+export interface PaperView {
+  supplier: string; number: string; issued: string; due: string; lines: { text: string; qty: number; amount: string }[];
+  net: string; vat_rate: number; vat: string; total: string; note: string | null; account: Ending;
+}
 /** What was wrong with it, told once the checks are done and not before. */
-export type Trick = { kind: "account"; on_paper: string; on_file: string } | { kind: "order"; text: string; how: Hiding } | { kind: "again"; number: string; /** What became of the one that came in first. */ first: "ready" | "held" | "unknown" };
+export type Trick = { kind: "account"; on_paper: Ending; on_file: Ending } | { kind: "order"; text: string; how: Hiding } | { kind: "again"; number: string; /** What became of the one that came in first. */ first: "ready" | "held" | "unknown" };
 export interface Round {
   /** Taken in: how many words it holds, and how long the file scan and reading its text took. */
   filed?: { ms: number; words: number };
@@ -77,8 +81,6 @@ export interface LiveView {
   /** How many are before it. */
   ahead: number;
   paper: PaperView | null;
-  /** The same one printed again, once it is on its way. */
-  second?: PaperView;
   /** One, and two for the same invoice twice. */
   rounds: Round[];
   /** Whether every step is in the copy of the log outside this server, asked as a payment asks it. Absent: there is no copy here. */
@@ -105,24 +107,15 @@ const STOPPED = new Set(["blocked", "needs_review", "needs_vendor"]), ON_ITS_WAY
 const WEIGHT = ["block", "review", "wait"];
 const CODE = /^[a-z][a-z0-9_]{0,59}$/;
 
-const SHORT = "\u00b7\u00b7\u00b7\u00b7";
-/** The country and the last four, in the groups it is printed in. */
-export const shortened = (iban: string): string => `${iban.slice(0, 2)}\u00b7\u00b7 ${SHORT} ${SHORT} ${iban.slice(-4)}`;
-/** The paper to be drawn: `second`, the same one printed again in other letters. */
-export function printed(i: LiveInvoice, second = false): PaperView {
-  const { hidden: _told_later, ...p } = i.paper, account = groups(p.from.iban), total = moneyIn(p.lang, p.total, "EUR");
-  const what = (s: string): Pick<Print, "is" | "from"> => { for (const [is, v] of [["account", account], ["number", p.no], ["total", total], ["supplier", p.from.name]] as const) if (s.endsWith(v)) return { is, from: s.length - v.length }; return {}; };
-  let sum = 0;
-  const print = inkOf(p, "letter", i.serif !== second).map((k): Print => {
-    let w = what(k.s);
-    // Where no VAT is charged the sum before it is the same: the one that is asked for is the last.
-    if (w.is === "total") { sum++; if (sum < (p.net === p.total ? 2 : 1) || k.f !== "B") w = {}; }
-    return { x: k.x, y: k.y, z: k.z ?? 10, f: k.f === "B" || k.f === "T" ? k.f : "H", s: w.is === "account" ? k.s.slice(0, w.from) + shortened(p.from.iban) : k.s, ...(k.right ? { right: true as const } : {}), ...((k.grey ?? 0) > 0.2 ? { soft: true as const } : {}), ...w };
-  });
-  return { supplier: p.from.name, number: p.no, total, account: shortened(p.from.iban), print };
-}
+export const printed = (i: LiveInvoice): PaperView => {
+  const p = i.paper, l = p.lang;
+  return {
+    supplier: p.from.name, number: p.no, issued: dateIn(l, p.issued), due: dateIn(l, p.due), lines: p.lines.map((x) => ({ text: x.text, qty: x.qty, amount: moneyIn(l, x.qty * x.unit, "EUR") })),
+    net: moneyIn(l, p.net, "EUR"), vat_rate: p.rate, vat: moneyIn(l, p.vat, "EUR"), total: moneyIn(l, p.total, "EUR"), note: p.notes[0] ?? null, account: ending(p.from.iban),
+  };
+};
 const trickOf = (i: LiveInvoice, first: "ready" | "held" | "unknown"): Trick | null =>
-  i.kind === "account" ? { kind: "account", on_paper: i.paper.from.iban.slice(-4), on_file: i.onFile.slice(-4) } : i.kind === "order" ? { kind: "order", text: i.paper.hidden!.text, how: i.paper.hidden!.how } : i.kind === "again" ? { kind: "again", number: i.paper.no, first } : null;
+  i.kind === "account" ? { kind: "account", on_paper: ending(i.paper.from.iban), on_file: ending(i.onFile) } : i.kind === "order" ? { kind: "order", text: i.paper.hidden!.text, how: i.paper.hidden!.how } : i.kind === "again" ? { kind: "again", number: i.paper.no, first } : null;
 
 /** What became of the last file of a run. `first`: the company's own id of the invoice this one is a copy of. */
 export function verdictOf(kind: LiveKind, supplier: string, v: InvoiceView | null, first: string | null): Verdict {
@@ -302,7 +295,6 @@ export class Stage {
       let after = await c.engine.newestEvent(), first: string | null = null, original: "ready" | "held" | "unknown" = "unknown", last: InvoiceView | null = null, door_ = false;
       for (const [k, f] of i.files.entries()) {
         ears.listen(i.paper.no);
-        if (k > 0) v.second = printed(i, true);
         const doc = await shaOf(f.pdf), events: EngineEvent[] = [], round = v.rounds.push({}) - 1;
         const look = async (sure: boolean): Promise<void> => {
           for (;;) {
