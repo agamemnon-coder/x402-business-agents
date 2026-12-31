@@ -123,8 +123,9 @@ such as *Held. Bank account differs from the one on file.*
 
 ### Flow 2: a file comes in, so hand it to Purser
 
-**Does the invoice come by mail? Then forward the mail to your company's address at Purser instead** (**Settings**, **Company**, **Inbox**;
-[email-forwarding.md](email-forwarding.md)). Purser then sees whether the mail really came from its sender. A flow takes the attachment out of the
+**Does the invoice come by mail? Then let your mailbox send the mail on by itself, with a rule that redirects it to your company's address at Purser** (**Settings**,
+**Company**, **Inbox**; [email-forwarding.md](email-forwarding.md)). Purser then sees whether the mail really came from the supplier. **Do not press Forward
+yourself:** then Purser sees you as the sender, not the supplier, and a false invoice looks as if it came from you. A flow takes the attachment out of the
 mail, and with it everything that says who sent it. This flow is for files that are in a folder already, such as scans.
 
 **Every invoice that a flow hands in is held until a person looked at it,** also when all else is right with it. Purser says: *It came in through a
@@ -167,7 +168,8 @@ Did somebody leave who had the flows? Do both. When an owner leaves Purser, the 
 **Is the key stolen?** Revoke it. Whoever had it could read which invoices were open: supplier, amount, date and why one was held. And they could hand
 in files, which Purser checks as any other. They could not pay, approve, release or change anything.
 Which files came in with it, you see in Purser under **Settings**, **Security**, in the security events: *A flow in another program handed in a file*, each with
-the key's number, the invoice and the file's own hash (its SHA-256). Look at those invoices. They are held until a person looked at them.
+the key's number, the invoice and the file's own hash (its SHA-256). Look at those invoices, and at any other that is held because it came in through a
+flow. They are held until a person looked at them.
 
 ## Good to know
 
@@ -199,7 +201,7 @@ met bij **Mag** de keuze **Power Automate**. Wil je stoppen, dan trek je die sle
   row of the company's own log, by number and by the start of its hash. Rows are only ever added, so nothing is skipped when two things happen in one
   second, and no clock is asked. An answer that got lost is asked for again with the same cursor. When the log is not the same one any more (a sandbox
   that was reset), what stands now is told again: sooner twice than never. One question reads one page of the log at most; whoever is further behind gets
-  what stands now, and of more than 500 at once the oldest are only in the list. The code: [`cloud/src/flow.ts`](../../cloud/src/flow.ts).
+  what stands now, and with more than 500 at once some may be in the list only. The code: [`cloud/src/flow.ts`](../../cloud/src/flow.ts).
 - **The key.** `POST /v1/security/flow-keys`: an owner, signed in, with a fresh passkey. The router refuses it every route but `GET /v1/flow/waiting`,
   `/v1/flow/held`, `/v1/flow/open` and `POST /v1/flow/documents`, and refuses those four every other key
   ([`cloud/src/auth.ts`](../../cloud/src/auth.ts), `FLOW_KEY_ROUTES`). `test/flow-key.test.ts` walks all of Purser's routes with it.

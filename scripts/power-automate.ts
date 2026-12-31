@@ -38,9 +38,9 @@ export const OPERATIONS: readonly Operation[] = [
   { method: "GET", path: "/v1/flow/held", id: "WhenInvoiceHeld", summary: "When an invoice is held", trigger: "Hand in an invoice whose sum is wrong, or from a supplier you never paid.",
     description: "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. A flow cannot release it.", answer: FlowEvents },
   { method: "GET", path: "/v1/flow/open", id: "ListOpenInvoices", summary: "List what is open",
-    description: "Gives every invoice that is open now: what waits for a signature, what is held, what is ready and what is on its way.", answer: FlowOpen },
+    description: "Gives every invoice that is open now: what waits for a signature, what is held, what is ready, what is on its way, and what somebody uploads at your own bank.", answer: FlowOpen },
   { method: "POST", path: "/v1/flow/documents", id: "HandInFile", summary: "Hand in an invoice",
-    description: "Hands one file to Purser. Purser checks it as any other, and holds it until a person looked at it, for a flow does not say who sent it. The same file twice comes in once. Did it come by mail? Forward the mail to your address at Purser instead.", body: FlowFile, answer: FlowHandedIn },
+    description: "Hands one file to Purser. Purser checks it as any other, and holds it until a person looked at it, for a flow does not say who sent it. The same file twice comes in once. Did it come by mail? Let a rule in your mailbox redirect the mail to your address at Purser instead: if you forward it yourself, Purser sees you as the sender.", body: FlowFile, answer: FlowHandedIn },
 ];
 
 export class ConnectorRefused extends Error {}
