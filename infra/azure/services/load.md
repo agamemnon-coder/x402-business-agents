@@ -38,6 +38,10 @@ Azure's price list for swedencentral in euro, before tax, read on 31 December 20
 | The resource, for as long as it is there, with 50 virtual user hours a month in it | 9.12 a month |
 | Each virtual user hour over that | 0.14 |
 | One run of the largest size: 2.5 hours, eighteen a month within the 50 | 0 |
+| With `readers` on: a model reads the first invoices of `load-test` too, at most 40 of them and for 5 US dollars at the most, over all runs together; Purser's parser reads the others | at most 5 US dollars, once |
+| With `shield` on: it looks at the words of each invoice, one record of a thousand characters | about 0.18 for 500 invoices |
+
+`owner.sh load` looks at what is on and says these amounts before it asks for the `yes`.
 
 Azure has a limit of its own too, for the hours of a month: portal, `purser-load`, *Usage limits* ([page of 11 June 2026](https://learn.microsoft.com/azure/app-testing/load-testing/how-to-manage-usage-limits)). Set it to 50; no template can.
 
@@ -45,7 +49,7 @@ Azure has a limit of its own too, for the hours of a month: portal, `purser-load
 
 1. `bash owner.sh ready`, once more: one more kind of service (`LoadTestService`). Then `bash owner.sh load` in the portal's Cloud Shell. The first time it says what to press for the company `load-test` (a sandbox company and no pilot, 2,000 invoices a month, a raise that waits a day) and takes its key into the vault.
 2. `bash owner.sh values` prints `AZURE_PARTS_VALUES` with that company in it. Add `load` to `AZURE_PARTS` and run `new version`.
-3. `bash owner.sh load` again. It asks how many and for a `yes`, and takes about twenty minutes. *RIGHT* or *NOT RIGHT* is its last word, and `azure-load.json` is to download.
+3. `bash owner.sh load` again. It asks how many and for a `yes`, says what it costs with the parts that are on, and takes about twenty minutes. *RIGHT* or *NOT RIGHT* is its last word, and `azure-load.json` is to download.
 
 Give that file to whoever keeps the code: what it says about Azure goes into [the page of the exercise](../../../docs/exercise.md) by pull request, also when it is bad.
 

@@ -636,6 +636,21 @@ USERS=10 SECONDS_AT_MOST=900 HOURS_A_RUN=2.5 HOURS_A_MONTH=45
 count_load() { # <address> <run>: how many of this run's numbers are there, twice, or paid
   purser "$1/v1/engine/invoices" > "$WORK/all.json" 2> "$WORK/error" && jq -e --arg p "LOAD-$2-" '[.items[] | select((.invoice_no // "") | startswith($p))] as $x | ($x | map(.invoice_no) | unique) as $u | { there: ($u | length), twice: (($x | length) - ($u | length)), paid: ($x | map(select(.status == "paid")) | length), numbers: $u }' "$WORK/all.json" > "$WORK/count.json" 2> "$WORK/error"
 }
+# What these invoices cost at the two parts that see each one that comes in. A company that is no pilot has 40 reads by a model and 5 US dollars, for all time
+# (cloud/src/pilotReads.ts KEY_CLAUDE_READS and KEY_COMPANY_MICROS); a paper of the load is one record of a thousand characters to Content Safety, 0.3418 euro for
+# 1,000 (services/shield.md). A part that is on and may not be asked yet costs nothing, but that is not known here, so it is counted.
+load_reads() { # <how many invoices>
+  local readers shield
+  running
+  readers=$(had AZURE_READERS) shield=$(had AZURE_SHIELD_ENDPOINT)
+  if ! jq -e '.properties.template.containers[0].env | length > 0' "$WORK/app.json" > /dev/null 2>&1; then
+    say "Which parts the server has could not be read, so count on both of these:"
+    readers=unknown shield=unknown
+  fi
+  [ -z "$readers" ] || say "The part \`readers\` has a model read these invoices too: at most 40 of them, for 5 US dollars at the most, over all runs together. Purser's own parser reads the others."
+  [ -z "$shield" ] || say "The part \`shield\` looks at the words of each one: about $(LC_ALL=C jq -rn --argjson n "$1" '($n * 0.03418 | ceil) as $c | "\($c / 100 | floor).\($c % 100 | tostring | if length < 2 then "0" + . else . end)"') euro for this run."
+  [ -n "$readers$shield" ] || say "Nothing else asks money for an invoice here: the parts \`readers\` and \`shield\` are off."
+}
 load() {
   local host at id many used run yes n state="" gone=0 since=0 back="" was out="$HOME/azure-load.json" t0
   host=$(the_server) at="https://$host" id=$(group)
@@ -674,7 +689,8 @@ STEPS
   say ""
   say "$many made-up invoices go to $at, ten at a time, for a quarter of an hour at the most. A third of the way this server is started again, as a new version would."
   say "While that lasts nobody can use it: a minute or two. Nobody signs, so nothing is paid."
-  say "It uses at most $HOURS_A_RUN virtual user hours. This month: $used of the 50 that are in the price of 9.12 euro a month. So this run costs nothing more."
+  say "It uses at most $HOURS_A_RUN virtual user hours. This month: $used of the 50 that are in the price of 9.12 euro a month. The load itself asks nothing on top of that."
+  load_reads "$many"
   jq -en --argjson u "$used" --argjson r "$HOURS_A_RUN" --argjson m "$HOURS_A_MONTH" '$u + $r <= $m' > /dev/null || stop "with this run it could be more than $HOURS_A_MONTH in this month, and then Azure asks 0.14 euro for each. Come back next month. Nothing was sent"
   read -rp "Type yes to begin: " yes || true
   [ "$yes" = yes ] || stop "that was no yes. Nothing was sent and nothing was spent"

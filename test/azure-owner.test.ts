@@ -11,6 +11,7 @@ import { PANE_CLIENTS, TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.j
 import { resourceOf } from "../scripts/teams-package.js";
 import { tooDear } from "../src/azure/openai.js";
 import { azureSettings } from "../src/azure/settings.js";
+import { KEY_CLAUDE_READS, KEY_COMPANY_MICROS } from "../cloud/src/pilotReads.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
@@ -465,6 +466,21 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(10 * 900 / 3600).toBe(2.5); expect(r.said).toContain("at most 2.5 virtual user hours");
     // A second time the same test is brought up to date.
     expect(r.again(["load"], "50\nyes\n").calls).toContain("load test update");
+  });
+
+  it("load: before the yes it says what the invoices cost at the parts that see them too, from what is on, and more when that is not known", () => {
+    const before = (env?: Record<string, string>, many = "") => owner({ ...READY, load: {}, ...(env ? { env } : {}) } as Partial<Azure>, ["load"], `${many}\n\n`).said;
+    const READ = /at most 40 of them, for 5 US dollars at the most, over all runs together/, SEEN = (euro: string) => new RegExp(`about ${euro.replace(".", "\\.")} euro for this run`);
+    const none = before({ PORT: "8080" });
+    expect(none).toMatch(/Nothing else asks money for an invoice/); expect(none).not.toMatch(READ); expect(none).not.toMatch(/dollars/);
+    const readers = before({ AZURE_READERS: "{}" });
+    expect(readers).toMatch(READ); expect(readers).not.toMatch(/costs nothing more|Nothing else asks|euro for this run/);
+    const shield = before({ AZURE_SHIELD_ENDPOINT: "https://x" }, "500");
+    expect(shield).toMatch(SEEN("0.18")); expect(shield).not.toMatch(READ);
+    for (const both of [before({ AZURE_READERS: "{}", AZURE_SHIELD_ENDPOINT: "https://x" }), before()]) { expect(both).toMatch(READ); expect(both).toMatch(SEEN("0.11")); }
+    expect(before()).toMatch(/could not be read, so count on both/);
+    // The figures are the server's own, and the paper is one record of a thousand characters.
+    expect([KEY_CLAUDE_READS, KEY_COMPANY_MICROS]).toEqual([40, 5_000_000]);
   });
 
   it("load: one that is lost, there twice or paid is said as loudly as it went well, and so is a server that was not seen to go away", () => {
