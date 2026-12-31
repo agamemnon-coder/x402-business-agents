@@ -16,11 +16,11 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const WHO_SAID_WORDS = {
   en: {
     h: "Who said what", none: "Not recorded for this invoice.", all: "Everybody agreed", each: "What each of them said", off: "Did not count:", own: "In its own words:", more: "For a specialist", times: "asked {n} times",
-    you: "It is your turn.", cfo: "It is the CFO's turn.", owner: "It is an owner's turn.", person: "It is a colleague's turn.", supplier: "It is the supplier's turn, since {d}.", purser: "Purser is sending the payment.", nobody: "Done.",
+    you: "It is your turn.", cfo: "It is the CFO's turn.", owner: "It is an owner's turn.", person: "It is a colleague's turn.", supplier: "It is the supplier's turn, since {d}.", purser: "Purser is sending the payment.", bank: "Your bank has the payment.", nobody: "Done.",
   },
   nl: {
     h: "Wie zei wat", none: "Niet vastgelegd bij deze factuur.", all: "Iedereen was het eens", each: "Wat elk van hen zei", off: "Telde niet:", own: "In zijn eigen woorden:", more: "Voor een specialist", times: "{n} keer gevraagd",
-    you: "Nu ben jij aan zet.", cfo: "Nu is de CFO aan zet.", owner: "Nu is een eigenaar aan zet.", person: "Nu is een collega aan zet.", supplier: "De leverancier is aan zet, sinds {d}.", purser: "Purser verstuurt de betaling.", nobody: "Klaar.",
+    you: "Nu ben jij aan zet.", cfo: "Nu is de CFO aan zet.", owner: "Nu is een eigenaar aan zet.", person: "Nu is een collega aan zet.", supplier: "De leverancier is aan zet, sinds {d}.", purser: "Purser verstuurt de betaling.", bank: "Je bank heeft de betaling.", nobody: "Klaar.",
   },
 } as const;
 
@@ -35,11 +35,13 @@ function wsCard(r,o){
     return el('li',l.used&&['stop','hold','reject','no','not_signed'].includes(l.verdict)?'who-no':'',[el('span','who-w',l.name),el('div','',[no?el('span','vh',W.off+' '):null,el(no?'s':'b','',l.word),l.says?el('p','',l.says):null,l.own_words?el('p','who-q',[W.own+' ',el('q','',l.own_words)]):null])])})),
     deep.length?el('details','who-d',[el('summary','',[W.more,ic('chevron-down')]),...deep]):null];
   if(o.line)box.append(el('p','who-all',W.all+': '+r.lines.filter((l)=>!['owner','cfo','person'].includes(l.who)).map((l)=>l.name).join(', ')+'.'),el('details','who-d',[el('summary','',[W.each,ic('chevron-down')]),...rows.filter(Boolean)]));
-  else box.append(...rows.filter(Boolean),el('p','who-b'+(you?' you':''),you?W.you:W[B.who==='person'?B.role||'person':B.who].replace('{d}',day(B.since))));
+  else box.append(...rows.filter(Boolean),el('p','who-b'+(you?' you':''),you?W.you:W[B.at||(B.who==='person'?B.role||'person':B.who)].replace('{d}',day(B.since))));
   return box}
 ${/* at: its place in the column; rest: the closed part at the end of the page. It asks again when the invoice moved. */""}
 async function wsIn(id,at,rest,held,mine){
-  const r=await api('/v1/invoices/'+encodeURIComponent(id)+'/who-said?lang='+(NL?'nl':'en'),{bg:true}).catch(()=>null);if(!r)return;
+  const r=await api('/v1/invoices/'+encodeURIComponent(id)+'/who-said?lang='+(NL?'nl':'en'),{bg:true}).catch(()=>null);
+  ${/* No answer after the invoice moved: the old turn may be over, so the page goes on without the card. */""}
+  if(!r){at.replaceChildren();rest.replaceChildren();at.hidden=true;return}
   const see=r.recorded&&(r.disputed||held),card=wsCard(r,{mine,line:r.agreed&&!see}),to=see?at:rest;
   for(const x of [at,rest])x.replaceChildren(...(x===to?[card]:[]));at.hidden=!see}
 `;

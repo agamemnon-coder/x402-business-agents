@@ -39,8 +39,14 @@ export interface SaidOptions {
   lang: Lang;
   /** The checks' reason in the words the first screen says it in, for these codes. */
   reason(codes: readonly string[]): string;
-  /** In which role a payment was signed at that moment. */
-  signer(at: string): Signer;
+  /** In which role a payment was signed, by the number of the row that says so. */
+  signer(seq: number): Signer;
+  /**
+   * What the invoice is held for as it stands: by code (the findings' codes, and the reason in words), and whether the
+   * Checker's own word is among it. The row of the checks is written once, when the invoice comes in; a copy that arrives
+   * later, a correction, an added supplier or an owner's go-ahead change this and write no such row. Absent: not known.
+   */
+  now?: { codes: readonly string[]; why: string; checker: boolean };
   /** The scan's finding as the invoice carries it: it names the fields that differ. */
   scan?: string;
 }
@@ -55,12 +61,13 @@ const W = {
     not_match: "Not used: it did not match the document.", newer: "Not used: a stronger reader read it again.", stood_in: "Purser's own reader stood in.", took: "This reading was used.",
     read_off: "It read {f} differently.", read_off_own: "It read {f} differently the second time.", off: "It read something else.", off_own: "The two readings were not the same.", and: " and ",
     fields: { vendor: "the supplier", supplier: "the supplier", iban: "the account", account: "the account", total: "the total", amount: "the amount", currency: "the currency", invoice_no: "the invoice number", reference: "the reference", due_date: "the due date", doc_kind: "the kind of document" },
-    nothing: "Nothing found", stop: "Stop",
+    nothing: "Nothing found", stop: "Stop", then: "When it came in: {r} Not any more.",
     pay: "Pay", ask_cfo: "Ask the CFO", hold: "Stop", reject: "Reject", stricter: "Purser's checks were stricter.", decided: "Purser's checks decided.",
     above_alone_limit: "It is above the amount Purser may pay alone.", no_alone_limit: "No limit is set to pay alone, so a person signs.", alone_limit_other_currency: "The limit to pay alone is in another currency.", amount_unreadable: "The amount could not be read.", scan_needs_person: "A person signs a scan.", invalid_action: "It gave no answer that can be followed.",
     account: "Ledger account {a}", own_booking: "Its own booking", by_code: "Purser's code chose it.", refused: "Refused by code, which chose account {a}.", refused_0: "Refused by code.",
     bank_local: "Bank transfer", bank_swift: "International transfer", plan: "Purser used its own plan.", held: "Purser's code held it.",
     corrected: "Corrected", typed: "Filled in", carry_on: "Carry on", ended: "This no longer counts: the invoice changed, or something else came up.", no: "Do not pay", signed: "Signed", not_signed: "Not signed",
+    "proposal.cancelled": "This no longer counts: the payment was cancelled.", "proposal.expired": "This no longer counts: the payment ran out of time.", "proposal.needs_reapproval": "This no longer counts: it needs a new signature.",
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   },
   nl: {
@@ -69,16 +76,19 @@ const W = {
     not_match: "Niet gebruikt: het klopte niet met het document.", newer: "Niet gebruikt: een sterkere lezer las hem opnieuw.", stood_in: "Pursers eigen lezer nam het over.", took: "Deze lezing is gebruikt.",
     read_off: "Die las {f} anders.", read_off_own: "Die las {f} de tweede keer anders.", off: "Die las iets anders.", off_own: "De twee lezingen waren niet gelijk.", and: " en ",
     fields: { vendor: "de leverancier", supplier: "de leverancier", iban: "de rekening", account: "de rekening", total: "het totaal", amount: "het bedrag", currency: "de valuta", invoice_no: "het factuurnummer", reference: "het kenmerk", due_date: "de vervaldatum", doc_kind: "het soort document" },
-    nothing: "Niets gevonden", stop: "Tegenhouden",
+    nothing: "Niets gevonden", stop: "Tegenhouden", then: "Toen hij binnenkwam: {r} Nu niet meer.",
     pay: "Betalen", ask_cfo: "Vraag de CFO", hold: "Tegenhouden", reject: "Afwijzen", stricter: "Controles van Purser waren strenger.", decided: "De controles van Purser beslisten.",
     above_alone_limit: "Het is meer dan Purser zelf mag betalen.", no_alone_limit: "Er is geen limiet om zelf te betalen, dus tekent iemand.", alone_limit_other_currency: "De limiet om zelf te betalen is in een andere valuta.", amount_unreadable: "Het bedrag was niet te lezen.", scan_needs_person: "Bij een scan tekent iemand.", invalid_action: "Het antwoord was niet te volgen.",
     account: "Grootboek {a}", own_booking: "Zijn eigen boeking", by_code: "Pursers code koos die.", refused: "Geweigerd door code, die rekening {a} koos.", refused_0: "Geweigerd door code.",
     bank_local: "Bankoverschrijving", bank_swift: "Overschrijving naar het buitenland", plan: "Purser gebruikte zijn eigen plan.", held: "Pursers code hield het tegen.",
     corrected: "Verbeterd", typed: "Ingevuld", carry_on: "Doorgaan", ended: "Dit telt niet meer: de factuur veranderde, of er kwam iets anders op.", no: "Niet betalen", signed: "Getekend", not_signed: "Niet getekend",
+    "proposal.cancelled": "Dit telt niet meer: de betaling is geannuleerd.", "proposal.expired": "Dit telt niet meer: de tijd voor deze betaling is om.", "proposal.needs_reapproval": "Dit telt niet meer: er is een nieuwe handtekening nodig.",
     months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
   },
 } as const;
 type Field = keyof (typeof W)["en"]["fields"];
+/** What ends a signature before the payment ran (src/policy/approvals.ts). */
+const ENDS = ["proposal.cancelled", "proposal.expired", "proposal.needs_reapproval"] as const;
 const LIMITS = ["above_alone_limit", "no_alone_limit", "alone_limit_other_currency", "amount_unreadable", "scan_needs_person", "invalid_action"] as const;
 
 /** The fields a scan's finding says were read differently (src/ap/scan.ts scanFinding): only names Purser itself has for them. */
@@ -135,9 +145,14 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   }
 
   // ── Purser's checks, and the three agents ──
-  const held = checks && failed.length ? stop(o.reason(failed)) : "";
-  if (checks) put("checks", checks, held ? { verdict: "stop", word: w.stop, says: held, rule: failed.join(", ") } : { verdict: "nothing", word: w.nothing });
-  /** Why code was stricter, in plain words; not said again when the line of the checks says that very sentence. */
+  // What holds it now goes before what the row of its arrival says; where that is over, the row is told as of then.
+  const now = o.now?.codes ?? failed, told = now.length ? now : failed, held = checks && told.length ? stop(now.length && o.now ? o.now.why : o.reason(told)) : "";
+  if (checks) {
+    // Held for something new: it stands where the log says the invoice was held, where it says so.
+    const later = now.some((x) => !failed.includes(x)) ? all("ap.status").filter((e) => e.seq > checks.seq && ["blocked", "needs_review", "needs_vendor"].includes(text(e.fields["status"]))).at(-1) : undefined;
+    put("checks", later ?? checks, !held ? { verdict: "nothing", word: w.nothing } : { verdict: "stop", word: w.stop, rule: told.join(", "), ...(now.length ? { says: held } : { used: false, says: w.then.replace("{r}", held) }) });
+  }
+  /** Why code was stricter, in plain words; not said again when the line of the checks says it. */
   const why = (rule: string) => ((LIMITS as readonly string[]).includes(rule) ? w[rule as (typeof LIMITS)[number]] : stop(o.reason([rule])));
   /** The last word of an agent, and how often it was asked: an answer that was used again carries the same request. */
   const agent = (name: string): { e: EngineEvent; times?: number } | null => {
@@ -146,11 +161,14 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   };
   const c = agent("ap.checker_decided");
   if (c) {
+    // What it said against the invoice stands through a later answer, and through none (src/ap/checkerAgent.ts standingWords, lastChecked).
+    const own = all("ap.checker_decided").filter((e) => e.fields["source"] !== "fallback"), against = own.filter((e) => ["hold", "reject"].includes(text(e.fields["action"])) || e.fields["overridden_by"] === "invalid_action").at(-1);
+    if (against && (o.now?.checker || against === own.at(-1))) c.e = against;
     const f = c.e.fields, action = text(f["action"]), rule = text(f["overridden_by"]), t = c.times ? { times: c.times } : {};
     if (f["source"] === "fallback") put("checker", c.e, { verdict: "no_answer", word: w.no_answer, used: false, says: w.decided, ...t });
     else if (["pay", "ask_cfo", "hold", "reject"].includes(action) || f["overridden"] === true) {
       const known = action as "pay" | "ask_cfo" | "hold" | "reject", said = text(f["reason"]);
-      put("checker", c.e, { verdict: action || "none", word: w[known] ?? w.no_answer, ...(said ? { own_words: said } : {}), ...(f["overridden"] === true ? { used: false, overruled_by: "checks" as const, says: rule && why(rule) !== held ? `${w.stricter} ${why(rule)}` : w.stricter, ...(rule ? { rule } : {}) } : {}), ...t });
+      put("checker", c.e, { verdict: action || "none", word: w[known] ?? w.no_answer, ...(said ? { own_words: said } : {}), ...(f["overridden"] === true ? { used: false, overruled_by: "checks" as const, says: rule && !told.includes(rule) && why(rule) !== held ? `${w.stricter} ${why(rule)}` : w.stricter, ...(rule ? { rule } : {}) } : {}), ...t });
     }
   }
   const k = agent("ap.coded");
@@ -174,9 +192,13 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   act("person", fixed, "corrected", fixed?.fields["typed"] === true ? w.typed : w.corrected);
   // Only an owner can end a hold, with their passkey (POST /v1/engine/invoices/{id}/hold-cleared).
   act("owner", go, "carry_on", w.carry_on, over ? { used: false, says: w.ended } : {});
-  act("person", last("ap.do_not_pay") ?? all("ap.status").filter((e) => e.fields["status"] === "rejected" && e.actor === "human").at(-1), "no", w.no);
+  // A no to its payment moves the invoice too: one act, told by its own row below.
+  act("person", last("ap.do_not_pay") ?? (last("proposal.rejected") ? [] : all("ap.status")).filter((e) => e.fields["status"] === "rejected" && e.actor === "human").at(-1), "no", w.no);
   const decided = E.filter((e) => e.event === "proposal.approved" || e.event === "proposal.rejected").at(-1);
-  if (decided) act(o.signer(decided.ts), decided, decided.event === "proposal.approved" ? "signed" : "not_signed", decided.event === "proposal.approved" ? w.signed : w.not_signed);
+  if (decided) {
+    const yes = decided.event === "proposal.approved", end = yes && ENDS.findLast((x) => all(x).some((e) => e.seq > decided.seq));
+    act(o.signer(decided.seq), decided, yes ? "signed" : "not_signed", yes ? w.signed : w.not_signed, end ? { used: false, says: w[end] } : {});
+  }
   people.sort((a, b) => a.seq - b.seq);
   lines.push(...people.slice(-Math.max(1, SAID_MAX - lines.length)));
 

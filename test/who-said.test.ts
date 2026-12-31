@@ -9,9 +9,11 @@ import { SAID_MAX, scanDiffers, whoSaid, type WhoSaid } from "../src/ui/whoSaid.
 const SHA = "ab".repeat(32), D = SHA.slice(0, 16), ID = "AP-0007", PID = "P-0042";
 type Row = [event: string, subject: string, payload: unknown, actor?: string];
 const reason = (lang: "en" | "nl") => (codes: readonly string[]) => (TODAY_WORDS[lang] as unknown as Record<string, string>)[heldReason({ findings: codes.map((code) => ({ code })) }).key]!;
-const say = (rows: readonly Row[], o: { lang?: "en" | "nl"; differ?: string; role?: "owner" | "cfo" | "person" } = {}): WhoSaid =>
+/** The invoice as it stands now: what holds it, as code and as the Checker found it (absent: not known). */
+const nowOf = (lang: "en" | "nl", held?: readonly string[]) => (held ? { now: { codes: held.filter((c) => !c.startsWith("checker_")), why: reason(lang)(held.filter((c) => !c.startsWith("checker_"))), checker: held.some((c) => c.startsWith("checker_")) } } : {});
+const say = (rows: readonly Row[], o: { lang?: "en" | "nl"; differ?: string; role?: "owner" | "cfo" | "person"; held?: readonly string[] } = {}): WhoSaid =>
   whoSaid(rows.map(([event, subject, payload, actor = "system"], i) => publicEvent({ seq: i + 1, ts: `2026-11-08T10:00:${String(i).padStart(2, "0")}Z`, actor, event, subject, payload_json: JSON.stringify(payload) })),
-    { lang: o.lang ?? "en", reason: reason(o.lang ?? "en"), signer: () => o.role ?? "owner", ...(o.differ === undefined ? {} : { scan: o.differ }) });
+    { lang: o.lang ?? "en", reason: reason(o.lang ?? "en"), signer: () => o.role ?? "owner", ...nowOf(o.lang ?? "en", o.held), ...(o.differ === undefined ? {} : { scan: o.differ }) });
 const who = (r: WhoSaid) => r.lines.map((l) => l.who), of = (r: WhoSaid, w: string) => r.lines.find((l) => l.who === w)!;
 
 const READ = { model: "claude-haiku-5-5", request_id: "req_1", output: { vendor: "Bergtex", invoice_no: "B-1", total: "100.00", iban: "DE89370400440532013000" } };
@@ -183,5 +185,65 @@ describe("what it says, in both languages", () => {
   });
   it("no long dash, no word for Purser it may not have, in any sentence", () => {
     for (const lang of ["en", "nl"] as const) expect(JSON.stringify(say(FULL, { lang }))).not.toMatch(/[–—]/);
+  });
+});
+
+describe("the invoice moved on after its first check", () => {
+  const came = (failed: string[], checker: object = {}): Row[] => [FULL[0]!, ["ap.checks", SHA, { failed, passed: [], noted: [] }], ["ap.checker_decided", ID, decided(checker), "checker"]];
+  it("held later for something the first check did not find: never 'nothing found' beside it, and it stands where it happened", () => {
+    const rows: Row[] = [...came([]), ["ap.status", ID, { from: "ready", to: "blocked" }]];
+    const r = say(rows, { held: ["sandbox_real_iban"] });
+    expect(who(r)).toEqual(["reader", "checker", "checks"]);
+    expect(of(r, "checks")).toMatchObject({ verdict: "stop", word: "Stop", used: true, says: "A pilot never pays a real bank account.", rule: "sandbox_real_iban", at: "2026-11-08T10:00:03Z" });
+    expect(r.agreed).toBe(false);
+    // No row says when: the word is still the one of now.
+    expect(of(say(came([]), { held: ["duplicate"] }), "checks")).toMatchObject({ verdict: "stop", used: true });
+    expect(of(say(came(["sum_mismatch"]), { held: ["corrected"] }), "checks")).toMatchObject({ verdict: "stop", used: true, rule: "corrected", says: "A person changed what was read: compare it with the document." });
+  });
+  it("what held it when it came in holds it no more: said as then, not in force, and nobody is called overruled", () => {
+    const r = say([...came(["new_supplier"]), ["ap.status", ID, { from: "needs_vendor", to: "ready" }]], { held: [] }), l = of(r, "checks");
+    expect(l).toMatchObject({ verdict: "stop", used: false, says: "When it came in: New supplier: check who they are first. Not any more." });
+    expect(l.overruled_by).toBeUndefined();
+    expect(r).toMatchObject({ disputed: false, agreed: false });
+    expect(of(say(came(["new_supplier"]), { held: [], lang: "nl" }), "checks").says).toMatch(/^Toen hij binnenkwam: .+\. Nu niet meer\.$/);
+  });
+  it("still held for what it was held for: as before, once", () => {
+    expect(say(came(["bank_details_changed"]), { held: ["bank_details_changed"] })).toEqual(say(came(["bank_details_changed"])));
+    expect(of(say(came([]), { held: [] }), "checks")).toMatchObject({ verdict: "nothing", used: true });
+  });
+  it("no row of the checks: no line of theirs, whatever holds it now", () => {
+    expect(who(say([FULL[0]!], { held: ["duplicate"] }))).toEqual(["reader"]);
+  });
+  const asked = (p: object): Row => ["ap.checker_decided", ID, decided(p), "checker"], silent: Row = ["ap.checker_decided", ID, { source: "fallback", action: "pay", overridden: false }, "checker"];
+  it("the Checker's hold stands through a later 'pay' of its own, for as long as it holds the invoice", () => {
+    const rows = [...came([], { action: "hold", outcome: "hold", reason: "The delivery is not known.", request_ids: ["a"] }), asked({ request_ids: ["b"] })];
+    const r = say(rows, { held: ["checker_hold"] });
+    expect(of(r, "checker")).toMatchObject({ verdict: "hold", used: true, own_words: "The delivery is not known.", times: 2 });
+    expect(of(r, "checks").verdict).toBe("nothing");
+    expect(r.agreed).toBe(false);
+    // Ended: its supplier was added and it was asked again. Then its newest word is its word.
+    expect(of(say(rows, { held: [] }), "checker").verdict).toBe("pay");
+  });
+  it("no answer the second time never takes the place of its own stop", () => {
+    for (const action of ["hold", "reject"]) for (const held of [["checker_hold"], undefined]) {
+      expect(of(say([...came([], { action, outcome: "hold" }), silent], held ? { held } : {}), "checker")).toMatchObject({ verdict: action, used: true });
+    }
+    expect(of(say([...came([]), silent]), "checker")).toMatchObject({ verdict: "no_answer" });
+  });
+  it("a signature that ended no longer counts, and says why", () => {
+    const signed: Row = ["proposal.approved", PID, { method: "passkey" }, "human"];
+    for (const [event, says] of [["proposal.cancelled", /cancelled/], ["proposal.expired", /ran out of time/], ["proposal.needs_reapproval", /new signature/]] as const) {
+      const r = say([signed, [event, PID, { by: "Viewer Someone" }, "human"]], { role: "cfo" });
+      expect(r.lines).toMatchObject([{ who: "cfo", verdict: "signed", used: false }]);
+      expect(r.lines[0]!.says).toMatch(says); expect(r.lines[0]!.overruled_by).toBeUndefined();
+      expect(JSON.stringify(r)).not.toContain("Someone");
+    }
+    expect(say([["proposal.expired", PID, {}]]).lines).toEqual([]);
+    expect(say([["proposal.cancelled", PID, {}], signed]).lines).toMatchObject([{ verdict: "signed", used: true }]);
+  });
+  it("one no of the approver is one act", () => {
+    const no: Row = ["proposal.rejected", PID, { method: "passkey" }, "human"], moved: Row = ["ap.status", ID, { from: "waiting_cfo", to: "rejected" }, "human"];
+    expect(say([no, moved], { role: "cfo" }).lines).toMatchObject([{ who: "cfo", verdict: "not_signed" }]);
+    expect(say([moved]).lines).toMatchObject([{ who: "person", verdict: "no" }]);
   });
 });

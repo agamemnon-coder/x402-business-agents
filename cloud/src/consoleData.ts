@@ -72,11 +72,12 @@ const MONTH_LIST = 10;
  */
 function monthOf(audit: readonly Audit[], invoices: readonly { id: string; vendor: string }[], month: string): Json | null {
   const byDoc = new Map<string, string>(), vendor = new Map(invoices.map((i) => [i.id, i.vendor])), kinds = { again: [] as string[], differed: [] as string[], stricter: [] as string[], own_plan: [] as string[] };
-  for (const r of audit) if (r.event === "ap.received" && r.subject) { const d = payload(r)["doc_sha256"]; if (typeof d === "string") byDoc.set(d, r.subject); }
+  for (const r of audit) if (r.event === "ap.received" && r.subject) { const d = payload(r)["doc_sha256"]; if (typeof d === "string") { byDoc.set(d, r.subject); byDoc.set(d.slice(0, 16), r.subject); } }
   for (const r of audit) {
     if (!r.ts.startsWith(month)) continue;
     const s = r.subject ?? "", put = (k: keyof typeof kinds, id: string | undefined) => { if (id && vendor.has(id)) kinds[k].push(id); };
-    if (r.event === "ap.reading_escalated") put("again", byDoc.get(s));
+    // Written once the stronger model answered: that it was asked (ap.reading_escalated) is no reading yet.
+    if (s.startsWith("ap.reread:") && READING.exec(r.event)?.[1] === "read") put("again", byDoc.get(s.slice(10)));
     else if (r.event === "ap.scan_second_read") { const p = payload(r); if (p["agreed"] === false && typeof p["model"] === "string" && Array.isArray(p["differ"]) && (p["differ"] as unknown[]).some((d) => d !== "second_reader_answer" && d !== "second_reader_model")) put("differed", byDoc.get(s)); }
     else if (r.event === "ap.checker_decided") { const p = payload(r); if (p["source"] === "claude" && p["overridden"] === true && p["reused"] !== true) put("stricter", s); }
     else if (r.event === "ap.payer_proposed") { const p = payload(r); if (p["source"] === "claude" && (p["overridden"] === true || p["plan_stands"] === true)) put("own_plan", s); }

@@ -31,11 +31,23 @@ It is reading only. No model writes it, nothing in the engine reads it, and ther
 | `ap.received`, `ap.checker_decided`, `ap.coded`, `ap.payer_proposed`, `ap.corrected`, `ap.hold_cleared`, `ap.do_not_pay`, `ap.status` | the invoice |
 | `ap.checks`, `ap.reading_escalated`, `ap.reading_not_used` | the document's SHA-256 |
 | `claude.read`, `claude.fallback` (and the same of another reader) | `ap.read:`, `ap.reread:`, `ap.scan:forward:`, `ap.scan:reverse:` or `ap.scan:second:` with the first 16 of that SHA-256 |
-| `proposal.approved`, `proposal.rejected` | the payment's proposal |
+| `proposal.approved`, `proposal.rejected`, `proposal.cancelled`, `proposal.expired`, `proposal.needs_reapproval` | the payment's proposal |
+
+Two lines do not rest on their row alone, because the invoice moves on and no such row is written again:
+
+- **Purser's checks.** `ap.checks` is written when the invoice comes in. A copy that arrives later, a correction, an added
+  supplier or an owner's go-ahead changes what holds it. So the line says what holds the invoice now, from the invoice's own
+  findings. When nothing of the first check holds it any more, the line says what it was "when it came in", struck through.
+  "Nothing found" never stands beside a finding of code that holds the invoice.
+- **The Checker.** Its own stop stands for as long as it is on the invoice, also when it was asked again and said pay, or gave no
+  answer. The line shows that stop.
+
+A signature that was cancelled, ran out of time or needs a new one is struck through too, and says which.
 
 The last line, `ball`, comes from the invoice as it stands: held is a person's, held with an open question to the supplier is the
 supplier's, waiting for a signature is the CFO's (or an owner's in a company with no CFO), signed and on its way is Purser's, and
-paid or refused is nobody's.
+paid or refused is nobody's. Where the company pays from its own bank, Purser sends nothing: after the signature a person uploads
+the file, once that bank has the payment it is nobody's turn (`at: "bank"`), and once it is booked it is done.
 
 ## The answer
 
@@ -48,6 +60,8 @@ question was asked more than once. `agreed` and `disputed` say in one word how i
 - An invoice that a company's own runner sent, or one from before these events, has fewer lines, or none.
 - With another reader than Claude (the sandbox on Azure) the Checker, the Coder and the Payer do not run, so they have no line.
 - The Coder's line does not say when a booking was remembered from an earlier one: that is not on the list of what may be shown.
-- Whether a payment was signed by the CFO or by an owner is told from the people the company has. Where that is not clear, the line says "a person".
+- Whether the CFO or an owner signed is told only where it is certain: the row names the key's person, one person of the company has
+  that name, and got no other role since. The name is compared on the server and is not in the answer. In every other case, such as
+  an approval on a company's own runner, the line says "a person".
 
-Tests: `test/who-said.test.ts`, `test/who-said-cloud.test.ts`, `test/browser/who-said.check.ts`.
+Tests: `test/who-said.test.ts`, `test/who-said-cloud.test.ts`, `test/who-said-moved.test.ts`, `test/browser/who-said.check.ts`.

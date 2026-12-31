@@ -24,6 +24,8 @@ const stopped = await w.bring({ ...(await paper({ seed: "said-1", trap: "changed
 const fine = await paper({ seed: "said-2", one: "big" }), agreed = await w.bring(fine); await w.pay(agreed, fine);
 const re = { ...(await paper({ seed: "said-3", one: "big" })), first: { total: "1.00" }, pay: { day: later } }, reread = await w.bring(re); await w.pay(reread, re);
 const scan = await w.bring({ text: billText("BTX-2026-77", { net: 21_300 }), scan: true, second: { amount: "263.47" } });
+// Ready when it came in, and held since: another supplier's bill with the same number and total came in after it.
+const copied = await w.bring({ text: billText("BTX-2026-78", { net: 41_300 }) }); await w.bring({ text: billText("BTX-2026-78", { net: 41_300, vendor: "Mirror Cloth GmbH", iban: "DE02 1203 0000 0000 2020 51" }) });
 
 const PORT = 9000 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
 c.env.origin = ORIGIN; c.env.rpId = "localhost";
@@ -77,6 +79,9 @@ for (const [lang, scheme, width] of SEEN) {
   // 3. A reading that was done again and a plan that was not used; a scan two readers read differently.
   await open(`invoices/${reread}`, ".who-at .whos"); ok((await p.locator(".who-at s").count()) === 2, `${at}: a refused reading and a plan that was not used are both struck through`); await narrow("the invoice read twice"); await shot("3-again", ".who-at", "center");
   await open(`invoices/${scan}`, ".who-at .whos"); await narrow("the scan"); await shot("3-scan", ".who-at", "center");
+
+  await open(`invoices/${copied}`, ".who-at .whos"); const now = await words(".who-at .who-no");
+  ok(/^(?:Purser's checksStop|Controles van PurserTegenhouden)/.test(now) && !/Nothing found|Niets gevonden/.test(await words(".who-at")), `${at}: held since it came in, and the checks say so (${now})`); await narrow("the copied invoice"); await shot("3-later", ".who-at", "center");
 
   // 4. The Agents page: who really works here, by name, and how often they did not agree.
   await open("agents", ".rg-page"); const lines = await p.$$eval(".rg-page > .rg-lines li b", (l) => l.map((x) => x.textContent!));
