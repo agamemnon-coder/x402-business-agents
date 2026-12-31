@@ -13,14 +13,14 @@ import { companyHasCfo, type Caller } from "./auth.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { ON_ITS_WAY, standsOf } from "./portalHome.js";
-import { askedTurns } from "./questions.js";
+import { askedTurn } from "./questions.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface WhoSaidCtx { db: TenantDb | null; now: Date; url: URL; params: string[]; caller: Caller | null; env: { sql: Sql; engine?: (tenantId: string) => Pick<EngineApi, "invoice" | "invoices"> } }
 
 /** Who has to do something now. `role`: which person, where that is known. `since`: when the supplier was asked. `at`: the company's own bank has the payment and has not booked it yet. */
-export interface Ball { who: "purser" | "person" | "supplier" | "nobody"; role?: "owner" | "cfo"; since?: string; at?: "bank" }
+export interface Ball { who: "purser" | "person" | "supplier" | "nobody" | "unknown"; role?: "owner" | "cfo"; since?: string; at?: "bank" }
 export type WhoSaidAnswer = WhoSaid & { ball: Ball };
 
 /** The most rows of the log one answer reads: the last ones. */
@@ -75,7 +75,8 @@ async function ballOf(c: WhoSaidCtx, i: { id: string; status: string; body: Reco
   if (DONE.has(i.status) || i.body["credit_accepted_at"] || (credit && typeof credit === "object" && (credit as { accepted?: unknown }).accepted)) return { who: "nobody" };
   const signs = async (): Promise<Ball> => ({ who: "person", role: await companyHasCfo(c.env.sql, c.caller!.tenantId) ? "cfo" : "owner" });
   if (HELD.has(i.status)) {
-    const asked = (await askedTurns(db, c.env.engine?.(c.caller!.tenantId), c.now)).get(i.id);
+    const asked = await askedTurn(db, c.env.engine?.(c.caller!.tenantId), c.now, i.id);
+    if (asked === "unknown") return { who: "unknown" };
     if (asked?.turn === "supplier") return { who: "supplier", since: asked.since };
     // It takes the place of one that was refused: only an owner ends that, with the passkey.
     return heldReason({ ...i.body, id: i.id, status: i.status, findings: findingsOf(i.body) ?? [] } as HeldInvoice).key === "w_instead" ? { who: "person", role: "owner" } : { who: "person" };
@@ -99,7 +100,7 @@ async function ballOf(c: WhoSaidCtx, i: { id: string; status: string; body: Reco
 export interface WhoSaidRoute<C> { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }
 export function whoSaidRoutes<C extends WhoSaidCtx>(kit: { json(status: number, body: unknown): Response }): WhoSaidRoute<C>[] {
   return [
-    { method: "GET", path: "/v1/invoices/{id}/who-said", need: "read", summary: "What each agent, Purser's checks and a person said of one invoice, from the company's own log: { recorded (false: the log holds none of it), agreed (every voice said yes), disputed (something was overruled, or two readings differed), lines: [{ who, verdict, name and word (the same in words, in the language of ?lang=en or nl), says, used (false: it did not count), overruled_by, rule, own_words (a model's own reason, as data), times (when it was asked more than once), at }], ball: { who: purser, person, supplier or nobody, role, since, at (bank: the company's own bank has the payment) } (who has to do something now) }. People stand by their role, never by name. It only reads.",
+    { method: "GET", path: "/v1/invoices/{id}/who-said", need: "read", summary: "What each agent, Purser's checks and a person said of one invoice, from the company's own log: { recorded (false: the log holds none of it), agreed (every voice said yes), disputed (something was overruled, or two readings differed), lines: [{ who, verdict, name and word (the same in words, in the language of ?lang=en or nl), says, used (false: it did not count), overruled_by, rule, own_words (a model's own reason, as data), times (when it was asked more than once), at }], ball: { who: purser, person, supplier, nobody, or unknown (the engine did not say in time), role, since, at (bank: the company's own bank has the payment) } (who has to do something now) }. People stand by their role, never by name. It only reads.",
       run: async (c) => {
         const id = c.params[0]!, db = c.db!, row = await db.one<{ id: string; status: string; body_json: string }>("invoices", { id }), there = row ? null : await c.env.engine?.(c.caller!.tenantId).invoice(id) ?? null;
         if (!row && !there) return kit.json(404, { error: "no such invoice in this company", code: "not_found" });

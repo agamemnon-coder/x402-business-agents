@@ -95,7 +95,7 @@ export const HELD_FIRST = ["lookalike_vendor", "bank_details_changed", "possible
 /** What every first bill of a supplier says, every own bill in a pilot, and every file a flow, or a pile out of Office, handed in: named only when nothing else is found. */
 export const HELD_LAST = ["new_supplier", "sandbox_real_iban", "came_by_flow", "came_unseen", "cleared_by_person"] as const;
 
-export interface HeldInvoice { id?: string; status?: string; doc_kind?: string; credit_note?: unknown; findings?: { code: string; level?: string; of?: string; detail?: string; message?: string; earlier?: { id: string }; cleared?: unknown; signals?: { code: string }[] }[] }
+export interface HeldInvoice { id?: string; status?: string; doc_kind?: string; credit_note?: unknown; findings?: { code: string; level?: string; of?: string; replaced_by?: string; earlier?: { id: string }; cleared?: unknown; signals?: { code: string }[] }[] }
 /** Why an invoice is held: its most serious finding as a key of TODAY_WORDS, and the invoice it is about. The page's heldKey (TODAY_JS) is the same rule, held to it by test/held-reason-order.test.ts. */
 export function heldReason(i: HeldInvoice): { key: string; of: string } {
   // What an owner carried on over is decided: named only by who did, and only when nothing else is there.
@@ -106,7 +106,7 @@ export function heldReason(i: HeldInvoice): { key: string; of: string } {
   const code = HELD_FIRST.find((c) => codes.has(c)) ?? all.find((f) => !(HELD_LAST as readonly string[]).includes(f.code))?.code ?? HELD_LAST.find((c) => codes.has(c));
   if (!code) return { key: i.status === "needs_vendor" ? "w_new" : "w_person", of };
   // A person took it in the place of one they refused (./consoleQuestion.ts): then it is not said that somebody refused this one.
-  const instead = code === "rejected_before" && every.find((f) => f.code === code && (f.detail ?? f.message ?? "").includes(`replaced by ${i.id})`));
+  const instead = code === "rejected_before" && every.find((f) => f.code === code && !!i.id && f.replaced_by === i.id);
   if (instead) return { key: "w_instead", of: instead.of ?? instead.earlier?.id ?? "" };
   return { key: code === "reminder" && of ? "w_remind" : WHY[code] ?? "w_person", of };
 }
@@ -138,7 +138,7 @@ function heldOf(i){const own=ownSays(i),ow=own==='check'?'w_own_check':own&&i.ow
   if(isCn(i))codes.add('credit_note');if(every.some((f)=>f.code==='reminder'))codes.add('reminder');
   const code=TD_FIRST.find((c)=>codes.has(c))||(all.find((f)=>!TD_LAST.includes(f.code))||{}).code||TD_LAST.find((c)=>codes.has(c));
   if(!code)return {key:i.status==='needs_vendor'?'w_new':'w_person',of};
-  const inst=code==='rejected_before'&&every.find((f)=>f.code===code&&(f.detail||f.message||'').includes('replaced by '+i.id+')'));if(inst)return {key:'w_instead',of:inst.of||(inst.earlier||{}).id||''};
+  const inst=code==='rejected_before'&&every.find((f)=>f.code===code&&i.id&&f.replaced_by===i.id);if(inst)return {key:'w_instead',of:inst.of||(inst.earlier||{}).id||''};
   return {key:code==='reminder'&&of?'w_remind':TD_WHY[code]||'w_person',of}}
 const heldKey=(i)=>heldOf(i).key;
 ${/* A credit note a person accepted: it is in the books and waits for nobody, whatever its checks said (src/ap/credits.ts). Pure. */""}

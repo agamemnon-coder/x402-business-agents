@@ -195,7 +195,7 @@ describe("why it is held, as something to look at", () => {
     expect(why([{ code: "overdue", level: "warn" }, { code: "sum_mismatch", level: "block", cleared: "by an owner" }])).toBeNull();
   });
   it("the corrected one that takes the place of a refused one says that, in Teams as on the web", () => {
-    const f = [{ code: "rejected_before", level: "review", of: "AP-0001", detail: "AP-0001, invoice 1 from V, was rejected by a person (rejected on the payables page: replaced by AP-0003); a person decides whether this copy is any different" }], says = (id: string) => reasonOf(heldOf(row, { id, findings: f, reading: {} }), "en");
+    const f = [{ code: "rejected_before", level: "review", of: "AP-0001", replaced_by: "AP-0003", detail: "AP-0001, invoice 1 from V, was rejected by a person (rejected on the payables page: replaced by AP-0003); a person decides whether this copy is any different" }], says = (id: string) => reasonOf(heldOf(row, { id, findings: f, reading: {} }), "en");
     expect(says("AP-0003")).toMatchObject({ why: "Takes the place of AP-0001: an owner checks it.", kind: "copy", of: "AP-0001" }); expect(says("AP-0004")!.why).toBe("Someone said no to this bill before.");
   });
   it("a check that passed when it came in is not named where a finding stands on the same thing now", () => {

@@ -486,6 +486,8 @@ export const CONFIRMATION_SILENT = "whether an alert channel was told what was s
 export interface FindingView {
   level: string; code: string; message: string;
   twin_of?: string;
+  /** rejected_before: the invoice a person took in the place of the refused one (src/ap/checkerCore.ts Finding). */
+  replaced_by?: string;
   /** An owner looked at this one and carried on (src/ap/holdClearance.ts): it stands as a note. */
   cleared?: true;
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
@@ -1461,6 +1463,7 @@ export class EngineHost {
   private findingView(f: ApInvoiceRow["findings"][number]): FindingView {
     const out: FindingView = { level: f.level, code: f.code, message: f.detail };
     if (f.twin_of) out.twin_of = f.twin_of;
+    if (f.replaced_by) out.replaced_by = f.replaced_by;
     if (f.cleared) out.cleared = true;
     if (f.signals?.length) out.signals = f.signals.map((x) => ({ ...x }));
     const id = f.of ?? f.twin_of;

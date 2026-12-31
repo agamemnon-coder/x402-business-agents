@@ -35,14 +35,29 @@ describe("what is never in 'pay now'", () => {
 });
 
 describe("what gets no tick", () => {
-  it("a ready one that a check noted something about, or whose payment may be out already", () => {
-    const l = at("2026-11-13", FRIDAY, inv("FINE", { findings: [{ level: "info", code: "bank_on_file" }] }), inv("NOTED", { findings: [{ level: "warn", code: "overdue" }] }), inv("OUT", { uncertain: true }), inv("LINE", { unmatched_lines: [{}] }), inv("TWIN", { same_invoice: { held: true } }), inv("DEBIT", { debit_hold: { notice: "n" } }));
-    expect(l.now.map((r) => [r.id, r.tick])).toEqual([["DEBIT", false], ["FINE", true], ["LINE", false], ["NOTED", false], ["OUT", false], ["TWIN", false]]);
+  it("a ready one that a check noted something about", () => {
+    const l = at("2026-11-13", FRIDAY, inv("FINE", { findings: [{ level: "info", code: "bank_on_file" }] }), inv("NOTED", { findings: [{ level: "warn", code: "overdue" }] }), inv("TWIN", { same_invoice: { held: true } }), inv("DEBIT", { debit_hold: { notice: "n" } }));
+    expect(l.now.map((r) => [r.id, r.tick])).toEqual([["DEBIT", false], ["FINE", true], ["NOTED", false], ["TWIN", false]]);
   });
 
   it("what an owner carried on over is decided and has its tick; another note beside it takes the tick away again", () => {
     const over = [{ level: "warn", code: "rejected_before", cleared: true }, { level: "warn", code: "cleared_by_person" }];
     expect(at("2026-11-13", FRIDAY, inv("OVER", { findings: over }), inv("ALSO", { findings: [...over, { level: "warn", code: "unusual_amount" }] })).now.map((r) => [r.id, r.tick])).toEqual([["ALSO", false], ["OVER", true]]);
+  });
+
+  it("one of which a payment may be out is in a group of its own: not to pay now, not waiting, in no total, and never 'nothing is due'", () => {
+    const l = at("2026-11-13", FRIDAY, inv("OUT", { uncertain: true, due_date: "2027-02-01" }), inv("LINE", { unmatched_lines: [{}] }), inv("FINE"));
+    expect([ids(l.maybe), ids(l.now), ids(l.later), l.totals]).toEqual([["LINE", "OUT"], ["FINE"], [], [{ currency: "EUR", total: "100.00" }]]);
+    expect(at("2026-11-13", FRIDAY, inv("OUT", { uncertain: true, due_date: "2027-02-01" })).quiet).toBe(false);
+  });
+
+  it("nothing is due only when no last bank day falls in the days it looks at, whatever the due date says", () => {
+    // Friday 13 November 2026: what is due on Saturday the 21st has to leave on Friday the 20th, the seventh day.
+    const waits = (due: string) => inv("W", { status: "waiting_cfo", due_date: due });
+    expect([at("2026-11-13", null, waits("2026-11-21")).quiet, at("2026-11-13", null, waits("2026-11-22")).quiet, at("2026-11-13", null, waits("2026-11-23")).quiet]).toEqual([false, false, true]);
+    expect(at("2026-11-13", null, inv("R", { due_date: "2026-11-22" })).quiet).toBe(false);
+    // With a fixed day: due on Christmas Saturday, it has to leave on the 24th, which is the payment day itself.
+    expect(at("2026-12-18", 4, waits("2026-12-26")).quiet).toBe(true); expect(at("2026-12-18", 5, waits("2026-12-23")).quiet).toBe(false);
   });
 
   it("a stopped one whose supplier has to answer is not one to look at first, and then it is never said that nothing is due", () => {
@@ -132,7 +147,7 @@ describe("the order and the totals", () => {
 describe("whether nothing is due", () => {
   const quiet = (weekday: number | null, ...xs: PaydayInvoice[]) => at("2026-11-13", weekday, ...xs).quiet;
   it("not while anything open is due in those seven days, the seventh included, whatever its state; a day nobody read is not known", () => {
-    expect([quiet(null), quiet(null, inv("A", { due_date: "2026-11-21" }))]).toEqual([true, true]);
+    expect([quiet(null), quiet(null, inv("A", { due_date: "2026-11-23" }))]).toEqual([true, true]);
     for (const due of ["2026-11-20", "2026-11-13", "2026-11-01", ""]) for (const status of ["ready", "waiting_cfo", "needs_review", "blocked"]) expect(quiet(null, inv("A", { due_date: due, status })), `${due} ${status}`).toBe(false);
     expect(quiet(null, inv("OWN", { own_bank: { state: "filed" }, due_date: "2026-11-16" }))).toBe(false);
     expect(quiet(null, inv("HELD", { status: "needs_review", due_date: "2026-12-30" })), "a stopped one, due later").toBe(false);

@@ -60,6 +60,8 @@ export interface Finding {
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
   /** duplicate, possible_duplicate, rejected_before and negotiated_before: the earlier invoice it matches (14 Nov: /try shows it side by side). */
   of?: string;
+  /** rejected_before only: the invoice a person took in the place of the one they refused, out of their own recorded reason alone: never read back out of `detail`, which holds a supplier's words. */
+  replaced_by?: string;
   /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
   payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
@@ -682,8 +684,8 @@ function examine(c: InvoiceCase): Examined {
         .filter((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       const rejected = refused.find(sameParty) ?? refused.find(maybeParty);
       if (rejected) {
-        const why = rejected.rejectedWhy;
-        f.push({ code: "rejected_before", level: "review", of: rejected.id, detail: `${rejected.id}, invoice ${rejected.invoiceNo} from ${rejected.vendor}, was rejected by a person${why ? ` (${why})` : ""}${maybeParty(rejected) ? "; what was read of it cannot be opened now, so its account could not be compared with this one's" : ""}; a person decides whether this copy is any different` });
+        const why = rejected.rejectedWhy, by = /^rejected on the payables page: replaced by (AP-\d{1,12})$/.exec(why ?? "")?.[1];
+        f.push({ code: "rejected_before", level: "review", of: rejected.id, ...(by ? { replaced_by: by } : {}), detail: `${rejected.id}, invoice ${rejected.invoiceNo} from ${rejected.vendor}, was rejected by a person${why ? ` (${why})` : ""}${maybeParty(rejected) ? "; what was read of it cannot be opened now, so its account could not be compared with this one's" : ""}; a person decides whether this copy is any different` });
       }
     }
     // The bill as issued of an invoice agreed by negotiation, from the same supplier (red team round 2, finding D: on /try it

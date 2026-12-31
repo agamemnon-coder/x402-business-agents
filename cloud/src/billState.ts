@@ -89,6 +89,13 @@ export async function withUnsettled<T extends { id: string }>(db: TenantDb, item
   return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u } : i; });
 }
 
+/** Of these invoices, those of which a payment may be out though they are not paid in the record: nobody asks for another one before a person looked at the bank. */
+export async function maybePaid(db: TenantDb, bills: readonly Bill[]): Promise<Set<string>> {
+  return new Set([...await unsettledOf(db, bills)].filter(([, u]) => u.length).map(([id]) => id));
+}
+/** Why such an invoice is left out of a batch: the words of the page, too. */
+export const MAYBE_PAID = "it may have been paid already: look at your bank first";
+
 /** What a page says beside the button that signs `proposalId`: another request of the invoice is known to be out, or nobody knows.
  *  Its own request, while it waits for a signature, has not begun: a record that says it did (a ledger that came back from an
  *  earlier copy) is not known either. That nobody has read of it yet is only that it was just filed. */

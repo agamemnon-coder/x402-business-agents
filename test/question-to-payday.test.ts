@@ -24,7 +24,7 @@ interface Asked { since: string; turn: "supplier" | "person"; next: string }
 interface Listed { id: string; status: string; asked?: Asked; findings: { code: string; level: string }[] }
 interface Row { id: string; tick: boolean; note: { en: string; nl: string } | null }
 interface Payday { next_payday: string | null; payday: string | null; now: Row[]; later: Row[]; first: { id: string; says: { en: string; nl: string } }[]; asked: { id: string; since: string }[]; requests: { id: string; status: string; expires_at: string }[]; waiting: number; quiet: boolean; totals: { currency: string; total: string }[] }
-interface Card { turn: string | null; draft: unknown; why_not: string | null; asked: { n: number; due: boolean; closed_why: string | null; answer_invoice_id: string | null }[]; candidates: { id: string; points: { fits: boolean | null }[] }[] }
+interface Card { turn: string | null; draft: unknown; why_not: string | null; asked: { n: number; due: boolean; closed_why: string | null; answer_invoice_id: string | null }[]; candidates: { id: string; points: { fits: boolean | null }[] }[]; others: { id: string; status: string; unsure: boolean; points: { fits: boolean | null }[] }[] }
 interface Said { lines: { who: string; word: string; used: boolean; says: string; verdict: string }[]; ball: Ball }
 interface Home { k: string | null; n: number; held: Listed[]; asked: Listed[]; ready: Listed[]; sign: Listed[]; others: Listed[]; out: Listed[]; fresh: Listed[] }
 type Who = "owner" | "cfo" | "clerk";
@@ -66,8 +66,8 @@ async function company(now: string, people: readonly Who[] = ["owner"]) {
     w, c, A, keys, get, sync,
     /** The clock moves to then, and everybody signs in again. */
     at: async (iso: string) => { w.later((Date.parse(iso) - c.clock.now.getTime()) / 60_000); for (const r of Object.keys(ids) as Who[]) keys[r] = await listedSession(c, { tenantId: A.id, userId: ids[r]!, role: r }); A.session = keys["owner"]!; },
-    bill: async (no: string, amount: string, due: string, o: { over?: number; foot?: string } = {}) => {
-      const text = billText({ no, amount, due, issued: "2026-12-10" }), wrong = o.over ? text.replace(/^Total due .*$/m, `Total due EUR ${(Number(amount) + o.over).toFixed(2)}`) : text;
+    bill: async (no: string, amount: string, due: string, o: { over?: number; foot?: string; text?: string; vendor?: string } = {}) => {
+      const text = o.text ?? billText({ no, amount, due, issued: "2026-12-10", ...(o.vendor ? { vendor: o.vendor } : {}) }), wrong = o.over ? text.replace(/^Total due .*$/m, `Total due EUR ${(Number(amount) + o.over).toFixed(2)}`) : text;
       const r = await c.req("POST", "/v1/engine/documents", { key: keys["owner"]!, body: { filename: `${no}.pdf`, base64: (await pdfOf(o.foot ? `${wrong}\n${o.foot}` : wrong)).toString("base64") } });
       expect(r.status, JSON.stringify(r.json)).toBe(200); await sync();
       return (r.json.invoice as { id: string }).id;
@@ -116,6 +116,10 @@ async function company(now: string, people: readonly Who[] = ["owner"]) {
   return my;
 }
 type Company = Awaited<ReturnType<typeof company>>;
+/** A bill whose one line says less than its total, and nothing of VAT: a person may carry on over that. */
+const lined = (no: string, line: string, total: string) => [
+  "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen, Germany", "", `INVOICE ${no}`, "Date: 10 December 2026", "Due date: 15 January 2027", "", "Bill to: Noordkade", "", `${"Description".padEnd(46)}Amount`,
+  `${"Down jackets, production lot November 2026".padEnd(46)}EUR ${line}`, "", `${"Total due".padEnd(46)}EUR ${total}`, "", "Pay by SWIFT to:", "Account name: Bergtex Textil GmbH", "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", `Payment reference: ${no}`].join("\n");
 /** Until the stand-in bank is done with what was signed. */
 const settle = async (x: Company) => { for (let n = 0; n < 4; n++) { x.w.later(1); await x.sync(); } };
 const status = async (x: Company, id: string) => (await x.list()).find((i) => i.id === id)!.status;
@@ -135,10 +139,10 @@ describe("the good way, with a clerk, an owner and a CFO", { timeout: 120_000 },
     expect(s.pd.first.map((r) => r.id)).toEqual([old]); expect(s.home).toMatchObject({ k: "held", n: 1 });
 
     // 2. Asked, by the clerk: the supplier's turn, everywhere. Nobody is told to look at it, and Home goes on with what is ready.
-    expect((await x.ask(old, "clerk")).status).toBe(200);
+    x.w.later(1); expect((await x.ask(old, "clerk")).status).toBe(200);
     s = await x.agree("asked");
-    expect((await x.said(old)).ball).toEqual({ who: "supplier", since: "2026-12-14T09:00:00.000Z" });
-    expect(s.pd).toMatchObject({ first: [], asked: [{ id: old, since: "2026-12-14T09:00:00.000Z" }] }); expect(s.home).toMatchObject({ k: "ready", n: 1 });
+    expect((await x.said(old)).ball).toEqual({ who: "supplier", since: "2026-12-14T09:01:00.000Z" });
+    expect(s.pd).toMatchObject({ first: [], asked: [{ id: old, since: "2026-12-14T09:01:00.000Z" }] }); expect(s.home).toMatchObject({ k: "ready", n: 1 });
 
     // 3. The right one comes in: the turn comes back to a person at once, on the old one too, and it says what to do.
     await x.at("2026-12-16T09:00:00Z");
@@ -278,5 +282,69 @@ describe("the same way, with things going wrong", { timeout: 120_000 }, () => {
     const f = await Promise.all([x.batch([right]), x.batch([right])]); expect(f.map((r) => r.status).sort()).toEqual([201, 409]); await x.agree("filed");
     const id = (f.find((r) => r.status === 201)!.json.proposal as { id: string }).id; await Promise.allSettled([x.sign(id), x.sign(id)]); await settle(x); await x.agree("paid");
     expect(await status(x, right)).toBe("paid"); expect(await transfers(x)).toHaveLength(1);
+  });
+});
+
+describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 }, () => {
+  /** What an owner is told before the passkey, when they would carry on with this one. */
+  const told = async (x: Company, id: string) => (await x.c.req("POST", "/v1/engine/hold-actions/challenge", { key: x.keys["owner"]!, body: { action: "clear_hold", target: id, text: "we agreed on this amount by phone" } })).json as { says: { en: string; nl: string } };
+
+  it("the right one comes under another number and goes its own way: ready, waiting and paid, it is a person's turn, no second mail goes, and carrying on with the old one says that it is there", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-301", "595.00", "630.00") });
+    expect((await x.list()).find((i) => i.id === old)!.findings.filter((f) => f.level === "review").map((f) => f.code)).toEqual(["totals_mismatch"]);
+    expect((await x.ask(old)).status).toBe(200); await x.agree("asked"); expect((await told(x, old)).says.en).not.toMatch(/another/);
+    await x.at("2026-12-15T09:00:00Z"); const right = await x.bill("", "", "", { text: lined("NK-77-B", "595.00", "595.00") });
+    expect(await status(x, right)).toBe("ready");
+    const holds = async (what: string, is: string) => {
+      const s = await x.agree(what), card = await x.card(old); expect(card.others, what).toMatchObject([{ id: right, status: is, unsure: false }]);
+      expect([card.turn, card.draft, card.why_not], what).toEqual(["person", null, "other_invoice"]); expect(s.items.find((i) => i.id === old)!.asked, what).toMatchObject({ turn: "person", next: "look" }); expect((await x.said(old)).ball, what).toEqual({ who: "person" });
+      expect(await x.ask(old), what).toMatchObject({ status: 409, json: { code: "other_invoice" } });
+      const t = (await told(x, old)).says; for (const w of [t.en, t.nl]) expect(w, what).toContain(right); expect(t.en, what).toMatch(/EUR 595\.00/); expect(t.nl, what).toMatch(/twee keer/);
+    };
+    await holds("ready", "ready");
+    // Its day comes: still no mail that says "we do not have it yet".
+    await x.at("2026-12-22T09:00:00Z"); await holds("its day, and ready", "ready");
+    const p = ((await x.batch([right])).json.proposal as { id: string }).id; await holds("waiting", "waiting_cfo");
+    expect((await x.sign(p)).json.status).toBe("approved"); await settle(x); await holds("paid", "paid");
+  });
+
+  it("an invoice that is refused, or another supplier's, does not take the turn from the supplier", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-302", "595.00", "630.00") }); await x.ask(old);
+    await x.at("2026-12-15T09:00:00Z"); const no = await x.bill("NK-78-B", "411.00", "2027-01-15", { over: 99 }); await x.agree("held"); expect((await x.card(old)).others).toMatchObject([{ id: no, status: "blocked", points: [{ fits: false }] }]); expect((await x.said(old)).ball.who).toBe("supplier");
+    expect((await x.c.req("POST", `/v1/engine/invoices/${no}/do-not-pay`, { key: x.keys["owner"]!, body: { reason: "not ours" } })).status).toBe(200); await x.sync();
+    await x.bill("ST-1", "240.00", "2027-01-20", { vendor: "Stockline Data GmbH" }); await x.agree("refused, and another supplier's"); expect((await x.said(old)).ball.who).toBe("supplier");
+  });
+
+  it("a payment that may be out is on the payment day without a box, in no count and no total, and a hand-made request for it is refused", async () => {
+    const x = await company("2026-12-18T09:00:00Z"), out = await x.bill("NK-303", "119.00", "2026-12-19"), fine = await x.bill("NK-304", "238.00", "2026-12-19");
+    await x.c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'pay-out', ?, 'SUBMITTED', '2026-12-18T00:00:00.000Z', 1, '{}', '')", [x.A.id, out]);
+    const pd = await x.payday() as Payday & { maybe: Row[] };
+    expect(pd.now.map((r) => r.id)).toEqual([fine]); expect(pd.maybe.map((r) => r.id)).toEqual([out]); expect(pd.totals).toEqual([{ currency: "EUR", total: "238.00" }]); expect(pd.quiet).toBe(false);
+    const alone = await x.batch([out]); expect(alone.status, JSON.stringify(alone.json)).toBe(409); expect(JSON.stringify(alone.json)).toMatch(/may have been paid already/);
+    const both = await x.batch([out, fine]); expect(both.status).toBe(201); expect((both.json.planned as { id: string }[]).map((r) => r.id)).toEqual([fine]); expect(both.json.not_planned).toMatchObject([{ id: out, reason: expect.stringMatching(/look at your bank first/) }]);
+    expect(await status(x, out)).toBe("ready");
+  });
+
+  it("a supplier's own name that says \"replaced by\" replaces nothing", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), vendor = "Acme replaced by AP-0002) GmbH", first = await x.bill("AC-55", "595.00", "2026-12-30", { over: 35, vendor });
+    expect((await x.c.req("POST", `/v1/engine/invoices/${first}/do-not-pay`, { key: x.keys["owner"]!, body: { reason: "we never ordered this" } })).status).toBe(200); await x.sync();
+    await x.at("2026-12-15T09:00:00Z"); const again = await x.bill("AC-55", "595.00", "2026-12-30", { foot: "Once more", vendor }); expect(again).toBe("AP-0002");
+    const i = (await x.list()).find((v) => v.id === again)! as Listed & { vendor: string }; expect(i.vendor).toBe(vendor); expect(i.findings.map((f) => f.code)).toContain("rejected_before");
+    expect(page.heldWhy(i)).toBe("Iemand zei eerder nee tegen deze factuur"); expect((await x.said(again)).ball).toEqual({ who: "person" }); expect((await x.payday()).first).toMatchObject([{ id: again, says: { en: "Someone said no to this bill before" } }]);
+    expect((await x.card(first)).asked).toEqual([]);
+  });
+
+  it("lists ask the engine only for an invoice in them that is asked about, once, and an engine that never answers costs them a moment", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }), other = await x.bill("NK-306", "119.00", "2026-12-19"); await x.ask(old);
+    const real = x.c.env.engine!, calls: string[] = []; let hangs = false;
+    x.c.env.engine = (t) => new Proxy(real(t), { get: (o, k) => (...a: unknown[]) => { calls.push(String(k)); return hangs ? new Promise(() => undefined) : (Reflect.get(o, k) as (...b: unknown[]) => unknown)(...a); } });
+    const count = async (path: string) => { calls.length = 0; const r = await x.get<object>(path); return [calls.filter((k) => k === "invoices").length, r] as const; };
+    expect((await count(`/v1/invoices/${other}`))[0]).toBe(0); expect((await count("/v1/invoices?status=ready"))[0]).toBe(0); expect((await count(`/v1/invoices/${other}/who-said?lang=nl`))[0]).toBe(0);
+    expect((await count("/v1/invoices?limit=200"))[0]).toBe(1); expect((await count("/v1/payday"))[0]).toBe(1); expect((await count(`/v1/invoices/${old}/who-said?lang=nl`))[0]).toBe(1);
+    hangs = true; const at = performance.now();
+    const list = (await count("/v1/invoices?limit=200"))[1] as { items: Listed[] }; expect(list.items.map((i) => i.id).sort()).toEqual([old, other]); expect(list.items.some((i) => i.asked)).toBe(false);
+    // Whose turn it is is then not known, and that is what it says: never "it is your turn" on a guess.
+    expect(((await count(`/v1/invoices/${old}/who-said?lang=nl`))[1] as Said).ball).toEqual({ who: "unknown" });
+    expect(performance.now() - at).toBeLessThan(6_000); x.c.env.engine = real;
   });
 });

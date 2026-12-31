@@ -41,6 +41,14 @@ describe("one signature", () => {
   });
 });
 
+it("a list that is read again keeps what the person took off, and what they ticked", () => {
+  const pdOn = new Function("NL", "nb", "mc", "toCents", `${PAYDAY_JS}\nreturn pdOn`)(true) as (d: object, on: Set<string>, off: Set<string>) => Set<string>;
+  const D = { now: [{ id: "A", tick: true }, { id: "B", tick: true }, { id: "C", tick: false }, { id: "D", tick: false }] };
+  expect([...pdOn(D, new Set(), new Set())]).toEqual(["A", "B"]); expect([...pdOn(D, new Set(["A", "C"]), new Set(["B"]))]).toEqual(["A", "C"]);
+  // Read again while it was away, and there again: still off.
+  expect([...pdOn({ now: [{ id: "B", tick: true }] }, new Set(["A"]), new Set(["B"]))]).toEqual([]);
+});
+
 it("who is told is said as far as it is known", () => {
   for (const w of [PAYDAY_WORDS.en, PAYDAY_WORDS.nl]) { expect(w.cfo).not.toMatch(/was told|heeft bericht/); expect(w.cfo_no).not.toMatch(/could not|kon niemand/); }
 });

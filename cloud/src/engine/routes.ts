@@ -23,7 +23,8 @@ import { noSecond, otherDeciders, type NoSecond } from "../deciders.js";
 import { freshPasskey, stepUpPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, throwFileOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
-import { withEarlier, withUnsettled } from "../billState.js";
+import { sentSince } from "../questions.js";
+import { MAYBE_PAID, maybePaid, withEarlier, withUnsettled } from "../billState.js";
 import { INVOICES_STAY, notFound, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
 import { randomToken } from "../crypto.js";
 import { inboxRefusal } from "./inboxRefusal.js";
@@ -824,6 +825,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (b.action === "release_debit") try { await debitNow(e, b.target, b.other!); } catch (x) { return refusedHold(x); }
       let aside: (SetAside & { ok: true }) | null = null;
       if (b.action === "set_aside") try { aside = await asideNow(c, e, b.target, b.other!); } catch (x) { return refusedHold(x); }
+      const also = hold && c.db ? await sentSince(c.db, e, (await e.invoice(b.target))!) : null;
       const ownBill = (b.action === "clear_hold" || b.action === "release_debit") && (await e.invoice(b.target))?.own_checked !== undefined;
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
       const says = old ? setAsideWords(b.target, old, frees!) : aside ? setAsideOnlyWords(b.target, aside.now) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target, ownBill)
@@ -832,7 +834,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         : thrown?.ok ? throwFileWords(b.target, thrown.downloads)
         : flagged?.gives_back ? giveBackWords(b.target, flagged.maybe)
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
-        : hold ? clearHoldWords(b.target, hold.reasons.length, ownBill)
+        : hold ? (({ en, nl }) => (also ? { en: `${also.en} ${en}`, nl: `${also.nl} ${nl}` } : { en, nl }))(clearHoldWords(b.target, hold.reasons.length, ownBill))
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
       const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? boundFrees(frees, old) : lines ? clearCheckOther(answer!, lines.map((l) => l.key)) : thrown?.ok ? throwFileOther(thrown.xml_sha256, thrown.downloads) : b.other ?? null, text: b.text }, now: c.now });
       return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees } : {}), ...(old ? { corrects: old } : {}), ...(lines ? { lines } : {}), ...(hold ? { reasons: hold.reasons, content_sha256: hold.content_sha256 } : {}) }) : err(r.status, r.reason);
@@ -1592,7 +1594,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), person: user, how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
       return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
     }) },
-    { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already is left out (not_planned): look at the bank first.", need: "admin", run: on(async (c, e) => {
       const b = await kit.body(c, Batch, 4_000);
       const paused = await guarded(c, e, "batch", { invoices: b.invoice_ids });
       if (paused) return paused;
@@ -1601,8 +1603,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         const totals = (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => !!i).map((i) => i.total);
         await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
       }
-      const out = await e.proposeBatch(b.invoice_ids);
-      return out.ok ? json(201, { ...out, proposal: await earlierSaid(c, e, out.proposal) }) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
+      // One of which a payment may be out, by the company's own copy of the record, goes in no batch: a person looks at the bank first, and
+      // decides on its own page. The engine's own guard stands behind this; it does not know what an earlier copy of its ledger lost.
+      const asked = c.db ? (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => i?.status === "ready") : [];
+      const maybe = c.db ? await maybePaid(c.db, asked.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null }))) : new Set<string>(), left = [...maybe].map((id) => ({ id, reason: MAYBE_PAID }));
+      const ids = b.invoice_ids.filter((id) => !maybe.has(id));
+      if (!ids.length) return json(409, { error: `${left.map((x) => x.id).join(", ")}: ${MAYBE_PAID}; nothing was filed`, code: "maybe_paid", not_planned: left });
+      const out = await e.proposeBatch(ids);
+      return out.ok ? json(201, { ...out, not_planned: [...left, ...out.not_planned], proposal: await earlierSaid(c, e, out.proposal) }) : json(409, { error: out.reason, not_planned: [...left, ...(out.not_planned ?? [])] });
     }) },
     { method: "POST", path: "/v1/engine/deposit", summary: "Money in (a session only): { amount } up to 500.00 USD, a deposit on the bank's simulation into the company's USD account (the Airwallex sandbox's deposit simulation, or the simulated bank), recorded once and booked as a payment that names no invoice (held in suspense). Test money. Answers { deposit_id, status, amount, currency, settled }.", need: "admin", run: on(async (c, e) => {
       signedIn(c);

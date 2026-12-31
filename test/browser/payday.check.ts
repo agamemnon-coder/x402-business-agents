@@ -107,7 +107,21 @@ try {
     await shot(p, `page-${at(l)}`); await shot(p, `whole-${at(l)}`, { full: true });
     if (l.w < 600) { const b = await p.locator(".pday-go").boundingBox(); ok(b && b.y + b.height < l.h - 62, `${at(l)}: the button is in sight without scrolling (${Math.round((b?.y ?? 0) + (b?.height ?? 0))})`); }
     if (l === B) { await shot(p, `setting-${at(l)}`, { of: ".pday-set" });
-      const first = p.locator(".pday-paper input").nth(1); await first.uncheck(); ok(/^7 facturen/.test(await h1(p)) && /deze 7 klaar/.test(await p.locator(".pday-go").innerText()), "one tick less: the sentence and the button follow"); await first.check(); }
+      const first = p.locator(".pday-paper input").nth(1); await first.uncheck(); ok(/^7 facturen/.test(await h1(p)) && /deze 7 klaar/.test(await p.locator(".pday-go").innerText()), "one tick less: the sentence and the button follow");
+      // What a person took off stays off: when the payment day is saved, and when a request that ran out makes the page read its list again.
+      const name = (await p.locator(".pday-paper li").nth(1).innerText()).split("\n")[0], still = async (what: string) => ok(!(await p.locator(".pday-paper input").nth(1).isChecked()) && /^7 facturen/.test(await h1(p)), `${what}: ${name} stays unticked (${await h1(p)})`);
+      await p.locator(".pday-b input").click(); await p.locator(".pday-save").click(); await p.waitForFunction(() => document.querySelector(".pday-ok")?.textContent === "Bewaard."); await still("the day is saved");
+      await p.locator(".pday-b input").click(); await p.locator(".pday-save").click(); await p.waitForFunction(() => document.querySelector(".pday-ok")?.textContent === "Bewaard."); await still("and again");
+      let go = (): void => undefined; const unticked = new Promise<void>((r) => { go = r; }), P = "P-9901";
+      await p.route("**/v1/payday", async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...await a.json() as object, requests: [{ id: P, status: "PENDING_APPROVAL", expires_at: new RealDate(now - 60_000).toISOString() }] } }); }, { times: 1 });
+      await p.route("**/v1/engine/sync", async (r) => { await unticked; await r.continue(); }); await p.route(`**/v1/engine/proposals/${P}`, (r) => r.fulfill({ json: { proposal: { id: P, status: "EXPIRED" } } }));
+      const asked = p.waitForRequest("**/v1/engine/sync"); await page(p, s.origin); await asked; await p.locator(".pday-paper input").nth(1).uncheck(); const read = p.waitForResponse("**/v1/payday"); go(); await read; await p.waitForTimeout(500); await still("a request ran out");
+      await p.unroute("**/v1/engine/sync"); await p.unroute(`**/v1/engine/proposals/${P}`);
+      // One of which a payment may be out: a group of its own, no box, and in no number on the page or on Home.
+      const id = (await p.locator(".pday-paper a.pday-n").nth(1).getAttribute("href"))!.split("/").pop()!; await w.c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'pay-out', ?, 'SUBMITTED', '2026-11-12T00:00:00.000Z', 1, '{}', '')", [w.A.id, id]);
+      await page(p, s.origin); ok(await p.locator("#pday-maybe a.pday-n").count() === 1 && await p.locator("#pday-maybe input").count() === 0 && await p.locator(`#pday-${id}`).count() === 0 && /^7 facturen/.test(await h1(p)), `may be out: ${(await p.locator("#pday-maybe").innerText().catch(() => "")).replace(/\s+/g, " ")}; ${await h1(p)}`); await good(p, "may be out"); await shot(p, `maybe-${at(l)}`, { full: true });
+      await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("purser.payday.")) localStorage.removeItem(k); }); await p.goto(`${s.origin}/#/overview`); await p.reload(); await p.waitForSelector("#td-payday"); ok(/^9 facturen voor betaaldag/.test(await p.locator("#td-payday").innerText()), `Home does not count it: ${await p.locator("#td-payday").innerText()}`);
+      await w.c.env.sql.run("DELETE FROM payments WHERE id = 'pay-out'", []); await page(p, s.origin); }
     ok(!errors.length, `${at(l)}: no page or CSP errors ${errors.slice(0, 2).join(" | ")}`); await ctx.close();
   }
   // The press: what is filed, what stays out, until when, and the way to the batch's own page.

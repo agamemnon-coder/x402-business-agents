@@ -5,6 +5,8 @@
 //   now     ready, and late or with its last day before the next payment day. What a check noted something about, and what
 //           has no due date, is here too, without a tick: a person sets it.
 //   later   ready, and the payment day it can wait for.
+//   maybe   ready, and a payment of it may be out already: no tick can be set, and it is in no count and no total. A person looks at
+//           the bank first, and decides on the invoice's own page.
 //   first   stopped by a check: a person looks first.
 //   asked   stopped too, and its supplier was asked for a better one: nobody here has to look until that comes.
 //
@@ -35,7 +37,7 @@ export interface PaydayRow {
   /** In `later`: the last payment day it can wait for, or without one its last day. */
   waits_until?: string;
 }
-export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; first: T[]; first_all: number; asked: T[]; totals: { currency: string; total: string }[];
+export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; /** A payment of it may be out: a person looks at the bank first. */ maybe: PaydayRow[]; first: T[]; first_all: number; asked: T[]; totals: { currency: string; total: string }[];
   /** Nothing is stopped, and nothing that is still open is due before the next payment day, or without one in the days looked ahead, the last included. Only then may a page say so. */
   quiet: boolean }
 
@@ -67,7 +69,9 @@ const realDay = (s: string): string | null => {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s ? s : null;
 };
 /** Whether a check noted something about a ready invoice: a person decides on it, so it is not ticked. What an owner carried on over was decided. */
-export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info" && !f.cleared && f.code !== CLEARED_FINDING) || !!i.uncertain || !!i.same_invoice?.held || !!i.debit_hold || !!i.unmatched_lines?.length;
+export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info" && !f.cleared && f.code !== CLEARED_FINDING) || !!i.same_invoice?.held || !!i.debit_hold;
+/** Whether a payment of it may be out already: one began and nobody knows how it ended, or a line of a bank statement looks like it. */
+const mayBeOut = (i: PaydayInvoice): boolean => !!i.uncertain || !!i.unmatched_lines?.length;
 /** A company's own bill, for its real account: Purser does not pay it, and it waits for nobody here (../ap/ownBills.ts). */
 const isOwn = (i: PaydayInvoice): boolean => i.status === "blocked" && i.findings.some((f) => f.code === "sandbox_real_iban");
 const isCopy = (i: PaydayInvoice): boolean => !!i.practice_copy && typeof i.practice_copy === "object" && "of" in i.practice_copy;
@@ -78,20 +82,22 @@ const byLastDay = (a: PaydayRow, b: PaydayRow): number => (a.last ?? "9999") < (
 
 export function paydayList<T extends PaydayInvoice>(invoices: readonly T[], today: string, weekday: number | null): PaydayList<T> {
   const next = weekday === null ? null : nextPaydayAfter(today, weekday), until = next ?? plus(today, AHEAD);
-  const now: PaydayRow[] = [], later: PaydayRow[] = [], sums = new Map<string, number>();
+  const now: PaydayRow[] = [], later: PaydayRow[] = [], maybe: PaydayRow[] = [], sums = new Map<string, number>();
   for (const i of invoices) {
     if (i.status !== "ready" || i.credit_note || i.own_bank || isCopy(i)) continue;
     const due = realDay(i.due_date), last = due && bankDayOnOrBefore(due), d = i.printed_discount, by = d && realDay(d.until);
     const early = d && by && bankDayOnOrBefore(by) < until ? { until: by, pays_all: d.purser_pays_all } : null;
     const why: PaydayRow["why"] = !last ? "no_date" : last < today ? "late" : last < until ? "due" : early ? "discount" : "later";
-    const row: PaydayRow = { id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, due, last, tick: why !== "no_date" && why !== "later" && !isNoted(i), why, ...(early ? { discount: early } : {}) };
+    const row: PaydayRow = { id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, due, last, tick: why !== "no_date" && why !== "later" && !isNoted(i) && !mayBeOut(i), why, ...(early ? { discount: early } : {}) };
+    if (mayBeOut(i)) { maybe.push(row); continue; }
     if (why === "later") { later.push({ ...row, waits_until: weekday === null ? last! : paydayOnOrBefore(last!, weekday) }); continue; }
     now.push(row);
     if (/^\d{1,12}\.\d{2}$/.test(i.total)) sums.set(i.currency, (sums.get(i.currency) ?? 0) + toCents(i.total));
   }
   const stopped = invoices.filter(isStopped).sort((a, b) => (a.id < b.id ? -1 : 1)), first = stopped.filter((i) => !i.with_supplier), asked = stopped.filter((i) => i.with_supplier);
   // One without a day that could be read may be due.
-  const due = (i: T): boolean => { const d = realDay(i.due_date); return !d || (next ? d < next : d <= until); };
-  const quiet = !stopped.length && !invoices.some((i) => !OVER.has(i.status) && !i.credit_note && !isCopy(i) && due(i));
-  return { next, quiet, now: now.sort(byLastDay), later: later.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, asked: asked.slice(0, PAYDAY_FIRST), totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
+  // By the last day a payment can leave, as the groups go by: what is due on a closed day after these has to leave within them.
+  const due = (i: T): boolean => { const d = realDay(i.due_date), last = d && bankDayOnOrBefore(d); return !last || (next ? last < next : last <= until); };
+  const quiet = !stopped.length && !maybe.length && !invoices.some((i) => !OVER.has(i.status) && !i.credit_note && !isCopy(i) && due(i));
+  return { next, quiet, now: now.sort(byLastDay), later: later.sort(byLastDay), maybe: maybe.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, asked: asked.slice(0, PAYDAY_FIRST), totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
 }

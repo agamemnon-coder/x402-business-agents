@@ -17,7 +17,7 @@ export const PAYDAY_WORDS = {
   en: {
     h: "Payment day", on: "Payment day, {day}", off: "What can be paid now", back: "Home", once: "You sign once.", cfo_once: "The CFO signs once.", n1: "1 invoice, {amt}.", n: "{n} invoices, {amt}.", and: " and ",
     ready1: "It is ready, and nothing is paid before the signature.", readyn: "They are ready, and nothing is paid before the signature.", must: "An owner gets them ready to sign.", pick_h: "Tick what you want to pay.", none_h: "Nothing has to be paid now.", none_next: "The next payment day is {day}.", none: "Nothing is due in the next seven days.", none_ready_h: "Nothing is ready to pay now.", none_first: "First look at what was stopped.", wait1: "1 invoice waits for a signature.", waitn: "{n} invoices wait for a signature.", wait_l: "Nothing is paid without a signature.", wait_go: "Go to the signature", no_engine: "Purser pays nothing for this company here.",
-    now: "Pay now", later: "Can wait", first: "Look at these first", asked: "With the supplier", asked_s: "Asked on {day}.", sheet: "To pay", go0: "Get ready to sign", go1: "Get this one ready to sign", go: "Get these {n} ready to sign", going: "Checking each one again", cut: "The first {max} go now. The next {n} follow after the signature.", pickday: "Choose a fixed payment day",
+    now: "Pay now", later: "Can wait", first: "Look at these first", maybe: "May have been paid already", maybe_s: "Look at your bank first.", asked: "With the supplier", asked_s: "Asked on {day}.", sheet: "To pay", go0: "Get ready to sign", go1: "Get this one ready to sign", go: "Get these {n} ready to sign", going: "Checking each one again", cut: "The first {max} go now. The next {n} follow after the signature.", pickday: "Choose a fixed payment day",
     due_same: "Due {day}.", due: "Due {due}, so {last} is the last day.", late: "Was due {day}.", late_soon: "Due {due}. The last day was {last}.", no_date: "No due date read.", disc: "Discount until {day}.", disc_all: "Purser pays the full amount.", wait: "Can wait until {day}.", today: "today", tomorrow: "tomorrow", yesterday: "yesterday", tick: "Pay {vendor}, {amt}",
     more1: "One more on Invoices", more: "{n} more on Invoices", why: "See why",
     until: "Ready to sign until {time}.", in1: "1 payment, {amt}.", inn: "{n} payments, {amt}.", sign: "Sign", look: "Look at the batch", cfo: "The CFO signs. The request goes to your channels.", cfo_no: "The CFO signs. Purser tells nobody now, so pass it on yourself.", after: "Nothing was paid yet. When the time is over, nothing is paid, and you can ask again.", left: "Left out:", low: "Too little money would be left in the account.", rest: "Go on with the rest", none_ready: "Nothing could be made ready.",
@@ -26,7 +26,7 @@ export const PAYDAY_WORDS = {
   nl: {
     h: "Betaaldag", on: "Betaaldag, {day}", off: "Wat er nu betaald kan worden", back: "Start", once: "Je tekent één keer.", cfo_once: "De CFO tekent één keer.", n1: "1 factuur, {amt}.", n: "{n} facturen, {amt}.", and: " en ",
     ready1: "Hij staat klaar. Zonder handtekening wordt er niets betaald.", readyn: "Ze staan klaar. Zonder handtekening wordt er niets betaald.", must: "Een eigenaar zet ze klaar om te tekenen.", pick_h: "Vink aan wat je wilt betalen.", none_h: "Er hoeft nu niets betaald.", none_next: "De volgende betaaldag is {day}.", none: "De komende zeven dagen vervalt er niets.", none_ready_h: "Er staat nu niets klaar om te betalen.", none_first: "Kijk eerst naar wat is tegengehouden.", wait1: "1 factuur wacht op een handtekening.", waitn: "{n} facturen wachten op een handtekening.", wait_l: "Zonder handtekening wordt er niets betaald.", wait_go: "Naar de handtekening", no_engine: "Purser betaalt hier niets voor dit bedrijf.",
-    now: "Nu betalen", later: "Kan wachten", first: "Eerst naar kijken", asked: "Bij de leverancier", asked_s: "Gevraagd op {day}.", sheet: "Te betalen", go0: "Klaarzetten om te tekenen", go1: "Zet deze klaar om te tekenen", go: "Zet deze {n} klaar om te tekenen", going: "Elke factuur wordt opnieuw gecontroleerd", cut: "De eerste {max} gaan nu. De volgende {n} kunnen na de handtekening.", pickday: "Kies een vaste betaaldag",
+    now: "Nu betalen", later: "Kan wachten", first: "Eerst naar kijken", maybe: "Kan al betaald zijn", maybe_s: "Kijk eerst bij je bank.", asked: "Bij de leverancier", asked_s: "Gevraagd op {day}.", sheet: "Te betalen", go0: "Klaarzetten om te tekenen", go1: "Zet deze klaar om te tekenen", go: "Zet deze {n} klaar om te tekenen", going: "Elke factuur wordt opnieuw gecontroleerd", cut: "De eerste {max} gaan nu. De volgende {n} kunnen na de handtekening.", pickday: "Kies een vaste betaaldag",
     due_same: "Vervalt {day}.", due: "Vervalt {due}, dus {last} is de laatste dag.", late: "Verviel {day}.", late_soon: "Vervalt {due}. De laatste dag was {last}.", no_date: "Geen vervaldatum gelezen.", disc: "Korting tot {day}.", disc_all: "Purser betaalt het volle bedrag.", wait: "Kan wachten tot {day}.", today: "vandaag", tomorrow: "morgen", yesterday: "gisteren", tick: "Betaal {vendor}, {amt}",
     more1: "Nog één bij Facturen", more: "Nog {n} bij Facturen", why: "Bekijk waarom",
     until: "Klaar om te tekenen tot {time}.", in1: "1 betaling, {amt}.", inn: "{n} betalingen, {amt}.", sign: "Tekenen", look: "Bekijk de batch", cfo: "De CFO tekent. Het verzoek gaat naar jullie kanalen.", cfo_no: "De CFO tekent. Purser stuurt nu niemand bericht, dus geef het zelf door.", after: "Er is nog niets betaald. Is de tijd voorbij, dan wordt er niets betaald en vraag je het opnieuw.", left: "Niet meegenomen:", low: "Er zou te weinig geld op de rekening blijven.", rest: "Verder met de rest", none_ready: "Er kon niets worden klaargezet.",
@@ -64,6 +64,8 @@ function pdHead(D,rows,signs){const w=D.waiting?pdw(D.waiting===1?'wait1':'waitn
   if(!D.now.length)return w?{h:w,once:'',l:pdw('wait_l'),wait:pdw('wait_go')}
     :{h:pdw(D.quiet?'none_h':'none_ready_h'),once:'',l:D.next_payday?pdw('none_next',{day:pdDay(D.next_payday,D.today,true)}):D.quiet?pdw('none'):D.first_all?pdw('none_first'):'',wait:''};
   return {h:n?pdw(n===1?'n1':'n',{n,amt:pdSum(of)}):pdw('pick_h'),once:n&&n<=max?pdw(signs?'once':'cfo_once'):'',l:!D.may_file?pdw('must'):n>max?pdw('cut',{max,n:n-max}):pdw(n?n===1?'ready1':'readyn':'wait_l'),wait:w}}
+${/** What is ticked on a list that was read again: what the list ticks and what the person did, never what the person took off (off). */""}
+const pdOn=(D,on,off)=>new Set(D.now.filter((r)=>!off.has(r.id)&&(r.tick||on.has(r.id))).map((r)=>r.id));
 const pdSay=(x)=>x[NL?'nl':'en'];
 const pdName=(r)=>{const a=el('a','pday-n',String(r.vendor||r.invoice_no||r.id));a.href='#/invoices/'+encodeURIComponent(r.id);return a};
 const pdAmt=(r)=>el('span','pday-a num',nb(mc(r.currency,toCents(r.amount))));
@@ -72,10 +74,10 @@ function pdRings(){const g=[];for(let i=0;i<16;i++)g.push(sv('circle',{cx:200,cy
 async function paydayView(){
   const live=running();title(pdw('h'));
   const [D0,m]=await Promise.all([api('/v1/payday'),me()]);if(!live())return;
-  let D=D0,filed=null,on=new Set(D.now.filter((r)=>r.tick).map((r)=>r.id));pdSaw(D);
+  let D=D0,filed=null,on=pdOn(D,new Set(),new Set());const off=new Set();pdSaw(D);
   const signs=(m.scopes||[]).includes('approve'),page=el('div','pday'),said=el('div','pday-said');said.setAttribute('role','status');
   view().replaceChildren(page);
-  const again=async()=>{const N=await api('/v1/payday');if(!live())return;D=N;on=new Set(D.now.filter((r)=>r.tick).map((r)=>r.id));filed=null;said.replaceChildren();draw();page.querySelector('h1').focus()};
+  const again=async()=>{const N=await api('/v1/payday');if(!live())return;D=N;on=pdOn(D,on,off);filed=null;said.replaceChildren();draw();page.querySelector('h1').focus()};
   ${/* One press: the first twenty that are ticked, as one batch. What the engine leaves out comes back with its reason. */""}
   const file=async(b,ids)=>{b.disabled=true;b.setAttribute('aria-busy','true');said.replaceChildren(el('p','',pdw('going')));let r;
     try{r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})}
@@ -97,7 +99,7 @@ async function paydayView(){
     box.append(...out);return box}
   function sheet(){const row=(r)=>{const mark=D.may_file?el('input',''):null,id='pday-'+r.id,k=el('div','pday-m',[pdName(r),el('span','pday-s'+(r.why==='late'?' late':''),pdWhen(r,D.today)),r.note?el('span','pday-s pday-note',[ic('triangle-alert'),pdSay(r.note)]):null]);
       if(mark){mark.type='checkbox';mark.id=id;mark.checked=on.has(r.id);mark.setAttribute('aria-label',pdw('tick',{vendor:r.vendor||r.id,amt:mc(r.currency,toCents(r.amount))}));
-        mark.onchange=()=>{if(mark.checked)on.add(r.id);else on.delete(r.id);li.classList.toggle('off',!mark.checked);const was=page.querySelector('.pday-t');was.replaceWith(head())}}
+        mark.onchange=()=>{if(mark.checked){on.add(r.id);off.delete(r.id)}else{on.delete(r.id);off.add(r.id)}li.classList.toggle('off',!mark.checked);const was=page.querySelector('.pday-t');was.replaceWith(head())}}
       const li=el('li',D.may_file&&!on.has(r.id)?'off':'',[mark?el('label','pday-c',mark):null,k,pdAmt(r)]);return li};
     const p=el('section','pday-paper',[el('header','',[el('h2','',pdw('now')),el('span','',pdw(D.now.length===1?'inv1':'invn',{n:D.now.length}))]),el('ul','',D.now.map(row))]);return p}
   ${/* Filed: until when, how much and the way to sign, on ink from edge to edge. */""}
@@ -109,7 +111,8 @@ async function paydayView(){
     if(filed){out.push(ink());if(filed.left.length)out.push(pdLeft(filed.left));const rest=D.now.length-filed.rows.length-filed.left.length;if(rest>0){const b=el('button','pday-q',pdw('rest')+' ('+rest+')');b.type='button';b.onclick=again;out.push(el('div','pday-pad',b))}}
     else out.push(el('div','pday-top'+(D.now.length?'':' pday-none'),[head(),D.now.length?sheet():null]));
     out.splice(1,0,said);
-    if(!filed){const g=[lines('pday-later',pdw('later'),D.later.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdWhen(r,D.today)),r.note?el('span','pday-s pday-note',[ic('triangle-alert'),pdSay(r.note)]):null]),pdAmt(r)]))),
+    if(!filed){const g=[lines('pday-maybe',pdw('maybe'),D.maybe.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s pday-note',[ic('triangle-alert'),pdw('maybe_s')])]),pdAmt(r)]))),
+      lines('pday-later',pdw('later'),D.later.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdWhen(r,D.today)),r.note?el('span','pday-s pday-note',[ic('triangle-alert'),pdSay(r.note)]):null]),pdAmt(r)]))),
       lines('pday-first',pdw('first'),D.first.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdSay(r.says)+'.')]),pdAmt(r)])),D.first_all>D.first.length?(()=>{const n=D.first_all-D.first.length,a=el('a','pday-q',pdw(n===1?'more1':'more',{n}));a.href='#/invoices?f=held';return a})():null),
       lines('pday-asked',pdw('asked'),D.asked.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdw('asked_s',{day:nb(pdFmt(r.since.slice(0,10),{day:'numeric',month:'long'}))}))]),pdAmt(r)])))].filter(Boolean);
       if(g.length)out.push(el('div','pday-two',g));if(D.on)out.push(setting())}
@@ -123,7 +126,7 @@ async function paydayView(){
     const days=el('fieldset','pday-days',[el('legend','',pdw('set_h')),el('div','',[...pdDays().map((x,i)=>one(i+1,x,long(i+1))),one(null,pdw('no_day'))])]);
     const hour=el('select','');for(let h=7;h<=18;h++){const o=el('option','',hh(h));o.value=String(h);o.selected=h===pick.hour;hour.append(o)}hour.disabled=!may;hour.onchange=()=>{pick.hour=Number(hour.value);moved()};
     const brief=el('input','');brief.type='checkbox';brief.checked=pick.brief;brief.disabled=!may;brief.onchange=()=>{pick.brief=brief.checked;moved()};
-    save.onclick=async()=>{save.disabled=true;try{const N=await api('/v1/payday',{method:'POST',body:{weekday:pick.weekday,hour:pick.hour,brief:pick.brief}});if(!live())return;const was=on;D=N;on=new Set(D.now.filter((r)=>r.tick||was.has(r.id)).map((r)=>r.id));draw();const y=page.querySelector('.pday-ok');y.textContent=pdw('saved');y.tabIndex=-1;y.focus({preventScroll:true})}
+    save.onclick=async()=>{save.disabled=true;try{const N=await api('/v1/payday',{method:'POST',body:{weekday:pick.weekday,hour:pick.hour,brief:pick.brief}});if(!live())return;D=N;on=pdOn(D,on,off);draw();const y=page.querySelector('.pday-ok');y.textContent=pdw('saved');y.tabIndex=-1;y.focus({preventScroll:true})}
       catch(e){if(e instanceof Expired)return;save.disabled=false;ok.replaceChildren(note(e.message,'bad'))}};
     moved();const deaf=el('a','pday-q',pdw('deaf_b'));deaf.href='#/connections?at=alerts';
     return el('section','pday-set',[days,el('div','pday-how',[says,el('div','pday-f',[el('label','',[el('span','',pdw('hour')),hour]),el('label','pday-b',[brief,el('span','',pdw('brief'))])]),

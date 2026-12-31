@@ -386,6 +386,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ...BOOK_CODES_NL, ...BOOK_FILES_NL, ...CREDIT_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
   // A licence invoice for another amount than the contract in code (src/agents/invoice.ts), on the payment day's page and in the log of a batch.
   ["^the licence fee in code is (EUR [\\d.,]+); this invoice from (.+) asks (EUR [\\d.,]+): a person checks the contract first$", "het contract zegt $1, en deze factuur van $2 vraagt $3: kijk eerst in het contract"],
+  // One that a batch leaves out (./billState.ts MAYBE_PAID).
+  ["^it may have been paid already: look at your bank first$", "hij kan al betaald zijn: kijk eerst bij je bank"],
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.

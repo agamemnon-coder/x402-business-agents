@@ -195,7 +195,7 @@ describe("what is not an answer, and that nothing in the engine changes", { time
     const next = await upload(bill("SQ-14", { net: 421, total: "531.00" }));
     const q = await look(old.id);
     expect(q.candidates).toEqual([]);
-    expect(q.others[0]).toEqual({ id: next.id, invoice_no: "SQ-14", currency: "EUR", total: "531.00", received_at: expect.stringContaining("2026-12-24"), points: [{ code: "sum_mismatch", fits: false }] });
+    expect(q.others.find((v) => v.id === next.id)).toEqual({ id: next.id, invoice_no: "SQ-14", currency: "EUR", total: "531.00", received_at: expect.stringContaining("2026-12-24"), status: "blocked", unsure: false, points: [{ code: "sum_mismatch", fits: false }] });
   });
 });
 
@@ -213,7 +213,7 @@ describe("the good way", { timeout: 120_000 }, () => {
     await at("2026-12-29T10:00:00.000Z");
     const right = await upload(bill("SQ-20", { net: 500 }));
     expect(right.status).toBe("blocked");
-    expect((await look(old.id)).candidates).toEqual([{ id: right.id, invoice_no: "SQ-20", currency: "EUR", total: "595.00", received_at: expect.stringContaining("2026-12-29"), points: [{ code: "sum_mismatch", fits: true }] }]);
+    expect((await look(old.id)).candidates).toEqual([{ id: right.id, invoice_no: "SQ-20", currency: "EUR", total: "595.00", received_at: expect.stringContaining("2026-12-29"), status: "blocked", unsure: false, points: [{ code: "sum_mismatch", fits: true }] }]);
     expect((await open()).find((x) => x.invoice_id === old.id)).toMatchObject({ due: false, answer: [right.id] });
 
     // The one press that ends the old invoice: the route that exists. The new one is not ready and not payable by it.

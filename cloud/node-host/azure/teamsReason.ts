@@ -12,7 +12,7 @@ const text = (n: number) => z.string().max(n).catch("");
 export const Reading = z.object({ vendor: text(300), invoice_no: text(120), issue_date: text(10), due_date: text(10), currency: text(3), subtotal: text(20), tax: text(20), total: text(20), iban: text(60), account_number: text(60) });
 export type Reading = z.infer<typeof Reading>;
 const Signal = z.object({ code: text(40), asked: z.string().max(400).optional().catch(undefined), on_file: z.string().max(400).optional().catch(undefined) });
-const Finding = z.object({ code: text(40), level: text(20), detail: text(4_000), of: z.string().max(80).optional().catch(undefined), twin_of: z.string().max(80).optional().catch(undefined), cleared: z.unknown().optional(), signals: z.array(Signal).max(20).optional().catch(undefined) });
+const Finding = z.object({ code: text(40), level: text(20), detail: text(4_000), of: z.string().max(80).optional().catch(undefined), replaced_by: z.string().max(80).optional().catch(undefined), twin_of: z.string().max(80).optional().catch(undefined), cleared: z.unknown().optional(), signals: z.array(Signal).max(20).optional().catch(undefined) });
 export type Finding = z.infer<typeof Finding>;
 /** One that does not read as a finding still holds: it is told as one, never left out. Null: the record holds no list, which is not an empty one. */
 export const findingsOf = (raw: unknown): Finding[] | null => (Array.isArray(raw) ? raw.slice(0, 200).flatMap((f) => { const p = Finding.safeParse(f); return [p.success && p.data.code ? p.data : { code: "unknown", level: "review", detail: "" }]; }) : null);

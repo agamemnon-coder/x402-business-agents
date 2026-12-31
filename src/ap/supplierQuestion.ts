@@ -21,7 +21,7 @@ import { readFromScan } from "../lib/readBy.js";
 export const realDate = (s: string | null | undefined): s is string => { const d = /^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? new Date(`${s}T00:00:00Z`) : null; return !!d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 
 export type Lang = "nl" | "en";
-export interface AskFinding { level: string; code: string; message: string; twin_of?: string; earlier?: { id: string } }
+export interface AskFinding { level: string; code: string; message: string; twin_of?: string; replaced_by?: string; earlier?: { id: string } }
 /** What is read here of the engine's view of an invoice (src/engine/host.ts InvoiceView); own and correction are the cloud's. */
 export interface AskView {
   id: string; status: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
@@ -79,7 +79,7 @@ export function askable(v: AskView): { ok: true; codes: string[] } | { ok: false
   if (v.debit_hold || v.same_invoice || v.findings.some((f) => stops(f) && !ASKABLE.has(f.code))) return no("other_reason");
   const asks = v.findings.filter(stops);
   if (!asks.length) return no("nothing_to_ask");
-  if (asks.some((f) => /\bthe total is 0\.00\b/.test(f.message))) return no("nothing_to_pay");
+  if (asks.some((f) => /^needs a person: the total is 0\.00:/.test(f.message))) return no("nothing_to_pay");
   return { ok: true, codes: [...new Set(asks.map((f) => f.code))].sort() };
 }
 
@@ -207,17 +207,25 @@ const later = (v: AskView, old: string, since: string): boolean => v.id !== old 
  */
 export function answersTo(old: string, since: string, all: readonly AskView[]): AskView[] {
   return all.filter((v) => later(v, old, since) && clean(v)
-    && !!v.hold?.reasons.some((r) => (r.code === "duplicate" || r.code === "possible_duplicate") && r.of === old && !/cannot be (?:opened|read) now/.test(r.detail))
+    && !!v.hold?.reasons.some((r) => (r.code === "duplicate" || r.code === "possible_duplicate") && r.of === old)
     && !v.findings.some((f) => f.twin_of === old));
 }
 
-/** This supplier's other later invoices, newest first, at most ten: for a person to point at one. Never told as an answer. */
+const supplier = (v: AskView): string => v.vendor.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+/** Whether an invoice goes its own way to its payment, or has gone it: no check holds it, and nobody refused it. */
+export const goesOn = (v: AskView): boolean => !HELD.has(v.status) && v.status !== "rejected";
+/**
+ * This supplier's other later invoices, in every state but refused: for a person to point at one, never told as an answer. One of
+ * them that goes on to be paid, or was paid, may be the corrected one under another number, which no check calls a copy: while
+ * there is one, nobody waits for the supplier (cloud/src/questions.ts turnOf). Those first, then the newest.
+ */
 export function othersOf(first: AskView, since: string, all: readonly AskView[]): AskView[] {
-  if (!first.vendor.trim()) return [];
-  const told = new Set(answersTo(first.id, since, all).map((v) => v.id));
-  return all.filter((v) => later(v, first.id, since) && v.vendor === first.vendor && !told.has(v.id) && !v.credit_note && HELD.has(v.status) && !v.findings.some(doubt))
-    .sort((a, b) => b.received_at!.localeCompare(a.received_at!) || b.id.localeCompare(a.id)).slice(0, 10);
+  const who = supplier(first); if (!who) return [];
+  const mine = all.filter((v) => v.id !== first.id && !v.credit_note && supplier(v) === who && later(v, first.id, since)), told = new Set(answersTo(first.id, since, mine).map((v) => v.id));
+  return mine.filter((v) => !told.has(v.id)).sort((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.received_at!.localeCompare(a.received_at!) || b.id.localeCompare(a.id)).slice(0, 10);
 }
+/** Whether a person may point at it as the better one: not where something about its account, its sender or fraud is in doubt. */
+export const pointable = (v: AskView): boolean => !v.findings.some(doubt);
 
 /**
  * Whether what was asked about `first` is right on the other invoice: true, false, or null where nobody could check it. That no
@@ -238,7 +246,7 @@ export function fits(code: string, v: AskView, first: AskView): boolean | null {
 
 /** The invoice a person took in place of the old one: they said so when they refused the old one, and the engine wrote it on the new one. Read from its findings, as an owner who carries on ends the hold and the finding stays. */
 export const replacedBy = (old: string, all: readonly AskView[]): string | null =>
-  all.find((v) => v.id !== old && v.findings.some((f) => f.code === "rejected_before" && f.earlier?.id === old && f.message.includes(`replaced by ${v.id})`)))?.id ?? null;
+  all.find((v) => v.id !== old && v.findings.some((f) => f.code === "rejected_before" && f.earlier?.id === old && f.replaced_by === v.id))?.id ?? null;
 
 export type ClosedWhy = "released" | "not_paid" | "paid" | "by_person";
 /** Why a question is over once its invoice is not held any more; null while it is. */
