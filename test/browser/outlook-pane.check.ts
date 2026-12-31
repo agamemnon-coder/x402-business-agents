@@ -227,6 +227,23 @@ await look("excel-open", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx
 } });
 await look("excel-open-full", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["", ""], ["", ""], ["", "", "", "bezet"]], at: [0, 0] }), then: async (pane) => { const before = await grid(pane); await tile(pane, 1); ok(/staat al iets/.test(await headline(pane)) && JSON.stringify(await grid(pane)) === JSON.stringify(before), "where something stands nothing is written", await headline(pane)); } });
 
+// --- One thing more in Word and in PowerPoint --------------------------------------------------------------------------
+await fresh();
+for (const [k, file] of Object.entries(BAD)) await c.env.engine!(A.id).upload({ filename: `${k}.pdf`, bytes: file });
+await c.req("POST", "/v1/engine/sync", { key: A.session, body: {} });
+await look("word-letter", { host: "Word", token: anna, doc: { url: "Brief.docx", pdf: PDF.en }, then: async (pane) => {
+  await tile(pane, 0);
+  ok(await pane.locator("section.res li").count() === 2, "a letter for the two a supplier can answer, and none to whoever wrote orders to an AI", await pane.locator("main").innerText());
+  await pane.locator("section.res button").first().click(); await press(pane);
+  const typed = await pane.evaluate(() => (window as unknown as { typed: string }).typed);
+  ok(/^Geachte heer, mevrouw,\n\nWij hebben uw factuur /.test(typed) && !/\d{4} \d{4}|3000|4300/.test(typed), "it stands at the cursor, and names no account", typed);
+} });
+await look("powerpoint-month-dark-en", { host: "PowerPoint", token: anna, dark: true, lang: "en", doc: { url: "Board.pptx", pdf: PDF.en }, then: async (pane) => {
+  await tile(pane, 0); await press(pane);
+  const slides = await pane.evaluate(() => (window as unknown as { slides: { text?: string }[][] }).slides);
+  ok(slides.length === 2 && slides[0]!.length === 1 && slides[1]!.some((x) => /stopped this month/.test(x.text ?? "")) && !slides[1]!.some((x) => /Click to add/.test(x.text ?? "")), "one slide more, with the month on it, and the others as they were", JSON.stringify(slides));
+} });
+
 if (library) await look("microsofts-own-library", { bare: true, real: library, width: 700 });
 // Another site's frame stays empty.
 if (!only) {

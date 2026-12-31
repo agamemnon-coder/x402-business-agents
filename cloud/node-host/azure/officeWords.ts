@@ -19,6 +19,8 @@ const SAYS = {
   s_not: ["Purser keeps it, and nothing is paid for it.", "Purser bewaart hem, en er wordt niets voor betaald."], s_ok: ["All that Purser checks is right.", "Alles wat Purser controleert, klopt."],
   // Excel (./officeExcel.ts).
   x_same: ["Right", "Klopt"], x_unsure: ["Nothing found, but not all could be read", "Niets gevonden, maar niet alles was te lezen"], x_head: ["Supplier|Amount|Currency|Due|State|What to know|In Purser", "Leverancier|Bedrag|Valuta|Vervalt|Stand|Wat je moet weten|In Purser"], x_asof: ["As of {t}", "Stand van {t}"], x_more: ["{n} more are in Purser.", "In Purser staan er nog {n}."],
+  // The month, for a slide (./officeMore.ts).
+  p_paid: ["paid in {m}, on {n} invoices.", "betaald in {m}, op {n} facturen."], p_paid1: ["paid in {m}, on one invoice.", "betaald in {m}, op één factuur."], p_held: ["stopped this month", "tegengehouden deze maand"], p_down: ["turned down", "afgewezen"], p_still: ["still held today", "vandaag nog vastgehouden"], p_test: ["Test money.", "Testgeld."],
   t_look: ["Waits for a look", "Wacht op je blik"], t_not: ["No invoice", "Geen factuur"], t_credit: ["Credit note", "Creditnota"],
 } as const satisfies Record<string, readonly [string, string]>;
 export type OfficeWord = keyof typeof SAYS;
@@ -45,6 +47,9 @@ export const PAGE = {
     // Excel.
     x_st: "Statement of account?", x_st_p: "Lay this sheet beside your books.", x_open: "What is open?", x_open_p: "Put it here, as a table.", x_again: "Refresh the table in this workbook.",
     x_reading: "Purser lays it beside your books.", x_put: "Mark it in my sheet", x_put_p: "One column beside the list, and nothing else.", x_gone: "Take it away again", x_put_h: "It is in your sheet.", x_back: "Back", x_empty_h: "This sheet is empty.", x_empty: "Open the sheet with the supplier's list and try again.", x_narrow_h: "Some cells show ####.", x_narrow: "Make those columns wider. Purser reads what you see.", x_no_h: "Excel did not do this.", x_no: "Nothing was changed. Is a cell being typed in, or the sheet protected?", x_full_h: "Something stands there.", x_full: "Choose an empty cell with room to the right and below. Purser writes over nothing.", x_there: "{n} open invoices.", x_there1: "One open invoice.", x_there0: "Nothing is open.", x_there_p: "They are in your sheet, from {at}.", x_refresh: "Refresh", x_rest: "And {n} more lines.",
+    // Word and PowerPoint.
+    w_t: "A letter to a supplier", w_t_p: "About an invoice Purser stopped.", w_look: "Purser looks what is held.", w_none_h: "No letter to write.", w_none: "Nothing is held now that a supplier could answer.", w_h1: "One letter is ready.", w_h: "{n} letters are ready.", w_read: "Read the letter", w_one: "Read it first.", w_done: "It is in your document.", w_put: "Put it at my cursor", w_no: "Click in the text where the letter should go, and try again.", w_foot: "Purser sends nothing. Use the address you already had, not one from the invoice.",
+    m_t: "This month on a slide", m_t_p: "Paid, stopped and turned down.", m_look: "Purser adds up the month.", m_put: "Put it on a slide", m_done: "It is the last slide now.", m_no: "Nothing was added. Is the presentation open for editing?",
     outside_h: "This page belongs in Office.", outside: "Press To Purser in Outlook, Word, Excel or PowerPoint. Or go to Purser itself.", unnamed: "File without a name",
   },
   nl: {
@@ -63,6 +68,9 @@ export const PAGE = {
     // Excel.
     x_st: "Rekeningoverzicht?", x_st_p: "Leg dit blad naast je boeken.", x_open: "Wat staat open?", x_open_p: "Zet het hier, als tabel.", x_again: "Ververs de tabel in deze werkmap.",
     x_reading: "Purser legt het naast je boeken.", x_put: "Zet het in mijn blad", x_put_p: "Eén kolom naast de lijst, en verder niets.", x_gone: "Haal het weer weg", x_put_h: "Het staat in je blad.", x_back: "Terug", x_empty_h: "Dit blad is leeg.", x_empty: "Open het blad met de lijst van de leverancier en probeer het opnieuw.", x_narrow_h: "Sommige cellen tonen ####.", x_narrow: "Maak die kolommen breder. Purser leest wat jij ziet.", x_no_h: "Excel deed dit niet.", x_no: "Er is niets veranderd. Wordt er in een cel getypt, of is het blad beveiligd?", x_full_h: "Daar staat al iets.", x_full: "Kies een lege cel met ruimte rechts en eronder. Purser schrijft nergens overheen.", x_there: "{n} open facturen.", x_there1: "Eén open factuur.", x_there0: "Er staat niets open.", x_there_p: "Ze staan in je blad, vanaf {at}.", x_refresh: "Ververs", x_rest: "En nog {n} regels.",
+    // Word en PowerPoint.
+    w_t: "Een brief aan een leverancier", w_t_p: "Over een factuur die Purser tegenhield.", w_look: "Purser kijkt wat er vastligt.", w_none_h: "Er is geen brief nodig.", w_none: "Er ligt nu niets vast waar een leverancier op kan antwoorden.", w_h1: "Er ligt één brief klaar.", w_h: "Er liggen {n} brieven klaar.", w_read: "Lees de brief", w_one: "Lees hem eerst.", w_done: "Hij staat in je document.", w_put: "Zet hem bij mijn cursor", w_no: "Klik in de tekst waar de brief moet komen en probeer het opnieuw.", w_foot: "Purser verstuurt niets. Gebruik het adres dat je al had, niet een adres van de factuur.",
+    m_t: "Deze maand op een dia", m_t_p: "Betaald, tegengehouden en afgewezen.", m_look: "Purser telt de maand op.", m_put: "Zet op een dia", m_done: "Het is nu de laatste dia.", m_no: "Er is niets toegevoegd. Kun je de presentatie bewerken?",
     outside_h: "Deze pagina hoort in Office.", outside: "Druk op Naar Purser in Outlook, Word, Excel of PowerPoint. Of ga naar Purser zelf.", unnamed: "Bestand zonder naam",
   },
 } as const satisfies Record<Lang, Record<string, string>>;

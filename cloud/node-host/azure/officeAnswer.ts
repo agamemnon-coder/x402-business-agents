@@ -8,7 +8,7 @@ import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { officeSay, type OfficeWord } from "./officeWords.js";
 import { invoiceAnswer, type OneAnswer } from "./teamsPaper.js";
-import { checkRows, findingsOf, type CheckRow } from "./teamsReason.js";
+import { checkRows, findingsOf, type CheckRow, type Finding } from "./teamsReason.js";
 import type { Person } from "./teamsView.js";
 import type { Lang } from "./teamsWords.js";
 
@@ -30,7 +30,7 @@ export async function officeAnswer(sql: Sql, p: Person, id: string, o: { now: Da
   const row = await new TenantDb(sql, p.tenantId).one<{ body_json: string }>("invoices", { id }), l = o.lang;
   let body: { findings?: unknown; doc_kind?: unknown } = {};
   try { body = JSON.parse(row?.body_json ?? "{}") as typeof body; } catch { /* nothing is known of it: it is stopped, below */ }
-  const holds = (findingsOf(body.findings) ?? [{ code: "unknown", level: "review" }]).filter((f) => !["info", "warn"].includes(f.level) && !("cleared" in f && f.cleared)), has = (c: string) => holds.some((f) => f.code === c);
+  const holds = (findingsOf(body.findings) ?? [{ code: "unknown", level: "review", detail: "" } satisfies Finding]).filter((f) => !["info", "warn"].includes(f.level) && !f.cleared), has = (c: string) => holds.some((f) => f.code === c);
   const { state } = one.row, held = state === "stopped" && holds.length > 0;
   const none = held && holds.some((f) => NO_BILL.has(f.code)), mine = held && !none && holds.every((f) => THEIRS.has(f.code));
   const head: OfficeWord = none ? "v_not" : has("credit_note") && mine ? "v_credit" : mine ? has("came_unseen") || has("came_by_flow") ? "v_look" : "v_new"

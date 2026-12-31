@@ -8,8 +8,9 @@
 // paper again, for the same file is never taken in twice. A limit: it waits as long as Purser says, or stops where only another day helps.
 // Whatever did not go is named, and one press goes on with it. Nothing here moves that did not happen: each step, check and count is an answer.
 import { EXCEL_CSS, EXCEL_JS } from "./officeExcelJs.js";
+import { MORE_CSS, MORE_JS } from "./officeMoreJs.js";
 
-export const PANE_CSS = `${EXCEL_CSS}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+export const PANE_CSS = `${EXCEL_CSS}${MORE_CSS}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 main{max-width:1080px;margin:0 auto;padding:18px 16px 26px;container-type:inline-size}
 main .of-h{font-size:clamp(36px,min(12.6cqi,12vh),58px)}main .of-h.long{font-stretch:100%}main .of-p{margin-top:12px}
 /* The great moment of a screen stands on ink, edge to edge (PL.band). */
@@ -177,7 +178,7 @@ const listen=()=>{const m=O.context.mailbox,E=O.EventType||{};if(!m||!m.addHandl
   on(E.DragAndDropEvent||'dragAndDropEvent',(e)=>{const d=e&&e.dragAndDropEventData;if(!d)return;if(d.type==='drop'){lift(false);const f=d.dataTransfer&&d.dataTransfer.files||[];took([...f].map((x)=>ofBlob(x.fileContent,x.name)))}else lift(true)});
   ${/* A pinned pane beside another mail, or more mails picked: the pane follows, except while a pile runs or its outcome stands there. */""}
   const again=()=>{if(!going&&opened&&!main.dataset.stay)start()};on(E.ItemChanged||'olkItemSelectedChanged',again);on(E.SelectedItemsChanged||'olkSelectedItemsChanged',again)};
-` + EXCEL_JS + String.raw`
+` + EXCEL_JS + MORE_JS + String.raw`
 async function look(){main.setAttribute('aria-busy','true');let d;
   try{d=await ask('me',null,20000)}catch{return page(w('away_h'),w('away'),[press(w('again'),look),to(PL.link(w('open'),{tag:'a'}),ORIGIN+'/')])}
   if(d.may!==true)return shut(d);me=String(d.who||'');opened=true;await start()}
@@ -187,6 +188,6 @@ const dark=(t)=>{if(!t)return false;if(typeof t.isDarkTheme==='boolean')return t
   if(!ok)return page(w('outside_h'),w('outside'),[openB()]);
   try{lang=/^nl\b/i.test(O.context.displayLanguage||'')?'nl':'en';root.lang=lang;document.title=w('title')}catch{}
   try{root.dataset.theme=dark(O.context.officeTheme)?'dark':'default'}catch{}
-  if(host==='Outlook')listen();
+  if(host==='Outlook')listen();else more();
   await look()})();
 })();`;

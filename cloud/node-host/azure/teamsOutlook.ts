@@ -34,6 +34,7 @@ import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { liveAnswer, officeAnswer } from "./officeAnswer.js";
 import { excelRoutes } from "./officeExcel.js";
+import { moreRoutes } from "./officeMore.js";
 import { officeSay, type OfficeWord } from "./officeWords.js";
 import type { Share } from "./teams.js";
 import { PANE_ICONS } from "./teamsIcons.gen.js";
@@ -224,5 +225,6 @@ export function outlookRoutes(d: OutlookDeps): Route[] {
       return json(200, { files, left: all.length - files.length + m.other.filter((n) => !m.xml.some((x) => x.filename === n)).length, headers: headers.length > 64_000 ? "" : headers });
     } },
     ...excelRoutes(d, pane),
+    ...moreRoutes(d, pane),
   ];
 }

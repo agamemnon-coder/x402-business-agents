@@ -120,6 +120,14 @@ Two things more, both of them reading ([officeExcel.ts](../../../cloud/node-host
 
 A supplier's words are set as text, in cells that were made text first, with Excel's own sign for text before them, so a supplier called `=HYPERLINK(...)` stays a name. Amounts are numbers, days are days.
 
+### In Word and PowerPoint
+
+- **"A letter to a supplier"** (Word) lists what is held and a supplier can answer: another account, a sum that is wrong, a copy. The letter is read first and set at the cursor on a press. Code writes it. It names no account and says that the supplier is called on a number the company already had.
+  There is none for an invoice with orders to an AI, or of a supplier that only looks like one on file: nobody knows who would read it. Purser sends nothing.
+- **"This month on a slide"** (PowerPoint) shows the month so far and adds one slide at the end on a press: what was paid, what was stopped, turned down and is still held, from the same reading as the monthly report in Purser. No supplier or person is on it. The slide is made for a wide page (16:9); a newer PowerPoint tells its own size.
+
+Code: `officeMore.ts` and `officeMoreJs.ts`.
+
 ### What works where
 
 From Microsoft's pages, read on 31 December 2026:
