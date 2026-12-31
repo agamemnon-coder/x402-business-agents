@@ -124,6 +124,10 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   is taken away.
 - **"Paid" is not said while a payout is under way.** Then it says "sent, waiting for the bank". When the bank confirmed it, it says so; where the record holds no payout
   for an invoice that is marked paid, it says that this is only what Purser's record says.
+- **The amount first, then what it is.** Then who and when, why, and what to do. A hold is shown: the known account beside this one by their last four, or what the sum is beside what is asked. Of a
+  sentence hidden in a document only that it is there: words of somebody else's are not brought into a chat, where they would stay. Schema 1.5; Teams takes up to 1.6, on a phone too, and three columns at most
+  ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference), 22 December 2026). A picture of the invoice is not in it: Teams takes a picture from a public address only. Teams gives the
+  colours itself, by day and by night; Purser asks for none of Teams' purple.
 - **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything, and the bot reads nothing: the app is marked
   as one that only writes, and the Azure Bot has no address to be written to.
 - **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.

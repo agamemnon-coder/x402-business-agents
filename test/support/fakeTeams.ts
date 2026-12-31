@@ -14,10 +14,11 @@ export const TEAMS_SETTINGS: TeamsSettings = { tenant: TEAMS_DIRECTORY, clientId
 export const ANNA = "aaaaaaaa-0000-4000-8000-000000000001", BORIS = "bbbbbbbb-0000-4000-8000-000000000002";
 const LOGIN = `https://login.microsoftonline.com/${TEAMS_DIRECTORY}`, BOT = "https://smba.trafficmanager.net/";
 
-export interface CardThere { type: string; content: { body: { type: string; text?: string; inlines?: { type: string; text: string }[] }[]; actions: { type: string; title: string; url: string }[] } }
+export interface PartThere { type: string; text?: string; size?: string; color?: string; style?: string; inlines?: { type: string; text: string }[]; columns?: { style: string; items: PartThere[] }[] }
+export interface CardThere { type: string; content: { version: string; body: PartThere[]; actions: { type: string; title: string; url: string }[] } }
 export interface MessageThere { id: string; person: string; activity: { type: string; summary: string; attachments: CardThere[] }; changed: number; gone: boolean }
 /** Every word a message shows, its lines one below the other. */
-export const wordsOf = (m: Pick<MessageThere, "activity">): string => m.activity.attachments[0]!.content.body.map((b) => b.text ?? b.inlines!.map((i) => i.text).join("")).join("\n");
+export const wordsOf = (m: Pick<MessageThere, "activity">): string => { const of = (b: PartThere): string => b.text ?? (b.columns ? b.columns.map((x) => x.items.map(of).join(" ")).join(" | ") : b.inlines!.map((i) => i.text).join("")); return m.activity.attachments[0]!.content.body.map(of).join("\n"); };
 
 export class FakeTeams {
   key!: CryptoKeyPair;
