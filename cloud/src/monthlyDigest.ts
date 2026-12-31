@@ -107,7 +107,7 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
       if (!k.paid_at || !inMonth(k.paid_at)) continue;
       const code = r?.rule?.by_code || a?.method === "policy" || (k.proposal !== null && limit.has(k.proposal)), who = a?.by ?? (k.proposal ? approver.get(k.proposal) : undefined);
       paid.push({ ...of, signed_by: who ? short(who, 80) : "", how: code ? "code" : a?.method ? short(a.method, 40) : "", at: k.paid_at });
-    } else if (k.how === "unsure") unsure.push({ ...of, amount: i.row.total, currency: k.currency, why: "unsure", at: changed });
+    } else if (k.how === "unsure") unsure.push({ ...of, amount: i.row.total, currency: k.currency, why: "", at: changed });
     else if (k.how === "failed") {
       const at = (own ? log.bankTold(k.proposal, false) : null) ?? k.bounced?.at ?? changed;
       if (inMonth(at)) failed.push({ ...of, why: k.bounced?.kind === "returned" ? "came back" : "failed", at, ...bankDay });
