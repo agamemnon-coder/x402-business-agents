@@ -230,7 +230,8 @@ an administrator agrees to the new right once. A later version: `--version 1.0.1
 **7. Into Teams.** For everybody in the tenant: [admin.teams.microsoft.com](https://admin.teams.microsoft.com), **Teams apps**, **Manage apps**, **Upload new app**, the zip. Then **Setup policies** to pin it for the
 owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app** ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload), desktop or browser, not on a phone).
 
-**8. Tie yourself.** Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
+**8. Tie yourself.** The card under Connections says in one sentence how it stands, shows the messages and the tab with their last sign of life, and keeps the settings of each one press away. Where Teams cannot reach
+you, it says what to do and has one button to try again. Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
 the first message comes at once, or Purser says why not.
 
 **In Outlook and Microsoft 365**: after Teams took the app, look for Purser under **Apps** on the left of each; Microsoft 365 on Android has to be started again first. For the pane open a mail with a made-up invoice: in a browser and in the new Outlook under

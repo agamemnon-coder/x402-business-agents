@@ -90,6 +90,14 @@ describe("a paid invoice and its proof", () => {
     await m.run(A.id);
     expect(pdfs()).toHaveLength(4);
   });
+  it("says when the last one was written, out of the record: nothing before the first, and only this company's", async () => {
+    const files = async (t: { session: string }) => (await c.req("GET", "/v1/m365", { key: t.session })).json.files as { filed: number; last_at: string | null; book_at: string | null };
+    expect(await files(A)).toMatchObject({ filed: 0, last_at: null, book_at: null });
+    await paid(A, "AP-1001"); await m.run(A.id);
+    const a = await files(A), at = (await c.env.sql.first<{ at: string }>("SELECT MAX(at) AS at FROM m365_files WHERE tenant_id = ? AND state = 'there'", [A.id]))!.at;
+    expect(a.filed).toBeGreaterThan(0); expect(a.last_at).toBe(at);
+    expect(await files(B)).toMatchObject({ kind: null, last_at: null, book_at: null });
+  });
   it("a file of that name that is there already stays as it is", async () => {
     await paid(A, "AP-1001");
     await m.run(A.id);

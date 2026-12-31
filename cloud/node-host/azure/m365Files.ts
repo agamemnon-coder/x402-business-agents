@@ -40,7 +40,7 @@ const WANTED = "$select=id,name,webUrl,eTag,cTag,folder,parentReference,createdB
 interface Place { tenant_id: string; kind: "onedrive" | "sharepoint"; drive_id: string; item_id: string; name: string; web_url: string | null; since: string }
 const placeOf = (p: Pick<Place, "drive_id" | "item_id">): string => `${p.drive_id} ${p.item_id}`;
 interface FileRow { state: "writing" | "there" | "none" | "stuck"; name: string; item_id: string | null; ctag: string | null; sha256: string | null; tries: number; next_at: number }
-export interface FilesView { kind: "onedrive" | "sharepoint" | null; folder: string | null; web_url: string | null; filed: number; stuck: number; why: string[] }
+export interface FilesView { kind: "onedrive" | "sharepoint" | null; folder: string | null; web_url: string | null; filed: number; stuck: number; why: string[]; /** When the last file was written there, and the last workbook of a month. */ last_at: string | null; book_at: string | null }
 
 /**
  * A name OneDrive and SharePoint take, out of words that are the supplier's: letters, digits and . , & ( ) _ - and single blanks,
@@ -89,10 +89,11 @@ export class FilesOut {
 
   async view(tenantId: string): Promise<FilesView> {
     const p = await this.place(tenantId);
-    if (!p) return { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] };
+    if (!p) return { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [], last_at: null, book_at: null };
     const rows = await this.d.sql.all<{ state: string; why: string | null; n: number }>("SELECT state, why, COUNT(*) AS n FROM m365_files WHERE tenant_id = ? AND place = ? GROUP BY state, why ORDER BY n DESC", [tenantId, placeOf(p)]);
+    const last = await this.d.sql.first<{ at: string | null; book: string | null }>("SELECT MAX(at) AS at, MAX(CASE WHEN what LIKE 'month|%' THEN at END) AS book FROM m365_files WHERE tenant_id = ? AND place = ? AND state = 'there'", [tenantId, placeOf(p)]);
     const count = (s: string) => rows.filter((r) => r.state === s).reduce((n, r) => n + r.n, 0);
-    return { kind: p.kind, folder: p.name, web_url: p.web_url, filed: count("there"), stuck: count("stuck"), why: rows.flatMap((r) => (r.state === "stuck" && r.why ? [r.why] : [])).slice(0, 3) };
+    return { kind: p.kind, folder: p.name, web_url: p.web_url, filed: count("there"), stuck: count("stuck"), why: rows.flatMap((r) => (r.state === "stuck" && r.why ? [r.why] : [])).slice(0, 3), last_at: last?.at ?? null, book_at: last?.book ?? null };
   }
 
   /** Purser's own folder in the OneDrive of whoever connected: the only place there it can see. Microsoft makes it at the first call. */

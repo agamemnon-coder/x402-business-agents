@@ -1,12 +1,15 @@
 // The Microsoft 365 card on the console's Connections page (../../src/console.ts MORE_IN_CONSOLE; docs/portal-parts.md): what is
 // connected, which Outlook folder is read, who hears in Teams that a payment waits, where paid invoices are filed, and the
-// month's workbook. Written as the page's other cards are, of the page's own pieces (el, btn, fld, dl, note), and only served
+// month's workbook. One picture of what comes in and goes out, each with its last sign of life out of the record, and the settings of each
+// one press away (./officeCards.ts). Of the page's own pieces (el, btn, fld, dl, note), and only served
 // where this host switched the part on (./m365.ts startM365). Every word from outside is set as text.
 import { SAYS } from "./m365Words.js";
+import { OFFICE_CARDS_JS } from "./officeCards.js";
 
 const WORDS = {
   en: {
-    title: "Microsoft 365", lede: "Purser takes invoices from one Outlook folder, tells you in Teams when a payment waits for you, and files each paid invoice with its proof. Nothing there can approve a payment: only your passkey in Purser can.",
+    title: "Microsoft 365", lede: "Nothing there can approve a payment: only your passkey in Purser can.", h_on: "Microsoft 365 is connected.", h_off: "Connect your Microsoft 365.", h_bad: "Microsoft 365 needs you.", h_end: "The connection ended.",
+    none_yet: "Nothing yet", m_n: "invoices came in", m_look: "Looked {n}", t_say: "Hears when a payment waits", t_last: "Last message {n}", x_say: "The month for your bookkeeper", x_last: "Last written {n}", x_get: "Download", f_tile: "OneDrive or SharePoint", f_say: "Paid invoices with their proof", f_last: "Last file {n}", manage: "Account and disconnect", again: "Connect again",
     on: "Connected", off: "Not connected", as: "Account", last: "Last look", never: "Not yet",
     t_signed_out: "Microsoft refused the last look. Purser tries again; if this stays, connect again.", t_forbidden: "Microsoft does not let this account do that. An administrator of your Microsoft 365 may have to allow it. Purser tries again each hour.",
     t_not_found: "Microsoft does not find a folder you chose any more. Choose it again below.",
@@ -22,10 +25,11 @@ const WORDS = {
     files: "Paid invoices in OneDrive or SharePoint", files_why: "Each paid invoice and its proof go into one folder, by year and month, with the month's workbook. Purser never writes over a file somebody changed.",
     od: "OneDrive", od_why: "Purser gets a folder of its own and sees nothing else there.", od_do: "Use OneDrive", sp: "SharePoint", sp_why: "Your administrator first lets Purser into one site. Then you choose the folder.", sp_do: "Allow SharePoint", sp_url: "The folder's address", sp_save: "Use this folder",
     f_in: "Files go to", f_n: "{n} files written", f_stuck: "{n} could not be written", open: "Open the folder",
-    book: "The month as a workbook", book_why: "For your bookkeeper: the booked lines, what was paid, and what is still missing.", bye: "Disconnect", bye_why: "After disconnecting, what is in Purser stays, and so do the files it wrote at Microsoft.", bye_q: "Disconnect Microsoft 365? No invoice comes in from Outlook any more, and nothing is filed there.", is_off: "Off", no_folder: "Choose a folder", not_in: "Not taken in:", not_out: "Not written:", refused: "You did not allow it at Microsoft, so nothing changed.", done: "Connected. Now choose what Purser does with it.",
+    book: "The month as a workbook", book_why: "For your bookkeeper: the booked lines, what was paid, and what is still missing.", bye: "Disconnect", bye_why: "After disconnecting, what is in Purser stays, and so do the files it wrote at Microsoft.", bye_q: "Disconnect Microsoft 365? No invoice comes in from Outlook any more, and nothing is filed there.", is_off: "Off", is_on: "On", no_folder: "Choose a folder", not_in: "Not taken in:", not_out: "Not written:", refused: "You did not allow it at Microsoft, so nothing changed.", done: "Connected. Now choose what Purser does with it.",
   },
   nl: {
-    title: "Microsoft 365", lede: "Purser haalt facturen op uit één map in Outlook, zegt in Teams wanneer een betaling op je wacht, en bergt elke betaalde factuur op met het bewijs. Niets daar kan een betaling goedkeuren: dat kan alleen jouw passkey in Purser.",
+    title: "Microsoft 365", lede: "Daar kan niets een betaling goedkeuren: dat kan alleen jouw passkey in Purser.", h_on: "Microsoft 365 is gekoppeld.", h_off: "Koppel je Microsoft 365.", h_bad: "Microsoft 365 heeft je nodig.", h_end: "De koppeling is gestopt.",
+    none_yet: "Nog niets", m_n: "facturen binnengekomen", m_look: "Gekeken {n}", t_say: "Hoort het als een betaling wacht", t_last: "Laatste bericht {n}", x_say: "De maand voor je boekhouder", x_last: "Laatst geschreven {n}", x_get: "Downloaden", f_tile: "OneDrive of SharePoint", f_say: "Betaalde facturen met het bewijs", f_last: "Laatste bestand {n}", manage: "Account en ontkoppelen", again: "Koppel opnieuw",
     on: "Gekoppeld", off: "Niet gekoppeld", as: "Account", last: "Laatst gekeken", never: "Nog niet",
     t_signed_out: "Microsoft weigerde de laatste keer. Purser probeert het opnieuw; blijft dit staan, koppel dan opnieuw.", t_forbidden: "Microsoft laat dit account dat niet doen. Misschien moet een beheerder van jullie Microsoft 365 het toestaan. Purser probeert het elk uur opnieuw.",
     t_not_found: "Microsoft vindt een map die je koos niet meer. Kies haar hieronder opnieuw.",
@@ -41,30 +45,29 @@ const WORDS = {
     files: "Betaalde facturen in OneDrive of SharePoint", files_why: "Elke betaalde factuur gaat met het bewijs in één map, per jaar en maand, samen met de werkmap van de maand. Purser schrijft nooit over een bestand heen dat iemand heeft gewijzigd.",
     od: "OneDrive", od_why: "Purser krijgt daar een eigen map en ziet verder niets.", od_do: "OneDrive gebruiken", sp: "SharePoint", sp_why: "Jullie beheerder laat Purser eerst toe tot één site. Daarna kies je de map.", sp_do: "SharePoint toestaan", sp_url: "Adres van de map", sp_save: "Gebruik deze map",
     f_in: "Bestanden gaan naar", f_n: "{n} bestanden opgeborgen", f_stuck: "{n} niet gelukt", open: "Open de map",
-    book: "De maand als werkmap", book_why: "Voor je boekhouder: de geboekte regels, wat er is betaald en wat nog ontbreekt.", bye: "Ontkoppelen", bye_why: "Na het ontkoppelen blijft staan wat al in Purser is, en ook de bestanden die het bij Microsoft schreef.", bye_q: "Microsoft 365 ontkoppelen? Er komt dan geen factuur meer binnen uit Outlook en er wordt daar niets meer opgeborgen.", is_off: "Uit", no_folder: "Kies een map", not_in: "Niet binnengehaald:", not_out: "Niet opgeborgen:", refused: "Je stond het bij Microsoft niet toe, dus er is niets veranderd.", done: "Gekoppeld. Kies nu wat Purser ermee doet.",
+    book: "De maand als werkmap", book_why: "Voor je boekhouder: de geboekte regels, wat er is betaald en wat nog ontbreekt.", bye: "Ontkoppelen", bye_why: "Na het ontkoppelen blijft staan wat al in Purser is, en ook de bestanden die het bij Microsoft schreef.", bye_q: "Microsoft 365 ontkoppelen? Er komt dan geen factuur meer binnen uit Outlook en er wordt daar niets meer opgeborgen.", is_off: "Uit", is_on: "Aan", no_folder: "Kies een map", not_in: "Niet binnengehaald:", not_out: "Niet opgeborgen:", refused: "Je stond het bij Microsoft niet toe, dus er is niets veranderd.", done: "Gekoppeld. Kies nu wat Purser ermee doet.",
   },
 } as const satisfies Record<"en" | "nl", Record<string, string>>;
 
 const js = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
-export const M365_CARD_JS = String.raw`
+export const M365_CARD_JS = OFFICE_CARDS_JS + String.raw`
 const M365_W=${js(WORDS)};
 const M365_NL=${js(Object.fromEntries(Object.values(SAYS)))};
 const m3=(k,v)=>String(M365_W[NL?'nl':'en'][k]).replace('{n}',v===undefined?'':String(v));
 const m3said=(s)=>NL?(M365_NL[s]||nx(s)):s;
 async function moreConnections(m,q){
   if(m.kind!=='session'||m.demo||m.role!=='owner')return el('span','');
-  const card=el('div','card panel');card.id='m365';
-  const said=el('div','');said.setAttribute('role','status');
-  const bodyBox=el('div','connections');
+  const card=el('div','card panel oc');card.id='m365';$oc.style();const X=$oc.box();
+  const said=el('div','oc-said');said.setAttribute('role','status');
   const tell=(text,tone)=>{said.replaceChildren(note(text,tone))};
   const press=(label,cls,icon,run)=>{const b=btn(label,cls,icon);b.onclick=async()=>{b.disabled=true;said.replaceChildren();try{await run()}catch(e){if(!(e instanceof Expired))tell(m3said(e.message),'bad')}finally{b.disabled=false}};return b};
   const post=(path,body)=>api('/v1/m365/'+path,{method:'POST',body:body||{}});
   const allow=async(part)=>{const r=await post('connect',{parts:[part]});location.assign(r.url)};
+  const go=async(run)=>{said.replaceChildren();try{await run()}catch(e){if(!(e instanceof Expired))tell(m3said(e.message),'bad')}};
   const line=(kids)=>el('p','',kids);
   const counts=(list)=>list.filter((x)=>x[1]>0).map((x)=>m3(x[0],x[1])).join(' · ');
-  ${/* Each part folds: its name and where it stands, and open where the person is busy with it. */""}
-  const open=new Set();
-  const part=(key,state,kids)=>{const d=el('details','cx-fold',[el('summary','',[el('span','',m3(key)),el('span','sub',state)]),el('p','',m3(key+'_why')),...kids.filter(Boolean)]);d.id='m365-'+key;d.open=open.has(key);d.ontoggle=()=>{if(d.open)open.add(key);else open.delete(key)};return d};
+  ${/* The settings of each part: under the picture, and open only when its tile was pressed. */""}
+  const part=(key,state,kids)=>{const x=X.panel(key,m3(key),[el('p','',m3(key+'_why')),...kids]);x.id='m365-'+key;return x};
   function mailPart(s){
     if(!s.connection.parts.includes('mail'))return part('mail',m3('is_off'),[note(m3('mail_all')),el('div','row2',[press(m3('mail_do'),'primary','shield-check',()=>allow('mail'))])]);
     const box=el('div','');
@@ -97,26 +100,32 @@ async function moreConnections(m,q){
     const d=new Date(),of=(back)=>{const x=new Date(Date.UTC(d.getFullYear(),d.getMonth()-back,1));return x.toISOString().slice(0,7)};
     return part('book','',[el('div','row2',[0,1].map((back)=>press(of(back),'','download',()=>download('/v1/m365/workbook/'+of(back),'purser-'+of(back)+'.xlsx'))))]);
   }
+  ${/* What comes in at the left, what goes out at the right. Every figure and every time is the record's own. */""}
+  function picture(s,alerts,panels){
+    const has=(p)=>s.connection.parts.includes(p),when=(k,at)=>at?m3(k,$oc.when(at)):m3('none_yet'),m=s.mail,f=s.files,own=alerts?alerts.targets.filter((x)=>x.channel==='teams'):[],told=alerts?(alerts.deliveries||[]).filter((x)=>x.channel==='teams'&&x.status==='sent').map((x)=>String(x.updated_at||x.created_at)).sort().pop():null;
+    const tiles={mail:m.folder?$oc.tile({icon:'mail',name:'Outlook',n:m.filed,say:[m3('m_n'),m.folder,when('m_look',m.looked_at||(s.last_run&&s.last_run.at))],on:true,tall:true}):$oc.tile({icon:'mail',name:'Outlook',state:m3(has('mail')?'no_folder':'is_off'),say:m3('mail'),tall:true}),
+      teams:panels.teams?$oc.tile({icon:'smartphone',name:'Teams',state:m3(own.length?'is_on':'is_off'),say:own.length?when('t_last',told):m3('t_say'),on:!!own.length}):null,
+      files:f.kind?$oc.tile({icon:'file-check',name:m3(f.kind==='sharepoint'?'sp':'od'),n:f.filed,say:[f.folder,f.stuck?m3('f_stuck',f.stuck):when('f_last',f.last_at)],on:true,bad:f.stuck>0}):$oc.tile({icon:'file-check',name:m3('f_tile'),state:m3('is_off'),say:m3('f_say')}),
+      book:$oc.tile({icon:'layout-dashboard',name:'Excel',state:m3(f.kind?'is_on':'x_get'),say:f.kind?when('x_last',f.book_at):m3('x_say'),on:!!f.kind})};
+    for(const k of Object.keys(tiles))if(tiles[k])X.tie(k,tiles[k],panels[k]);
+    return $oc.flow([tiles.mail],[tiles.teams,tiles.files,tiles.book].filter(Boolean))}
   async function draw(){
     const [s,alerts]=await Promise.all([api('/v1/m365'),api('/v1/alerts').catch((e)=>{if(e instanceof Expired)throw e;return null})]);
-    const c=s.connection,on=c.status==='connected',t=s.last_run&&s.last_run.trouble;
-    const rows=[[m3('title'),el('span','pill'+(on?' ok':c.ended_reason&&c.ended_reason!=='owner'?' warn':''),m3(on?'on':'off'))]];
-    if(on&&c.account)rows.push([m3('as'),c.account]);
-    if(on)rows.push([m3('last'),s.last_run?stamp(s.last_run.at):m3('never')]);
-    const kids=[dl(rows)];
-    if(!on&&(c.ended_reason==='refused'||c.ended_reason==='person_left'))kids.push(note(m3('e_'+c.ended_reason),'bad'));
-    if(on&&t&&M365_W.en['t_'+t])kids.push(note(m3('t_'+t),t==='busy'?'info':'bad'));
-    if(on&&c.parts.includes('mail')&&!s.mail.folder)open.add('mail');
-    kids.push(...[mailPart(s),teamsPart(alerts),filesPart(s),bookPart()].filter(Boolean));
-    if(on)kids.push(el('p','sub',m3('bye_why')),el('div','row2',[press(m3('bye'),'danger','x',async()=>{if(!confirm(m3('bye_q')))return;const r=await api('/v1/m365',{method:'DELETE'});await draw();tell(m3said(r.note),'info')})]));
-    bodyBox.replaceChildren(...kids);
+    const c=s.connection,on=c.status==='connected',t=on&&s.last_run&&M365_W.en['t_'+s.last_run.trouble]?s.last_run.trouble:null,ended=!on&&(c.ended_reason==='refused'||c.ended_reason==='person_left'),hard=!!t&&t!=='busy';X.fresh();
+    if(on&&c.parts.includes('mail')&&!s.mail.folder&&!X.open.key)X.open.key='mail';
+    ${/* One thing to do where something is wrong, and only a thing that helps. */""}
+    const next=ended||t==='signed_out'?$oc.go(m3('again'),()=>go(()=>allow(c.parts[0]||'mail'))):t==='not_found'?$oc.go(m3('pick'),()=>X.press('mail',true)):!on?$oc.go(m3('mail_do'),()=>X.press('mail',true)):null;
+    const band=$oc.band([$oc.head(m3(ended?'h_end':hard?'h_bad':on?'h_on':'h_off'),ended||hard),ended?$oc.say(m3('e_'+c.ended_reason)):null,t?$oc.say(m3('t_'+t)):null,ended||hard?null:$oc.say(m3('lede')),next]);
+    const panels={mail:mailPart(s),teams:teamsPart(alerts),files:filesPart(s),book:bookPart()},kids=[said,picture(s,alerts,panels),...Object.values(panels).filter(Boolean)];
+    if(on){const x=X.panel('acc',m3('as'),[dl([[m3('as'),c.account||null],[m3('last'),s.last_run?stamp(s.last_run.at):m3('never')]]),el('p','',m3('bye_why')),el('div','row2',[press(m3('bye'),'danger','x',async()=>{if(!confirm(m3('bye_q')))return;const r=await api('/v1/m365',{method:'DELETE'});X.open.key=null;await draw();tell(m3said(r.note),'info')})])]),b=$oc.link(m3('manage'));x.id='m365-acc';X.tie('acc',b,x);kids.push(el('div','oc-e',[el('span','',c.account||''),b]),x)}
+    X.mark();card.replaceChildren(band,el('div','oc-r',kids));
   }
-  card.replaceChildren(el('h2','',m3('title')),el('p','',m3('lede')),said,bodyBox);
+  card.replaceChildren($oc.band([$oc.head(m3('title')+'.')]),el('div','oc-r',said));
   const back=q&&q.get&&q.get('m365');
   if(back){const code=q.get('code'),state=q.get('state');history.replaceState(null,'','#/connections');
     if(back!=='back'||!code||!state)tell(m3('refused'),'bad');
     else try{await post('finish',{code,state});tell(m3('done'),'ok')}catch(e){if(e instanceof Expired)throw e;tell(m3said(e.message),'bad')}}
-  try{await draw()}catch(e){if(e instanceof Expired)throw e;bodyBox.replaceChildren(note(m3said(e.message),'bad'))}
+  try{await draw()}catch(e){if(e instanceof Expired)throw e;tell(m3said(e.message),'bad')}
   if(back)setTimeout(()=>card.scrollIntoView({block:'start'}),0);
   return card;
 }
