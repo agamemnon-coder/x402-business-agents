@@ -86,7 +86,7 @@ const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(
  * pages' own --warn and --bad are ink. A new red thing is a line here (test/console-look.test.ts).
  */
 export const REFUSED = [
-  ".st.blocked", ".st.rejected", ".tr-way.w-stop .tr-wi", ".tr-way.w-stop .num", ".pill.bad", ".vx-pill.bad", ".obadge.bad", ".rg-chip.bad", ".findings li.block", "a.row.s-blocked .why .ic", "a.row.s-rejected .why .ic", ".td-mark.bad", ".ev-list .no b",
+  ".st.blocked", ".st.rejected", ".tr-way.w-stop .tr-wi", ".tr-way.w-stop .num", ".pill.bad", ".vx-pill.bad", ".obadge.bad", ".rg-chip.bad", ".findings li.block", "a.row.s-blocked .why .ic", "a.row.s-rejected .why .ic", ".td-mark.bad", ".ev-list .no b", ".who-no b",
   ".ps[data-state=\"refused\"] .ps-say", ".rows .re .bad", ".sn-no", ".dk-lines .dk-no", ".dk-do .note-bad", ".note-bad", ".btn.danger", ".tb.is-on", ".frzbar", ".stopbar p",
 ] as const;
 

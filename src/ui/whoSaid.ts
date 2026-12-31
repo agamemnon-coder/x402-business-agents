@@ -58,7 +58,7 @@ const W = {
     nothing: "Nothing found", stop: "Stop",
     pay: "Pay", ask_cfo: "Ask the CFO", hold: "Stop", reject: "Reject", stricter: "Purser's checks were stricter.", decided: "Purser's checks decided.",
     above_alone_limit: "It is above the amount Purser may pay alone.", no_alone_limit: "No limit is set to pay alone, so a person signs.", alone_limit_other_currency: "The limit to pay alone is in another currency.", amount_unreadable: "The amount could not be read.", scan_needs_person: "A person signs a scan.", invalid_action: "It gave no answer that can be followed.",
-    account: "Account {a}", own_booking: "Its own booking", by_code: "Purser's code chose it.", refused: "Refused by code, which chose account {a}.", refused_0: "Refused by code.",
+    account: "Ledger account {a}", own_booking: "Its own booking", by_code: "Purser's code chose it.", refused: "Refused by code, which chose account {a}.", refused_0: "Refused by code.",
     bank_local: "Bank transfer", bank_swift: "International transfer", plan: "Purser used its own plan.", held: "Purser's code held it.",
     corrected: "Corrected", typed: "Filled in", carry_on: "Carry on", ended: "This no longer counts: the invoice changed, or something else came up.", no: "Do not pay", signed: "Signed", not_signed: "Not signed",
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -72,7 +72,7 @@ const W = {
     nothing: "Niets gevonden", stop: "Tegenhouden",
     pay: "Betalen", ask_cfo: "Vraag de CFO", hold: "Tegenhouden", reject: "Afwijzen", stricter: "Controles van Purser waren strenger.", decided: "De controles van Purser beslisten.",
     above_alone_limit: "Het is meer dan Purser zelf mag betalen.", no_alone_limit: "Er is geen limiet om zelf te betalen, dus tekent iemand.", alone_limit_other_currency: "De limiet om zelf te betalen is in een andere valuta.", amount_unreadable: "Het bedrag was niet te lezen.", scan_needs_person: "Bij een scan tekent iemand.", invalid_action: "Het antwoord was niet te volgen.",
-    account: "Rekening {a}", own_booking: "Zijn eigen boeking", by_code: "Pursers code koos die.", refused: "Geweigerd door code, die rekening {a} koos.", refused_0: "Geweigerd door code.",
+    account: "Grootboek {a}", own_booking: "Zijn eigen boeking", by_code: "Pursers code koos die.", refused: "Geweigerd door code, die rekening {a} koos.", refused_0: "Geweigerd door code.",
     bank_local: "Bankoverschrijving", bank_swift: "Overschrijving naar het buitenland", plan: "Purser gebruikte zijn eigen plan.", held: "Pursers code hield het tegen.",
     corrected: "Verbeterd", typed: "Ingevuld", carry_on: "Doorgaan", ended: "Dit telt niet meer: de factuur veranderde, of er kwam iets anders op.", no: "Niet betalen", signed: "Getekend", not_signed: "Niet getekend",
     months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
@@ -97,7 +97,7 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   const E = [...events].sort((a, b) => a.seq - b.seq);
   const all = (name: string) => E.filter((e) => e.event === name), last = (name: string) => all(name).at(-1);
   const put = (who: Voice, e: EngineEvent, l: Omit<SaidLine, "who" | "name" | "says" | "used" | "at"> & { says?: string; used?: boolean }, seq = e.seq) => { lines.push({ who, name: w.name[who], says: "", used: true, ...l, at: e.ts, seq }); };
-  const day = (v: unknown): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text(v)), name = m && w.months[Number(m[1]) - 1]; return name ? `${Number(m[2])} ${name}` : ""; };
+  const day = (v: unknown): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text(v)), name = m && w.months[Number(m[1]) - 1]; return name ? `${Number(m[2])}\u00a0${name}` : ""; };
   const stop = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
   // ── Reading ──
@@ -135,8 +135,9 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   }
 
   // ── Purser's checks, and the three agents ──
-  if (checks) put("checks", checks, failed.length ? { verdict: "stop", word: w.stop, says: stop(o.reason(failed)), rule: failed.join(", ") } : { verdict: "nothing", word: w.nothing });
-  /** Why code was stricter, in plain words. */
+  const held = checks && failed.length ? stop(o.reason(failed)) : "";
+  if (checks) put("checks", checks, held ? { verdict: "stop", word: w.stop, says: held, rule: failed.join(", ") } : { verdict: "nothing", word: w.nothing });
+  /** Why code was stricter, in plain words; not said again when the line of the checks says that very sentence. */
   const why = (rule: string) => ((LIMITS as readonly string[]).includes(rule) ? w[rule as (typeof LIMITS)[number]] : stop(o.reason([rule])));
   /** The last word of an agent, and how often it was asked: an answer that was used again carries the same request. */
   const agent = (name: string): { e: EngineEvent; times?: number } | null => {
@@ -149,7 +150,7 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
     if (f["source"] === "fallback") put("checker", c.e, { verdict: "no_answer", word: w.no_answer, used: false, says: w.decided, ...t });
     else if (["pay", "ask_cfo", "hold", "reject"].includes(action) || f["overridden"] === true) {
       const known = action as "pay" | "ask_cfo" | "hold" | "reject", said = text(f["reason"]);
-      put("checker", c.e, { verdict: action || "none", word: w[known] ?? w.no_answer, ...(said ? { own_words: said } : {}), ...(f["overridden"] === true ? { used: false, overruled_by: "checks" as const, says: rule ? `${w.stricter} ${why(rule)}` : w.stricter, ...(rule ? { rule } : {}) } : {}), ...t });
+      put("checker", c.e, { verdict: action || "none", word: w[known] ?? w.no_answer, ...(said ? { own_words: said } : {}), ...(f["overridden"] === true ? { used: false, overruled_by: "checks" as const, says: rule && why(rule) !== held ? `${w.stricter} ${why(rule)}` : w.stricter, ...(rule ? { rule } : {}) } : {}), ...t });
     }
   }
   const k = agent("ap.coded");

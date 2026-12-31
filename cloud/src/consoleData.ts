@@ -31,16 +31,19 @@ export const AGENT_CAN: Record<string, { may: string[]; may_not: string[] }> = {
   treasury: { may: ["Watch spending and sweep final earnings to Airwallex", "Propose a supplier invoice's payment for the CFO", "Pay small software costs on its own card, within its limits"], may_not: ["Pay any supplier invoice without the CFO's Face ID over its exact terms", "Change a limit or the policy", "Add a supplier"] },
   checker: { may: ["Decide what happens to each supplier invoice: pay, ask the CFO, hold or reject"], may_not: ["Loosen code's own checks (it can only make them stricter)", "Pay anything"] },
   payer: { may: ["Propose how and when a checked invoice is paid: rail, day and currency"], may_not: ["Pay without the CFO's Face ID over the exact terms", "Break a treasury floor"] },
-  reader: { may: ["Read what an invoice says"], may_not: ["Have a reading used that does not match the document", "Pay anything"] },
-  second_reader: { may: ["Read a scan once more, without seeing the first reading"], may_not: ["Decide which of two readings is right", "Pay anything"] },
-  coder: { may: ["Choose the ledger account and the VAT of an invoice"], may_not: ["Book what does not add up to the invoice", "Pay anything"] },
 };
-export const AGENT_ROLE: Record<string, string> = { sourcing: "Sourcing", support: "Support", treasury: "Treasury", checker: "Payables (checker)", payer: "Payables (payer)", reader: "Payables (reader)", second_reader: "Payables (second reader)", coder: "Payables (coder)" };
+export const AGENT_ROLE: Record<string, string> = { sourcing: "Sourcing", support: "Support", treasury: "Treasury", checker: "Payables (checker)", payer: "Payables (payer)" };
 const KNOWN = new Set([...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY)]);
 
 /** What the reader, the second reader and the Coder did, as one line of their record says it: the feed has no line for it. */
 export const PAPER_DID = { reader: "Read an invoice", second_reader: "Read a scan once more", coder: "Chose a ledger account" } as const;
 export type PaperAgent = keyof typeof PAPER_DID;
+/** What the three may and may not do; their Dutch is in ./consoleNl.ts PAPER_NL, and comes with the Agents page alone. */
+export const PAPER_CAN: Readonly<Record<PaperAgent, { may: string[]; may_not: string[] }>> = {
+  reader: { may: ["Read what an invoice says"], may_not: ["Have a reading used that does not match the document", "Pay anything"] },
+  second_reader: { may: ["Read a scan once more, without seeing the first reading"], may_not: ["Decide which of two readings is right", "Pay anything"] },
+  coder: { may: ["Choose the ledger account and the VAT of an invoice"], may_not: ["Book what does not add up to the invoice", "Pay anything"] },
+};
 const READING = /^(?:claude|azure|own)(?:_ai)?\.(read|fallback|asking|capped|model_unexpected)$/;
 /**
  * Whose work a row is, where the log writes it under the Treasury agent's name (31 Dec 2026): a reading is told by its task
@@ -120,7 +123,7 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
   for (const r of audit) if (r.event === "policy.changed" && r.subject) policyNow.set(r.subject, r);
   const order = ["reader", "second_reader", ...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY), "coder"], paper = new Map(PAPER_ROSTER.map((a) => [a.id, a]));
   const agents = [...ids].sort((x, y) => order.indexOf(x) - order.indexOf(y)).map((id) => {
-    const own = paper.get(id);
+    const own = paper.get(id), can = own ? PAPER_CAN[id as PaperAgent] : AGENT_CAN[id];
     const mine = audit.filter((r) => { const w = workerOf(r); return w || own ? w === id : r.actor === id || payload(r).agent === id || (r.event.startsWith("card.") && r.subject === id); });
     const issued = [...mine].reverse().find((r) => r.event === "card.issued");
     const ip = issued ? payload(issued) : {};
@@ -148,10 +151,10 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
     const runs = mine.filter((r) => r.event === "agent.run").map(payload), reads = mine.map((r) => READING.exec(r.event)?.[1]).filter((k) => k === "read" || k === "fallback");
     const fallbackRuns = runs.filter((p) => Array.isArray(p.claude_calls) && (p.claude_calls as unknown[]).length === 0).length + (own ? reads.filter((k) => k === "fallback").length : 0);
     return {
-      id, name: own?.name ?? agentName(id), role: AGENT_ROLE[id] ?? id,
+      id, name: own?.name ?? agentName(id), role: own?.role ?? AGENT_ROLE[id] ?? id,
       job: own?.job ?? (AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? (AP_AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? "",
       models: [...models].sort(),
-      may: AGENT_CAN[id]?.may ?? [], may_not: AGENT_CAN[id]?.may_not ?? [],
+      may: can?.may ?? [], may_not: can?.may_not ?? [],
       card: issued ? { last4: String(ip.last4 ?? ""), currency: String(ip.currency ?? "EUR"), per_purchase: (raised && typeof payload(raised).per_purchase === "string" ? String(payload(raised).per_purchase) : perPurchase) ?? null, per_month: perMonth ?? null, pays_for: String(ip.nickname ?? "").replace(/^[a-z]+ agent:\s*/i, "").replace(/\s*\([^)]*\)\s*$/, ""), issued_at: issued.ts, month: asOfMonth || null, spent_month: asOfMonth ? (spentMonth / 100).toFixed(2) : null } : null,
       rails, spent: moved.filter((t) => t.moved).length, declined: moved.filter((t) => !t.moved).length,
       status, status_since: since,

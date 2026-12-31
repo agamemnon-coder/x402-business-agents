@@ -97,7 +97,7 @@ describe("a real run, with a scripted Claude: each shows what its records hold",
     expect(s.disputed).toBe(true);
     const nl = await said(ids["overruled"]!, w.t.session, "nl");
     expect(of(nl, "checker")).toMatchObject({ name: "Controleagent", word: "Betalen" });
-    expect(of(nl, "checker").says).toMatch(/^Controles van Purser waren strenger\. /);
+    expect(of(nl, "checker").says).toMatch(/^Controles van Purser waren strenger\./);
   });
   it("a first reading that is refused, and the stronger one used", async () => {
     const s = await said(ids["stronger"]!);

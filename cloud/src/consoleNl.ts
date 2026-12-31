@@ -37,7 +37,7 @@ import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
-import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
+import { AGENT_CAN, AGENT_ROLE, type PaperAgent } from "./consoleData.js";
 
 // ---- The agents: their names, roles and jobs ----------------------------------------------------------------------
 
@@ -105,6 +105,34 @@ export const ROSTER_NL: Readonly<Record<string, { role: string; job: string; mod
     job: "Beantwoordt de vragen van de CFO over de boeken in woorden, met cijfers die de code controleert tegen de grootboekregels die hij aanhaalt.",
     model_note: "Sonnet zoekt met tools die alleen lezen; de code controleert elk cijfer dat hij aanhaalt",
     limit: "USD 0.25 en twee minuten per vraag; boekt, betaalt en stelt niets voor",
+  },
+};
+
+/**
+ * The reader, the second reader and the Coder, who hold no card (./agentRoster.ts PAPER_ROSTER): all their words. The Agents page
+ * brings them itself (./agentWallet.ts PAPERS), so they are not in the dictionary that every page loads first.
+ */
+export const PAPER_NL: Readonly<Record<PaperAgent, { name: string; role: string; job: string; model_note: string; limit: string; did: string; may: string[]; may_not: string[] }>> = {
+  reader: {
+    name: "Lezer", role: "Crediteuren: het lezen",
+    job: "Leest elke factuur die binnenkomt.",
+    model_note: "Haiku leest; de code houdt elke lezing naast het document, en wat niet klopt leest een sterker model opnieuw",
+    limit: "Leest alleen: hij beslist niets en betaalt niets",
+    did: "Las een factuur", may: ["Lezen wat er op een factuur staat"], may_not: ["Een lezing laten gebruiken die niet met het document klopt", "Iets betalen"],
+  },
+  second_reader: {
+    name: "Tweede lezer", role: "Crediteuren: een scan, nog eens gelezen",
+    job: "Leest een scan nog een keer, met een ander model.",
+    model_note: "Sonnet leest dezelfde pagina en ziet de eerste lezing niet; de code vergelijkt de twee",
+    limit: "Een verschil lost nooit een model op: iemand kijkt op de pagina",
+    did: "Las een scan nog een keer", may: ["Een scan nog een keer lezen, zonder de eerste lezing te zien"], may_not: ["Beslissen welke van twee lezingen klopt", "Iets betalen"],
+  },
+  coder: {
+    name: "Boeker", role: "Crediteuren: de boeking",
+    job: "Kiest de grootboekrekening en de btw, en onthoudt hoe jij boekte.",
+    model_note: "Haiku kiest; de code weigert een rekening of btw-code die niet bij de factuur past",
+    limit: "Boekt niets dat niet tot op de cent optelt tot de factuur",
+    did: "Koos een grootboekrekening", may: ["De grootboekrekening en de btw van een factuur kiezen"], may_not: ["Iets boeken dat niet optelt tot de factuur", "Iets betalen"],
   },
 };
 

@@ -105,13 +105,16 @@ describe("what it says, in both languages", () => {
     expect(of(en, "stronger_reader")).toMatchObject({ name: "Stronger reader", used: true });
     expect(of(en, "checks")).toMatchObject({ verdict: "stop", word: "Stop", says: "Bank account differs from the one on file.", rule: "bank_details_changed" });
     expect(of(en, "checker")).toMatchObject({ verdict: "pay", word: "Pay", used: false, overruled_by: "checks", rule: "bank_details_changed", own_words: "Bergtex is on file and the totals add up." });
-    expect(of(en, "checker").says).toBe("Purser's checks were stricter. Bank account differs from the one on file.");
+    expect(of(en, "checker").says).toBe("Purser's checks were stricter.");
+    // The reason stands on the line of the checks; where that line is not there, or says something else, it is said here.
+    expect(of(say(FULL.filter(([e]) => e !== "ap.checks")), "checker").says).toBe("Purser's checks were stricter. Bank account differs from the one on file.");
+    expect(of(say([["ap.checks", SHA, { failed: [] }], ["ap.checker_decided", ID, decided({ outcome: "ask_cfo", overridden: true, overridden_by: "above_alone_limit" })]]), "checker").says).toBe("Purser's checks were stricter. It is above the amount Purser may pay alone.");
     expect(of(en, "coder").word).toContain("6200");
-    expect(of(en, "payer")).toMatchObject({ used: false, says: "Purser used its own plan.", word: "Bank transfer, 12 November" });
+    expect(of(en, "payer")).toMatchObject({ used: false, says: "Purser used its own plan.", word: "Bank transfer, 12\u00a0November" });
     expect(nl.lines.map((l) => l.name)).toEqual(["Lezer", "Sterkere lezer", "Controles van Purser", "Controleagent", "Boeker", "Betaalagent", "Een eigenaar"]);
     expect(of(nl, "reader").says).toBe("Niet gebruikt: het klopte niet met het document.");
-    expect(of(nl, "checker")).toMatchObject({ word: "Betalen", says: "Controles van Purser waren strenger. Rekeningnummer wijkt af van wat bekend is." });
-    expect(of(nl, "payer")).toMatchObject({ word: "Bankoverschrijving, 12 november", says: "Purser gebruikte zijn eigen plan." });
+    expect(of(nl, "checker")).toMatchObject({ word: "Betalen", says: "Controles van Purser waren strenger." });
+    expect(of(nl, "payer")).toMatchObject({ word: "Bankoverschrijving, 12\u00a0november", says: "Purser gebruikte zijn eigen plan." });
   });
   it("both readings refused: Purser's own reader stood in", () => {
     const r = say([FULL[0]!, FULL[1]!, FULL[2]!, ["ap.reading_not_used", SHA, { model: "claude-sonnet-5-5" }, "treasury"]]);
@@ -158,7 +161,7 @@ describe("what it says, in both languages", () => {
   });
   it("the Coder: its own account, one that code refused, and one that code chose", () => {
     const one = (p: object) => say([["ap.coded", ID, { status: "coded", lines: [{ account: "4500" }], ...p }]]).lines[0]!;
-    expect(one({ source: "claude" })).toMatchObject({ verdict: "account", word: "Account 4500", used: true });
+    expect(one({ source: "claude" })).toMatchObject({ verdict: "account", word: "Ledger account 4500", used: true });
     expect(one({ source: "fallback", overridden_by: "vat_mismatch" })).toMatchObject({ used: false, overruled_by: "checks", rule: "vat_mismatch", says: "Refused by code, which chose account 4500." });
     expect(one({ source: "fallback" })).toMatchObject({ verdict: "account", used: true, says: "Purser's code chose it." });
   });
