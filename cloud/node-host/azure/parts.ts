@@ -223,7 +223,10 @@ export function azureParts(p: PartsSettings): Parts {
         // The notices bring the mailboxes' clock along. Without them the mailboxes need their own, or no invoice comes in.
         if (!heard) boxes.alone();
       } else if (events) notStarted.add("events");
-      const live = p.live && await begin("live", async () => (await import("./live.js")).startLive({ settings: p.live!, ears: ears!, sql }));
+      const live = p.live && await begin("live", async () => {
+        const [{ startLive }, { engineStubs }, { placementLookup }] = await Promise.all([import("./live.js"), import("../../src/engine/client.js"), import("../../src/engine/placement.js")]);
+        return startLive({ settings: p.live!, ears: ears!, sql, engine: engineStubs(bindings.ENGINE as Parameters<typeof engineStubs>[0], placementLookup(sql)) });
+      });
       if (p.about) await begin("about", async () => (await import("./about.js")).startAbout({ settings: p, live: live?.onPage ?? null, vault, readersAsked: readers?.on ?? false, notStarted, since, commit: bindings.GIT_SHA, sql, nights: lab?.nights ?? null, mailLooked: drop?.looked ?? null }));
       return { stop: async () => { await Promise.allSettled(running.map((r) => r.stop())); } };
     },

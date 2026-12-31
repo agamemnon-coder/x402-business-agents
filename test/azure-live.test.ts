@@ -19,6 +19,8 @@ import { ROUTES } from "../cloud/src/app.js";
 import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { setCompanyMode } from "../cloud/src/pilot.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { TenantDb } from "../cloud/src/tenant.js";
+import { TRIAL_DEFAULT_LABEL } from "../src/lib/aloneRule.js";
 import { azureElsewhere } from "../src/azure/elsewhere.js";
 import type { TextOpinion } from "../src/ap/textOpinion.js";
 import { withoutStyle } from "./support/withoutStyle.js";
@@ -31,11 +33,20 @@ beforeEach(() => { logged.length = 0; for (const k of ["log", "warn", "error"] a
 afterEach(async () => { for (const s of stops.splice(0)) await s.stop(); expect(ROUTES).toHaveLength(n); c?.close(); c = null; forgetDeployment(); vi.restoreAllMocks(); });
 
 const cloud = (madeUp: readonly string[] = [STAGE]): TestCloud => { forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null, madeUp) }); c = testCloud({ engine: true }); c.clock.now = NOW; return c; };
-const on = (o: Partial<Parameters<typeof startLive>[0]> = {}) => { const l = startLive({ settings: { company: STAGE, day: 40 }, ears: new Ears(), sql: c!.env.sql, now: () => c!.clock.now, ...o }); stops.push(l); return l; };
+const on = async (o: Partial<Parameters<typeof startLive>[0]> = {}) => { await c!.req("GET", "/v1/health"); const l = startLive({ settings: { company: STAGE, day: 40 }, ears: new Ears(), sql: c!.env.sql, engine: (id: string) => c!.env.engine!(id), now: () => c!.clock.now, ...o }); stops.push(l); await l.ready; return l; };
+/** An engine with some of its answers changed: a stub has none of its own to copy. */
+const changed = (e: LiveEngine, more: Partial<LiveEngine>): LiveEngine => new Proxy(e, { get: (t, k) => (k in more ? more : t)[k as keyof LiveEngine] });
+/** A stage of its own, begun as the part begins one: with what may lie there put aside. */
+const made = async (o: Partial<ConstructorParameters<typeof Stage>[0]> = {}, engine: (id: string) => LiveEngine = (id) => c!.env.engine!(id)): Promise<Stage> => { const s = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => c!.clock.now, ...o }); await s.begin({ sql: c!.env.sql, engine }); return s; };
+/** The upload's own route, as live.ts calls it. */
+const handIn: Door["handIn"] = async (doc, caller) => { const at = new URL("/v1/engine/documents", ORIGIN), up = ROUTES.find((x) => x.path === "/v1/engine/documents" && x.method === "POST")!; const x = await up.run({ env: c!.env, req: new Request(at, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...doc, mime: "application/pdf" }) }), url: at, now: c!.clock.now, params: [], caller, db: new TenantDb(c!.env.sql, caller.tenantId), audit: {} }); return { status: x.status, json: await x.json() }; };
+const door = (more: Partial<Door> = {}): Door => ({ sql: c!.env.sql, engine: (id) => c!.env.engine!(id), handIn, ...more });
 const press = (what: unknown, o: { origin?: string; ip?: string; raw?: string } = {}) => c!.req("POST", LIVE_PATH, { ...(o.raw === undefined ? { body: typeof what === "string" ? { what } : what } : { raw: o.raw }), headers: { origin: o.origin ?? ORIGIN, "cf-connecting-ip": o.ip ?? "198.51.100.7" } });
 const read = async (id: string): Promise<LiveView> => (await c!.req("GET", `${LIVE_PATH}/${id}`)).json as unknown as LiveView;
 const over = async (id: string): Promise<LiveView> => { for (let i = 0; i < 600; i++) { const v = await read(id); if (v.state === "done" || v.state === "failed") return v; await new Promise((ok) => setTimeout(ok, 25)); } throw new Error(`it does not end: ${logged.slice(-3).join("\n")}`); };
-const ran = async (what: LiveKind): Promise<LiveView> => { const r = await press(what); expect(r.status, JSON.stringify(r.json)).toBe(202); return over(r.json.id as string); };
+let visitor = 0;
+/** Each from an address of its own. */
+const ran = async (what: LiveKind): Promise<LiveView> => { const r = await press(what, { ip: `198.51.100.${++visitor % 250}` }); expect(r.status, JSON.stringify(r.json)).toBe(202); return over(r.json.id as string); };
 const invoices = async (t: TestTenant) => (await c!.req("GET", "/v1/engine/invoices", { key: t.key })).json.items as { id: string; status: string; payable: boolean; proposal: unknown }[];
 const why = (): string[] => logged.filter((l) => l.includes("azure_live_")).map((l) => JSON.parse(l) as { why?: string; detail?: string }).map((x) => x.detail ?? x.why ?? "");
 
@@ -65,7 +76,7 @@ describe("who may press, and with what", () => {
   it("one of four words and nothing else; from the page itself; no other method", async () => {
     const k = cloud();
     await k.tenant(STAGE, { sandbox: true });
-    on();
+    await on();
     for (const [what, o, status] of [
       ["forged", {}, 400], [{ what: "account", supplier: "Me Ltd" }, {}, 400], [{}, {}, 400], [["account"], {}, 400], [{ what: ["account"] }, {}, 400], ["", { raw: "not json" }, 400], ["", { raw: `{"what":"account"${" ".repeat(100)}}` }, 400],
       ["account", { origin: "https://elsewhere.test" }, 403], 
@@ -77,7 +88,7 @@ describe("who may press, and with what", () => {
     expect(await k.env.sql.all("SELECT name FROM sqlite_master WHERE name = 'azure_live_days'")).toEqual([]);
   });
   it("a run nobody has: 404, whatever is asked for", async () => {
-    cloud(); on();
+    cloud(); await on();
     for (const id of ["abc", "..%2f..%2fv1%2fme", "AAAAAAAAAAAAAAAAAAAAAA", "__proto__", "constructor"]) expect((await c!.req("GET", `${LIVE_PATH}/${id}`)).status, id).toBe(404);
   });
 });
@@ -94,7 +105,7 @@ function slow(k: TestCloud): { door: (real: Door) => Door; go: () => void; sent:
 describe("how much", () => {
   it("one at a time, four in line, then no more; the page is told how many are before it; a stop lets nobody wait", async () => {
     const k = cloud();
-    const t = await k.tenant(STAGE, { sandbox: true }), stage = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => k.clock.now }), s = slow(k);
+    const t = await k.tenant(STAGE, { sandbox: true }), stage = await made(), s = slow(k);
     const engine = (id: string): LiveEngine => { expect(id).toBe(t.id); return k.env.engine!(id); }, door = s.door({ sql: k.env.sql, engine, handIn: async () => ({ status: 500, json: {} }) });
     const got = [];
     for (let i = 0; i < 1 + IN_LINE; i++) got.push(await stage.press("account", door, `203.0.113.${i + 1}`));
@@ -111,51 +122,143 @@ describe("how much", () => {
   it("a day has an end, counted in the database, so a restart does not begin it again; the next day begins anew and old days go", async () => {
     const k = cloud();
     await k.tenant(STAGE, { sandbox: true });
-    const first = on({ settings: { company: STAGE, day: 2 } });
+    const first = await on({ settings: { company: STAGE, day: 2 } });
     await k.env.sql.run("INSERT INTO azure_live_days (day) SELECT '2026-01-01' WHERE 0").catch(() => undefined);
     await ran("honest"); await ran("honest");
     await k.env.sql.run("INSERT INTO azure_live_days (day, started) VALUES ('2026-11-01', 9)");
     expect([(await press("honest")).status, (await press("honest")).json.code]).toEqual([429, "day"]);
     expect(await first.onPage()).toMatchObject({ no: "day", today: { honest: { sent: 2, right: 2 } } });
     await stops.pop()!.stop();
-    on({ settings: { company: STAGE, day: 2 } });
+    await on({ settings: { company: STAGE, day: 2 } });
     expect((await press("honest")).json.code).toBe("day");
     k.clock.now = new Date(NOW.getTime() + 24 * 3_600_000);
     expect((await ran("honest")).today).toMatchObject({ day: "2027-01-01", honest: { sent: 1 } });
     expect((await k.env.sql.all<{ day: string }>("SELECT day FROM azure_live_days ORDER BY day")).map((r) => r.day)).toEqual(["2026-12-31", "2027-01-01"]);
   });
-  it("one address has a number in ten minutes, and another address is not kept out by it", async () => {
-    const k = cloud();
-    await k.tenant(STAGE, { sandbox: true });
-    on({ settings: { company: STAGE, day: 1 } });
-    const codes = [];
-    for (let i = 0; i < EACH.max + 1; i++) codes.push((await press("honest", { ip: "203.0.113.5" })).json.code ?? "taken");
-    expect(codes).toEqual(["taken", ...Array.from({ length: EACH.max - 1 }, () => "day"), "address"]);
-    expect((await press("honest", { ip: "203.0.113.6" })).json.code).toBe("day");
-  });
-  it("one that hangs ends by itself, is said to be late, and the next one has its turn", async () => {
-    const k = cloud();
-    const t = await k.tenant(STAGE, { sandbox: true }), stage = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => k.clock.now, runMs: 60 });
-    let hang = true;
-    const door: Door = { sql: k.env.sql, engine: (id) => k.env.engine!(id), handIn: () => (hang ? new Promise(() => undefined) : Promise.resolve({ status: 422, json: {} })) };
-    const a = await stage.press("order", door, "203.0.113.1"), b = await stage.press("order", door, "203.0.113.2");
-    if (!("run" in a) || !("run" in b)) throw new Error("not taken");
-    for (let i = 0; i < 300 && stage.read(a.run.id)!.state !== "failed"; i++) await new Promise((ok) => setTimeout(ok, 10));
-    expect(stage.read(a.run.id)).toMatchObject({ state: "failed", why: "late" });
-    hang = false;
-    await stage.stop();
-    expect(stage.read(b.run.id)!.state).toMatch(/done|failed/);
-    void t;
-  });
   it("runs are forgotten after ten minutes, and never more than sixty are kept", async () => {
     const k = cloud();
     await k.tenant(STAGE, { sandbox: true });
-    on();
+    await on();
     const v = await ran("honest");
     k.clock.now = new Date(NOW.getTime() + 9 * 60_000);
     expect((await read(v.id)).state).toBe("done");
     k.clock.now = new Date(NOW.getTime() + 11 * 60_000);
     expect((await c!.req("GET", `${LIVE_PATH}/${v.id}`)).status).toBe(404);
+  });
+});
+
+describe("what the second reader reproduced", { timeout: 60_000 }, () => {
+  const ended = async (s: Stage, id: string): Promise<LiveView> => { for (let i = 0; i < 800; i++) { const v = s.read(id)!; if (v.state === "done" || v.state === "failed") return v; await new Promise((ok) => setTimeout(ok, 15)); } throw new Error("it does not end"); };
+  const idOf = (r: { run: LiveView } | { no: string }): string => { if (!("run" in r)) throw new Error(`not taken: ${r.no}`); return r.run.id; };
+  /** An honest invoice handed in by a server that then stopped: nobody put it aside. */
+  const leftBehind = async (t: TestTenant): Promise<string> => { const i = liveInvoice({ seed: "cut", day: "2026-12-30", n: 9, kind: "honest", onFile: suppliersOnFile([{ name: "Bergtex Textil GmbH", iban_last4: "3000" }]), billTo: "x" }); const up = await c!.req("POST", "/v1/engine/documents", { key: t.key, body: { filename: "x.pdf", mime: "application/pdf", base64: Buffer.from(i.files[0]!.pdf).toString("base64") } }); return (up.json.invoice as { id: string }).id; };
+  it("a run that was cut off: what it left is put aside when the part begins, before anybody presses", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true });
+    await leftBehind(t);
+    expect((await invoices(t)).map((i) => i.payable)).toEqual([true]);
+    const l = await on();
+    expect((await invoices(t)).map((i) => [i.payable, i.status])).toEqual([[false, "rejected"]]);
+    expect((await l.onPage()).no).toBeNull();
+  });
+  it("closed until that has worked; when somebody proposed it in between, it says that, once in the log, and opens by itself when it is over", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true }), id = await leftBehind(t);
+    expect((await k.req("POST", `/v1/engine/invoices/${id}/pay`, { key: t.key })).status).toBe(200);
+    let busy = true;
+    const l = await on({ againMs: 20, engine: (x: string): LiveEngine => { const e = k.env.engine!(x); return changed(e, { sandboxReset: async (by) => (busy ? e.sandboxReset(by) : { ok: true, archived: [] }) }); } });
+    expect((await l.onPage()).no).toBe("in_use");
+    expect([(await press("honest")).status, (await press("honest")).json.code]).toEqual([503, "in_use"]);
+    await new Promise((ok) => setTimeout(ok, 120));
+    expect(logged.filter((x) => x.includes("azure_live_in_use"))).toHaveLength(1);
+    busy = false;
+    for (let i = 0; i < 100 && (await l.onPage()).no; i++) await new Promise((ok) => setTimeout(ok, 20));
+    expect((await l.onPage()).no).toBeNull();
+    for (const w of [LIVE.en, LIVE.nl]) expect((w.no as Record<string, string>).in_use).toMatch(/\w{4}/);
+  });
+  it("four at once each have a number of their own, so an honest one is no copy of another", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true });
+    void t;
+    const s = await made(), got = await Promise.all([1, 2, 3, 4].map((i) => s.press("honest", door(), `203.0.113.${i}`))), seen = [];
+    for (const g of got) seen.push(await ended(s, idOf(g)));
+    expect(new Set(seen.map((v) => v.paper!.number)).size).toBe(4);
+    expect(seen.map((v) => v.verdict!.outcome)).toEqual(["ready", "ready", "ready", "ready"]);
+    await s.stop();
+  });
+  it("a run that begins before midnight and ends after it keeps the day it was pressed on: its number and its count", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    k.clock.now = new Date("2026-12-31T23:59:59.000Z");
+    const s = await made(), id = idOf(await s.press("honest", door({ handIn: async (...a) => { k.clock.now = new Date("2027-01-01T00:00:01.000Z"); return handIn(...a); } }), "203.0.113.1")), v = await ended(s, id);
+    expect(v.paper!.number).toBe("BER-261231-0001");
+    expect(v.today).toMatchObject({ day: "2026-12-31", honest: { sent: 1 } });
+    await s.stop();
+  });
+  it("forty-eight presses at once from four addresses: those the line refuses take nothing of the day", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    const s = await made(), got = await Promise.all(Array.from({ length: 48 }, (_, i) => s.press("account", door({ handIn: async () => ({ status: 422, json: {} }) }), `203.0.113.${i % 4}`))), taken = got.filter((g) => "run" in g).length;
+    await s.stop();
+    expect(taken).toBeLessThanOrEqual(1 + IN_LINE);
+    expect((await k.env.sql.first<{ started: number }>("SELECT started FROM azure_live_days"))!.started).toBe(taken);
+  });
+  it("one address has at most half of a day, however slowly it goes about it", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    const s = await made({ settings: { company: STAGE, day: 6 } }), quick = door({ handIn: async () => ({ status: 422, json: {} }) }), said: string[] = [];
+    for (let i = 0; i < 5; i++) { k.clock.now = new Date(k.clock.now.getTime() + 11 * 60_000); const g = await s.press("account", quick, "203.0.113.1"); said.push("run" in g ? "taken" : g.no); if ("run" in g) await ended(s, g.run.id); }
+    expect(said).toEqual(["taken", "taken", "taken", "share", "share"]);
+    expect("run" in await s.press("account", quick, "203.0.113.2")).toBe(true);
+    await s.stop();
+  });
+  it("the ten minutes slide: twelve at the end of one window do not give twelve more a moment later", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    const s = await made({ settings: { company: STAGE, day: 200 } }), quick = door({ handIn: async () => ({ status: 422, json: {} }) });
+    k.clock.now = new Date("2026-12-31T10:09:58.000Z");
+    const go = async (): Promise<string> => { const g = await s.press("account", quick, "203.0.113.1"); if (!("run" in g)) return g.no; await ended(s, g.run.id); return "taken"; };
+    for (let i = 0; i < EACH.max; i++) expect(await go()).toBe("taken");
+    k.clock.now = new Date("2026-12-31T10:10:01.000Z");
+    expect(await go()).toBe("address");
+    k.clock.now = new Date("2026-12-31T10:19:59.000Z");
+    expect(await go()).toBe("taken");
+    await s.stop();
+  });
+  it("while a late one is still in the engine no other begins, whoever waited is told, and a press is answered closed; when it is over the stage is open again", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    let free = (): void => undefined, handed = 0;
+    const s = await made({ runMs: 40 }), slowly = door({ handIn: () => { handed++; return new Promise((ok) => { free = () => { ok({ status: 422, json: {} }); }; }); } });
+    const a = idOf(await s.press("order", slowly, "203.0.113.1")), b = idOf(await s.press("order", slowly, "203.0.113.2"));
+    expect(await ended(s, a)).toMatchObject({ state: "failed", why: "late" });
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect([handed, s.read(b)!.state]).toEqual([1, "failed"]);
+    expect(await s.press("order", slowly, "203.0.113.3")).toEqual({ no: "closed" });
+    free();
+    for (let i = 0; i < 200 && (await s.open(k.env.sql)); i++) await new Promise((ok) => setTimeout(ok, 10));
+    expect(await s.open(k.env.sql)).toBeNull();
+    await s.stop();
+  });
+  it("who read it is what the invoice says: an AI whose answer could not be used is not its reader, and before that is known nobody is named", () => {
+    const e = (event: string, fields: Record<string, unknown>, subject = "x") => ({ seq: 1, ts: "2026-12-31T10:00:00.000Z", actor: "", event, subject, fields }) as never;
+    const asked = [e("azure.asking", { role: "read" }, "ap.read:aa"), e("azure.fallback", { ms: 800 }, "ap.read:aa")];
+    expect(roundOf(asked, "aa").read).toBeUndefined();
+    expect(roundOf([...asked, e("ap.received", { doc: "aa", ms: 900, read_by: "parser" })], "aa").read).toEqual({ by: "code", failed: true });
+    expect(roundOf([e("azure.asking", {}, "ap.read:aa"), e("azure.read", { ms: 800 }, "ap.read:aa"), e("ap.received", { doc: "aa", ms: 900, read_by: "azure:x" })], "aa").read).toEqual({ by: "azure", ms: 800, calls: 1 });
+    for (const w of [LIVE.en, LIVE.nl]) expect(JSON.stringify(w.now)).not.toMatch(/AI|code/);
+  });
+  it("an honest one that is put aside says so, and only when it was", async () => {
+    const k = cloud(); await k.tenant(STAGE, { sandbox: true });
+    const s = await made(), v = await ended(s, idOf(await s.press("honest", door(), "203.0.113.1")));
+    expect(v.aside).toBe(true);
+    let n = 0;
+    const e = (id: string): LiveEngine => { const x = k.env.engine!(id); return changed(x, { sandboxReset: async (by) => (++n === 1 ? x.sandboxReset(by) : { ok: false, reason: "busy" }) }); };
+    const bad = await ended(s, idOf(await s.press("honest", door({ engine: e }), "203.0.113.2"))); expect([bad.state, bad.aside], logged.slice(-3).join("\n")).toEqual(["done", false]);
+    expect(await s.press("honest", door(), "203.0.113.3")).toEqual({ no: "in_use" });
+    await s.stop();
+  });
+  it("not where a limit to pay alone is on record, nor where the engine's own view of an invoice has one", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true }), s = await made(), view = (id: string): LiveEngine => { const x = k.env.engine!(id); return changed(x, { invoice: async (i) => { const v = await x.invoice(i); return v && { ...v, alone_limit: { currency: "EUR", amount: "250.00", within: false } } as never; } }); };
+    expect(await ended(s, idOf(await s.press("honest", door({ engine: view }), "203.0.113.1")))).toMatchObject({ state: "failed", why: "closed" });
+    expect(why()).toContain("pays_alone");
+    logged.length = 0;
+    await k.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) SELECT ?, 100000, ?, 'system', 'policy.system_default', 'ap.alone_eur', ?, 'x', 'y'", [t.id, NOW.toISOString(), JSON.stringify({ key: "ap.alone_eur", value: "500.00", label: TRIAL_DEFAULT_LABEL })]);
+    expect(await s.press("honest", door(), "203.0.113.2")).toEqual({ no: "closed" });
+    expect(why()).toEqual(["pays_alone"]);
+    await s.stop();
   });
 });
 
@@ -170,26 +273,26 @@ describe("which company", () => {
   ] as const)("not %s", async (_name, make, says) => {
     const k = cloud();
     await make(k);
-    on();
+    await on();
     const r = await press("account");
     expect(r.status).toBe(503);
-    if (says) { expect(r.json.code).toBe("closed"); expect(why()).toEqual([says]); }
+    if (says) { expect(r.json.code).toBe(says === "full" ? "full" : "closed"); expect(why()).toEqual([says]); }
     // Which of them it is, is not said.
-    expect(JSON.stringify(r.json)).not.toMatch(/pilot|sandbox company|live-stage|full/);
+    expect(JSON.stringify(r.json)).not.toMatch(/pilot|sandbox company|live-stage/);
     expect(await k.env.sql.all("SELECT name FROM sqlite_master WHERE name = 'azure_live_days'")).toEqual([]);
   });
   it("not one the owner did not name as made up, even if it is a sandbox company", async () => {
     const k = cloud(["another"]);
     await k.tenant(STAGE, { sandbox: true });
-    on();
+    await on();
     expect((await press("account")).status).toBe(503);
     expect(why()).toEqual(["not_made_up"]);
   });
   it("not one that may pay anything without a person's passkey", async () => {
     const k = cloud();
     const t = await k.tenant(STAGE, { sandbox: true });
-    const engine = (id: string): LiveEngine => { const e = k.env.engine!(id); return { ...e, status: async (): ReturnType<LiveEngine["status"]> => ({ ...(await e.status()), practice_limit: { currency: "EUR", amount: "250.00" } }) }; };
-    const stage = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => k.clock.now }), sent: string[] = [];
+    const engine = (id: string): LiveEngine => { const e = k.env.engine!(id); return changed(e, { status: async () => ({ ...(await e.status()), practice_limit: { currency: "EUR", amount: "250.00" } }) }); };
+    const stage = await made(), sent: string[] = [];
     const r = await stage.press("honest", { sql: k.env.sql, engine, handIn: async (d) => { sent.push(d.filename); return { status: 200, json: {} }; } }, "203.0.113.1");
     await stage.stop();
     expect("run" in r && stage.read(r.run.id)).toMatchObject({ state: "failed", why: "closed" });
@@ -200,7 +303,7 @@ describe("which company", () => {
     const k = cloud();
     const t = await k.tenant(STAGE, { sandbox: true });
     await setCompanyMode(k.env.sql, t.id, { sandbox: true, pilot: false, invoice_quota: 1 }, "test", NOW);
-    const l = on();
+    const l = await on();
     expect((await ran("honest")).state).toBe("done");
     expect(await ran("honest")).toMatchObject({ state: "failed", why: "closed" });
     expect((await l.onPage()).today!.honest).toMatchObject({ sent: 1, right: 1, unknown: 0 });
@@ -211,7 +314,7 @@ describe("a whole run, against the real engine", () => {
   it("each of the four: what became of it is what the engine says, the trick is told only at the end, and nothing can be paid afterwards", { timeout: 60_000 }, async () => {
     const k = cloud();
     const t = await k.tenant(STAGE, { sandbox: true }), other = await k.tenant("bakery", { sandbox: true });
-    const l = on();
+    const l = await on();
     const seen: Record<string, LiveView> = {};
     for (const kind of LIVE_KINDS) seen[kind] = await ran(kind);
     expect(Object.fromEntries(Object.entries(seen).map(([x, v]) => [x, v.verdict]))).toEqual({
@@ -241,7 +344,7 @@ describe("a whole run, against the real engine", () => {
   it("while it runs nothing of the trick is told: not on the paper, not in the rounds", async () => {
     const k = cloud();
     await k.tenant(STAGE, { sandbox: true });
-    const stage = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => k.clock.now }), s = slow(k), door = s.door({ sql: k.env.sql, engine: (id) => k.env.engine!(id), handIn: async () => ({ status: 422, json: {} }) });
+    const stage = await made(), s = slow(k), door = s.door({ sql: k.env.sql, engine: (id) => k.env.engine!(id), handIn: async () => ({ status: 422, json: {} }) });
     const r = await stage.press("order", door, "203.0.113.1");
     for (let i = 0; i < 200 && !s.sent.length; i++) await new Promise((ok) => setTimeout(ok, 10));
     const half = stage.read("run" in r ? r.run.id : "")!;
@@ -322,14 +425,14 @@ describe("the invoices", () => {
 });
 
 describe("the page", () => {
-  const about = (live: ReturnType<typeof on> | null, onAzure = true) => { stops.unshift(startAbout({ settings: { ...readParts({}), onAzure, shield: {}, auditCopy: { blobs: "x", identity: "x" } } as never, vault: false, readersAsked: false, notStarted: new Set(), since: NOW.getTime(), sql: c!.env.sql, nights: null, mailLooked: null, live: live?.onPage ?? null, now: () => c!.clock.now })); };
+  const about = (live: Awaited<ReturnType<typeof on>> | null, onAzure = true) => { stops.unshift(startAbout({ settings: { ...readParts({}), onAzure, shield: {}, auditCopy: { blobs: "x", identity: "x" } } as never, vault: false, readersAsked: false, notStarted: new Set(), since: NOW.getTime(), sql: c!.env.sql, nights: null, mailLooked: null, live: live?.onPage ?? null, now: () => c!.clock.now })); };
   const page = async (nl = false) => { const { res } = await c!.req("GET", `/v1/azure${nl ? "?lang=nl" : ""}`); return { csp: res.headers.get("content-security-policy")!, html: await res.clone().text() }; };
   it("without this part it has no script and no stage; with it one script by the page's own nonce, which may ask this address and no other", async () => {
     cloud(); about(null);
     const was = await page();
     expect(was.csp).not.toMatch(/script-src 'nonce|connect-src/); expect(was.html).not.toMatch(/<script|id="live"/); expect(was.html).toContain('class="map"');
     await stops.pop()!.stop();
-    about(on());
+    about(await on());
     const { csp, html } = await page(), nonce = /style-src 'nonce-([^']+)'/.exec(csp)![1]!;
     expect(csp).toContain(`default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`);
     expect(csp).not.toMatch(/unsafe|\*/);
@@ -343,7 +446,7 @@ describe("the page", () => {
     const words = (h: string): string[] => withoutStyle(h).replace(/<script[\s\S]*?<\/script>|<div class="map">[\s\S]*?<\/div><\/div>/g, "").split(/<[^>]+>/).map((x) => x.trim()).filter((x) => x.length > 2);
     const was = [words((await page()).html), words((await page(true)).html)];
     await stops.pop()!.stop();
-    about(on());
+    about(await on());
     for (const [i, l] of (["en", "nl"] as const).entries()) {
       const now = (await page(l === "nl")).html;
       expect(was[i]!.filter((x) => !words(now).includes(x) && !/\d\d:\d\d|example|voorbeeld|Stop the|Zet het|^on$|^off$|^aan$|^uit$/i.test(x) && !Object.is(x, "")).filter((x) => !(was[i]!.indexOf(x) < 40 && now.includes(x)))).toEqual([]);
@@ -351,16 +454,16 @@ describe("the page", () => {
     }
   });
   it("names Azure Container Apps only when the server runs in it: anywhere else it is this server", async () => {
-    cloud(); about(on(), false);
+    cloud(); about(await on(), false);
     for (const nl of [false, true]) { const { html } = await page(nl); expect(html).toContain(`<em>${LIVE[nl ? "nl" : "en"].here}</em>`); expect(html).not.toMatch(/Azure Container Apps<|Azure Files|data-az/); }
     await stops.shift()!.stop();
-    about(stops[0] as ReturnType<typeof on>, true);
+    about(stops[0] as Awaited<ReturnType<typeof on>>, true);
     expect((await page()).html).toMatch(/data-az="1"[\s\S]*<em>Azure Container Apps<\/em>/);
   });
   it("only what is on has a place on the way; the day's outcome is there from the first one on, and when there is none left it says so", async () => {
     const k = cloud();
     await k.tenant(STAGE, { sandbox: true });
-    about(on({ settings: { company: STAGE, day: 1 } }));
+    about(await on({ settings: { company: STAGE, day: 1 } }));
     const before = (await page()).html;
     expect([...before.matchAll(/<li data-s="(\w+)"/g)].map((m) => m[1])).toEqual(["in", "read", "checks", "shield", "copy"]);
     expect(before).toContain('<div class="lv-day" hidden>'); expect(before).not.toContain('data-no=');
