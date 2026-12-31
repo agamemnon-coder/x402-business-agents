@@ -97,7 +97,7 @@ export function m365(d: M365Deps): M365 {
     // From now on no invoice comes from there: an owner who thinks they do would miss one.
     await tellEveryOwner(d.tell, tenantId, { kind: "m365.ended", actor: "purser", hook: "security.m365_ended", detail: { why: reason === "refused" ? "Microsoft takes the sign-in no more" : "the person who connected it left the company in Purser" } }, now());
   } });
-  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId });
+  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId, tell: d.tell });
 
   /** Asks Graph with the company's token; once more with a new one when the first is refused, as after a changed password. */
   async function withGraph<T>(tenantId: string, run: (g: Graph) => Promise<T>): Promise<T> {
@@ -256,7 +256,9 @@ export function m365(d: M365Deps): M365 {
 
 const NOTICES: Record<string, string> = {
   "m365.connected": "Microsoft 365 was connected", "m365.disconnected": "Microsoft 365 was disconnected", "m365.ended": "Microsoft 365 is not connected any more: no invoice comes in from Outlook until an owner connects it again",
-  "m365.mail_on": "Purser takes invoices from an Outlook folder from now on", "m365.mail_off": "Purser takes no invoices from Outlook any more", "m365.files_on": "Purser files paid invoices in a Microsoft folder from now on", "m365.files_off": "Purser files nothing at Microsoft any more",
+  "m365.mail_on": "Purser takes invoices from an Outlook folder from now on", "m365.mail_off": "Purser takes no invoices from Outlook any more", "m365.mail_waits": "Microsoft does not give Purser some mails of your Outlook folder", "m365.mail_given_up": "Some mails of your Outlook folder never came into Purser",
+  "m365.files_wait": "Purser could not file some paid invoices in your Microsoft folder",
+  "m365.files_on": "Purser files paid invoices in a Microsoft folder from now on", "m365.files_off": "Purser files nothing at Microsoft any more",
 };
 
 /** How often every company is looked at. */
