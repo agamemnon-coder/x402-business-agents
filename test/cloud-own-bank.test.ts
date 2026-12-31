@@ -264,7 +264,7 @@ describe("a bill paid from the company's own bank", () => {
     await c.env.engine!(A.id).sync();
     const i = (await get(`/v1/invoices/${inv.id}`)).json as { invoice?: { status: string; status_words: string; review_note: string }; status?: string };
     const row = (i.invoice ?? i) as { status: string; status_words: string; review_note: string };
-    expect(row, JSON.stringify(i)).toMatchObject({ status: "bank_file", status_words: "File ready, not paid yet" });
+    expect(row, JSON.stringify(i)).toMatchObject({ status: "bank_file", status_words: "File ready, not confirmed yet" });
     const tx = ((await get("/v1/transactions")).json.items as { rail: string; moved: boolean }[]).filter((x) => x.rail === "bank_file");
     expect(tx).toHaveLength(1);
     expect(tx[0]).toMatchObject({ moved: false });

@@ -4,6 +4,9 @@
 // rows; max and min leave nulls out; "contains" does not look at capitals; an ordering with a null is not true.
 // Read 31 Dec 2026, for the picture: let, union, datatable, arg_max, maxif, take_anyif, bin, case, ago, datetime_diff, top, sort. A column
 // that one side of a union does not have is null in its rows. avg leaves nulls out; dcount counts exactly here, and nearly in Azure.
+// And for the rules of Microsoft Sentinel (services/sentinel/): join (inner, leftouter; a right column whose name is taken gets a 1), prev over sorted rows,
+// ingestion_time (a row's own $here, else its TimeGenerated), split, make_set, matches regex, startswith (no capitals), hourofday, and the two geo functions: the place of an
+// address is asked of the test, the distance is worked out on a sphere.
 // It is no proof that Azure takes the query: Microsoft's own parser is asked that by hand (monitor.md).
 type Value = string | number | boolean | Date | null | Record<string, unknown> | unknown[];
 export type Row = Record<string, Value>;
@@ -50,10 +53,21 @@ const FUNCTIONS: Record<string, (...v: Value[]) => Value> = {
   // The first condition that is true; the last value when none is.
   case: (...v) => { for (let n = 0; n + 1 < v.length; n += 2) if (v[n] === true) return v[n + 1]!; return v.at(-1)!; },
   iff: (when = null, yes = null, no = null) => (when === true ? yes : no),
+  not: (v = null) => (typeof v === "boolean" ? !v : null),
+  toint: (v = null) => (typeof v === "boolean" ? Number(v) : v === null || v === "" || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v))),
+  split: (v = null, by = null) => str(v).split(str(by)),
+  hourofday: (v = null) => (v instanceof Date ? v.getUTCHours() : null),
+  strcat_array: (v = null, by = null) => (Array.isArray(v) ? v.map((x) => str(x as Value)).join(str(by)) : null),
+  set_has_element: (v = null, x = null) => (Array.isArray(v) ? v.some((y) => str(y as Value) === str(x)) : null),
+  geo_distance_2points: (lon1 = null, lat1 = null, lon2 = null, lat2 = null) => {
+    const [a, b, c, d] = [lon1, lat1, lon2, lat2].map((v) => (num(v) === null ? null : (num(v)! * Math.PI) / 180)) as (number | null)[];
+    if (a == null || b == null || c == null || d == null) return null;
+    return 2 * 6_371_000 * Math.asin(Math.sqrt(Math.sin((d - b) / 2) ** 2 + Math.cos(b) * Math.cos(d) * Math.sin((c - a) / 2) ** 2));
+  },
   extract: (pattern = null, group = null, from = null) => new RegExp(str(pattern)).exec(str(from))?.[Number(group)] ?? "",
 };
 /** How many it takes; an odd number of three or more for case, and one or more for the two that take any. */
-const TAKES: Record<string, number | ((n: number) => boolean)> = { iff: 3, extract: 3, bin: 2, datetime_diff: 3, round: (n) => n === 1 || n === 2, case: (n) => n >= 3 && n % 2 === 1, strcat: (n) => n >= 1, coalesce: (n) => n >= 2 };
+const TAKES: Record<string, number | ((n: number) => boolean)> = { iff: 3, extract: 3, split: 2, strcat_array: 2, set_has_element: 2, geo_distance_2points: 4, bin: 2, datetime_diff: 3, round: (n) => n === 1 || n === 2, case: (n) => n >= 3 && n % 2 === 1, strcat: (n) => n >= 1, coalesce: (n) => n >= 2 };
 /** Those that take a condition last. */
 const IF = new Set(["countif", "maxif", "take_anyif"]);
 const TOTALS: Record<string, (rows: Row[], of: Expr | null) => Value> = {
@@ -64,12 +78,18 @@ const TOTALS: Record<string, (rows: Row[], of: Expr | null) => Value> = {
   sum: (rows, of) => rows.reduce((a, r) => a + (num(of!(r)) ?? 0), 0),
   avg: (rows, of) => { const v = rows.map((r) => num(of!(r))).filter((x) => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; },
   dcount: (rows, of) => new Set(rows.map((r) => str(of!(r)))).size,
+  make_set: (rows, of) => [...new Map(rows.map(of!).filter((v) => v !== null && v !== undefined).map((v) => [str(v), v])).values()],
+  take_any: (rows, of) => rows.map(of!)[0] ?? null,
   min: (rows, of) => rows.map(of!).reduce<Value>((a, b) => (b === null ? a : a === null || num(b)! < num(a)! ? b : a), null),
   max: (rows, of) => rows.map(of!).reduce<Value>((a, b) => (b === null ? a : a === null || num(b)! > num(a)! ? b : a), null),
 };
 
 /** The rows a query answers, asked of these tables. `clock`: what now() and ago() go by; a query that asks for them without one throws. */
-export function kql(query: string, tables: Record<string, Row[]>, clock?: number): Row[] {
+export function kql(query: string, tables: Record<string, Row[]>, clock?: number, places: (address: string) => { country: string; latitude: number; longitude: number } | null = () => null): Row[] {
+  /** Of rows that were sorted: the one before each. */
+  const earlier = new WeakMap<Row, Row | null>();
+  /** The columns of what a step gave, also when it gave no row: a join still has them then. */
+  const headed = new WeakMap<Row[], string[]>();
   const made = new Map<string, Row[]>(), fixed = new Map<string, Value>();
   const time = (): number => { if (clock === undefined) throw new Error("kql: what time is it?"); return clock; };
   const t = tokens(query.replace(/^\s*\/\/.*$/gm, ""));
@@ -90,6 +110,8 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
       eat(")");
       return (x) => of.some((o) => str(o(x)) === str(l(x)));
     }
+    if (op === "startswith") { next(); const r = minus(); return (x) => str(l(x)).toLowerCase().startsWith(str(r(x)).toLowerCase()); }
+    if (op === "matches") { next(); eat("regex"); const r = minus(); return (x) => new RegExp(str(r(x))).test(str(l(x))); }
     if (op === "contains" || op === "!contains") { next(); const r = minus(); return (x) => str(l(x)).toLowerCase().includes(str(r(x)).toLowerCase()) === (op === "contains"); }
     if (op === "==" || op === "!=") {
       next();
@@ -108,7 +130,9 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
   const minus = (): Expr => { let a = times(); while (peek() === "-" || peek() === "+") { const by = next(), l = a, r = times(); a = (x) => { const p = num(l(x)), q = num(r(x)); return p === null || q === null ? null : by === "-" ? p - q : p + q; }; } return a; };
   const field = (): Expr => {
     let a = one();
-    while (peek() === ".") { next(); const l = a, k = next(); a = (x) => { const o = l(x); return o !== null && typeof o === "object" && !Array.isArray(o) && !(o instanceof Date) && Object.hasOwn(o, k) ? (o[k] as Value) : null; }; }
+    while (peek() === "." || peek() === "[") {
+      if (peek() === "[") { next(); const l = a, k = minus(); eat("]"); a = (x) => { const o = l(x), n = num(k(x)); return Array.isArray(o) && n !== null ? (o[n] as Value) ?? null : null; }; continue; }
+      next(); const l = a, k = next(); a = (x) => { const o = l(x); return o !== null && typeof o === "object" && !Array.isArray(o) && !(o instanceof Date) && Object.hasOwn(o, k) ? (o[k] as Value) : null; }; }
     return a;
   };
   const one = (): Expr => {
@@ -124,6 +148,12 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
       eat(")");
       return (r) => new Date(time() - (back ? num(back(r))! : 0));
     }
+    if (peek() === "(" && x === "ingestion_time") { next(); eat(")"); return (r) => r.$here ?? r.TimeGenerated ?? null; }
+    if (peek() === "(" && x === "prev") {
+      next(); const of = name(); eat(")");
+      return (r) => { if (!earlier.has(r)) throw new Error("kql: prev over rows that nobody sorted"); return earlier.get(r)?.[of] ?? null; };
+    }
+    if (peek() === "(" && x === "geo_info_from_ip_address") { next(); const of = minus(); eat(")"); return (r) => places(str(of(r))); }
     if (peek() === "(") {
       const f = Object.hasOwn(FUNCTIONS, x) ? FUNCTIONS[x]! : null;
       if (!f) throw new Error(`kql: the function ${x} is not known here`);
@@ -175,12 +205,29 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
     while (peek() === "|") {
       eat("|");
       const op = next();
-      if (op === "where") { const e = either(); rows = rows.filter((r) => e(r) === true); }
+      if (op === "where") { const e = either(), had = headed.get(rows); rows = rows.filter((r) => e(r) === true); if (had) headed.set(rows, had); }
       // A name made here cannot be read by the one beside it, as in Kusto.
       else if (op === "extend") { const cols = list(named), before = rows; rows = before.map((r) => ({ ...r, ...Object.fromEntries(cols.map(([n, e]) => [n, e(r)])) })); }
-      else if (op === "project") { const cols = list(named), before = rows; rows = before.map((r) => Object.fromEntries(cols.map(([n, e]) => [n, e(r)]))); }
+      else if (op === "project") { const cols = list(named), before = rows; rows = before.map((r) => Object.fromEntries(cols.map(([n, e]) => [n, e(r)]))); headed.set(rows, cols.map(([n]) => n)); }
       else if (op === "distinct") { const cols = list(named), seen = new Map(rows.map((r) => { const row = Object.fromEntries(cols.map(([n, e]) => [n, e(r)])); return [JSON.stringify(row), row] as const; })); rows = [...seen.values()]; }
-      else if (op === "sort") { eat("by"); const of = minus(); rows = sorted(rows, of, way()); }
+      else if (op === "sort") {
+        eat("by");
+        const by = list((): readonly [Expr, boolean] => { const of = minus(); return [of, way()]; });
+        for (const [of, down] of [...by].reverse()) rows = sorted(rows, of, down);
+        rows.forEach((r, n) => earlier.set(r, rows[n - 1] ?? null));
+      }
+      else if (op === "join") {
+        eat("kind"); eat("=");
+        const kind = next();
+        if (kind !== "inner" && kind !== "leftouter") throw new Error(`kql: a join of the kind ${kind} is not known here`);
+        const right = source();
+        eat("on");
+        const on = list(name), key = (r: Row): string => JSON.stringify(on.map((c) => { if (!Object.hasOwn(r, c)) throw new Error(`kql: there is no column ${c}`); return r[c]; })), columns = headed.get(right) ?? [...new Set(right.flatMap((r) => Object.keys(r)))];
+        rows = rows.flatMap((l) => {
+          const same = right.filter((r) => key(r) === key(l)), put = (r: Row | null): Row => ({ ...l, ...Object.fromEntries(columns.map((c) => [Object.hasOwn(l, c) ? `${c}1` : c, r?.[c] ?? null])) });
+          return same.length ? same.map(put) : kind === "inner" ? [] : [put(null)];
+        });
+      }
       else if (op === "top") { const n = Number(next()); eat("by"); const of = minus(); rows = sorted(rows, of, way()).slice(0, n); }
       else if (op === "summarize") {
         const totals = list((): readonly [string, (rs: Row[]) => Value | Row] => {
@@ -200,7 +247,7 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
           eat("(");
           const of = peek() === ")" ? [] : list(either);
           eat(")");
-          if (of.length !== (f === "count" ? 0 : f !== "countif" && IF.has(f) ? 2 : 1)) throw new Error(`kql: ${f} is asked wrongly`);
+          if (!(f === "make_set" && of.length === 2) && of.length !== (f === "count" ? 0 : f !== "countif" && IF.has(f) ? 2 : 1)) throw new Error(`kql: ${f} is asked wrongly`);
           const when = IF.has(f) ? of.at(-1)! : null, what = f === "countif" ? null : of[0] ?? null;
           return [n, (rs) => TOTALS[f]!(when ? rs.filter((r) => when(r) === true) : rs, what)];
         });
@@ -211,6 +258,7 @@ export function kql(query: string, tables: Record<string, Row[]>, clock?: number
         if (!by) groups.set("", rows);
         else for (const r of rows) { const k = JSON.stringify(by.map((b) => r[b])); groups.set(k, [...(groups.get(k) ?? []), r]); }
         rows = [...groups.values()].map((rs) => ({ ...Object.fromEntries((by ?? []).map((b) => [b, rs[0]![b]!])), ...Object.assign({}, ...totals.map(([n, f]) => (n ? { [n]: f(rs) } : f(rs)))) as Row }));
+        headed.set(rows, [...by ?? [], ...totals.flatMap(([n]) => n || [])]);
       } else throw new Error(`kql: the step ${op} is not known here`);
     }
     return rows;

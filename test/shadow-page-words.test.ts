@@ -8,7 +8,7 @@ import { no, openConsole } from "./support/consoleRun.js";
 
 const page = (lang: "en" | "nl") => openConsole<{ f: (r: object) => string }>("{f:sdWhy}", () => no(404, "none"), { lang }).f;
 const limit = { currency: "EUR", cents: 50_000 };
-const inv = (status: string, total = "100.00", currency = "EUR") => ({ status, total, currency });
+const inv = (status: string, total = "100.00", currency = "EUR") => ({ status, total, currency, unsure: false });
 const held = (...codes: string[]) => ({ findings: codes.map((code) => ({ code, level: "review", detail: "x" })) }) as never;
 
 describe("Shadow mode, in the reader's words", () => {

@@ -144,6 +144,52 @@ describe("what Purser says in words, here and to another AI, over a payment that
     const f = await bill({ status: "bank_file", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }]);
     expect((await route(f.id)).structuredContent.route).toBe("bank_file"); expect(await ask(`Is ${f.id} paid?`)).toMatch(/only your bank's statement/);
   });
+  it("what the record shows did not go out is not said to be uncertain: a line of a batch that never began, and a payout the bank marked failed", async () => {
+    const batch: Ev[] = [["proposal.approved", "B"], ["proposal.executing", "B"], ["proposal.failed", "B"]], signed: Ev = ["proposal.approved", "P", { batch: { id: "B" } }], sent: Ev[] = [["proposal.executing", "P"], ["proposal.failed", "P"]];
+    const line = async (...more: Ev[]) => { const at = `B-${n + 1}`; return bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), [signed[0], signed[1], { batch: { id: at } }], ...batch, ...more]); };
+    const second = await line(), first = await line(...sent), bank = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ...sent], [{ id: "r1", status: "FAILED", proposal: "P" }]);
+    expect([second.why, first.why, bank.why]).toEqual([[], ["P sent"], []]);
+    expect([second, first, bank].map((r) => r.home.stands[r.id])).toEqual(["nothing_out", "unfinished", "nothing_out"]);
+    for (const r of [second, bank]) for (const [l, re] of [["en", /not paid: the payment did not go through/], ["nl", /niet betaald: de betaling is niet doorgegaan/]] as const) {
+      const said = await ask(l === "en" ? `Is ${r.id} paid?` : `Is ${r.id} betaald?`, l); expect(said).toMatch(re); expect(said).not.toMatch(MAYBE);
+    }
+    const [i] = await withStands(db(), [{ id: bank.id, status: "waiting_cfo", proposal_id: `P-${n}` }]); expect(i).toMatchObject({ payment: "nothing_out" }); expect(i!.status_words).toMatch(/Not paid/);
+    // Another request of the same bill of which the record says nothing: then it is not certain.
+    const other = await bill({ status: "waiting_cfo", proposal: "P" }, [["ap.status", "AP", { from: "ready", to: "waiting_cfo", proposal_id: "O" }], ...filed("P"), ["proposal.approved", "P"], ...sent], [{ id: "r1", status: "FAILED", proposal: "P" }]);
+    expect([other.why, other.home.stands[other.id]]).toEqual([["O unread"], "unfinished"]);
+  });
+  it("a bill that a person closed, because it was paid already: that other payment is answered for; one of its own that may be out is not", async () => {
+    for (const status of ["rejected", "paid_elsewhere"]) {
+      const over = await bill({ status, proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], block("already_paid"), ["proposal.cancelled", "P"]]);
+      const lost = await bill({ status, proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }]);
+      expect([over.why, lost.why], status).toEqual([[], ["P sent"]]);
+      const said = await ask(`Is ${over.id} paid?`); expect(said).not.toMatch(MAYBE);
+      // A payment before the ledger was put back is on no other record: a no of a person does not answer that.
+      const before = await bill({ status, proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], block("paid_before_restore"), ["proposal.cancelled", "P"]]);
+      expect(before.why, status).toEqual(status === "rejected" ? ["P another"] : []);
+    }
+  });
+  it("the bank holds something under a payout that the ledger closed: never that nothing is out, also not of an invoice that waits for a person", async () => {
+    const closed: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], odd = [{ id: "r1", status: "conflict", proposal: "P" }];
+    const waits = await bill({ status: "waiting_cfo", proposal: "P" }, closed, odd), held = await bill({ status: "needs_review", proposal: null }, [...closed, back, ["ap.status", "AP", { from: "ready", to: "needs_review" }]], odd);
+    expect([waits.why, waits.home.stands[waits.id], held.why]).toEqual([["P sent"], "unfinished", ["P sent"]]);
+    for (const r of [waits, held]) expect(await ask(`Is ${r.id} paid?`)).toMatch(MAYBE);
+    // Rejected in Airwallex's own workflow is "not paid" only while that is what the bank holds.
+    const there: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.executed", "P"], ["transfer.refused_at_airwallex", "P"]];
+    const at = async (status: string) => { const r = await bill({ status: "waiting_cfo", proposal: "P" }, there, [{ id: "r1", status, proposal: "P" }]); return r.home.stands[r.id]; };
+    expect([await at("approval_rejected"), await at("conflict")]).toEqual(["refused_there", "unfinished"]);
+  });
+  it("sent before the ledger was put back: may have been paid until a payout of it has an outcome, whatever else its record says", async () => {
+    const sent: Ev = ["transfer.sent_before_restore", "P", { request_id: "r1" }], row = (status: string) => [{ id: "r1", status, proposal: "P" }], signed: Ev[] = [...filed("P"), ["proposal.approved", "P"]];
+    const at = async (evs: Ev[], pays: { id: string; status: string; proposal: string }[] = []) => { const r = await bill({ status: "waiting_cfo", proposal: "P" }, evs, pays); return [r.why, r.home.stands[r.id], r.home.terms[r.id]]; };
+    const may = [["P sent"], "unfinished", undefined];
+    expect(await at([...signed, sent], row("submitting")), "put back, and not looked up yet").toEqual(may);
+    expect(await at([...signed, sent, block("eur_floor")], row("submitting")), "and then stopped by a check").toEqual(may);
+    expect(await at([...filed("P"), sent]), "not signed again").toEqual(may);
+    expect(await at([...filed("P"), ["proposal.approved", "P", { batch: { id: "B" } }], sent]), "a line of a batch, with no payout on record").toEqual(may);
+    expect(await at([...signed, sent], row("processing"))).toEqual([["P out"], "signed", SHA]);
+    expect((await at([...signed, sent, ["proposal.failed", "P"]], row("cancelled"))).slice(0, 2)).toEqual([[], "nothing_out"]);
+  });
   it("a hold of the guard does not hide an answer that was lost", async () => {
     const lost: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], out = [{ id: "r1", status: "submitting", proposal: "P" }];
     for (const more of [["guard.hold_set", "P"], ["payment.held_unconfirmed", "P"], block("eur_floor")] as Ev[]) {

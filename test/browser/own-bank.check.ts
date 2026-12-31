@@ -46,7 +46,7 @@ const statement = (id: string, over: { AMOUNT?: string } = {}): string => {
 
 const asset = c.env.asset!;
 c.env.asset = async (p) => (p === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : asset(p));
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const clerk = await addPerson(c, "veldhoven-bikes", t.session, "clerk", "Clara");
 let signs = 1000, first = true;
 
@@ -116,11 +116,11 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await p.click("#pay .acts .btn.sign");
   await p.waitForSelector('#own-bank-file[data-state="filed"]').catch(async () => { console.log("     ", (await text("#pay")).slice(0, 600)); throw new Error("no file"); });
   await p.waitForTimeout(900);
-  ok(/^File ready, not paid yet/.test(await text("#own-bank-file")) && /Do not upload it to a real bank/.test(await text("#own-bank-file")), `${at}: signed, the card says the file is ready, not paid yet, and is a test file`);
+  ok(/^File ready, not confirmed yet/.test(await text("#own-bank-file")) && /Do not upload it to a real bank/.test(await text("#own-bank-file")), `${at}: signed, the card says the file is ready, not paid yet, and is a test file`);
   await shot("filed-now", "#own-bank-file"); await narrow("the card once signed");
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
-  ok(/^File ready, not paid yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
+  ok(/^File ready, not confirmed yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
   await p.waitForSelector("#happened li", { state: "attached" });
   await p.click("details.inv-rest > summary"); // everything on record: closed until asked for
   ok(/The test file was made, not paid yet/.test(await text("#happened")), `${at}: what happened names the file`);
@@ -142,10 +142,10 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await q.close();
 
   await open("", "#td-file");
-  ok(/File ready, not paid yet/.test(await text("#td-file")) && !(await p.$$eval("#td-need a", (l) => l.map((a) => a.getAttribute("href")))).includes(`#/invoices/${id}`), `${at}: Home lists it as not paid yet, and not as something to sign`);
+  ok(/File ready, not confirmed yet/.test(await text("#td-file")) && !(await p.$$eval("#td-need a", (l) => l.map((a) => a.getAttribute("href")))).includes(`#/invoices/${id}`), `${at}: Home lists it as not paid yet, and not as something to sign`);
   await narrow("Home"); await shot("home", "#td-file");
   await open("invoices?f=bank_file", "a.row.s-bank_file");
-  ok(/File ready, not paid yet/.test(await text("a.row.s-bank_file")), `${at}: the list says so too`);
+  ok(/File ready, not confirmed yet/.test(await text("a.row.s-bank_file")), `${at}: the list says so too`);
   await narrow("the list"); await shot("list");
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');

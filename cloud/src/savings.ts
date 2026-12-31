@@ -77,6 +77,8 @@ export async function saveTold(sql: Sql, tenantId: string, t: TimeTold, by: stri
 
 /** How one invoice ended; "open": not finished yet. */
 function ended(i: Invoice): SavedRow["how"] | "open" | "aside" {
+  // Sent, and no answer: nobody knows how it ended.
+  if (i.unsure) return "open";
   if (i.failed) return "failed";
   // Taken out by Purser itself, unless a fraud or double-bill finding still stands on it.
   if (i.aside && !stoppedAsFraud(i)) return "aside";
@@ -129,6 +131,7 @@ export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
 export interface OwnFound { total: number; clean: number; unknown: number; collected: number; stopped: number; held: number; paid: number; open: number; stopped_cents: Record<string, number> }
 function foundOn(i: Invoice): Exclude<keyof OwnFound, "total" | "stopped_cents"> {
   if (i.status === "paid") return "paid";
+  if (i.unsure) return "open";
   if (stoppedAsFraud(i)) return "stopped";
   if (i.failed) return "open";
   return i.status === "rejected" ? "held" : collectedBySupplier(i) ? "collected" : realAccountOnly(i) ? "clean" : newSupplierOnly(withoutRule(i)) ? "unknown" : heldByChecks(i) ? "held" : "open";

@@ -147,7 +147,7 @@ async function overviewNext(){
   ${/* Another page was opened while these were read: this one is not drawn over it (22 Dec 2026). */""}
   if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
-  const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status)&&!cnIn(i));
+  const gone={has:(id)=>{const s=((H&&H.stands)||{})[id];return TD_ON.includes(s)||s==='unfinished'}},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status)&&!cnIn(i));
   const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status));
   const sumOf=(xs)=>xs.reduce((n,i)=>n+inC(i),0);
   ${/* The header: the page's name, the company and the day its figures stand at (the demo's own end, else today).
@@ -194,7 +194,7 @@ async function overviewNext(){
   const draw=()=>{const n=Math.min(span,days.length);cv.replaceChildren(D&&days.length?cashChart(Object.assign({},D,{cash:days.slice(-n)}),cw,tall):chartEmpty(t('cs.dash.net_none')));[...seg.children].forEach((b)=>b.classList.toggle('on',+b.dataset.d===span))};
   [7,30,90].forEach((d)=>{const b=el('button','ov-sb',d+'D');b.type='button';b.dataset.d=String(d);b.onclick=()=>{span=d;draw()};seg.append(b)});draw();
   const cash=el('section','card dcard rise ov-cash',[el('div','dh withseg',[el('div','',[el('h2','',t('cs.dash.cash_title')),el('p','',D&&D.since?t('cs.ov2.cash_sub',{cur:cur(C),date:dday(D.since)}):t('cs.dash.net_none'))]),seg]),cv]);cash.grow=(h)=>{tall=h;draw()};
-  const flow=payFlow(items,(BK&&BK.bookings)||{},dups,C);
+  const flow=payFlow(items,(BK&&BK.bookings)||{},dups,C,H&&H.stands);
   ${/* What happened, newest first, in the records' words; each row opens the invoice it names, or the agents' decisions. */""}
   const feedHref=(f)=>{const i=items.find((x)=>(x.invoice_no&&f.text.includes(x.invoice_no))||f.text.includes(x.id));return i?'#/invoices/'+encodeURIComponent(i.id):'#/agents'};
   const feed=((D&&D.feed)||[]).slice(0,5);

@@ -279,18 +279,37 @@ describe("what it shows", () => {
     const by = Object.fromEntries(rows(await show()).map((r) => [r.url.split("/").pop()!, [r.state, r.says]]));
     expect(by).toEqual({
       "AP-1": ["waits", "Every check passed"], "AP-2": ["signed", "On its way to the bank"], "AP-3": ["stopped", "The supplier's bank account was changed after it was signed"], "AP-4": ["stopped", "Purser's guard stopped this payment. An owner decides"],
-      "AP-5": ["stopped", "Unknown. Look at the bank before you pay this another way"], "AP-6": ["waits", "One person signed. A second one is needed"], "AP-7": ["paid", "The bank confirms it"], "AP-8": ["signed", "Sent, waiting for the bank"], "AP-9": ["ready", "Every check passed"],
+      "AP-5": ["unsure", "Look at the bank first, and do not pay it again"], "AP-6": ["waits", "One person signed. A second one is needed"], "AP-7": ["paid", "The bank confirms it"], "AP-8": ["signed", "Sent, waiting for the bank"], "AP-9": ["ready", "Every check passed"],
     });
   });
-  it("an invoice marked paid whose payout came back is stopped, never on its way; and a word nobody knows is unknown", async () => {
+  it("an invoice marked paid whose payout came back is stopped, never on its way; and with a word nobody knows it may be out", async () => {
     const at = async (paid: string) => { await invoice(c, A.id, "AP-1", { status: "paid", paid }); const a = await show(), [r] = rows(a); return [r!.state, r!.says, a.heading]; };
     for (const s of ["submitting", "IN_APPROVAL", "scheduled", "overdue", "processing", "sent"]) expect(await at(s), s).toEqual(["signed", "Sent, waiting for the bank", "Nothing waits for you."]);
     for (const s of ["FAILED", "cancelled", "refused"]) expect(await at(s), s).toEqual(["stopped", "The payment did not go through. Look in Purser what to do", "One is stopped."]);
-    expect(await at("a_word_of_tomorrow")).toEqual(["stopped", "Purser does not know this state. Open it in Purser", "One is stopped."]);
+    expect(await at("a_word_of_tomorrow")).toEqual(["unsure", "Look at the bank first, and do not pay it again", "One may have been paid already."]);
     // A second payout after the one that came back is what counts.
     await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'T-old', 'AP-1', 'failed', 'x', 1, '{}', 'x')", [A.id]);
     expect((await at("sent"))[0]).toBe("signed");
     expect((await at("paid"))[0]).toBe("paid");
+  });
+  it("a payment that got no answer has a state, a group and a count of its own: not stopped, not red, and nothing to hurry for", async () => {
+    await invoice(c, A.id, "AP-1");
+    await invoice(c, A.id, "AP-2", { status: "blocked", findings: [{ code: "duplicate", level: "block" }] });
+    await invoice(c, A.id, "AP-3", { due: "2026-10-01" }); for (const e of ["proposal.created", "proposal.approved", "proposal.executing", "proposal.failed"]) await audit(c, A.id, e, "P-AP-3");
+    // Held by a check, and a payment of it is at the bank all the same.
+    await invoice(c, A.id, "AP-4", { status: "needs_review", findings: [{ code: "sum_mismatch", level: "review" }], paid: "PROCESSING" });
+    for (const [l, heading, title, label, says] of [
+      ["en", ["One payment waits for you.", "2 may have been paid already.", "One is stopped."], "May have been paid already", "May have been paid", "Look at the bank first, and do not pay it again"],
+      ["nl", ["Eén betaling wacht op jou.", "2 kunnen al betaald zijn.", "Eén is tegengehouden."], "Misschien al betaald", "Misschien al betaald", "Kijk eerst bij de bank, en betaal hem niet nog een keer"]] as const) {
+      const a = await show(`?lang=${l}`);
+      expect(a.lines).toEqual(heading); expect(a.red).toBe(heading[2]);
+      const own = a.groups[1]!; expect([own.title, own.count, own.first]).toEqual([title, 2, true]);
+      expect(own.rows.map((r) => [r.id, r.state, r.label, r.says, r.due, r.late, r.mine])).toEqual([["AP-3", "unsure", label, says, "", false, true], ["AP-4", "unsure", label, says, "", false, true]]);
+    }
+    expect((await show()).heading).toBe("One payment waits for you, 2 may have been paid already, one is stopped.");
+    // On the page: never in red, which is for what is refused, and with a sign of its own.
+    const page = (await c.req("GET", "/v1/teams/tab")).res; const html = await page.text();
+    expect(html).toContain("unsure:'triangle-alert'"); expect(html).not.toMatch(/\.unsure[^{}]*\{[^}]*--red/); expect(html).toContain("x===d.red?' red':''");
   });
   it("what it cannot read is no passed check and no state it knows", async () => {
     await invoice(c, A.id, "AP-1", { findings: null });

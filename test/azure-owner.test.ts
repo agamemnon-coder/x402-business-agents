@@ -11,13 +11,14 @@ import { PANE_CLIENTS, TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.j
 import { resourceOf } from "../scripts/teams-package.js";
 import { tooDear } from "../src/azure/openai.js";
 import { azureSettings } from "../src/azure/settings.js";
+import { KEY_CLAUDE_READS, KEY_COMPANY_MICROS } from "../cloud/src/pilotReads.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
 interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
-  env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string }
+  env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number } }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
@@ -25,6 +26,7 @@ const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if 
 const vault = "/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail";
 if (is("group", "show") && a.includes("location")) out("swedencentral");
 if (is("group", "show")) w.group === false ? no("(ResourceGroupNotFound)") : out("/subscriptions/s/resourceGroups/purser-azure");
+if (is("resource", "list") && of("--resource-type") === "Microsoft.LoadTestService/loadTests") out(w.load ? "purser-load" : "");
 if (is("resource", "list") && of("--resource-type") === "Microsoft.BotService/botServices") out(w.bot);
 if (is("resource", "list")) out((w.functions ?? []).join("\n"));
 if (is("cognitiveservices", "usage", "list")) w.usage ? out(JSON.stringify(w.usage)) : no("(SubscriptionNotRegistered) not yet");
@@ -36,6 +38,16 @@ if (is("cognitiveservices", "account", "network-rule")) {
   if (a[3] === "add") { if (w.busy > 0) { w.busy--; keep(); no("(AnotherOperationInProgress)"); } open.push(who); keep(); out(); }
   if (a[3] === "remove") { if (w.shutFails) no("(Conflict)"); w.readersOpen = open.filter((x) => x !== who); keep(); out(); }
 }
+if (is("extension", "add")) out();
+if (is("containerapp", "revision", "list")) out("purser--r11-1");
+if (is("containerapp", "revision", "restart")) { w.restarted = (w.restarted ?? 0) + 1; w.away = w.stays ? 0 : 3; keep(); out(); }
+if (is("load") && !w.rights.some((r) => r.startsWith("${ME} ") && r.includes("/loadTests/purser-load "))) no("(Forbidden) no right on the data of this resource");
+if (is("load", "test-run", "list")) w.load.test ? out(JSON.stringify(w.load.runs ?? [])) : no("ERROR: (TestNotFound) Not Found");
+if (is("load", "test", "show")) w.load.test ? out() : no("ERROR: (TestNotFound) Not Found");
+if (is("load", "test", "create") || is("load", "test", "update")) { w.load.test = a.slice(a.indexOf("--env") + 1, a.lastIndexOf("-o")); w.load.plan = fs.readFileSync(of("--test-plan"), "utf8").length; keep(); out(); }
+if (is("load", "test-run", "create")) { w.load.state = "EXECUTING"; w.load.run = Object.fromEntries(w.load.test.map((x) => x.split(/=(.*)/s).slice(0, 2))); w.load.looked = 0; keep(); out(); }
+if (is("load", "test-run", "show")) { w.load.looked++; if (w.load.stopAt === w.load.looked) { const of_ = (p) => fs.readFileSync("/proc/" + p + "/stat", "utf8").split(") ")[1].split(" ")[1], ours = (p) => fs.readFileSync("/proc/" + p + "/cmdline", "utf8").includes("infra/azure/owner.sh"); let p = process.ppid; while (ours(of_(p))) p = of_(p); process.kill(Number(p), "SIGHUP"); } if (w.load.looked > 12) w.load.state = "DONE"; keep(); out(w.load.state); }
+if (is("load", "test-run", "stop")) { w.load.state = "CANCELLED"; keep(); out(); }
 if (is("account", "get-access-token")) out("made-up-token");
 if (is("monitor", "action-group", "show")) w.tell ? out(w.tell) : no("ERROR: (ResourceNotFound)");
 if (is("storage", "account", "list")) out(JSON.stringify(w.dropFrom ?? []));
@@ -107,6 +119,15 @@ const from = a[a.indexOf("-H") + 1] ?? "", word = from.startsWith("@") ? fs.read
 if (w.host === "off.example") process.exit(22);
 // Microsoft's price list, in pages; its link to the next page names the port, as the real one does.
 if (url.startsWith("https://prices.azure.com/")) { const n = Number(/skip=(\d+)/.exec(url)?.[1] ?? 0); if (!w.prices || (w.cut && n)) process.exit(22); say({ Items: w.prices[n], ...(n + 1 < w.prices.length ? { NextPageLink: "https://prices.azure.com:443/api/retail/prices?$filter=x&$skip=" + (n + 1) } : {}) }); }
+// The server while a load is on: each time somebody looks, more of the invoices are in; and it is away for some looks after it was started again.
+if (/\/-\/ready$/.test(url)) { if (w.away > 0) { w.away--; fs.writeFileSync(process.env.WORLD, JSON.stringify(w)); process.exit(22); } process.exit(0); }
+if (/\/v1\/engine\/invoices$/.test(url)) {
+  if (word !== "authorization: Bearer " + w.keyIs || w.away > 0) process.exit(22);
+  const many = Number(w.load.run.LOAD_INVOICES), n = w.load.state === "DONE" ? many : Math.min(many, (w.load.looked ?? 0) * 40), no = (i) => "LOAD-" + w.load.run.LOAD_RUN + "-" + String(i).padStart(4, "0");
+  const items = [{ invoice_no: "LOAD-another1-0001", status: "ready" }, { invoice_no: null, status: "needs_review" }, ...Array.from({ length: n }, (_x, i) => ({ invoice_no: no(i + 1), status: "needs_vendor" }))].filter((x) => !w.load.lost || x.invoice_no !== no(7));
+  if (w.load.twice) items.push({ invoice_no: no(3), status: "needs_review" }); if (w.load.pays) items.find((x) => x.invoice_no === no(1)).status = "paid";
+  say({ items });
+}
 if (/\/v1\/(me|sandbox)$/.test(url)) { if (word !== "authorization: Bearer " + w.keyIs) process.exit(22); say(url.endsWith("/me") ? { tenant: { slug: "fraud-lab" }, kind: "key", scopes: ["read", "admin"], own_invoices: "open", ...w.lab } : { sandbox: true, pilot: false, invoices: { quota: 700 }, ...w.box }); }
 if (/\.azure\.com\/(openai\/v1\/models|documentintelligence\/info)/.test(url)) { const name = new URL(url).hostname.split(".")[0]; if (w.deaf || word !== "authorization: Bearer made-up-token" || !(w.readersOpen ?? []).includes(name + " ${FROM}") || !w.rights.some((r) => r.includes("/accounts/" + name + " "))) process.exit(22); process.exit(0); }
 console.log(JSON.stringify({ client_id: "client-of-copilot", asked: a }));
@@ -118,7 +139,7 @@ if (!a.includes("--yes")) process.exit(require("node:child_process").spawnSync($
 const w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8")); w.asked = a.join(" ") + " | " + (w.readersOpen ?? []).length + " open, " + w.rights.length + " rights"; fs.writeFileSync(process.env.WORLD, JSON.stringify(w));
 const stat = (p) => fs.readFileSync("/proc/" + p + "/stat", "utf8").split(") ")[1].split(" ")[1], named = (p) => fs.readFileSync("/proc/" + p + "/cmdline", "utf8").includes("infra/azure/owner.sh");
 if (w.evalStops) { let p = process.ppid; while (named(stat(p))) p = stat(p); process.kill(Number(p), "SIGHUP"); setTimeout(() => process.exit(1), 200); }
-else if (w.evalFails) process.exit(2); else fs.writeFileSync("docs/evals/azure-readers.json", '{"made":"up"}');
+else if (w.evalFails) process.exit(2); else fs.writeFileSync(a.includes("src/cli/azureAskEval.ts") ? "docs/evals/azure-ask.json" : "docs/evals/azure-readers.json", '{"made":"up"}');
 `); chmodSync(join(dir, "bin/npx"), 0o755);
 writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
 let n = 0;
@@ -332,8 +353,12 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
       apps: { t: { name: "Purser for Teams", proof: [] } } };
     const r = owner(had, ["values"], "\n\n\n");
     expect([r.status, JSON.parse(r.out)]).toEqual([0, { companies: ["proef", "fraud-lab", "stage-two", "bakery"], monitor: { tell: "a@example.test, b@example.test", budgetAMonth: 450, budgetFrom: "2026-11-01" }, mail: { droppers: [ME], dropFrom: ["20.0.0.0/24"], domain: "in.example.test" },
-      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
+      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, ask: { model: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2 }, dayUsd: 1 }, speech: { region: "swedencentral", dayCents: 100 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
       teams: { directory: "99999999-9999-4999-8999-999999999999", clientId: "t", proof: "identity", messages: true, where: "global" } }]);
+    // A model of its own for Ask, and the most a day for each: they stay. One with which a question would cost too much is left out.
+    const own = { model: "made-up-3", version: "2026-01-03", reasoning: false, input_usd_per_million: 0.5, output_usd_per_million: 2 }, ask = (model: object) => (JSON.parse(owner({ ...had, env: { ...had.env, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-ask-tail.openai.azure.com", model, day_usd: 3 }), AZURE_SPEECH_ENDPOINT: "https://purser-speech-tail.cognitiveservices.azure.com", AZURE_SPEECH_DAY_CENTS: "50" } }, ["values"], "\n\n\n").out) as Record<string, unknown>);
+    expect(ask(own)).toMatchObject({ ask: { model: own, dayUsd: 3 }, speech: { region: "swedencentral", dayCents: 50 } });
+    expect(ask({ ...own, input_usd_per_million: 4 })).not.toHaveProperty("ask");
     for (const restDown of ["containerApps/purser", "jobs/purser-fraud-lab", "/budgets/", "purser-kek-tail"]) expect([restDown, owner({ ...had, restDown }, ["values"], "\n\n\n")]).toMatchObject([restDown, { status: 1, out: "", said: expect.stringContaining("Try again") as string }]);
   });
 
@@ -380,6 +405,23 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(owner({ ...RUNS, ...own }, ["measure"], "\nyes\n", tools).world).toMatchObject(own);
   });
 
+  const ASK = { AZURE_ASK: JSON.stringify({ endpoint: "https://purser-openai-tail.openai.azure.com", model: { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 }, day_usd: 1 }) };
+  it("measure ask: only that model is let in to, for no more than was said, and it is shut after it; without a yes, or without that part, nothing is asked", () => {
+    for (const [env, typed] of [[RUNS.env, "\nyes\n"], [ASK, "\nno\n"], [ASK, "0\nyes\n"]] as const) {
+      const r = owner({ env }, ["measure", "ask"], typed, toolsOf());
+      expect([typed, r.status, r.world.asked, r.calls.includes("network-rule")]).toEqual([typed, 1, undefined, false]); expect(r.said).toContain("nothing was spent");
+    }
+    const r = owner({ env: ASK }, ["measure", "ask"], "1.50\nyes\n", toolsOf());
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureAskEval.ts --yes --max-usd 1.50 | 1 open, 1 rights"]);
+    expect(r.said).toMatch(/questions about a made-up company[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
+    expect([r.world.readersOpen, r.world.rights, readFileSync(join(r.at, "azure-ask.json"), "utf8")]).toEqual([[], [], '{"made":"up"}']);
+    // Without a word, each of the two that the server has, one after the other and each with a yes of its own.
+    const both = owner({ env: { ...RUNS.env, ...ASK } }, ["measure"], "\nyes\n2\nyes\n", toolsOf());
+    expect([both.status, both.world.asked, both.world.readersOpen, both.world.rights]).toEqual([0, expect.stringMatching(/^tsx src\/cli\/azureAskEval\.ts --yes --max-usd 2 /) as string, [], []]);
+    expect(existsSync(join(both.at, "azure-readers.json"))).toBe(true);
+    expect(owner({ env: ASK }, ["measure", "copilot"], "", toolsOf()).status).toBe(1);
+  });
+
   it("measure: stopped half-way, broken off or never let in, both are shut all the same and no record is given; a door that stays open is said", () => {
     for (const more of [{ evalStops: true }, { evalFails: true }, { deaf: true }, { answerLost: true }]) {
       const r = owner({ ...RUNS, ...more }, ["measure"], "\nyes\n", toolsOf());
@@ -387,5 +429,70 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     }
     expect(owner({ ...RUNS, deaf: true }, ["measure"], "\nyes\n", toolsOf()).world.asked).toBeUndefined();
     expect(owner({ ...RUNS, shutFails: true }, ["measure"], "\nyes\n", toolsOf()).said).toContain(`purser-documents-tail may still let ${FROM} in`);
+  });
+
+  const LT = `pck_${"b2".repeat(20)}`, READY = { keyIs: LT, lab: { tenant: { slug: "load-test" } }, box: { invoices: { quota: 2000, remaining: 900 } }, secrets: { "load-test-key": LT } } satisfies Partial<Azure>;
+  it("load: without its key it says how to make one and takes it; a key of another company is not kept", () => {
+    const none = owner({}, ["load"], "\n");
+    expect([none.status, none.world.secrets, none.said.includes("address load-test")]).toEqual([0, {}, true]);
+    expect(owner({ keyIs: LT }, ["load"], `${LT}\n`)).toMatchObject({ status: 1, world: { secrets: {} }, said: expect.stringContaining("of the company fraud-lab, and not of load-test") as string });
+    const r = owner({ ...READY, secrets: {} }, ["load"], `${LT}\n`);
+    expect([r.status, r.world.secrets, r.world.open, r.world.rights, r.left]).toEqual([0, { "load-test-key": LT }, [], [], ""]);
+    expect(r.out + r.said + r.calls).not.toContain(LT); expect(r.said).toContain("put load in AZURE_PARTS");
+    // From then on the company is among those that the values name.
+    expect((JSON.parse(r.again(["values"], "owner@example.test\n\n\n").out) as { companies: string[] }).companies).toEqual(["proef", "fraud-lab", "live-stage", "load-test"]);
+  });
+
+  it("load: nothing is sent and the server stays as it is without the part, a yes, room in the month, or for a number that is none", () => {
+    for (const [why, more, typed] of [["is not on", {}, "\nyes\n"], ["that was no yes", { load: {} }, "\n\n"], ["that was no yes", { load: {} }, "\ny\n"], ["no number from 50 to 500", { load: {} }, "501\nyes\n"], ["no number from 50 to 500", { load: {} }, "0\nyes\n"], ["no number from 50 to 500", { load: {} }, "1;x\nyes\n"],
+      ["not enough", { load: {}, box: { invoices: { quota: 100, remaining: 60 } } }, "\nyes\n"], ["is a pilot company", { load: {}, box: { pilot: true } }, "\nyes\n"], ["takes no invoice of load-test", { load: {}, lab: { tenant: { slug: "load-test" }, own_invoices: "closed" } }, "\nyes\n"],
+      ["more than 45 in this month", { load: { test: ["x"], runs: [{ startDateTime: new Date().toISOString(), virtualUserHours: 41 }, { startDateTime: new Date().toISOString() }] } }, "\nyes\n"]] as const) {
+      const r = owner({ ...READY, ...more } as Partial<Azure>, ["load"], typed);
+      expect([why, r.status, r.world.restarted, r.calls.includes("test-run create"), r.calls.includes("load test create"), existsSync(join(r.at, "azure-load.json"))]).toEqual([why, 1, undefined, false, false, false]);
+      expect(r.said, why).toContain(why); expect([r.world.open, r.world.rights]).toEqual([[], []]);
+    }
+  });
+
+  it("load: after the yes the server is started again once a third is in, and what is counted is said and kept; the most it may use is in what Azure is given", () => {
+    const r = owner({ ...READY, load: {} }, ["load"], "\nyes\n");
+    expect(r.status, r.said).toBe(0);
+    expect([r.world.restarted, r.world.load!.state, r.world.open, r.world.rights, r.left]).toEqual([1, "DONE", [], [], ""]);
+    expect(r.said).toMatch(/RIGHT: 300 handed in, 300 there, each once\. The server was away for \d+ seconds meanwhile\. Nothing was paid/);
+    expect(JSON.parse(readFileSync(join(r.at, "azure-load.json"), "utf8"))).toMatchObject({ schema: "purser.azure-load/v1", handed_in: 300, there: 300, twice: 0, missing: [], paid: 0, server_replaced: true, users: 10, load: "DONE" });
+    expect(r.world.load!.test).toEqual(expect.arrayContaining(["LOCUST_HOST=https://purser.made-up.swedencentral.azurecontainerapps.io", "LOCUST_USERS=10", "LOCUST_RUN_TIME=900", "LOAD_INVOICES=300"]));
+    expect(r.calls).toMatch(/--engine-instances 1 --autostop-error-rate 95 --autostop-time-window 300 --autostop-engine-users 10 .*--secret PURSER_LOAD_KEY=https:\/\/purser-tail\.vault\.azure\.net\/secrets\/load-test-key /);
+    expect(r.calls.indexOf("test-run create")).toBeLessThan(r.calls.indexOf("revision restart")); expect(r.out + r.said + r.calls).not.toContain(LT);
+    // Ten people for a quarter of an hour are what it says they are.
+    expect(10 * 900 / 3600).toBe(2.5); expect(r.said).toContain("at most 2.5 virtual user hours");
+    // A second time the same test is brought up to date.
+    expect(r.again(["load"], "50\nyes\n").calls).toContain("load test update");
+  });
+
+  it("load: before the yes it says what the invoices cost at the parts that see them too, from what is on, and more when that is not known", () => {
+    const before = (env?: Record<string, string>, many = "") => owner({ ...READY, load: {}, ...(env ? { env } : {}) } as Partial<Azure>, ["load"], `${many}\n\n`).said;
+    const READ = /at most 40 of them, for 5 US dollars at the most, over all runs together/, SEEN = (euro: string) => new RegExp(`about ${euro.replace(".", "\\.")} euro for this run`);
+    const none = before({ PORT: "8080" });
+    expect(none).toMatch(/Nothing else asks money for an invoice/); expect(none).not.toMatch(READ); expect(none).not.toMatch(/dollars/);
+    const readers = before({ AZURE_READERS: "{}" });
+    expect(readers).toMatch(READ); expect(readers).not.toMatch(/costs nothing more|Nothing else asks|euro for this run/);
+    const shield = before({ AZURE_SHIELD_ENDPOINT: "https://x" }, "500");
+    expect(shield).toMatch(SEEN("0.18")); expect(shield).not.toMatch(READ);
+    for (const both of [before({ AZURE_READERS: "{}", AZURE_SHIELD_ENDPOINT: "https://x" }), before()]) { expect(both).toMatch(READ); expect(both).toMatch(SEEN("0.11")); }
+    expect(before()).toMatch(/could not be read, so count on both/);
+    // The figures are the server's own, and the paper is one record of a thousand characters.
+    expect([KEY_CLAUDE_READS, KEY_COMPANY_MICROS]).toEqual([40, 5_000_000]);
+  });
+
+  it("load: one that is lost, there twice or paid is said as loudly as it went well, and so is a server that was not seen to go away", () => {
+    for (const [more, says] of [[{ lost: true }, /NOT RIGHT.*299 there, 0 more than once.*Missing: 7\./], [{ twice: true }, /NOT RIGHT.*300 there, 1 more than once/], [{ pays: true }, /NOT RIGHT.*1 paid/]] as const) {
+      const r = owner({ ...READY, load: more }, ["load"], "\nyes\n");
+      expect([r.status, r.said]).toEqual([1, expect.stringMatching(says)]); expect(existsSync(join(r.at, "azure-load.json"))).toBe(true);
+    }
+    expect(owner({ ...READY, load: {}, stays: true }, ["load"], "\nyes\n")).toMatchObject({ status: 1, said: expect.stringContaining("was not seen to go away and come back") as string });
+  });
+
+  it("load: stopped half-way, the load at Azure is stopped as well", () => {
+    const r = owner({ ...READY, load: { stopAt: 4 } }, ["load"], "\nyes\n");
+    expect([r.status === 0, r.world.load!.state, r.world.open, r.world.rights, r.left]).toEqual([false, "CANCELLED", [], [], ""]); expect(r.said).toContain("The load was stopped");
   });
 });

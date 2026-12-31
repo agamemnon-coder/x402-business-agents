@@ -172,7 +172,7 @@ describe("who gets the data", () => {
 
   it("the translator of that server: named to a company where it is on, with what it does in both languages, and nowhere else", async () => {
     azure(); expect(await all()).not.toContain(TRANSLATOR);
-    forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null, [], false, false, [TRANSLATOR]) }); expect(await on()).toContain(TRANSLATOR);
+    forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null, [], false, false, { more: [TRANSLATOR] }) }); expect(await on()).toContain(TRANSLATOR);
     const page = consolePage("n", CFG);
     for (const key of ["sv_", "cs.rec.acc.r."]) expect([key, [...page.matchAll(new RegExp(`"${key.replaceAll(".", "\\.")}${TRANSLATOR}":"([^"]+)"`, "g"))].map((m) => m[1]!.split(" ")[0]).sort()]).toEqual([key, ["Translates", "Vertaalt"]]);
   });

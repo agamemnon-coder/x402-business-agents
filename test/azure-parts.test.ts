@@ -24,6 +24,8 @@ const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), 
 /** A part's template and the ones it is made of. */
 const templates = (p: Part): string[] => { const of = (f: string): string[] => [f, ...[...text(f).matchAll(/^module \w+ '([\w-]+\.bicep)'/gm)].flatMap((m) => of(`services/${m[1]!}`))]; return of(template(p)); };
 
+/** Parts the server is told nothing of: nothing in it asks them, and it runs the same without. */
+const BESIDE = ["sentinel", "load"];
 /** As the what-if and the page both print it. */
 const price = (p: Part) => `${p.euro[0] === p.euro[1] ? p.euro[0] : p.euro.join(" to ")}${p.and ? `, and ${p.and}` : ""}`;
 
@@ -36,12 +38,13 @@ const VALUES = {
   events: { stateDigests: ["ab".repeat(32)] },
   teams: { directory: GUID, clientId: OTHER, proof: "identity" },
   readers: { read: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 }, review: { model: "other", version: "2026-01-03", reasoning: true, input_usd_per_million: 2, output_usd_per_million: 8 }, usdPer1000Pages: 10 },
+  ask: { model: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 } },
   fraudlab: { company: "fraud-lab" },
   live: { company: "live-stage" },
   evidence: { administrator: OTHER },
 };
 const all = (over: Record<string, unknown> = {}, on = can.join(" ")) => ({ PARTS: on, PARTS_VALUES: JSON.stringify({ ...VALUES, ...over }) });
-const there = (more: object = {}) => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "azure-events-state": "v4", "fraud-lab-key": "v7" }, ...more } as unknown as World);
+const there = (more: object = {}) => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "azure-events-state": "v4", "fraud-lab-key": "v7", "load-test-key": "v1" }, ...more } as unknown as World);
 const shown = (r: ReturnType<typeof rig>) => /^parts=([0-9a-f]{64})$/m.exec(r.gave())![1]!;
 
 describe("none on, as it is until the owner says otherwise", { timeout: 60_000 }, () => {
@@ -82,9 +85,10 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect(w.said).toContain(`about ${sum.join(" to ")} euro a month before VAT, at the list prices of ${LIST.read_on}`);
     expect(w.said).toContain("### The parts\n");
     // What the vault holds under a secret's name is the one thing the run cannot judge, so the person who approves is told.
-    expect([...w.said.matchAll(/in the vault under `([a-z0-9-]+)`; whether it is right cannot be seen from here/g)].map((m) => m[1])).toEqual(["m365-client-secret", "azure-events-state", "fraud-lab-key"]);
+    expect([...w.said.matchAll(/in the vault under `([a-z0-9-]+)`; whether it is right cannot be seen from here/g)].map((m) => m[1])).toEqual(["m365-client-secret", "azure-events-state", "fraud-lab-key", "load-test-key"]);
     expect(w.said).toMatch(/`m365-client-secret`; [^\n]+The new server looks at its form before the old one is stopped/);
     expect(w.said).toMatch(/`fraud-lab-key`; [^\n]+The lab looks at it first, at night/);
+    expect(w.said).toMatch(/`load-test-key`; [^\n]+The load looks at it first, when you start one/);
     // Shown, and nothing made: that is what the approval between the two jobs is for.
     expect(r.calls()).not.toMatch(/deployment group create|--method (?:post|delete)/);
 
@@ -167,7 +171,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
 
   it("the values on the page are of the form that is taken, with the empty ones in it", () => {
     const sample = /```json\n([\s\S]*?)```/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.replace(/<(?:object|tenant|application) id>/g, GUID).replace("<SHA-256 of the word>", "ab".repeat(32));
-    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } }), { fresh: true }).run("what_if", { PARTS: can.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)) });
+    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1", "load-test-key": "v1" } }), { fresh: true }).run("what_if", { PARTS: can.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)).replace('{ "...": "" }', model) });
     expect(o.status, o.said).toBe(0);
     expect(o.said).not.toContain("no invoice will be taken in");
   });
@@ -263,15 +267,17 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     for (const s of ["foundation", "parts", "rights"]) { const r = rig(there(), { fresh: true }), o = r.run(s); expect([s, o.status, o.said.includes("which parts are on was not read"), r.calls()]).toEqual([s, 1, true, ""]); }
   });
 
-  it("the setting by which a server is seen to have a part is one its template gives", () => {
-    for (const p of LIST.parts as (Part & { told?: string })[]) if (p.name !== "vault") expect([p.name, ["parts.bicep", ...(existsSync(`infra/azure/${template(p)}`) ? templates(p) : [])].some((f) => text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
+  it("the setting by which a server is seen to have a part is one its template gives; the two that stand beside it are only named to it, for its page, and the vault not at all", () => {
+    expect(LIST.parts.filter((p) => !(p as { told?: string }).told).map((p) => p.name).sort()).toEqual([...BESIDE, "vault"].sort());
+    for (const n of BESIDE) expect([n, templates(part(n)).filter((f) => /^output /m.test(text(f)))]).toEqual([n, []]);
+    for (const p of LIST.parts as (Part & { told?: string })[]) if (p.told) expect([p.name, ["parts.bicep", ...(existsSync(`infra/azure/${template(p)}`) ? templates(p) : [])].some((f) => text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
   });
 
   it("a part that Azure does not make is left out with those that need it, the others go on, and the run ends red and says which", () => {
     const r = rig(there({ failing: { mail: true, auditCopy: true } }), { fresh: true });
     r.run("parts_same", { ...all(), SHOWN: "x" });
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
-    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, backup, m365, /)]);
+    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, sentinel, backup, m365, /)]);
     // Which part, what kind of thing and Azure's code for it; no name and no id of ours, for the log is public.
     expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Resources\/deployments: InvalidTemplateDeployment\n {6}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {6}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n/);
     expect(o.said).not.toMatch(/purser-secret-name|subscriptions\/|Resource '/);
@@ -533,14 +539,16 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|TRANSLATE)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 
   it("what each part's template gives out is handed on to the server: a part that is made and paid for, and that the server does not know of, would do nothing and say nothing", () => {
+    // Those beside it give nothing out: their names alone go to the page.
+    expect(text("parts.bicep")).toContain(`intersection(on, ['${BESIDE.join("', '")}'])`);
     const t = text("parts.bicep"), handed = t.slice(t.indexOf("\noutput settings array"), t.indexOf("\n@description", t.indexOf("\noutput settings array")));
-    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.(?:endpoint|resource))`));
+    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) if (BESIDE.includes(m[1]!)) expect(handed, m[1]).not.toContain(`${m[1]!}.?outputs`); else expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.(?:endpoint|resource))`));
   });
 
   it("the page has every part, in this order, with its words, its price and its own page; and one command for every provider", () => {

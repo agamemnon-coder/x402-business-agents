@@ -233,6 +233,51 @@ describe("nothing told twice, nothing lost", () => {
     expect((await ask(key, "held", one.cursor)).items.map((i) => i.event_id)).toEqual(["held-AP-1-4"]);
   });
 
+  it("a payment whose answer was lost starts the trigger for what is held, once and as what it is; the one that waits stays silent, and a hold after it is no second time", async () => {
+    await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [A.id]);
+    for (const id of ["AP-1", "AP-2"]) { await comesIn(A, id, "ready", { proposal: `P-${id}` }); await moves(A, id, "ready", "waiting_cfo", { proposal: `P-${id}` }); await log(A, "proposal.created", `P-${id}`); await log(A, "proposal.approved", `P-${id}`); }
+    const start = (await ask(key, "held")).cursor, waits = (await ask(key, "waiting")).cursor;
+    await log(A, "proposal.executing", "P-AP-1"); expect((await ask(key, "held", start)).items).toEqual([]);
+    await log(A, "proposal.failed", "P-AP-1");
+    const told = await ask(key, "held", start);
+    expect(told.items.map((i) => [i.id, i.state, i.says])).toEqual([["AP-1", "unsure", "It may have been paid already. Look at the bank first, and do not pay it again."]]);
+    expect([(await ask(key, "waiting", waits)).items, (await ask(key, "held", told.cursor)).items]).toEqual([[], []]);
+    // Asked with a place that is far behind or of another log: out of the invoices, and the same.
+    expect((await ask(key, "held", "0-0000000000000000")).items.map((i) => i.event_id)).toEqual(told.items.map((i) => i.event_id));
+    // Tried again and lost again, and then held by the checks: the same news.
+    await log(A, "proposal.executing", "P-AP-1"); await log(A, "proposal.failed", "P-AP-1"); await moves(A, "AP-1", "waiting_cfo", "blocked");
+    expect((await ask(key, "held", told.cursor)).items).toEqual([]);
+  });
+
+  it("one lost payment among hundreds that are ready is told, however long ago its invoice changed", async () => {
+    await comesIn(A, "AP-OLD", "ready", { proposal: "P-AP-OLD" }); await moves(A, "AP-OLD", "ready", "waiting_cfo", { proposal: "P-AP-OLD" }); await log(A, "proposal.approved", "P-AP-OLD"); await log(A, "proposal.executing", "P-AP-OLD");
+    await c.env.sql.run("UPDATE invoices SET updated_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ?", [A.id]);
+    for (let i = 0; i < 520; i++) await invoice(c, A.id, `AP-N${i}`, { status: "ready" });
+    const start = (await ask(key, "held")).cursor; await log(A, "proposal.failed", "P-AP-OLD");
+    expect(ids(await ask(key, "held", start))).toEqual(["AP-OLD"]);
+    // The same for a caller whose place is of another log, and for a line of a batch that a check stopped over another payment.
+    expect(ids(await ask(key, "held", "0-0000000000000000"))).toEqual(["AP-OLD"]);
+    await comesIn(A, "AP-LINE", "ready", { proposal: "P-AP-LINE" }); await moves(A, "AP-LINE", "ready", "waiting_cfo", { proposal: "P-AP-LINE" }); await log(A, "batch.filed", "B-1", { lines: [{ proposal_id: "P-AP-LINE" }] }); await log(A, "proposal.approved", "P-AP-LINE", { batch: { id: "B-1" } });
+    await c.env.sql.run("UPDATE invoices SET updated_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ? AND id = 'AP-LINE'", [A.id]);
+    const then = (await ask(key, "held")).cursor; await log(A, "execution.blocked", "B-1", { check: "payout_underway" });
+    expect(ids(await ask(key, "held", then))).toEqual(["AP-LINE"]);
+  });
+
+  it("told as one that may be paid, then held, and then known to have failed: the hold is told, once", async () => {
+    await comesIn(A, "AP-1", "ready", { proposal: "P-AP-1" }); await moves(A, "AP-1", "ready", "waiting_cfo", { proposal: "P-AP-1" }); await log(A, "proposal.approved", "P-AP-1"); await log(A, "proposal.executing", "P-AP-1");
+    const start = (await ask(key, "held")).cursor;
+    await invoice(c, A.id, "AP-1", { proposal: "P-AP-1", paid: "SUBMITTING" }); await log(A, "proposal.failed", "P-AP-1");
+    const told = await ask(key, "held", start); expect(told.items.map((i) => i.state)).toEqual(["unsure"]);
+    await moves(A, "AP-1", "waiting_cfo", "blocked", { proposal: "P-AP-1" });
+    const quiet = await ask(key, "held", told.cursor); expect(quiet.items).toEqual([]);
+    await invoice(c, A.id, "AP-1", { status: "blocked", proposal: "P-AP-1", paid: "CANCELLED" }); await log(A, "transfer.never_sent", "T-AP-1", { request_id: "T-AP-1" });
+    const hold = await ask(key, "held", quiet.cursor); expect(hold.items.map((i) => [i.id, i.state])).toEqual([["AP-1", "held"]]);
+    await log(A, "transfer.never_sent", "T-AP-1", { request_id: "T-AP-1" }); expect((await ask(key, "held", hold.cursor)).items).toEqual([]);
+    // And found at the bank after all: that is news again.
+    await invoice(c, A.id, "AP-1", { status: "blocked", proposal: "P-AP-1", paid: "conflict" }); await log(A, "transfer.found_after_close", "tr-9", { request_id: "T-AP-1" });
+    expect((await ask(key, "held", hold.cursor)).items.map((i) => [i.id, i.state])).toEqual([["AP-1", "unsure"]]);
+  });
+
   it("what is over when it is asked is left out: signed, paid by code within the limit, rejected, or gone", async () => {
     const start = (await ask(key, "waiting")).cursor;
     for (const id of ["AP-1", "AP-2", "AP-3", "AP-4", "AP-5"]) { await comesIn(A, id, "ready"); await moves(A, id, "ready", "waiting_cfo"); await log(A, "proposal.created", `P-${id}`); }
@@ -313,7 +358,7 @@ describe("a payment from the company's own bank account", () => {
     await signed("AP-5", "bank_file_payment", "waiting_cfo"); await log(A, "execution.blocked", "P-AP-5", { check: "payee_changed" });
     const at = async () => Object.fromEntries((await ask(key, "open")).items.map((i) => [i.id, [i.state, i.says]]));
     const nl = "Getekend. Iemand levert het bestand in bij je eigen bank; Purser stuurt daar niets heen.";
-    expect(await at()).toEqual({ "AP-1": ["to_upload", nl], "AP-2": ["to_upload", nl], "AP-3": ["on_its_way", "Onderweg, nog niet betaald."], "AP-4": ["waiting", "Wacht op een handtekening."], "AP-5": ["held", "Gestopt nadat erover beslist was."] });
+    expect(await at()).toEqual({ "AP-1": ["to_upload", nl], "AP-2": ["to_upload", nl], "AP-3": ["on_its_way", "Onderweg. De bank heeft hem nog niet bevestigd."], "AP-4": ["waiting", "Wacht op een handtekening."], "AP-5": ["held", "Gestopt nadat erover beslist was."] });
     await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [A.id]);
     expect((await at())["AP-2"]![1]).toBe("Signed. Somebody uploads its file at your own bank; Purser sends nothing there.");
     // And neither of them waits for a signature any more.

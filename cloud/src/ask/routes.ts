@@ -24,6 +24,7 @@
 // company's questions an hour and a day (./limits.ts askQuota), and the same screen. Each tool call and each answer is a
 // row in the company's security events (./audit.ts): who, which tool, when, the question's SHA-256, the model and the
 // prompt's SHA-256; never the question's or the answer's text.
+import { elsewhere } from "../aiReader.js";
 import { callerOf } from "../auth.js";
 import { credentialOf } from "../dpop.js";
 import { z } from "zod";
@@ -37,11 +38,11 @@ import { ownInvoicesRefusal } from "../pilotAgreement.js";
 import { on } from "../try/switches.js";
 import { companyClaudeOff } from "../pilotReads.js";
 import type { AiStop } from "../../../src/lib/aiChain.js";
-import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
+import { DEMO_END, DEMO_TENANT, ensureDemoCompany, GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, uncited, type OffReason, type Turn } from "./core.js";
 import { promptSize } from "../../../src/lib/promptSize.js";
-import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, setAskCompanyLive, type AskReservation } from "./limits.js";
+import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, saidTo, setAskCompanyLive, type AskReservation } from "./limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, type ApiMessage, type AskModel, type Block, type ToolDef } from "./model.js";
 import { cardOf, demoDetail } from "./cards.js";
 import { ASK_CONTEXT_KINDS, CONTEXT_ID, contextLine, ownContextLine, parseContext, type AskContext } from "./context.js";
@@ -55,6 +56,12 @@ const argWords = (input: unknown): string => !input || typeof input !== "object"
   .filter(([k, v]) => /^[a-z_]{1,24}$/.test(k) && ["string", "number", "boolean"].includes(typeof v))
   .slice(0, 4).map(([k, v]) => `${k}=${String(v).replace(/\p{Cc}/gu, " ").slice(0, 40)}`).join(" ");
 
+/** Dutch words for what the records hold. */
+const BOOKS_NL = /\b(?:factu(?:ur|ren)|betaald?|betaling(?:en)?|betalen|btw|leveranciers?|wacht(?:en)?|vastgehouden|uitgegeven|uitgaven|te laat|limiet(?:en)?|saldo|boek(?:en|houding))\b/i;
+/** Dutch words of a question that asks what the records say, as localRead has them for English (./tools.ts). */
+const ASKS_RECORDS_NL = /\b(?:demo\p{L}*|northwind|ons|onze|mijn|ik|we|wij|welke|hoeveel|wie|wanneer|toon|geef|wacht(?:en)?|vastgehouden|te laat|openstaa\p{L}*|deze|vorige?|afgelopen)\b|\bAP-/iu;
+/** A question about how Purser works: never answered with a company's own settings or figures. */
+const ASKS_HOW = /\bhoe\b(?!\s+(?:vaak|lang)\b)[^?]{0,50}\b(?:werk(?:t|en)|gaat(?! het met)|verloopt|doe|stel|zet|verander\p{L}*|wijzig\p{L}*|teken\p{L}*|betaal\p{L}*|betalen)\b|\bhoe (?:kan|moet|kun)\b|\bwat (?:is|zijn) een\b|\bwat (?:betekent|doet|gebeurt)\b|\bwaarom (?:moet|mag|kan)\b|\bhow (?:do|does|can|should)\b|\bwhat (?:is|are) an?\b|\bwhat (?:does|happens)\b|\bwhy (?:must|do|can)\b/iu;
 export const ASK_ROUTE = "POST /v1/ask";
 /** The body at most: a question, the last turns, and a 5 MB file as base64. */
 export const ASK_BODY_MAX = ATTACH_B64_MAX + 64_000;
@@ -93,9 +100,19 @@ function streamed(c: AskCtx, run: (line: (o: unknown) => void) => Promise<void>,
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const w = writable.getWriter();
   const enc = new TextEncoder();
-  const line = (o: unknown) => { void w.write(enc.encode(`${JSON.stringify(o)}\n`)).catch(() => undefined); };
+  // What is on the screen at the end may be read out loud, where a host can do that (../aiReader.ts Speaks): its seal goes along.
+  let shown = "";
+  const seal = async (end: Record<string, unknown>) => ({ ...end, ...(shown.trim() ? { say: await elsewhere()!.speaks!.seal(shown, saidTo(c.req.headers, c.caller?.tenantId ?? null)) } : {}) });
+  let last: Promise<unknown> = Promise.resolve();
+  const put = (o: unknown) => { void w.write(enc.encode(`${JSON.stringify(o)}\n`)).catch(() => undefined); };
+  const line = (o: unknown) => {
+    const e = o as { type?: string; text?: string };
+    if (e.type === "delta") shown += e.text ?? ""; else if (e.type === "reset") shown = e.text ?? "";
+    if (e.type !== "done" || !elsewhere()?.speaks) return put(o);
+    last = seal(o as Record<string, unknown>).then(put, () => put(o));
+  };
   const done = run(line).catch(() => line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps: 0 }))
-    .finally(() => { void w.close().catch(() => undefined); });
+    .then(() => last).finally(() => { void w.close().catch(() => undefined); });
   c.env.waitUntil?.(done);
   // 30 Nov (compliance review item 8): whether a model writes this answer, for machines (AI Act Art. 50(2), ../aiMark.ts).
   return new Response(readable, { status: 200, headers: { ...ndjson, [AI_GENERATED_HEADER]: String(ai) } });
@@ -205,7 +222,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
         // Turned off between two rounds: what the tools read of the books is not sent on.
         if (o.stop && (await o.stop())) throw Object.assign(new Error("company_off"), { micros: 0 });
         const last = round === rounds || calls >= TOOLS_PER_QUESTION;
-        if (spent + roundWorstMicros(promptTokens()) > reservation.micros) { outOfBudget = true; break; }
+        if (spent + roundWorstMicros(promptTokens(), model.own) > reservation.micros) { outOfBudget = true; break; }
         const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto", ...(o.stop ? { stop: o.stop } : {}) });
         const before = said;
         let err: unknown = null;
@@ -216,7 +233,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
             if (ok) { said += ok; line({ type: "delta", text: ok }); }
           }
         } catch (e) { err = e; }
-        const end = await stream.done().catch((e: unknown) => { err ??= e; return { micros: (e as { micros?: number }).micros ?? roundWorstMicros(promptTokens()), stop: null, content: undefined }; });
+        const end = await stream.done().catch((e: unknown) => { err ??= e; return { micros: (e as { micros?: number }).micros ?? roundWorstMicros(promptTokens(), model.own), stop: null, content: undefined }; });
         spent += end.micros;
         if ("fallback" in end && typeof end.fallback === "string") fallbackModel = end.fallback;
         if (err) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { micros: 0 });
@@ -350,8 +367,31 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       // as this company's. Its own Ask (POST /v1/ask/company) reads its books.
       const records = plain || (context && !context.demo) ? null : localRead(screen.question, context);
       const toolCtx = { sql, ...(c.env.blobs ? { blobs: c.env.blobs } : {}), origin: c.env.origin ?? "", now: c.now };
+      // A Dutch question about invoices or money finds nothing in the docs, which are English, and is still one the records answer.
+      const booksNl = lang === "nl" && !plain && !records && !file && (!context || context.demo) && BOOKS_NL.test(screen.question);
+      // Without a model code answers it from the demo company's records, unless it asks how Purser works; and where the docs do have something, only when it plainly asks for records.
+      const how = ASKS_HOW.test(screen.question) && !/\bAP-/i.test(screen.question), booksByCode = booksNl && !how && (!chunks.length || ASKS_RECORDS_NL.test(screen.question));
+      const byCode = async (why: OffReason): Promise<Response | null> => {
+        const read = async () => {
+          if (c.env.blobs) await ensureDemoCompany(sql, c.env.blobs, c.now);
+          return ownAnswer({ sql, tenantId: DEMO_TENANT, owner: false, now: new Date(DEMO_END), origin: c.env.origin ?? "", visitor: true }, screen.question, lang, context);
+        };
+        const got = await read().catch(() => null);
+        if (!got) return null;
+        await askTally(sql, "records", c.now);
+        const src: Src = { n: 1, title: `${lang === "nl" ? "Demobedrijf" : "Demo company"} · ${got.source.title}`, url: got.source.url, kind: "data" }, text = `${lang === "nl" ? "Bij het verzonnen demobedrijf" : "At the made-up demo company"}: ${maskAccounts(got.text)}`;
+        // The invoice it names first, for the page to draw.
+        const id = /\[(AP-[A-Z0-9-]{1,40})\]/.exec(got.text)?.[1], one = id ? await runAskTool(toolCtx, "get_invoice", { id }, 1) : null, card = one && !one.isError ? await cardOf("get_invoice", one.data, demoDetail(toolCtx, runAskTool)).catch(() => null) : null;
+        return streamed(c, async (line) => {
+          line({ type: "meta", mode: "records", ai_generated: false, sources: [src], live: false });
+          line({ type: "step", id: "s1", tool: got.tool, args: "", label: got.label, detail: "", state: "done", ok: true });
+          if (card) line({ type: "card", card });
+          line({ type: "delta", text });
+          line({ type: "done", mode: "records", ai_generated: false, cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });
+        }, false);
+      };
       // Nothing in the docs, no file and nothing to read: "I don't know", without asking the model.
-      if (!chunks.length && !file && !records) { await askTally(sql, "docs", c.now); return fixed(c, "docs", words.unknown, pub(retrieve("Purser in one minute what it is", 2)), !!c.env.askModel); }
+      if (!chunks.length && !file && !records && !booksNl) { await askTally(sql, "docs", c.now); return fixed(c, "docs", words.unknown, pub(retrieve("Purser in one minute what it is", 2)), !!c.env.askModel); }
 
       const model = c.env.askModel;
       let off: OffReason | null = model ? null : "not_set_up";
@@ -366,12 +406,15 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         } catch { off = "failed"; }
         if (!off && fileTokens > ASK_FILE_TOKENS_MAX) return fixed(c, "refused", ASK_COPY.fileTooLong, [], true);
       }
-      const worst = questionWorstMicros(fileTokens);
+      const worst = questionWorstMicros(fileTokens, model?.own);
       const got = off ? null : await reserveAnswer(sql, s, ip, c.now, worst);
       if (got && !got.ok) off = got.reason === "switch_off" ? "switch_off" : got.reason === "busy" ? "busy" : "budget";
       if (off || !got || !got.ok || !model) {
         const why = off ?? "not_set_up";
         const lead = file ? ASK_COPY.fileNeedsLive : "";
+        // In a host of its own (../aiReader.ts) English gets the same short answer as Dutch; the live product keeps the one it has.
+        const own = booksByCode || (elsewhere() && !how && !plain && !file && (!context || context.demo)) ? await byCode(why) : null;
+        if (own) return own;
         // The demo company's records, read by code: the one read the question names, its lines as they are.
         if (records) {
           const r = await runAskTool(toolCtx, records.tool, records.args, 1);
@@ -400,7 +443,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const fileOk = file?.ok ? file : null;
 
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser, context, fileOk, fileTokens, reservation, toolCtx,
-        system: SYSTEM, tools: ASK_TOOLS, words, provenance: await askProvenance("public") }), true);
+        system: SYSTEM, tools: ASK_TOOLS, words, provenance: await askProvenance("public", model.own?.name) }), true);
     },
   }, {
     method: "POST" as const, path: "/v1/ask/company", need: "read" as const,
@@ -456,11 +499,11 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const context = parseContext(b.context), plain = plainAnswer(screen.question, lang);
       if (plain) chunks = [plainChunk(plain), ...chunks.slice(0, TOP_K - 1)];
       const isOwner = caller.kind === "session" && caller.role === "owner" && !caller.via;
-      const got = model && (await askDayOpen(sql, s, c.now, "company")) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0), "company") : null;
+      const got = model && (await askDayOpen(sql, s, c.now, "company")) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0, model.own), "company") : null;
       if (!model || !got || !got.ok) {
         return ownByCode(c, who, { question: screen.question, lastUser, lang, context, owner: isOwner });
       }
-      const provenance = await askProvenance("company");
+      const provenance = await askProvenance("company", model.own?.name);
       // owner: as GET /v1/security/posture, a signed-in owner (not through an identity provider) reads the posture tool.
       const toolCtx: ToolCtx = { sql, origin: c.env.origin ?? "", now: c.now, tenant: { id: tenantId, owner: isOwner } };
       // lastUser "": the figures an answer may quote are the question's and the reads', never a past turn's (which the

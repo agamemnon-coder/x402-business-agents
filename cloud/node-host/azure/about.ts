@@ -31,7 +31,7 @@ const DRILL_READ_MS = 3 * 3_600_000;
 const MONITOR_LATE_MS = 15 * 60_000, MAIL_LATE_MS = 130 * 60_000;
 
 /** The parts, in the order of infra/azure/parts.json; this page is not among them. */
-export const PART_NAMES = ["vault", "monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "translate", "fraudlab", "auditCopy", "evidence"] as const;
+export const PART_NAMES = ["vault", "monitor", "sentinel", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "translate", "fraudlab", "load", "auditCopy", "evidence"] as const;
 export type PartName = (typeof PART_NAMES)[number];
 
 /** The last sign of life of a part that has one. `late`: longer ago than it should be. */
@@ -40,7 +40,7 @@ export type Life =
   | { of: "monitor"; last_round_at: string | null; /** Whether the security log had all been sent then, in part, or could not be sent; null: there was no round yet. */ log_sent: "all" | "in_part" | "failed" | null; last_good_at: string | null; late: boolean }
   | { of: "backup"; last_backup_at: string | null; backup_late: boolean; /** Null: whether there was a drill is not known. */ drill: { last_at: string | null; passed: boolean | null; late: boolean } | null }
   | { of: "mail"; last_look_at: string | null; late: boolean }
-  | { of: "readers"; asked: boolean }
+  | { of: "readers" | "ask" | "speech"; asked: boolean }
   | {
     of: "fraudlab";
     /** The night that should be on record by now, and what became of it. */
@@ -75,6 +75,8 @@ export interface AboutOptions {
   vault: boolean;
   /** Whether Azure's readers are asked, or are on and not asked yet (../../../src/azure/readers.ts). */
   readersAsked: boolean;
+  /** The same of the model and of the voice in Ask Purser. */
+  asksAsked?: { ask: boolean; speech: boolean };
   /** The parts that are on and did not start. */
   notStarted: ReadonlySet<string>;
   since: number;
@@ -94,12 +96,12 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 export async function aboutState(o: AboutOptions): Promise<AboutState> {
   const t = (o.now ?? (() => new Date()))(), now = t.getTime(), late = (at: string | null, most: number): boolean => now - (at ? Date.parse(at) : o.since) > most;
   const s = o.settings, on: Record<PartName, boolean> = {
-    vault: o.vault, monitor: !!s.monitor, backup: !!s.backup, mail: !!s.mail, m365: !!s.m365, events: !!s.events, teams: !!s.teams, copilot: s.copilot,
-    readers: !!s.readers, shield: !!s.shield, translate: !!s.translate, fraudlab: !!s.fraudlab, auditCopy: !!s.auditCopy, evidence: !!s.evidence,
+    vault: o.vault, monitor: !!s.monitor, sentinel: s.beside.includes("sentinel"), load: s.beside.includes("load"), backup: !!s.backup, mail: !!s.mail, m365: !!s.m365, events: !!s.events, teams: !!s.teams, copilot: s.copilot,
+    readers: !!s.readers, ask: !!s.ask, speech: !!s.speech, shield: !!s.shield, translate: !!s.translate, fraudlab: !!s.fraudlab, auditCopy: !!s.auditCopy, evidence: !!s.evidence,
   };
   const signs: Partial<Record<PartName, () => Promise<Life | null>>> = {
     vault: async () => ({ of: "vault", keys_opened_at: iso(o.since) }),
-    readers: async () => ({ of: "readers", asked: o.readersAsked }),
+    readers: async () => ({ of: "readers", asked: o.readersAsked }), ask: async () => ({ of: "ask", asked: o.asksAsked?.ask ?? false }), speech: async () => ({ of: "speech", asked: o.asksAsked?.speech ?? false }),
     monitor: async () => {
       const r = await lastShipped(o.sql);
       return { of: "monitor", last_round_at: r?.last_attempt_at ?? null, log_sent: r ? (!r.ok ? "failed" : r.backlog ? "in_part" : "all") : null, last_good_at: r?.last_ok_at ?? null, late: late(r?.last_attempt_at ?? null, MONITOR_LATE_MS) };

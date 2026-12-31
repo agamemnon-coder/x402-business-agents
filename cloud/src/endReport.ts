@@ -63,7 +63,7 @@ export interface Took { n: number; middle_ms: number; quickest_ms: number }
 export interface EndFacts {
   company: string; as_of: string; from: string | null;
   invoices: { total: number; own: number; practice: number; credits: number; /** Only the newest were read. */ partial: boolean };
-  ended: { alone: number; signed: number; stopped: number; waiting: number; ready: number; other: number };
+  ended: { alone: number; signed: number; stopped: number; waiting: number; ready: number; /** Sent, and no answer: it may have been paid. */ unsure: number; other: number };
   by: Record<How | "ready", number>;
   paid: Sum; stopped: Sum;
   time: { checked: Took | null; paid: Took | null; waited: Took | null; /** Invoices without a duration on record. */ unknown: number };
@@ -167,7 +167,7 @@ export async function endFacts(db: TenantDb, sql: Sql, now: Date): Promise<EndFa
   return {
     company: tenant?.name ?? "", as_of: now.toISOString(), from: rows[0]?.received_at ?? null,
     invoices: { total: rows.length, own: own.length, practice: practice.length, credits: all.filter((i) => i.credit).length, partial: partial || kept.cut },
-    ended: { alone: n.alone, signed, stopped: n.stopped, waiting: n.waiting, ready: n.ready, other: rows.length - n.alone - signed - n.stopped - n.waiting - n.ready }, by: n,
+    ended: { alone: n.alone, signed, stopped: n.stopped, waiting: n.waiting, ready: n.ready, unsure: n.unsure, other: rows.length - n.alone - signed - n.stopped - n.waiting - n.ready - n.unsure }, by: n,
     paid: sumOf(rows.filter((r) => PAID.has(r.how))), stopped: sumOf(list.filter((r) => r.how === "stopped")),
     time: { checked: tookOf(list.map((r) => r.checked_ms)), paid: tookOf(list.map((r) => r.work_ms)), waited: tookOf(list.filter((r) => r.signed_at !== null).map((r) => r.waited_ms)), unknown: list.filter((r) => r.checked_ms === null).length },
     claude: { ...sum, invoices: worked.length, each_usd_micros: worked.length ? Math.ceil(tied / worked.length) : null, rest, models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m), prices_read: PRICES_READ, partial: use.cut },

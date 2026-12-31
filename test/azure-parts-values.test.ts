@@ -54,6 +54,12 @@ const ALL: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "readers.evaluator": { yes: [GUID], no: NO_GUID },
   "translate.characters": { yes: [1_000, 200_000, 2_000_000], no: [999, 2_000_001, 1_000.5, "200000", true] },
   "translate.costCents": { yes: [1, 200, 2_000], no: [0, 2_001, 1.5, "200"] },
+  "ask.model": { yes: [READ], no: NO_MODEL },
+  "ask.dayUsd": { yes: [1, 5], no: [0, 6, 1.5, "1"] },
+  "ask.deploymentType": { yes: ["DataZoneStandard", "Standard"], no: ["GlobalStandard"] },
+  "speech.region": { yes: ["swedencentral", "westeurope", "italynorth"], no: ["eastus", "uksouth", "Sweden Central"] },
+  "speech.dayCents": { yes: [100, 10, 1000], no: [9, 1001, 10.5, "100"] },
+  "speech.openNetwork": { yes: [false, true], no: ["yes", 1] },
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
@@ -67,7 +73,7 @@ const CAN_BE_ON = new Set(can().split(" ")), PROBES = Object.fromEntries(Object.
 const RULES = LIST.parts.filter((p) => CAN_BE_ON.has(p.name)).flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
 /** All values at once, each with its first right one but for those named. */
 const values = (over: Record<string, unknown> = {}): Record<string, Record<string, unknown>> => { const out: Record<string, Record<string, unknown>> = { companies: ["fraud-lab", "live-stage"] as never }; for (const { at, part, key } of RULES) (out[part] ??= {})[key] = at in over ? over[at] : PROBES[at]!.yes[0]; return out; };
-const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } } as unknown as World);
+const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1", "load-test-key": "v1" } } as unknown as World);
 /** What deploy.sh says is not right, by name. */
 const refused = (v: object): string[] => {
   const o = rig(world(), { fresh: true }).run("parts_same", { PARTS: can(), PARTS_VALUES: JSON.stringify(v), SHOWN: "x" });
@@ -82,7 +88,7 @@ const MORE = {
 };
 /** The settings the templates make of these values, as far as they depend on them (parts.bicep, services/*.bicep). */
 function settings(v: Record<string, Record<string, unknown>>, companies = "bakery-test,live-stage"): Record<string, string> {
-  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, translate, fraudlab, live } = v as Record<string, Record<string, unknown>>;
+  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, translate, fraudlab, live, ask, speech } = v as Record<string, Record<string, unknown>>;
   const proof = (p: unknown, n: { identity: string; secret: string }) => (p === "identity" ? { [n.identity]: GUID } : p === "secret" ? { [n.secret]: "a-made-up-client-secret" } : {});
   return {
     AZURE_MAIL_CONTAINER: "https://pursermailx.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-x.servicebus.windows.net", AZURE_MAIL_IDENTITY: GUID, AZURE_MAIL_DOMAIN: s(mail!.domain),
@@ -90,6 +96,8 @@ function settings(v: Record<string, Record<string, unknown>>, companies = "baker
     [TEAMS_NAMES.tenant]: s(teams!.directory), [TEAMS_NAMES.client]: s(teams!.clientId), ...proof(teams!.proof, TEAMS_NAMES),
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
     ...(CAN_BE_ON.has("translate") ? MORE.translate(translate!) : {}),
+    AZURE_ASK_IDENTITY: GUID, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-openai-x.openai.azure.com", model: ask!.model, day_usd: ask!.dayUsd }),
+    AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${GUID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: GUID, AZURE_SPEECH_DAY_CENTS: s(speech!.dayCents),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
     ...(v.auditCopy!.store === "database" ? { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com" } : { AZURE_AUDIT_COPY_BLOBS: "https://purserblobsx.blob.core.windows.net/audit-copy" }), AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
     AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: s(live!.company), AZURE_LIVE_DAY: s(live!.day),

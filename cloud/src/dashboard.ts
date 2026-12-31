@@ -13,6 +13,7 @@
 //             or code's fallback when no model answered)
 // The main currency is the one most rows moved in; other currencies are listed with their totals only.
 
+import { unsureOf } from "./stands.js";
 import { agentName } from "../../src/config/brand.js";
 import { readIsAi } from "../../src/lib/aiMark.js";
 import { aiName } from "../../src/lib/readBy.js";
@@ -104,7 +105,7 @@ export function decisionLog(rows: Audit[]): { entries: FeedItem[]; agent_decisio
 
 export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promise<unknown> {
   const txs = (await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })).map((r) => JSON.parse(r.body_json) as Tx);
-  const inv = await db.select<{ status: string; currency: string; total: string; vendor: string; due_date: string; body_json: string }>("invoices", {}, { order: ["id"] });
+  const inv = await db.select<{ id: string; status: string; currency: string; total: string; vendor: string; due_date: string; body_json: string }>("invoices", {}, { order: ["id"] });
   const audit = await db.select<Audit>("audit_rows", {}, { order: ["seq"] });
 
   const moved = txs.filter((t) => t.moved && t.direction !== "internal");
@@ -168,14 +169,15 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
     weeks.set(w.week, w);
   }
 
-  // Invoices by state.
+  // Invoices by state; `unsure` only where there is one: a payment of it may already be out, so it waits for nobody, is not stopped and may be paid.
+  const unsure = await unsureOf(db, inv.filter((r) => r.status !== "paid" && r.status !== "paid_elsewhere"));
   const state = (s: string) => (s === "paid" ? "paid" : s === "waiting_cfo" ? "waiting_cfo" : s === "needs_vendor" ? "needs_vendor" : ["blocked", "rejected"].includes(s) ? "stopped" : "open");
   // A credit note is money owed back: it counts as a minus where it stands (22 Dec 2026).
   const credit = (r: { body_json: string }) => { try { return (JSON.parse(r.body_json) as { doc_kind?: unknown } | null)?.doc_kind === "credit_note"; } catch { return false; } };
   const invoices: Record<string, { count: number; amount: string }> = {};
   for (const k of ["paid", "waiting_cfo", "needs_vendor", "open", "stopped"]) invoices[k] = { count: 0, amount: "0.00" };
   // A bill a person said was paid another way is none of these: Purser did not pay it, and nothing is open.
-  for (const r of inv.filter((x) => x.currency === currency && x.status !== "paid_elsewhere")) { const k = state(r.status); invoices[k]!.count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + (credit(r) ? -cents(r.total) : cents(r.total))); }
+  for (const r of inv.filter((x) => x.currency === currency && x.status !== "paid_elsewhere")) { const k = unsure.has(r.id) ? "unsure" : state(r.status); invoices[k] ??= { count: 0, amount: "0.00" }; invoices[k].count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + (credit(r) ? -cents(r.total) : cents(r.total))); }
   const duplicates = audit.filter((r) => r.event === "ap.duplicate_document").length;
 
   // The feed: the newest decisions, newest first; the counts from decisionLog, the one source the MCP tools use too.

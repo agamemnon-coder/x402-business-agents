@@ -16,7 +16,11 @@ import type { AskContext } from "./context.js";
 import { DATE_WORD, periodOf, type Period } from "./period.js";
 import type { AskLang } from "./plain.js";
 
-export interface OwnCtx { sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string }
+export interface OwnCtx {
+  sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string;
+  /** Somebody on the public page, over the demo company: a name or number out of the question is then not said back, for the answer may be read out loud as Purser's (../aiReader.ts Speaks). */
+  visitor?: boolean;
+}
 /** The step a person sees above the answer, in Dutch. */
 const LABELS_NL: Record<string, string> = { "Read one invoice": "Eén factuur gelezen", "Read the VAT summary": "Het btw-overzicht gelezen", "Read the limit": "De limiet gelezen", "Read who has access": "Gelezen wie toegang heeft", "Read spend by supplier": "Uitgaven per leverancier gelezen", "Read your invoices": "Je facturen gelezen" };
 
@@ -47,22 +51,23 @@ async function onTheWay(db: TenantDb, lang: AskLang, items: readonly Inv[]): Pro
 }
 /** What an overdue invoice's row adds when its payment is already on its way. */
 const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])), unfinished: { en: ", it may have been paid already, look at the bank first", nl: ", hij kan al betaald zijn, kijk eerst bij de bank" } };
-/** Held, or not certain: it waits for a person, whoever decided on it first. */
-const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished", "refused_there"]);
+/** Held after somebody decided on it: it waits for a person. One that is `unfinished` is none of these: nobody knows whether it was paid. */
+const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "nothing_out", "refused_there"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
-  signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
+  signed: { en: "signed, and its payment is on its way. The bank has not confirmed it yet", nl: "getekend, en de betaling is onderweg. De bank heeft hem nog niet bevestigd" },
   filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   sent: { en: "signed, and the payment is sent, waiting for the bank", nl: "getekend en verstuurd, en wacht op de bank" },
-  alone: { en: "one Purser pays alone, within your limit, and it is on its way. It is not paid yet", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij is onderweg. Hij is nog niet betaald" },
+  alone: { en: "one Purser pays alone, within your limit, and it is on its way. The bank has not confirmed it yet", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij is onderweg. De bank heeft hem nog niet bevestigd" },
   alone_filed: { en: "one Purser pays alone, within your limit, and it is in the file for your bank. It counts as paid once your bank has carried it out", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   alone_sent: { en: "one Purser pays alone, within your limit. It is sent, and waits for the bank", nl: "er een die Purser zelf betaalt, binnen je limiet. Hij is verstuurd en wacht op de bank" },
-  running: { en: "on its way. It is not paid yet", nl: "onderweg. Hij is nog niet betaald" },
+  running: { en: "on its way. The bank has not confirmed it yet", nl: "onderweg. De bank heeft hem nog niet bevestigd" },
   running_filed: { en: "in the file for your bank. It counts as paid once your bank has carried it out", nl: "in het bestand voor je bank gezet. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   running_sent: { en: "sent, and waits for the bank", nl: "verstuurd en wacht op de bank" },
   blocked: { en: "not paid: a check stopped it before it was sent. {why} It waits until somebody looks at it", nl: "niet betaald: een controle hield hem tegen voordat hij weg was. {why} Hij wacht tot iemand ernaar kijkt" },
   no_channel: { en: "signed, and it waits until you confirm it once more. Open it to do that. It is not paid yet", nl: "getekend, en wacht tot je hem nog een keer bevestigt. Open hem om dat te doen. Hij is nog niet betaald" },
   guard: { en: "held by Purser's guard, because something about it stood out. An owner decides in the security centre. It is not paid yet", nl: "vastgehouden door de bewaker van Purser, omdat er iets opviel. Een eigenaar beslist in het beveiligingscentrum. Hij is nog niet betaald" },
   unfinished: { en: "not certain: it may have been paid already. Look at the bank before you pay it another way. Purser never sends it a second time by itself", nl: "nog onzeker: hij kan al betaald zijn. Kijk bij de bank voor je hem op een andere manier betaalt. Purser verstuurt hem niet vanzelf nog een keer" },
+  nothing_out: { en: "not paid: the payment did not go through, and nothing of it is out. It waits until somebody looks at it", nl: "niet betaald: de betaling is niet doorgegaan, en er is niets van weg. Hij wacht tot iemand ernaar kijkt" },
   refused_there: { en: "not paid: it was rejected at Airwallex. Cancel the transfer there, or resubmit it. Purser pays nothing else for it until Airwallex says it is cancelled", nl: "niet betaald: hij is afgewezen bij Airwallex. Annuleer de overboeking daar, of dien haar opnieuw in. Purser betaalt er niets anders voor tot Airwallex zegt dat hij is geannuleerd" },
 };
 const STUCK_ROW: Record<string, Record<AskLang, string>> = {
@@ -70,6 +75,7 @@ const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   guard: { en: ": Purser's guard stopped it, an owner decides", nl: ": de bewaker van Purser hield hem tegen, een eigenaar beslist" },
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": it may have been paid already, look at the bank first", nl: ": hij kan al betaald zijn, kijk eerst bij de bank" },
+  nothing_out: { en: ": did not go through, not paid", nl: ": niet doorgegaan, niet betaald" },
   refused_there: { en: ": rejected at Airwallex, cancel or resubmit it there", nl: ": afgewezen bij Airwallex, annuleer hem daar of dien hem opnieuw in" },
 };
 
@@ -97,6 +103,24 @@ const day = (iso: string, lang: AskLang) => { const d = new Date(`${iso.slice(0,
 /** A supplier's own words as one plain line: no markup, no link, no citation of its own. */
 const name = (s: unknown) => String(s ?? "").replace(/[[\]*`<>|]/g, " ").replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, " ").trim().slice(0, 60) || "?";
 
+/**
+ * What waits in a company now: for a signature, stopped after one, not certain (sent, and no answer came), and held. One already signed waits for its time or the
+ * bank, not for a person (../portalHome.ts). One rule for the answer below and for what is read out loud (../../node-host/azure/speechToday.ts).
+ */
+async function waitsIn(db: TenantDb, lang: AskLang, items: readonly Inv[]): Promise<{ sign: Inv[]; again: Inv[]; unsure: Inv[]; held: Inv[]; way: Map<string, At> }> {
+  const way = await onTheWay(db, lang, items);
+  return { way, sign: items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again: items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), unsure: items.filter((i) => way.get(i.id)?.way === "unfinished"), held: items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id)) };
+}
+export interface Waiting { id: string; vendor: string; invoice_no: string; currency: string; cents: number; due: string | null; /** What is said of one that is held or not certain. */ why: string | null }
+/** The same with what a person needs to know of each. `unsure`: it may be paid already, so nobody may call it held or not paid. `more`: there are more invoices than the INVOICES_MOST that were looked at. */
+export async function waitsNow(db: TenantDb, lang: AskLang): Promise<{ sign: Waiting[]; unsure: Waiting[]; held: Waiting[]; more: boolean }> {
+  const { items, more } = await invoices(db), w = await waitsIn(db, lang, items);
+  const of = (i: Inv, why: string | null): Waiting => ({ id: i.id, vendor: name(i.vendor), invoice_no: name(i.invoice_no), currency: i.currency ?? "EUR", cents: Math.round(Number(i.total ?? 0) * 100), due: i.due_date ?? null, why });
+  const unsure = lang === "nl" ? "Hij kan al betaald zijn: kijk eerst bij de bank, en betaal hem niet nog een keer" : "It may have been paid already: look at the bank first, and do not pay it again";
+  const stuck = (i: Inv): string => STUCK_ROW[w.way.get(i.id)!.way]![lang].replace("{why}", w.way.get(i.id)!.stopped).replace(/^: (.)/, (_m, a: string) => a.toUpperCase()).replace(/\.$/, "");
+  return { more, sign: w.sign.map((i) => of(i, null)), unsure: w.unsure.map((i) => of(i, unsure)), held: [...w.again.map((i) => of(i, stuck(i))), ...w.held.map((i) => of(i, why(i, lang)))] };
+}
+
 /** Why an invoice is held, in one line: the same rule and words as the home page (../consoleToday.ts heldWhy). */
 function why(i: Inv, lang: AskLang): string {
   const W = TODAY_WORDS[lang] as unknown as Record<string, string>;
@@ -112,14 +136,14 @@ const row = (i: Inv, lang: AskLang, say = "") => `- ${line(i, lang)}${say} [${i.
 const rest = (l: readonly unknown[], nl: boolean) => (l.length > 5 ? `\n- ${nl ? `en nog ${l.length - 5}` : `and ${l.length - 5} more`}` : "");
 
 /** The company's invoices, all of them up to a bound a small firm does not reach (then the answer says so). */
-const MAX = 1_000;
+export const INVOICES_MOST = 1_000;
 async function invoices(db: TenantDb): Promise<{ items: Inv[]; more: boolean }> {
   const items: Inv[] = [];
   let cursor: string | null = null;
   do {
     const p = await listInvoices(db, new URLSearchParams({ limit: "200", ...(cursor ? { cursor } : {}) })) as { items: Inv[]; next_cursor: string | null };
     items.push(...p.items); cursor = p.next_cursor;
-  } while (cursor && items.length < MAX);
+  } while (cursor && items.length < INVOICES_MOST);
   return { items, more: cursor !== null };
 }
 
@@ -153,6 +177,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   const idIn = /\b(AP-[A-Z0-9-]{1,40})\b/i.exec(question)?.[1]?.toUpperCase() ?? (context?.kind === "invoice" && context.id && (Q.thisOne.test(question) || Q.why.test(question)) && !Q.limit.test(question) ? context.id : null);
   if (idIn) {
     const i = await oneInvoice(db, idIn) as Inv | null;
+    if (!i && ctx.visitor) return from("get_invoice", "Read one invoice", invs, nl ? "Er is geen factuur met dat nummer [1]." : "There is no invoice with that number [1].");
     if (!i) return from("get_invoice", "Read one invoice", invs, nl ? `Er is geen factuur ${idIn} in je bedrijf [1].` : `There is no invoice ${idIn} in your company [1].`);
     const at = src(`Invoice ${i.id}`, `Factuur ${i.id}`, `invoices/${encodeURIComponent(i.id)}`);
     const way = (await onTheWay(db, lang, [i])).get(i.id);
@@ -205,7 +230,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   }
 
   const { items, more } = await invoices(db);
-  const bound = more ? (nl ? ` Ik keek naar de eerste ${MAX} facturen.` : ` I looked at the first ${MAX} invoices.`) : "";
+  const bound = more ? (nl ? ` Ik keek naar de eerste ${INVOICES_MOST} facturen.` : ` I looked at the first ${INVOICES_MOST} invoices.`) : "";
   const spend = Q.spend.test(question), paid = Q.paid.test(question);
   if (spend || paid) {
     const { period, rest: words } = periodOf(question, ctx.now, (w) => named(w, items).length > 0), who = named(words, items);
@@ -220,6 +245,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
       const when = period ? ` ${period[lang]}` : "", total = when || (nl ? " sinds je begon" : " since you started");
       const sum = (l: readonly Out[], k: "paid" | "sent") => { const by = new Map<string, number>(); for (const o of l) if (o[k]) by.set(o.currency, (by.get(o.currency) ?? 0) + o[k]); return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
       if (!who.length) {
+        if (asked && ctx.visitor) return from("spend_breakdown", "Read spend by supplier", at, nl ? "Er is geen leverancier met die naam [1]." : "There is no supplier with that name [1].");
         if (asked) return from("spend_breakdown", "Read spend by supplier", at, nl ? `Je hebt geen leverancier met de naam ${name(asked)} [1].` : `You have no supplier called ${name(asked)} [1].`);
         const done = sum(all, "paid"), sent = sum(all, "sent");
         const text = done ? (nl ? `Er is${total} ${done} betaald, met testgeld [1].` : `${done} was paid${total}, with test money [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
@@ -236,6 +262,9 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
         const maybe = items.filter((i) => i.vendor === v && going.get(i.id)?.way === "unfinished"), un = maybe.slice(0, 3).map((i) => name(i.invoice_no)).join(", ") + (maybe.length > 3 ? (nl ? ` en nog ${maybe.length - 3}` : ` and ${maybe.length - 3} more`) : "");
         const look = maybe.length ? (nl ? ` Onzeker: ${un} kan al betaald zijn, kijk eerst bij de bank.` : ` Not certain: ${un} may have been paid already, look at the bank first.`) : "";
         const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
+        // Nothing was paid is said only where nothing of it is on its way, and nothing may be out.
+        const going_ = items.some((i) => i.vendor === v && (i.status === "bank_file" || going.has(i.id) && !STUCK.has(going.get(i.id)!.way)));
+        if (!done && going_) return (nl ? `Van een betaling aan ${name(v)} staat${when} nog niet vast dat hij betaald is [1].` : `No payment to ${name(v)} is confirmed as paid${when} yet [1].`) + w + look + o;
         if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${total}, met testgeld [1].` : `${done} was paid to ${name(v)}${total}, with test money [1].`) + w + look + o;
         return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + look + o;
       });
@@ -251,11 +280,10 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => row(i, lang, `, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${GONE[going.get(i.id)?.way ?? ""]?.[lang] ?? ""}`)).join("\n")}${rest(late, nl)}${bound}`);
   }
   if (Q.why.test(question) || Q.waits.test(question)) {
-    // One already signed waits for its time or the bank, not for a person (../portalHome.ts).
-    const way = await onTheWay(db, lang, items);
-    const sign = items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again = items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), held = items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id));
+    const { way, sign, again, unsure, held } = await waitsIn(db, lang, items);
     const out: string[] = [];
     if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => row(i, lang)).join("\n")}${rest(sign, nl)}`);
+    if (unsure.length) out.push(`${nl ? `${unsure.length === 1 ? "Eén betaling is" : `${unsure.length} betalingen zijn`} onzeker [1]:` : `${unsure.length === 1 ? "One payment is" : `${unsure.length} payments are`} not certain [1]:`}\n${unsure.slice(0, 5).map((i) => row(i, lang, STUCK_ROW.unfinished![lang])).join("\n")}${rest(unsure, nl)}`);
     if (again.length) out.push(`${nl ? `${again.length === 1 ? "Eén betaling wordt" : `${again.length} betalingen worden`} vastgehouden [1]:` : `${again.length === 1 ? "One payment is" : `${again.length} payments are`} held [1]:`}\n${again.slice(0, 5).map((i) => row(i, lang, STUCK_ROW[way.get(i.id)!.way]![lang].replace("{why}", way.get(i.id)!.stopped).replace(/\.$/, ""))).join("\n")}${rest(again, nl)}`);
     if (held.length) out.push(`${nl ? `${held.length === 1 ? "Eén factuur wordt" : `${held.length} facturen worden`} vastgehouden [1]:` : `${held.length === 1 ? "One invoice is" : `${held.length} invoices are`} held [1]:`}\n${held.slice(0, 5).map((i) => row(i, lang, `: ${why(i, lang)}`)).join("\n")}${rest(held, nl)}`);
     if (!out.length) out.push(!items.length ? (nl ? "Er wacht niets op je. Je hebt nog geen facturen [1]." : "Nothing waits for you. You have no invoices yet [1].") : nl ? "Er wacht niets op je en er wordt niets vastgehouden [1]." : "Nothing waits for you and nothing is held [1].");

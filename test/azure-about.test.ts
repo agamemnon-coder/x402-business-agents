@@ -8,7 +8,7 @@ import { ABOUT_PATH, aboutState, PART_NAMES, startAbout, STATE_PATH, type AboutO
 import { aboutPage, PARTS } from "../cloud/node-host/azure/aboutPage.js";
 import { labNights } from "../cloud/node-host/azure/fraudLab.js";
 import { blobNights, type End, type Sent } from "../cloud/node-host/azure/fraudLabRecord.js";
-import { readParts, type PartsSettings } from "../cloud/node-host/azure/parts.js";
+import { BESIDES, readParts, type PartsSettings } from "../cloud/node-host/azure/parts.js";
 import { edgeLimit } from "../cloud/node-host/edge.js";
 import { SettingsRefusedHere } from "../cloud/node-host/settings.js";
 import { ROUTES } from "../cloud/src/app.js";
@@ -20,7 +20,7 @@ import { withoutStyle } from "./support/withoutStyle.js";
 const NOW = new Date("2026-12-30T14:05:12.000Z"), SINCE = Date.parse("2026-12-30T09:12:00.000Z"), SHA = "1c8095801c8095801c8095801c8095801c809580";
 const HOSTILE = `"><script>alert(1)</script><b onclick='x'>`;
 const OFF = readParts({});
-const settings = (...on: PartName[]): PartsSettings => ({ ...OFF, copilot: on.includes("copilot"), ...Object.fromEntries(on.filter((n) => n !== "copilot" && n !== "vault").map((n) => [n, {}])) });
+const settings = (...on: PartName[]): PartsSettings => ({ ...OFF, copilot: on.includes("copilot"), beside: BESIDES.filter((n) => on.includes(n)), ...Object.fromEntries(on.filter((n) => n !== "copilot" && n !== "vault" && !(BESIDES as readonly string[]).includes(n)).map((n) => [n, {}])) });
 const n = ROUTES.length, stops: { stop(): Promise<void> }[] = [], logged: string[] = [];
 let c: TestCloud | null = null;
 beforeEach(() => { logged.length = 0; for (const k of ["log", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation((l: string) => { logged.push(l); }); });

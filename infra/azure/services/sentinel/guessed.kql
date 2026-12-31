@@ -1,0 +1,16 @@
+// Five or more passkeys that were not right within an hour, and then one that was, at the same company and from the same network.
+let log = PurserSecurity_CL
+| where TimeGenerated > ago(3h) and Source == 'purser-azure' and Kind in ('passkey.failure', 'passkey.success') and isnotempty(Company) and Ip != 'unknown'
+| extend here = ingestion_time()
+| summarize here = min(here) by RowId, At, Kind, Company, Ip, Actor;
+let wrong = log | where Kind == 'passkey.failure' | project Company, Ip, wrong_at = At;
+log
+| where Kind == 'passkey.success' and here > ago(20m)
+| join kind=inner wrong on Company, Ip
+| where wrong_at > At - 1h and wrong_at <= At
+| summarize tries = count() by RowId, At, Company, Ip, Actor
+| where tries >= 5
+| summarize tries = max(tries), when = min(At) by Company, Ip, Who = Actor
+| project Company, Who, Ip, when,
+    en = strcat('After ', tries, ' passkeys that were not right, one was, at company ', Company, ' from the network ', Ip, '. Ask ', Who, ' whether that was them. If not: end their sessions and take that passkey away (Settings, People).'),
+    nl = strcat('Na ', tries, ' passkeys die niet klopten, klopte er een wel, bij bedrijf ', Company, ' vanaf het netwerk ', Ip, '. Vraag ', Who, ' of dat klopt. Zo niet: sluit de sessies en haal die passkey weg (Instellingen, Mensen).')

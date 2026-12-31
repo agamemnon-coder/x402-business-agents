@@ -29,10 +29,10 @@ export async function reapplyKeptPayouts(a: { db: DB; sql: Sql; tenantId: string
     for (const f of await reg.filed(ids)) filed.set(f.request_id, { terms: f.terms_sha256, made: f.made_at !== null });
   }
   const now = (a.now ?? (() => new Date()))();
-  // A file for the own bank: the payment is stopped now, not only when somebody tries it. Its own unfinished file may be finished.
+  // A file for the own bank: the payment is stopped now, not only when somebody tries it, and one that waits for a signature says so before it is signed. Its own unfinished file may be finished.
   for (const p of open) {
     const f = filed.get(p.request_id);
-    if (f && p.status === "APPROVED" && (f.made || f.terms !== p.terms_sha256)) recordBlocked(a.db, p.proposal_id, FILED_WORDS, now, "filed_at_own_bank");
+    if (f && (p.status === "APPROVED" || p.status === "PENDING_APPROVAL") && (f.made || f.terms !== p.terms_sha256)) recordBlocked(a.db, p.proposal_id, FILED_WORDS, now, "filed_at_own_bank");
     else if (sent.has(p.request_id) && p.kind === BANK_FILE_KIND) recordBlocked(a.db, p.proposal_id, SENT_WORDS, now, "paid_before_restore");
   }
   // A file is no transfer to look up: a bill already sent to Airwallex only stops it (above).

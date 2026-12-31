@@ -239,6 +239,7 @@ export const READ_TOOLS: Tool[] = [
       const lines = [
         `Money in ${eur(d.money.in, cur)} · out ${eur(d.money.out, cur)} · net ${eur(d.money.net, cur)}${d.since ? ` (${dayWords(d.since)} to ${dayWords(d.as_of)})` : ""}.`,
         `Invoices: ${inv.paid!.count} paid (${eur(inv.paid!.amount, cur)}), ${inv.waiting_cfo!.count} waiting for the CFO's Face ID (${eur(inv.waiting_cfo!.amount, cur)}), ${inv.needs_vendor!.count} waiting for a new supplier (${eur(inv.needs_vendor!.amount, cur)})${inv.duplicates_stopped ? `; ${plural(inv.duplicates_stopped, "duplicate")} stopped` : ""}.`,
+        ...(inv.unsure ? [`${plural(inv.unsure.count, "invoice")} may have been paid already (${eur(inv.unsure.amount, cur)}): a payment may already be out. Look at the bank first; do not pay it again.`] : []),
         `Spend: ${d.spend.slice(0, 4).map((x) => `${x.label} ${eur(x.amount, cur)}`).join(" · ")}.`,
         `Decisions: ${d.agents.decisions} by agents${d.agents.by_fallback ? `, ${d.agents.by_fallback} of them by code's fallback (no model)` : ""}.`,
         ...d.feed.slice(0, 3).map((f) => `- ${dayWords(f.at)} · ${f.who}: ${f.text}`),
@@ -276,7 +277,7 @@ export const READ_TOOLS: Tool[] = [
       const lines = [
         `${inv.vendor} · invoice ${inv.invoice_no}${inv.issue_date ? ` of ${dayWords(inv.issue_date)}` : ""} · due ${dayWords(inv.due_date)}.`,
         `Total ${eur(inv.total, inv.currency)}${inv.tax ? ` (net ${eur(inv.subtotal ?? "0", inv.currency)}, VAT ${eur(inv.tax, inv.currency)})` : ""}${inv.gl_account ? ` · booked to ${inv.gl_account}` : ""}.`,
-        `Status: ${inv.status_words ?? inv.status}${!inv.paid_at ? "" : inv.status === "paid" ? `, paid ${dayWords(inv.paid_at)}` : `. An earlier payment of ${dayWords(inv.paid_at)} came back, so it is not paid`}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
+        `Status: ${inv.status_words ?? inv.status}${!inv.paid_at ? "" : inv.status === "paid" ? `, paid ${dayWords(inv.paid_at)}` : `. An earlier payment of ${dayWords(inv.paid_at)} came back${inv.payment ? "" : ", so it is not paid"}`}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
         inv.findings?.length ? `Checks found: ${inv.findings.map((f) => f.detail || f.message || f.code || "a check").join("; ")}` : "Checks: nothing found.",
       ];
       return answer(`${inv.id}: ${inv.vendor}, ${eur(inv.total, inv.currency)}, ${inv.status_words ?? inv.status}.`, { invoice: inv as unknown as Json }, lines, [RES.invoice(inv.id, `${inv.vendor} ${inv.invoice_no}`)]);
@@ -340,11 +341,12 @@ export const READ_TOOLS: Tool[] = [
     args: z.object({}).strict(),
     readOnly: true,
     run: async (c) => {
-      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; blocked_by_reason: Record<string, number> };
+      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; blocked_by_reason: Record<string, number>; may_be_paid?: { count: number; cents: Record<string, number>; say: string } };
       const blocked = Object.values(n.blocked_by_reason ?? {}).reduce((k, x) => k + x, 0);
       const lines = [
         `Open ${centsMap(n.open_cents)} · due within 7 days ${centsMap(n.due_7_days_cents)} · within 30 days ${centsMap(n.due_30_days_cents)} · overdue ${centsMap(n.overdue_cents)}.`,
         `Waiting: ${n.waiting.for_cfo} for the CFO's Face ID, ${n.waiting.for_supplier_check} for a new supplier's check, ${n.waiting.for_a_person} for a person. Blocked: ${blocked}.`,
+        ...(n.may_be_paid ? [`May have been paid already: ${plural(n.may_be_paid.count, "invoice")}, ${centsMap(n.may_be_paid.cents)}. ${n.may_be_paid.say}`] : []),
       ];
       return answer(`As of ${dayWords(n.as_of)}: ${plural(n.waiting.for_cfo, "invoice")} waiting for the CFO's Face ID, ${Object.keys(n.overdue_cents ?? {}).length ? "some overdue" : "nothing overdue"}.`, n as unknown as Json, lines);
     },

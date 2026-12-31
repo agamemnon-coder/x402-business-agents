@@ -36,7 +36,7 @@ export function usdOf(m: number, lang: Lang): string {
 /** The whole of it in one sentence: the page's own rule (rpSays). */
 export function saysOf(f: Pick<EndFacts, "ended" | "invoices">, lang: Lang): string {
   const w = REPORT_WORDS[lang], e = f.ended, n = f.invoices.total;
-  const xs = [e.alone ? fill(w.alone, { n: e.alone }) : "", e.signed ? fill(w.signed, { n: e.signed }) : "", ...(["stopped", "waiting", "ready"] as const).map((k) => (e[k] ? fill(e[k] === 1 ? w[`${k}1`] : w[k], { n: e[k] }) : ""))].filter(Boolean);
+  const xs = [e.alone ? fill(w.alone, { n: e.alone }) : "", e.signed ? fill(w.signed, { n: e.signed }) : "", ...(["unsure", "stopped", "waiting", "ready"] as const).map((k) => (e[k] ? fill(e[k] === 1 ? w[`${k}1`] : w[k], { n: e[k] }) : ""))].filter(Boolean);
   const l = xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${w.and} ${xs.at(-1)!}` : xs[0] ?? "";
   return `${fill(n === 1 ? w.n1 : w.n, { n: grouped(n, lang) })} ${l ? `${l[0]!.toUpperCase()}${l.slice(1)}.` : w.nothing}`;
 }

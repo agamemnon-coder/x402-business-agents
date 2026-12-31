@@ -56,6 +56,17 @@ module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
   }
 }
 
+module sentinel 'services/sentinel.bicep' = if (contains(on, 'sentinel')) {
+  name: 'part-sentinel'
+  dependsOn: [monitor] // its table, its identity and who is told are that one's
+  params: {
+    location: location
+    tags: union(tags, { part: 'sentinel' })
+    workspaceName: names.logs
+    site: 'https://${names.app}.${environment.properties.defaultDomain}'
+  }
+}
+
 module backup 'services/backup.bicep' = if (contains(on, 'backup')) {
   name: 'part-backup'
   params: {
@@ -81,6 +92,35 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
     appsSubnetId: network::apps.id
     from: values.?readers.?from ?? []
     evaluator: values.?readers.?evaluator ?? ''
+    serverPrincipalId: server.properties.principalId
+    serverClientId: server.properties.clientId
+  }
+}
+
+module ask 'services/ask.bicep' = if (contains(on, 'ask')) {
+  name: 'part-ask'
+  dependsOn: [readers] // Azure takes one change of an account at a time
+  params: {
+    location: location
+    tags: union(tags, { part: 'ask' })
+    model: values.?ask.?model ?? {}
+    dayUsd: values.?ask.?dayUsd ?? 1
+    deploymentType: values.?ask.?deploymentType ?? 'DataZoneStandard'
+    shared: contains(on, 'readers')
+    appsSubnetId: network::apps.id
+    serverPrincipalId: server.properties.principalId
+    serverClientId: server.properties.clientId
+  }
+}
+
+module speech 'services/speech.bicep' = if (contains(on, 'speech')) {
+  name: 'part-speech'
+  params: {
+    location: values.?speech.?region ?? 'swedencentral'
+    tags: union(tags, { part: 'speech' })
+    subnetId: network::apps.id
+    openNetwork: values.?speech.?openNetwork ?? false
+    dayCents: values.?speech.?dayCents ?? 100
     serverPrincipalId: server.properties.principalId
     serverClientId: server.properties.clientId
   }
@@ -176,6 +216,15 @@ module fraudlab 'services/fraudLab.bicep' = if (contains(on, 'fraudlab')) {
   }
 }
 
+module load 'services/load.bicep' = if (contains(on, 'load')) {
+  name: 'part-load'
+  params: {
+    location: location
+    tags: union(tags, { part: 'load' })
+    vaultName: names.vault
+  }
+}
+
 module auditCopy 'services/auditCopy.bicep' = if (contains(on, 'auditCopy')) {
   name: 'part-audit-copy'
   params: {
@@ -204,9 +253,13 @@ module evidence 'services/evidence.bicep' = if (contains(on, 'evidence')) {
 
 @description('The server\'s settings of these parts, for app.bicep. A secret is only named here, by secretRef.')
 output settings array = concat(
+  // The two that stand beside the server, which it asks nothing: named for its page about the sandbox alone.
+  empty(intersection(on, ['sentinel', 'load'])) ? [] : [{ name: 'AZURE_BESIDE', value: join(intersection(on, ['sentinel', 'load']), ' ') }],
   monitor.?outputs.settings ?? [],
   backup.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
+  ask.?outputs.settings ?? [],
+  speech.?outputs.settings ?? [],
   contains(on, 'shield')
     ? [
         { name: 'AZURE_SHIELD_ENDPOINT', value: shield!.outputs.endpoint }

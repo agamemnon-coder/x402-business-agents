@@ -14,8 +14,8 @@ import { heldOf, reasonOf, type Reason } from "./teamsReason.js";
 import type { TieRole } from "./teamsTies.js";
 import { dayWords, localClock, money, word, type Lang, type RowWord } from "./teamsWords.js";
 
-/** waits: for a signature. ready: every check passed, and somebody sends it. signed: decided, not paid yet. ended: it will not be paid here. */
-export type State = "waits" | "ready" | "stopped" | "signed" | "paid" | "ended";
+/** waits: for a signature. ready: every check passed, and somebody sends it. unsure: a payment of it may be out, and nobody knows: never called stopped or not paid. signed: decided, not paid yet. ended: it will not be paid here. */
+export type State = "waits" | "ready" | "stopped" | "unsure" | "signed" | "paid" | "ended";
 /** A sentence, by its key: this part's own, or one of the console's first screen, with the invoice it names. */
 export interface Why { own?: RowWord; today?: keyof (typeof TODAY_WORDS)["en"]; of?: string }
 export interface Payment {
@@ -52,6 +52,7 @@ async function signs(sql: Sql, p: Person, now: Date): Promise<boolean> {
   return raisesTo(p.role, await companyHasCfo(sql, p.tenantId), !!(await approvalsWait(sql, p.tenantId, now))).approves !== null;
 }
 
+const unsure = (mine: boolean) => ({ state: "unsure" as const, label: "unsure" as const, why: { own: "unsure_why" as const }, mine });
 function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "state" | "label" | "why" | "mine"> {
   const stop = (why: Why, mine: boolean) => ({ state: "stopped" as const, label: "stopped" as const, why, mine });
   switch (s.stand) {
@@ -61,8 +62,9 @@ function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "stat
     case "no_channel": return stop({ today: "at_no_channel" }, may);
     case "guard": return stop({ today: "at_guard" }, owner);
     case "blocked": return stop({ today: (STOPPED_BY[s.check ?? ""] ?? "b_other") as Why["today"] & string }, may || owner);
+    case "nothing_out": return stop({ today: "at_nothing_out" }, may || owner);
     case "refused_there": return stop({ today: "at_refused_there" }, may || owner);
-    default: return stop({ today: "at_unfinished" }, may || owner);
+    default: return unsure(may || owner);
   }
 }
 
@@ -89,8 +91,8 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
         if (said.includes("paid")) return { state: "paid", label: "paid", why: { own: "was_paid" }, mine: false };
         if (!said.length) return { state: "paid", label: "paid", why: { own: "was_paid_purser" }, mine: false };
         if (said.some((x) => UNDER_WAY.has(x))) return { state: "signed", label: "signed", why: { own: "way_bank" }, mine: false };
-        // It came back, and the invoice does not say so yet; or a word this file does not know. Neither is on its way.
-        return { state: "stopped", label: "stopped", why: { own: said.every((x) => OVER.has(x)) ? "came_back" : "unknown" }, mine: owner };
+        // It came back, and the invoice does not say so yet. With a word this file does not know it may be out.
+        return said.every((x) => OVER.has(x)) ? { state: "stopped", label: "stopped", why: { own: "came_back" }, mine: owner } : unsure(may || owner);
       }
       if (s) return decided(s, may, owner);
       if (i.status === "waiting_cfo") return half.has(i.id) ? { state: "waits", label: "waits_second", why: { own: "second" }, mine: may } : { state: "waits", label: may ? "waits" : "waits_other", why: checks(i, b), mine: may };
@@ -108,8 +110,8 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
 
 export const whyWords = (w: Why, l: Lang): string => (w.today ? TODAY_WORDS[l][w.today] as string : word(l, w.own ?? "unknown")).replace("{id}", w.of ?? "").replace("{why}", "").replace(/[.\s]+$/, "");
 export const dueWords = (p: Pick<Payment, "due" | "state">, now: Date, l: Lang): { text: string; late: boolean } | null => {
-  // Of what is paid, or will not be, the day says nothing any more.
-  if (!p.due || p.state === "paid" || p.state === "ended") return null;
+  // Of what is paid, or will not be, the day says nothing any more; and of what may be paid it would only make somebody pay it again.
+  if (!p.due || p.state === "paid" || p.state === "ended" || p.state === "unsure") return null;
   const today = localDay(now.toISOString()), late = p.due < today;
   return { text: word(l, late ? "late" : "due", { day: dayWords(p.due, today, l) }), late };
 };
@@ -118,7 +120,7 @@ export const pageOf = (origin: string, id: string): string => `${origin}/#/invoi
 
 /** `brief`: the one line a list has room for: why, or when. */
 export interface TabRow { id: string; supplier: string; brief: string; amount: string; due: string; late: boolean; state: State; label: string; says: string; act: string; mine: boolean; url: string }
-export interface TabAnswer { lang: Lang; heading: string; /** The same in one or two sentences, for a large headline. */ lines: string[]; /** One figure for the day: what is to sign, together; "" where nothing is. */ sum: { figure: string; label: string; late: string }; test: string; as_of: string; note: string; groups: { title: string; count: number; /** What is this person's, or stopped: always open. The rest stands folded under it. */ first: boolean; rows: TabRow[]; more: string }[]; more_h: string; foot: string }
+export interface TabAnswer { lang: Lang; heading: string; /** The same, a sentence for each count, for a large headline. */ lines: string[]; /** The one of them about what is stopped, which alone is red; "": none. */ red: string; /** One figure for the day: what is to sign, together; "" where nothing is. */ sum: { figure: string; label: string; late: string }; test: string; as_of: string; note: string; groups: { title: string; count: number; /** What is this person's, stopped, or may be paid already: always open. The rest stands folded under it. */ first: boolean; rows: TabRow[]; more: string }[]; more_h: string; foot: string }
 
 /** One payment in words, for the tab and for the pane beside a mail (./teamsOutlook.ts). */
 export function rowOf(p: Payment, o: { now: Date; lang: Lang; origin: string }): TabRow {
@@ -143,14 +145,17 @@ const ROWS_EACH = 25;
 export function tabAnswer(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; cut?: boolean }): TabAnswer {
   const { lang: l } = o, day = localDay(o.now.toISOString());
   const by = (a: Payment, b: Payment) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id.localeCompare(b.id);
-  const waits = items.filter((p) => p.state === "waits" && p.mine).sort(by), stopped = items.filter((p) => p.state === "stopped").sort(by);
-  const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid")]];
-  const n = waits.length, s = stopped.length, held = s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : "", head = n ? word(l, n === 1 ? "h1" : "hn", { n }) + (s ? `, ${word(l, s === 1 ? "s1" : "sn", { n: s })}` : "") : s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : word(l, "h0");
+  const waits = items.filter((p) => p.state === "waits" && p.mine).sort(by), stopped = items.filter((p) => p.state === "stopped").sort(by), maybe = items.filter((p) => p.state === "unsure").sort(by);
+  const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_unsure", maybe], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid")]];
+  const n = waits.length, s = stopped.length, u = maybe.length;
+  // Each count as the first words of a line, and as they go on in one.
+  const said = [...(n ? [[word(l, n === 1 ? "h1" : "hn", { n }), ""]] : []), ...(u ? [[word(l, u === 1 ? "uh1" : "un", { n: u }), word(l, u === 1 ? "u1" : "un", { n: u })]] : []), ...(s ? [[word(l, s === 1 ? "sh1" : "shn", { n: s }), word(l, s === 1 ? "s1" : "sn", { n: s })]] : [])] as [string, string][];
+  const head = said.length ? said.map(([a, b], i) => (i ? b : a)).join(", ") : word(l, "h0");
   const late = waits.filter((p) => p.due && p.due < day).length;
   return {
-    lang: l, heading: `${head}.`, lines: n && held ? [`${word(l, n === 1 ? "h1" : "hn", { n })}.`, `${held}.`] : [`${head}.`], sum: { figure: n ? together(waits, l) ?? "" : "", label: word(l, "to_sign"), late: late ? word(l, late === 1 ? "late1" : "laten", { n: late }) : "" }, more_h: word(l, "more_h"), test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot_tab"), note: o.cut ? word(l, "cut") : "",
+    lang: l, heading: `${head}.`, lines: said.length ? said.map(([a]) => `${a}.`) : [`${head}.`], red: s ? `${said.at(-1)![0]}.` : "", sum: { figure: n ? together(waits, l) ?? "" : "", label: word(l, "to_sign"), late: late ? word(l, late === 1 ? "late1" : "laten", { n: late }) : "" }, more_h: word(l, "more_h"), test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot_tab"), note: o.cut ? word(l, "cut") : "",
     groups: groups.filter(([, x]) => x.length).map(([title, x]) => ({
-      title: word(l, title), count: x.length, first: title === "g_waits" || title === "g_stopped", more: x.length > ROWS_EACH ? word(l, "more", { n: x.length - ROWS_EACH }) : "",
+      title: word(l, title), count: x.length, first: title === "g_waits" || title === "g_unsure" || title === "g_stopped", more: x.length > ROWS_EACH ? word(l, "more", { n: x.length - ROWS_EACH }) : "",
       rows: x.slice(0, ROWS_EACH).map((p) => rowOf(p, o)),
     })),
   };

@@ -1,0 +1,30 @@
+{
+  "guessed": {
+    "title": "a passkey that was tried until one was right (een passkey geprobeerd tot er een klopte)",
+    "severity": "High", "tactics": ["CredentialAccess"], "techniques": ["T1110"], "every": "PT15M", "back": "PT3H", "page": "/#/settings?at=people"
+  },
+  "account": {
+    "title": "a new supplier's account, and paid at once in an unusual way (nieuwe rekening, en ongewoon snel betaald)",
+    "severity": "High", "tactics": ["Impact"], "techniques": ["T1657"], "every": "PT1H", "back": "P14D", "page": "/#/transactions"
+  },
+  "places": {
+    "title": "one person at work from two far places (een persoon aan het werk vanaf twee verre plekken)",
+    "severity": "High", "tactics": ["InitialAccess"], "techniques": ["T1078"], "every": "PT15M", "back": "P1D", "page": "/#/settings?at=people"
+  },
+  "key": {
+    "title": "an API key does what it never did (een API-sleutel doet wat hij nooit deed)",
+    "severity": "Medium", "tactics": ["LateralMovement"], "techniques": ["T1550"], "every": "PT1H", "back": "P14D", "page": "/#/settings?at=keys"
+  },
+  "decoy": {
+    "title": "somebody touched the bait (iemand kwam aan het lokaas)",
+    "severity": "High", "tactics": ["CredentialAccess"], "techniques": ["T1552"], "every": "PT15M", "back": "PT3H", "page": "/#/security"
+  },
+  "control": {
+    "title": "an owner out and a limit up, within a day (een eigenaar eruit en een grens omhoog, binnen een dag)",
+    "severity": "High", "tactics": ["Persistence"], "techniques": ["T1098"], "every": "PT15M", "back": "PT26H", "page": "/#/settings?at=estop"
+  },
+  "companies": {
+    "title": "one network tries the doors of many companies (een netwerk probeert de deur bij veel bedrijven)",
+    "severity": "Medium", "tactics": ["CredentialAccess"], "techniques": ["T1110"], "every": "PT15M", "back": "PT3H", "page": "/#/platform"
+  }
+}

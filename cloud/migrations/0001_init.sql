@@ -142,6 +142,8 @@ CREATE TABLE IF NOT EXISTS payments (
   body_sha256 TEXT NOT NULL,
   PRIMARY KEY (tenant_id, id)
 );
+-- The payouts of an invoice (31 Dec 2026, 0164_log_by_subject.sql; cloud/src/billState.ts).
+CREATE INDEX IF NOT EXISTS payments_by_invoice ON payments (tenant_id, invoice_id);
 
 -- The transactions register (src/money/register.ts): every money movement the runner knows, on every rail, versioned
 -- like a payment. sort_key is the moment and the id, so a list can page newest first.
@@ -226,6 +228,8 @@ CREATE TABLE IF NOT EXISTS audit_rows (
   row_hash TEXT NOT NULL,
   PRIMARY KEY (tenant_id, seq)
 );
+-- What the log says of one invoice or one payment request, without reading the rest (31 Dec 2026, 0164_log_by_subject.sql).
+CREATE INDEX IF NOT EXISTS audit_rows_by_subject ON audit_rows (tenant_id, subject, event);
 
 CREATE TABLE IF NOT EXISTS inbound_mail (
   tenant_id TEXT NOT NULL,

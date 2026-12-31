@@ -1,4 +1,5 @@
 // Each part of infra/azure/parts.json: on, off, or on and not started. From the newest sign of life; without one it is not known.
+// Two stand beside the server (AZURE_BESIDE): it knows that they were put there with it, and not whether they work, so that is what is said.
 let newest = ContainerAppConsoleLogs
 | where TimeGenerated > ago(15m) and ContainerAppName == 'purser' and Log contains 'azure_monitor_beat'
 | extend line = parse_json(Log)
@@ -13,20 +14,25 @@ let failed = toscalar(ContainerAppConsoleLogs
 datatable(place: long, part: string, does: string)[
   1, 'vault', '@@p_vault@@',
   2, 'monitor', '@@p_monitor@@',
-  3, 'backup', '@@p_backup@@',
-  4, 'mail', '@@p_mail@@',
-  5, 'm365', '@@p_m365@@',
-  6, 'events', '@@p_events@@',
-  7, 'teams', '@@p_teams@@',
-  8, 'copilot', '@@p_copilot@@',
-  9, 'readers', '@@p_readers@@',
-  10, 'shield', '@@p_shield@@',
-  11, 'fraudlab', '@@p_fraudlab@@',
-  12, 'about', '@@p_about@@',
-  13, 'live', '@@p_live@@',
-  14, 'auditCopy', '@@p_auditCopy@@',
-  15, 'evidence', '@@p_evidence@@'
+  3, 'sentinel', '@@p_sentinel@@',
+  4, 'backup', '@@p_backup@@',
+  5, 'mail', '@@p_mail@@',
+  6, 'm365', '@@p_m365@@',
+  7, 'events', '@@p_events@@',
+  8, 'teams', '@@p_teams@@',
+  9, 'copilot', '@@p_copilot@@',
+  10, 'readers', '@@p_readers@@',
+  11, 'ask', '@@p_ask@@',
+  12, 'speech', '@@p_speech@@',
+  13, 'shield', '@@p_shield@@',
+  14, 'translate', '@@p_translate@@',
+  15, 'fraudlab', '@@p_fraudlab@@',
+  16, 'about', '@@p_about@@',
+  17, 'live', '@@p_live@@',
+  18, 'load', '@@p_load@@',
+  19, 'auditCopy', '@@p_auditCopy@@',
+  20, 'evidence', '@@p_evidence@@'
 ]
-| extend sign = case(running == '', '@@s_unknown@@', running !contains strcat(' ', part, ' '), '@@s_off@@', part == failed, '@@s_act@@', '@@s_on@@')
+| extend sign = case(running == '', '@@s_unknown@@', running !contains strcat(' ', part, ' '), '@@s_off@@', part == 'sentinel' or part == 'load', '@@s_beside@@', part == failed, '@@s_act@@', '@@s_on@@')
 | project place, part, does, sign
 | sort by place asc

@@ -13,6 +13,8 @@ export interface InvoiceRow {
   review_note: string | null; paid_at: string | null; proposal_id: string | null;
   /** Whether a model wrote the review note (30 Nov, compliance review item 8: AI Act Art. 50(2)); null without a note. */
   review_ai_generated: boolean | null;
+  /** Where its payment stands once somebody decided on it, or when it may be out (../portalHome.ts Stand): only then. */
+  payment?: string;
 }
 export interface AskCard { kind: "invoices"; title: string; items: InvoiceRow[] }
 
@@ -34,6 +36,7 @@ export function invoiceRow(x: Record<string, unknown>, fallback: Partial<Invoice
     review_note: opt(x.review_note, 240), paid_at: opt(x.paid_at, 30), proposal_id: opt(x.proposal_id, 20) ?? fallback.proposal_id ?? null,
     // Unknown (null) when the record does not say who wrote the note: no mark is better than a wrong one.
     review_ai_generated: opt(x.review_note, 240) && x.review_by !== undefined ? reviewIsAi(x.review_by) : null,
+    ...(opt(x.payment, 20) ? { payment: str(x.payment, 20) } : {}),
   };
 }
 

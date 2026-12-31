@@ -3,6 +3,7 @@
 // The refusals first. Microsoft is a stand-in (./support/fakeTeams.ts); made-up invoices, no network.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkRows, findingsOf, heldOf, reasonOf } from "../cloud/node-host/azure/teamsReason.js";
+import { officeAnswer } from "../cloud/node-host/azure/officeAnswer.js";
 import type { OneAnswer } from "../cloud/node-host/azure/teamsPaper.js";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -117,6 +118,14 @@ describe("what it says", () => {
   it("one that was signed and then stopped says where its payment stands, not what a check once said", async () => {
     await invoice(c, A.id, "AP-1001", { status: "paid", paid: "FAILED", findings: [] });
     expect(await one("AP-1001")).toMatchObject({ reason: null, says: "The payment did not go through. Look in Purser what to do.", row: { state: "stopped" } });
+  });
+  it("one whose payment may be out says that before what the checks found, on the paper too, and no finding on it is red", async () => {
+    await invoice(c, A.id, "AP-1001", { status: "blocked", paid: "PROCESSING", findings: [{ code: "sum_mismatch", level: "review" }] });
+    const x = await one("AP-1001");
+    expect(x).toMatchObject({ reason: null, note: null, says: "Look at the bank first, and do not pay it again.", row: { state: "unsure", label: "May have been paid" }, paper: { sign: "", wrong: "", tag: { icon: "triangle-alert", label: "May have been paid" } } });
+    expect(x.checks.map((k) => k.is)).not.toContain("stop");
+    const a = await officeAnswer(c.env.sql, { tenantId: A.id, role: "owner" }, "AP-1001", { now: c.clock.now, lang: "nl", origin: ORIGIN, there: true });
+    expect(a).toMatchObject({ pile: "unsure", head: "Hij kan al betaald zijn.", label: "Misschien al betaald" }); expect(a!.say).toMatch(/Kijk eerst bij de bank, en betaal hem niet nog een keer\.$/);
   });
   it("an owner beside a CFO sees it wait for someone else, and is not asked to sign", async () => {
     await addPerson(c, "company-a", A.session, "cfo"); await invoice(c, A.id, "AP-1001");

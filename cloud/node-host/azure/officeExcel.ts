@@ -77,10 +77,10 @@ export function excelRoutes(d: OutlookDeps, pane: Pane): Route[] {
       const b = await pane.body(c, l, Sheet, 2_000_000);
       if (b instanceof Response) return b;
       if (!engine) return json(404, { error: "the engine is not switched on for this cloud", code: "away" });
-      const { paid, refused } = await saidOutside(new TenantDb(sql, t.tenant_id));
+      const { paid, refused, unsure } = await saidOutside(new TenantDb(sql, t.tenant_id));
       // A row is a line and stays one: whatever breaks a line inside a cell is a blank.
       const text = b.rows.map((r) => r.map((x) => x.replace(/[\r\n\u2028\u2029\v\f\t]+/g, " ").trim()).join("  ").trimEnd()).join("\n");
-      return json(200, sheetAnswer(await engine.statementText(text, paid, refused), { lang: l, origin, now: c.now }));
+      return json(200, sheetAnswer(await engine.statementText(text, paid, refused, unsure), { lang: l, origin, now: c.now }));
     } },
     { method: "GET", path: "/v1/teams/outlook/open", summary: `What is open for the person whose account this is, to set in a sheet: { head, rows, note, more }, the first due first, ${OPEN_ROWS} at most; each cell a text, a sum or a day. The same payments, words and rules as GET /v1/teams/mine; no account number. Authorization as on /v1/teams/outlook/me. It only reads.`, need: "public", run: async (c) => {
       const t = await pane.person(c);

@@ -107,14 +107,14 @@ describe("Shadow mode: GET /v1/shadow/decisions", () => {
 
   it("decides from the findings and the recorded decisions, and states no limit it has not got", () => {
     const none = new Set<string>();
-    expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null)).toMatchObject({ would: "needs_cfo", did: "open", match: "pending" });
-    expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null).why).toMatch(/no limit/);
-    expect(shadowOf({ status: "ready", currency: "USD", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "needs_cfo" });
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "pending" });
+    expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00", unsure: false }, null, none, null)).toMatchObject({ would: "needs_cfo", did: "open", match: "pending" });
+    expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00", unsure: false }, null, none, null).why).toMatch(/no limit/);
+    expect(shadowOf({ status: "ready", currency: "USD", total: "10.00", unsure: false }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "needs_cfo" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00", unsure: false }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "pending" });
     // Payable within the limit, but held by a person: the company did otherwise.
-    expect(shadowOf({ status: "needs_review", currency: "EUR", total: "10.00" }, { findings: [{ code: "x", level: "warn" }] }, new Set(["proposal.within_limit"]), null)).toMatchObject({ would: "held" });
+    expect(shadowOf({ status: "needs_review", currency: "EUR", total: "10.00", unsure: false }, { findings: [{ code: "x", level: "warn" }] }, new Set(["proposal.within_limit"]), null)).toMatchObject({ would: "held" });
     // A malformed finding beside a good one: the good one still holds the invoice and is named.
-    const held = shadowOf({ status: "paid", currency: "EUR", total: "10.00" }, { findings: [{ code: "", level: undefined }, { code: "possible_fraud", level: "block" }] }, new Set(["proposal.approved"]), null);
+    const held = shadowOf({ status: "paid", currency: "EUR", total: "10.00", unsure: false }, { findings: [{ code: "", level: undefined }, { code: "possible_fraud", level: "block" }] }, new Set(["proposal.approved"]), null);
     expect(held).toMatchObject({ would: "held", did: "paid_signed", match: "differs" });
     expect(held.why).toBe("checks: possible_fraud");
     expect(aloneLimitOf({ agents: [{ rows: [{ per_payment: "none: no limit to pay alone is in force, so the CFO signs every invoice", under: "ap.alone_eur" }] }] })).toBeNull();
@@ -253,11 +253,11 @@ describe("the console's value pages", () => {
 describe("what the records cannot show is not counted as agreement (money-path review)", () => {
   it("a payment that needed the CFO, paid with no approval on record, cannot be told; nor an invoice held only by its status", () => {
     const limit = { currency: "EUR", cents: 25000 };
-    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(), limit)).toMatchObject({ would: "needs_cfo", did: "paid", match: "unverified" });
-    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(["proposal.approved"]), limit)).toMatchObject({ did: "paid_signed", match: "agree" });
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit)).toMatchObject({ would: "held", did: "held", match: "pending" });
+    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00", unsure: false }, null, new Set(), limit)).toMatchObject({ would: "needs_cfo", did: "paid", match: "unverified" });
+    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00", unsure: false }, null, new Set(["proposal.approved"]), limit)).toMatchObject({ did: "paid_signed", match: "agree" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00", unsure: false }, null, new Set(), limit)).toMatchObject({ would: "held", did: "held", match: "pending" });
     // Held only by its status, and a person decided: what was held is read from the same records, so it cannot be told.
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit, { mark: "rejected" })).toMatchObject({ did: "marked_rejected", match: "unverified" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00", unsure: false }, null, new Set(), limit, { mark: "rejected" })).toMatchObject({ did: "marked_rejected", match: "unverified" });
   });
 
   it("counts them apart in the summary and says when the rows read were capped", async () => {

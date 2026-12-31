@@ -137,6 +137,12 @@ describe("signed, then cancelled by the CFO", () => {
         expect(await at(s, { status: "paid", proposal: { id: p } })).toEqual(["paid", true]);
       }
       expect(await at("SOMETHING_NEW", mine)).toEqual(["unknown", null]);
+      // Its answer was lost, whatever its status says since: never failed, expired or not paid.
+      for (const [status, again, want] of [["FAILED", "unknown", ["unknown", null]], ["FAILED", "mismatch", ["unknown", null]], ["EXPIRED", "unknown", ["unknown", null]], ["FAILED", "at_bank", ["being_paid", false]], ["FAILED", undefined, ["failed", false]]] as const) {
+        v.c.env.engine = (t) => ({ ...engine(t), proposal: async () => ({ id: p, status, ...(again ? { again: { state: again } } : {}) }), invoice: async () => mine }) as unknown as ReturnType<typeof engine>;
+        const got = await purser.getAsk(ask.id).then((x) => x.payment!).finally(() => { v.c.env.engine = engine; });
+        expect([got.status, got.paid], `${status} ${again}`).toEqual(want); if (want[1] === null) expect(got.status_words).toMatch(/may have been paid.*looks at the bank/);
+      }
     } finally { v.c.close(); }
   }, 120_000);
 });

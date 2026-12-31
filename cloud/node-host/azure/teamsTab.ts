@@ -42,7 +42,7 @@ main{min-height:100dvh}main:has(>h1){padding:clamp(24px,5vw,64px)}
 .list h2,.list summary{font-size:15px;font-weight:600;color:var(--soft)}.list h2{padding:0 14px;margin:24px 0 6px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;width:100%;padding:11px 14px 12px;border:0;border-radius:14px;background:none;color:inherit;font-size:17px;line-height:1.35;text-align:left;cursor:pointer}
 .row:hover{background:var(--sunk)}.row b{font-weight:660;letter-spacing:-.015em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.amt{font-weight:660;letter-spacing:-.02em;white-space:nowrap}
-.say{grid-column:1/-1;display:flex;gap:8px;color:var(--soft);font-size:15px;overflow-wrap:anywhere;text-wrap:pretty}.say .of-i{width:17px;height:17px;margin-top:2px}.stopped .of-i{color:var(--red)}.waits .of-i{color:var(--link)}.late{color:var(--amber);font-weight:600}.row>.late{grid-column:1/-1;font-size:15px}.up::first-letter{text-transform:uppercase}
+.say{grid-column:1/-1;display:flex;gap:8px;color:var(--soft);font-size:15px;overflow-wrap:anywhere;text-wrap:pretty}.say .of-i{width:17px;height:17px;margin-top:2px}.stopped .of-i{color:var(--red)}.waits .of-i,.unsure .of-i{color:var(--link)}.late{color:var(--amber);font-weight:600}.row>.late{grid-column:1/-1;font-size:15px}.up::first-letter{text-transform:uppercase}
 .row[aria-current=true],.row[aria-current=true]:hover{background:var(--ink);color:var(--on)}.row[aria-current=true] :is(.say,.late,.of-i){color:inherit}
 summary{cursor:pointer;min-height:48px;padding:0 14px;margin-top:14px;display:flex;align-items:center;justify-content:space-between;list-style:none;border-radius:12px}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}details[open]>summary::after{transform:rotate(-135deg)}
 .end{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;padding:18px 14px 0;color:var(--soft);font-size:15px}.end .of-link{font-size:15px}.end b{color:var(--amber);font-weight:600}
@@ -80,7 +80,7 @@ ${/* A screen without an invoice: what is so, one thing to do, and a sheet with 
 const screen=(o)=>set([el('div','no',[el('div','',[head(o.h),PL.p(o.p),...o.act]),PL.blank({icon:o.icon,label:o.tag})])]);
 ${/* An account that is not tied, or no token: looked at again when the person comes back to the tab, not by the clock. */""}
 const box=(k,todo)=>{asks=k==='away';if(shown===lang+k)return;shown=lang+k;screen({h:w(k+'_h')+'.',p:w(k),act:[todo],icon:k==='tie'?'lock':k==='away'?'clock':'x',tag:w(k+'_t')})};
-const wide=matchMedia('(min-width: 780px)'),SIGN={waits:'feather',stopped:'x',ready:'check',paid:'check'};
+const wide=matchMedia('(min-width: 780px)'),SIGN={waits:'feather',stopped:'x',unsure:'triangle-alert',ready:'check',paid:'check'};
 const same=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
 const row=(r)=>{const due=r.late&&same(r.brief,r.due),b=act(el('button','row '+r.state,[el('b','',r.supplier),el('span','amt',r.amount),el('span','say',[PL.icon(SIGN[r.state]||'clock'),el('span',due?'late up':'up',r.brief)]),r.late&&!due?el('span','late up',r.due):null]),()=>open(r.id,true));b.type='button';b.dataset.id=r.id;return b};
 const rowsOf=(g)=>[el('h2','',g.title+' ('+g.count+')'),el('ul','',g.rows.map((r)=>el('li','',row(r)))),g.more?el('p','note',g.more):null];
@@ -90,7 +90,7 @@ const draw=(d)=>{asks=true;root.lang=d.lang;const key=JSON.stringify({...d,as_of
   if(key!==shown){const was=all().find((r)=>r.id===at),keep=at,had=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.id:'',list=main.querySelector('.list'),top=list?list.scrollTop:0,opened=!!main.querySelector('details[open]'),one=main.querySelector('.one'),phone=main.dataset.one;
     data=d;shown=key;
     if(!all().length)screen({h:d.heading,p:w('none'),act:[again(),el('p','fine asof','')],icon:'check',tag:w('none_t')});
-    else{const mine=d.groups.filter((g)=>g.first),rest=d.groups.filter((g)=>!g.first),words=[head(d.lines.length>1?[el('span','',d.lines[0]),' ',el('span','low red',d.lines[1])]:d.heading,true),d.sum.figure?el('p','sum',[el('b','',d.sum.figure),el('span','',d.sum.label),d.sum.late?el('span','late',d.sum.late):null]):null],kids=[d.sum.figure?PL.band(words):el('header','',words)];
+    else{const mine=d.groups.filter((g)=>g.first),rest=d.groups.filter((g)=>!g.first),words=[head(d.lines.length>1?d.lines.flatMap((x,i)=>i?[' ',el('span','low'+(x===d.red?' red':''),x)]:[el('span','',x)]):d.heading,true),d.sum.figure?el('p','sum',[el('b','',d.sum.figure),el('span','',d.sum.label),d.sum.late?el('span','late',d.sum.late):null]):null],kids=[d.sum.figure?PL.band(words):el('header','',words)];
       if(d.note)kids.push(el('p','note',d.note));for(const g of mine)kids.push(...rowsOf(g));
       if(rest.length){const more=el('details','',[el('summary','',d.more_h),...rest.flatMap(rowsOf)]);more.open=opened||!mine.length;kids.push(more)}
       kids.push(el('div','end',[el('b','',d.test),el('span','asof',''),again()]));
@@ -122,7 +122,7 @@ async function open(id,asked,phone){const r=all().find((x)=>x.id===id),one=main.
     act(b,async()=>{const had=one.querySelector('#bsd');if(had){had.remove();return}b.disabled=true;said.textContent=w('busy');let x=null;try{x=await ask('/v1/teams/mine/'+encodeURIComponent(id)+'/translation',{to:d.read_in.to})}catch{}b.disabled=false;said.textContent=x&&x.rows?'':x&&x.says||w('gone');
       if(!x||!x.rows||at!==id||!st.isConnected)return;const s=PurserTwo(x,{nl:d.read_in.to==='nl',close:()=>{s.remove();b.focus()}});st.before(s);s.focus({preventScroll:true});s.scrollIntoView({block:'start'})})}
   ${/* A signed one shows what the signature left: the note with its seal, drawn from the very terms. Never one that is held; the server gives none for it. */""}
-  const nt=d.note&&!y&&r.state!=='stopped'?PL.note(d.note):null;
+  const nt=d.note&&!y&&r.state!=='stopped'&&r.state!=='unsure'?PL.note(d.note):null;
   if(nt){const b=PL.band([back,el('div','nh',[el('div','',[h,by]),here]),el('div','nt',[nt,el('p','',d.note.says)])]);h.className='of-h';h.textContent=r.label+'.';st.replaceChildren(checks,sheet);st.before(b)}}
 ${/* Back to the list, from the page's own button, the browser's or Teams' own (its phone apps have one). */""}
 const shut=()=>{const id=at;delete main.dataset.one;const b=[...main.querySelectorAll('.row')].find((x)=>x.dataset.id===id);if(b)b.focus()};

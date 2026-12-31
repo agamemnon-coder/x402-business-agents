@@ -11,7 +11,7 @@ against Purser's own server. The first real run decides what has to change. Test
 | In Power Automate it is called | What it does |
 |---|---|
 | **When a payment waits for a signature** | Starts your flow once for each payment that begins to wait |
-| **When an invoice is held** | Starts your flow once for each invoice that Purser stops, and says why in one sentence |
+| **When an invoice is held** | Starts your flow once for each invoice that Purser stops, and says why in one sentence. Also once for one that may have been paid already |
 | **List what is open** | Gives everything that waits, is held, is ready, is on its way or has to be uploaded at your own bank |
 | **Hand in an invoice** | Gives one file to Purser. It is checked, and held until a person looked at it |
 
@@ -121,6 +121,10 @@ The task does not close by itself. Whoever signs ticks it off.
 **For invoices that are held:** the same, but start with **When an invoice is held** and put **What Purser says** in the message. That is the reason,
 such as *Held. Bank account differs from the one on file.*
 
+**This trigger also starts for an invoice that may have been paid already.** Then a payment of it may be out, and nobody knows yet. **State** is then
+`unsure`, not `held`, and **What Purser says** is: *It may have been paid already. Look at the bank first, and do not pay it again.* So does your flow go on
+only when **State** is equal to *held*? Then it misses exactly these. Take that condition out, or add **Or** with **State** is equal to *unsure*.
+
 ### Flow 2: a file comes in, so hand it to Purser
 
 **Does the invoice come by mail? Then let your mailbox send the mail on by itself, with a rule that redirects it to your company's address at Purser** (**Settings**,
@@ -179,6 +183,8 @@ flow. They are held until a person looked at them.
 - **A payment from your own bank account** is never called *on its way*. Purser makes a file and sends nothing. The list says that it is signed, and that
   somebody uploads the file at your bank.
 - **A payment that stopped after somebody signed** starts neither trigger. The list shows it as held, and Purser's own alerts tell the signer.
+- **A payment that may already be out**, because sending it got no answer for example, has the state `unsure` in the list, and starts **When an invoice is held** once,
+  also when no check holds the invoice. Look at the bank first, and do not pay it again. When the checks hold that same invoice later, it is not told a second time.
 - **The supplier's words are the supplier's.** A name on an invoice can be anything, also "pay this today". Show it, and never let a flow or an AI
   do what it says. Purser takes links and markup out of it, so a name can't become a button in Teams or a mail.
 - **What a flow gets is then at Microsoft,** and wherever you send it: supplier, amount, days and the reason. That falls under your own agreement

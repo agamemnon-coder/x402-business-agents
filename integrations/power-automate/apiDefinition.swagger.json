@@ -102,10 +102,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -179,7 +180,7 @@
       "get": {
         "operationId": "WhenInvoiceHeld",
         "summary": "When an invoice is held",
-        "description": "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. A flow cannot release it.",
+        "description": "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. Also once for one that may have been paid already (State: unsure). A flow cannot release it.",
         "x-ms-visibility": "important",
         "x-ms-trigger": "batch",
         "x-ms-trigger-metadata": {
@@ -248,10 +249,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -372,10 +374,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -502,6 +505,7 @@
                   "enum": [
                     "waiting",
                     "held",
+                    "unsure",
                     "ready",
                     "on_its_way",
                     "to_upload",

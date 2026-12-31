@@ -382,8 +382,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     upload: async (doc) => host.upload(doc),
     invoices: async () => { await host.askSupplierBank(); return host.invoices(); },
     finder: async (paid, refused) => host.finder(paid, refused),
-    statement: async (id, paid, refused) => host.statement(id, paid, refused),
-    statementText: async (text, paid, refused) => host.statementText(text, paid, refused),
+    statement: async (id, paid, refused, unsure) => host.statement(id, paid, refused, unsure),
+    statementText: async (text, paid, refused, unsure) => host.statementText(text, paid, refused, unsure),
     invoice: async (id) => { await host.askSupplierBank(); return host.invoice(id); },
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
