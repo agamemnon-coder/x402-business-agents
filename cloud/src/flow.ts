@@ -204,7 +204,7 @@ export interface FlowKit<C extends FlowCtx> {
   json(status: number, body: unknown): Response;
   body<T>(c: C, schema: z.ZodType<T>, max: number): Promise<T>;
   /** POST /v1/engine/documents, the very route a person's upload takes: the agreement, the month's number, the room, the scan and the checks are its own. */
-  upload(c: C): Promise<Response>;
+  handIn(c: C): Promise<Response>;
 }
 
 const Filed = z.object({ kind: z.string(), invoice: z.object({ id: z.string() }).nullish() });
@@ -233,7 +233,7 @@ export function flowRoutes<C extends FlowCtx>(kit: FlowKit<C>): { method: "GET" 
       const at = new URL("/v1/engine/documents", c.env.origin);
       // For this one call the right to hand in, which no key holds by itself. It stays a key, so an owner's tick does not open it (./ownReadConsent.ts).
       const caller: Caller = { ...who, scopes: new Set(["read", "ap"]) };
-      const r = await kit.upload({ ...c, params: [], caller, url: at, req: new Request(at, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename: f.filename, base64: f.content }) }) });
+      const r = await kit.handIn({ ...c, params: [], caller, url: at, req: new Request(at, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename: f.filename, base64: f.content }) }) });
       if (!r.ok) return r;
       const out = Filed.parse(await r.json()), id = out.invoice?.id ?? "", i = id ? (await flowOpen(c.db!, { ...o, only: id })).items[0] : undefined;
       return kit.json(200, { already_there: out.kind === "duplicate_document", id, state: i?.state ?? "other", says: i?.says ?? SAYS[o.lang][id ? "other" : "not_yet"], link: i?.link ?? `${c.env.origin}/#/invoices${id ? `/${encodeURIComponent(id)}` : ""}` } satisfies z.infer<typeof FlowHandedIn>);

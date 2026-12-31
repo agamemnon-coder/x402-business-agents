@@ -13,12 +13,40 @@ export function noLinks(s: string): string {
     // A name of any script: a chat app links an internationalised domain too.
     .replace(/(?<![\p{L}\p{M}\p{N}])(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+\p{L}[\p{L}\p{M}]{1,23}(?![\p{L}\p{M}\p{N}])(?:\/\S*)?/gu, "(link removed)");
 }
+/** The names HTML has for the signs a link or markup is written with, and for what nobody sees. */
+const SIGNS: Readonly<Record<string, string>> = {
+  period: ".", colon: ":", sol: "/", bsol: "\\", commat: "@", quest: "?", equals: "=", num: "#", percnt: "%", amp: "&", AMP: "&", lowbar: "_", UnderBar: "_", hyphen: "-", dash: "-", plus: "+", ast: "*", midast: "*", excl: "!", comma: ",", semi: ";", dollar: "$",
+  lt: "<", LT: "<", gt: ">", GT: ">", quot: "\"", QUOT: "\"", apos: "'", grave: "`", DiacriticalGrave: "`", lpar: "(", rpar: ")", lsqb: "[", lbrack: "[", rsqb: "]", rbrack: "]", lcub: "{", lbrace: "{", rcub: "}", rbrace: "}", verbar: "|", vert: "|", VerticalLine: "|", Hat: "^",
+  nbsp: " ", NonBreakingSpace: " ", Tab: " ", NewLine: " ", shy: "", zwj: "", zwnj: "", lrm: "", rlm: "", ZeroWidthSpace: "", NoBreak: "", ApplyFunction: "", af: "", InvisibleTimes: "", it: "", InvisibleComma: "", ic: "",
+};
+/** A backslash before a sign: Markdown leaves it out and shows the sign. */
+const ESCAPE = /\\(?=[!-/:-@[-`{-~])/g;
+/** An ampersand that HTML would still take for the beginning of a sign: it gets a space after it, so it shows as it is written ("R& D; Services"). */
+const STILL_A_SIGN = /&(?=#|[A-Za-z][A-Za-z0-9]*;|(?:amp|AMP|lt|LT|gt|GT|quot|QUOT|nbsp|shy))/g;
+/**
+ * The signs of HTML written out (31 Dec 2026). A mail, a Teams card and whatever a flow writes show "&#46;" as a full stop, so
+ * "evil&#46;com" is judged as the link it becomes there, and not as the harmless text it looks like here.
+ */
+const signs = (s: string): string => s.replace(/&#(?:[xX]([0-9a-fA-F]+)|(\d+));?|&([A-Za-z]+);/g, (all: string, hex?: string, dec?: string, name?: string) => {
+  if (name !== undefined) return Object.hasOwn(SIGNS, name) ? SIGNS[name]! : all;
+  const n = hex ? parseInt(hex, 16) : Number(dec);
+  return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "\ufffd";
+});
 /**
  * Outside words on one line, with no invisible character, none of `markup`, and the full stops of other scripts that a
- * link may be written with as plain ones. It goes before noLinks, never after (24 Dec 2026): what it takes out may be
+ * link may be written with as plain ones, and the signs of HTML and Markdown as what they show. It goes before noLinks, never after (24 Dec 2026): what it takes out may be
  * all that keeps the pieces of a link apart.
  */
-export const flattened = (s: string, markup: RegExp): string => s.replace(/[\p{Zl}\p{Zp}\r\n\t\u0085]+/gu, " ").replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(markup, "").replace(/[\u3002\uff0e\uff61\u2024\ufe52]/g, ".");
+export function flattened(s: string, markup: RegExp): string {
+  // Until nothing changes: what one step takes out or writes out may complete what another looks for.
+  for (let i = 0, was = ""; s !== was && i < 12; i++) {
+    was = s;
+    s = signs(s).replace(/[\p{Zl}\p{Zp}\r\n\t\u0085]+/gu, " ").replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(markup, "").replace(/[\u3002\uff0e\uff61\u2024\ufe52]/g, ".").replace(ESCAPE, "");
+  }
+  return s.replace(STILL_A_SIGN, "& ");
+}
+/** The same for a name that stands in a sentence of Purser's own (./guardWords.ts shownName): the marks go before the links are looked for. */
+export const nameWords = (s: string): string => noLinks(flattened(s, /[<>*_~`|[\]{}"\u201c\u201d]/g));
 /** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
 // P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
 // markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,

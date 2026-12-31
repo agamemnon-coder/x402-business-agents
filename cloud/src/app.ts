@@ -3128,7 +3128,7 @@ export const ROUTES: Route[] = [
   ...counterpartyRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // A flow in Power Automate or another no-code tool (cloud/src/flow.ts, 31 Dec 2026): a flow key hears what waits, what was
   // held and what is open, and hands in a file; a file goes in through the upload's own route. Nothing approves or pays.
-  ...flowRoutes<Ctx>({ json, body, upload: (c) => ROUTES.find((r) => r.method === "POST" && r.path === "/v1/engine/documents")!.run(c) }),
+  ...flowRoutes<Ctx>({ json, body, handIn: (c) => ROUTES.find((r) => r.method === "POST" && r.path === "/v1/engine/documents")!.run(c) }),
   // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts): the same passport functions, in a visitor's own
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
   ...tryAgentRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
