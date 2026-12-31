@@ -10,7 +10,7 @@ import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
 import { TEAMS_NAMES } from "../cloud/node-host/azure/teamsSettings.js";
 import { MADE_UP } from "../cloud/node-host/settings.js";
-import { fallbackRecorded } from "../src/compliance/recordedServices.js";
+import { fallbackRecorded, type OptionalFallback } from "../src/compliance/recordedServices.js";
 import { keys, rig, running, SECRETLY, visible, type World } from "./support/azureRig.js";
 
 interface Rule { is: string; like?: string; must?: boolean }
@@ -342,9 +342,11 @@ describe("the fraud lab's job, and a part that cannot be on yet", { timeout: 60_
     expect([none.calls().includes("setup.tar"), (none.world().partsGiven as object)]).toEqual([false, expect.not.objectContaining({ setupImage: expect.anything() as unknown })]);
   });
 
-  it("\"not yet\" is said of the shield for as long as the server itself would refuse it, and no longer", () => {
-    for (const p of LIST.parts) expect([p.name, Boolean(p.not_yet)]).toEqual([p.name, p.name === "shield" && !fallbackRecorded("azure-content-safety")]);
-    expect(readFileSync("docs/azure.md", "utf8").includes("**Cannot be switched on yet**")).toBe(!fallbackRecorded("azure-content-safety"));
+  it("\"not yet\" is said of a part for as long as the server itself would refuse it for its row in the register, and no longer", () => {
+    const ROWS: Record<string, OptionalFallback> = { shield: "azure-content-safety", translate: "azure-translator" }, not = (name: string): boolean => name in ROWS && !fallbackRecorded(ROWS[name]!);
+    for (const p of LIST.parts) expect([p.name, Boolean(p.not_yet)]).toEqual([p.name, not(p.name)]);
+    const lines = readFileSync("docs/azure.md", "utf8").split("\n");
+    for (const name of Object.keys(ROWS)) expect([name, lines.find((l) => l.includes(`| [\`${name}\`](`))?.includes("**Cannot be switched on yet**")]).toEqual([name, not(name)]);
   });
 
   it("a part that is \"not yet\" is refused with its reason before anything is made, and shown as off; the same list without that word takes it", () => {
@@ -537,8 +539,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 
@@ -546,7 +548,7 @@ describe("one list for the deployment, the server and the page", { timeout: 60_0
     // Those beside it give nothing out: their names alone go to the page.
     expect(text("parts.bicep")).toContain(`intersection(on, ['${BESIDE.join("', '")}'])`);
     const t = text("parts.bicep"), handed = t.slice(t.indexOf("\noutput settings array"), t.indexOf("\n@description", t.indexOf("\noutput settings array")));
-    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) if (BESIDE.includes(m[1]!)) expect(handed, m[1]).not.toContain(`${m[1]!}.?outputs`); else expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.endpoint)`));
+    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) if (BESIDE.includes(m[1]!)) expect(handed, m[1]).not.toContain(`${m[1]!}.?outputs`); else expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.(?:endpoint|resource))`));
   });
 
   it("the page has every part, in this order, with its words, its price and its own page; and one command for every provider", () => {

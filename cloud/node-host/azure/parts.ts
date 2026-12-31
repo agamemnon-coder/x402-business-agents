@@ -12,7 +12,7 @@
 //   with the lease    the monitor, so the log of whatever starts after it reaches Azure
 //                     the nightly backup, which only reads the server's own files and has nothing in common with the others
 //                     Copilot, Microsoft 365, Teams: they change the Worker's routes and its page, so before the first
-//                     request. Teams after Microsoft 365: it adds its card to that one's. Then two more with routes and nothing
+//                     request. The translator before Teams, whose paper it is read on too. Teams after Microsoft 365: it adds its card to that one's. Then two more with routes and nothing
 //                     else in common with these: the fraud lab's page, and the ledger of proofs
 //                     Ask Purser's model, its voice, and the screen for the two (./talk.ts): routes, and a row in the console's page
 //                     the mail, and then the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
@@ -39,7 +39,7 @@ import type { Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
 import type { TextOpinion } from "../../../src/ap/textOpinion.js";
 import { askFor } from "../../../src/azure/ask.js";
-import { azureElsewhere } from "../../../src/azure/elsewhere.js";
+import { azureElsewhere, TRANSLATOR } from "../../../src/azure/elsewhere.js";
 import { readersFor, type AzureReaders } from "../../../src/azure/readers.js";
 import type { NodeHost } from "../host.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
@@ -61,6 +61,7 @@ import { promptShield, readShieldSettings, shieldToken, type ShieldSettings } fr
 import { readSpeechSettings, speechCalls, speechOff, speechToken, type SpeechSettings } from "./speechAzure.js";
 import { Seals } from "./speechSeal.js";
 import { readTeamsSettings, TeamsSettingsRefused, type TeamsSettings } from "./teamsSettings.js";
+import { readTranslateSettings, type TranslateSettings } from "./translateSettings.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -74,6 +75,8 @@ export interface PartsSettings {
   copilot: boolean;
   m365: M365Settings | null;
   teams: TeamsSettings | null;
+  /** An invoice in the reader's own language, to read and for nothing else (./translate.ts). */
+  translate: TranslateSettings | null;
   mail: MailSettings | null;
   events: EventsSettings | null;
   /** What AZURE_ASK says (../../../src/azure/ask.ts), and the identity that may ask it. */
@@ -103,7 +106,7 @@ const ABOUT = "AZURE_ABOUT_PAGE", BESIDE = "AZURE_BESIDE";
 export const BESIDES = ["sentinel", "load"] as const;
 export type Beside = (typeof BESIDES)[number];
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
-const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE|SPEECH)_|^AZURE_(?:READERS|ASK)(?:_IDENTITY)?$|^AZURE_BESIDE$/;
+const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|TRANSLATE|FRAUDLAB|AUDIT_COPY|EVIDENCE|SPEECH)_|^AZURE_(?:READERS|ASK)(?:_IDENTITY)?$|^AZURE_BESIDE$/;
 
 function readReaders(env: Env): PartsSettings["readers"] {
   const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
@@ -163,7 +166,7 @@ export function readParts(env: Env): PartsSettings {
   };
   const p = {
     readers: read(readReaders), shield: read(readShieldSettings), monitor: read(readMonitorSettings), backup: read(readBackupSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
-    ask: read(readAsk), speech: read(readSpeechSettings), mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false, beside: read(readBeside) ?? [],
+    translate: read(readTranslateSettings), ask: read(readAsk), speech: read(readSpeechSettings), mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false, beside: read(readBeside) ?? [],
     madeUp: read(readMadeUp) ?? [],
   };
   const live = read((e) => readLiveSettings(e, { madeUp: p.madeUp, page: p.about }));
@@ -221,12 +224,12 @@ export function azureParts(p: PartsSettings): Parts {
   if (asks && !asks.on) logEvent("warn", "azure_ask_off", { why: asks.why });
   if (silent) logEvent("warn", "azure_speech_off", { why: silent });
   const speech = p.speech && !silent ? { calls: speechCalls({ settings: p.speech, token: speechToken(p.speech) }), seals: new Seals(), dayCents: p.speech.dayCents } : null;
-  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield, !!p.backup, { ask: asks?.on ? asks.model : null, speaks: speech?.seals ?? null });
+  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield, !!p.backup, { ask: asks?.on ? asks.model : null, speaks: speech?.seals ?? null, more: p.translate ? [TRANSLATOR] : [] });
   const shield = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) }), copy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
   // Where a visitor can send an invoice, both are heard on their way: whether they were really asked about it, and for how long.
   const ears = p.live && new Ears(), opinion = shield && (ears ? ears.opinion(shield) : shield), auditCopy = copy && (ears ? ears.copy(copy) : copy);
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
-  const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof),
+  const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof), translate: p.translate && managedIdentity({ resource: "https://cognitiveservices.azure.com", clientId: p.translate.identity }),
     fraudlab: p.fraudlab && managedIdentity({ resource: "https://storage.azure.com/", clientId: p.fraudlab.identity }), evidence: p.evidence && evidenceToken(p.evidence) };
 
   return {
@@ -243,17 +246,18 @@ export function azureParts(p: PartsSettings): Parts {
           return null;
         }
       };
-      const { monitor, backup, m365, teams, fraudlab, evidence, events } = p;
+      const { monitor, backup, m365, teams, translate, fraudlab, evidence, events } = p;
       // As infra/azure/parts.json calls them: the picture in Azure says "off" of the others, also of one that is named and may not be asked. Of the two
       // beside the server only that they were put there with it is known, and the picture says no more than that.
       const idle: ReadonlySet<string> = new Set([readers?.on ? "" : "readers", asks?.on ? "" : "ask", speech ? "" : "speech"]);
-      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "fraudlab", "auditCopy", "evidence", "about", "live"] as const).map((k) => p[k] && !idle.has(k) && k), ...p.beside].filter((k) => typeof k === "string");
+      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "translate", "fraudlab", "auditCopy", "evidence", "about", "live"] as const).map((k) => p[k] && !idle.has(k) && k), ...p.beside].filter((k) => typeof k === "string");
       if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers, on, ...(times ? { times } : {}) }).start());
       if (backup) await begin("backup", () => startBackup({ settings: backup, token: tokens.backup!, sql, host, docs: bindings.DOCS!, commit: bindings.GIT_SHA }));
       // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
       if (p.copilot) (await import("./copilot.js")).startCopilot();
       const boxes = m365 && await begin("m365", async () => (await import("./m365.js")).startM365({ settings: m365, bindings, proof: tokens.m365, clock: !events }));
-      if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams }));
+      const reads = translate && await begin("translate", async () => (await import("./translate.js")).startTranslate({ settings: translate, bindings, token: tokens.translate! }));
+      if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams, translations: reads?.translations ?? null }));
       const lab = fraudlab && await begin("fraudlab", async () => (await import("./fraudLab.js")).startFraudLab({ settings: fraudlab, token: tokens.fraudlab! }));
       if (p.ask) await begin("ask", async () => (await import("./ask.js")).startAsk({ sql, settings: asks?.on ? asks.settings : null }));
       if (p.ask || speech) await begin(speech ? "speech" : "ask", async () => (await import("./speech.js")).startSpeech(speech ?? { calls: null, seals: null, dayCents: 0 }));

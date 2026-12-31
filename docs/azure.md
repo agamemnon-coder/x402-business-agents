@@ -32,7 +32,7 @@ Azure keeps the public addresses and the load balancer of the environment in a r
 
 ## The parts
 
-Beside the server there are seventeen parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+Beside the server there are twenty parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
 
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
@@ -49,15 +49,13 @@ Beside the server there are seventeen parts. **All are off.** The first start th
 | 11 | [`ask`](../infra/azure/services/ask.md) | A person asks Purser about the books, and a model of Azure looks it up. It can only read | 0, and by use: about 0.02 a question, and never more than the day's most that you choose | Choose a model. **It asks none yet**: an evaluation and a completed register come first. Until then code answers |
 | 12 | [`speech`](../infra/azure/services/speech.md) | A person holds a button and asks out loud, or has read out what waits today. No voice approves anything | 0, and by use: 0.33 for an hour of speech and 0.01 for a minute read out, and never more than the day's most | Nothing. **No voice goes there yet**: a completed register comes first |
 | 13 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | Nothing. Name the made-up companies first: of any other nothing is sent, and the invoice waits. No person read Microsoft's terms for it, software did ([what stays open](../infra/azure/services/shield.md#what-was-read-and-where)) |
-| 14 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
-| 15 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
-| 16 | [`live`](../infra/azure/services/live.md) | On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it | 0 to 1 | A company made for it alone, named as made up, with room for its invoices in a month. It needs `about` |
-| 17 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
-| 18 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
-| 19 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
-
-Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 101 to 201; with all seventeen, 208 to 309. Each page has how its price is made up.
+| 14 | [`translate`](../infra/azure/services/translate.md) | An invoice in Finnish, Polish or Greek beside itself in the reader's own language. To read, and for nothing else | 0, and by use: 9.12 for a million characters, and never more in a day than you say | **Cannot be switched on yet**: the owner first accepts [what Microsoft's pages leave open](../infra/azure/services/translate.md#what-stands-in-the-way). Then nothing |
+| 15 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
+| 16 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
+| 17 | [`live`](../infra/azure/services/live.md) | On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it | 0 to 1 | A company made for it alone, named as made up, with room for its invoices in a month. It needs `about` |
+| 18 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
+| 19 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
+| 20 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
 The backup's was read on 30 December, and so was that of the copy's files. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose. Then one at a time, each tried
@@ -67,9 +65,11 @@ The page about the sandbox needs none of the others and can be on from the first
 What a visitor can send from it comes after the lab: that one has shown by then what the checks do here.
 The copy of the audit logs late, since from then on nobody is paid while it is away: first everything that pays should run. The ledger of proofs last, for its price.
 
+**Purser itself sends no e-mail from this sandbox.** A way out through Azure Communication Services was looked at and left: Microsoft ends that service on 30 September 2028 ([its guide](https://learn.microsoft.com/azure/communication-services/acs-retirement-and-breaking-changes-guide), page of 9 December 2026, read on 31 December 2026).
+
 ### Without the ledger of proofs
 
-It costs more than the sixteen others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
+It costs more than the nineteen others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
 
 - the passkey's signature over the exact terms of each payment above the limit, and a [dossier](dossier.md) of each payment that carries the company's signature and that anyone with the company's key checks on a computer of their own;
 - the audit log as a chain of hashes, with signed checkpoints;
@@ -109,6 +109,7 @@ In GitHub: Settings, Environments, `azure`.
      "events": { "stateDigests": ["<SHA-256 of the word>"], "alwaysReady": 0 },
      "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },
      "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" },
+     "translate": { "characters": 200000, "costCents": 200 },
      "ask": { "model": { "...": "" }, "dayUsd": 1, "deploymentType": "DataZoneStandard" },
      "speech": { "region": "swedencentral", "dayCents": 100, "openNetwork": false },
      "fraudlab": { "company": "fraud-lab", "invoices": 20, "costCents": 0 },
@@ -353,7 +354,7 @@ What the parts leave outside that group, and nothing above takes away:
 | `mail` | The role `Purser mail scanner` of `purser-github` on the whole subscription. [mail.md](../infra/azure/services/mail.md#switching-it-on) has the two commands that take it away |
 | `m365`, `teams` | Each one's registration in Entra, with its secret: delete them there. The Teams app in the Teams admin centre. **The Microsoft 365 licences go on costing 7.00 US dollars a user a month** until they are cancelled at Microsoft |
 | `copilot` | The registration in the Teams developer portal, the app in the admin centre, and a Copilot licence, which also goes on costing |
-| `shield` | The name of its account, for the same 48 hours |
+| `shield`, `translate` | The name of its account, for the same 48 hours |
 | `fraudlab` | Nothing outside the group. Inside it, Azure may refuse to delete the storage account while a night's record is kept: [fraudLab.md](../infra/azure/services/fraudLab.md#switching-it-off) says how |
 | `backup` | Nothing outside the group. Inside it, Azure may refuse to delete the storage account while a backup or a drill's record is kept, 14 days, but **do not count on it: that rule is not locked, and then Microsoft promises no protection against deleting the account**: [backup.md](../infra/azure/services/backup.md#switching-it-off) says how |
 | `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |

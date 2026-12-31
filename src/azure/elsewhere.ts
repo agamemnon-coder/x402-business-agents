@@ -18,8 +18,13 @@ const COPIES = / (?:The backups keep a deleted message|De back-ups bewaren een v
 const KEEPER_LINE = /"(sv_|cs\.rec\.acc\.r\.)microsoft-azure":"(Hier|Bewaart)?/g;
 const CHECKS = { en: "Looks in the text of an invoice for orders to the software that reads it. Only an invoice that nothing else holds, and only while your company reads with AI", nl: "Zoekt in de tekst van een factuur naar opdrachten aan de software die hem leest. Alleen bij een factuur die niets anders tegenhoudt, en alleen zolang je bedrijf met AI leest" } as const;
 
+/** The same for a translator. */
+export const TRANSLATOR = "azure-translator";
+const MORE: Readonly<Record<string, { en: string; nl: string }>> = {
+  [TRANSLATOR]: { en: "Translates the words of an invoice when someone at your company asks for it. It keeps nothing.", nl: "Vertaalt de woorden van een factuur als iemand van je bedrijf daarom vraagt. Het bewaart niets." },
+};
 /** What else of Azure's gets a company's words there, for the row of who keeps the data. */
-export interface AlsoThere { /** A model that answers in Ask Purser (./ask.ts). */ ask?: AskModel | null; /** Its voice (cloud/node-host/azure/speech.ts). */ speaks?: Speaks | null }
+export interface AlsoThere { /** A model that answers in Ask Purser (./ask.ts). */ ask?: AskModel | null; /** Its voice (cloud/node-host/azure/speech.ts). */ speaks?: Speaks | null; /** Others that get some of its words, by their names above. */ more?: readonly string[] }
 const DOES = {
   en: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, and its AI ${[r && "reads the invoices", a && "answers in Ask Purser"].filter(Boolean).join(" and ")} until your company turns that off` : ""}${v ? ". What you say with the button on Ask held down becomes text there, and an answer is read out; none of that is kept" : ""}`,
   nl: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, en de AI ervan ${[r && "leest de facturen", a && "antwoordt in Vraag Purser"].filter(Boolean).join(" en ")} tot je bedrijf dat uitzet` : ""}${v ? ". Wat je zegt terwijl je de knop bij Vraag ingedrukt houdt wordt daar tekst, en een antwoord wordt er voorgelezen; daarvan wordt niets bewaard" : ""}`,
@@ -49,13 +54,13 @@ const STILL_THERE = { The: ` The nightly backups keep a deleted message for up t
 
 /** `backedUp`: the nightly backup is on (cloud/node-host/azure/backup.ts). `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
 export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false, backedUp = false, also: AlsoThere = {}): () => Elsewhere {
-  const { ask = null, speaks = null } = also, does = { en: DOES.en(!!reader, !!ask, !!speaks), nl: DOES.nl(!!reader, !!ask, !!speaks) };
+  const { ask = null, speaks = null, more = [] } = also, does = { en: DOES.en(!!reader, !!ask, !!speaks), nl: DOES.nl(!!reader, !!ask, !!speaks) };
   const it: Elsewhere = {
-    reader, madeUp, ...(textCheck ? { textCheck } : {}), ...(ask ? { ask } : {}), ...(speaks ? { speaks, connect: { card: "", token: "", page: TALK_JS } } : {}),
+    reader, madeUp, ...(textCheck ? { textCheck } : {}), ...(ask ? { ask } : {}), ...(speaks ? { speaks, connect: { card: "", token: "", page: TALK_JS } } : {}), ...(more.length ? { more } : {}),
     named: (text) => {
       const t = ASK_WORDS.reduce((x, [was, on, off]) => (ask || off ? x.replace(was, ask ? on : off) : x), text).replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
         .replace(KEEPS, `$1${does.en}`).replace(BEWAART, `$1${does.nl}`)
-        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => (textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",${line}` : line)).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
+        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => `${textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",` : ""}${more.map((m) => `"${key}${m}":"${MORE[m]![dutch ? "nl" : "en"]}",`).join("")}${line}`).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
       return reader ? t.replace(READER, aiName("azure")).replace(/\bAnthropic\b/g, "Microsoft") : t;
     },
     backups: backedUp ? {

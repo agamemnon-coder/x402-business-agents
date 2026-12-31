@@ -25,12 +25,13 @@ datatable(place: long, part: string, does: string)[
   11, 'ask', '@@p_ask@@',
   12, 'speech', '@@p_speech@@',
   13, 'shield', '@@p_shield@@',
-  14, 'fraudlab', '@@p_fraudlab@@',
-  15, 'about', '@@p_about@@',
-  16, 'live', '@@p_live@@',
-  17, 'load', '@@p_load@@',
-  18, 'auditCopy', '@@p_auditCopy@@',
-  19, 'evidence', '@@p_evidence@@'
+  14, 'translate', '@@p_translate@@',
+  15, 'fraudlab', '@@p_fraudlab@@',
+  16, 'about', '@@p_about@@',
+  17, 'live', '@@p_live@@',
+  18, 'load', '@@p_load@@',
+  19, 'auditCopy', '@@p_auditCopy@@',
+  20, 'evidence', '@@p_evidence@@'
 ]
 | extend sign = case(running == '', '@@s_unknown@@', running !contains strcat(' ', part, ' '), '@@s_off@@', part == 'sentinel' or part == 'load', '@@s_beside@@', part == failed, '@@s_act@@', '@@s_on@@')
 | project place, part, does, sign

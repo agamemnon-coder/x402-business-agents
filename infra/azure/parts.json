@@ -103,6 +103,15 @@
       "values": {}
     },
     {
+      "name": "translate", "told": "AZURE_TRANSLATE_RESOURCE", "what": "An invoice in Finnish, Polish or Greek beside itself in the reader's own language. To read, and for nothing else", "euro": [0, 0], "and": "by use: 9.12 for a million characters, and never more in a day than you say", "page": "services/translate.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-translate-",
+      "not_yet": "Its row in the register of third parties is not whole: software read Microsoft's pages, and the owner has not said yet that he accepts what they leave open (services/translate.md, What stands in the way)",
+      "values": {
+        "characters": { "is": "number", "whole": true, "min": 1000, "max": 2000000 },
+        "costCents": { "is": "number", "whole": true, "min": 1, "max": 2000 }
+      }
+    },
+    {
       "name": "fraudlab", "told": "AZURE_FRAUDLAB_RECORDS", "what": "Every night made-up forged invoices attack the sandbox, and a page says how many got through", "euro": [0, 1], "page": "services/fraudLab.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/fraud-lab$", "secret": "fraud-lab-key",
       "values": {

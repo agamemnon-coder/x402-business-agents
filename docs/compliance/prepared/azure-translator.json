@@ -1,0 +1,54 @@
+{
+  "note": "Prepared on 31 December 2026 for a person to check and confirm; it counts for nothing here. Software read the pages in it that day. Take it over: put `read_by` in it as the row azure-content-safety has it, with the day somebody accepted what not_verified leaves open. Then this row takes the place of azure-translator in docs/compliance/third-parties.json, src/compliance/recordedServices.ts says true, `not_yet` goes from infra/azure/parts.json, and npm run compliance:controls and npx tsx scripts/compliance-map.ts write the pages.",
+  "row": {
+    "id": "azure-translator",
+    "name": "Microsoft (Azure AI Translator)",
+    "service": "Only in the separate sandbox on Azure, for made-up companies and test money: translates the words of an invoice when a signed-in person asks to read it in Dutch or English. The live product has no way to it",
+    "functions": [
+      "Shows an invoice beside itself in the reader's language; no check, amount, account or signature uses it"
+    ],
+    "criticality": "optional",
+    "hosts": [],
+    "configured_hosts": "api-eur.cognitive.microsofttranslator.com, with the owner's own Azure resource named in the request, only when its settings are on that sandbox (infra/azure/services/translate.md)",
+    "data_shared": [
+      {
+        "level": "Restricted",
+        "what": "The words of an invoice of a made-up company, line by line, when somebody asks to read it: of an account its last four characters, no e-mail address or phone number, not the supplier's or the company's name where they stand alone, not the amounts beside the lines, not the file"
+      }
+    ],
+    "location": "France Central or West Europe, by Microsoft's page about the European address; the resource is planned in France Central, and none has been made yet. Microsoft writes that text sent for translation is not stored",
+    "contract": "none: Azure's standard terms on the owner's subscription, nothing negotiated",
+    "substitutes": "Leave it off: the invoice stands on its page as it came",
+    "transfer": {
+      "contracting_entity": "Microsoft Ireland Operations Limited (for a customer in the Netherlands, by Microsoft's sample of its Customer Agreement)",
+      "entity_country": "IE",
+      "data_country": "FR",
+      "dpf_checked": "2026-12-30: listed",
+      "mechanism": "The EU standard contractual clauses of 2021 between Microsoft Ireland Operations Limited and Microsoft Corporation, for what still leaves the EU (Microsoft Products and Services Data Protection Addendum of 1 November 2026, Data Transfers), which also names the EU-US Data Privacy Framework",
+      "checked": "2026-12-31",
+      "links": [
+        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/translator/data-privacy-security",
+        "https://learn.microsoft.com/en-us/azure/ai-services/translator/region-support",
+        "https://www.microsoft.com/licensing/docs/view/Microsoft-Customer-Agreement---Samples",
+        "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+        "https://www.microsoft.com/licensing/terms/product/PrivacyandSecurityTerms/MCA",
+        "https://aka.ms/subprocessor",
+        "https://learn.microsoft.com/en-us/legal/pay/netherlands",
+        "https://azure.microsoft.com/nl-nl/support/legal/subscription-agreement/",
+        "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-transfers-for-all-services",
+        "https://www.dataprivacyframework.gov/participant/6474"
+      ],
+      "not_verified": [
+        "the company on Purser's own subscription, and which agreement it accepted: the sample for the Netherlands is of March 2023, Microsoft's payment page for the Netherlands also names Microsoft B.V. on invoices, and its older Online Subscription Agreement names Microsoft Corporation on the page that opened; the invoice of the subscription names it, and nobody looked at one",
+        "that the European address takes the sign-in of a managed identity: Microsoft shows that sign-in for the worldwide address only",
+        "whether an outage can send a text to a datacenter outside France Central and West Europe: the page says so of the worldwide address and is silent about the European one",
+        "what Microsoft's system logs keep of a request: the pages say that the text is not stored, and that personal data in logs can leave the EU under a pseudonym",
+        "the region of the resource itself: none has been made; France Central is where it is planned"
+      ]
+    },
+    "code": [
+      "cloud/node-host/azure/translate.ts",
+      "cloud/node-host/azure/translateText.ts"
+    ]
+  }
+}

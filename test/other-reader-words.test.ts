@@ -52,7 +52,7 @@ import { recordTestAgreement } from "./support/pilotAgreement.js";
 /** The sandbox on Azure, as its host says it: another reader, and with it who keeps the data. */
 const READER: OtherReader = () => ({ ask: async () => { throw new Error("not asked here"); } });
 const THERE = azureElsewhere(READER), azure = (): void => { forgetDeployment(); useDeployment({ ELSEWHERE: THERE }); };
-const AZURE = "microsoft-azure", TEXT_CHECK = "azure-content-safety", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
+const AZURE = "microsoft-azure", TEXT_CHECK = "azure-content-safety", TRANSLATOR = "azure-translator", CFG = { origin: "https://x.example", rpId: "x.example", mailDomain: "" };
 afterEach(() => forgetDeployment());
 
 describe("the pages' own sentences", () => {
@@ -103,7 +103,7 @@ describe("the pages' own sentences", () => {
     const live = await texts({ consolePage, approveViewPage, sealedData, retentionHere, engineStands });
     vi.resetModules();
     const id = <T>(x: T): T => x;
-    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, connectPiece: () => "", named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => x === AZURE || x === TEXT_CHECK, TEXT_CHECK, useDeployment: () => undefined }));
+    vi.doMock("../cloud/src/aiReader.js", () => ({ AZURE, connectPiece: () => "", named: id, allNamed: id, elsewhere: () => null, otherReader: () => null, keeperRow: () => "cloudflare", readerRow: () => "anthropic", notHere: (x: string) => [AZURE, TEXT_CHECK, TRANSLATOR].includes(x), TEXT_CHECK, TRANSLATOR, useDeployment: () => undefined }));
     const [a, b, c, d] = await Promise.all([import("../cloud/src/console.js"), import("../cloud/src/approveView.js"), import("../cloud/src/yourData.js"), import("../cloud/src/engine/placed.js")]);
     const without = await texts({ consolePage: a.consolePage, approveViewPage: b.approveViewPage, sealedData: c.sealedData, retentionHere: c.retentionHere, engineStands: d.engineStands });
     vi.doUnmock("../cloud/src/aiReader.js"); vi.resetModules();
@@ -168,6 +168,13 @@ describe("who gets the data", () => {
     const list = receivers("can_turn_off");
     expect(list.find((r) => r.id === AZURE)).toMatchObject({ always: true });
     for (const id of ["anthropic", "cloudflare"]) expect(list.map((r) => r.id)).not.toContain(id);
+  });
+
+  it("the translator of that server: named to a company where it is on, with what it does in both languages, and nowhere else", async () => {
+    azure(); expect(await all()).not.toContain(TRANSLATOR);
+    forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null, [], false, false, { more: [TRANSLATOR] }) }); expect(await on()).toContain(TRANSLATOR);
+    const page = consolePage("n", CFG);
+    for (const key of ["sv_", "cs.rec.acc.r."]) expect([key, [...page.matchAll(new RegExp(`"${key.replaceAll(".", "\\.")}${TRANSLATOR}":"([^"]+)"`, "g"))].map((m) => m[1]!.split(" ")[0]).sort()]).toEqual([key, ["Translates", "Vertaalt"]]);
   });
 
   it("where the nightly backup is on, Your data says so: how long what was erased is still in one, also a deleted e-mail", async () => {
