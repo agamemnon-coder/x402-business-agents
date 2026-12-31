@@ -337,6 +337,25 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     expect(await invoices()).toHaveLength(2);
     expect(await told("m365.mail_waits", B)).toEqual([]);
   });
+  it("a mail that is late, or given up, after the notice of that day is in the next day's, with every other that was not told; and none is told twice", async () => {
+    const late = new Set(["m1"]), put = (id: string) => { late.add(id); anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml() }); };
+    ms.wrong = (_m, u) => (u.pathname.endsWith("/$value") && [...late].some((x) => u.pathname.includes(x)) ? new Response("{}", { status: 503 }) : null);
+    c.clock.now = new Date("2026-11-11T00:01:00Z"); put("m1");
+    const hours = async (n: number) => { for (let i = 0; i < n; i++) { await m.run(A.id); minutes(61); } }, said = async (k: string) => (await told(k)).map((x) => x.mails);
+    await hours(3); put("m2"); put("m3"); put("m4");
+    await hours(11);
+    expect(await said("m365.mail_waits")).toEqual(["1"]);
+    await hours(3); expect(await said("m365.mail_waits")).toEqual(["1"]);
+    // One of the three comes in before anybody was told of it: then there is nothing to tell.
+    late.delete("m4"); await hours(1); expect((await rows()).find((x) => x.message_id === "m4")).toMatchObject({ state: "filed" });
+    await hours(30);
+    expect(await said("m365.mail_waits")).toEqual(["1", "2"]);
+    // The same for those given up: the first, and three hours later the other two.
+    await hours(15 * 24);
+    expect((await rows()).filter((x) => x.state === "refused")).toHaveLength(3);
+    expect((await said("m365.mail_given_up")).reduce((n, x) => n + Number(x), 0)).toBe(3);
+    expect(await said("m365.mail_waits")).toEqual(["1", "2"]);
+  });
   it.each([401, 403])("a %i for one mail alone is that mail's: the others behind it come in, and nobody is told that the account may not", async (status) => {
     anna.put({ id: "a-shut", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
     anna.put({ id: "b-good", receivedDateTime: NOW, hasAttachments: true, raw: eml({ file: PDF.nl }) });

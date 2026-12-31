@@ -37,6 +37,7 @@ import { FILE_TABLES, FilesOut } from "./m365Files.js";
 import { Graph, GRAPH_ID, GraphRefused, type Fetch } from "./m365Graph.js";
 import { MAIL_TABLES, mailFolders, MailIn } from "./m365Mail.js";
 import type { M365Settings } from "./m365Settings.js";
+import { toTellColumn } from "./m365Told.js";
 import { say } from "./m365Words.js";
 import { monthWorkbook } from "./m365Workbook.js";
 
@@ -90,7 +91,7 @@ function said(e: unknown): never {
 }
 
 /** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
-export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); }
+export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); for (const t of ["m365_mail", "m365_files"] as const) await toTellColumn(sql, t); }
 
 export function m365(d: M365Deps): M365 {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql } = d;

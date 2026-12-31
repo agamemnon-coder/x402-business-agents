@@ -6,6 +6,8 @@ import { M365_NAMES, M365SettingsRefused, readM365Settings } from "../cloud/node
 import { z } from "zod";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { M365_TABLES, startM365 } from "../cloud/node-host/azure/m365.js";
+import { FILE_TABLES } from "../cloud/node-host/azure/m365Files.js";
+import { MAIL_TABLES } from "../cloud/node-host/azure/m365Mail.js";
 import { Graph } from "../cloud/node-host/azure/m365Graph.js";
 import { consolePage, MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
@@ -254,10 +256,15 @@ it("switched on in a process: its tables, its routes, its card and its words, un
   m.off();
   const file = new Database(":memory:"), n = ROUTES.length;
   file.exec("CREATE TABLE tenants (id TEXT, closed_at TEXT)");
+  // A server that had these parts before the owners were told of what was missed: its tables get the column, and keep their rows.
+  for (const t of [...MAIL_TABLES, ...FILE_TABLES]) file.exec(t.replace(/, to_tell TEXT/, ""));
+  file.exec("INSERT INTO m365_mail (tenant_id, message_id, folder_id, state, found_at) VALUES ('t', 'm', 'f', 'filed', 'x')");
   try {
     const on = await startM365({ settings: SETTINGS, proof: null, everyMs: 5, bindings: { DB: fileD1(file, () => {}), ORIGIN, OAUTH_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64"), ENGINE: {} } as never });
     expect(M365_TABLES.every((t) => file.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t))).toBe(true);
     expect(ROUTES.length - n).toBe(m.routes.length);
+    for (const t of ["m365_mail", "m365_files"]) expect((file.pragma(`table_info(${t})`) as { name: string }[]).filter((x) => x.name === "to_tell")).toHaveLength(1);
+    expect(file.prepare("SELECT message_id, to_tell FROM m365_mail").all()).toEqual([{ message_id: "m", to_tell: null }]);
     // Every notice it gives stands in words in the owners' list of what happened, in both languages, and in the page as it is sent.
     const kinds = Object.keys(NOTICE_WORDS).filter((k) => k.startsWith("m365.")), page = consolePage("n", { origin: ORIGIN, rpId: "x", mailDomain: "" });
     expect(kinds).toHaveLength(10);

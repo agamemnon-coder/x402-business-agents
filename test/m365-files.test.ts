@@ -229,6 +229,15 @@ describe("a paid invoice and its proof", () => {
     expect(await c.env.sql.all("SELECT what, state FROM m365_files WHERE what LIKE 'AP-%' ORDER BY what")).toEqual([{ what: "AP-1001|invoice", state: "there" }, { what: "AP-1001|proof", state: "stuck" }]);
     expect(await told()).toMatchObject([{ files: "1" }]);
   });
+  it("a file that is refused after the notice of that day is in the next day's, and none is told twice", async () => {
+    c.clock.now = new Date("2026-11-11T00:01:00Z");
+    await paid(A, "AP-1001");
+    ms.wrong = (how, u) => (how === "PUT" && decodeURIComponent(u.pathname).includes("proof.pdf") ? new Response("{}", { status: 400 }) : null);
+    const hours = async (n: number) => { for (let i = 0; i < n; i++) { await m.run(A.id); hour(); } }, said = async () => (await told()).map((x) => x.files);
+    await hours(3); await paid(A, "AP-1002"); await paid(A, "AP-1003");
+    await hours(17); expect(await said()).toEqual(["1"]);
+    await hours(30); expect(await said()).toEqual(["1", "2"]);
+  });
   it("every paid invoice gets its turn, however many were filed or are older than the choice", { timeout: 60_000 }, async () => {
     const { drive_id, item_id } = (await c.env.sql.first<{ drive_id: string; item_id: string }>("SELECT drive_id, item_id FROM m365_places"))!, many: { sql: string; params: string[] }[] = [];
     for (let i = 0; i < 10_600; i++) {
