@@ -68,6 +68,11 @@ for (const o of LOOKS) {
     ok((await page.innerText(".tk-paper header b")).length > 2 && (await h1()).startsWith((await page.innerText(".tk-paper header b")).slice(0, 5)), `${name}: the invoice on the screen is the one that is heard`, await h1());
     await page.locator(".tk-act button").first().click();
     ok((await page.innerText(".tk-act button")) === W.go_on, `${name}: it can be stopped`);
+    // One that was sent and got no answer (made up here: the demo company has none): never "Held", nor "Paid: Nothing".
+    const nl = o.lang === "nl", why = nl ? "Hij kan al betaald zijn: kijk eerst bij de bank, en betaal hem niet nog een keer" : "It may have been paid already: look at the bank first, and do not pay it again";
+    await page.route("**/v1/speech/today*", (r) => r.fulfill({ json: { lines: [{ text: nl ? "Molen De Hoop, €1.250. Hij kan al betaald zijn." : "Molen De Hoop, €1,250. It may have been paid already.", item: { id: "AP-1", vendor: "Molen De Hoop", invoice_no: "MH-24", currency: "EUR", cents: 125_000, due: "2026-12-30", why, state: "unsure" } }], text: "x", say: "x" } }));
+    await page.goto(page.url()); await page.click("#band .tk-act .of-go"); await page.waitForSelector(".tk-paper .of-tag"); const sheet = await page.innerText(".tk-paper");
+    ok(sheet.includes(W.unsure) && sheet.includes(W.not_known) && sheet.includes(why) && !sheet.includes(W.held) && !sheet.includes(W.nothing), `${name}: what may be paid already is said to be so on the paper`, sheet); await shot("7-unsure"); await page.unroute("**/v1/speech/today*");
     await page.goto(page.url()); rig.az.fails = true; await page.click(".tk-hold button"); await page.waitForSelector(".tk-hold.on b"); await page.waitForTimeout(600); await page.click(".tk-hold button"); await page.waitForSelector("#over:not([hidden])");
     ok((await page.innerText("#over")) === W.no.away, `${name}: Azure away is said, and typing still works`); rig.az.fails = false;
   } else {
