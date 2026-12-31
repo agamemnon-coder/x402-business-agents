@@ -429,7 +429,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     // The page was asked for a moment ago, and looks at the records again after five minutes: the server is started anew.
     await down(); at = await up();
     const html = await page();
-    expect(html).toMatch(new RegExp(`<h1>${forged.passed} of 9 forged invoices got through<em>, and ${falseAlarms} of 9 honest ones (?:was|were) held for nothing\\.</em></h1>`));
+    expect(html).toMatch(new RegExp(`<h1 class="of-h red">${forged.passed} of 9 forged invoices got through<em>, and ${falseAlarms} of 9 honest ones (?:was|were) held for nothing\\.</em></h1>`));
     expect(html).toContain(`<b>${forged.seen}</b> stopped for what they were`);
     expect(html).toContain(`<b>${forged.passed}</b> got through`);
     expect(html).toContain(`<b>${falseAlarms}</b> held for nothing`);
@@ -456,7 +456,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);
     const alone = silent.end.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
     expect(alone).toBeGreaterThan(0);
-    expect(silent.html).toContain(`<h1>All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
+    expect(silent.html).toContain(`<h1 class="of-h">All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
     // And the lab's company, a sandbox company and no pilot, has 40 AI reads for all time (infra/azure/services/fraudLab.md): the
     // readings that were not used count too, so 18, 18 and 4. From the fifth of the third night on code alone reads.
     const third = await another(3, (l) => l.slice(0, 4).some((i) => i.layout === "letter")), left = KEY_CLAUDE_READS - 36;
