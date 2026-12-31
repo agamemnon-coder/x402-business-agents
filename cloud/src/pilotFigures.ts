@@ -125,12 +125,13 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
 /**
  * The invoices of which a payment may be out: the first screen's own rule (./portalHome.ts standsOf). Two things are known better here: a
  * file for the company's own bank says its own state, and the engine's word that the transfer failed is proof that nothing of that request
- * is out, also where no payout is on record. It is none about another request.
+ * is out, also where no payout is on record. It is none about another request. That Purser refused it is no such proof, but it does say more
+ * than nothing of a request that the copy of the log holds no other row about.
  */
 async function mayBePaid(db: TenantDb, rows: readonly InvoiceRow[], bodies: ReadonlyMap<string, InvoiceBody | null>, log: PaymentLog): Promise<Set<string>> {
   const own = (id: string) => bodies.get(id)?.own_bank, ask = rows.filter((r) => !own(r.id) || (r.status === "bank_file" && ["filed", "pending"].includes(own(r.id)!.state ?? ""))), out = await unsureOf(db, ask);
-  const ended = new Map([...out].flatMap((id) => { const p = bodies.get(id)?.proposal_id, r = p ? log.last("payment.rationale", p) : undefined; return p && r && (parseJson(r.payload_json) as { outcome?: unknown } | null)?.outcome === "failed" ? [[id, p] as const] : []; }));
-  if (ended.size) for (const [id, u] of await unsettledOf(db, rows.filter((r) => ended.has(r.id)).map((r) => ({ id: r.id, status: r.status, proposal_id: ended.get(r.id)! })))) if (u.every((x) => x.proposal_id === ended.get(id) && (x.why === "sent" || x.why === "unread"))) out.delete(id);
+  const ended = new Map([...out].flatMap((id) => { const p = bodies.get(id)?.proposal_id, r = p ? log.last("payment.rationale", p) : undefined; return p && r ? [[id, { p, failed: (parseJson(r.payload_json) as { outcome?: unknown } | null)?.outcome === "failed" }] as const] : []; }));
+  if (ended.size) for (const [id, u] of await unsettledOf(db, rows.filter((r) => ended.has(r.id)).map((r) => ({ id: r.id, status: r.status, proposal_id: ended.get(r.id)!.p })))) if (u.every((x) => x.proposal_id === ended.get(id)!.p && (x.why === "unread" || (x.why === "sent" && ended.get(id)!.failed)))) out.delete(id);
   return out;
 }
 

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
 import { flowEvents, flowOpen } from "../cloud/src/flow.js";
 import { checkFigures, loadInvoices, moneyFigures } from "../cloud/src/pilotFigures.js";
+import { HOLD_WORDS } from "../cloud/src/consoleHolds.js";
 import { SHELL_JS } from "../cloud/src/consoleShell.js";
 import { sandboxTreasury } from "../cloud/src/pilotTreasury.js";
 import { insights } from "../cloud/src/read.js";
@@ -88,6 +89,10 @@ it("the portal's own counts: what waits for Face ID and what was stopped leave i
   const src = SHELL_JS.match(/const mayBeOut=.*;/)![0], out = new Function(`${src}return mayBeOut`)() as (i: object, stands?: object) => boolean;
   const sent = [{ proposal_id: "P-1", why: "sent" }];
   expect([out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "unfinished" }), out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "signed" }), out({ id: "A", status: "blocked", unsettled: sent }), out({ id: "A", status: "blocked", unsettled: [] }), out({ id: "A", status: "ready" }), out({ id: "A", status: "paid", unsettled: sent })]).toEqual([true, false, true, false, false, false]);
+});
+
+it("what the portal says of a rejection is true of an invoice whose payment is out as well", () => {
+  for (const w of [HOLD_WORDS.en, HOLD_WORDS.nl] as Record<string, string>[]) for (const k of ["reject_s", "d_reject", "c_rej_new_s"]) expect(w[k], k).not.toMatch(/never paid|nooit betaald/i);
 });
 
 describe("a supplier's statement of account", () => {
