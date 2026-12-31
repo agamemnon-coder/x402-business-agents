@@ -1,0 +1,214 @@
+{
+  "description": {
+    "short": "Throw your invoices onto Purser from Outlook, Word, Excel and PowerPoint.",
+    "full": "Purser reads and checks your supplier invoices. One button in Outlook, Word, Excel and PowerPoint hands them in: the document you have open, the invoice in a mail, or a whole pile that you drop on it. Purser checks each before your eyes and says which is ready, which waits for you, and which it stopped and why.\n\nIn Teams, Outlook and Microsoft 365 you also see what waits for you: the supplier, the amount, the due date and what the checks said. If you want, you get one message in Teams for each payment, which changes along with it, and a short summary in the morning.\n\nNothing here approves or pays anything. You open the invoice in Purser, in your own browser, and there you sign with your passkey. Purser gets the files you send, and of a mail what your mail server said about its sender. It reads nothing else.\n\nBefore you start: tie your Microsoft account once in Purser, under Connections. This is a sandbox: test money and made-up invoices only."
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "MailboxItem.Read.User",
+          "type": "Delegated"
+        },
+        {
+          "name": "Document.ReadWrite.User",
+          "type": "Delegated"
+        }
+      ]
+    }
+  },
+  "extensions": [
+    {
+      "requirements": {
+        "scopes": [
+          "mail",
+          "document",
+          "workbook",
+          "presentation"
+        ],
+        "formFactors": [
+          "desktop"
+        ]
+      },
+      "runtimes": [
+        {
+          "requirements": {
+            "scopes": [
+              "mail"
+            ],
+            "capabilities": [
+              {
+                "name": "Mailbox",
+                "minVersion": "1.8"
+              }
+            ]
+          },
+          "id": "PurserPane",
+          "type": "general",
+          "code": {
+            "page": "https://{{HOST}}/v1/teams/outlook"
+          },
+          "lifetime": "short",
+          "actions": [
+            {
+              "id": "openPane",
+              "type": "openPage",
+              "displayName": "To Purser",
+              "pinnable": true,
+              "view": "pane"
+            }
+          ]
+        },
+        {
+          "requirements": {
+            "scopes": [
+              "document",
+              "workbook",
+              "presentation"
+            ]
+          },
+          "id": "PurserOffice",
+          "type": "general",
+          "code": {
+            "page": "https://{{HOST}}/v1/teams/office"
+          },
+          "lifetime": "short",
+          "actions": [
+            {
+              "id": "openOffice",
+              "type": "openPage",
+              "displayName": "To Purser",
+              "view": "office"
+            }
+          ]
+        }
+      ],
+      "ribbons": [
+        {
+          "requirements": {
+            "scopes": [
+              "mail"
+            ]
+          },
+          "contexts": [
+            "mailRead"
+          ],
+          "tabs": [
+            {
+              "builtInTabId": "TabDefault",
+              "groups": [
+                {
+                  "id": "purserGroup",
+                  "label": "Purser",
+                  "icons": [
+                    {
+                      "size": 16,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                    },
+                    {
+                      "size": 32,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                    },
+                    {
+                      "size": 80,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                    }
+                  ],
+                  "controls": [
+                    {
+                      "id": "purserOpen",
+                      "type": "button",
+                      "label": "To Purser",
+                      "icons": [
+                        {
+                          "size": 16,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                        },
+                        {
+                          "size": 32,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                        },
+                        {
+                          "size": 80,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                        }
+                      ],
+                      "supertip": {
+                        "title": "Invoices to Purser",
+                        "description": "Hand in the invoice of this mail, or a pile you drop here, and see what the checks say. It approves and pays nothing."
+                      },
+                      "actionId": "openPane"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "requirements": {
+            "scopes": [
+              "document",
+              "workbook",
+              "presentation"
+            ]
+          },
+          "contexts": [
+            "default"
+          ],
+          "tabs": [
+            {
+              "builtInTabId": "TabHome",
+              "groups": [
+                {
+                  "id": "purserOffice",
+                  "label": "Purser",
+                  "icons": [
+                    {
+                      "size": 16,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                    },
+                    {
+                      "size": 32,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                    },
+                    {
+                      "size": 80,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                    }
+                  ],
+                  "controls": [
+                    {
+                      "id": "purserOfficeOpen",
+                      "type": "button",
+                      "label": "To Purser",
+                      "icons": [
+                        {
+                          "size": 16,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                        },
+                        {
+                          "size": 32,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                        },
+                        {
+                          "size": 80,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                        }
+                      ],
+                      "supertip": {
+                        "title": "This document to Purser",
+                        "description": "Hand in this document as an invoice, or a pile you drop here, and see what the checks say. It approves and pays nothing."
+                      },
+                      "actionId": "openOffice"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

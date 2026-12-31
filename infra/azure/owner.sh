@@ -7,7 +7,8 @@
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
 #   bash owner.sh register copilot what to fill in at Microsoft for Copilot, with a client that Purser makes for it
-#   bash owner.sh package teams    makes the app's file for Teams, to download and to put in Teams
+#   bash owner.sh package teams    makes the app's file for Teams, Outlook, Word, Excel and PowerPoint, to download and to put in Teams
+#   bash owner.sh package teams mails   the same, and Outlook hands over every mail that is picked: that takes the right to the whole mailbox
 #   bash owner.sh package copilot <id>   the same for Copilot, with the id that Microsoft gave for that form
 #   bash owner.sh package events   puts the code of `events` on its function
 #   bash owner.sh word             makes the word for `events` in the vault, and says that it is there
@@ -232,9 +233,9 @@ register() {
     graph patch "applications/$object" --body "@$WORK/api.json" -o none
     jq -n --arg uri "$uri" '{ identifierUris: [$uri] }' > "$WORK/uri.json"
     graph patch "applications/$object" --body "@$WORK/uri.json" -o none
-    # Teams (desktop and phone, browser), Microsoft 365 (browser, desktop) and Outlook (desktop, browser, phone): the ones the page takes
+    # Teams (desktop and phone, browser), Microsoft 365 (browser, desktop), Outlook (desktop, with Word, Excel and PowerPoint; browser; phone) and those three in a browser: the ones the pages take
     # (cloud/node-host/azure/teamsToken.ts). No other program may ask for it.
-    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "4765445b-32c6-49b0-83e6-1d93765276ca", "0ec893e0-5785-4de6-99da-4ed124e5296c", "d3590ed6-52b3-4102-aeff-aad2292ab01c", "bc59ab01-8403-45c6-8796-ac3ef710b3e3", "27922004-5251-4030-b22d-91ecd9a37ea4"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
+    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "4765445b-32c6-49b0-83e6-1d93765276ca", "0ec893e0-5785-4de6-99da-4ed124e5296c", "d3590ed6-52b3-4102-aeff-aad2292ab01c", "bc59ab01-8403-45c6-8796-ac3ef710b3e3", "27922004-5251-4030-b22d-91ecd9a37ea4", "93d53678-613d-4013-afc1-62e9e444a0a5"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
     graph patch "applications/$object" --body "@$WORK/who.json" -o none
   fi
   say "$name is registered, without a secret. Now give: bash owner.sh values"
@@ -276,14 +277,15 @@ tools() {
 made() { say "Made: $1. In the Cloud Shell: Manage files, Download, $(basename "$1")"; }
 
 package() {
-  local what=${1:-} id=${2:-} host app out
+  local what=${1:-} id=${2:-} host app out more=()
   case $what in
     teams)
+      case $id in "") ;; mails) more=(--many-mails) ;; *) stop "package teams, or: package teams mails" ;; esac
       host=$(the_server)
       app=$(app_called "Purser for Teams")
       [ "$(grep -c . <<< "$app")" = 1 ] || stop "Purser for Teams is not registered yet: bash owner.sh register teams"
       tools; out=$HOME/purser-teams.zip
-      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --outlook --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
+      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --office "${more[@]}" --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
       made "$out" ;;
     copilot)
       [[ "$id" =~ ^[A-Za-z0-9_+/=-]{16,200}$ ]] || stop "give the OAuth client registration ID behind it. No id yet? bash owner.sh register copilot"

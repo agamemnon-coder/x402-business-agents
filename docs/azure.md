@@ -86,7 +86,7 @@ In GitHub: Settings, Environments, `azure`.
    ```
 
    `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service, makes the role with which the server may add to the files of `auditCopy` and nothing more, and gives the deployment the one right that `mail` needs. `values` asks three things and prints the whole of `AZURE_PARTS_VALUES`, as far as it is known then. `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
-   `bash owner.sh package teams` and `package copilot <id>` make the files to put in Teams, and `package events` puts the code of `events` on its function; for these it fetches this repository and installs its packages by the lock file. `bash owner.sh word` makes the
+   `bash owner.sh package teams` and `package copilot <id>` make the files to put in Teams (the first one also has the button for Outlook, Word, Excel and PowerPoint), and `package events` puts the code of `events` on its function; for these it fetches this repository and installs its packages by the lock file. `bash owner.sh word` makes the
    word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
 3. Environment **secret** `AZURE_PARTS_VALUES`: what the parts have to be told, as one piece of JSON. It is a secret because it names people and directories; no key and no password belongs in it.

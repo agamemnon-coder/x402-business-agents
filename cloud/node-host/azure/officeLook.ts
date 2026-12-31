@@ -21,15 +21,26 @@
 //   PL.tile({ icon, title, words, dark, tag })
 //   PL.blank({ icon, label, red })           a sheet with nothing on it yet, for a screen without an invoice
 //   PL.rings({ size, signed })               where a signature belongs
-import { FAMILY } from "../../../src/ui/family.js";
+//
+// The website's own, on top of it (../../../src/ui/): the most important moment of a screen stands on ink, edge to edge.
+//   PL.band(children)                        the ink band. What stands in it takes the night's colours by itself: headline, sentence, button
+//   PL.waits({ amount, who, say, icon })     the amount in thin empty rings, with the pen: only while it waits for a signature
+//   PL.seal({ sha, signatures, text, size }) the seal, drawn from the hash of a payment's exact terms (../../../src/ui/seal.ts)
+//   PL.note({ sha, signatures, amount, payee, invoice, due, account, at, check })   the note a signed payment leaves, on white paper
+// The last two want officeJs(icons, { seal: true }), and give null without it, or without a real hash. They are of a payment that was signed; as an
+// example only with words beside it that say so; never on one that is held. The seal's pink, violet and blue stand nowhere else.
+import { FAMILY, OLDER } from "../../../src/ui/family.js";
 import { ICONS } from "../../../src/ui/icons.js";
 import { MORE } from "../../../src/ui/payablesKit.js";
+import { SEAL_JS } from "../../../src/ui/seal.js";
 
 const L = FAMILY.light, D = FAMILY.dark;
 const tokens = (f: typeof L | typeof D, scheme: string, wash: string, track: string): string => `--bg:${f.ground};--sheet:${f.sheet};--sunk:${f.tint};--line:${f.line};--edge:${f.edge};--next:${f.next};--ink:${f.ink};--soft:${f.soft};--on:${f.on};--teal:${f.teal};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--wash:${wash};--track:${track};--rim:${scheme === "light" ? "transparent" : f.line};--no:${scheme === "light" ? D.red : L.red};color-scheme:${scheme}`;
 /** Microsoft's high contrast: white and yellow on black, no grey, a border round whatever can be pressed. */
 const CONTRAST = "--bg:#000;--sheet:#000;--sunk:#000;--line:#fff;--edge:#fff;--next:#fff;--ink:#fff;--soft:#fff;--on:#000;--teal:#ffff01;--link:#ffff01;--red:#fff;--amber:#fff;--wash:#1f1f00;--track:#fff;--rim:#fff;--no:#fff;color-scheme:dark";
 
+/** The ink band: the website's own night (OLDER.site), one step from the ground at night, with the night's words on it at any hour. */
+const BAND = tokens(D, "dark", "#10302f", "#3a536b");
 /** data-theme on the root: none or "default" by day, "dark", "contrast" (Teams' own three). With `auto` the device decides where the page does not say. */
 export const officeTokens = (auto = false): string => `:root{${tokens(L, "light", "#dcecea", "#b9c8cd")}}:root[data-theme=dark]{${tokens(D, "dark", "#10302f", "#3a536b")}}:root[data-theme=contrast]{${CONTRAST}}${auto ? `@media(prefers-color-scheme:dark){:root:not([data-theme]){${tokens(D, "dark", "#10302f", "#3a536b")}}}` : ""}`;
 
@@ -60,6 +71,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Mona Sans",s
 .of-quote{padding:18px 22px 20px;border-radius:18px;background:var(--ink);color:var(--on)}.of-quote blockquote{font-size:21px;line-height:1.36;font-weight:560;letter-spacing:-.01em;overflow-wrap:anywhere;unicode-bidi:isolate}.of-quote figcaption{margin-top:12px;font-size:16px}
 .of-checks{display:grid;gap:3px}.of-checks li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px;align-items:center;padding:7px 0;font-size:clamp(17px,1.25vw,20px);line-height:1.25;font-weight:640;letter-spacing:-.012em}.of-d{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--wash);color:var(--link)}.of-d .of-i{width:19px;height:19px;stroke-width:2.6}.stop>.of-d{background:var(--red);color:var(--bg)}.look>.of-d{background:var(--sunk);color:var(--ink)}.busy>.of-d{background:var(--ink);color:var(--on)}.next>.of-d{background:none;box-shadow:inset 0 0 0 2px var(--next);color:var(--next)}.of-checks li:is(.next){color:var(--soft)}
 .of-tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:34px;min-height:176px;padding:20px 22px 22px;border:0;border-radius:18px;background:var(--sheet);box-shadow:inset 0 0 0 2px var(--line);color:var(--ink);text-align:left;text-decoration:none;font:inherit;min-width:0}.of-tile.dark{background:var(--ink);color:var(--on);box-shadow:none}.of-tile>span{display:flex;justify-content:space-between;align-items:center}.of-tile .of-ti{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:var(--sunk);color:var(--link)}.of-tile.dark .of-ti{background:var(--on);color:var(--ink)}.of-tile b{display:block;font-size:21px;line-height:1.2;font-weight:700;letter-spacing:-.025em;overflow-wrap:anywhere}.of-tile div span{display:block;margin-top:5px;font-size:16px;line-height:1.35;color:var(--soft)}.of-tile.dark div span{color:inherit;opacity:.86}:is(a,button).of-tile{cursor:pointer}:is(a,button).of-tile:hover{box-shadow:inset 0 0 0 2px var(--ink)}
+.of-band{${BAND};--pen:${D.ink};--pen2:${D.ink2};container-type:inline-size;background:${OLDER.site.light.night};color:var(--ink);padding:clamp(28px,6cqi,84px) clamp(22px,5cqi,84px)}[data-theme=dark] .of-band:not(#x){background:${OLDER.site.dark.night}}[data-theme=contrast] .of-band:not(#x){${CONTRAST};--pen:#fff;--pen2:#fff;background:#000;border:solid #fff;border-width:0 0 2px}
+.of-wait{position:relative;width:100%;max-width:540px;aspect-ratio:1;container-type:inline-size;color:${L.edge}}.of-wait>svg{display:block;width:100%;height:100%;overflow:visible}.of-wait>div{position:absolute;inset:19.2%;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4cqi;padding:0 2.5cqi;color:${L.ink};text-align:center}.of-wait b{font-size:clamp(28px,11cqi,60px);line-height:1.05;font-weight:740;letter-spacing:-.055em;white-space:nowrap}.of-wait b.long{font-size:clamp(25px,9.2cqi,50px)}.of-wait b.huge{font-size:clamp(20px,7.6cqi,41px)}.of-wait div>span{display:flex;align-items:center;justify-content:center;gap:.45em;font-size:clamp(14.5px,3.5cqi,19px);line-height:1.25;font-weight:640;letter-spacing:-.012em}.of-wait div>span:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.of-wait .of-i{width:1.3em;height:1.3em}
+@container(max-width:340px){.of-wait .of-i{display:none}}
+.of-seal{position:relative;width:100%;max-width:520px;aspect-ratio:1}
+.of-note{position:relative;width:100%;aspect-ratio:1200/530;border-radius:10px;overflow:hidden;background:#fbfdfc;box-shadow:0 0 0 1px rgba(11,28,44,.12),0 34px 60px -30px rgba(11,28,44,.45)}
+@media(prefers-reduced-motion:no-preference){.of-pen{animation:of-pen .7s cubic-bezier(.2,.7,.2,1)}@keyframes of-pen{from{opacity:0;transform:translate(60px,-46px)}}}
 @media(prefers-reduced-motion:no-preference){.of-mk{animation:of-mk .3s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(.12s + var(--n,0)*.07s)}@keyframes of-mk{from{background-size:0 100%;box-shadow:none}}.of-tag{animation:of-tag .24s .5s cubic-bezier(.3,1.2,.5,1) backwards}@keyframes of-tag{from{opacity:0;transform:scale(1.18)}}.of-h{animation:of-h .24s cubic-bezier(.2,.7,.2,1)}@keyframes of-h{from{opacity:.25;transform:translateY(10px)}}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 [data-theme=contrast] :is(.of-go,.of-tile,.of-side,.of-quote){background:#000;color:#fff;box-shadow:inset 0 0 0 2px #fff}[data-theme=contrast] .of-go{color:var(--link);box-shadow:inset 0 0 0 2px var(--link)}[data-theme=contrast] .of-side.here{box-shadow:inset 0 0 0 4px #fff}[data-theme=contrast] .of-d{background:#000;color:#fff;box-shadow:inset 0 0 0 2px #fff}
@@ -67,9 +84,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Mona Sans",s
 
 /** What every screen here needs; a page names what it needs besides. All from ../../../src/ui/icons.ts and payablesKit.ts, the portal's own. */
 const ALWAYS = ["check", "x", "clock", "triangle-alert", "arrow-right", "arrow-left", "feather", "file-text"] as const;
-export function officeJs(icons: readonly string[] = []): string {
+export function officeJs(icons: readonly string[] = [], o: { seal?: boolean } = {}): string {
   const set = Object.fromEntries([...new Set([...ALWAYS, ...icons])].map((n) => { const i = ICONS[n] ?? MORE[n]; if (!i) throw new Error(`no such icon: ${n}`); return [n, i]; }));
-  return `const PL=(()=>{'use strict';const ICONS=${JSON.stringify(set).replace(/</g, "\\u003c")};${PARTS}})();`;
+  return `${o.seal ? SEAL_JS : ""}const PL=(()=>{'use strict';const ICONS=${JSON.stringify(set).replace(/</g, "\\u003c")};${PARTS}})();`;
 }
 
 const PARTS = String.raw`
@@ -103,5 +120,18 @@ const checks=(list)=>el('ul','of-checks',list.map(check));
 const tile=(o)=>{const e=el(o.tag||'div','of-tile'+(o.dark?' dark':''),[el('span','',[el('i','of-ti',icon(o.icon)),o.tag?icon('arrow-right'):null]),el('div','',[el('b','',o.title),o.words?el('span','',o.words):null])]);if(o.tag==='button')e.type='button';return e};
 const blank=(o)=>{const bar=(top,left,w,tall)=>{const i=el('i');i.style.top=top+'%';if(left!==null)i.style.left=left+'%';else{i.style.left='auto';i.style.right='9%'}i.style.width=w+'%';if(tall)i.style.height='6cqi';return i};
   const e=el('div','of-pp of-blank',[bar(8,9,38,true),bar(8.5,null,18),bar(23,9,46),bar(29,9,34),bar(44,9,82),bar(51,9,82),bar(58,9,60),bar(70,null,34,true),o&&o.label?tagOf(o):null]);e.setAttribute('aria-hidden','true');return e};
-return {el,icon,h,p,go,link,rings,paper,pair,quote,check,checks,tile,blank};
+const band=(kids)=>{const e=el('section','of-band',kids);${/* The seal asks the nearest of these which inks it stands in (src/ui/seal.ts). */""}e.dataset.theme='dark';return e};
+const shape=(tag,at)=>{const e=document.createElementNS(NS,tag);for(const k of Object.keys(at))e.setAttribute(k,String(at[k]));return e};
+${/* The empty rings: thin, a little uneven as they are on the website, and the same for every payment, since nobody signed it. The pen lies on them with its point on the line. */""}
+const waits=(o)=>{const s=shape('svg',{viewBox:'0 0 540 540','aria-hidden':'true'});
+  for(let i=0;i<24;i++)s.append(shape('circle',{cx:270,cy:270,r:(174+i*4+1.5*Math.sin(i*2.4)).toFixed(1),fill:'none',stroke:'currentColor','stroke-width':1.1,opacity:(.5+.32*Math.abs(Math.sin(i*1.7))).toFixed(2)}));
+  const pen=shape('g',{class:'of-pen'}),g=shape('g',{transform:'translate(300 46) rotate(-19) scale(1.04 .8)'});
+  for(const [d,c] of [['M0 0C15-6 27-10 42-11L46-11V11L42 11C27 10 15 6 0 0Z','${D.soft}'],['M4 0H33','${L.ink}'],['M46-13H64C66-13 67-12 67-10V10C67 12 66 13 64 13H46C44 13 43 11 43 9V-9C43-11 44-13 46-13Z','var(--pen,${L.ink})'],['M67-15H75V15H67Z','${D.teal}'],['M75-17C132-22 190-22 236-15C247-13 252-7 252 0S247 13 236 15C190 22 132 22 75 17Z','var(--pen,${L.ink})'],['M90-9C140-13 186-13 230-8','var(--pen2,${L.soft})'],['M240-14.4C248-12 252-7 252 0S248 12 240 14.4Z','${D.soft}']]){const line=d.includes('H33')||d.startsWith('M90');g.append(shape('path',line?{d,fill:'none',stroke:c,'stroke-width':d.startsWith('M90')?3:1.4,'stroke-linecap':'round'}:{d,fill:c}))}
+  g.append(shape('circle',{cx:33,cy:0,r:2.6,fill:'${L.ink}'}));pen.append(g);s.append(pen);
+  const n=String(o.amount).length;return el('div','of-wait',[s,el('div','',[o.who?el('span','',o.who):null,el('b',n>12?'huge':n>10?'long':'',o.amount),o.say?el('span','',[o.icon?icon(o.icon):null,o.say]):null])])};
+const HASH=/^[0-9a-f]{64}$/,drawn=()=>typeof PurserSeal==='undefined'?null:PurserSeal;
+const seal=(o)=>{const S=drawn();if(!S||!HASH.test(String(o.sha)))return null;const e=el('div','of-seal');if(o.size)e.style.maxWidth=o.size+'px';e.setAttribute('role','img');e.setAttribute('aria-label',o.label||o.text||'');try{S.seal(e,{sha:o.sha,signatures:o.signatures||'passkey',state:'signed',text:o.text||''})}catch(x){return null}return e};
+${/* On white paper at any hour: what is signed is paper. Its words are one picture for the eye; the page says them in its own language beside it. */""}
+const note=(f)=>{const S=drawn();if(!S||!HASH.test(String(f.sha)))return null;const e=el('div','of-note');e.dataset.theme='light';try{S.note(e,f)}catch(x){return null}return e};
+return {el,icon,h,p,go,link,rings,paper,pair,quote,check,checks,tile,blank,band,waits,seal,note};
 `;

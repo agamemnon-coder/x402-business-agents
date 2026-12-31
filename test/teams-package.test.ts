@@ -14,7 +14,7 @@ const files = (zip: Buffer): Record<string, Buffer> => { const out: Record<strin
 describe("what it does not make", () => {
   it.each<[string, Partial<Parameters<typeof teamsPackage>[0]>]>([
     ["an address in place of a host", { host: "https://purser.example.com" }], ["a host with a port", { host: "purser.example.com:8080" }], ["this machine", { host: "localhost" }], ["an address by number", { host: "10.0.0.1" }], ["capitals, which Android does not take", { host: "Purser.example.com" }],
-    ["one of Purser's live addresses", { host: "app.purseragent.com" }], ["words in the host", { host: 'x.example","a":"b' }], ["no application's id", { clientId: "purser" }], ["no version", { version: "1" }], ["a version with words", { version: "1.0.0-beta" }],
+    ["one of Purser's live addresses", { host: "app.purseragent.com" }], ["words in the host", { host: 'x.example","a":"b' }], ["no application's id", { clientId: "purser" }], ["no version", { version: "1" }], ["a version with words", { version: "1.0.0-beta" }], ["the right to a whole mailbox by itself", { manyMails: true }], ["the same, with Outlook alone", { outlook: true, manyMails: true }], ["Outlook alone and all four at once", { outlook: true, office: true }],
   ])("%s", (_w, o) => { expect(() => make(o)).toThrow(PackageRefused); });
   it("Microsoft's schema is really asked: a wrong field, a word too long or a missing one is found", () => {
     const m = make().manifest;
@@ -86,10 +86,46 @@ describe("what it makes", () => {
       for (const t of [ext.ribbons[0]!.tabs[0]!.groups[0]!.controls[0]!.supertip.description, nl["extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.description"]!]) expect(t.length).toBeLessThanOrEqual(128);
     });
   });
+  describe("with the pane in Outlook, Word, Excel and PowerPoint", () => {
+    interface Ext { requirements: { scopes: string[] }; runtimes: { requirements: { scopes: string[]; capabilities?: unknown }; code: { page: string }; actions: Record<string, unknown>[] }[]; ribbons: { requirements: { scopes: string[] }; contexts: string[]; tabs: { groups: { label: string; controls: { label: string; actionId: string; supertip: { description: string }; icons: { url: string }[] }[] }[] }[] }[] }
+    const p = make({ office: true }), m = p.manifest, extOf = (x: Record<string, unknown>) => (x.extensions as Ext[])[0]!, ext = extOf(m);
+    it("one app for all of them, right by the same schema, with the same id, address, tab and bot", () => {
+      expect(schemaProblems(m, "MicrosoftTeams")).toEqual([]);
+      const plain = make(); expect([p.appId, p.resource, m.staticTabs, m.bots, m.webApplicationInfo, m.validDomains, m.permissions]).toEqual([plain.appId, plain.resource, plain.manifest.staticTabs, plain.manifest.bots, plain.manifest.webApplicationInfo, plain.manifest.validDomains, plain.manifest.permissions]);
+      expect(ext.requirements.scopes).toEqual(["mail", "document", "workbook", "presentation"]);
+      // Nothing that only Outlook has is asked of the other three: they would not install it.
+      expect(ext.requirements).not.toHaveProperty("capabilities");
+      expect(schemaProblems(make({ office: true, messages: false }).manifest, "MicrosoftTeams")).toEqual([]);
+    });
+    it("it asks for the item that is open and the document that is open, and for nothing else of a mailbox or of anything", () => {
+      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "MailboxItem.Read.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
+      expect(JSON.stringify(m)).not.toMatch(/Mailbox\.|MailboxItem\.ReadWrite|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|multiselect|Application"/);
+    });
+    it("one button in each, Outlook's beside a mail that is read, and each opens its own page of this server", () => {
+      expect(ext.runtimes.map((r) => [r.requirements.scopes.join(), r.code.page])).toEqual([["mail", `https://${HOST}/v1/teams/outlook`], ["document,workbook,presentation", `https://${HOST}/v1/teams/office`]]);
+      expect(ext.ribbons.map((r) => [r.requirements.scopes.join(), r.contexts.join()])).toEqual([["mail", "mailRead"], ["document,workbook,presentation", "default"]]);
+      for (const [i, r] of ext.ribbons.entries()) { const [b] = r.tabs[0]!.groups[0]!.controls; expect(b!.label).toBe("To Purser"); expect(ext.runtimes[i]!.actions.map((a) => a.id)).toEqual([b!.actionId]); expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`)); }
+    });
+    it("each Dutch word stands for one that is there, and fits what Office shows of it", () => {
+      const nl = JSON.parse(files(p.zip)["nl.json"]!.toString()) as Record<string, string>;
+      expect(schemaProblems(nl, "MicrosoftTeams.Localization")).toEqual([]);
+      for (const k of Object.keys(nl).filter((x) => x !== "$schema")) expect(typeof k.split(/[.[\]]+/).filter(Boolean).reduce<unknown>((v, x) => (v as Record<string, unknown> | undefined)?.[x], m), k).toBe("string");
+      for (const [i, r] of ext.ribbons.entries()) for (const t of [r.tabs[0]!.groups[0]!.controls[0]!.supertip.description, nl[`extensions[0].ribbons[${i}].tabs[0].groups[0].controls[0].supertip.description`]!]) expect(t.length).toBeLessThanOrEqual(128);
+    });
+    it("every mail that is picked: only when it is asked for by name, and then with the right to the whole mailbox and nothing more", () => {
+      const many = make({ office: true, manyMails: true }).manifest;
+      expect(schemaProblems(many, "MicrosoftTeams")).toEqual([]);
+      expect(many.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "Mailbox.ReadWrite.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
+      expect(extOf(many).runtimes[0]!.actions).toMatchObject([{ id: "openPane", multiselect: true, supportsNoItemContext: true }]);
+      const back = structuredClone(many) as typeof m; (back.authorization as { permissions: { resourceSpecific: { name: string }[] } }).permissions.resourceSpecific[0]!.name = "MailboxItem.Read.User";
+      delete extOf(back).runtimes[0]!.actions[0]!.multiselect; delete extOf(back).runtimes[0]!.actions[0]!.supportsNoItemContext;
+      expect(back).toEqual(m);
+    });
+  });
   it("the page says what the code does", () => {
     const page = readFileSync("infra/azure/services/teams.md", "utf8");
     expect(page).toContain(`${TIE_DAYS} days, then the passkey again`);
     expect(page).toContain("scripts/teams-package.ts --host");
-    for (const text of [page, readFileSync("integrations/teams/README.md", "utf8"), readFileSync("integrations/teams/nl.json", "utf8"), JSON.stringify(make().manifest), JSON.stringify(make({ outlook: true }).manifest), readFileSync("integrations/teams/outlook.nl.json", "utf8")]) expect(text).not.toMatch(/\bcertified\b|\bpartner\b|\bbank(?:ing)? app\b/i);
+    for (const text of [page, readFileSync("integrations/teams/README.md", "utf8"), readFileSync("integrations/teams/nl.json", "utf8"), JSON.stringify(make().manifest), JSON.stringify(make({ outlook: true }).manifest), readFileSync("integrations/teams/outlook.nl.json", "utf8"), JSON.stringify(make({ office: true }).manifest), readFileSync("integrations/teams/office.nl.json", "utf8")]) expect(text).not.toMatch(/\bcertified\b|\bpartner\b|\bbank(?:ing)? app\b/i);
   });
 });
