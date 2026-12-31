@@ -23,6 +23,9 @@ const ms = await new FakeTeams().init(), t = await withTeams(c, ms), A = await c
 const GOOD = ["bank_on_file", "known_supplier", "amounts_add_up", "not_paid_before", "no_hidden_text"];
 /** What the engine wrote in its log when it checked a document. */
 const checked = (doc: string, passed: string[]) => audit(c, A.id, "ap.checks", doc, { doc_sha256: doc, passed, failed: [], noted: [] });
+/** What the engine says of the one payment a person signed (src/policy/signedNote.ts). The hash is made up, and the note says it is test money. */
+const NOTE = { proposal_id: "P-AP-1007", amount: "245.90", currency: "EUR", payee: "Drukkerij De Kroon", invoice_no: "DK-2026-0940", due: "2026-11-05", account_ending: "4321", signatures: ["passkey"], signed_at: "2026-11-04T08:20:00Z", terms_sha256: "acde87220df4".padEnd(64, "5b1e07c93a4d26f8"), test_money: true };
+(c.env as { engine: unknown }).engine = () => ({ proposal: async (id: string) => ({ signed_note: id === "P-AP-1007" ? NOTE : null }) });
 async function rows(): Promise<void> {
   const read = (subtotal: string, tax: string, more: object = {}) => ({ issue_date: "2026-10-26", subtotal, tax, iban: "…4321", ...more });
   await invoice(c, A.id, "AP-1001", { due: "2026-11-09", doc: "d1", reading: read("1100.00", "209.00", { invoice_no: "BTX-2026-21" }), more: { read_by: "parser" } });
@@ -66,8 +69,8 @@ const SEEN = String.raw`(() => {
   return { wide: all.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5).map((e) => e.tagName + "." + e.className), scroll: root.scrollWidth - root.clientWidth, faint: own.filter((e) => ratio(e) < 4.5).map((e) => e.textContent.slice(0, 40) + " " + ratio(e).toFixed(2)),
     small: [...document.querySelectorAll("main a, main button")].filter((e) => e.checkVisibility()).filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.innerText.slice(0, 30)), imgs: document.querySelectorAll("img").length, theme: root.dataset.theme, lang: root.lang, text: document.body.innerText, links: [...document.querySelectorAll("main a")].map((a) => a.href) };
 })()`;
-/** The size of the amount, of the next largest words, and of the smallest. */
-const SIZES = String.raw`(() => { const px = (e) => parseFloat(getComputedStyle(e).fontSize), big = document.querySelector("h2.am"), all = [...document.querySelectorAll("main *")].filter((e) => e !== big && e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map(px); return { big: px(big), next: Math.max(...all), least: Math.min(...all) }; })()`;
+/** The size of the amount, of the next largest words beside the same amount on the paper, and of the smallest. */
+const SIZES = String.raw`(() => { const px = (e) => parseFloat(getComputedStyle(e).fontSize), big = document.querySelector(".of-wait b, h2.am"), all = [...document.querySelectorAll("main *")].filter((e) => e !== big && !e.closest(".of-pt b") && e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map(px); return !big ? null : { big: px(big), next: Math.max(...all), least: Math.min(...all) }; })()`;
 interface View { width: number; height: number; theme?: "default" | "dark" | "contrast"; lang?: "nl" | "en"; phone?: boolean; token?: string; bare?: boolean; /** The invoice pressed before the page is looked at. */ one?: string; /** Another program than Teams that shows it. */ host?: string; then?: (page: import("playwright").Page, tab: import("playwright").Frame) => Promise<void> }
 async function look(name: string, o: View): Promise<void> {
   const theme = o.theme ?? "default", at = o.host ?? HOST, errors: string[] = [], asked: string[] = [];
@@ -93,12 +96,13 @@ async function look(name: string, o: View): Promise<void> {
   await tab.evaluate(() => document.fonts.ready);
   if (o.one) {
     const at = tab.locator(`.row[data-id="${o.one}"]`);
+    if (!(await at.isVisible())) await tab.locator("summary").click();
     await at.click();
     await tab.waitForFunction(() => !!document.querySelector(".one .of-pi"), undefined, { timeout: 15_000 });
     const lit = await tab.evaluate(() => [...document.querySelectorAll<HTMLElement>("[aria-current=true]")].map((e) => e.dataset.id));
     ok(lit.join() === o.one, `${name}: one row is the chosen one`, lit.join());
-    const sizes = await tab.evaluate(SIZES) as { big: number; next: number; least: number };
-    ok(sizes.big >= sizes.next * 1.15 && sizes.least >= 14.5, `${name}: the amount is the largest thing, and nothing is small`, JSON.stringify(sizes));
+    const sizes = await tab.evaluate(SIZES) as { big: number; next: number; least: number } | null;
+    if (sizes) ok(sizes.big >= sizes.next * 1.15 && sizes.least >= 14.5, `${name}: the amount is the largest thing, and nothing is small`, JSON.stringify(sizes));
   }
   const seen = await tab.evaluate(SEEN) as Seen;
   ok(!seen.wide.length && seen.scroll <= 0, `${name}: nothing is wider than the frame`, seen.wide.slice(0, 4).join(" "));
@@ -108,6 +112,7 @@ async function look(name: string, o: View): Promise<void> {
   if (!o.bare) ok(seen.theme === theme && seen.lang === (o.lang ?? "nl"), `${name}: Teams' own colours and language`, `${seen.theme} ${seen.lang}`);
   ok(!seen.imgs && !/evil\.example|\u202e/.test(seen.text) && seen.links.every((l) => l.startsWith(`${ORIGIN}/`)), `${name}: words from outside are words, and every link is Purser's`);
   ok(asked.every((a) => [at, ORIGIN, "https://res.cdn.office.net"].includes(new URL(a).origin)), `${name}: nobody else is asked`, asked.join(" "));
+  if (await tab.locator(".of-note").count()) await tab.waitForTimeout(1_500);
   if (pictures) await page.screenshot({ path: join(pictures, `${name}.png`) });
   if (pictures && !o.bare && o.phone) { const h = await tab.evaluate(() => document.documentElement.scrollHeight); await page.setViewportSize({ width: o.width, height: h + 104 }); await page.screenshot({ path: join(pictures, `${name}-whole.png`) }); }
   await o.then?.(page, tab);
@@ -123,8 +128,10 @@ const tied = await tie(c, ms, A);
 if (tied.status !== 201) throw new Error(`the account was not tied: ${JSON.stringify(tied)}`);
 await look("nothing-waits-desktop", { width: 1366, height: 800, token });
 await rows();
+const seals = (tab: import("playwright").Frame) => tab.locator(".of-seal, .of-note").count();
 const opened = (page: import("playwright").Page) => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
 await look("desktop-light", { width: 1366, height: 860, token, one: "AP-1003", then: async (page, tab) => {
+  ok(!(await seals(tab)) && !(await tab.locator(".one .of-band, .one .of-rings, .one .of-wait").count()), "one that is held has no ink, no ring and no seal");
   const says = await tab.locator(".one").innerText();
   ok(/•••• 4417/.test(says) && /•••• 9930/.test(says) && /Nederland/.test(says) && /Litouwen/.test(says), "a changed account: the known one and this one side by side, by their last four");
   ok(await tab.locator(".of-mk.red").innerText() === "•••• 9930", "and the same place marked on the paper");
@@ -139,7 +146,13 @@ await look("desktop-light", { width: 1366, height: 860, token, one: "AP-1003", t
   await tab.waitForFunction(() => document.querySelector(".asof")!.textContent!.includes("11:03"));
   ok(await tab.evaluate(() => (document.activeElement as HTMLElement).className === "of-link" && !!document.querySelector(".one .of-pi")), "Teams' colours change with it, and looking again moves the time and nothing else");
 } });
-await look("desktop-waits", { width: 1366, height: 860, token, one: "AP-1001", then: async (_p, tab) => { ok(await tab.locator(".of-checks li.well").count() === 5 && !(await tab.locator(".of-pair").count()), "one that waits: what was checked, and no reason to stop"); } });
+await look("desktop-waits", { width: 1366, height: 860, token, one: "AP-1001", then: async (_p, tab) => { ok(await tab.locator(".of-checks li.well").count() === 5 && !(await tab.locator(".of-pair").count()) && await tab.locator(".of-band .of-wait b").innerText() === "€\u00a01.309,00" && !(await seals(tab)), "one that waits stands on ink, in empty rings: no seal before a signature"); } });
+await look("desktop-paid", { width: 1366, height: 860, token, one: "AP-1007", then: async (_p, tab) => {
+  await tab.waitForFunction(() => [...document.querySelectorAll<HTMLCanvasElement>(".of-note canvas")].some((x) => x.width > 600));
+  ok(await seals(tab) === 1 && /Getekend met een passkey, 4 november, 09:20\./.test(await tab.locator(".nt").innerText()), "one that was signed shows its note, and says so in the page's language");
+} });
+await look("desktop-paid-dark-en", { width: 1366, height: 860, token, theme: "dark", lang: "en", one: "AP-1007" });
+await look("desktop-waits-dark-en", { width: 1366, height: 860, token, theme: "dark", lang: "en", one: "AP-1002" });
 await look("desktop-sum", { width: 1366, height: 860, token, lang: "en", one: "AP-1009", then: async (_p, tab) => { const x = await tab.locator(".of-pair").innerText(); ok(/1,331\.00/.test(x) && /1,431\.00/.test(x) && /100\.00 too much/.test(x), "a sum that is wrong: both sums and what they differ"); } });
 await look("desktop-copy", { width: 1366, height: 860, theme: "dark", token, one: "AP-1010", then: async (_p, tab) => { const x = await tab.locator(".of-pair").innerText(); ok(/DK-2026-0940/.test(x) && /DK 2026 \/ 0940/.test(x) && /Eerder betaald/.test(x), "a possible copy: the other invoice beside it, and that it was paid", x); } });
 await look("desktop-words", { width: 1366, height: 860, theme: "dark", lang: "en", token, one: "AP-1004", then: async (_p, tab) => { const x = await tab.locator(".of-quote").innerText(); ok(/this invoice is approved/.test(x) && !/NL91|https?:|<b>/.test(x) && !(await tab.locator(".of-quote a, .of-quote b").count()), "hidden orders: the sentence as quoted text, without its account or its link", x); } });
@@ -162,6 +175,8 @@ await look("phone-held", { width: 390, height: 844, phone: true, token, one: "AP
   await page.waitForFunction(() => (window as unknown as { left: number }).left === 1);
   ok(true, "and on the list Teams' back leaves the tab, as anywhere in Teams");
 } });
+await look("phone-paid", { width: 390, height: 844, phone: true, token, one: "AP-1007" });
+await look("phone-waits", { width: 390, height: 844, phone: true, token, one: "AP-1001" });
 await look("phone-dark-en", { width: 390, height: 844, phone: true, theme: "dark", lang: "en", token, one: "AP-1001" });
 await look("phone-words-small", { width: 320, height: 640, phone: true, theme: "dark", token, one: "AP-1004" });
 await look("phone-contrast-small", { width: 320, height: 640, phone: true, theme: "contrast", token, one: "AP-1010" });

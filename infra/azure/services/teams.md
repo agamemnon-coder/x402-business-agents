@@ -50,6 +50,8 @@ On a wide window the list stands at the left and the chosen invoice beside it; o
 | A changed account | The known one beside the one on this invoice: the last four characters and the country of each. A name that only looks like a supplier's: both names |
 | A sum that is wrong | What it adds up to beside what the invoice asks, in whole cents |
 | A possible copy | The other invoice's number, amount, date and whether it was paid. Only one of the same company |
+| What waits for you | On ink, the amount in empty rings under a pen: nobody signed it. The rings are the same for every payment |
+| A signed or paid one | The note the signature left, with its seal, drawn from the hash of exactly the terms that were signed (`src/policy/signedNote.ts`, what the payment's page in Purser shows). Purser asks the engine for it only where the payment is signed or paid; one that Purser paid alone within the limit has none, and one that is held never has |
 | Hidden orders | The sentence that was found, as quoted text: without markup, link or whole account number, 180 characters at most |
 
 Who asks for an invoice of another company, for one that is not there, or with something that is no number of an invoice gets the same answer: there is no such invoice.
