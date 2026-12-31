@@ -10,7 +10,7 @@ import { PALETTE } from "./consoleLook.js";
 
 export const ASK_WORDS = {
   en: {
-    h: "Ask the supplier", much: "The amounts do not add up: {amt} too much.", little: "The amounts do not add up: {amt} too little.", sums: "The amounts do not add up.", look: "Look at the invoice first: did Purser read it right?",
+    h: "Ask the supplier", lead_wait: "You asked the supplier for a new one. Wait for that. This one is not paid.", lead_came: "A new invoice came in. Compare the two.", much: "The amounts do not add up: {amt} too much.", little: "The amounts do not add up: {amt} too little.", sums: "The amounts do not add up.", look: "Look at the invoice first: did Purser read it right?",
     lang: "Language of the mail", open: "Open in my mail", copy: "Copy", body: "The mail", did: "I asked it", own: "Purser sends nothing. You send this mail, from your own address.",
     on: "Asked on {day} by {name}.", on2: "Asked for the second time on {day} by {name}.", someone: "someone who is no longer here", from: "Ask again from {day}.", wait2: "No answer by {day}? Then call.",
     again: "No answer yet. This is a shorter second mail.", call: "Asked twice, no answer. Call the supplier.", call_go: "To the supplier", shut: "Close this question", closed: "This question is closed.",
@@ -20,7 +20,7 @@ export const ASK_WORDS = {
     e_not_askable: "There is nothing to ask about this invoice any more.", e_already_asked: "This was asked already.", e_after_second: "This was asked twice already. Call the supplier.", e_not_open: "This question is closed already.",
   },
   nl: {
-    h: "Vraag het de leverancier", much: "De bedragen kloppen niet: {amt} te veel.", little: "De bedragen kloppen niet: {amt} te weinig.", sums: "De bedragen kloppen niet.", look: "Kijk eerst op de factuur: heeft Purser het goed gelezen?",
+    h: "Vraag het de leverancier", lead_wait: "Je vroeg de leverancier om een nieuwe. Wacht daarop. Deze wordt niet betaald.", lead_came: "Er kwam een nieuwe factuur binnen. Vergelijk de twee.", much: "De bedragen kloppen niet: {amt} te veel.", little: "De bedragen kloppen niet: {amt} te weinig.", sums: "De bedragen kloppen niet.", look: "Kijk eerst op de factuur: heeft Purser het goed gelezen?",
     lang: "Taal van de mail", open: "Openen in mijn mail", copy: "Kopieer", body: "De mail", did: "Ik heb het gevraagd", own: "Purser stuurt niets. Jij stuurt de mail, vanuit je eigen adres.",
     on: "Gevraagd op {day} door {name}.", on2: "Voor de tweede keer gevraagd op {day} door {name}.", someone: "iemand die hier niet meer is", from: "Vraag het opnieuw vanaf {day}.", wait2: "Op {day} nog geen antwoord? Bel dan.",
     again: "Nog geen antwoord. Dit is een kortere tweede mail.", call: "Twee keer gevraagd, geen antwoord. Bel de leverancier.", call_go: "Naar de leverancier", shut: "Sluit deze vraag", closed: "Deze vraag is gesloten.",
@@ -54,16 +54,16 @@ function askPart(v,o,lead){
   if(twin)api(askAt(twin.of),{bg:true}).then((Q)=>{if(!(Q.candidates||[]).some((x)=>x.id===v.id))return;const [w,go]=ASK_L[NL?'nl':'en'],a=el('a','',go);a.href='#/invoices/'+encodeURIComponent(twin.of);lead.replaceChildren(w.replace('{id}',twin.of)+' ',a)}).catch(()=>{});
   if(!R.some((r)=>['sum_mismatch','totals_mismatch','missing_fields','corrected'].includes(r.code)))return null;
   const box=el('section','');box.hidden=true;box.id='ask';
-  Promise.all([pwFilm('askView'),api(askAt(v.id))]).then(([f,Q])=>f&&f(v,o,box,Q),()=>{});
+  Promise.all([pwFilm('askView'),api(askAt(v.id))]).then(([f,Q])=>f&&f(v,o,box,Q,lead),()=>{});
   return box}
-async function askView(v,o,box,Q0){const R=v.hold?v.hold.reasons:[];box.className='sq';
+async function askView(v,o,box,Q0,lead){const R=v.hold?v.hold.reasons:[],first=lead.textContent;box.className='sq';
   const err=el('div','sq-err');err.setAttribute('role','status');
   const failed=(e)=>note(answerLost(e)?how('lost'):e.message,'bad');
   const send=async(body,b)=>{b.disabled=true;err.replaceChildren();
-    try{draw(await api(askAt(v.id),{method:'POST',body}));const h=box.querySelector('.sq-h,.sq-end');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
+    try{draw(await api(askAt(v.id),{method:'POST',body}));o.asked();const h=box.querySelector('.sq-h,.sq-end');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
     catch(e){if(e instanceof Expired)return;b.disabled=false;const own=e.status===409&&'e_'+e.code in ASK_W.en;
       ${/* Somebody else pressed it meanwhile: said in the page's words, over the state as it is now. */""}
-      if(own)await api(askAt(v.id)).then(draw,()=>{});err.replaceChildren(own?note(askw('e_'+e.code),'info'):failed(e))}};
+      if(own)await api(askAt(v.id)).then((x)=>{draw(x);o.asked()},()=>{});err.replaceChildren(own?note(askw('e_'+e.code),'info'):failed(e))}};
   function mail(Q){
     let l=NL?'nl':'en';const s=el('p','sq-s'),ta=el('textarea','sq-t');ta.rows=11;ta.setAttribute('aria-label',askw('body'));
     const op=el('a','btn big primary',[ic('mail'),askw('open')]),cp=btn(askw('copy'),'big','copy'),did=btn(askw('did'),'big','check'),to=()=>{op.href='mailto:?subject='+encodeURIComponent(Q.draft[l].subject)+'&body='+encodeURIComponent(ta.value)};
@@ -94,6 +94,8 @@ async function askView(v,o,box,Q0){const R=v.hold?v.hold.reasons:[];box.classNam
       [el('div','sq-two',[side('old',v,askPoints(x.points.map((p)=>({code:p.code,fits:false})))),side('now',x,askPoints(x.points))]),foot])}
   function draw(Q){
     const last=Q.asked[Q.asked.length-1],live=last&&!last.closed_at,k=[];
+    ${/* "What you do now" above it: not to ask for a new one, once that was done. */""}
+    lead.textContent=!live?first:Q.candidates.length?askw('lead_came'):Q.turn==='supplier'?askw('lead_wait'):first;
     if(last&&!live)k.push(el('p','sq-own sq-end',askw('closed')));
     else if(live){const n=last.n===2,told=askw(n?'on2':'on',{day:askDay(last.asked_at),name:last.asked_by_name||askw('someone')}),call=n&&last.due,came=Q.candidates.length,over=!n&&!Q.draft&&Q.turn==='person';
       const head=came?[el('p','sq-own',told)]:[el('h3','sq-h',last.due?askw(n?'call':over?'none':'again'):askw(n?'wait2':'from',{day:askDay(last.ask_again_on)})),el('p','sq-own',over?askw('above')+' '+told:told)];

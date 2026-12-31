@@ -384,6 +384,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
   ...BOOK_CODES_NL, ...BOOK_FILES_NL, ...CREDIT_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
+  // A licence invoice for another amount than the contract in code (src/agents/invoice.ts), on the payment day's page and in the log of a batch.
+  ["^the licence fee in code is (EUR [\\d.,]+); this invoice from (.+) asks (EUR [\\d.,]+): a person checks the contract first$", "het contract zegt $1, en deze factuur van $2 vraagt $3: kijk eerst in het contract"],
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.

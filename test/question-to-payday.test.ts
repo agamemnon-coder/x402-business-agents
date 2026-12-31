@@ -263,6 +263,13 @@ describe("the same way, with things going wrong", { timeout: 120_000 }, () => {
     expect((await x.sign(p.id)).json.status).toBe("approved"); await settle(x); await x.agree("paid"); expect(await transfers(x)).toHaveLength(1);
   });
 
+  it("the company's own name on the bill is read the same when it is checked again: no part of it is suddenly called unreadable", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), foot = "noordkade test company Buchhaltung Niederlande.", old = await x.bill("NK-210", "595.00", "2026-12-19", { over: 35, foot });
+    await x.at("2026-12-16T09:00:00Z"); const right = await x.bill("NK-210", "595.00", "2026-12-19", { foot }), codes = async () => (await x.list()).find((i) => i.id === right)!.findings.map((f) => f.code);
+    expect(await codes()).toEqual(["duplicate"]); await x.replace(old, right); expect(await codes()).toEqual(["rejected_before"]);
+    await x.carryOn(right); expect(await codes()).toEqual(["rejected_before", "cleared_by_person"]); expect((await x.payday()).later.concat((await x.payday()).now)).toMatchObject([{ id: right, note: null }]);
+  });
+
   it("a second person presses at the same time: one question, one replacement, one request, one payment", async () => {
     const x = await company("2026-12-14T09:00:00Z", ["owner", "clerk"]), old = await x.bill("NK-208", "595.00", "2026-12-19", { over: 35 }), both = async (f: (who: Who) => Promise<{ status: number; json: Record<string, unknown> }>) => (await Promise.all([f("owner"), f("clerk")]));
     expect((await both((who) => x.ask(old, who))).map((r) => r.status).sort()).toEqual([200, 409]); await x.agree("asked");

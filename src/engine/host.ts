@@ -17,7 +17,7 @@ import { openColumn } from "../db/sealedColumns.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
 import { cashCheck, type CashView } from "../ap/cashCheck.js";
-import { ledgerHistory } from "../ap/checks.js";
+import { ledgerHistory, useCompanyName } from "../ap/checks.js";
 import { isOwnBill, ownCheckStands, ownDebit, recheckOwnBills, type OwnDebit } from "../ap/ownBills.js";
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
@@ -905,6 +905,7 @@ export class EngineHost {
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
+    useCompanyName(deps.db, deps.company.name);
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;

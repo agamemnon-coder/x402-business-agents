@@ -349,7 +349,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   ${/* What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page. */""}
   ${/* A credit note is no bill to pay or to hold: one question of its own (./consoleCredit.ts), in place of the ways out of a hold. */""}
   const credit=mine?creditCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread}):null;
-  const ways=mine&&!credit?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread}):null;
+  const ways=mine&&!credit?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread,${/* The question to its supplier was asked or closed: whose turn it is moved, in the column beside it and in the menu. */""}asked:()=>{tellSaid();navCountSoon()}}):null;
   const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
   ${/* Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard). */""}
   const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
