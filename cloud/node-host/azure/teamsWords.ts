@@ -16,22 +16,6 @@ type Says = keyof typeof SAYS;
 export const say = (k: Says): string => SAYS[k][0];
 
 export type Lang = "en" | "nl";
-/** What the server answers the pane beside a mail (./teamsOutlook.ts), English and Dutch. */
-const PANE = {
-  new: ["Purser has it", "Purser heeft hem"],
-  there: ["This one was in Purser already, nothing was added", "Deze stond al in Purser, er is niets toegevoegd"],
-  look: ["What the checks say stands in Purser.", "Wat de controles zeiden, staat in Purser."],
-  role: ["In Purser an owner or whoever handles the invoices hands them in, and a CFO signs. Forward this mail to one of them.", "In Purser levert een eigenaar of wie de facturen doet ze aan, en een CFO tekent. Stuur deze mail door naar een van hen."],
-  not_invoice: ["Purser cannot read this as an invoice, so nothing was taken in. It takes a PDF, or an e-invoice as XML.", "Purser kan dit niet als factuur lezen, dus er is niets ingelezen. Het neemt een pdf aan, of een e-factuur als XML."],
-  large: ["This file is larger than 15 MB. Nothing was taken in.", "Dit bestand is groter dan 15 MB. Er is niets ingelezen."],
-  quota: ["Your company's invoices for this month are used, so nothing was taken in. Purser says when the count starts again.", "De facturen van je bedrijf voor deze maand zijn op, dus er is niets ingelezen. In Purser staat wanneer de telling opnieuw begint."],
-  full: ["There is no room for more files, so nothing was taken in. Look in Purser what to do.", "Er is geen ruimte voor meer bestanden, dus er is niets ingelezen. Kijk in Purser wat je kunt doen."],
-  no_more: ["Purser takes in no invoice for your company now. Purser itself says why.", "Purser neemt nu geen factuur aan voor je bedrijf. In Purser zelf staat waarom."],
-  busy: ["That were many files in one minute. Wait a minute and send this one again.", "Dat waren veel bestanden in één minuut. Wacht een minuut en stuur deze opnieuw."],
-} as const satisfies Record<string, readonly [string, string]>;
-export type PaneWord = keyof typeof PANE;
-export const paneSay = (l: Lang, k: PaneWord): string => PANE[k][l === "nl" ? 1 : 0];
-
 export const ROWS = {
   en: {
     waits: "Waits for your passkey", waits_other: "Waits for someone else", waits_second: "Waits for a second person", ready: "Ready to pay", stopped: "Stopped", signed: "Signed", alone: "On its way", paid: "Paid", ended: "Not paid",

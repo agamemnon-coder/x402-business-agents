@@ -34,6 +34,7 @@ export const FINDING_LINES: Record<string, Words> = {
   released_file: w("a person let this file in after the file check stopped it", "iemand liet dit bestand binnen nadat de bestandscontrole het tegenhield"),
   sender_unverified: w("the e-mail could not be shown to come from the supplier", "het is niet zeker dat de e-mail van de leverancier komt"),
   came_by_flow: w("it came in through a flow, so nobody saw who sent it", "hij kwam binnen via een flow, dus niemand zag wie hem stuurde"),
+  came_unseen: w("it was handed in without a look at who sent it", "hij is binnengezet zonder te kijken wie hem stuurde"),
   unusual_for_supplier: p("this supplier numbers its bills in another way", "deze leverancier nummert zijn rekeningen anders"),
   unusual_amount: p("the amount is much higher than this supplier's other bills", "het bedrag is veel hoger dan op andere rekeningen van deze leverancier"),
   sum_mismatch: p("the net amount and the VAT do not add up to the total", "het bedrag zonder btw en de btw zijn samen niet het totaal"),

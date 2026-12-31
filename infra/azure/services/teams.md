@@ -1,11 +1,11 @@
-# Microsoft Teams, Outlook and Microsoft 365: what waits for me, and an invoice in from a mail
+# Microsoft Teams, Outlook, Word, Excel and PowerPoint: what waits for me, and invoices in with one press
 
 One app of Purser's own for the owner or CFO of a small company: a tab with what waits and what is held, and each invoice as paper with what was checked,
-in Teams, in Outlook and in the Microsoft 365 app; one message in Teams per payment that is kept up to date; and a pane beside a mail in Outlook that sends its invoice to Purser. **Nothing in it approves or
+in Teams, in Outlook and in the Microsoft 365 app; one message in Teams per payment that is kept up to date; and a pane in Outlook, Word, Excel and PowerPoint that hands invoices in, one or a whole pile. **Nothing in it approves or
 pays.** Every invoice and every message has one link to the invoice in Purser, in the person's own browser, where the passkey signs. Code:
 `cloud/node-host/azure/teams*.ts`; the app's files: [integrations/teams](../../../integrations/teams/README.md). Test money and made-up invoices only.
 
-**Nothing here was run against a real Teams, Outlook, Entra or Azure.** It was built from Microsoft's pages, read on 29 and 30 December 2026, and tested
+**Nothing here was run against a real Teams, Outlook, Word, Excel, PowerPoint, Entra or Azure.** It was built from Microsoft's pages, read on 29, 30 and 31 December 2026, and tested
 against a stand-in (`test/support/fakeTeams.ts`). The first run in a tenant of Purser's own decides what has to change.
 
 ## The design: how a person is known in the tab
@@ -27,7 +27,7 @@ the owner's payments in their own Teams. Here there is nothing to send.
 | Who can tie | An owner or a CFO, signed in with a passkey, after a fresh passkey check. Never a key, an agent, or a sign-in with Google or Microsoft |
 | What the tab's token must show | Signed by this directory's keys (RS256), for this application, version 2.0, the scope `access_as_user`, asked for by Teams, Outlook or Microsoft 365 itself (the seven client ids of step 3), not expired, and issued in the last two hours |
 | What it may read | Two answers. The list: supplier, amount, due date, what the checks said and the state, for payments that are open or were paid in the last seven days. And one invoice of the company at a time, when the person presses it: what Purser read of it (number, dates, amounts, the last four of the account), what the checks said and why it is held. It is what the same person reads on that invoice's page in Purser, and less: no PDF, note, VAT number, whole account number or name of a person ([below](#one-invoice-in-the-tab)) |
-| What it may do | In the tab nothing: there are two routes for it, both a GET. Out of Outlook it also hands in a file ([below](#the-pane-beside-a-mail-in-outlook)). The rest of Purser takes no Microsoft token |
+| What it may do | In the tab nothing: there are two routes for it, both a GET. Out of Outlook, Word, Excel and PowerPoint it also hands in a file ([below](#the-pane-beside-a-mail-and-in-word-excel-and-powerpoint)). The rest of Purser takes no Microsoft token |
 | For how long | A token: two hours at most. The tie: 90 days, then the passkey again. Tying the same account again before the end goes on as it was: the messages stay on, with the same hours, and those that were sent are kept up to date. With another account all of that is forgotten in the same step |
 | How it is taken back | "Untie" in Purser, by the person or by any owner, without a passkey. It also ends when the person is removed, deactivated or no longer owner or CFO, and when the company closes. Each read looks at this first, so it works at once |
 | Who hears of it | Every owner, when an account is tied and when it is untied. When it ends by its 90 days: the owners and the CFO. All three are in the security log |
@@ -61,41 +61,102 @@ Who asks for an invoice of another company, for one that is not there, or with s
 A personal tab with a manifest of version 1.13 or later opens there too, out of the package that is in Teams
 ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/m365-apps/extend-m365-teams-personal-tab), 3 November 2026). Two things had to be let in, each exactly as that page names it:
 
-- **Who may ask for the token**: the client ids of step 3. Purser refuses every other one, those of Word and Excel in a browser too.
+- **Who may ask for the token**: the client ids of step 3. Purser refuses every other one here, that of Word and Excel in a browser too: it opens the pane, and not this list.
 - **Who may show the page in a frame**: `*.cloud.microsoft`; Teams: `teams.microsoft.com`, `*.teams.microsoft.com`; Microsoft 365: `*.microsoft365.com`, `*.office.com`; Outlook: `outlook.office.com`,
   `outlook.office365.com` and Microsoft's own two for trying things, `outlook-sdf.office.com` and `outlook-sdf.office365.com`.
 
 It is the same page with the same answers: what is refused in Teams is refused there. The messages stay in Teams.
 
-## The pane beside a mail in Outlook
+## The pane beside a mail, and in Word, Excel and PowerPoint
 
-The person opens a mail and presses **Send to Purser**. The pane lists the PDFs and e-invoices (XML) of that one mail; a press sends one of them; then it says in a sentence or two what the checks say, with a link to the
-invoice in Purser. Code: `teamsOutlook.ts` (what it may do) and `teamsPane.ts` (the page).
+One button, **To Purser** ("Naar Purser"), in four programs. In Outlook it stands beside a mail, in Word, Excel and PowerPoint on the ribbon. Code: `teamsOutlook.ts` (what it may do), `officeAnswer.ts` (what it is told),
+`teamsPane.ts` and `officePaneJs.ts` (the page).
+
+- **One paper.** In Word, Excel and PowerPoint the document that is open becomes a PDF and goes in. In Outlook the invoice of the open mail does.
+- **A pile.** Drop as many files as you like on the pane, or whole mails, or choose them. They go in one after the other: the pile gets smaller, and each lands under ready, waits for you, stopped or no invoice.
+- **The answer.** What Purser does while it does it, from the engine's own events and nothing else; then the verdict, the amount, the supplier, the checks, and what does not fit side by side: the account Purser knows and
+  this one by their last four, the two sums, or the sentence that wanted to steer an AI, as quoted text.
 
 | Question | Answer |
 |---|---|
-| What it asks of Outlook | `MailboxItem.Read.User`, "read item": the mail that is open and no other ([levels](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/understanding-outlook-add-in-permissions), 25 February 2026). There is no narrower one that gives an attachment ([page](https://learn.microsoft.com/en-us/javascript/api/outlook/office.messageread)). Purser's page reads the list of attachments and the one file that is pressed, not the text, the subject or the sender. It asks nothing of Microsoft Graph |
+| What it asks of the program | Outlook: `MailboxItem.Read.User`, "read item", the mail that is open and no other ([levels](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/understanding-outlook-add-in-permissions), 25 February 2026). The others: `Document.ReadWrite.User`, the document that is open. Microsoft asks for write there also from a pane that only reads ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)). Nothing of Microsoft Graph |
 | Who is it | The tie the tab has. Without one the pane says how to tie, and sends nothing |
 | Who may send | Who may hand in an invoice in Purser itself: an owner. A CFO signs and does not hand in, and is told so. An AP clerk hands in there, but cannot tie an account |
-| Which token | One that Outlook asked for, on a desktop or in a browser. A token out of Teams or Microsoft 365 opens the list and not this |
+| Which token | One that Outlook, Word, Excel or PowerPoint asked for. A token out of Teams or Microsoft 365 opens the list and not this |
 | What it goes through | The upload of the console, whole: the agreement, or the list of made-up companies on Azure (`PURSER_AZURE_MADE_UP_COMPANIES`); the month's number and the room; 15 MB; the malware scan; every check. The same refusal, with the same code |
-| What is not the same | An owner's tick that Purser may read uploads in the portal (`own-read`) does not count here: it asks for a person who signed in with a passkey, and this one signed in at Microsoft |
+| What is not the same | An owner's tick that Purser may read uploads in the portal (`own-read`) does not count here: it asks for a person who signed in with a passkey, and this one signed in at Microsoft. And [who looked at the sender](#who-looked-at-the-sender) |
+| How many | 20 files a minute and 300 a day for one person, 40 and 600 for one company, three at once. The pane waits as long as Purser says and goes on by itself |
 | The same file twice | The invoice that is there, never a second one: a file is known by its contents, whatever its name, its mail or the way it came. That also holds when the month's number is used |
-| What it can never do | Approve, sign, pay, propose, or change a setting. The person it hands in for holds two rights there, to read and to hand in |
+| When the line breaks, or the pane is closed | A paper leaves the pile only on an answer. No answer: the same paper again, twice; then the pile stops and names what still has to go. The names stay on the device for a day, so a pane that is opened again says them too. The files themselves are not kept |
+| What it can never do | Approve, sign, pay, propose, end a hold, or change a setting. The person it hands in for holds two rights there, to read and to hand in |
 
-**Words from the mail are data.** A file's name is shown as text. It is stored without hidden characters and with the ending of what the file is by its first bytes, so a name makes no mail and no other kind of file of it. Pictures in the text of a
+**A document that is made into a PDF twice is two files.** Word, Excel and PowerPoint write another file each time. Sent again, the check on its number stops the second as a copy of the first; nothing is paid twice.
+
+**Words from a mail or a file are data.** A file's name is shown as text. It is stored without hidden characters and with the ending of what the file is by its first bytes. Pictures in the text of a
 mail, mails in a mail and links to a file elsewhere are not offered, and are refused when they are sent all the same.
 
-**How the person is known.** Outlook gives the pane a token for the same registration as the tab's ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/register-sso-add-in-aad-v2), 24 July 2026). Microsoft calls this way
-"legacy" since it has a newer one, nested app authentication ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in), 9 December 2026). That one needs a large library of Microsoft's in the pane and a second kind of
-sign-in on the registration, and then this application asks for its own token, so its id says nothing any more about where the person is. The older one is listed for both Outlooks on Windows
-([page](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/common/identity-api-requirement-sets), 22 October 2025), and Microsoft's page of the registration names Outlook in a browser for it. When Microsoft ends it, the pane says that Outlook did not say who you are, and the rest goes on.
+### Who looked at the sender
 
-**Where it runs**: Outlook in a browser, the new Outlook on Windows, and the classic one with a Microsoft 365 subscription. Not on a Mac or a phone, and not for a mailbox on a server of one's own: an app with this kind of manifest does not
-install there ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/unified-manifest-overview#client-and-platform-support), 23 December 2026). The tab does open on a phone.
+An invoice that comes in through the mailbox is held when its sender did not pass ([m365.md](m365.md)). Whoever presses once on sixty mails did not look at sixty senders either. So:
+
+| What was handed in | What it does |
+|---|---|
+| The document that is open in Word, Excel or PowerPoint; one file chosen there | An upload like any other. The person has it in front of them |
+| The invoice of the open mail, and that mail's own headers say that its sender passed SPF, DKIM and DMARC for the address it names | The same |
+| The open mail's headers say that it did not pass | Held for its sender: `sender_unverified`, as in the mailbox |
+| The open mail's headers say nothing | Held until a person looked: `came_unseen` |
+| More than one at once; anything dropped on Outlook's pane or taken out of a mail that was dropped; more than six in a minute | Held until a person looked: `came_unseen`. And for its sender too, where the headers say so |
+
+The headers come from the person's own computer. So what they say can add a hold and lift none: a pass only means that nothing is added. The server decides, and what is left out counts as "nobody looked". A held invoice goes on when an
+owner says in Purser, with the passkey, that they looked. Sent in once more by itself it stays held. The headers are read for this and not kept; of them the verdict in words stays with an invoice that is held for its sender.
+
+### In Excel
+
+Two things more, both of them reading ([officeExcel.ts](../../../cloud/node-host/azure/officeExcel.ts), and `officeExcelJs.ts` for what happens in the sheet):
+
+- **"Statement of account?"** lays the sheet that is open beside the books, with the comparison Purser has for a supplier's statement ([statement.md](../../../docs/statement.md)). The pane sends the cells as they are shown, 1,000 rows of 40 columns at most; code reads them, no
+  model; nothing of the sheet is filed or kept. The sheet has to call itself a statement and name the supplier as Purser knows it. The answer stands in the pane. **"Mark it in my sheet"** writes one column right of the list, with a word and a colour for each line, only where that column is empty.
+  "Take it away again" clears those cells, and only those that still hold what was put there. After the pane is closed the column is the person's to delete.
+- **"What is open?"** sets the open invoices as a table of Excel's own at the cell the person is in, only where all cells are empty: supplier, amount, currency, due date, state, what to know and a link to the invoice in Purser. The same payments and words as the tab, no account number. Pressed again it brings
+  that table up to date where it stands. It is a picture of that moment: Excel asks Purser nothing by itself.
+
+A supplier's words are set as text, in cells that were made text first, with Excel's own sign for text before them, so a supplier called `=HYPERLINK(...)` stays a name. Amounts are numbers, days are days.
+
+### In Word and PowerPoint
+
+- **"A letter to a supplier"** (Word) lists what is held and a supplier can answer: another account, a sum that is wrong, a copy. The letter is read first and set at the cursor on a press. Code writes it. It names no account and says that the supplier is called on a number the company already had.
+  There is none for an invoice with orders to an AI, or of a supplier that only looks like one on file: nobody knows who would read it. Purser sends nothing.
+- **"This month on a slide"** (PowerPoint) shows the month so far and adds one slide at the end on a press: what was paid, what was stopped, turned down and is still held, from the same reading as the monthly report in Purser. No supplier or person is on it. The slide is made for a wide page (16:9); a newer PowerPoint tells its own size.
+
+Code: `officeMore.ts` and `officeMoreJs.ts`.
+
+### What works where
+
+From Microsoft's pages, read on 31 December 2026:
+
+| | Browser | Windows | Mac | iPad, phone |
+|---|---|---|---|---|
+| The app installs in Word, Excel, PowerPoint ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/unified-manifest-overview#client-and-platform-support), 23 December 2026) | yes | Microsoft 365, version 2501 (18407.20002) or later | 16.103 (25101427) or later | no |
+| The app installs in Outlook (same page) | yes | the new one, and the classic one from version 2307 (16626.20132), with Microsoft 365 | no | no |
+| The open document as a PDF ([`getFileAsync`](https://learn.microsoft.com/en-us/javascript/api/office/office.document)) | **Excel only.** Word and PowerPoint give no PDF there: the pane says to save one and drop it | all three | all three | - |
+| Who you are ([single sign-on](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/common/identity-api-requirement-sets), 22 October 2025) | Outlook yes; the others only for a file in SharePoint or OneDrive | yes | yes | no |
+| Dropping mails and attachments on the pane ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/drag-drop-items), 26 November 2025) | mails (as .eml) and attachments, no files from the desktop | the new Outlook as in a browser; the classic one: attachments and files, and a mail as .msg, which Purser does not open | - | no |
+
+One manifest holds all four (`mail`, `document`, `workbook`, `presentation` in `extensions.requirements.scopes`), beside the tab and the bot. An older Office on Windows, one that was bought once, Outlook on a Mac and every phone need Microsoft's older
+XML manifest instead; there is none here. Microsoft says that an app an administrator hands out to everybody can also install in older versions ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/concepts/duplicate-legacy-metaos-add-ins), 16 October 2026).
+In Excel the PDF is "the entire document": Microsoft does not say what happens to a sheet that is hidden or has a print area. Microsoft names no largest size for the PDF or for what is dropped; Purser's is 15 MB each.
+
+**Picking mails in the list, up to a hundred, and pressing once** works too, and is off. Microsoft gives a pane the mails that are picked only with `Mailbox.ReadWrite.User` ([page](https://learn.microsoft.com/en-us/javascript/api/outlook/office.mailbox)): to read, change and send every
+mail in the mailbox. With this kind of manifest it works in the classic Outlook on Windows alone ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/item-multi-select), 25 February 2026). Dropping the same mails on the pane asks for no such right, so that is what the package does.
+Whoever wants the other all the same makes it with `bash owner.sh package teams mails` (`--many-mails`), and an administrator agrees to that right. The pane is the same page, and asks for the picked mails' attachments and headers only.
+
+**How the person is known.** The program gives the pane a token for the same registration as the tab's ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/register-sso-add-in-aad-v2), 24 July 2026). Microsoft calls this way
+"legacy" since it has a newer one, nested app authentication, in all four programs ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in), 9 December 2026). That one needs a large library of Microsoft's in the pane and a second kind of
+sign-in on the registration, and then this application asks for its own token, so its id says nothing any more about where the person is. When Microsoft ends the older one, the pane says that the program did not say who you are, and the rest goes on.
 
 **Microsoft's script in the pane is not held by a hash.** `office.js` comes from Microsoft's address only and is renewed there ([page](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/referencing-the-javascript-api-for-office-library-from-its-cdn), 2 December 2026), and it fetches
-its part for each Outlook from beside itself. The pane's policy lets scripts in from that one address, and lets nothing on the page ask anybody but Purser; Microsoft's telemetry is refused by it.
+its part for each program from beside itself. The pane's policy lets scripts in from that one address, and lets nothing on the page ask anybody but Purser; Microsoft's telemetry is refused by it. Word, Excel and PowerPoint in a browser stand at other addresses than Outlook, so
+their page is another one (`/v1/teams/office`) with the very same policy but for who may show it: `*.cloud.microsoft`, `*.officeapps.live.com`, `*.sharepoint.com`, `*.office.com` and `*.microsoft365.com`. Microsoft publishes no list for add-ins there; a frame of another site at one of these shows a page without Office around it, which does nothing.
 
 ## A passkey inside Teams
 
@@ -154,8 +215,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   each says from when it is. After the third the tab and the morning summary have it. The
   summary, the first message and the one before a tie ends are missed rather than sent twice. "Busy" (412, 429) says that it was not taken, and counts for no try.
 - **A message is up to a minute late**, and everybody is looked at one after the other. With many people it takes longer.
-- **An invoice sent in from Outlook is an upload of that person's.** Nothing of its mail comes along: not who sent it, nor whether that was checked. An invoice that comes in through the mailbox is held for its sender ([m365.md](m365.md)); this one is not, as with a PDF
-  a person saves and uploads. The checks on the invoice itself are the same.
+- **What Outlook says of a mail's sender is Outlook's word on that person's computer.** Whoever controls the computer can make it say "passed", as they can save a PDF and upload it in Purser. It lifts no hold, and every check on the
+  invoice itself is the same.
 - **It comes beside the notice in a channel**, where a company has that on (Connections, Alerts): both are sent, and only this one changes.
 - **Someone else's payments are not hidden.** An owner beside a CFO sees what waits for the CFO, as in Purser itself.
 - **Only this directory.** A person of another directory needs the app and the registration there. An Azure Bot for all directories cannot be made any more
@@ -166,16 +227,16 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
 
 **Not known until it ran in a real tenant**: whether the back button of Teams on a phone reaches the tab; whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
-whether the first call to Teams answers with its regional address; whether Entra takes `botid-` in the address with a token of version 2.0. Of Outlook: which client id the new Outlook on Windows
+whether the first call to Teams answers with its regional address; whether Entra takes `botid-` in the address with a token of version 2.0. Of Outlook, Word, Excel and PowerPoint: which client id the new Outlook on Windows
 asks with (Microsoft's list has one for "desktop" and one for "web"; the server's log names the id of a refused one, `teams_token_refused`); whether the sign-in in a browser needs a second script of Microsoft's that the pane's policy refuses; whether one
-package with a bot and the pane installs in both; whether a link opens the person's own browser from each. In June 2026 somebody reported that the new Outlook also asks the address without a path
+package with a tab, a bot and four programs installs in each; what a browser's Outlook gives for a mail that is dropped; at which addresses Word, Excel and PowerPoint show the pane in a browser; whether a link opens the person's own browser from each. In June 2026 somebody reported that the new Outlook also asks the address without a path
 ([question](https://learn.microsoft.com/en-us/answers/questions/5922820/outlook-add-in-manifest-specifies-sub-path-url-but), no answer from Microsoft's pages); Purser refuses a frame there, and keeps doing so.
 
 ## What it costs (looked up on 29 December 2026)
 
 - Azure Bot: the free tier F0. Teams is a standard channel, with unlimited messages at no charge ([prices](https://azure.microsoft.com/en-us/pricing/details/bot-services/)).
 - The tab and single sign-on: nothing. No other service, and no Microsoft Graph call at all.
-- The tab in Outlook and Microsoft 365, and the pane: nothing.
+- The tab in Outlook and Microsoft 365, and the pane in all four programs: nothing.
 - Each person needs Teams with a work account: for the test tenant that is the Microsoft 365 Business Basic of [m365.md](m365.md).
 - Limits: 7 messages a second and 1,800 an hour in one chat, 50 calls a second for the app in one directory ([limits](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit), 11 December 2026).
 
@@ -203,11 +264,12 @@ registration of Microsoft 365 (m365.md) again: this one has no right at all to m
   | `5e3ce6c0-2b1f-4285-8d4b-75ee78787346` | Teams in a browser | the tab |
   | `4765445b-32c6-49b0-83e6-1d93765276ca` | Microsoft 365 in a browser | the tab |
   | `0ec893e0-5785-4de6-99da-4ed124e5296c` | Microsoft 365 on a desktop | the tab |
-  | `d3590ed6-52b3-4102-aeff-aad2292ab01c` | Outlook on a desktop, and Microsoft 365 on a phone (one id) | the tab and the pane |
+  | `d3590ed6-52b3-4102-aeff-aad2292ab01c` | Outlook, Word, Excel and PowerPoint on a desktop, and Microsoft 365 on a phone (one id) | the tab and the pane |
   | `bc59ab01-8403-45c6-8796-ac3ef710b3e3` | Outlook in a browser | the tab and the pane |
   | `27922004-5251-4030-b22d-91ecd9a37ea4` | Outlook on a phone | the tab |
+  | `93d53678-613d-4013-afc1-62e9e444a0a5` | Word, Excel and PowerPoint in a browser | the pane |
 
-  Not `ea5a67f6-b6f3-4338-b240-c655ddc3cc8e`, which Microsoft's page of add-ins offers in their place: it lets every Office program in, Word and Excel too.
+  Not `ea5a67f6-b6f3-4338-b240-c655ddc3cc8e`, which Microsoft's page of add-ins offers in their place: it lets every Office program in, also one that is not on this list.
 - **Manifest**: `requestedAccessTokenVersion` is `2`. Save.
 - **API permissions**: remove `User.Read`. The list is empty.
 
@@ -226,8 +288,8 @@ npx tsx scripts/teams-package.ts --host <server> --client-id <client ID>
 ```
 
 It writes `purser-teams.zip` after checking it against Microsoft's schema of the present manifest (1.31, November 2026), and prints the address for step 3.
-For the tab alone add `--no-messages`; the address then has no `botid-`. **With the pane beside a mail add `--outlook`**; the address stays the same. An app that is there already becomes one with the pane by a higher `--version`;
-an administrator agrees to the new right once. A later version: `--version 1.0.1`, and the same file name.
+The first one has the pane in all four programs. By hand add `--office` for that; `--outlook` is the pane in Outlook alone, and with neither there is the tab and no pane. For the tab alone add `--no-messages`; the address then has no `botid-`.
+An app that is there already gets the pane by a higher `--version`; an administrator agrees to the new rights once. Was the registration made before 31 December 2026: run `bash owner.sh register teams` again, it adds Word, Excel and PowerPoint in a browser. A later version: `--version 1.0.1`, and the same file name.
 
 **7. Into Teams.** For everybody in the tenant: [admin.teams.microsoft.com](https://admin.teams.microsoft.com), **Teams apps**, **Manage apps**, **Upload new app**, the zip. Then **Setup policies** to pin it for the
 owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app** ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload), desktop or browser, not on a phone).
@@ -236,16 +298,21 @@ owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Mana
 you, it says what to do and has one button to try again. Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
 the first message comes at once, or Purser says why not.
 
-**In Outlook and Microsoft 365**: after Teams took the app, look for Purser under **Apps** on the left of each; Microsoft 365 on Android has to be started again first. For the pane open a mail with a made-up invoice: in a browser and in the new Outlook under
-**Apps** above the mail, in the classic one on the ribbon. An add-in that an administrator hands out can take a day to appear.
+**In the other programs.** It is the same app: whoever has it in Teams gets it in the rest, after a few minutes, or a day when an administrator hands it out. Close the program and open it again. Sign in there with your work account.
+
+- **Outlook.** Open a mail with a made-up invoice. In a browser and in the new Outlook: **Apps** above the mail, then **Purser**. In the classic one: **To Purser** on the ribbon. The pin at the top of the pane keeps it open beside the next mail. To throw a pile in, pick the mails in the list and drag them onto the pane.
+- **Word, Excel, PowerPoint.** Open a document. On the tab **Home**, at the right: **To Purser**. Not there? **Home**, **Add-ins**, and choose Purser under the ones of your organisation. In a browser the file has to be in SharePoint or OneDrive.
+- **Microsoft 365** (the app itself): Purser is under **Apps** on the left.
+
+The pane says it when this account is not tied yet (step 8).
 
 **9. Look at it once on each**: desktop, a browser, an iPhone, an Android phone. Press an invoice, press its button and see that it opens your own browser, that you sign there with your passkey,
-and that the message in Teams then says signed, and paid. The same in Outlook (a browser, the new one, the classic one) and in Microsoft 365; send one invoice from a mail, and send it again: it says that it was there. Write down what did not go so; that decides what changes here.
+and that the message in Teams then says signed, and paid. The same in Outlook (a browser, the new one, the classic one) and in Microsoft 365; send one invoice from a mail, and send it again: it says that it was there. Then a document from Word, one from Excel and one from PowerPoint, and a pile of five mails dropped on the pane. Write down what did not go so; that decides what changes here.
 
 ## How to switch it off
 
 - One person: **Untie** in Purser, or an owner does it for them. In Teams the app can be removed as well; Purser then says that Teams cannot reach the person.
 - Only the messages: **Switch messages off**. Tying the same account again does not switch them on or off.
-- Only the pane: upload the package made without `--outlook`, with a higher version, and take the client ids of Outlook off the registration when the tab should not open there either.
+- Only the pane: upload the package made without `--office`, with a higher version, and take the client ids of Outlook off the registration when the tab should not open there either.
 - Everybody: take `teams` out of `AZURE_PARTS` and run `new version`. Its routes and its card are gone, and nothing is asked of Microsoft. To end it at Microsoft too, delete the Azure Bot and
   the registration, and remove the app in the Teams admin centre.

@@ -1,8 +1,10 @@
 // The Teams app's package (integrations/teams/, docs: infra/azure/services/teams.md): one zip with the manifest, its Dutch words and the
 // two icons, for one server and one registration in Entra, checked against Microsoft's own schema before it is written.
-//   npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id> [--version 1.0.1] [--no-messages] [--outlook] [--out purser-teams.zip]
+//   npx tsx scripts/teams-package.ts --host purser.example.com --client-id <application id> [--version 1.0.1] [--no-messages] [--office [--many-mails] | --outlook] [--out purser-teams.zip]
 //   npx tsx scripts/teams-package.ts icons     draws color.png, outline.png and the button's three again from Purser's mark, with the Chromium of this machine
-// --outlook: with the pane beside a mail in Outlook (outlook.json, and its Dutch in outlook.nl.json). The tab opens in Outlook and Microsoft 365 either way.
+// --office: with the pane in Outlook, Word, Excel and PowerPoint (office.json, and its Dutch in office.nl.json). --outlook: the same pane in Outlook alone
+// (outlook.json). The tab opens in Outlook and Microsoft 365 either way. --many-mails: Outlook may also hand over every mail that is picked in the list, up to
+// a hundred. Microsoft gives that only with the right to read and write the whole mailbox, so it is asked for apart (infra/azure/services/teams.md).
 // It asks nothing of Microsoft, holds no secret and sends nothing anywhere. The same input gives the same bytes.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +18,7 @@ const DIR = new URL("../integrations/teams/", import.meta.url);
 const file = (name: string): Buffer => readFileSync(new URL(name, DIR));
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, VERSION = /^(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})$/;
 
-export interface PackageInput { host: string; clientId: string; version?: string; /** The bot that sends the messages; without it the app is the tab alone. */ messages?: boolean; /** The pane beside a mail in Outlook. */ outlook?: boolean }
+export interface PackageInput { host: string; clientId: string; version?: string; /** The bot that sends the messages; without it the app is the tab alone. */ messages?: boolean; /** The pane beside a mail in Outlook, and nothing in the others. */ outlook?: boolean; /** The pane in Outlook, Word, Excel and PowerPoint. */ office?: boolean; /** With it: Outlook hands over the mails that are picked, which takes the right to the whole mailbox. */ manyMails?: boolean }
 
 /** The app's own id in Teams: always the same for one server and registration, so a newer package is an update and no second app. */
 export function appIdOf(host: string, clientId: string): string {
@@ -45,6 +47,13 @@ export function pngOf(b: Uint8Array): { width: number; height: number; alpha: bo
 
 export class PackageRefused extends Error {}
 
+/** The two marks on Outlook's button, and the one right Microsoft asks for with them. */
+function manyMails(m: Record<string, unknown>): void {
+  const { authorization: a, extensions: [e] } = m as unknown as { authorization: { permissions: { resourceSpecific: { name: string }[] } }; extensions: [{ runtimes: { actions: Record<string, unknown>[] }[] }] };
+  a.permissions.resourceSpecific.find((p) => p.name === "MailboxItem.Read.User")!.name = "Mailbox.ReadWrite.User";
+  Object.assign(e.runtimes[0]!.actions[0]!, { multiselect: true, supportsNoItemContext: true });
+}
+
 export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<string, unknown>; appId: string; resource: string } {
   const host = i.host.trim(), clientId = i.clientId.trim().toLowerCase(), version = i.version ?? "1.0.0", messages = i.messages ?? true;
   if (!HOST.test(host)) throw new PackageRefused("the host is a name like purser.example.com, in small letters: no https://, no path, no port");
@@ -58,9 +67,12 @@ export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<s
     if (text.includes("{{")) throw new PackageRefused(`integrations/teams/${name} has a place nothing is filled in for`);
     return JSON.parse(text) as Record<string, unknown>;
   };
-  const manifest = { ...filled("manifest.json"), ...(i.outlook ? filled("outlook.json") : {}), version };
+  if (i.manyMails && !i.office) throw new PackageRefused("--many-mails goes with --office");
+  if (i.office && i.outlook) throw new PackageRefused("--office has Outlook in it: leave --outlook out");
+  const pane = i.office ? "office" : i.outlook ? "outlook" : null, manifest = { ...filled("manifest.json"), ...(pane ? filled(`${pane}.json`) : {}), version };
+  if (i.manyMails) manyMails(manifest);
   if (!messages) delete (manifest as { bots?: unknown }).bots;
-  const nl = { ...filled("nl.json"), ...(i.outlook ? filled("outlook.nl.json") : {}) }, color = file("color.png"), outline = file("outline.png");
+  const nl = { ...filled("nl.json"), ...(pane ? filled(`${pane}.nl.json`) : {}) }, color = file("color.png"), outline = file("outline.png");
   const problems = [...schemaProblems(manifest, "MicrosoftTeams").map((p) => `manifest.json: ${p}`), ...schemaProblems(nl, "MicrosoftTeams.Localization").map((p) => `nl.json: ${p}`)];
   const c = pngOf(color), o = pngOf(outline);
   if (c.width !== 192 || c.height !== 192) problems.push("color.png is not 192 by 192");
@@ -97,9 +109,9 @@ async function drawIcons(): Promise<void> {
 async function main(args: string[]): Promise<void> {
   if (args[0] === "icons") return drawIcons();
   const at = (n: string): string | undefined => { const i = args.indexOf(n); return i < 0 ? undefined : args[i + 1]; };
-  const known = new Set(["--host", "--client-id", "--version", "--out", "--no-messages", "--outlook"]), odd = args.find((a, i) => a.startsWith("--") ? !known.has(a) : !["--host", "--client-id", "--version", "--out"].includes(args[i - 1] ?? ""));
-  if (odd || !at("--host") || !at("--client-id")) throw new PackageRefused(`${odd ? `${odd} is not known here\n` : ""}npx tsx scripts/teams-package.ts --host <name> --client-id <application id> [--version 1.0.1] [--no-messages] [--outlook] [--out purser-teams.zip]`);
-  const version = at("--version"), p = teamsPackage({ host: at("--host")!, clientId: at("--client-id")!, ...(version === undefined ? {} : { version }), messages: !args.includes("--no-messages"), outlook: args.includes("--outlook") }), out = resolve(at("--out") ?? "purser-teams.zip");
+  const known = new Set(["--host", "--client-id", "--version", "--out", "--no-messages", "--outlook", "--office", "--many-mails"]), odd = args.find((a, i) => a.startsWith("--") ? !known.has(a) : !["--host", "--client-id", "--version", "--out"].includes(args[i - 1] ?? ""));
+  if (odd || !at("--host") || !at("--client-id")) throw new PackageRefused(`${odd ? `${odd} is not known here\n` : ""}npx tsx scripts/teams-package.ts --host <name> --client-id <application id> [--version 1.0.1] [--no-messages] [--office [--many-mails] | --outlook] [--out purser-teams.zip]`);
+  const version = at("--version"), p = teamsPackage({ host: at("--host")!, clientId: at("--client-id")!, ...(version === undefined ? {} : { version }), messages: !args.includes("--no-messages"), outlook: args.includes("--outlook"), office: args.includes("--office"), manyMails: args.includes("--many-mails") }), out = resolve(at("--out") ?? "purser-teams.zip");
   writeFileSync(out, p.zip);
   console.log(`${out}: ${p.zip.length} bytes, right by Microsoft's schema (manifest ${String(p.manifest.manifestVersion)}).\nIn Entra, under Expose an API, the Application ID URI has to be exactly:\n  ${p.resource}`);
 }

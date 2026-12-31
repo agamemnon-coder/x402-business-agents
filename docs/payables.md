@@ -208,6 +208,8 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 - **A flow.** A file that a flow in another program hands in ([Power Automate](integrations/power-automate.md)) comes with no
   word about its sender. Its invoice gets the finding `came_by_flow` and waits for a person, whatever else is right with it, on every
   later check, until an owner's passkey ends that hold. The key says that it is a flow; what is sent cannot say otherwise.
+- **A pile out of Office.** One press in Outlook, Word, Excel or PowerPoint can hand in many files, or mails nobody opened
+  ([teams.md](../infra/azure/services/teams.md)). Each of those invoices gets the finding `came_unseen` and waits for a person in the same way.
 - **No result.** Mail the runner pulls from Purser Cloud (`npm run cloud -- mail`) and mail into Purser Cloud's engine
   is held as a fail: Cloudflare writes its results into every message it routes. Elsewhere (a mailbox, a saved .eml)
   a message without a result is checked as before, unless `PURSER_MAIL_AUTH=required` holds those too.

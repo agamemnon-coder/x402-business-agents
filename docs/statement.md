@@ -34,6 +34,8 @@ digit in it is a wrong question to a supplier, and code can prove what it read w
 - `src/statement/draft.ts` writes the question. It holds numbers, days and amounts, and no other word of the statement.
 - `src/statement/ledger.ts` runs it in the company's own engine, each time it is asked, and writes nothing at all.
 - `cloud/src/statement.ts` is the route (`GET /v1/statements/{id}`), `cloud/src/consoleStatement.ts` the page.
+- A statement that is open in Excel is laid beside the books from its own sheet, a row of it a line, with Purser's pane
+  ([teams.md](../infra/azure/services/teams.md#in-excel)). It is the same comparison. Nothing is filed for it, and nothing of the sheet is kept.
 
 ## What it may not do
 
