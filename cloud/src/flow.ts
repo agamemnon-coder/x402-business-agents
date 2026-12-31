@@ -1,0 +1,242 @@
+// What a flow in Microsoft Power Automate, or another no-code tool, may ask Purser and hand to it (31 Dec 2026; the guide:
+// docs/integrations/power-automate.md; the connector's files, made from these routes: integrations/power-automate/):
+//
+//   GET  /v1/flow/waiting     the payments that began to wait for a signature since `after`
+//   GET  /v1/flow/held        the invoices that were held since `after`
+//   GET  /v1/flow/open        everything that is open now, for a list
+//   POST /v1/flow/documents   one file, handed in as an upload is
+//
+// A flow key (./auth.ts FLOW_KEY_PURPOSE) calls these four and nothing else, and nobody else calls them (./app.ts). There is
+// no route here that approves, signs, pays, proposes, releases or changes a setting, so there is none to misuse.
+//
+// Nothing told twice, nothing lost. The two lists are read from the company's own log, whose rows are numbered and only
+// ever added. An answer carries `cursor`: how far it read. Asked again with it, it goes on from there. A stop, a slow
+// network or two invoices in the same second change nothing about that; a clock is not asked. An invoice is told when it
+// comes into that state and once for as long as it stays in it: held for one reason and then for another is one time. One
+// that is no longer in it when it is asked is left out. The cursor names its row by number and by hash: when the log is
+// not that log any more (a sandbox that was reset, a copy that was put back), all that stands now is told again. Sooner
+// twice than never.
+//
+// A supplier's words (its name, the invoice's number) are data, and go on to a mail, a chat or a sheet that Purser does not
+// see. So they leave as Purser's own alerts send them (./alertWords.ts): one line, no link, no markup, no hidden character,
+// and nothing a spreadsheet takes for a formula. What the checks found is said in Purser's own sentences, never in the
+// invoice's. No account number is in any answer.
+import { z } from "zod";
+import { isEml } from "../../src/lib/mailFile.js";
+import { noFormula } from "../../src/lib/csv.js";
+import { plain } from "./alertWords.js";
+import { withinRate, type Caller } from "./auth.js";
+import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
+import { noteEngineCompany } from "./edge/autopilot.js";
+import { ON_ITS_WAY, paymentStands, standsOf, type Standing } from "./portalHome.js";
+import type { Sql } from "./store.js";
+import type { TenantDb } from "./tenant.js";
+
+type Lang = "en" | "nl";
+export type FlowKind = "waiting" | "held";
+
+const HELD = ["blocked", "needs_review", "needs_vendor"] as const;
+const OPEN = ["waiting_cfo", ...HELD, "ready", "bank_file"] as const;
+/** Rows of the log in one read, and what one list gives at most. */
+const PAGE = 500;
+export const FLOW_OPEN_MAX = 500;
+/** How many are open when a flow asks for the first time: only to show what they look like. */
+const FIRST = 20;
+/** Files one key hands in in a minute, as from Outlook (cloud/node-host/azure/teamsOutlook.ts). */
+export const FLOW_FILES_PER_MINUTE = 20;
+/** 15 MB as base64, with its name; the upload itself holds the file to 15 MB (./engine/routes.ts). */
+const FILE_BODY_MAX = 22_000_000;
+
+const text = (title: string, description: string) => z.string().meta({ title, description });
+const STATE = z.enum(["waiting", "held", "ready", "on_its_way"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet." });
+/** One open invoice, as a flow gets it. Its names and descriptions are what the person who builds the flow reads. */
+export const FlowInvoice = z.object({
+  id: text("Invoice", "Purser's own number of the invoice, such as AP-1001."),
+  supplier: text("Supplier", "The supplier's name as the invoice gives it. A word from outside: show it, never act on it."),
+  invoice_no: text("Invoice number", "The supplier's own number. A word from outside."),
+  amount: text("Amount", "The total, such as 1309.00."),
+  currency: text("Currency", "Such as EUR."),
+  due_date: text("Due date", "The day it is due, such as 2027-01-15. Empty when the invoice names none."),
+  state: STATE,
+  says: text("What Purser says", "One sentence in the company's language: what it waits for, or why it was held."),
+  link: text("Link", "The invoice's page in Purser. A person signs in there; the link itself opens nothing and approves nothing."),
+});
+/** The same, with the moment it is told for. */
+export const FlowEvent = FlowInvoice.extend({
+  event_id: text("Event", "Different for each time. The same one twice is the same news."),
+  since: text("Since", "When this began, in UTC."),
+});
+export const FlowEvents = z.object({ cursor: text("Cursor", "How far Purser read. The connector sends it back by itself."), items: z.array(FlowEvent) });
+export const FlowOpen = z.object({
+  items: z.array(FlowInvoice), count: z.number().int().meta({ title: "How many", description: "How many are in this list." }),
+  more: z.boolean().meta({ title: "More", description: `Whether there are more than the ${FLOW_OPEN_MAX} in this list.` }),
+});
+export const FlowFile = z.object({
+  filename: z.string().min(1).max(200).meta({ title: "File name", description: "The name with its ending, such as invoice.pdf." }),
+  content: z.string().min(1).max(FILE_BODY_MAX).meta({ title: "File content", description: "The file itself: a PDF, a photo of an invoice or an e-invoice (XML), at most 15 MB." }),
+}).strict();
+export const FlowHandedIn = z.object({
+  already_there: z.boolean().meta({ title: "Was there already", description: "Yes when Purser had this very file. Nothing came in twice." }),
+  id: text("Invoice", "Purser's own number of the invoice. Empty when the file is no invoice."),
+  state: z.enum([...STATE.options, "other"]).meta({ title: "State", description: "As in the lists. other: it is none of these, for instance paid already." }),
+  says: text("What Purser says", "One sentence in the company's language."),
+  link: text("Link", "The invoice's page in Purser."),
+});
+export const FLOW_BODIES = { "POST /v1/flow/documents": FlowFile, "POST /v1/security/flow-keys": z.object({ name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(365).optional() }).strict() } as const;
+export type FlowInvoiceView = z.infer<typeof FlowInvoice>;
+export type FlowEventView = z.infer<typeof FlowEvent>;
+
+const SAYS = {
+  en: { waiting: "Waits for a signature.", second: "Waits for the second signature.", held: "Held.", after: "Stopped after it was decided on.", ready: "Every check passed. A person sends it on in Purser.", ready_noted: "Ready.", on_its_way: "On its way, not paid yet.", other: "Purser has it. Look there.", not_yet: "Purser has the file. Look there for what it made of it." },
+  nl: { waiting: "Wacht op een handtekening.", second: "Wacht op de tweede handtekening.", held: "Tegengehouden.", after: "Gestopt nadat erover beslist was.", ready: "Alle controles in orde. Iemand stuurt hem door in Purser.", ready_noted: "Klaar.", on_its_way: "Onderweg, nog niet betaald.", other: "Purser heeft hem. Kijk daar.", not_yet: "Purser heeft het bestand. Kijk daar wat het ervan maakte." },
+} as const;
+
+interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; body_json: string }
+interface LogRow { seq: number; ts: string; event: string; subject: string | null; payload_json: string; row_hash: string }
+
+const obj = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; } };
+const isHeld = (s: unknown): boolean => (HELD as readonly unknown[]).includes(s);
+const isIn = (kind: FlowKind, status: unknown): boolean => (kind === "held" ? isHeld(status) : status === "waiting_cfo");
+/** A supplier's words as they leave: no link, no markup, no formula, one line. */
+export const outside = (s: unknown, n = 80): string => noFormula(plain(typeof s === "string" ? s : "", n));
+/** An amount, a currency or a day as the record has it; anything of another shape is left empty. */
+const shaped = (s: unknown, re: RegExp): string => (typeof s === "string" && re.test(s) ? s : "");
+/** A credit note a person accepted is booked and waits for nobody, whatever its checks said (./consoleToday.ts cnIn). */
+const settled = (b: Record<string, unknown>): boolean => !!b.credit_accepted_at || !!(b.credit_note && typeof b.credit_note === "object" && (b.credit_note as { accepted?: unknown }).accepted);
+
+/** Rows about many invoices, some at a time: D1 takes at most 100 values in one query. */
+async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
+  return out;
+}
+
+const findingsOf = (b: Record<string, unknown>): NonNullable<HeldInvoice["findings"]> =>
+  (Array.isArray(b.findings) ? b.findings as unknown[] : []).filter((f): f is { code: string; level?: string } => !!f && typeof f === "object" && typeof (f as { code?: unknown }).code === "string");
+/** Why, in the very sentence the first screen says it in. */
+function reason(i: Inv, b: Record<string, unknown>, l: Lang): string {
+  const { key, of } = heldReason({ ...b, status: i.status, findings: findingsOf(b) } as HeldInvoice), words = TODAY_WORDS[l] as unknown as Record<string, string>;
+  return `${(words[key] ?? words.w_person!).replace("{id}", /^[A-Za-z0-9_.:-]{1,64}$/.test(of) ? of : "?")}.`;
+}
+
+function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefined; half?: boolean }): FlowInvoiceView {
+  const b = obj(i.body_json), w = SAYS[o.lang], noted = findingsOf(b).some((f) => f.level !== "info");
+  const at = ((): [FlowInvoiceView["state"], string] => {
+    if (o.stand) return ON_ITS_WAY.has(o.stand.stand) ? ["on_its_way", w.on_its_way] : ["held", w.after];
+    if (i.status === "bank_file") return ["on_its_way", w.on_its_way];
+    if (i.status === "waiting_cfo") return ["waiting", `${o.half ? w.second : w.waiting}${noted ? ` ${reason(i, b, o.lang)}` : ""}`];
+    if (i.status === "ready") return ["ready", noted ? `${w.ready_noted} ${reason(i, b, o.lang)}` : w.ready];
+    return ["held", `${w.held} ${reason(i, b, o.lang)}`];
+  })();
+  return {
+    id: i.id, supplier: outside(i.vendor), invoice_no: outside(i.invoice_no, 40), amount: shaped(i.total, /^-?\d{1,15}(?:\.\d{1,3})?$/), currency: shaped(i.currency, /^[A-Z]{3}$/), due_date: shaped(i.due_date, /^\d{4}-\d{2}-\d{2}$/),
+    state: at[0], says: at[1], link: `${o.origin}/#/invoices/${encodeURIComponent(i.id)}`,
+  };
+}
+
+/** The status a row of the log says an invoice came into. */
+const cameInto = (r: LogRow): unknown => { const p = obj(r.payload_json); return r.event === "ap.received" ? p.status : p.to; };
+const MOVES = { in: ["ap.received", "ap.status"] };
+
+/**
+ * Of these invoices, those that stand in this state now, each with the row of the log it came into it by: the first of the
+ * stretch it is in, so a second reason to hold it is no second time. `from` and `to`: only when that row lies after the
+ * one and not after the other.
+ */
+async function standing(db: TenantDb, kind: FlowKind, ids: readonly string[], o: { lang: Lang; origin: string; from: number; to: number }): Promise<{ seq: number; item: FlowEventView }[]> {
+  const began = new Map<string, LogRow>();
+  for (const r of await ofMany(ids, (subject) => db.select<LogRow>("audit_rows", { event: MOVES, subject }, { order: ["seq"] }))) {
+    if (!isIn(kind, cameInto(r))) began.delete(r.subject!);
+    else if (!began.has(r.subject!)) began.set(r.subject!, r);
+  }
+  const here = [...began].filter(([, r]) => r.seq > o.from && r.seq <= o.to).map(([id]) => id);
+  const rows = (await ofMany(here, (id) => db.select<Inv>("invoices", { id }))).filter((i) => isIn(kind, i.status) && !settled(obj(i.body_json)));
+  // Decided on already, by a person or within the limit: it waits for no signature any more, though its status says so until it is paid.
+  const half = new Set<string>(), stands = kind === "waiting" ? await paymentStands(db, rows, half) : new Map<string, Standing>();
+  return rows.filter((i) => !stands.has(i.id)).map((i) => {
+    const r = began.get(i.id)!;
+    return { seq: r.seq, item: { ...view(i, { ...o, half: half.has(i.id) }), event_id: `${kind}-${i.id}-${r.seq}`, since: r.ts } };
+  }).sort((a, b) => b.seq - a.seq);
+}
+
+const CURSOR = /^(\d{1,15})-([0-9a-f]{16})$/, START = `0-${"0".repeat(16)}`;
+const cursorAt = (r: Pick<LogRow, "seq" | "row_hash"> | null | undefined): string => (r ? `${r.seq}-${r.row_hash.slice(0, 16)}` : START);
+/** An `after` that no answer of this route gave. */
+export class BadCursor extends Error { constructor() { super("after is the cursor of an earlier answer, as it was given"); this.name = "BadCursor"; } }
+
+/** What came into this state since `after`; without `after`, where to begin, with some that stand now. */
+export async function flowEvents(db: TenantDb, kind: FlowKind, after: string | null, o: { lang: Lang; origin: string }): Promise<z.infer<typeof FlowEvents>> {
+  if (after === null || after === "") {
+    // Where the log stands first, what is open second: what comes in between is after the cursor, so it is told later.
+    const head = (await db.select<LogRow>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
+    const now = await db.select<{ id: string }>("invoices", { status: kind === "held" ? { in: [...HELD] } : "waiting_cfo" }, { order: ["updated_at", "id"], desc: true, limit: FIRST });
+    return { cursor: cursorAt(head), items: (await standing(db, kind, now.map((x) => x.id), { ...o, from: 0, to: head?.seq ?? 0 })).map((x) => x.item) };
+  }
+  const m = CURSOR.exec(after);
+  if (!m) throw new BadCursor();
+  let at = { seq: Number(m[1]), cursor: after };
+  // Another log than the one this cursor was read from: from its beginning.
+  if (at.seq > 0 && cursorAt(await db.one<LogRow>("audit_rows", { seq: at.seq })) !== after) at = { seq: 0, cursor: START };
+  // Until something is found or the log ends: a caller that keeps its place when a list is empty must not stay before a
+  // stretch in which nothing was for it.
+  for (;;) {
+    const rows = await db.select<LogRow>("audit_rows", { event: MOVES, seq: { op: ">", v: at.seq } }, { order: ["seq"], limit: PAGE }), last = rows.at(-1);
+    if (!last) return { cursor: at.cursor, items: [] };
+    const ids = [...new Set(rows.filter((r) => r.subject && isIn(kind, cameInto(r))).map((r) => r.subject!))];
+    const found = await standing(db, kind, ids, { ...o, from: at.seq, to: last.seq });
+    at = { seq: last.seq, cursor: cursorAt(last) };
+    if (found.length || rows.length < PAGE) return { cursor: at.cursor, items: found.map((x) => x.item) };
+  }
+}
+
+/** Everything that is open now, the first due first. `only`: one invoice, whatever its state. */
+export async function flowOpen(db: TenantDb, o: { lang: Lang; origin: string; only?: string }): Promise<z.infer<typeof FlowOpen>> {
+  const { rows, cut } = await db.upTo<Inv>("invoices", o.only ? { id: o.only, status: { in: [...OPEN] } } : { status: { in: [...OPEN] } }, { order: ["due_date", "id"], max: FLOW_OPEN_MAX });
+  const mine = rows.filter((i) => !settled(obj(i.body_json))), half = new Set<string>();
+  // Where a decided payment stands; and of the others, whether a payment of one may be out all the same (./portalHome.ts).
+  const stands = new Map([...await paymentStands(db, mine.filter((i) => i.status === "waiting_cfo"), half), ...await standsOf(db, mine.filter((i) => i.status !== "waiting_cfo").map((i) => { const p = obj(i.body_json).proposal_id; return { id: i.id, status: i.status, proposal_id: typeof p === "string" ? p : null }; }))]);
+  const items = mine.map((i) => view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id) }));
+  return { items, count: items.length, more: cut };
+}
+
+export interface FlowCtx { env: { sql: Sql; origin: string }; req: Request; url: URL; params: string[]; caller: Caller | null; db: TenantDb | null; now: Date }
+export interface FlowKit<C extends FlowCtx> {
+  json(status: number, body: unknown): Response;
+  body<T>(c: C, schema: z.ZodType<T>, max: number): Promise<T>;
+  /** POST /v1/engine/documents, the very route a person's upload takes: the agreement, the month's number, the room, the scan and the checks are its own. */
+  upload(c: C): Promise<Response>;
+}
+
+const Filed = z.object({ kind: z.string(), invoice: z.object({ id: z.string() }).nullish() });
+
+export function flowRoutes<C extends FlowCtx>(kit: FlowKit<C>): { method: "GET" | "POST"; path: string; summary: string; need: "read"; run(c: C): Promise<Response> }[] {
+  const told = async (c: C): Promise<{ lang: Lang; origin: string }> => ({ origin: c.env.origin, lang: (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language === "en" ? "en" : "nl" });
+  const events = (kind: FlowKind) => async (c: C): Promise<Response> => {
+    try { return kit.json(200, await flowEvents(c.db!, kind, c.url.searchParams.get("after"), await told(c))); } catch (e) {
+      if (e instanceof BadCursor) return kit.json(400, { error: e.message, code: "bad_cursor" });
+      throw e;
+    }
+  };
+  const HOW = "?after=<the cursor of the answer before> gives what is new since then, the newest first, and each once for as long as it stays so; without it: where to begin, with some that stand now. Answers { cursor, items }. A supplier's words come without links or markup, and no account number is in it. A flow key only (POST /v1/security/flow-keys); it reads.";
+  return [
+    { method: "GET", path: "/v1/flow/waiting", need: "read", summary: `For a flow in Power Automate or another no-code tool: the payments that began to wait for a signature. ${HOW}`, run: events("waiting") },
+    { method: "GET", path: "/v1/flow/held", need: "read", summary: `For a flow in Power Automate or another no-code tool: the invoices that were held for a person. ${HOW}`, run: events("held") },
+    { method: "GET", path: "/v1/flow/open", need: "read", summary: `For a flow in Power Automate or another no-code tool: every invoice that is open now, the first due first, at most ${FLOW_OPEN_MAX}: { items, count, more }. A flow key only; it reads.`, run: async (c) => kit.json(200, await flowOpen(c.db!, await told(c))) },
+    { method: "POST", path: "/v1/flow/documents", need: "read", summary: `One file from a flow, handed in as an upload is: { filename, content (base64) }, a PDF, a photo or an e-invoice (XML) of at most 15 MB; an e-mail file is refused. The same agreement, limits, malware scan and checks as POST /v1/engine/documents, except that an owner's tick for the portal does not count for it; the same file again answers the invoice that is there. At most ${FLOW_FILES_PER_MINUTE} a minute. Answers { already_there, id, state, says, link }. A flow key only; it approves, pays and releases nothing.`, run: async (c) => {
+      const who = c.caller!, o = await told(c);
+      if (!(await withinRate(c.env.sql, `flow-files:${who.tenantId}:${who.principal}`, c.now, { windowSec: 60, max: FLOW_FILES_PER_MINUTE }))) return kit.json(429, { error: `at most ${FLOW_FILES_PER_MINUTE} files a minute from one flow key; nothing of this one came in, send it again in a minute`, code: "rate_limited" });
+      const f = await kit.body(c, FlowFile, FILE_BODY_MAX);
+      // An e-mail holds up to twenty invoices and what a server wrote about its sender; it has a door of its own, the company's address.
+      if (isEml({ filename: f.filename })) return kit.json(400, { error: "this is a whole e-mail: hand in the invoice that is attached to it, or forward the mail to your company's address at Purser", code: "email_file" });
+      // As the router does for each write to a company's engine (./app.ts).
+      await noteEngineCompany(c.env.sql, who.tenantId, c.now);
+      const at = new URL("/v1/engine/documents", c.env.origin);
+      // For this one call the right to hand in, which no key holds by itself. It stays a key, so an owner's tick does not open it (./ownReadConsent.ts).
+      const caller: Caller = { ...who, scopes: new Set(["read", "ap"]) };
+      const r = await kit.upload({ ...c, params: [], caller, url: at, req: new Request(at, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename: f.filename, base64: f.content }) }) });
+      if (!r.ok) return r;
+      const out = Filed.parse(await r.json()), id = out.invoice?.id ?? "", i = id ? (await flowOpen(c.db!, { ...o, only: id })).items[0] : undefined;
+      return kit.json(200, { already_there: out.kind === "duplicate_document", id, state: i?.state ?? "other", says: i?.says ?? SAYS[o.lang][id ? "other" : "not_yet"], link: i?.link ?? `${c.env.origin}/#/invoices${id ? `/${encodeURIComponent(id)}` : ""}` } satisfies z.infer<typeof FlowHandedIn>);
+    } },
+  ];
+}

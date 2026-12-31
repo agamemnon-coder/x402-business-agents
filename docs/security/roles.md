@@ -22,6 +22,12 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
   read API's GETs only, for its own company: it never writes, proposes, pays, exports everything or makes a key
   (`test/cloud-auditor-key.test.ts`). It sees what any read key sees, a payment's evidence and documents included: what
   an auditor checks.
+- **a flow in Power Automate** (a key, not a person; since 31 December 2026): an owner makes it with a fresh passkey
+  assertion (`POST /v1/security/flow-keys`), every owner is told, and it ends by itself, after 90 days unless the owner says
+  otherwise. It has the `read` scope and four routes, `/v1/flow/...`: which payments wait for a signature, which invoices were
+  held, what is open, and handing in one file as an upload is. Every other route refuses it, and those four refuse everybody
+  else (`test/flow-key.test.ts`). It sees no document, no booking and no account number
+  ([power-automate.md](../integrations/power-automate.md)).
 - **clerk** (the AP clerk, since 30 November): `read` + `ap` + `books`. Uploads supplier invoices and works the held ones: sees the
   exceptions queue (`GET /v1/engine/exceptions`: each held invoice with its reason codes), adds a note, asks for a
   supplier call-back, and records "bank details confirmed on a number on file". That record says who and when, and that

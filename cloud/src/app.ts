@@ -21,7 +21,7 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { TRY_TENANT_ID, approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { TRY_TENANT_ID, approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, FLOW_KEY_MAX_DAYS, FLOW_KEY_PURPOSE, FLOW_KEY_ROUTES, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken, toB64u } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { companyInMail, tellEveryOwner, untoldRefusal, type NoticeResult } from "./ownerNotice.js";
@@ -182,6 +182,7 @@ import { BREACH_BODIES, breachRoutes, hasIncident } from "./breach/desk.js";
 import { BOOK_BODIES, bookRoutes } from "./bookRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
 import { CounterpartyBody, CounterpartyKeyBody, counterpartyRoutes } from "./a2aCounterparty.js";
+import { FLOW_BODIES, flowRoutes } from "./flow.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
 import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
@@ -582,7 +583,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...INCIDENT_BODIES, ...FINDER_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...INCIDENT_BODIES, ...FINDER_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...FLOW_BODIES, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -2539,6 +2540,14 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "security.auditor_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
     return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: AUDITOR_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
   } },
+  { method: "POST", path: "/v1/security/flow-keys", summary: `Make a flow key, for the company's flows in Microsoft Power Automate or another no-code tool (docs/integrations/power-automate.md): { name, expires_in_days? (90 unless said, at most ${FLOW_KEY_MAX_DAYS}) }. It calls GET /v1/flow/waiting, /v1/flow/held and /v1/flow/open and POST /v1/flow/documents and nothing else, for this company only: it never approves, signs, pays, proposes, releases an invoice or reads or changes a setting. A signed-in owner's, with a fresh passkey assertion; every owner told. The key is shown once; revoked with DELETE /v1/keys/{id}.`, need: "admin", run: async (c) => {
+    securityOwner(c);
+    const b = await body(c, FLOW_BODIES["POST /v1/security/flow-keys"], 2_000);
+    const k = await newApiKey(db(c), { name: b.name, scopes: ["read"], caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), purpose: FLOW_KEY_PURPOSE, now: c.now });
+    // In the security events and told to every owner (the key's id, name and end; never its secret).
+    await tellWhoHears(c, "security.flow_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
+    return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: FLOW_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
+  } },
   { method: "POST", path: "/v1/security/device-attest-keys", summary: "Make a device-attest key for one Purser OS laptop's attestation timer: { device, name, expires_in_days? (at most 90) }. The key is bound to that device: it calls POST /v1/engine/notary/devices/{device}/nonce and .../attest for that device only, and those two routes take no other caller (not an admin key, not a session); it never writes, pays, approves or reads anything else, for this company only. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; refused (409) for a device a lost-laptop report named; every owner is told. A lost-laptop report for the device revokes it. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner makes a device-attest key, with their passkey; a key cannot");
     const b = await body(c, z.object({ device: z.string().regex(DEVICE_NAME), name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(DEVICE_ATTEST_KEY_MAX_DAYS).optional() }).strict(), 2_000);
@@ -3117,6 +3126,9 @@ export const ROUTES: Route[] = [
   // A2A for a company's counterparties (cloud/src/a2aCounterparty.ts, 21 Dec 2026): a supplier's agent, with the key an
   // owner made for that one supplier, files its own invoices and reads how they stand; nothing approves.
   ...counterpartyRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
+  // A flow in Power Automate or another no-code tool (cloud/src/flow.ts, 31 Dec 2026): a flow key hears what waits, what was
+  // held and what is open, and hands in a file; a file goes in through the upload's own route. Nothing approves or pays.
+  ...flowRoutes<Ctx>({ json, body, upload: (c) => ROUTES.find((r) => r.method === "POST" && r.path === "/v1/engine/documents")!.run(c) }),
   // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts): the same passport functions, in a visitor's own
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
   ...tryAgentRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
@@ -3414,6 +3426,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // else: refused every other route, /mcp/headless and /mcp/airwallex too, before the route's own check.
       const deviceRead = isDeviceReadKey(caller.purpose);
       if (deviceRead && !DEVICE_READ_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a laptop's reading key reads at POST /mcp, a payment request's exact terms, its own laptop's last attestation and the pilot's progress only: it never approves, pays, proposes or changes anything");
+      // A flow key (./auth.ts FLOW_KEY_PURPOSE, ./flow.ts) calls its four routes and nothing else, and they take no other
+      // caller: refused here, both ways, before the route's own check.
+      const flowKey = caller.kind === "key" && caller.purpose === FLOW_KEY_PURPOSE;
+      if (flowKey !== FLOW_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, flowKey ? "a flow key tells what waits, what was held and what is open, and hands in a file (/v1/flow/...): it never approves, signs, pays, releases or proposes, and it reads or changes no setting" : "this route takes a flow key only (an owner makes one in Purser Cloud: Settings, API keys, for Power Automate)");
       // A look around with a pilot key names the company and starts its owner's passkey as that key, under the key's own rules below.
       caller = await actingCaller(env.sql, caller, `${req.method} ${hit.r.path}`, now);
       requirePasskeySession(caller, req.method, `${req.method} ${hit.r.path}`);
@@ -3572,8 +3588,8 @@ const IDEMPOTENCY_ERRORS = { 409: ERROR("Refused by the engine (the sentence say
 
 /** OpenAPI 3.1, generated from the route table. */
 /** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route,
- * nor what Sentinel Guard stopped, which only an owner's or the CFO's session reads: guardReader). */
-const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge") && r.path !== "/v1/security/guard";
+ * nor what Sentinel Guard stopped, which only an owner's or the CFO's session reads: guardReader; nor a flow's lists, a flow key's only: ./flow.ts). */
+const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge") && !r.path.startsWith("/v1/flow/") && r.path !== "/v1/security/guard";
 
 /**
  * The document. readOnly: the read API alone (/v1/openapi.read.json). publicOnly: without the internal routes (the
