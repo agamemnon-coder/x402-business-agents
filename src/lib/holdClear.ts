@@ -69,6 +69,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "account_denied",
   // 25 Dec 2026: a file the malware scan could not check in full, that a person let in from the quarantine (src/ap/fileQuarantine.ts).
   "released_file",
+  // 31 Dec 2026: a file that a flow in another program handed in (src/ap/inbox.ts flowFinding): a person looks who sent it.
+  "came_by_flow",
   // 29 Dec 2026: a second check of the text was switched on and gave no answer (src/ap/textOpinion.ts): the person read it themselves.
   "second_look_missing",
   "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_prepaid", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",

@@ -40,7 +40,7 @@ export const OPERATIONS: readonly Operation[] = [
   { method: "GET", path: "/v1/flow/open", id: "ListOpenInvoices", summary: "List what is open",
     description: "Gives every invoice that is open now: what waits for a signature, what is held, what is ready and what is on its way.", answer: FlowOpen },
   { method: "POST", path: "/v1/flow/documents", id: "HandInFile", summary: "Hand in an invoice",
-    description: "Hands one file to Purser, as if you had uploaded it there. Purser checks it as any other. The same file twice comes in once.", body: FlowFile, answer: FlowHandedIn },
+    description: "Hands one file to Purser. Purser checks it as any other, and holds it until a person looked at it, for a flow does not say who sent it. The same file twice comes in once. Did it come by mail? Forward the mail to your address at Purser instead.", body: FlowFile, answer: FlowHandedIn },
 ];
 
 export class ConnectorRefused extends Error {}

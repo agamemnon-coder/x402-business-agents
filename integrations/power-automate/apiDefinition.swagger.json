@@ -445,7 +445,7 @@
       "post": {
         "operationId": "HandInFile",
         "summary": "Hand in an invoice",
-        "description": "Hands one file to Purser, as if you had uploaded it there. Purser checks it as any other. The same file twice comes in once.",
+        "description": "Hands one file to Purser. Purser checks it as any other, and holds it until a person looked at it, for a flow does not say who sent it. The same file twice comes in once. Did it come by mail? Forward the mail to your address at Purser instead.",
         "x-ms-visibility": "important",
         "parameters": [
           {

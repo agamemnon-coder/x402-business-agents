@@ -13,7 +13,7 @@ against Purser's own server. The first real run decides what has to change. Test
 | **When a payment waits for a signature** | Starts your flow once for each payment that begins to wait |
 | **When an invoice is held** | Starts your flow once for each invoice that Purser stops, and says why in one sentence |
 | **List what is open** | Gives everything that waits, is held, is ready or is on its way |
-| **Hand in an invoice** | Gives one file to Purser, as if you had uploaded it yourself |
+| **Hand in an invoice** | Gives one file to Purser. It is checked, and held until a person looked at it |
 
 ## What a flow can never do
 
@@ -119,10 +119,17 @@ such as *Held. Bank account differs from the one on file.*
 
 ### Flow 2: a file comes in, so hand it to Purser
 
+**Does the invoice come by mail? Then forward the mail to your company's address at Purser instead** (**Settings**, **Company**, **Inbox**;
+[email-forwarding.md](email-forwarding.md)). Purser then sees whether the mail really came from its sender. A flow takes the attachment out of the
+mail, and with it everything that says who sent it. This flow is for files that are in a folder already, such as scans.
+
+**Every invoice that a flow hands in is held until a person looked at it,** also when all else is right with it. Purser says: *It came in through a
+flow, so Purser did not see who sent it: a person looks at it before anything is paid.* An owner ends that in Purser, with a passkey. A flow can't.
+
 1. **Create**, **Automated cloud flow**. Choose OneDrive for Business, **When a file is created**, and choose the folder. SharePoint has the same.
 2. **New step**: *Purser*, **Hand in an invoice**. At **File name** choose *File name*. At **File content** choose *File content*.
-3. **New step**: **Condition**. If **Was there already** is equal to *true*, do nothing.
-4. In the other branch, tell yourself what became of it with **What Purser says** and **Link**.
+3. **New step**: **Condition**. If **Was there already** is equal to *true*, do nothing. The invoice stays as it was.
+4. In the other branch, tell whoever looks at it, with **What Purser says** and **Link**.
 5. **Save**, and put a made-up invoice in the folder.
 
 Purser takes a PDF, a photo or an e-invoice (XML) of at most 15 MB. It takes no whole e-mail: hand in the attachment. At most 20 files a minute.

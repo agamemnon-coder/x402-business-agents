@@ -311,6 +311,17 @@ export function releasedFinding(meta: Record<string, string> | undefined): Findi
   return { code: "released_file", level: "review", detail: `the file check stopped this file (${cleanText(meta.quarantine_finding, 200)}) and ${cleanText(meta.quarantine_by ?? "a person", 80)} let it in (${cleanText(meta.quarantine_note ?? "", 300)}): compare the payee, the account and the amount with the supplier's own words before anything is paid` };
 }
 
+/** How a file came in, where nobody saw who sent it: kept with the document as meta `came_by`. */
+export const CAME_BY_FLOW = "flow";
+/**
+ * A file that a flow in another program handed in (31 Dec 2026; cloud/src/flow.ts, meta came_by). No server said who sent it, as one
+ * does of a mail, and no person looked at it, as one does who uploads it: it could be a mail's attachment whose sender would not have
+ * passed. So a person looks at each before anything is paid. Who hands it in cannot say otherwise: the company's key says it is a flow.
+ */
+export function flowFinding(meta: Record<string, string> | undefined): Finding | null {
+  return meta?.came_by === CAME_BY_FLOW ? { code: "came_by_flow", level: "review", detail: "It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid" } : null;
+}
+
 export function senderFinding(senderAuth: string | undefined): Finding | null {
   if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
@@ -453,12 +464,16 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   const message = doc.message || (doc.mail?.words ?? "");
   /** Whether its sender passed. One that was cut off in a mail that did not is held for it, whoever hands the same file in (31 Dec 2026). */
   const keptAuth = known ? keptMeta(db, bytes).sender_auth : undefined, cameWith = senderFinding(keptAuth) ? keptAuth : doc.meta?.sender_auth;
+  /** The same for one that came in by a flow, now or when it was cut off. */
+  const byFlow = flowFinding(known ? keptMeta(db, bytes) : undefined) ?? flowFinding(doc.meta);
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
     // Its own store keeps it once; where the kept copy no longer opens (22 Dec 2026), the same bytes sent again replace it.
     docStoreOf(db)?.put(sha, bytes);
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
+    // One that was cut off and that a flow hands in now: kept with the file, so each later reading and look finds it too.
+    if (!inv && doc.meta?.came_by === CAME_BY_FLOW) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.came_by', ?) WHERE sha256 = ?").run(CAME_BY_FLOW, sha);
     if (inv && opts.readAgain && waits(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
@@ -651,6 +666,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(cameWith);
     if (sent) findings.push(sent);
+    if (byFlow) findings.push(byFlow);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
     findings.push(...deviceFindings(again || known ? keptMeta(db, bytes) : meta));
@@ -1134,6 +1150,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      const byFlow = flowFinding(keptMeta(db, null, inv.doc_sha256));
+      if (byFlow) findings.push(byFlow);
       // Nor that a person let in a file the scan could not check.
       const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
       if (letThrough) findings.push(letThrough);

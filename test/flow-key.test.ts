@@ -15,7 +15,7 @@ import { ASSERTION_ROUTES, SESSION_ONLY_ROUTES, STEP_UP_ROUTES } from "../cloud/
 import { TenantDb } from "../cloud/src/tenant.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, boundProof, ORIGIN, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { invoice } from "./support/fakeTeams.js";
 
 const MAKE = "POST /v1/security/flow-keys", PDF = await pdfOf(EN), UBL = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml");
@@ -324,6 +324,35 @@ describe("a file from a flow goes in as an upload does", () => {
     expect(await c.env.sql.all("SELECT id FROM payments WHERE tenant_id = ?", [A.id])).toEqual([]);
     expect((await c.req("POST", `/v1/engine/invoices/${String(r.json.id)}/pay`, { key: k.key })).status).toBe(403);
     expect((await send(k.key, UBL, "invoice.xml")).status).toBe(200);
+  });
+
+  it("from a supplier on file too: nobody saw who sent it, so a person looks before anything is paid; a yes of an owner's passkey ends that and nothing else does", { timeout: 60_000 }, async () => {
+    const k = await flowKey(A), r = await send(k.key, PDF), id = String(r.json.id), post = (path: string, body: object, key = A.session) => c.req("POST", path, { key, body });
+    const at = async () => ((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items as { id: string; status: string; payable: boolean; findings: { code: string; level: string; detail?: string; message?: string }[] }[]).find((i) => i.id === id)!;
+    expect(r.json).toMatchObject({ already_there: false, state: "held", says: "Tegengehouden. Kwam binnen via een flow: kijk ernaar voor er iets betaald wordt." });
+    expect(await at()).toMatchObject({ status: "needs_review", payable: false });
+    // Nothing else holds it (its due date may have passed on the day this runs: a note).
+    expect((await at()).findings.filter((f) => f.level !== "warn").map((f) => f.code)).toEqual(["came_by_flow"]);
+    expect(JSON.stringify((await at()).findings)).toContain("It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid");
+    // Not by asking for its payment, by handing it in again, by a flow or a person, or by saying it came another way.
+    expect((await post(`/v1/engine/invoices/${id}/pay`, {})).status).toBe(409);
+    for (const body of [{ filename: "a.pdf", content: PDF.toString("base64"), came_by: "" }, { filename: "a.pdf", content: PDF.toString("base64"), sender_auth: "pass" }]) expect((await post("/v1/flow/documents", body, k.key)).status).toBe(400);
+    expect((await post("/v1/engine/documents", { filename: "a.pdf", base64: PDF.toString("base64") })).json.kind).toBe("duplicate_document");
+    expect((await at()).status).toBe("needs_review");
+    // The usual way out: an owner's passkey over this invoice and this reason. Its payment then takes its own signature.
+    const note = "I called the supplier on the number we had", done = await post(`/v1/engine/invoices/${id}/hold-cleared`, { note, ...await boundProof(c, A.session, A.ownerPasskey, { action: "clear_hold", target: id, text: note }) });
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect(await at()).toMatchObject({ status: "ready", payable: true });
+    expect((await post(`/v1/engine/invoices/${id}/pay`, {})).json).toMatchObject({ proposal: { status: "PENDING_APPROVAL" } });
+  });
+
+  it("a file that was on file already stays as it was", { timeout: 60_000 }, async () => {
+    const k = await flowKey(A), first = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "a.pdf", base64: PDF.toString("base64") } });
+    expect(first.json.invoice).toMatchObject({ status: "ready" });
+    await c.req("POST", "/v1/engine/sync", { key: A.session });
+    expect((await send(k.key, PDF)).json).toMatchObject({ already_there: true, state: "ready" });
+    const [now] = await c.env.engine!(A.id).invoices();
+    expect([now!.status, now!.findings.some((f) => f.code === "came_by_flow")]).toEqual(["ready", false]);
   });
 
   it("a payment put up in Purser starts the first trigger through the real engine, and is not told again", { timeout: 60_000 }, async () => {
