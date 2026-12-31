@@ -79,6 +79,12 @@ describe("what was found on 31 December 2026", () => {
     const text = [SUPPLIER, "REKENINGOVERZICHT", "Factuurnummer Datum Bedrag Openstaand", "2026-1 01-12-2026 221,00 221,00", "2026-2 01-12-2026 121,00- 121,00-", "Totaal openstaand 100,00"].join("\n"), r = readStatement(text, undefined, now());
     expect([r.check, r.lines.map((l) => [l.no, l.kind, l.cents, l.state])]).toEqual(["fits", [["2026-1", "invoice", 22100, "open"], ["2026-2", "credit", 12100, "open"]]]);
   });
+  it("one that was paid too much is an invoice still: a minus before the second amount is not one behind the first", () => {
+    for (const line of ["2026-1 01-12-2026 121,00  -5,00", "2026-1 01-12-2026 121,00 -5,00", "2026-1 01-12-2026 € 121,00 € -5,00", "2026-1 01-12-2026 121,00  5,00-"]) {
+      const { lines } = readStatement([SUPPLIER, "REKENINGOVERZICHT", "Factuurnummer Datum Bedrag Openstaand", line].join("\n"), undefined, now());
+      expect([line, lines.map((l) => [l.kind, l.cents, l.state])]).toEqual([line, [["invoice", 12100, "open"]]]);
+    }
+  });
   it("a long one is read to its last line and its total", () => {
     const rows = Array.from({ length: 1_800 }, (_, i): Row => [`TL-${10_000 + i}`, "2026-11-03", 12100]), r = readStatement(statement({ rows }), undefined, now());
     expect([r.lines.length, r.leftOut, r.check]).toEqual([1_800, 0, "fits"]);
