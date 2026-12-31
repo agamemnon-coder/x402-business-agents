@@ -220,7 +220,7 @@ describe("what is not known is said, and nothing is left looking good", () => {
   it("says in which of its two places the second copy of the log is, and nothing of where that is", async () => {
     for (const [where, service, other] of [[{ blobs: "https://hunter2.example/audit-copy" }, "Azure Blob Storage", "PostgreSQL"], [{ host: "hunter2.postgres.example" }, "Azure Database for PostgreSQL", "Blob Storage"]] as const) {
       const k = cloud(), state = await aboutState({ settings: { ...OFF, auditCopy: { identity: "x", ...where } } as unknown as PartsSettings, vault: false, readersAsked: false, notStarted: new Set(), since: SINCE, commit: SHA, sql: k.env.sql, nights: null, mailLooked: null, now: () => NOW });
-      for (const lang of ["en", "nl"] as const) { const html = aboutPage({ state, lang, nonce: "n" }); expect([html.includes(service), html.includes(other), html.includes("hunter2")]).toEqual([true, false, false]); }
+      for (const lang of ["en", "nl"] as const) { const html = aboutPage({ state, lang, nonce: "n" }).replace(/<li class="n is-off">[\s\S]*?<\/li>/g, ""); expect([html.includes(service), html.includes(other), html.includes("hunter2")]).toEqual([true, false, false]); }
       expect(JSON.stringify(state)).not.toContain("hunter2");
     }
   });
@@ -229,7 +229,10 @@ describe("what is not known is said, and nothing is left looking good", () => {
     const [no, yes] = [await seen({}, "readers"), await seen({ readersAsked: true }, "readers")];
     expect(no.en).toBe("Switched on, and not asked yet. Until then code reads the invoices, without AI.");
     expect(yes.en).toBe("They are asked.");
-    const at = async (asked: boolean) => { const html = aboutPage({ state: await aboutState({ settings: settings("readers"), vault: false, readersAsked: asked, notStarted: new Set(), since: SINCE, sql: c!.env.sql, nights: null, mailLooked: null, now: () => NOW }), lang: "en", nonce: "n" }); return html.slice(html.indexOf(`<ol class="way">`), html.indexOf("</ol>")); };
+    const at = async (asked: boolean) => { const html = aboutPage({ state: await aboutState({ settings: settings("readers"), vault: false, readersAsked: asked, notStarted: new Set(), since: SINCE, sql: c!.env.sql, nights: null, mailLooked: null, now: () => NOW }), lang: "en", nonce: "n" }); const from = html.indexOf(`<ol class="way">`), way = html.slice(from, html.indexOf("</ol>", from));
+      expect(/<li class="n is-on( at1)?">(?:(?!<\/li>)[\s\S])*AI that reads invoices/.exec(html)![1]).toBe(asked ? " at1" : undefined);
+      return way;
+    };
     expect([(await at(false)).includes("Azure OpenAI"), (await at(true)).includes("Azure OpenAI")]).toEqual([false, true]);
   });
 });
@@ -274,6 +277,29 @@ describe("what it says", () => {
     const k = cloud();
     start(k.env.sql, { settings: settings("fraudlab"), notStarted: new Set(["fraudlab"]) });
     expect((await page()).html).not.toContain("/v1/fraud-lab");
+  });
+  it("the picture: each part once, on or off as it is, and one that needs a look is never drawn as well", () => {
+    const state = (o: Partial<Record<PartName, Partial<AboutState["parts"][number]>>>): AboutState => ({ looked_at: NOW.toISOString(), running_since: NOW.toISOString(), commit: SHA, test_money_only: true, made_up_companies_only: true, parts: PART_NAMES.map((name) => ({ name, on: false, started: null, life: null, ...o[name] })) });
+    const nodes = (s: AboutState, lang: "en" | "nl") => [...aboutPage({ state: s, lang, nonce: "n" }).matchAll(/<li class="n is-(on|off|bad)( at\d)?">[\s\S]*?<b>([^<]+)<\/b>[\s\S]*?<em>([^<]+)<\/em>/g)].map((m) => ({ is: m[1], lit: !!m[2], name: m[3], says: m[4] }));
+    const s = state({ teams: { on: true, started: true }, shield: { on: true, started: false }, backup: { on: true, started: true, life: "not_known" } });
+    for (const lang of ["en", "nl"] as const) {
+      const all = nodes(s, lang), of = (n: PartName) => all.filter((x) => x.name === PARTS[n][lang].name);
+      expect(all).toHaveLength(PART_NAMES.length + 1);
+      for (const n of PART_NAMES) expect(of(n), n).toHaveLength(1);
+      expect(of("teams")).toMatchObject([{ is: "on", lit: true, says: lang === "en" ? "on" : "aan" }]);
+      expect(of("shield")).toMatchObject([{ is: "bad", lit: false }]);
+      expect(of("backup")).toMatchObject([{ is: "bad", says: lang === "en" ? "needs a look, see below" : "vraagt aandacht, zie onder" }]);
+      expect(of("vault")).toMatchObject([{ is: "off", lit: false, says: lang === "en" ? "off" : "uit" }]);
+    }
+  });
+  it("the picture says that it is an example, can be stopped, and stands still for whoever asks for no motion", async () => {
+    const k = cloud();
+    start(k.env.sql);
+    const { html } = await page(), moves = html.slice(html.indexOf("prefers-reduced-motion:no-preference"), html.indexOf("prefers-reduced-motion:reduce"));
+    expect(words(html)).toContain("An example that goes round. No payment happens in it. Stop the picture");
+    // Every movement stands inside the one rule that asks first.
+    expect(html.match(/animation|@keyframes/g)!.length).toBe(moves.match(/animation|@keyframes/g)!.length);
+    expect(moves).toContain(":has(input:checked) *{animation-play-state:paused!important}");
   });
   it("says no more of Microsoft than 'built on', and never calls Purser a bank", async () => {
     const k = cloud();

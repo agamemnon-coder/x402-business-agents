@@ -5,6 +5,7 @@ import { COMMIT_URL } from "../../../src/ui/buildStamp.js";
 import { FAMILY, familyTokens } from "../../../src/ui/family.js";
 import { ICONS } from "../../../src/ui/icons.js";
 import { ICON_LINKS } from "../../src/brand.js";
+import { MAP_CSS, mapOf } from "./aboutMap.js";
 import type { AboutState, Life, PartName, PartState, Tally } from "./about.js";
 
 export type Lang = "en" | "nl";
@@ -53,7 +54,7 @@ const W = {
     title: "Purser on Microsoft Azure", other: "Nederlands", test: "Test money only",
     h1: "A second Purser Cloud, built on Microsoft Azure",
     lead: "Purser pays a company's supplier invoices, and asks a person to sign for the large ones. This one is a sandbox: made-up companies and test money only.",
-    runs: "Running since", looked: "Looked up", version: "Version", no_version: "Not known: this server was not told.", behind: "the code it was built from",
+    runs: "Running since", looked: "Looked up", version: "Version", no_version: "Not known: this server was not told.", behind: "the code it was built from", parts: "Parts", are_on: "on", are_off: "built, and off",
     utc: "All times are in UTC. In the Netherlands it is one hour later in winter, and two in summer.",
     way: "The way of one invoice", way_p: "From the moment it comes in until it is kept, and the Azure services it meets.",
     on: "What is on now", none_on: "Nothing beside the server itself.", on_p: "Each with its last sign of life. A part that works only when a company does something has no time here: that time is the company's own business.",
@@ -68,7 +69,7 @@ const W = {
     title: "Purser op Microsoft Azure", other: "English", test: "Alleen testgeld",
     h1: "Een tweede Purser Cloud, gebouwd op Microsoft Azure",
     lead: "Purser betaalt de facturen van de leveranciers van een bedrijf, en laat een mens tekenen voor de grote. Dit is een proefomgeving: alleen verzonnen bedrijven en testgeld.",
-    runs: "Draait sinds", looked: "Opgezocht", version: "Versie", no_version: "Niet bekend: het is deze server niet verteld.", behind: "de code waarvan hij gemaakt is",
+    runs: "Draait sinds", looked: "Opgezocht", version: "Versie", no_version: "Niet bekend: het is deze server niet verteld.", behind: "de code waarvan hij gemaakt is", parts: "Onderdelen", are_on: "aan", are_off: "gebouwd, en uit",
     utc: "Alle tijden zijn in UTC. In Nederland is het in de winter een uur later, en in de zomer twee.",
     way: "De weg van één factuur", way_p: "Van het moment dat hij binnenkomt tot hij bewaard is, en de diensten van Azure die hij tegenkomt.",
     on: "Wat nu aan staat", none_on: "Niets naast de server zelf.", on_p: "Elk met zijn laatste teken van leven. Een onderdeel dat alleen werkt als een bedrijf iets doet, heeft hier geen tijd: die tijd gaat alleen het bedrijf aan.",
@@ -151,14 +152,14 @@ const CSS = `@font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2)
 ${LIGHT}@media(prefers-color-scheme:dark){${DARK}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.55 "Mona Sans",system-ui,"Segoe UI",sans-serif}
-main{max-width:1080px;margin:0 auto;padding:28px 32px 72px}
+main{max-width:1200px;margin:0 auto;padding:28px 32px 72px}
 .top{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:44px}.top b{font-weight:600;font-size:19px;letter-spacing:-.01em}.top .test{color:var(--amber);font-weight:600;font-size:16px}.top a{margin-left:auto}
 a{color:var(--teal-t);font-weight:600;text-underline-offset:3px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}a:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:3px}
 .top a,.links a{display:inline-flex;align-items:center;min-height:44px}
 h1{font-size:clamp(31px,4.6vw,50px);line-height:1.1;font-weight:600;letter-spacing:-.028em;margin:40px 0 18px;max-width:22ch;text-wrap:balance}
 h2{font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.018em;margin:64px 0 6px}h3{font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.008em;margin:0}
 p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2)}.under{color:var(--ink-2)}
-.facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0 56px;margin:32px 0 12px}.facts dt{color:var(--soft);font-size:16px}.facts dd{margin:0;font-size:19px;font-weight:600;line-height:1.4}.facts dd span{display:block;font-weight:400;font-size:16px;color:var(--ink-2)}
+.facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:0 56px;margin:32px 0 12px}.facts dt{color:var(--soft);font-size:16px}.facts dd{margin:0;font-size:19px;font-weight:600;line-height:1.4}.facts dd span{display:block;font-weight:400;font-size:16px;color:var(--ink-2)}
 .way{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 22px}
 .way>li{position:relative}.dot{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;border:1.5px solid var(--ink);background:var(--sheet);position:relative}
 .dot svg{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -176,7 +177,7 @@ p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2
 .way>li:not(:last-child)::before{top:58px;bottom:9px;left:25px;right:auto;border-top:0;border-left:1.5px solid var(--edge)}.way>li:not(:last-child)::after{top:auto;bottom:8px;left:21.5px;right:auto;transform:rotate(135deg)}.not{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){main{padding:14px 18px 52px}h1{margin-top:26px}h2{margin-top:52px;font-size:23px}.lead{font-size:18px}.facts{grid-template-columns:minmax(0,1fr);gap:14px}.facts dd{font-size:18px}
 .list>li{grid-template-columns:minmax(0,1fr);padding:18px;gap:8px}.list>li>div{grid-row:auto}.list .life{grid-column:1}.off{grid-template-columns:minmax(0,1fr)}.links a{line-height:1.35;padding:6px 0}}
-@media(forced-colors:active){.dot svg{stroke:CanvasText}}`;
+@media(forced-colors:active){.dot svg{stroke:CanvasText}}${MAP_CSS}`;
 
 export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string }): string {
   const { state: s, lang: l, nonce } = o, w = W[l], other: Lang = l === "en" ? "nl" : "en", on = s.parts.filter((p) => p.on), off = s.parts.filter((p) => !p.on), short = s.commit?.slice(0, 7);
@@ -185,8 +186,9 @@ export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string }): 
 <meta name="theme-color" media="(prefers-color-scheme:light)" content="${FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${CSS}</style></head>
 <body><main><div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>
 <h1>${w.h1}</h1><p class="lead">${w.lead}</p>
-<dl class="facts"><div><dt>${w.runs}</dt><dd>${moment(l, s.running_since)}<span>${forHowLong(l, s.running_since, s.looked_at)}</span></dd></div><div><dt>${w.looked}</dt><dd>${moment(l, s.looked_at)}</dd></div><div><dt>${w.version}</dt><dd>${s.commit ? `<a href="${COMMIT_URL}${esc(s.commit)}">${esc(short!)}</a><span>${w.behind}</span>` : w.no_version}</dd></div></dl>
+<dl class="facts"><div><dt>${w.runs}</dt><dd>${moment(l, s.running_since)}<span>${forHowLong(l, s.running_since, s.looked_at)}</span></dd></div><div><dt>${w.looked}</dt><dd>${moment(l, s.looked_at)}</dd></div><div><dt>${w.version}</dt><dd>${s.commit ? `<a href="${COMMIT_URL}${esc(s.commit)}">${esc(short!)}</a><span>${w.behind}</span>` : w.no_version}</dd></div><div><dt>${w.parts}</dt><dd>${on.length} ${w.are_on}<span>${off.length} ${w.are_off}</span></dd></div></dl>
 <p class="utc">${w.utc}</p>
+${mapOf(l, s, (n) => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; })}
 <h2>${w.way}</h2><p class="under">${w.way_p}</p>${way(l, s)}
 <h2>${w.on}</h2>${on.length ? `<p class="under">${w.on_p}</p><ul class="list">${on.map((p) => { const t = PARTS[p.name], life = said(l, p); return `<li><div><h3>${t[l].name}</h3><p class="svc">${usesOf(p).join(", ")}</p></div><p>${t[l].what}</p>${life ? `<p class="life${life.bad ? " bad" : ""}">${life.text}</p>` : ""}</li>`; }).join("")}</ul>` : `<p class="empty">${w.none_on}</p>`}
 <h2>${w.off}</h2>${off.length ? `<p class="under">${w.off_p}</p><ul class="off">${off.map((p) => `<li><h3>${PARTS[p.name][l].name}</h3><p>${PARTS[p.name][l].what}</p></li>`).join("")}</ul>` : `<p class="empty">${w.none_off}</p>`}
