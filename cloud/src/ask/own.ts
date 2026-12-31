@@ -16,7 +16,11 @@ import type { AskContext } from "./context.js";
 import { DATE_WORD, periodOf, type Period } from "./period.js";
 import type { AskLang } from "./plain.js";
 
-export interface OwnCtx { sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string }
+export interface OwnCtx {
+  sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string;
+  /** Somebody on the public page, over the demo company: a name or number out of the question is then not said back, for the answer may be read out loud as Purser's (../aiReader.ts Speaks). */
+  visitor?: boolean;
+}
 /** The step a person sees above the answer, in Dutch. */
 const LABELS_NL: Record<string, string> = { "Read one invoice": "Eén factuur gelezen", "Read the VAT summary": "Het btw-overzicht gelezen", "Read the limit": "De limiet gelezen", "Read who has access": "Gelezen wie toegang heeft", "Read spend by supplier": "Uitgaven per leverancier gelezen", "Read your invoices": "Je facturen gelezen" };
 
@@ -171,6 +175,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   const idIn = /\b(AP-[A-Z0-9-]{1,40})\b/i.exec(question)?.[1]?.toUpperCase() ?? (context?.kind === "invoice" && context.id && (Q.thisOne.test(question) || Q.why.test(question)) && !Q.limit.test(question) ? context.id : null);
   if (idIn) {
     const i = await oneInvoice(db, idIn) as Inv | null;
+    if (!i && ctx.visitor) return from("get_invoice", "Read one invoice", invs, nl ? "Er is geen factuur met dat nummer [1]." : "There is no invoice with that number [1].");
     if (!i) return from("get_invoice", "Read one invoice", invs, nl ? `Er is geen factuur ${idIn} in je bedrijf [1].` : `There is no invoice ${idIn} in your company [1].`);
     const at = src(`Invoice ${i.id}`, `Factuur ${i.id}`, `invoices/${encodeURIComponent(i.id)}`);
     const way = (await onTheWay(db, lang, [i])).get(i.id);
@@ -238,6 +243,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
       const when = period ? ` ${period[lang]}` : "", total = when || (nl ? " sinds je begon" : " since you started");
       const sum = (l: readonly Out[], k: "paid" | "sent") => { const by = new Map<string, number>(); for (const o of l) if (o[k]) by.set(o.currency, (by.get(o.currency) ?? 0) + o[k]); return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
       if (!who.length) {
+        if (asked && ctx.visitor) return from("spend_breakdown", "Read spend by supplier", at, nl ? "Er is geen leverancier met die naam [1]." : "There is no supplier with that name [1].");
         if (asked) return from("spend_breakdown", "Read spend by supplier", at, nl ? `Je hebt geen leverancier met de naam ${name(asked)} [1].` : `You have no supplier called ${name(asked)} [1].`);
         const done = sum(all, "paid"), sent = sum(all, "sent");
         const text = done ? (nl ? `Er is${total} ${done} betaald, met testgeld [1].` : `${done} was paid${total}, with test money [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;

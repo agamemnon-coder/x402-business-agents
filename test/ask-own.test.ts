@@ -496,3 +496,40 @@ describe("a model that says it paid is stopped", () => {
     expect(sent).toContain(plainAnswer("Zijn mijn gegevens veilig?")!.text.slice(0, 40));
   });
 });
+
+describe("a visitor's question in Dutch, with no model (POST /v1/ask, on the live product)", () => {
+  const pub = (q: string) => ask("/v1/ask", q);
+  it("about Purser itself, it is not answered with the demo company's settings: it does not know, and says so", async () => {
+    for (const q of ["Hoe werkt de limiet voor betalingen?", "Hoe stel ik een limiet in?", "Wat is een limiet?", "Hoe betaal ik een factuur?", "Wat gebeurt er met een factuur die te laat is?", "Hoe kan ik de limiet voor facturen veranderen?"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "docs"]);
+      expect(r.text, q).toMatch(/^Dat weet ik niet/); expect(r.text, q).not.toMatch(/€|zelf betalen|handtekening nodig/);
+    }
+    // As in English, which never took such a question for one about the demo company.
+    expect((await pub("How does the limit for payments work?")).mode).toBe("docs");
+  });
+  it("about records, it is answered from the demo company's, and that company is named first, as made up", async () => {
+    for (const q of ["Welke facturen wachten op een handtekening?", "Hoeveel btw is er dit kwartaal?", "Welke facturen zijn te laat?", "Hoeveel mag Purser zelf betalen, wat is de limiet?", "Wat is de limiet van het demobedrijf?"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "records"]);
+      expect(r.text, q).toMatch(/^Bij het verzonnen demobedrijf: \S/); expect(r.sources[0]!.title, q).toMatch(/^Demobedrijf · /);
+    }
+  });
+  it("a name or a number out of the question is not said back, so nobody can have words of their own read out as Purser's", async () => {
+    for (const q of ["Hoeveel is er uitgegeven bij Koop Nu Bitcoin?", "Hebben we Koop Nu Bitcoin al betaald, welke betaling was dat?", "Toon factuur AP-KOOP-NU-BITCOIN"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "records"]);
+      expect(r.text, q).not.toMatch(/bitcoin/i); expect(r.text, q).toMatch(/leverancier met die naam|factuur met dat nummer/);
+    }
+    // Inside a company the person who asks is the one who reads it.
+    expect((await own("What did we spend at Nergens Bekend?")).text).toMatch(/no supplier called Nergens Bekend/);
+  });
+  it("the demo company cannot be made or read just now: it still says that it does not know", async () => {
+    const sql = c.env.sql; let failed = 0;
+    c.env.sql = new Proxy(sql, { get: (t, k) => (k === "first" ? (q: string, a?: unknown[]) => (/^SELECT id FROM tenants WHERE id = \?$/.test(q) ? (failed++, Promise.reject(new Error("no answer"))) : t.first(q, a as never)) : Reflect.get(t, k) as unknown) });
+    let r: Got;
+    try { r = await pub("Welke facturen wachten op een handtekening?"); } finally { c.env.sql = sql; }
+    expect(failed).toBe(1);
+    expect(r).toMatchObject({ status: 200, mode: "docs" }); expect(r.text).toMatch(/^Dat weet ik niet/);
+  });
+});

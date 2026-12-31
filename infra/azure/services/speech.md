@@ -16,7 +16,11 @@ button held ──► the browser records ──► one plain WAV, made in the p
 
 - **No route of this part can write, propose or pay.** There are three, and they hear, speak and read.
 - **"Approve it", "akkoord", "betaal maar": the page says "Not by voice"** and where to do it, with a passkey on the exact terms. Nothing is asked and nothing changes. What slips past that is one more question to Ask, which refuses it again and could not do it anyway.
-- **The voice says only what Purser said.** Each answer carries a seal of these very words, for that company, for a quarter of an hour. Any other text is refused, so nobody can put words in Purser's mouth or run up the bill with a book.
+- **The voice says only what Purser said.** Each answer carries a seal, and any other text is refused, so nobody can run up the bill with a book. The seal is an HMAC under a key that is made when the server starts and lies nowhere. It holds three things:
+  the answer's exact text; whom it was said to, which is a signed-in person's company or, for a visitor, the network they asked from (the IPv4 address, or the first half of an IPv6 one); and until when, a quarter of an hour.
+  It does not hold which person, which browser or which question. A colleague, or somebody behind the same address, who has the text and its seal can have it read out too.
+- **A visitor's words are not handed back in Purser's voice** by the answers that code writes: a supplier or a number it does not know is "that name" and "that number". An answer of the model can hold words of the question; it is read out as the screen shows it, and only to that network.
+- **What may be paid already is never called held.** A payment that was sent and got no answer is counted apart: look at the bank first, do not pay it again.
 
 ## Why through this server, and not from the browser
 
@@ -45,6 +49,9 @@ The resource costs nothing while nobody talks. In Sweden Central before VAT, fro
 | A million characters read out (neural voice) | 13.67 euro (15 US dollars): about 0.01 euro a minute |
 | A question of ten seconds and an answer of 300 characters | About half a cent |
 
+Azure bills every code point of what is sent except the two outer tags, and a Chinese character twice ([billable characters](https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech#billable-characters)). The page does not say whether an
+apostrophe, which goes as `&#39;`, is one character or five; Purser counts five.
+
 **The most a day is `dayCents`**, 100 cents unless you say otherwise, and visitors without an account together get half of it. One person has ten minutes of speech and 20,000 characters read out a day, twelve recordings a minute. After that the page says so, and typing goes on.
 
 ## To be told (`speech` in `AZURE_PARTS_VALUES`)
@@ -66,6 +73,7 @@ Microsoft's pages, on 31 December 2026:
 | Speech to text in one call: address, form, `api-version=2025-10-15`, a token in place of a key | [Fast transcription](https://learn.microsoft.com/azure/ai-services/speech-service/fast-transcription-create) |
 | Text to speech, and that a token is written `aad#<resource id>#<token>` | [Text to speech REST API](https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech) |
 | Both are in each of the six regions | [Regions](https://learn.microsoft.com/azure/ai-services/speech-service/regions) |
+| Which characters are billed | [Text to speech](https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech#billable-characters) |
 | Dutch and British voices: `nl-NL-FennaNeural`, `en-GB-SoniaNeural` | [Languages and voices](https://learn.microsoft.com/azure/ai-services/speech-service/language-support) |
 | What is kept of speech, and of a text read out | [Speech to text](https://learn.microsoft.com/azure/foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security), [text to speech](https://learn.microsoft.com/azure/foundry/responsible-ai/speech-service/text-to-speech/data-privacy-security) |
 | The server's right: Cognitive Services Speech User, which lists no key | [Roles](https://learn.microsoft.com/azure/ai-services/speech-service/role-based-access-control) |

@@ -58,6 +58,10 @@ const argWords = (input: unknown): string => !input || typeof input !== "object"
 
 /** Dutch words for what the records hold. */
 const BOOKS_NL = /\b(?:factu(?:ur|ren)|betaald?|betaling(?:en)?|betalen|btw|leveranciers?|wacht(?:en)?|vastgehouden|uitgegeven|uitgaven|te laat|limiet(?:en)?|saldo|boek(?:en|houding))\b/i;
+/** Dutch words of a question that asks what the records say, as localRead has them for English (./tools.ts). */
+const ASKS_RECORDS_NL = /\b(?:demo\p{L}*|northwind|ons|onze|mijn|ik|we|wij|welke|hoeveel|wie|wanneer|toon|geef|wacht(?:en)?|vastgehouden|te laat|openstaa\p{L}*|deze|vorige?|afgelopen)\b|\bAP-/iu;
+/** A question about how Purser works: never answered with a company's own settings or figures. */
+const ASKS_HOW = /\bhoe\b(?!\s+(?:vaak|lang)\b)[^?]{0,50}\b(?:werk(?:t|en)|gaat(?! het met)|verloopt|doe|stel|zet|verander\p{L}*|wijzig\p{L}*|teken\p{L}*|betaal\p{L}*|betalen)\b|\bhoe (?:kan|moet|kun)\b|\bwat (?:is|zijn) een\b|\bwat (?:betekent|doet|gebeurt)\b|\bwaarom (?:moet|mag|kan)\b|\bhow (?:do|does|can|should)\b|\bwhat (?:is|are) an?\b|\bwhat (?:does|happens)\b|\bwhy (?:must|do|can)\b/iu;
 export const ASK_ROUTE = "POST /v1/ask";
 /** The body at most: a question, the last turns, and a 5 MB file as base64. */
 export const ASK_BODY_MAX = ATTACH_B64_MAX + 64_000;
@@ -365,12 +369,17 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const toolCtx = { sql, ...(c.env.blobs ? { blobs: c.env.blobs } : {}), origin: c.env.origin ?? "", now: c.now };
       // A Dutch question about invoices or money finds nothing in the docs, which are English, and is still one the records answer.
       const booksNl = lang === "nl" && !plain && !records && !file && (!context || context.demo) && BOOKS_NL.test(screen.question);
+      // Without a model code answers it from the demo company's records, unless it asks how Purser works; and where the docs do have something, only when it plainly asks for records.
+      const how = ASKS_HOW.test(screen.question) && !/\bAP-/i.test(screen.question), booksByCode = booksNl && !how && (!chunks.length || ASKS_RECORDS_NL.test(screen.question));
       const byCode = async (why: OffReason): Promise<Response | null> => {
-        if (c.env.blobs) await ensureDemoCompany(sql, c.env.blobs, c.now);
-        const got = await ownAnswer({ sql, tenantId: DEMO_TENANT, owner: false, now: new Date(DEMO_END), origin: c.env.origin ?? "" }, screen.question, lang, context).catch(() => null);
+        const read = async () => {
+          if (c.env.blobs) await ensureDemoCompany(sql, c.env.blobs, c.now);
+          return ownAnswer({ sql, tenantId: DEMO_TENANT, owner: false, now: new Date(DEMO_END), origin: c.env.origin ?? "", visitor: true }, screen.question, lang, context);
+        };
+        const got = await read().catch(() => null);
         if (!got) return null;
         await askTally(sql, "records", c.now);
-        const src: Src = { n: 1, title: `${lang === "nl" ? "Demobedrijf" : "Demo company"} · ${got.source.title}`, url: got.source.url, kind: "data" }, text = `${maskAccounts(got.text)}\n${lang === "nl" ? "Dit zijn verzonnen gegevens van het demobedrijf [1]." : "This is the demo company's made-up data [1]."}`;
+        const src: Src = { n: 1, title: `${lang === "nl" ? "Demobedrijf" : "Demo company"} · ${got.source.title}`, url: got.source.url, kind: "data" }, text = `${lang === "nl" ? "Bij het verzonnen demobedrijf" : "At the made-up demo company"}: ${maskAccounts(got.text)}`;
         // The invoice it names first, for the page to draw.
         const id = /\[(AP-[A-Z0-9-]{1,40})\]/.exec(got.text)?.[1], one = id ? await runAskTool(toolCtx, "get_invoice", { id }, 1) : null, card = one && !one.isError ? await cardOf("get_invoice", one.data, demoDetail(toolCtx, runAskTool)).catch(() => null) : null;
         return streamed(c, async (line) => {
@@ -404,7 +413,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         const why = off ?? "not_set_up";
         const lead = file ? ASK_COPY.fileNeedsLive : "";
         // In a host of its own (../aiReader.ts) English gets the same short answer as Dutch; the live product keeps the one it has.
-        const own = booksNl || (elsewhere() && !plain && !file && (!context || context.demo)) ? await byCode(why) : null;
+        const own = booksByCode || (elsewhere() && !how && !plain && !file && (!context || context.demo)) ? await byCode(why) : null;
         if (own) return own;
         // The demo company's records, read by code: the one read the question names, its lines as they are.
         if (records) {
