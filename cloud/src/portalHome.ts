@@ -12,7 +12,7 @@ import { ofSubjects, paymentStands } from "./stands.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export { ON_ITS_WAY, paymentStands, standsOf, unsureOf, type Stand, type Standing } from "./stands.js";
+export { ON_ITS_WAY, paymentStands, standsOf, type Stand, type Standing } from "./stands.js";
 
 const DAY = 86_400_000;
 export const HOME_WEEKS = 8;
