@@ -61,7 +61,10 @@ describe("an invoice cut off while it is filed", { timeout: 30_000 }, () => {
     expect(again.invoice!.findings.map((f) => f.code)).toContain(code);
     expect(again.invoice!.status).not.toBe("ready");
     expect(await open().propose(again.invoice!.id)).toMatchObject({ ok: false });
-    // What holds it is kept with the file, or with the invoice: a later look finds it again.
+    // What holds it is kept with the file: a page that could not be read is read again from there, by nobody's hand.
+    const kept = JSON.parse((db.prepare("SELECT meta_json FROM ap_documents").get() as { meta_json: string }).meta_json) as Record<string, string>;
+    expect(code === "came_by_flow" ? kept.came_by : kept.sender_auth?.slice(0, 4)).toBe(code === "came_by_flow" ? "flow" : "fail");
+    // And a later look finds it again.
     await recheck(db, { now: () => new Date(), reader: parserOnly } as never, [again.invoice!.id]);
     expect((await open().invoices())[0]!.findings.map((f) => f.code)).toContain(code);
   });

@@ -474,6 +474,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
     // One that was cut off and that a flow hands in now: kept with the file, so each later reading and look finds it too.
     if (!inv && doc.meta?.came_by === CAME_BY_FLOW) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.came_by', ?) WHERE sha256 = ?").run(CAME_BY_FLOW, sha);
+    // So is the word of a mail whose sender did not pass: read again later, from the kept file, it is held for it still.
+    if (!inv && !senderFinding(keptAuth) && senderFinding(doc.meta?.sender_auth)) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.sender_auth', ?) WHERE sha256 = ?").run(doc.meta!.sender_auth, sha);
     if (inv && opts.readAgain && waits(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
