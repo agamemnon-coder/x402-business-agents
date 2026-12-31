@@ -143,7 +143,7 @@ export class AzureWorld {
     const wrapped: Record<string, string> = {};
     for (const s of Object.keys(SECRETS)) wrapped[s] = await sealer!.seal(s, SETTINGS[s]!);
     this.env = {
-      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: "live-stage",
+      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on", AZURE_BESIDE: "sentinel load", AZURE_LIVE_COMPANY: "live-stage",
       // As Container Apps tells each container it starts.
       CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--made-up",
       AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
