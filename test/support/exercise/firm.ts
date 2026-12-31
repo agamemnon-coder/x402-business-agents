@@ -26,6 +26,8 @@ export interface Bill {
 }
 /** A larger payment waits some minutes after the signature, in which it can be taken back. */
 export const CAN_BE_CANCELLED = "it can still be cancelled until";
+/** The made-up account that stands on each of their bills. */
+export const ACCOUNT = "DE89 3704 0044 0532 0130 00";
 export interface Seen { route: string; ms: number; status: number }
 
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -94,7 +96,7 @@ export class Firm {
   }
   textOf(b: Bill): string {
     const net = Math.round(b.cents / 1.19);
-    return ["Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${b.no}`, `Invoice date: ${day(-3)}`, `Due date: ${day(20)}`, `Subtotal EUR ${money(net)}`, `VAT 19% EUR ${money(b.cents - net)}`, `Total due EUR ${money(b.cents)}`, "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", `Payment reference: ${b.no}`].join("\n");
+    return ["Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${b.no}`, `Invoice date: ${day(-3)}`, `Due date: ${day(20)}`, `Subtotal EUR ${money(net)}`, `VAT 19% EUR ${money(b.cents - net)}`, `Total due EUR ${money(b.cents)}`, `IBAN: ${ACCOUNT}`, "BIC: COBADEFFXXX", `Payment reference: ${b.no}`].join("\n");
   }
   async handIn(b: Bill, pdf?: Buffer): Promise<Answer> {
     const r = await this.ask("POST", "/v1/engine/documents", { filename: `${b.no}.pdf`, mime: "application/pdf", base64: (pdf ?? await pdfOf(this.textOf(b))).toString("base64") });

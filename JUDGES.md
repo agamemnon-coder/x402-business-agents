@@ -97,7 +97,7 @@ The hosted site runs the latest release, not the tag.
 
 Since 30 December 2026 the same program also runs as a sandbox of its own on Microsoft Azure, with made-up companies, test money and a
 simulated bank: Container Apps, Key Vault, Azure Files, Blob Storage, Azure Monitor, Service Bus, Event Grid and Defender for Storage. What it
-is made of is in [`infra/azure/`](infra/azure), and [one workflow](.github/workflows/azure-deploy.yml), started by a person, puts it there. **Three of its fourteen parts are on.**
+is made of is in [`infra/azure/`](infra/azure), and [one workflow](.github/workflows/azure-deploy.yml), started by a person, puts it there after a few steps of its owner by hand. **Three of its fourteen parts are on.**
 Which, what the first runs showed, what Azure refused, and what nobody has seen yet is on [its page](docs/azure.md). No invoice has come in through Azure's own services yet.
 
 What that server does when it breaks was tried on our own machine, with stand-ins for Azure and a made-up bank: killed after each step of a payment, at random, with a full disk, a silent bank, a second server. In 172 breaks no

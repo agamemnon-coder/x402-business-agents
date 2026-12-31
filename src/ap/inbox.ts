@@ -474,6 +474,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       if (before >= RESUMES_MAX) stopped = `the checks did not finish on it, ${before + 1} times`;
       else {
         audit(db, "system", "ap.read_resumed", sha, { filename: doc.filename.slice(0, 200), source: doc.source }, now);
+        await deviceWarns(db, deps, undefined, sha, doc.meta?.seen_on_device, now);
         // On disk before the document is opened: a reading that takes the process with it still counts as one.
         await deps.keep?.();
       }

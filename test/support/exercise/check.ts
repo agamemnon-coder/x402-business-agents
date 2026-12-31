@@ -9,7 +9,9 @@ import { verifyChains } from "../../../cloud/src/restore.js";
 import { verifyAuditChain } from "../../../src/audit/log.js";
 import { verifyLedger } from "../../../src/ledger/core.js";
 import { termsHash, type Terms } from "../../../src/lib/terms.js";
-import { foreign, type Firm } from "./firm.js";
+import { sameAccount } from "../../../src/db/accountMark.js";
+import { ibanSha } from "../../../src/lib/ibanSha.js";
+import { ACCOUNT, foreign, type Firm } from "./firm.js";
 import type { Taken } from "./lane.js";
 
 export const KINDS = ["paid_twice", "unsigned", "lost", "stuck", "crossed", "chain"] as const;
@@ -71,11 +73,13 @@ export async function check(dir: string, firms: readonly Firm[], taken: readonly
         }
         // To whom, and in which money: the terms whose hash the phone signed say it, and the bank's line has to say the same.
         const terms = new Map((db.prepare("SELECT terms_json FROM proposals").all() as { terms_json: string }[]).map((r) => JSON.parse(r.terms_json) as Terms).map((t) => [termsHash(t), t] as const));
+        const account = (id: unknown) => (db.prepare("SELECT iban_sha256 FROM beneficiaries WHERE beneficiary_id = ?").get(id) as { iban_sha256: string } | undefined)?.iban_sha256;
         for (const { transfer: t } of taken) {
           if (signed.get(t.metadata) !== f) continue;
           const is = terms.get(t.metadata), no = t.reference ?? t.requestId;
           if (!is) wrong("lost", `the terms that were signed for ${no} are not in ${f.mark}'s ledger`);
           else if (!t.beneficiaryId || t.beneficiaryId !== is.beneficiary_id) wrong("unsigned", `the bank paid ${no} to another payee than the one that was signed for`);
+          else if (!sameAccount(db as never, account(t.beneficiaryId) ?? "", ibanSha(ACCOUNT))) wrong("unsigned", `the bank paid ${no} to a payee whose account is not the one on the bill`);
           else if (t.currency !== is.currency) wrong("unsigned", `the bank paid ${no} in ${t.currency}, and ${String(is.currency)} was signed for`);
         }
         const known = new Set(payouts.map((p) => p.request_id));

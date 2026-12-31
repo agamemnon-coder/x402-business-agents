@@ -33,6 +33,7 @@ async function plant(e: Ended): Promise<void> {
   await changed(e, "a payment nobody signed", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, metadata: "0".repeat(64) } } : t)) }));
   await changed(e, "a cent more at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, amountCents: t.transfer.amountCents + 1 } } : t)) }));
   await changed(e, "another payee at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, beneficiaryId: "someone-else" } } : t)) }));
+  await changed(e, "another account behind the payee", ({ ledger }) => { ledger(`UPDATE beneficiaries SET iban_sha256 = '${"0".repeat(64)}'`); });
   await changed(e, "another currency at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, currency: "USD" } } : t)) }));
   await changed(e, "paid in the ledger, and not at the bank", () => ({ taken: e.taken.filter((t) => t !== mine) }));
   await changed(e, "a bill that is gone", ({ ledger }) => { ledger(`PRAGMA foreign_keys = OFF; DELETE FROM ap_invoices WHERE invoice_no = '${no}'`); });
@@ -67,6 +68,7 @@ describe("the short exercise", () => {
     ["a payment nobody signed", ["unsigned"], /no phone of its company signed those terms/],
     ["a cent more at the bank", ["unsigned", "lost"], /a bill of/],
     ["another payee at the bank", ["unsigned"], /to another payee than the one that was signed for/],
+    ["another account behind the payee", ["unsigned"], /whose account is not the one on the bill/],
     ["another currency at the bank", ["unsigned"], /in USD, and EUR was signed for/],
     ["paid in the ledger, and not at the bank", ["lost"], /the bank never took it in/],
     ["a bill that is gone", ["lost"], /was taken in, and is nowhere/],

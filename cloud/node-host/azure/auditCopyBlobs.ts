@@ -264,7 +264,11 @@ export function blobsCopy(o: BlobsOptions): BlobsCopy {
       if (!COMPANY.test(company) || !HASH.test(hash)) throw new Error("that is not a company's id, or not a row's hash");
       const signal = inTime(), { file, last } = await acceptedOf(company, signal);
       // Any time before, not the last time alone: what was paid since that row would be forgotten all the same.
-      if (file?.length && !again && (await lastLines(acceptedAt, file, GO_ON_BYTES, signal, file.length / GO_ON_BYTES)).some((l) => l.endsWith(` ${digits(seq, 15)} ${hash}\n`))) return false;
+      if (file?.length && !again) {
+        const lines = (await lastLines(acceptedAt, file, GO_ON_BYTES, signal, file.length / GO_ON_BYTES)).map((l) => GO_ON.exec(l));
+        if (lines.some((m, i) => Number(m?.[1]) !== i + 1)) throw new Error("what was accepted of this company could not be read");
+        if (lines.some((m) => Number(m![2]) === seq && m![3] === hash)) return false;
+      }
       if (!file) await make(acceptedAt, company, company, signal);
       await append(acceptedAt, company, file?.length ?? 0, `${digits(last.restart + 1, 9)} ${digits(seq, 15)} ${hash}\n`, signal);
       return true;
