@@ -249,11 +249,12 @@ describe("what it shows", () => {
     const a = await show();
     expect(a.heading).toBe("One payment waits for you, one is stopped.");
     expect(rows(a)).toEqual([
-      { group: "Waits for you", supplier: "Bergtex Textil GmbH", amount: "EUR\u00a01,309.00", due: "due 1 December", late: false, state: "waits", label: "Waits for your passkey", says: "Every check passed", act: "Look and sign in Purser", url: `${ORIGIN}/#/invoices/AP-1001` },
-      { group: "Stopped", supplier: "Noordzee Kabels", amount: "EUR\u00a084,250.50", due: "due 16 November", late: false, state: "stopped", label: "Stopped", says: "Bank account differs from the one on file", act: "Look in Purser", url: `${ORIGIN}/#/invoices/AP-1002` },
+      { group: "Waits for you", id: "AP-1001", brief: "Due 1 December", mine: true, supplier: "Bergtex Textil GmbH", amount: "EUR\u00a01,309.00", due: "due 1 December", late: false, state: "waits", label: "Waits for your passkey", says: "Every check passed", act: "Look and sign in Purser", url: `${ORIGIN}/#/invoices/AP-1001` },
+      { group: "Stopped", id: "AP-1002", brief: "Bank account differs from the one on file", mine: true, supplier: "Noordzee Kabels", amount: "EUR\u00a084,250.50", due: "due 16 November", late: false, state: "stopped", label: "Stopped", says: "Bank account differs from the one on file", act: "Look in Purser", url: `${ORIGIN}/#/invoices/AP-1002` },
     ]);
     expect(JSON.stringify(a)).not.toContain("Secret Of B");
     const nl = await show("?lang=nl");
+    expect(nl).toMatchObject({ lines: ["Eén betaling wacht op jou.", "Eén is tegengehouden."], sum: { figure: "€\u00a01.309,00", label: "te tekenen", late: "" } });
     expect(nl.heading).toBe("Eén betaling wacht op jou, één is tegengehouden.");
     expect(rows(nl)[0]).toMatchObject({ amount: "€\u00a01.309,00", due: "vervalt 1 december", says: "Alle controles in orde" });
   });
@@ -261,7 +262,7 @@ describe("what it shows", () => {
     await invoice(c, A.id, "AP-1001", { findings: [{ code: "new_supplier", level: "hold", message: "account NL91ABNA0417164300 of mr X" }] });
     const text = JSON.stringify(await show());
     for (const x of ["NL91ABNA", "4321", "BTX-21", "a note", "mr X", "P-AP", A.owner, A.id, "made-up.example"]) expect(text, x).not.toContain(x);
-    expect(Object.keys(rows(JSON.parse(text))[0]!).sort()).toEqual(["act", "amount", "due", "group", "label", "late", "says", "state", "supplier", "url"]);
+    expect(Object.keys(rows(JSON.parse(text))[0]!).sort()).toEqual(["act", "amount", "brief", "due", "group", "id", "label", "late", "mine", "says", "state", "supplier", "url"]);
   });
   it("where a payment stands is what the audit log says, never a guess", async () => {
     const at = async (id: string, status: string, events: [string, object?][], paid?: string) => { await invoice(c, A.id, id, { status, ...(paid ? { paid } : {}) }); await audit(c, A.id, "proposal.created", `P-${id}`); for (const [e, p] of events) await audit(c, A.id, e, `P-${id}`, p); };

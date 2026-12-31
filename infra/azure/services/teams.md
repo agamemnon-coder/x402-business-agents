@@ -1,8 +1,8 @@
 # Microsoft Teams, Outlook and Microsoft 365: what waits for me, and an invoice in from a mail
 
-One app of Purser's own for the owner or CFO of a small company: a tab that shows what waits, in Teams, in Outlook and in the Microsoft 365 app; one
-message in Teams per payment that is kept up to date; and a pane beside a mail in Outlook that sends its invoice to Purser. **Nothing in it approves or
-pays.** Every row and every message has one link to the invoice in Purser, in the person's own browser, where the passkey signs. Code:
+One app of Purser's own for the owner or CFO of a small company: a tab with what waits and what is held, and each invoice as paper with what was checked,
+in Teams, in Outlook and in the Microsoft 365 app; one message in Teams per payment that is kept up to date; and a pane beside a mail in Outlook that sends its invoice to Purser. **Nothing in it approves or
+pays.** Every invoice and every message has one link to the invoice in Purser, in the person's own browser, where the passkey signs. Code:
 `cloud/node-host/azure/teams*.ts`; the app's files: [integrations/teams](../../../integrations/teams/README.md). Test money and made-up invoices only.
 
 **Nothing here was run against a real Teams, Outlook, Entra or Azure.** It was built from Microsoft's pages, read on 29 and 30 December 2026, and tested
@@ -26,17 +26,33 @@ the owner's payments in their own Teams. Here there is nothing to send.
 |---|---|
 | Who can tie | An owner or a CFO, signed in with a passkey, after a fresh passkey check. Never a key, an agent, or a sign-in with Google or Microsoft |
 | What the tab's token must show | Signed by this directory's keys (RS256), for this application, version 2.0, the scope `access_as_user`, asked for by Teams, Outlook or Microsoft 365 itself (the seven client ids of step 3), not expired, and issued in the last two hours |
-| What it may read | One answer: supplier, amount, due date, what the checks said and the state, for payments that are open or were paid in the last seven days. No account number, invoice number, PDF, e-mail address or note |
-| What it may do | In the tab nothing: there is one route for it, a GET. Out of Outlook it also hands in a file ([below](#the-pane-beside-a-mail-in-outlook)). The rest of Purser takes no Microsoft token |
+| What it may read | Two answers. The list: supplier, amount, due date, what the checks said and the state, for payments that are open or were paid in the last seven days. And one invoice of the company at a time, when the person presses it: what Purser read of it (number, dates, amounts, the last four of the account), what the checks said and why it is held. It is what the same person reads on that invoice's page in Purser, and less: no PDF, note, VAT number, whole account number or name of a person ([below](#one-invoice-in-the-tab)) |
+| What it may do | In the tab nothing: there are two routes for it, both a GET. Out of Outlook it also hands in a file ([below](#the-pane-beside-a-mail-in-outlook)). The rest of Purser takes no Microsoft token |
 | For how long | A token: two hours at most. The tie: 90 days, then the passkey again. Tying the same account again before the end goes on as it was: the messages stay on, with the same hours, and those that were sent are kept up to date. With another account all of that is forgotten in the same step |
 | How it is taken back | "Untie" in Purser, by the person or by any owner, without a passkey. It also ends when the person is removed, deactivated or no longer owner or CFO, and when the company closes. Each read looks at this first, so it works at once |
 | Who hears of it | Every owner, when an account is tied and when it is untied. When it ends by its 90 days: the owners and the CFO. All three are in the security log |
 
-**What a stolen token could show.** Whoever takes the token out of a tab can read that same list for as long as the token lives, two hours at most:
-who the company pays, how much and when, and why something was stopped. They cannot open an invoice, see an account number, sign, pay or change anything. With one out of Outlook they can also hand in a file as that person's
+**What a stolen token could show.** Whoever takes the token out of a tab can read that same list, and the same sheet of each invoice, for as long as the token lives, two hours at most:
+who the company pays, how much and when, the last four of the account, and why something was stopped. They cannot open the document, see a whole account number, sign, pay or change anything. Each reading stands in the company's security log. With one out of Outlook they can also hand in a file as that person's
 upload. It goes through every check, and above the company's limit nothing is paid without the passkey.
 They cannot make it last longer: that takes the person's sign-in at Microsoft. Untie, and the token shows nothing from the next request on. Whoever holds the
 person's whole Microsoft account, or their unlocked laptop with Teams open, sees the list until the tie is ended.
+
+## One invoice in the tab
+
+On a wide window the list stands at the left and the chosen invoice beside it; on a phone first the list and then one invoice, and Teams' own back button goes back to the list
+([page](https://learn.microsoft.com/en-us/javascript/api/@microsoft/teams-js/pages.backstack), 25 September 2026). The look is Purser Cloud's own (`officeLook.ts`). Code: `teamsPaper.ts` (what is read), `teamsReason.ts` (how it is told).
+
+| On the screen | Where it comes from |
+|---|---|
+| The paper | What Purser read of the invoice, marked. Not the document: drawing a PDF takes a script and a frame of its own, which the tab's policy does not let in, and it stays that way. The document is one press away, in Purser. A sheet a model read says so |
+| The checks | The engine's own row of them (`ap.checks`, [engine-events.md](../../../docs/engine-events.md)) and the findings that stand now. A check that did not run is not on the list, and one that passed when the invoice came in is left out where a finding stands on the same thing now |
+| A changed account | The known one beside the one on this invoice: the last four characters and the country of each. A name that only looks like a supplier's: both names |
+| A sum that is wrong | What it adds up to beside what the invoice asks, in whole cents |
+| A possible copy | The other invoice's number, amount, date and whether it was paid. Only one of the same company |
+| Hidden orders | The sentence that was found, as quoted text: without markup, link or whole account number, 180 characters at most |
+
+Who asks for an invoice of another company, for one that is not there, or with something that is no number of an invoice gets the same answer: there is no such invoice.
 
 ## The tab in Outlook and Microsoft 365
 
@@ -47,7 +63,7 @@ A personal tab with a manifest of version 1.13 or later opens there too, out of 
 - **Who may show the page in a frame**: `*.cloud.microsoft`; Teams: `teams.microsoft.com`, `*.teams.microsoft.com`; Microsoft 365: `*.microsoft365.com`, `*.office.com`; Outlook: `outlook.office.com`,
   `outlook.office365.com` and Microsoft's own two for trying things, `outlook-sdf.office.com` and `outlook-sdf.office365.com`.
 
-It is the same page with the same answer: what is refused in Teams is refused there. The messages stay in Teams.
+It is the same page with the same answers: what is refused in Teams is refused there. The messages stay in Teams.
 
 ## The pane beside a mail in Outlook
 
@@ -108,6 +124,10 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   is taken away.
 - **"Paid" is not said while a payout is under way.** Then it says "sent, waiting for the bank". When the bank confirmed it, it says so; where the record holds no payout
   for an invoice that is marked paid, it says that this is only what Purser's record says.
+- **The amount first, then what it is.** Then who and when, why, and what to do. A hold is shown: the known account beside this one by their last four, or what the sum is beside what is asked. Of a
+  sentence hidden in a document only that it is there: words of somebody else's are not brought into a chat, where they would stay. Schema 1.5; Teams takes up to 1.6, on a phone too, and three columns at most
+  ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference), 22 December 2026). A picture of the invoice is not in it: Teams takes a picture from a public address only. Teams gives the
+  colours itself, by day and by night; Purser asks for none of Teams' purple.
 - **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything, and the bot reads nothing: the app is marked
   as one that only writes, and the Azure Bot has no address to be written to.
 - **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.
@@ -141,7 +161,7 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **One Teams account, one company.** Whoever owns two companies in Purser ties the account to one of them.
 - Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
 
-**Not known until it ran in a real tenant**: whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
+**Not known until it ran in a real tenant**: whether the back button of Teams on a phone reaches the tab; whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
 whether the first call to Teams answers with its regional address; whether Entra takes `botid-` in the address with a token of version 2.0. Of Outlook: which client id the new Outlook on Windows
 asks with (Microsoft's list has one for "desktop" and one for "web"; the server's log names the id of a refused one, `teams_token_refused`); whether the sign-in in a browser needs a second script of Microsoft's that the pane's policy refuses; whether one
 package with a bot and the pane installs in both; whether a link opens the person's own browser from each. In June 2026 somebody reported that the new Outlook also asks the address without a path
@@ -208,13 +228,13 @@ an administrator agrees to the new right once. A later version: `--version 1.0.1
 **7. Into Teams.** For everybody in the tenant: [admin.teams.microsoft.com](https://admin.teams.microsoft.com), **Teams apps**, **Manage apps**, **Upload new app**, the zip. Then **Setup policies** to pin it for the
 owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app** ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload), desktop or browser, not on a phone).
 
-**8. Tie yourself.** Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits. Back in Purser, **Switch messages on**;
+**8. Tie yourself.** Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
 the first message comes at once, or Purser says why not.
 
 **In Outlook and Microsoft 365**: after Teams took the app, look for Purser under **Apps** on the left of each; Microsoft 365 on Android has to be started again first. For the pane open a mail with a made-up invoice: in a browser and in the new Outlook under
 **Apps** above the mail, in the classic one on the ribbon. An add-in that an administrator hands out can take a day to appear.
 
-**9. Look at it once on each**: desktop, a browser, an iPhone, an Android phone. Press a row and see that it opens your own browser, that you sign there with your passkey,
+**9. Look at it once on each**: desktop, a browser, an iPhone, an Android phone. Press an invoice, press its button and see that it opens your own browser, that you sign there with your passkey,
 and that the message in Teams then says signed, and paid. The same in Outlook (a browser, the new one, the classic one) and in Microsoft 365; send one invoice from a mail, and send it again: it says that it was there. Write down what did not go so; that decides what changes here.
 
 ## How to switch it off
