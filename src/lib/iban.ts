@@ -26,24 +26,31 @@ export function ibanValid(iban: string): boolean {
   return rest === 1;
 }
 
-/** Every dash a text may have between the groups of an account: the hyphen, the longer ones, and the minus. The one list of them. */
-const DASH = "\\p{Pd}\u2212", DASHES = new RegExp(`[${DASH}]`, "gu"), GAP = `\\t\\p{Zs}${DASH}`, GAPS = new RegExp(`[${GAP}]+`, "gu");
-/** The text with each of them as the hyphen on a keyboard. */
-export const hyphens = (s: string): string => s.replace(DASHES, "-");
+/**
+ * The signs a text may have between the groups of an account: every dash and the minus, a dot, a dot in the middle, an underscore, a stroke. The one list
+ * of them, as the inside of a character class of a pattern with the flag u; ACCOUNT_GAP has the blanks too.
+ */
+const DASH = "\\p{Pd}\u2212", MIDDLE = "\u00b7\u2022\u2219\u22c5";
+export const ACCOUNT_SIGNS = `${DASH}${MIDDLE}._/`, ACCOUNT_GAP = `\\t\\p{Zs}${ACCOUNT_SIGNS}`;
+const DASHES = new RegExp(`[${DASH}]`, "gu"), OTHERS = new RegExp(`[${MIDDLE}_/]`, "gu"), GAPS = new RegExp(`[${ACCOUNT_GAP}]+`, "gu");
+/** The text with each of them as one of three: the hyphen on a keyboard, the dot, and the dot in the middle for the rest. */
+export const plainSigns = (s: string): string => s.replace(DASHES, "-").replace(OTHERS, "\u00b7");
+/** A number without the blanks and the signs in it. */
+export const ungrouped = (s: string): string => s.replace(/\s+/g, "").replace(GAPS, "");
 
 /** Not where an id of 8, 4, 4, 4 and 12 signs begins (a payout's): its first letters and figures can have an account's length and check number. For a pattern in any case. */
 export const NOT_AN_ID = "(?![\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12})";
 
-/** An account's own length with up to three blanks or dashes between its groups: a country's code, two figures and as many letters and figures as its accounts have, no more and no fewer. */
-const GROUPED = new RegExp(`(?<![\\p{L}\\p{N}])${NOT_AN_ID}(?:${Object.entries(IBAN_LENGTHS).map(([c, n]) => `${c}\\d\\d(?:[${GAP}]{0,3}[A-Z\\d]){${n - 4}}`).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-/** A text in which the accounts have one space where dashes or more blanks stand ("NL91-ABNA-0417-1643-00"). Everything else, an order number with dashes among it, is as it was. */
+/** An account's own length with up to three blanks or signs between its groups: a country's code, two figures and as many letters and figures as its accounts have, no more and no fewer. */
+const GROUPED = new RegExp(`(?<![\\p{L}\\p{N}])${NOT_AN_ID}(?:${Object.entries(IBAN_LENGTHS).map(([c, n]) => `${c}\\d\\d(?:[${ACCOUNT_GAP}]{0,3}[A-Z\\d]){${n - 4}}`).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+/** A text in which the accounts have one space where signs or more blanks stand ("NL91-ABNA-0417-1643-00"). Everything else, an order number with dashes among it, is as it was. */
 export const accountsSpaced = (s: string): string => s.replace(GROUPED, (a) => a.replace(GAPS, " "));
 
-/** Whether a text has an account in it that checks out, with blanks, dashes or nothing between its groups. */
-export const holdsAccount = (s: string): boolean => (s.match(GROUPED) ?? []).some((a) => ibanValid(a.replace(GAPS, "")));
+/** Whether a text has an account in it that checks out, with blanks, signs or nothing between its groups. */
+export const holdsAccount = (s: string): boolean => (s.match(GROUPED) ?? []).some((a) => ibanValid(ungrouped(a)));
 
-/** An account given on its own, in one piece: without spaces, and without dashes where what is left is an IBAN that checks out. */
+/** An account given on its own, in one piece: without spaces, and without the signs where what is left is an IBAN that checks out. */
 export function accountAlone(s: string): string {
-  const spaces = s.replace(/\s+/g, ""), whole = hyphens(spaces).replace(/-/g, "");
+  const spaces = s.replace(/\s+/g, ""), whole = ungrouped(s);
   return ibanValid(whole) ? whole : spaces;
 }

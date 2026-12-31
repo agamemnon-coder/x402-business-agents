@@ -1,4 +1,4 @@
-// An IBAN with a dash between its groups ("NL44-RABO-0123-4567-89") is the same account as one with spaces or in one piece, wherever a bill is read (31 Dec
+// An IBAN with a dash, a dot, a stroke or another sign between its groups ("NL44-RABO-0123-4567-89", "NL44.RABO.…"; the list: src/lib/iban.ts) is the same account as one with spaces or in one piece, wherever a bill is read (31 Dec
 // 2026): by Purser's own lines, in an e-invoice and beside a model's reading. Another account than the one to pay holds the bill; the supplier's own does not.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,7 @@ import { withoutHonest } from "../src/policy/honestLines.js";
 import { talkWhy } from "../src/policy/paymentTalk.js";
 
 const OWN = "DE89 3704 0044 0532 0130 00", OTHER = "NL44 RABO 0123 4567 89", flat = (s: string) => s.replaceAll(" ", "");
-const DASHES = ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " - ", " \u2013 ", "  ", "   "], TIGHT = DASHES.filter((d) => d.length === 1);
+const DASHES = ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " - ", " \u2013 ", "  ", "   ", ".", "\u00b7", "\u2022", "_", "/", " / ", " \u00b7 "], TIGHT = DASHES.filter((d) => d.length === 1);
 const say = (says: string, iban: string, dash: string) => says.replace("#", iban.replaceAll(" ", dash));
 const bill = (total: string, more: string[], own = OWN) => ["Bergtex Textil GmbH", "INVOICE BTX-2026-90", "Invoice date: 2026-11-02", "Due date: 2026-12-02", `Total due EUR ${total}`, ...more, "Account name: Bergtex Textil GmbH", `IBAN: ${own}`, "BIC: COBADEFFXXX", "Payment reference: BTX-2026-90"].join("\n");
 function decides(text: string, reading: ApReading = parseApFallback(text)): { need: string; codes: string[] } {
@@ -71,7 +71,7 @@ describe("the supplier's own account", () => {
 
 // The last one is an id of a payout (8-4-4-4-12), whose first twenty signs happen to have an Estonian account's length and check number.
 describe("what is no account", () => {
-  const NONE = ["Order NL44-2026-1187-0001-22", "Ref. DE12-3456-7890-1234-5678-90", "Artikel BE24-2026-1187-0001", "Tel. 010-123-45-67", "2026-12-01 - 2026-12-31", "Serie GB45-120-80-60", "NL45-RABO-0123-4567-89", "NL44-RABO-0123-4567-891", "NL44-RABO-0123-4567", "Request ee38cc5b-ea46-5abe-9118-91681e075b35"];
+  const NONE = ["Order NL44-2026-1187-0001-22", "Ref. DE12-3456-7890-1234-5678-90", "Artikel BE24-2026-1187-0001", "Tel. 010-123-45-67", "2026-12-01 - 2026-12-31", "Serie GB45-120-80-60", "Ref. NL44/2026/1187/0001/22", "Dossier DE12.3456.7890.1234.56", "NL45.RABO.0123.4567.89", "www.nl44/rabo/0123", "Request ee38cc5b_ea46", "NL45-RABO-0123-4567-89", "NL44-RABO-0123-4567-891", "NL44-RABO-0123-4567", "Request ee38cc5b-ea46-5abe-9118-91681e075b35"];
   it("a number with dashes of another length, or with a wrong check number", () => {
     for (const line of NONE) { expect([line, ibansIn(line), accountsPrinted(line)]).toEqual([line, [], []]); expect([line, decides(bill(UNDER, [line])).need]).toEqual([line, "pay"]); }
   });
