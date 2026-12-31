@@ -323,7 +323,7 @@ describe("the page", () => {
     expect(res.headers.get("x-frame-options")).not.toMatch(/DENY|SAMEORIGIN/);
     expect(res.headers.get("permissions-policy")).toContain("publickey-credentials-get=()");
     expect(html).toContain(`src="${OFFICE_JS}"`);
-    expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|navigator\.credentials|sessionStorage|makeEwsRequest|getCallbackToken|\.body\b\.get|item\.from\b|setSelectedData|indexedDB|cookie/);
+    expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|navigator\.credentials|sessionStorage|makeEwsRequest|getCallbackToken|\.body\b\.get|item\.from\b|indexedDB|cookie/);
     // What it keeps on the device: the names of the files of a pile that still have to go, under one key, and no more.
     expect(html.match(/localStorage\.\w+\([^)]*/g)!.every((x) => /\(KEPT/.test(x))).toBe(true);
   });

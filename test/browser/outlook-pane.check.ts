@@ -6,7 +6,7 @@
 //   npx tsx test/browser/outlook-pane.check.ts [folder for pictures] [office.js as Microsoft serves it]
 //   ONLY=<part of a name>: those views alone. FILM=<folder>: the pile as pictures, one after the other.
 // Each program is a stand-in of a few lines. With the last one Microsoft's own library is loaded once as well, outside Office, under the pane's policy.
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { OFFICE_JS } from "../../cloud/node-host/azure/teamsPane.js";
@@ -76,6 +76,8 @@ async function look(name: string, o: View): Promise<void> {
       if (what === "gone") return route.abort();
       c.clock.now = new Date(c.clock.now.getTime() + (o.clock ?? 0));
     }
+    // Filmed, each paper stays long enough to be seen.
+    if (film && u.pathname === "/v1/teams/outlook/send") await new Promise((done) => { setTimeout(done, 260); });
     const r = await c.fetch(u.href, { method: q.method(), headers: await q.allHeaders(), ...(q.method() === "GET" ? {} : { body: new Uint8Array(q.postDataBuffer() ?? []) }) });
     if (what === "lost") return route.abort();
     return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) }).catch(() => undefined);
@@ -153,7 +155,7 @@ const PILE = await pileOf();
 const drop = (pane: Frame, files: readonly { name: string; file: Buffer }[]) => pane.evaluate((all) => (window as unknown as { dropped(x: unknown): void }).dropped(all), files.map((f) => ({ name: f.name, base64: f.file.toString("base64") })));
 await look("pile-end", { token: anna, atts: [], clock: 3_100, line: (k) => (k === 4 ? "gone" : k === 9 ? "lost" : null), motion: !!film, height: film ? 900 : 760, width: film ? 400 : 320, then: async (pane, _sent, page) => {
   await drop(pane, PILE);
-  if (film) { mkdirSync(film, { recursive: true }); for (let i = 0; i < 900; i++) { await page.screenshot({ path: join(film, `f${String(i).padStart(4, "0")}.png`) }); if (i > 5 && await pane.locator("main").getAttribute("aria-busy") === "false") break; } }
+  if (film) { mkdirSync(film, { recursive: true }); const began = Date.now(), at: string[] = []; for (let i = 0; i < 900; i++) { const name = `f${String(i).padStart(4, "0")}.png`; at.push(`${Date.now() - began} ${name}`); await page.screenshot({ path: join(film, name) }); if (i > 5 && await pane.locator("main").getAttribute("aria-busy") === "false") break; } writeFileSync(join(film, "times"), at.join("\n")); }
   await pane.waitForTimeout(150);
   if (pictures && !film) { await pane.waitForFunction(() => /(1\d|9) te gaan/.test(document.querySelector("h1")?.textContent ?? ""), undefined, { timeout: 60_000 }); await page.screenshot({ path: join(pictures, "pane-pile-half.png") }); }
   await settled(pane);

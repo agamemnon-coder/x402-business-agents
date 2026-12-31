@@ -57,7 +57,7 @@ export function moreRoutes(d: OutlookDeps, pane: Pane): Route[] {
         for (const p of held.slice(i, i + 60)) {
           const r = rows.get(p.id);
           if (!r || letters.length >= LETTERS) continue;
-          let body: Record<string, unknown> = {};
+          let body: Record<string, unknown>;
           try { body = JSON.parse(r.body_json) as Record<string, unknown>; } catch { continue; }
           const h = heldOf(r, body), why = reasonOf(h, t.lang), text = why ? letterOf(h, why, { lang: t.lang, company: t.company, today }) : null, row = rowOf(p, { now: c.now, lang: t.lang, origin });
           if (why && text) letters.push({ supplier: row.supplier, amount: row.amount, why: why.why, text });
