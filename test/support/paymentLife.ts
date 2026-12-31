@@ -209,6 +209,10 @@ export class World {
     return { bank: this.mine().map((t) => ({ status: t.status, amountCents: t.amountCents })), proposals: this.proposals().filter((p) => p.kind === "invoice_payment").map((p) => p.status) };
   }
 
+  /** The payments of this company that the bank holds, and has not failed or given back; and every request id it was ever asked under: what the host's own record outside the ledger knows. */
+  held(): { requestId: string; status: string }[] { return this.mine().filter((t) => LIVE(t.status)); }
+  sent(): string[] { return this.mine().map((t) => t.requestId); }
+
   constructor(private readonly from: Start, private readonly sandbox: boolean, private readonly setClock: (ms: number) => void) {
     this.setClock(this.now);
     this.dir = mkdtempSync(join(tmpdir(), "purser-life-"));

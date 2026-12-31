@@ -54,13 +54,13 @@ const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["
 /** Held after somebody decided on it: it waits for a person. One that is `unfinished` is none of these: nobody knows whether it was paid. */
 const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "nothing_out", "refused_there"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
-  signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
+  signed: { en: "signed, and its payment is on its way. The bank has not confirmed it yet", nl: "getekend, en de betaling is onderweg. De bank heeft hem nog niet bevestigd" },
   filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   sent: { en: "signed, and the payment is sent, waiting for the bank", nl: "getekend en verstuurd, en wacht op de bank" },
-  alone: { en: "one Purser pays alone, within your limit, and it is on its way. It is not paid yet", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij is onderweg. Hij is nog niet betaald" },
+  alone: { en: "one Purser pays alone, within your limit, and it is on its way. The bank has not confirmed it yet", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij is onderweg. De bank heeft hem nog niet bevestigd" },
   alone_filed: { en: "one Purser pays alone, within your limit, and it is in the file for your bank. It counts as paid once your bank has carried it out", nl: "er een die Purser zelf betaalt, binnen je limiet, en hij staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   alone_sent: { en: "one Purser pays alone, within your limit. It is sent, and waits for the bank", nl: "er een die Purser zelf betaalt, binnen je limiet. Hij is verstuurd en wacht op de bank" },
-  running: { en: "on its way. It is not paid yet", nl: "onderweg. Hij is nog niet betaald" },
+  running: { en: "on its way. The bank has not confirmed it yet", nl: "onderweg. De bank heeft hem nog niet bevestigd" },
   running_filed: { en: "in the file for your bank. It counts as paid once your bank has carried it out", nl: "in het bestand voor je bank gezet. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   running_sent: { en: "sent, and waits for the bank", nl: "verstuurd en wacht op de bank" },
   blocked: { en: "not paid: a check stopped it before it was sent. {why} It waits until somebody looks at it", nl: "niet betaald: een controle hield hem tegen voordat hij weg was. {why} Hij wacht tot iemand ernaar kijkt" },
@@ -262,6 +262,9 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
         const maybe = items.filter((i) => i.vendor === v && going.get(i.id)?.way === "unfinished"), un = maybe.slice(0, 3).map((i) => name(i.invoice_no)).join(", ") + (maybe.length > 3 ? (nl ? ` en nog ${maybe.length - 3}` : ` and ${maybe.length - 3} more`) : "");
         const look = maybe.length ? (nl ? ` Onzeker: ${un} kan al betaald zijn, kijk eerst bij de bank.` : ` Not certain: ${un} may have been paid already, look at the bank first.`) : "";
         const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
+        // Nothing was paid is said only where nothing of it is on its way, and nothing may be out.
+        const going_ = items.some((i) => i.vendor === v && (i.status === "bank_file" || going.has(i.id) && !STUCK.has(going.get(i.id)!.way)));
+        if (!done && going_) return (nl ? `Van een betaling aan ${name(v)} staat${when} nog niet vast dat hij betaald is [1].` : `No payment to ${name(v)} is confirmed as paid${when} yet [1].`) + w + look + o;
         if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${total}, met testgeld [1].` : `${done} was paid to ${name(v)}${total}, with test money [1].`) + w + look + o;
         return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + look + o;
       });

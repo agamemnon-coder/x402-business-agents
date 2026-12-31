@@ -11,6 +11,7 @@ import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { ActVerifier, airwallexActions, memoryActStore, type ActStore } from "../src/engine/awxActions.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { batchesFor } from "../src/cloudsync/client.js";
 import { NEVER_SENT_APART_MS } from "../src/payouts/neverSent.js";
 import { reconcileOpenPayouts } from "../src/payouts/reconcileOpen.js";
 import { recordFoundAfterClose, replacementRequestId } from "../src/payouts/requestId.js";
@@ -102,6 +103,9 @@ async function closed(c: Unanswered) {
   later(NEVER_SENT_APART_MS); await c.acts.reconcile();
   expect(c.row(c.rid)).toEqual({ status: "CANCELLED", transfer_id: null, failure_type: "closed_unsent" });
 }
+
+/** This payout as the push sends it to the cloud. */
+const pushed = (db: DB, id: string) => batchesFor(db, { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] }).flatMap((b) => (b.payments ?? []) as { id: string }[]).find((p) => p.id === id);
 
 describe("a payment to an added supplier whose bank never answered", () => {
   it("in its signed time: tried again it is looked up first, then sent once under the same request id, and paid", async () => {
@@ -199,7 +203,10 @@ describe("a payment to an added supplier whose bank never answered", () => {
     expect(await c.invoice()).toBe("ready");
     c.calls.findTransferByRequestIdStrict = look;
     later(HOUR);
+    expect(pushed(c.db, c.rid)).toMatchObject({ invoice_id: c.invoiceId, status: "cancelled" });
     expect((await c.acts.reconcile()).found_after_close).toEqual([c.rid]);
+    // The cloud is not told that this payout ended with nothing out: the bank holds it.
+    expect(pushed(c.db, c.rid)).toMatchObject({ invoice_id: c.invoiceId, status: "conflict", body: { status: "CONFLICT" } });
     expect([await c.invoice(), c.events("transfer.found_after_close"), c.events("airwallex.disagrees")]).toEqual(["needs_review", 1, 1]);
     expect(await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false, reason: e.message }))).toMatchObject({ ok: false });
     later(HOUR); await c.acts.reconcile();
@@ -241,6 +248,8 @@ describe("a payment to an added supplier whose bank never answered", () => {
     const r = restored();
     for (let i = 0; i < 4; i++) { later(HOUR); await r.acts.reconcile(); }
     expect([r.row(c.rid).status, r.events("transfer.ledger_behind"), (await r.host.invoice(c.invoiceId))!.status]).toEqual(["SUBMITTING", 1, "waiting_cfo"]);
+    // And the payment the bank holds, which this ledger does not know, goes up with its bill.
+    expect(pushed(r.db, replacementRequestId(c.rid))).toMatchObject({ invoice_id: c.invoiceId, status: "conflict" });
     // The same ledger, its payment cut off while it ran: the resume would send it again.
     const x = restored();
     x.db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(c.p.id);

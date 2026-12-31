@@ -81,7 +81,7 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    connected, and the page says "Not checked with their bank".
 3. **The signature.** The same payment page, passkey, limits and cancel window as any payment. With a cancel window the file is
    made when the window has passed, not before.
-4. **The file.** Only the approver downloads it (`TEST-<message id>.xml`). The bill reads "File ready, not paid yet". The page
+4. **The file.** Only the approver downloads it (`TEST-<message id>.xml`). The bill reads "File ready, not confirmed yet". The page
    calls it a test file and says not to upload it to a real bank during the pilot.
 5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
    booked it on <date>"; one with another amount, currency or account, or dated before the file was made

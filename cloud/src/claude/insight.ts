@@ -85,7 +85,7 @@ const ENDS = new Set(["proposal.approved", "proposal.rejected", "proposal.expire
 /** Where a payment somebody decided on stands (../portalHome.ts), as one line for an AI client; it waits for no Face ID over its terms any more. */
 export function standWords(s: Standing): string {
   const why = (TODAY_WORDS.en as unknown as Record<string, string>)[(s.check && STOPPED_BY[s.check]) || "b_other"]!;
-  return { signed: "Signed, and its payment is on its way; not paid yet", alone: "Purser pays it alone, within the company's limit; not paid yet", running: "Its payment is on its way; not paid yet",
+  return { signed: "Signed, and its payment is on its way; the bank has not confirmed it yet", alone: "Purser pays it alone, within the company's limit; the bank has not confirmed it yet", running: "Its payment is on its way; the bank has not confirmed it yet",
     no_channel: "Signed, and held: no alert channel was told what was signed; the approver confirms it once more in Purser Cloud", guard: "Held by Purser's guard; an owner decides in Purser Cloud",
     blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: it may have been paid already; look at the bank before paying it another way",
     nothing_out: "Not paid: the payment did not go through, and nothing of it is out; a person looks at it in Purser Cloud",

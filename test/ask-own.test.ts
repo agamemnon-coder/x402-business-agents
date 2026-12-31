@@ -252,13 +252,14 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     const db = new TenantDb(c.env.sql, A.id), tool = READ_TOOLS.find((x) => x.name === "get_invoice")!;
     const text = async () => JSON.stringify(await tool.run({ db, company: "A", origin: "https://x.example" } as never, { id: aId }));
     await state({ status: "ready", paid_at: "2026-12-01T10:00:00.000Z" });
-    expect(await text()).toMatch(/An earlier payment of [^.]+ came back, so it is not paid/); expect(await text()).not.toMatch(/, paid \d/);
+    // A later request of it is not settled by the record: that it came back is said, and not that nothing is paid.
+    expect(await text()).toMatch(/An earlier payment of [^.]+ came back/); expect(await text()).not.toMatch(/so it is not paid/); expect(await text()).not.toMatch(/, paid \d/);
     await state({ status: "paid", paid_at: "2026-12-01T10:00:00.000Z" });
     expect(await text()).toMatch(/, paid /); expect(await text()).not.toMatch(/came back/);
     const waiting = async () => ((await pendingApprovals(db, "https://x.example")) as { invoices: { id: string }[] }).invoices.map((i) => i.id);
     await state({ status: "waiting_cfo" }); expect(await waiting()).toContain(aId);
     await state({ status: "waiting_cfo", event: "proposal.approved" }); expect(await waiting()).not.toContain(aId);
-    expect(await text()).toMatch(/Status: Signed, and its payment is on its way; not paid yet/); expect(await text()).not.toMatch(/Waits for the CFO/);
+    expect(await text()).toMatch(/Status: Signed, and its payment is on its way; the bank has not confirmed it yet/); expect(await text()).not.toMatch(/Waits for the CFO/);
     // Held after the decision: listed apart with the reason, never as a Face ID to give, and get_invoice says the same.
     await audit("payment.held_unconfirmed", PID, {});
     const p = await pendingApprovals(db, "https://x.example") as { invoices: { id: string }[]; held: { id: string; state: string; reason: string; open_in: string }[] };

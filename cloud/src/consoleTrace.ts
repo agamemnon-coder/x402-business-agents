@@ -101,12 +101,12 @@ function threadOf(i,x,o){
   const tail=s==='paid'&&paid===D||paid===D?(x&&x.moved?[x.booking&&(x.booking.entry_ids||[]).length?D:N,x.proof?D:N]:[U,U]):known&&!(sign===U&&paid===U)?[N,N]:[U,U];
   const signed=sign===D?who():{};
   return {steps:[D,check,sign,paid,...tail],by:signed.by||null,sha:signed.sha||(sign==='wait'&&pr&&pr.terms_sha256)||null,part:sign==='wait'&&!!(pr?(pr.cosigned_by||[]).length:o&&o.half),yours:!(o&&o.signer===false),twin:hold?no||'c_twin':'',fresh:check==='held'&&!hold&&newSup(i),closed:s==='rejected'||out||mine,out:out||mine,said,...more,open}}
-${/** The step that needs a person's eye before all others: money that came back, did not go through or may have left, then
+${/** The step that needs a person's eye before all others: money that came back, did not go through, is at the bank or may have left, then
  *  what waits. -1: none. */""}
-const threadStop=(p)=>{const m=p.steps[3];return ['back','failed'].includes(m)||m==='unknown'&&(p.open||p.steps[2]==='done')?3:p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s))};
+const threadStop=(p)=>{const m=p.steps[3];return ['back','failed','bank'].includes(m)||m==='unknown'&&(p.open||p.steps[2]==='done')?3:p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s))};
 ${/** This page's words for the thread, and a payment's state in one of them. */""}
 const thw=()=>TC_W[NL?'nl':'en'].th;
-const threadWord=(p,i)=>{if(p.open&&p.steps[3]==='unknown')return thw().unknown;if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:i.status==='waiting_cfo'&&p.over?thw().over:i.status==='waiting_cfo'&&p.steps[2]==='done'?PurserThread.name(p,2,thw()):statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
+const threadWord=(p,i)=>{if(p.open&&p.steps[3]==='unknown')return thw().unknown;if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=p.steps[3]==='done'&&i.status!=='paid'?3:threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:i.status==='waiting_cfo'&&p.over?thw().over:i.status==='waiting_cfo'&&p.steps[2]==='done'?PurserThread.name(p,2,thw()):statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
 const threadLabel=(p,i)=>(i.invoice_no||i.id)+', '+ma(i.currency,i.total)+': '+PurserThread.say(p,thw());
 ${/** Every invoice and the newest movements, for the pages that draw many threads. whole: every invoice was read. */""}
 ${/** What the engine says of each invoice's payment request: own: it answered; of(i): {pr, held}, only for the request the

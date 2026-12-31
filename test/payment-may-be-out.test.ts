@@ -48,6 +48,12 @@ describe("what an AI client, Copilot and the API are told", () => {
     expect(r.structuredContent.invoices).toMatchObject({ waiting_cfo: { count: 1, amount: "20.00" }, stopped: { count: 1, amount: "9.00" }, unsure: { count: 2, amount: "320.00" } });
     expect(said).toMatch(/2 invoices may have been paid already \(EUR 320\.00\)/); expect(said).toMatch(/1 invoice waiting for the CFO's Face ID/);
   });
+  it("one whose earlier payment came back is not paid, and that is said only where nothing else of it may be out", async () => {
+    const R = await c.tenant("company-r", { sandbox: true }), other = new TenantDb(c.env.sql, R.id), more = { paid_at: "2026-11-01T10:00:00.000Z" };
+    const get = async (id: string) => JSON.stringify(await READ_TOOLS.find((t) => t.name === "get_invoice")!.run({ db: other, company: "R", origin: "https://x.example", now: c.clock.now } as never, { id }));
+    await invoice(c, R.id, "AP-1", { status: "ready", more }); await invoice(c, R.id, "AP-2", { status: "ready", more, paid: "conflict" });
+    expect(await get("AP-1")).toMatch(/came back, so it is not paid/); expect(await get("AP-2")).toMatch(/may have been paid already.*came back/); expect(await get("AP-2")).not.toMatch(/not paid/);
+  });
   it("a company without one is told nothing of it", async () => {
     const B = await c.tenant("company-b", { sandbox: true }), other = new TenantDb(c.env.sql, B.id); await invoice(c, B.id, "AP-1");
     expect(await insights(other, c.clock.now)).not.toHaveProperty("may_be_paid");
@@ -117,9 +123,9 @@ it("the portal's own counts: what waits for Face ID and what was stopped leave i
   const src = SHELL_JS.match(/const mayBeOut=.*;/)![0], out = new Function(`${src}return mayBeOut`)() as (i: object, stands?: object) => boolean;
   const sent = [{ proposal_id: "P-1", why: "sent" }];
   expect([out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "unfinished" }), out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "signed" }), out({ id: "A", status: "blocked", unsettled: sent }), out({ id: "A", status: "blocked", unsettled: [] }), out({ id: "A", status: "ready" }), out({ id: "A", status: "paid", unsettled: sent })]).toEqual([true, false, true, false, false, false]);
-  // The first screen's record did not come: its own list says it, and one that is simply at the bank is not taken for it.
+  // The first screen's record did not come: its own list says it; one that is at the bank waits for nobody either.
   const alone = (q: object[]) => out({ id: "A", status: "waiting_cfo", proposal_id: "P-1", unsettled: q }, undefined);
-  expect([alone(sent), alone([{ proposal_id: "P-0", why: "another" }]), alone([{ proposal_id: "P-0", why: "out" }]), alone([{ proposal_id: "P-1", why: "out" }]), alone([{ proposal_id: "P-1", why: "unread" }]), alone([])]).toEqual([true, true, true, false, false, false]);
+  expect([alone(sent), alone([{ proposal_id: "P-0", why: "another" }]), alone([{ proposal_id: "P-0", why: "out" }]), alone([{ proposal_id: "P-1", why: "out" }]), alone([{ proposal_id: "P-1", why: "unread" }]), alone([])]).toEqual([true, true, true, true, false, false]);
 });
 
 it("what the portal says of a rejection is true of an invoice whose payment is out as well", () => {
