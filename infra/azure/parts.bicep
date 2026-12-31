@@ -245,6 +245,8 @@ module evidence 'services/evidence.bicep' = if (contains(on, 'evidence')) {
 
 @description('The server\'s settings of these parts, for app.bicep. A secret is only named here, by secretRef.')
 output settings array = concat(
+  // The two that stand beside the server, which it asks nothing: named for its page about the sandbox alone.
+  empty(intersection(on, ['sentinel', 'load'])) ? [] : [{ name: 'AZURE_BESIDE', value: join(intersection(on, ['sentinel', 'load']), ' ') }],
   monitor.?outputs.settings ?? [],
   backup.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],

@@ -1,11 +1,12 @@
 // The parts of Azure's on the Node host as one (cloud/node-host/azure/parts.ts): a part half set keeps the server from starting, and
 // everything that is wrong is said at once and never a value; a part that does not start leaves the others and the server as they
 // are; without the notices the mailboxes get their own clock; and Copilot is not left out quietly. No network.
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
-import { azureParts, readAll, readParts, type PartsStart } from "../cloud/node-host/azure/parts.js";
+import { azureParts, BESIDES, readAll, readParts, type PartsStart } from "../cloud/node-host/azure/parts.js";
 import { TEAMS_NAMES } from "../cloud/node-host/azure/teamsSettings.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { keepOnly, MADE_UP, SettingsRefusedHere } from "../cloud/node-host/settings.js";
@@ -42,7 +43,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
@@ -51,6 +52,12 @@ describe("the settings of all of them", () => {
     // The first start answers nobody and reads none of them.
     expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
   });
+  it("what stands beside the server is only named, by the names there are and each once", () => {
+    expect(readParts({ AZURE_BESIDE: "sentinel load" }).beside).toEqual(["sentinel", "load"]);
+    for (const v of ["sentinel sentinel", "hunter2", "Sentinel"]) { let said = ""; try { readParts({ AZURE_BESIDE: v }); } catch (e) { said = (e as { problems: string[] }).problems.join(); } expect(said, v).toContain("AZURE_BESIDE names something else than sentinel or load"); expect(said).not.toContain("hunter2"); }
+    const bicep = readFileSync("infra/azure/parts.bicep", "utf8"); expect(bicep).toContain(`['${BESIDES.join("', '")}']`);
+  });
+
 
   it.each(Object.entries(WHOLE).filter(([, s]) => Object.keys(s).length > 1).flatMap(([part, s]) => Object.keys(s).filter((n) => n !== TEAMS_NAMES.notices).map((n) => [part, n] as const)))("%s without %s: refused, and that one is named", (part, name) => {
     const env = { ...SETTINGS, ...WHOLE.m365, ...WHOLE[part as keyof typeof WHOLE], [name]: "" }, said = problems(() => readAll(env, { serves: true }));

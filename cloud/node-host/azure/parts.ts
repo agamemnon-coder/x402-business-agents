@@ -85,6 +85,8 @@ export interface PartsSettings {
   evidence: EvidenceSettings | null;
   /** Whether there is a public page that says which of these are on, and when each last gave a sign of life (./about.ts). */
   about: boolean;
+  /** What stands beside the server and is asked nothing by it: named on its page about the sandbox, and nowhere else. */
+  beside: readonly Beside[];
   /** The one made-up company to which a visitor of that page can have a made-up invoice sent, and how many a day (./live.ts). */
   live: LiveSettings | null;
   /** Whether this very server runs in Azure Container Apps: that platform names the app and its revision to each container it starts. Only then does a page name it. */
@@ -97,9 +99,11 @@ export interface PartsSettings {
 const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused, CopilotSettingsRefused] as const;
 /** How often a part that did not start is said again: its alarm is over once its lines stay away (infra/azure/services/monitor/look.kql). */
 const SAID_AGAIN_MS = 3_600_000;
-const ABOUT = "AZURE_ABOUT_PAGE";
+const ABOUT = "AZURE_ABOUT_PAGE", BESIDE = "AZURE_BESIDE";
+export const BESIDES = ["sentinel", "load"] as const;
+export type Beside = (typeof BESIDES)[number];
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
-const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE|SPEECH)_|^AZURE_(?:READERS|ASK)(?:_IDENTITY)?$/;
+const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE|SPEECH)_|^AZURE_(?:READERS|ASK)(?:_IDENTITY)?$|^AZURE_BESIDE$/;
 
 function readReaders(env: Env): PartsSettings["readers"] {
   const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
@@ -135,6 +139,12 @@ function readAbout(env: Env): boolean {
   return set.length > 0;
 }
 
+function readBeside(env: Env): readonly Beside[] {
+  const all = (env[BESIDE] ?? "").split(/\s+/).filter(Boolean);
+  if (all.some((n) => !(BESIDES as readonly string[]).includes(n)) || new Set(all).size !== all.length) throw new SettingsRefusedHere([`${BESIDE} names something else than ${BESIDES.join(" or ")}, or one twice`]);
+  return all as Beside[];
+}
+
 function readMadeUp(env: Env): readonly string[] {
   const all = (env[MADE_UP] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (!all.every((s) => /^[a-z0-9][a-z0-9-]{1,40}$/.test(s))) throw new SettingsRefusedHere([`${MADE_UP} is not a list of companies' short names (bakery-test, garage-test)`]);
@@ -153,7 +163,7 @@ export function readParts(env: Env): PartsSettings {
   };
   const p = {
     readers: read(readReaders), shield: read(readShieldSettings), monitor: read(readMonitorSettings), backup: read(readBackupSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
-    ask: read(readAsk), speech: read(readSpeechSettings), mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false,
+    ask: read(readAsk), speech: read(readSpeechSettings), mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false, beside: read(readBeside) ?? [],
     madeUp: read(readMadeUp) ?? [],
   };
   const live = read((e) => readLiveSettings(e, { madeUp: p.madeUp, page: p.about }));

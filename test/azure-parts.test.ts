@@ -267,7 +267,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     for (const s of ["foundation", "parts", "rights"]) { const r = rig(there(), { fresh: true }), o = r.run(s); expect([s, o.status, o.said.includes("which parts are on was not read"), r.calls()]).toEqual([s, 1, true, ""]); }
   });
 
-  it("the setting by which a server is seen to have a part is one its template gives; the three that stand beside it and that it does not hear of have none", () => {
+  it("the setting by which a server is seen to have a part is one its template gives; the two that stand beside it are only named to it, for its page, and the vault not at all", () => {
     expect(LIST.parts.filter((p) => !(p as { told?: string }).told).map((p) => p.name).sort()).toEqual([...BESIDE, "vault"].sort());
     for (const n of BESIDE) expect([n, templates(part(n)).filter((f) => /^output /m.test(text(f)))]).toEqual([n, []]);
     for (const p of LIST.parts as (Part & { told?: string })[]) if (p.told) expect([p.name, ["parts.bicep", ...(existsSync(`infra/azure/${template(p)}`) ? templates(p) : [])].some((f) => text(f).includes(`name: '${p.told}'`))]).toEqual([p.name, true]);
@@ -538,13 +538,15 @@ describe("one list for the deployment, the server and the page", { timeout: 60_0
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
     const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 
   it("what each part's template gives out is handed on to the server: a part that is made and paid for, and that the server does not know of, would do nothing and say nothing", () => {
+    // Those beside it give nothing out: their names alone go to the page.
+    expect(text("parts.bicep")).toContain(`intersection(on, ['${BESIDE.join("', '")}'])`);
     const t = text("parts.bicep"), handed = t.slice(t.indexOf("\noutput settings array"), t.indexOf("\n@description", t.indexOf("\noutput settings array")));
-    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) if (BESIDE.includes(m[1]!)) expect(handed, m[1]).not.toContain(m[1]!); else expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.endpoint)`));
+    for (const m of t.matchAll(/^module (\w+) 'services\//gm)) if (BESIDE.includes(m[1]!)) expect(handed, m[1]).not.toContain(`${m[1]!}.?outputs`); else expect(handed, m[1]).toMatch(new RegExp(`\\b${m[1]!}(?:\\.\\?outputs\\.(?:settings|env) \\?\\? \\[\\]|!\\.outputs\\.endpoint)`));
   });
 
   it("the page has every part, in this order, with its words, its price and its own page; and one command for every provider", () => {
