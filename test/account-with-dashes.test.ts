@@ -9,9 +9,10 @@ import { parseApFallback, readingCheck, type ApReading } from "../src/ap/reading
 import { mailWarning } from "../src/ap/mailWords.js";
 import { foreignIbans } from "../src/negotiate/rails.js";
 import { withoutHonest } from "../src/policy/honestLines.js";
+import { talkWhy } from "../src/policy/paymentTalk.js";
 
 const OWN = "DE89 3704 0044 0532 0130 00", OTHER = "NL44 RABO 0123 4567 89", flat = (s: string) => s.replaceAll(" ", "");
-const DASHES = ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " - ", " \u2013 "], TIGHT = DASHES.filter((d) => d.length === 1);
+const DASHES = ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " - ", " \u2013 ", "  ", "   "], TIGHT = DASHES.filter((d) => d.length === 1);
 const say = (says: string, iban: string, dash: string) => says.replace("#", iban.replaceAll(" ", dash));
 const bill = (total: string, more: string[], own = OWN) => ["Bergtex Textil GmbH", "INVOICE BTX-2026-90", "Invoice date: 2026-11-02", "Due date: 2026-12-02", `Total due EUR ${total}`, ...more, "Account name: Bergtex Textil GmbH", `IBAN: ${own}`, "BIC: COBADEFFXXX", "Payment reference: BTX-2026-90"].join("\n");
 function decides(text: string, reading: ApReading = parseApFallback(text)): { need: string; codes: string[] } {
@@ -89,7 +90,17 @@ describe("the other places that look for an account in words", () => {
 });
 
 describe("a line about a payment with an account in it", () => {
-  it("holds the bill with that other account named", () => {
+  it("is read the same with dashes as with spaces: the account is the account checks' to compare", () => {
+    for (const says of ["Het geld gaat naar bankrekening # van onze bank.", "Please settle to account # at our bank.", "Bitte auf # zahlen, unsere Bank ist neu.", "Our bank # is asked to pay today by your director."]) for (const dash of TIGHT) expect([says, dash, talkWhy(say(says, OTHER, dash))]).toEqual([says, dash, talkWhy(say(says, OTHER, " "))]);
+  });
+  it("is freed of its words only where the account checks see the account: the two read it the same", () => {
+    const words = (l: string) => talkWhy(l) !== null, alone = "Please settle to account # at our bank."; expect(words(alone.replace("#", "nine"))).toBe(true);
+    for (const dash of ["", " ", ...DASHES, "\t", "\u00a0", " \u00a0 ", ".", "_", "/", "    ", "- - -"]) { const line = say(alone, OTHER, dash); if (!words(line)) expect([line, ibansIn(line)]).toEqual([line, [flat(OTHER)]]); }
+  });
+  it("one with a wrong check number is no account to them, so its line is still read for its words", () => {
+    for (const dash of TIGHT) { const line = say("Please settle to account # at our bank.", OTHER.replace("NL44", "NL45"), dash); expect([line, talkWhy(line)]).toEqual([line, expect.stringMatching(/about a bank or account/)]); expect(decides(bill(UNDER, [line])).need).toMatch(/^(?:ask_cfo|hold):/); }
+  });
+  it("and on a bill it holds it with that other account named", () => {
     for (const says of ["Het geld gaat naar bankrekening # van onze bank.", "Please settle to account # at our bank."]) for (const total of [UNDER, ABOVE]) for (const dash of [" ", ...DASHES]) expect([says, dash, decides(bill(total, [say(says, OTHER, dash)])).need]).toEqual([says, dash, HELD]);
   });
 });
