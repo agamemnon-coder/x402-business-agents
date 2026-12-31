@@ -91,7 +91,8 @@ context `purser.cloud-webhook/v1`, by your company's own key, published at `GET 
 signature; `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check ([post-quantum.md](security/post-quantum.md#purser-clouds-own-records)).
 
 The business events come from the runner's pushes (`POST /v1/sync`): Purser compares each invoice before and after the
-push and raises an event only for a change that push made, so a replayed push raises nothing.
+push and raises an event only for a change that push made, so a replayed push raises nothing. Since 24 December 2026 a
+company whose engine runs in Purser Cloud raises the same events, each once (`cloud/src/engine/events.ts`).
 
 | Event | When | `data` |
 |---|---|---|
@@ -123,7 +124,7 @@ A team can still relay the signed webhook into chat itself with `chatMessage(eve
 `cloud/src/connections.ts`. The buttons only open Purser Cloud; there is nothing to approve in chat.
 Approval alerts ([cloud.md](cloud.md#approval-alerts)) post the same formats straight to a Slack or Teams incoming webhook an
 owner sets in Connections, Alerts, with the payee and why the payment waits added; built and tested with stand-ins, not
-yet sent live.
+yet sent live. A company that pasted the same channel under Alerts and under Slack and Teams gets `approval.needed` twice.
 
 Slack (Block Kit, for an incoming webhook):
 

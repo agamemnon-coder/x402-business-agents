@@ -10,8 +10,8 @@
 //                   sending and its note sends one twice, so a receiver keeps the invoice id and event type.
 //
 // An event only tells: ids, amounts, currency and days; no payee's name, no account, no way to approve. approval.needed
-// goes to the people and the webhook the company chose (../alerts.ts), payment.paid and books.closed to the webhook and
-// the chat hooks, each with the same hourly caps as before. A trial company (/try) and the demo company send none.
+// goes to the people and the webhook the company chose (../alerts.ts) and to its chat hooks (without the payee and the
+// reason), payment.paid and books.closed to the webhook and the chat hooks, each with the same hourly caps as before. A trial company (/try) and the demo company send none.
 import { dispatchApprovalAlert, type DispatchEnv } from "../alerts.js";
 import { postEvent } from "../chatHooks.js";
 import { BUSINESS_EVENTS, type BusinessEvent } from "../connections.js";
@@ -79,10 +79,14 @@ async function sendOne(env: DispatchEnv, db: TenantDb, r: EventRow): Promise<boo
   const ring = () => notify(env.sql, env.tenantId, r.type, data, env.now, env.out, env.retryDelayMs);
   // The people the company chose are told once, at the first try; only the webhook is asked again, or an invoice changed
   // since (paid, say) would mail them a second time.
+  const chat = (d: Record<string, string>) => postEvent({ sql: env.sql, tenantId: env.tenantId, now: env.now, out: env.out, retryDelayMs: env.retryDelayMs, origin: env.origin }, { type: r.type, data: d });
   if (r.type === "approval.needed" && r.attempts === 0) {
     const mine = (await dispatchApprovalAlert(env, data)).find((d) => d.channel === "webhook");
+    // And the channel under Slack and Teams (31 Dec 2026: its screen promised it, and only a runner's push told it). Never at the
+    // cost of what was sent: a channel that cannot even be read must not make the webhook hear this one twice.
+    await chat({ ...data, ...((env.providers?.testMoney ?? true) ? { test_money: "yes" } : {}) }).catch((x: unknown) => { failed(env.tenantId, x); });
     return !live || mine?.status === "sent";
   }
-  if (r.type !== "approval.needed" && r.attempts === 0) await postEvent({ sql: env.sql, tenantId: env.tenantId, now: env.now, out: env.out, retryDelayMs: env.retryDelayMs, origin: env.origin }, { type: r.type, data });
+  if (r.type !== "approval.needed" && r.attempts === 0) await chat(data);
   return !live || await ring();
 }

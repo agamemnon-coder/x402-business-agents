@@ -120,6 +120,30 @@ describe("a receiver that fails", () => {
     expect(got).toEqual([]);
   }, 120_000);
 
+  it("a company with only a Slack channel hears that a payment waits: once, without the payee or the reason; one that fails changes no payment and no answer", async () => {
+    const SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/abcdefghijklmnop";
+    answer = ok;
+    await w.c.req("DELETE", "/v1/webhook", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey) });
+    expect((await w.c.req("POST", "/v1/chat-hooks/slack", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey), body: { url: SLACK } })).status).toBe(200);
+    got = [];
+    const a = await filed("RING-5", "93.00"), p = (await w.propose(a.id)).json.proposal as { id: string };
+    await settled();
+    const said = () => got.filter((g) => g.url === SLACK).map((g) => g.body), asks = () => said().filter((b) => b.includes("Waiting for the CFO"));
+    expect(asks().length).toBe(1);
+    expect(asks()[0]).toContain(a.id); expect(asks()[0]).toContain("[TEST MONEY]");
+    for (const never of [BERGTEX.name, "Why", "3000", BERGTEX.iban]) expect(asks()[0]).not.toContain(never);
+    later(5); await sync(); await settled(); await sync(); await settled();
+    expect(asks().length).toBe(1);
+    // The channel fails: the payment waits and is signed as ever.
+    answer = async (url) => (url === SLACK ? new Response("no", { status: 500 }) : ok());
+    const b = await filed("RING-6", "94.00"), q = await w.propose(b.id);
+    expect(q.status).toBeLessThan(300);
+    expect((await w.person.sign((q.json.proposal as { id: string }).id)).json.status).toBe("approved");
+    expect((await w.person.sign(p.id)).json.status).toBe("approved");
+    answer = ok; got = []; later(5); await sync(); await settled();
+    expect(asks()).toEqual([]);
+  }, 120_000);
+
   it("another company's events are its own, and a trial company sends none", async () => {
     got = [];
     await flushEvents({ sql: w.c.env.sql, tenantId: B.id, now: w.c.clock.now, out: w.c.env.outbound, providers: undefined, retryDelayMs: 0, origin: "https://cloud.test" });

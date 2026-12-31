@@ -1,23 +1,45 @@
-// The company's payment day (31 Dec 2026; docs/cloud.md): an owner chooses a weekday and an hour once; that day the page shows
+// The company's payment day (31 Dec 2026; docs/payday.md): an owner chooses a weekday and an hour once; that day the page shows
 // what can be paid, what can wait and what needs a person first, and one message says how many are ready.
 //   GET  /v1/payday   the list, and the setting
 //   POST /v1/payday   an owner sets the day, the hour and the short message on other working days
 // Nothing here files, approves or pays: the page files with the batch route that exists, and the CFO signs as always. A clock
 // that needs the engine gets PaydayEngine: two calls and no more, so a call that proposes or pays does not compile.
 //
-// NOT BUILT YET: both routes answer 501, after they refused whoever may not call them. The routes, the body and their words in
-// the API's description are fixed here, so what comes later changes this file alone.
+// The clock (paydayClock, every five minutes from ./worker.ts, never while the platform freeze stands):
+//   a lapse       a request nobody signed in time is told once, to the people who heard of the request; all of one company
+//                 that lapsed in one look are one message. The log of the company says that it lapsed; only when it says
+//                 nothing yet is that company's engine opened and asked to follow its payments.
+//   the day       at the company's hour, or later that day when the hour was missed: on a payment day what is ready; on
+//                 another bank day a short message, and only when something was stopped or lapsed since the last look.
+// A row of told_messages is written before anything is sent, so two clocks, or a stop in between, give one message or none.
+// A message holds counts, totals, one invoice's own number and one link to Purser: no supplier's word, no account, no way to
+// approve. A company of /try, the demo company and a closed one hear nothing, and a target in its first day neither.
 import { z } from "zod";
+import { addBankDays, isBankDay } from "../../src/lib/bankDays.js";
+import { BUSINESS_ZONE, businessDay } from "../../src/lib/businessDay.js";
+import { fromCents, toCents } from "../../src/lib/money.js";
+import { isStopped, paydayList, paydayOf, paydayOnOrBefore, type PaydayInvoice, type PaydayRow } from "../../src/payouts/paydayList.js";
+import { dispatchTold, liveTargetsOf, type AlertProviders } from "./alerts.js";
 import { AuthError, type Caller } from "./auth.js";
+import { withUnsettled } from "./billState.js";
+import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
+import { raisesEvents } from "./engine/events.js";
+import { logEvent } from "./log.js";
+import type { Outbound } from "./monitor.js";
 import type { Sql } from "./store.js";
-import type { TenantDb } from "./tenant.js";
+import { TenantDb, WriteConflict } from "./tenant.js";
 
 const Payday = z.object({ weekday: z.number().int().min(1).max(5).nullable(), hour: z.number().int().min(7).max(18), brief: z.boolean() }).strict();
 export const PAYDAY_BODIES: Record<string, z.ZodType> = { "POST /v1/payday": Payday };
 
 export type PaydayEngine = Pick<EngineApi, "invoices" | "sync">;
-export interface PaydayCtx { db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; engine?: (tenantId: string) => PaydayEngine } }
+type Engines = (tenantId: string) => PaydayEngine;
+export interface PaydayCtx { db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; engine?: Engines; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined } }
+
+type Lang = "en" | "nl";
+interface Setting { weekday: number | null; hour: number; brief: number; set_by: string; set_at: string }
+interface Total { currency: string; total: string }
 
 /** The signed-in owner who sets it; a key, an agent, another role and a sign-in that only reads are refused. */
 function owner(c: Caller): string {
@@ -25,14 +47,245 @@ function owner(c: Caller): string {
   return c.user;
 }
 
+// --- The page ----------------------------------------------------------------------------------------------------------
+
+/** One of Purser's own sentences (./consoleToday.ts) in both languages: the page shows its reader's. */
+function sentence(key: string, of = ""): { en: string; nl: string } {
+  const say = (l: Lang) => { const w = TODAY_WORDS[l] as unknown as Record<string, string>; return (w[key] ?? w.w_person!).replace("{id}", /^[A-Za-z0-9_.:-]{1,64}$/.test(of) ? of : "?"); };
+  return { en: say("en"), nl: say("nl") };
+}
+const reason = (i: PaydayInvoice) => { const { key, of } = heldReason(i as unknown as HeldInvoice); return sentence(key, of); };
+/** Why a ready one is not ticked: a payment of it may be out, its supplier collects it, a twin of it, or what a check noted. */
+const note = (i: PaydayInvoice) => (i.uncertain || i.unmatched_lines?.length ? sentence("at_unfinished") : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : i.findings.some((f) => f.level !== "info") ? reason(i) : null);
+
+/** Whether somebody hears a message now: a target past its first day, on a channel this cloud can send on. */
+async function heard(sql: Sql, tenantId: string, now: Date, p: AlertProviders | undefined): Promise<boolean> {
+  return (await liveTargetsOf(sql, tenantId, now)).some((t) => t.target !== null && (t.channel === "whatsapp" ? !!p?.twilio : t.channel === "email" ? !!p?.email : true));
+}
+
+async function paydayView(c: PaydayCtx) {
+  const who = c.caller!, id = who.tenantId, engine = c.env.engine?.(id), s = await c.db!.one<Setting>("payday_settings", {});
+  const person = who.kind === "session" && !who.via, today = businessDay(c.now), day = s?.weekday ?? null;
+  const base = { setting: s && { weekday: s.weekday, hour: s.hour, brief: !!s.brief }, may_set: person && !!who.user && who.role === "owner", may_file: person && who.scopes.has("admin"), heard: await heard(c.env.sql, id, c.now, c.env.alerts), today };
+  if (!engine) return { on: false, ...base, next_payday: null, payday: null, now: [], later: [], first: [], first_all: 0, totals: [] };
+  const all = await engine.invoices();
+  // Whether a payment of a ready one may be out all the same (./billState.ts): then a person looks at the bank first.
+  const open = new Map((await withUnsettled(c.db!, all.filter((i) => i.status === "ready").map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })))).map((i) => [i.id, !!i.unsettled?.length]));
+  const by = new Map(all.map((i) => [i.id, { ...i, uncertain: !!open.get(i.id) } as PaydayInvoice]));
+  const l = paydayList([...by.values()], today, day), row = (r: PaydayRow) => ({ ...r, note: note(by.get(r.id)!) });
+  const last = day === null ? null : paydayOnOrBefore(today, day);
+  return {
+    on: true, ...base, next_payday: l.next,
+    // The payment day it is about: today, or the one before until the next bank day is over. Home has its line then.
+    payday: last && addBankDays(last, 1) >= today ? last : null,
+    now: l.now.map(row), later: l.later.map(row),
+    first: l.first.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, says: reason(i) })), first_all: l.first_all, totals: l.totals,
+  };
+}
+
+async function setPayday(c: PaydayCtx, b: z.infer<typeof Payday>, by: string): Promise<void> {
+  const db = c.db!, row = { weekday: b.weekday, hour: b.hour, brief: b.brief ? 1 : 0, set_by: by, set_at: c.now.toISOString() };
+  if (await db.change(db.update("payday_settings", {}, row))) return;
+  try { await db.apply([db.insert("payday_settings", row)]); } catch (e) {
+    // Another tab of an owner wrote the first one in between.
+    if (!(e instanceof WriteConflict)) throw e;
+    await db.change(db.update("payday_settings", {}, row));
+  }
+}
+
 interface Kit<C> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
 export interface PaydayRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin"; run: (c: C) => Promise<Response> }
 export function paydayRoutes<C extends PaydayCtx>(kit: Kit<C>): PaydayRoute<C>[] {
-  const later = () => kit.json(501, { error: "this is not built yet; nothing was changed", code: "not_built" });
   return [
     { method: "GET", path: "/v1/payday", need: "read", summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), totals: [{ currency, total }] }. It files, approves and pays nothing.",
-      run: async () => later() },
+      run: async (c) => kit.json(200, await paydayView(c)) },
     { method: "POST", path: "/v1/payday", need: "admin", summary: "A signed-in owner sets the payment day (a key is refused, 403): { weekday: 1 Monday to 5 Friday, or null for no fixed day, hour: 7 to 18 in Amsterdam, brief: a short message on other working days when something was stopped or not signed in time }. It only says when the company is told: nothing is filed, approved or paid by it.",
-      run: async (c) => { owner(c.caller!); await kit.body(c, Payday, 500); return later(); } },
+      run: async (c) => { const by = owner(c.caller!); await setPayday(c, await kit.body(c, Payday, 500), by); return kit.json(200, await paydayView(c)); } },
   ];
+}
+
+// --- The messages ------------------------------------------------------------------------------------------------------
+
+/** An amount as the message's language writes it: EUR 14.220,50 or EUR 14,220.50. */
+const money = (l: Lang, t: Total): string => { const [w, c] = t.total.split("."), g = w!.replace(/\B(?=(\d{3})+(?!\d))/g, l === "nl" ? "." : ","); return `${t.currency} ${g}${l === "nl" ? "," : "."}${c}`; };
+const sums = (l: Lang, ts: readonly Total[]): string => ts.map((t) => money(l, t)).join(l === "nl" ? " en " : " and ");
+const LAST = { nl: "Dit bericht keurt niets goed. Dat kan alleen met de passkey, in Purser.", en: "This message approves nothing. Only the passkey, in Purser, can." } as const;
+const DAYS = { nl: ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"], en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] } as const;
+const named = (test: boolean, l: Lang, words: string): string => `${test ? (l === "nl" ? "[TESTGELD] " : "[TEST MONEY] ") : ""}Purser: ${words}`;
+/** "Since yesterday", the weekday within a week, else the day itself. */
+function sinceWord(l: Lang, since: string, today: string): string {
+  const d = Math.round((Date.parse(today) - Date.parse(since)) / 86_400_000);
+  if (d <= 1) return l === "nl" ? "gisteren" : "yesterday";
+  return d < 7 ? DAYS[l][new Date(`${since}T00:00:00Z`).getUTCDay()]! : since;
+}
+
+export interface Message { subject: string; text: string }
+export interface DayFacts { link: string; test: boolean; payday: boolean; ready: number; totals: readonly Total[]; held: number; stopped: number; lapsed: number; fresh: number; since: string; today: string; questions: number; off: boolean }
+/** The one message of a day, or null when there is nothing to say. */
+export function dayMessage(l: Lang, f: DayFacts): Message | null {
+  const nl = l === "nl", lines: string[] = [];
+  if (f.payday) {
+    if (!f.ready && !f.held) return null;
+    const ready = !f.ready ? (nl ? "Er staat niets klaar." : "Nothing is ready.") : `${nl ? (f.ready === 1 ? "1 factuur staat klaar" : `${f.ready} facturen staan klaar`) : f.ready === 1 ? "1 invoice is ready" : `${f.ready} invoices are ready`}${f.totals.length ? `: ${sums(l, f.totals)}` : ""}.`;
+    lines.push([ready, f.held ? (nl ? `${f.held} ${f.held === 1 ? "wacht" : "wachten"} nog op jou.` : `${f.held} still ${f.held === 1 ? "needs" : "need"} you.`) : ""].filter(Boolean).join(" "));
+  } else {
+    if (!f.stopped && !f.lapsed) return null;
+    const w = sinceWord(l, f.since, f.today);
+    lines.push([f.stopped ? (nl ? `Sinds ${w} tegengehouden: ${f.stopped}.` : `Stopped since ${w}: ${f.stopped}.`) : "",
+      f.lapsed ? (nl ? `Niet op tijd getekend: ${f.lapsed}, er is niets betaald.` : `Not signed in time: ${f.lapsed}, nothing was paid.`) : "",
+      f.fresh ? (nl ? `Nieuwe leverancier: ${f.fresh}.` : `New supplier: ${f.fresh}.`) : ""].filter(Boolean).join(" "));
+  }
+  if (f.questions) lines.push(nl ? `Tijd om een leverancier opnieuw te vragen: ${f.questions}.` : `Time to ask a supplier again: ${f.questions}.`);
+  if (f.off) lines.push(nl ? "Een webhook of kanaal heeft zichzelf uitgezet na twintig mislukte berichten. Zet het weer aan bij Koppelingen." : "A webhook or channel switched itself off after twenty failed messages. Set it again under Connections.");
+  lines.push(`${nl ? "Bekijk ze in Purser" : "See them in Purser"}: ${f.link}`, LAST[l]);
+  return { subject: named(f.test, l, f.payday ? (nl ? "betaaldag" : "payment day") : f.stopped ? (nl ? "er is iets tegengehouden" : "something was stopped") : nl ? "niet op tijd getekend" : "not signed in time"), text: lines.join("\n") };
+}
+/** What lapsed in one look, as one message: the invoice when it is one, else how many. */
+export function lapseMessage(l: Lang, f: { link: string; test: boolean; id: string; n: number; totals: readonly Total[] }): Message {
+  const nl = l === "nl", what = f.n === 1 ? f.id : nl ? `${f.n} facturen` : `${f.n} invoices`, sum = f.totals.length ? `, ${sums(l, f.totals)}` : "";
+  return { subject: named(f.test, l, nl ? "niet op tijd getekend" : "not signed in time"), text: [
+    nl ? `Niet op tijd getekend: ${what}${sum}. Er is niets betaald. Vraag het opnieuw met één druk.` : `Not signed in time: ${what}${sum}. Nothing was paid. Ask again with one press.`,
+    `${nl ? "Bekijk het in Purser" : "See it in Purser"}: ${f.link}`, LAST[l]].join("\n") };
+}
+
+// --- The clock ---------------------------------------------------------------------------------------------------------
+
+export interface ClockEnv { sql: Sql; origin?: string; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number; engine?: Engines | undefined }
+
+/** A request lives twenty minutes (src/config/policy.ts), and is looked back on for a day. */
+const LIVES_MS = 20 * 60_000, LOOK_BACK_MS = 24 * 3_600_000;
+/** Companies whose engine one run opens, for each of the two; the others are in the next. */
+const COMPANIES = 20;
+
+const body = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; } };
+const langOf = (s: string): Lang => (s === "nl" ? "nl" : "en");
+/** Rows about many ids, some at a time: D1 takes at most 100 values in one query. */
+async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
+  return out;
+}
+/** Another one first in each run, so that some that keep failing never keep the rest waiting. */
+const turned = <T>(xs: readonly T[], now: Date): T[] => { const at = xs.length ? (Math.floor(now.getTime() / 300_000) * COMPANIES) % xs.length : 0; return [...xs.slice(at), ...xs.slice(0, at)]; };
+const totalsOf = (xs: readonly { currency: string; amount: string }[]): Total[] => {
+  const m = new Map<string, number>();
+  for (const x of xs) if (/^[A-Z]{3}$/.test(x.currency) && /^\d{1,12}\.\d{2}$/.test(x.amount)) m.set(x.currency, (m.get(x.currency) ?? 0) + toCents(x.amount));
+  return [...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) }));
+};
+
+/** A request the people were told of: its proposal, its invoice and the amount it asked for. */
+interface Asked { proposal: string; invoice: string; amount: string; currency: string }
+const askedOf = (e: { invoice_id: string | null; data_json: string }): Asked | null => {
+  const d = body(e.data_json), s = (k: string) => (typeof d[k] === "string" ? d[k] as string : "");
+  return /^P-\d{1,12}$/.test(s("proposal_id")) && /^AP-\d{1,12}$/.test(e.invoice_id ?? "") ? { proposal: s("proposal_id"), invoice: e.invoice_id!, amount: s("amount"), currency: s("currency") } : null;
+};
+/** What ends a request in another way than by its time: signed, decided against, cancelled, or begun. */
+const ENDS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.rejected", "proposal.superseded", "proposal.cancelled"];
+const SINCE_THEN: ReadonlySet<string> = new Set(["paid", "paid_elsewhere", "rejected", "bank_file"]);
+
+/**
+ * Of these requests, those the company's log says ran out unsigned, whose invoice nobody paid, refused or asked for again
+ * since; `open`: those it says nothing about yet. When a batch runs out the log has a row for each of its lines and one for
+ * the batch: the lines are what people were told of, so the batch's own row is not counted beside them.
+ */
+async function ranOut(db: TenantDb, asked: readonly Asked[]): Promise<{ lapsed: Asked[]; open: Asked[] }> {
+  const said = new Map<string, Set<string>>();
+  for (const r of await ofMany(asked.map((a) => a.proposal), (subject) => db.select<{ subject: string; event: string }>("audit_rows", { subject, event: { in: ["proposal.expired", ...ENDS] } }))) said.set(r.subject, (said.get(r.subject) ?? new Set()).add(r.event));
+  const over = asked.filter((a) => { const s = said.get(a.proposal); return s?.size === 1 && s.has("proposal.expired"); });
+  const is = new Map((await ofMany([...new Set(over.map((a) => a.invoice))], (id) => db.select<{ id: string; status: string; body_json: string }>("invoices", { id }))).map((i) => [i.id, i]));
+  return { open: asked.filter((a) => !said.has(a.proposal)), lapsed: over.filter((a) => { const i = is.get(a.invoice); return !!i && !SINCE_THEN.has(i.status) && !(i.status === "waiting_cfo" && body(i.body_json).proposal_id !== a.proposal); }) };
+}
+const once = (xs: readonly Asked[]): Asked[] => [...new Map(xs.map((x) => [x.invoice, x])).values()];
+
+/** Written before anything is sent. False: another clock was first. */
+async function claim(db: TenantDb, keys: readonly string[], now: Date): Promise<boolean> {
+  try { await db.apply(keys.map((key) => db.insert("told_messages", { key, at: now.toISOString() }))); return true; } catch (e) { if (e instanceof WriteConflict) return false; throw e; }
+}
+const send = (env: ClockEnv, tenantId: string, now: Date, key: string, m: Message) => dispatchTold({ sql: env.sql, tenantId, now, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" }, { key, ...m });
+const failed = (what: string, tenant: string, e: unknown): void => { logEvent("error", what, { tenant, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); };
+
+/** Requests that ran out unsigned, told to the people who heard of them. */
+async function tellLapses(env: ClockEnv, now: Date): Promise<number> {
+  const iso = (ms: number) => new Date(now.getTime() - ms).toISOString(), of = new Map<string, { lang: Lang; asked: Asked[] }>();
+  // Told at its first try, whatever became of the webhook: `attempts`, not `sent_at`, says that the people got it.
+  for (const e of await env.sql.all<{ tenant_id: string; invoice_id: string | null; data_json: string; language: string }>(`SELECT e.tenant_id, e.invoice_id, e.data_json, t.language FROM engine_events e JOIN tenants t ON t.id = e.tenant_id
+    WHERE t.closed_at IS NULL AND e.type = 'approval.needed' AND e.attempts > 0 AND e.created_at > ? AND e.created_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = e.tenant_id AND m.key = 'lapsed|' || json_extract(e.data_json, '$.proposal_id')) ORDER BY e.tenant_id, e.created_at`, [iso(LOOK_BACK_MS), iso(LIVES_MS)])) {
+    const a = raisesEvents(e.tenant_id) ? askedOf(e) : null; if (!a) continue;
+    const x = of.get(e.tenant_id) ?? { lang: langOf(e.language), asked: [] }; x.asked.push(a); of.set(e.tenant_id, x);
+  }
+  let looks = 0, told = 0;
+  for (const [id, x] of turned([...of], now)) try {
+    const db = new TenantDb(env.sql, id);
+    let r = await ranOut(db, x.asked);
+    if (r.open.length && env.engine && looks < COMPANIES) { looks++; await env.engine(id).sync(); r = await ranOut(db, x.asked); }
+    if (!r.lapsed.length || !(await claim(db, r.lapsed.map((a) => `lapsed|${a.proposal}`), now))) continue;
+    const each = once(r.lapsed), one = each[0]!;
+    await send(env, id, now, `lapsed|${one.proposal}`, lapseMessage(x.lang, { test: env.alerts?.testMoney ?? true, id: one.invoice, n: each.length, totals: totalsOf(each), link: `${env.origin ?? ""}/#/${each.length === 1 ? `invoices/${one.invoice}` : "payday"}` }));
+    told++;
+  } catch (e) { failed("payday_lapse_failed", id, e); }
+  return told;
+}
+
+/** What a check stopped after `since` and still stands stopped, and which of those only wait because their supplier is new. */
+async function stoppedSince(db: TenantDb, since: string): Promise<{ stopped: number; fresh: number }> {
+  const { rows } = await db.upTo<{ id: string; status: string; body_json: string }>("invoices", { status: { in: ["needs_review", "needs_vendor", "blocked"] } }, { order: ["updated_at", "id"], desc: true, max: 500 });
+  const here = new Map(rows.flatMap((r) => {
+    const b = body(r.body_json), fs = (Array.isArray(b.findings) ? b.findings : []).filter((f): f is { level: string; code: string } => !!f && typeof f === "object");
+    return isStopped({ ...b, id: r.id, status: r.status, findings: fs, credit_note: b.credit_note ?? (b.doc_kind === "credit_note" || undefined) } as unknown as PaydayInvoice) ? [[r.id, r.status === "needs_vendor" && fs.every((f) => f.code === "new_supplier" || f.level === "warn" || f.level === "info")] as const] : [];
+  }));
+  // When each came into the state it is in: the first row of the stretch, as a second reason to stop it is no second time.
+  const began = new Map<string, string>();
+  for (const r of await ofMany([...here.keys()], (subject) => db.select<{ subject: string; ts: string; event: string; payload_json: string }>("audit_rows", { event: { in: ["ap.received", "ap.status"] }, subject }, { order: ["seq"] }))) {
+    const p = body(r.payload_json), to = r.event === "ap.received" ? p.status : p.to;
+    if (to !== "needs_review" && to !== "needs_vendor" && to !== "blocked") began.delete(r.subject); else if (!began.has(r.subject)) began.set(r.subject, r.ts);
+  }
+  const news = [...began].filter(([, ts]) => Date.parse(ts) > Date.parse(since)).map(([id]) => here.get(id)!);
+  return { stopped: news.filter((n) => !n).length, fresh: news.filter(Boolean).length };
+}
+async function lapsedSince(db: TenantDb, since: string): Promise<number> {
+  const day = (r: { ts: string }) => Date.parse(r.ts) > Date.parse(since), ids = new Set((await db.select<{ subject: string; ts: string }>("audit_rows", { event: "proposal.expired", ts: { op: ">=", v: since.slice(0, 10) } })).filter(day).map((r) => r.subject));
+  if (!ids.size) return 0;
+  const from = new Date(Date.parse(since) - LOOK_BACK_MS).toISOString();
+  const asked = (await db.select<{ invoice_id: string | null; data_json: string }>("engine_events", { type: "approval.needed", created_at: { op: ">", v: from } })).map(askedOf).filter((a): a is Asked => !!a && ids.has(a.proposal));
+  return once((await ranOut(db, asked)).lapsed).length;
+}
+
+const hourOf = (at: Date): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: BUSINESS_ZONE, hour: "2-digit", hourCycle: "h23" }).format(at));
+
+/** The one message of the day, for each company whose hour it is. */
+async function tellDay(env: ClockEnv, now: Date): Promise<number> {
+  const today = businessDay(now), hour = hourOf(now), key = `day|${today}`;
+  if (!isBankDay(today)) return 0;
+  const due = (await env.sql.all<Setting & { tenant_id: string; language: string }>(`SELECT s.tenant_id, s.weekday, s.hour, s.brief, s.set_at, t.language FROM payday_settings s JOIN tenants t ON t.id = s.tenant_id
+    WHERE t.closed_at IS NULL AND s.hour <= ? AND (s.weekday IS NOT NULL OR s.brief = 1) AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = s.tenant_id AND m.key = ?) ORDER BY s.tenant_id`, [hour, key]))
+    // An owner who sets it after that hour is on the page now: the first message comes on the next day that has one.
+    .filter((s) => raisesEvents(s.tenant_id) && (paydayOf(today, s.weekday) || !!s.brief) && !(businessDay(s.set_at) === today && hourOf(new Date(s.set_at)) >= s.hour));
+  let told = 0;
+  for (const s of turned(due, now).slice(0, COMPANIES)) try {
+    const db = new TenantDb(env.sql, s.tenant_id), l = langOf(s.language), payday = paydayOf(today, s.weekday);
+    const last = (await db.select<{ at: string }>("told_messages", { key: { op: "<", v: key } }, { order: ["key"], desc: true, limit: 1 }))[0]?.at ?? s.set_at;
+    let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, lapsed = 0;
+    // What came by mail in the night is in the lists only once its engine told them.
+    const engine = env.engine?.(s.tenant_id); await engine?.sync();
+    if (payday) {
+      if (!engine) continue;
+      const list = paydayList((await engine.invoices()) as PaydayInvoice[], today, s.weekday);
+      ready = list.now.length; held = list.first_all; totals = list.totals;
+    } else { news = await stoppedSince(db, last); lapsed = await lapsedSince(db, last); }
+    const questions = await db.count("supplier_questions", { closed_at: null, ask_again_on: { op: "<=", v: today } });
+    const off = [...await db.select<{ disabled_at: string | null }>("webhooks", {}), ...await db.select<{ disabled_at: string | null }>("chat_hooks", {})].some((h) => h.disabled_at);
+    // The day is taken also when it has nothing to say: what comes in later today is for the next message.
+    if (!(await claim(db, [key], now))) continue;
+    const m = dayMessage(l, { link: `${env.origin ?? ""}/#/${payday ? "payday" : "overview"}`, test: env.alerts?.testMoney ?? true, payday, ready, totals, held, lapsed, ...news, since: businessDay(last), today, questions, off });
+    if (!m) continue;
+    await send(env, s.tenant_id, now, key, m); told++;
+  } catch (e) { failed("payday_day_failed", s.tenant_id, e); }
+  return told;
+}
+
+/** Every five minutes (./worker.ts), not while the platform freeze stands. One company that fails is logged and stops no other. */
+export async function paydayClock(env: ClockEnv, now: Date): Promise<{ lapsed: number; days: number }> {
+  const lapsed = await tellLapses(env, now), days = await tellDay(env, now);
+  if (lapsed || days) logEvent("info", "payday_told", { lapsed, days });
+  return { lapsed, days };
 }

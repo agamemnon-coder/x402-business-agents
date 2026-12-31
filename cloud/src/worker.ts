@@ -65,6 +65,7 @@ import { aiTeller } from "./aiOutage.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
 import { dropClosedKeys } from "./closing.js";
+import { paydayClock } from "./payday.js";
 import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
@@ -650,7 +651,7 @@ export default {
       await edge("key_models_error", async () => { asked = (await readKeyModels(env.sql, env.outbound!, new Date(), {}, "again")) !== null; });
       if (!asked) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }, "again"));
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await leftConnections(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await leftConnections(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); await edge("payday_failed", () => paydayClock(env, new Date())); } return; }
     // The daily run (Purser Cloud) or the hourly one, the only one of purser-try, whose guard passes here and nowhere else.
     // Cloudflare ends a run at 15 minutes, so the jobs that open every company's engine or read much come after the guard. Only
     // this goes before it: the wipe of the visitors' companies, due every hour whatever else happens, and what starts by itself
