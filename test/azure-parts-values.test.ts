@@ -62,7 +62,7 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
 const RULES = LIST.parts.flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
 /** All values at once, each with its first right one but for those named. */
 const values = (over: Record<string, unknown> = {}): Record<string, Record<string, unknown>> => { const out: Record<string, Record<string, unknown>> = { companies: ["fraud-lab", "live-stage"] as never }; for (const { at, part, key } of RULES) (out[part] ??= {})[key] = at in over ? over[at] : PROBES[at]!.yes[0]; return out; };
-const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } } as unknown as World);
+const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1", "load-test-key": "v1" } } as unknown as World);
 /** What deploy.sh says is not right, by name. */
 const refused = (v: object): string[] => {
   const o = rig(world(), { fresh: true }).run("parts_same", { PARTS: can(), PARTS_VALUES: JSON.stringify(v), SHOWN: "x" });

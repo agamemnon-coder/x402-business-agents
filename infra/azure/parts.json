@@ -18,6 +18,10 @@
       }
     },
     {
+      "name": "sentinel", "what": "Microsoft Sentinel reads that security log for what no single line says, and makes one incident of it with what to do. It tells and stops nothing", "euro": [0, 26], "page": "services/sentinel.md",
+      "providers": ["Insights", "SecurityInsights"], "needs": ["monitor"], "values": {}
+    },
+    {
       "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/backup(s|-drills)$",
       "values": {}
@@ -99,6 +103,10 @@
         "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
         "day": { "is": "number", "whole": true, "min": 1, "max": 200 }
       }
+    },
+    {
+      "name": "load", "what": "Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it", "euro": [9.12, 9.12], "page": "services/load.md",
+      "providers": ["LoadTestService", "ManagedIdentity"], "needs": [], "secret": "load-test-key", "values": {}
     },
     {
       "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],

@@ -56,6 +56,17 @@ module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
   }
 }
 
+module sentinel 'services/sentinel.bicep' = if (contains(on, 'sentinel')) {
+  name: 'part-sentinel'
+  dependsOn: [monitor] // its table, its identity and who is told are that one's
+  params: {
+    location: location
+    tags: union(tags, { part: 'sentinel' })
+    workspaceName: names.logs
+    site: 'https://${names.app}.${environment.properties.defaultDomain}'
+  }
+}
+
 module backup 'services/backup.bicep' = if (contains(on, 'backup')) {
   name: 'part-backup'
   params: {
@@ -165,6 +176,15 @@ module fraudlab 'services/fraudLab.bicep' = if (contains(on, 'fraudlab')) {
     company: values.?fraudlab.?company ?? (contains(on, 'fraudlab') ? '' : 'nobody')
     invoices: values.?fraudlab.?invoices ?? 20
     costCents: values.?fraudlab.?costCents ?? 0
+  }
+}
+
+module load 'services/load.bicep' = if (contains(on, 'load')) {
+  name: 'part-load'
+  params: {
+    location: location
+    tags: union(tags, { part: 'load' })
+    vaultName: names.vault
   }
 }
 

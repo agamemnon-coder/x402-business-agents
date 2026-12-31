@@ -419,7 +419,7 @@ what_if() {
   if jq -e '.on - ["vault"] | length > 0' "$WORK/on.json" > /dev/null; then
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
       part_secrets
-      while IFS= read -r line; do say "- **Something is in the vault under \`$line\`; whether it is right cannot be seen from here.** $([ "$line" = fraud-lab-key ] && echo "The lab looks at it first, at night, and its page then says what was wrong" || echo "The new server looks at its form before the old one is stopped, and nobody but Microsoft can say whether it is still good"): see that it is the secret itself, and not its id"; done < <(secret_names)
+      while IFS= read -r line; do say "- **Something is in the vault under \`$line\`; whether it is right cannot be seen from here.** $([ "$line" = fraud-lab-key ] && echo "The lab looks at it first, at night, and its page then says what was wrong" || { [ "$line" = load-test-key ] && echo "The load looks at it first, when you start one"; } || echo "The new server looks at its form before the old one is stopped, and nobody but Microsoft can say whether it is still good"): see that it is the secret itself, and not its id"; done < <(secret_names)
       say ""
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
