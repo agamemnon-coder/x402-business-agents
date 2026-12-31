@@ -211,6 +211,7 @@ is no loss; for a real company, use a subscription that takes West Europe.
 
 ## What it does not protect, and does not do
 
+- **It is for made-up companies.** The data processing agreement a company signs does not name Teams or the Microsoft 365 folder yet. Before a real company gets them, that text needs a new version, and each company signs it anew.
 - **What was sent stays in Teams.** Suppliers and amounts stand in the person's chat, under the rules of their Microsoft 365 (retention, search by an
   administrator). Untying stops new ones; Purser does not take the old ones back, and they are not kept up to date after that.
 - **Whoever administers the Microsoft 365 of the company can become its owner's account there**, and then sees the list. They cannot sign.
