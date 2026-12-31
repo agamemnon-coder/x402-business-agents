@@ -18,6 +18,7 @@ import type { Actor } from "../audit/log.js";
 import type { Compared, SecondReading } from "../ap/secondReader.js";
 import { PDF_PAGES_BOUND, type Read } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
+import { hyphens } from "../lib/iban.js";
 import { sha256Hex } from "../lib/terms.js";
 import { askOnce, type Answered, type AzureDeps } from "./askOnce.js";
 import { AzureFailed, callAzure, retryAfter, type CallOptions } from "./http.js";
@@ -50,9 +51,9 @@ const Operation = z.object({ status: z.string(), analyzeResult: z.unknown().opti
 /** What stands in a field: its value, or, where that is empty, its print. */
 const said = (f: Field | undefined): string => (f?.valueString || f?.content || "").replace(/\s+/g, " ").trim();
 /** An account without what is only its printing: spaces, dots, hyphens, the word before it. */
-const plain = (s: string): string => s.toUpperCase().replace(/^\s*IBAN\b\s*:?/, "").replace(/[\s.-]/g, "");
+const plain = (s: string): string => hyphens(s).toUpperCase().replace(/^\s*IBAN\b\s*:?/, "").replace(/[\s.-]/g, "");
 /** Whether a print holds more than one account: two that begin as an IBAN does, or more than one after the one that was taken from it. */
-const twoIn = (print: string, iban: string): boolean => (print.toUpperCase().match(/\b[A-Z]{2}\d{2}(?=[\s.-]*[A-Z0-9])/g) ?? []).length > 1 || iban.length > 34 || /[A-Z]{2}\d{2}[A-Z0-9]{8,}/.test(plain(print).replace(iban, ""));
+const twoIn = (print: string, iban: string): boolean => (hyphens(print).toUpperCase().match(/\b[A-Z]{2}\d{2}(?=[\s.-]*[A-Z0-9])/g) ?? []).length > 1 || iban.length > 34 || /[A-Z]{2}\d{2}[A-Z0-9]{8,}/.test(plain(print).replace(iban, ""));
 /** Whether a number is only the end of that IBAN, as older bills print it beside it. */
 const endOf = (number: string, iban: string): boolean => number.length >= 7 && iban.endsWith(number);
 /** "1190.00", only for a number that is whole cents. */

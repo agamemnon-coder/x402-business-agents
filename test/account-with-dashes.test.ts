@@ -1,0 +1,95 @@
+// An IBAN with a dash between its groups ("NL44-RABO-0123-4567-89") is the same account as one with spaces or in one piece, wherever a bill is read (31 Dec
+// 2026): by Purser's own lines, in an e-invoice and beside a model's reading. Another account than the one to pay holds the bill; the supplier's own does not.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { accountsPrinted, accountToPay } from "../src/ap/accountPrinted.js";
+import { codeFindings, codeRequires, ibansIn, type InvoiceCase } from "../src/ap/checkerCore.js";
+import { receivePeppol } from "../src/ap/peppol.js";
+import { parseApFallback, readingCheck, type ApReading } from "../src/ap/reading.js";
+import { mailWarning } from "../src/ap/mailWords.js";
+import { foreignIbans } from "../src/negotiate/rails.js";
+import { withoutHonest } from "../src/policy/honestLines.js";
+
+const OWN = "DE89 3704 0044 0532 0130 00", OTHER = "NL44 RABO 0123 4567 89", flat = (s: string) => s.replaceAll(" ", "");
+const DASHES = ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " - ", " \u2013 "], TIGHT = DASHES.filter((d) => d.length === 1);
+const say = (says: string, iban: string, dash: string) => says.replace("#", iban.replaceAll(" ", dash));
+const bill = (total: string, more: string[], own = OWN) => ["Bergtex Textil GmbH", "INVOICE BTX-2026-90", "Invoice date: 2026-11-02", "Due date: 2026-12-02", `Total due EUR ${total}`, ...more, "Account name: Bergtex Textil GmbH", `IBAN: ${own}`, "BIC: COBADEFFXXX", "Payment reference: BTX-2026-90"].join("\n");
+function decides(text: string, reading: ApReading = parseApFallback(text)): { need: string; codes: string[] } {
+  const c: InvoiceCase = {
+    invoice: { id: null, reading, text, receivedAt: null, accountSha256: null }, company: { name: "Northwind Outdoor (test)" },
+    policy: { aloneLimit: { currency: "EUR", amount: "500.00" }, cashFloors: { EUR: "25000.00" }, payees: { allowed: ["Bergtex Textil GmbH"], blocked: [] }, currencies: ["EUR"] },
+    suppliers: [{ id: "ben_bergtex", name: "Bergtex Textil GmbH", last4: "3000", bic: "COBADEFFXXX", currency: "EUR", bank: { country: "DE", currency: "EUR", accountName: "Bergtex Textil GmbH", iban: flat(OWN), swiftCode: "COBADEFFXXX" } }],
+    history: [], alreadyInLedger: null, supplierRequest: null, clearedTwins: [], expected: null, today: "2026-11-15",
+  };
+  const f = codeFindings(c), need = codeRequires(c, f);
+  return { need: need.by ? `${need.action}:${need.by}` : need.action, codes: f.map((x) => x.code) };
+}
+const HELD = "hold:bank_change_language", UNDER = "400.00", ABOVE = "900.00";
+const SAYS = ["Bank: #", "Banka: #", "Bankverbindung # (EUR)", "Other account: #."];
+
+describe("another account on a clean bill of a supplier on file", () => {
+  it("holds it, under the limit and above it, read by Purser's own lines", () => {
+    for (const total of [UNDER, ABOVE]) for (const says of SAYS) for (const dash of ["", " ", ...DASHES]) { const line = say(says, OTHER, dash); expect([total, line, decides(bill(total, [line])).need]).toEqual([total, line, HELD]); }
+  });
+  it("holds it beside a model's reading that names only the supplier's own", () => {
+    for (const total of [UNDER, ABOVE]) for (const dash of [" ", ...DASHES]) {
+      const text = bill(total, [say("Bank: #", OTHER, dash)]), reading = { ...parseApFallback(bill(total, [])), iban: flat(OWN) };
+      expect(readingCheck(reading, text)).toBeNull(); expect([total, dash, decides(text, reading).need]).toEqual([total, dash, HELD]);
+      // One that takes the other account for the one to pay is not used, and what is read then asks for no other account.
+      expect(readingCheck({ ...reading, iban: OTHER.replaceAll(" ", dash) }, text)).not.toBeNull(); expect(decides(text, { ...reading, iban: flat(OTHER) }).need).toMatch(/^hold:/);
+    }
+  });
+  it("holds it in an e-invoice, in its note and among its accounts", () => {
+    const xml = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8");
+    for (const dash of [" ", ...DASHES]) {
+      const r = receivePeppol(xml.replace("Thank you for your order.", say("Bank: #", OTHER, dash))); expect(r.reading.iban).toBe(flat(OWN));
+      expect([dash, decides(r.text, r.reading).need]).toEqual([dash, HELD]);
+    }
+    for (const dash of ["", ...TIGHT]) { const r = receivePeppol(xml.replace(flat(OWN), OTHER.replaceAll(" ", dash))); expect([dash, decides(r.text, r.reading).need]).toEqual([dash, expect.stringMatching(/^hold:/)]); }
+  });
+  it("is told of in the words of a mail too, and an account that is called old there is not another one on a bill", () => {
+    for (const dash of [" ", ...DASHES]) { expect(mailWarning(say("Our account is #", OTHER, dash))).toMatchObject({ accounts: [{ last4: "6789" }] }); expect(ibansIn(say("Our old account # is closed.", OTHER, dash))).toEqual([]); }
+  });
+});
+
+describe("the supplier's own account", () => {
+  it("is not held for its dashes, whoever read it, and is the account on file", () => {
+    for (const dash of ["", " ", ...TIGHT]) {
+      const text = bill(UNDER, [], OWN.replaceAll(" ", dash)), read = parseApFallback(text); expect([dash, read.iban]).toEqual([dash, flat(OWN)]); expect([dash, decides(text).need]).toEqual([dash, "pay"]);
+      expect([dash, readingCheck({ ...read, iban: flat(OWN) }, text)]).toEqual([dash, null]); expect(decides(bill(ABOVE, [], OWN.replaceAll(" ", dash))).need).toBe(decides(bill(ABOVE, [])).need);
+      // Printed twice, once each way: one account.
+      expect([dash, decides(bill(UNDER, [say("Bank: #", OWN, dash)])).need]).toEqual([dash, "pay"]);
+    }
+    for (const dash of DASHES) expect([dash, decides(bill(UNDER, [say("Bank: #", OWN, dash)])).need]).toEqual([dash, "pay"]);
+  });
+  it("nor in an e-invoice", () => {
+    const xml = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8"), plain = receivePeppol(xml), was = decides(plain.text, plain.reading);
+    for (const dash of [" ", ...TIGHT]) { const r = receivePeppol(xml.replace(flat(OWN), OWN.replaceAll(" ", dash))); expect([dash, r.reading.iban, r.violations, decides(r.text, r.reading)]).toEqual([dash, flat(OWN), plain.violations, was]); }
+  });
+});
+
+// The last one is an id of a payout (8-4-4-4-12), whose first twenty signs happen to have an Estonian account's length and check number.
+describe("what is no account", () => {
+  const NONE = ["Order NL44-2026-1187-0001-22", "Ref. DE12-3456-7890-1234-5678-90", "Artikel BE24-2026-1187-0001", "Tel. 010-123-45-67", "2026-12-01 - 2026-12-31", "Serie GB45-120-80-60", "NL45-RABO-0123-4567-89", "NL44-RABO-0123-4567-891", "NL44-RABO-0123-4567", "Request ee38cc5b-ea46-5abe-9118-91681e075b35"];
+  it("a number with dashes of another length, or with a wrong check number", () => {
+    for (const line of NONE) { expect([line, ibansIn(line), accountsPrinted(line)]).toEqual([line, [], []]); expect([line, decides(bill(UNDER, [line])).need]).toEqual([line, "pay"]); }
+  });
+  it("and what stood behind the word IBAN stays what it was", () => {
+    expect(accountToPay("IBAN: NL91-ABNA-0417-1643-01")).toBe("NL91ABNA0417164301"); expect(accountToPay("IBAN: NL91 ABNA 0417 1643 00 - t.n.v. Bakkerij")).toBe("NL91ABNA0417164300");
+  });
+});
+
+describe("the other places that look for an account in words", () => {
+  it("know it by the same reading: a negotiation's words, and the lines of an ordinary bill, which name a machine and no account", () => {
+    for (const dash of ["", " ", ...DASHES]) {
+      expect([dash, foreignIbans(say("Please pay to # now.", OTHER, dash), flat(OWN)), foreignIbans(say("Please pay to # now.", OWN, dash), flat(OWN))]).toEqual([dash, [flat(OTHER)], []]);
+      const line = say("Model: Bosch #", OTHER, dash); expect([line, withoutHonest(line)]).toEqual([line, line]);
+    }
+  });
+});
+
+describe("a line about a payment with an account in it", () => {
+  it("holds the bill with that other account named", () => {
+    for (const says of ["Het geld gaat naar bankrekening # van onze bank.", "Please settle to account # at our bank."]) for (const total of [UNDER, ABOVE]) for (const dash of [" ", ...DASHES]) expect([says, dash, decides(bill(total, [say(says, OTHER, dash)])).need]).toEqual([says, dash, HELD]);
+  });
+});

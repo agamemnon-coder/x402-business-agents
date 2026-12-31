@@ -36,6 +36,7 @@ import { findInjections } from "../policy/injection.js";
 import { paidClaim } from "../policy/paidClaim.js";
 import { copyOf } from "../lib/ublCopy.js";
 import type { Finding } from "./checkerCore.js";
+import { accountAlone } from "../lib/iban.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
 import { validateUbl } from "./xsd.js";
@@ -271,7 +272,7 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   const payments: PeppolPayment[] = kids(root, cac, "PaymentMeans").map((pm) => ({
     code: t(child(pm, cbc, "PaymentMeansCode")),
     paymentId: t(child(pm, cbc, "PaymentID")),
-    account: t(at(pm, C("PayeeFinancialAccount"), B("ID"))).replace(/\s+/g, ""),
+    account: accountAlone(t(at(pm, C("PayeeFinancialAccount"), B("ID")))),
     accountName: t(at(pm, C("PayeeFinancialAccount"), B("Name"))),
     bic: t(at(pm, C("PayeeFinancialAccount"), C("FinancialInstitutionBranch"), B("ID"))).replace(/\s+/g, "").toUpperCase(),
     dueDate: t(child(pm, cbc, "PaymentDueDate")),

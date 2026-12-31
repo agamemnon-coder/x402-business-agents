@@ -234,6 +234,7 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     ["another account number in the IBAN's own entry", ways({ ...GOOD, BankAccountNumber: { content: "0123456789" } }), "second_reader_account"],
     ["a second IBAN with an empty value, its print another account", ways(GOOD, { IBAN: { valueString: "", content: "NL02ABNA0123456789" } }), "second_reader_account"],
     ["two IBANs in the print of one field, the right one as its value", ways({ IBAN: { valueString: "NL91ABNA0417164300", content: "NL91 ABNA 0417 1643 00 of NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
+    ...["-", "\u2013", "\u2011"].map((d): [string, ReturnType<typeof ways>, string] => [`two IBANs in the print of one field, the second with ${d} between its groups`, ways({ IBAN: { valueString: "NL91ABNA0417164300", content: `NL91 ABNA 0417 1643 00 of ${"NL02 ABNA 0123 4567 89".replaceAll(" ", d)}` } }), "second_reader_account"]),
     ["two IBANs printed as one, the right one as its value", ways({ IBAN: { valueString: "NL91ABNA0417164300", content: "NL91ABNA0417164300NL02ABNA0123456789" } }), "second_reader_account"],
     ["two IBANs in a field without a value", ways({ IBAN: { content: "NL91 ABNA 0417 1643 00 / NL02 ABNA 0123 4567 89" } }), "second_reader_account"],
     ["a few digits that end the right IBAN and are no account", ways(GOOD, { BankAccountNumber: { content: "4300" } }), "second_reader_account"],

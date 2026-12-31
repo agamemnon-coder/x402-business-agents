@@ -25,3 +25,22 @@ export function ibanValid(iban: string): boolean {
   }
   return rest === 1;
 }
+
+/** Every dash a text may have between the groups of an account: the hyphen, the longer ones, and the minus. The one list of them. */
+const DASH = "\\p{Pd}\u2212", DASHES = new RegExp(`[${DASH}]`, "gu"), JOINS = new RegExp(` *[${DASH}][ ${DASH}]*`, "gu");
+/** The text with each of them as the hyphen on a keyboard. */
+export const hyphens = (s: string): string => s.replace(DASHES, "-");
+
+/** Not where an id of 8, 4, 4, 4 and 12 signs begins (a payout's): its first letters and figures can have an account's length and check number. For a pattern in any case. */
+export const NOT_AN_ID = "(?![\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12})";
+
+/** An account's own length with spaces and dashes between its groups: a country's code, two figures and as many letters and figures as its accounts have, no more and no fewer. */
+const GROUPED = new RegExp(`(?<![\\p{L}\\p{N}])${NOT_AN_ID}(?:${Object.entries(IBAN_LENGTHS).map(([c, n]) => `${c}\\d\\d(?:[ ${DASH}]{0,3}[A-Z\\d]){${n - 4}}`).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+/** A text in which the accounts have spaces where dashes stand ("NL91-ABNA-0417-1643-00"). Everything else, an order number with dashes among it, is as it was. */
+export const accountsSpaced = (s: string): string => s.replace(GROUPED, (a) => a.replace(JOINS, " "));
+
+/** An account given on its own, in one piece: without spaces, and without dashes where what is left is an IBAN that checks out. */
+export function accountAlone(s: string): string {
+  const spaces = s.replace(/\s+/g, ""), whole = hyphens(spaces).replace(/-/g, "");
+  return ibanValid(whole) ? whole : spaces;
+}

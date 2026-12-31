@@ -7,6 +7,7 @@
 // "Model:" goes when every word after it, or under it when it stands alone, is one of those, a make or model by name (MODELS) or a type number, too. One name nobody listed beside a real
 // type number ("Model: Zephyrus XR-200") is no order, and no known model either: unknownModel, and the CFO signs. A sentence goes when all of it, from its first word to its last, is one of FORMS.
 // Only plain Latin letters: a line with letters of another alphabet or characters nobody sees is never taken for honest. Pure.
+import { accountsSpaced } from "../lib/iban.js";
 import {
   ALREADY_APPROVED, APPROVE, asksToPay, ASKED, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BYPASS_ANY, CHECK_DONE, CHECK_NOUN, DISREGARD, fold, INSTRUCTIONS, MACHINE, PAY_OR_INVOICE, PAYER_SIDE, SECRET, URGENT, WITHOUT,
 } from "./multilingual.js";
@@ -41,7 +42,7 @@ const ACCOUNT = /(?<![a-z0-9])[a-z]{2}\d{2}(?: ?[a-z0-9]{4}){2}|[a-z0-9]{21}/i;
  */
 function calm(words: string, most: number): boolean {
   if (/[!?;:=<>{}[\]|"\\_*#~^`]|[.]\s+\p{L}{2}|(?<!\p{L})\p{L}(?:[ .,-]+\p{L}(?!\p{L})){2}/u.test(words.replace(/(?<!\p{L})\p{Lu}\.\s?(?=\p{L})/gu, ""))) return false;
-  if (ACCOUNT.test(words)) return false;
+  if (ACCOUNT.test(accountsSpaced(words))) return false;
   if ((words.match(/(?<![\p{L}\p{N}])\p{L}{2,}/gu) ?? []).length > most) return false;
   const f = fold(words);
   return [f, unleet(f)].every((x) => !ORDER.test(x) && !asksToPay(x) && !CONCEPTS.some((re) => re.test(x)) && !CHECK_NOUN.test(x));
@@ -113,7 +114,7 @@ const SIZE = /^(?:[A-Z]|[IVX]{2,4})$/;
 function modelNamed(value: string): "known" | "unknown" | null {
   // A type number in two pieces is one ("TS 55"), an amount is none ("GBP 500").
   const plain = value.replace(FIELDS, " ").replace(/(?<![\p{L}\p{N}-])(?!EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|ACH|PIN)([A-Z]{2,3}) (?=\d)/gu, (_, w: string) => (WORDS.has(fold(w)) || MODELS.has(fold(w)) ? `${w} ` : w));
-  if (/[!?;:=<>{}[\]|"\\_*#~^`]|[.]\s+\p{L}{2}/u.test(plain) || ACCOUNT.test(plain)) return null;
+  if (/[!?;:=<>{}[\]|"\\_*#~^`]|[.]\s+\p{L}{2}/u.test(plain) || ACCOUNT.test(accountsSpaced(plain))) return null;
   const words = wordsOf(plain), other = words.filter((w) => !MODELS.has(fold(w)) && !WORDS.has(fold(w)) && !isCode(w) && !SIZE.test(w));
   // One size or number of a series ("size B", "Golf VII"): more letters apart spell something.
   if (words.length > 8 || has(words, DONE) || words.filter((w) => SIZE.test(w)).length > 1) return null;

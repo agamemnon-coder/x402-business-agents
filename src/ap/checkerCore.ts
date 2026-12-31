@@ -38,6 +38,7 @@ import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } fr
 import { bicsPrinted } from "./bic.js";
 import { referenceHeld } from "./paymentRef.js";
 import { amountsIn, amountsOn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, readingsOf, realDate, totalAmbiguity, totalIsNegative, unexplainedTax, type ApReading } from "./reading.js";
+import { accountsSpaced } from "../lib/iban.js";
 
 // ── The case ──
 
@@ -268,7 +269,7 @@ export function windowsOf(c: Pick<InvoiceCase, "policy">): CheckWindows {
 const MONEY = /^\d+\.\d{2}$/;
 
 /**
- * The valid IBANs written anywhere in a text, groups of four with or without spaces, without spaces (19 Nov, eval v3: an
+ * The valid IBANs written anywhere in a text, groups of four with spaces, dashes (src/lib/iban.ts) or nothing between them, without them (19 Nov, eval v3: an
  * account named in a footer). Of a run of groups, the longest that passes its checksum is the IBAN. An account its own
  * sentence calls old, closed or not to be used ("Old bank details (DE12 …) are closed; please do not use them") is left out,
  * unless the caller asks for those too (a mail's words, src/ap/mailWords.ts).
@@ -278,7 +279,7 @@ export function ibansIn(text: string, oldOnesToo = false): string[] {
   // 19 Nov (after eval v5): as a bank reads it, whatever the script around it: full-width letters and digits as plain
   // ones (NFKC), the digits of other scripts (Arabic-Indic, Devanagari, Thai) as 0 to 9, invisible format characters
   // (zero-width, direction marks) taken out, so "ＴＲ３３ ０００６ …" or an IBAN split by a zero-width space is still an IBAN.
-  const lines = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, "")).toUpperCase().split("\n");
+  const lines = accountsSpaced(plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, "")).toUpperCase()).split("\n");
   lines.forEach((line, i) => {
     const two = `${line} ${lines[i + 1] ?? ""}`;
     for (const m of line.matchAll(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){2,8}/g)) {
