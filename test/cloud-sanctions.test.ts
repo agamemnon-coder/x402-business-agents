@@ -393,8 +393,9 @@ describe("the owner's upload, POST /v1/admin/sanctions", () => {
     expect((await c.req("GET", "/v1/health")).status).toBe(200);
   });
 
+  // Newer than the committed one by an hour, whenever that was fetched: a fixed day was older than the list of 31 December.
   it("refused: the committed list over a newer one that is whole (409); over one with a damaged part it is the repair", async () => {
-    const sha = await seedFixtureSanctionsList(c.env.sql, cleanSanctionsList("2026-12-30T03:17:00.000Z"));
+    const sha = await seedFixtureSanctionsList(c.env.sql, cleanSanctionsList(new Date(Date.parse((JSON.parse(readFileSync("docs/evidence/sanctions/record.json", "utf8")) as { built_at: string }).built_at) + 3_600_000).toISOString()));
     const r = await post(text);
     expect([r.status, r.json.code]).toEqual([409, "sanctions_list_older"]);
     expect(r.json.error).toMatch(/is newer .* and is whole, so it stays; nothing changed/);
