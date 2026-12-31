@@ -1292,9 +1292,11 @@ export class EngineHost {
   /**
    * `sender_auth`: for an e-mail the cloud received, Cloudflare's SPF, DKIM and DMARC verdict in words (cloud/src/mailAuth.ts);
    * anything but a pass holds its invoices for a person (src/ap/inbox.ts, finding sender_unverified).
+   * One whose first filing was cut off after its file was kept and before its invoice was, is read now: it was answered as a copy
+   * of nothing, and stood on no list (30 Dec 2026, found by npm run azure:exercise).
    */
   upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }): Promise<UploadResult> {
-    return this.act(() => this.ingest(doc));
+    return this.act(() => this.ingest(doc, { resumeUnread: true }));
   }
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */

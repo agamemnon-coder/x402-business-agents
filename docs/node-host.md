@@ -75,7 +75,7 @@ way (22 seconds at most), gives the lease back and ends with 0. A lease that is 
 
 The tests are `test/node-host-money.test.ts` (the real engine and a payment the CFO signed, the bank faked) and
 `test/node-host-parts.test.ts`; for the server `test/node-host-server.test.ts` (its parts) and `test/node-host-http.test.ts` (the built
-program in a process of its own, over HTTP only).
+program in a process of its own, over HTTP only). All of it is broken on purpose, many times over and under load, by `npm run azure:exercise`: [what came of it](exercise.md).
 
 - **A payment under way when the process dies is paid once.** The payout row is on the disk before the bank is called. A
   process killed at the bank, before or after the bank took the transfer in, leaves the row SUBMITTING; the next host looks
@@ -141,7 +141,7 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
   others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
   renewed in between; one file that takes most of a minute alone still ends the start. Every engine
-  then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Not measured.
+  then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Measured with twelve young ones, on another machine than Azure's ([exercise.md](exercise.md)); not with many.
 - **A second host taking over by itself in a rolling deployment.** A platform that waits for the new one to be ready before it stops the old one waits
   for ever, since the new one is ready only when the old one is gone. Stop the old one first. One replica, never more.
 - **A flood from many addresses.** 600 requests a minute and 32 at once per address, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many
