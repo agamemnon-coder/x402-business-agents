@@ -19,13 +19,13 @@ Code: `src/azure/`. Template: [readers.bicep](readers.bicep).
 ## What stands in the way
 
 The server asks only a model that was measured on Purser's own made-up invoices, and only once Microsoft's row in the register of third parties is complete. Neither is so
-on 30 December 2026: `src/azure/evaluated.ts` is empty. Until then the server starts, says `azure_readers_off` with the reason in its log, and its parser reads.
+on 31 December 2026: `src/azure/evaluated.ts` is empty. Until then the server starts, says `azure_readers_off` with the reason in its log, and its parser reads.
 
-1. `bash owner.sh look` in the portal's Cloud Shell names the models that stay in the EU and that this subscription may have; with none, leave the part off. Switch the part on with two of them, your own public address in `from` and your object id in `evaluator`. That makes the two accounts and the two deployments.
-2. On your own machine, signed in with `az login`: `AZURE_READERS='<the setting>' npm run eval:azure-readers` says what it would cost, and asks nothing. The
-   setting is in the portal, at the Container App, among its environment variables. With `-- --yes --max-usd 2` it asks, and writes `docs/evals/azure-readers.json`.
-3. The readers the record calls fit go into `src/azure/evaluated.ts`, and a person completes Microsoft's row (`docs/compliance/prepared/microsoft-azure.json` is prepared). Both by pull request.
-4. Take your address and your id out again, and run `new version`. The right of a person who was taken out of `evaluator` is not taken away by that: remove it in the portal.
+1. `bash owner.sh values` in the portal's Cloud Shell chooses two models that this subscription may have inside the EU, with the dearest price of Microsoft's own list, or lets you choose by number. With no two that suit it says so and leaves the part out. Put what it prints in `AZURE_PARTS_VALUES`, `readers` in `AZURE_PARTS`, and run `new version`. That makes the two accounts and the two deployments.
+2. `bash owner.sh measure` shows what the evaluation would cost and asks for the most it may spend (5 US dollars, unless you say otherwise) and a typed yes. Then it lets that one shell in at both accounts, has the two read Purser's made-up invoices, and shuts them again, also when it is stopped half-way. It leaves `azure-readers.json` to download.
+3. The readers that the record calls fit go into `src/azure/evaluated.ts`, and a person completes Microsoft's row (`docs/compliance/prepared/microsoft-azure.json` is prepared). Both by pull request.
+
+The models that `values` can choose from are a list in `infra/azure/owner.sh`, read from Microsoft's pages on 31 December 2026. Another model goes into the values by hand. Tried on stand-ins only; not proven: that all of Cloud Shell's traffic leaves from the one address that is let in.
 
 ## What it costs
 
@@ -39,7 +39,7 @@ at the limits Purser has for Claude: 0.50 US dollars for one action, and its day
 |---|---|
 | `read`, `review` | Two different models: `{ "model": "...", "version": "YYYY-MM-DD", "reasoning": false, "input_usd_per_million": 0, "output_usd_per_million": 0 }`, with the dearest price that applies |
 | `usdPer1000Pages` | What 1,000 pages of Document Intelligence cost, in US dollars |
-| `deploymentType`, `from`, `evaluator` | If wanted: `Standard`; public addresses; one object id |
+| `deploymentType`, `from`, `evaluator` | If wanted: `Standard`; public addresses; one object id. The last two only for an evaluation from another place than the Cloud Shell; a right given that way is taken away by hand |
 
 ## Switching it off
 

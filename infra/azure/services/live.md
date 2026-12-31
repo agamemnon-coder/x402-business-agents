@@ -63,12 +63,11 @@ company: an engine that is wiped would be older than the copy of its log outside
 
 ## Switching it on
 
-1. In the sandbox, as its platform admin: make a company `live-stage` with `sandbox: true` and without `pilot` (`POST /v1/admin/tenants`). Its name is printed on the invoices. Give it no limit to pay alone and no practice limit.
-2. Raise its invoices a month: a new company has 100, and 500 is all it ever takes (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin.
-3. In `AZURE_PARTS_VALUES` name it as made up, and as the stage: `"companies": ["live-stage"]` and `"live": { "company": "live-stage", "day": 40 }`.
-4. Put `live` in `AZURE_PARTS`, beside `about`, and run **azure-deploy**, `new version`.
+1. `bash owner.sh stage` in the portal's Cloud Shell says what to press for the company `live-stage`: a sandbox company and no pilot, with 500 invoices a month, which is all it ever takes, and no limit to pay alone. Give it no practice limit either. A raise waits a day, or for a second admin.
+2. `bash owner.sh values` prints `AZURE_PARTS_VALUES` with it: `"live": { "company": "live-stage", "day": 40 }`, and the name among `companies`.
+3. Put `live` in `AZURE_PARTS`, beside `about`, and run **azure-deploy**, `new version`.
 
-More suppliers on file make the papers less alike; a new company has one that is used.
+The company's name is printed on the invoices. More suppliers on file make the papers less alike; a new company has one that is used.
 
 | In the server's log | |
 |---|---|
