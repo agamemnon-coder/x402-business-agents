@@ -25,6 +25,7 @@
 // does: the route takes the company from the caller only.
 import type { EngineApi, EngineStatus, InvoiceView, Settled } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
+import { closeEnded } from "../questions.js";
 import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { edgeSql } from "./schema.js";
@@ -201,7 +202,9 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
       const digest = await within(o.timeoutMs ?? 60_000, async () => {
         const e = engine(tenant_id);
         const settled = await e.sync();
-        const d = digestOf(day, await e.invoices(), settled, await e.status());
+        const all = await e.invoices(), d = digestOf(day, all, settled, await e.status());
+        // A question to a supplier whose invoice is no longer held is over (../questions.ts): never at the cost of the digest.
+        try { await closeEnded(sql, tenant_id, all, o.now); } catch (x) { logEvent("error", "supplier_questions_not_closed", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
         // A measurement that could not be made is said, and does not cost the company its digest.
         d.money_ok = null;
         try { d.money_ok = (await checkMoneySlo(sql, tenant_id, e, o.now)).length === 0; } catch (x) { logEvent("error", "money_slo_not_measured", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }

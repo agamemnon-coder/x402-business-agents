@@ -4,6 +4,7 @@
 // pairs of invoices (20 answers, 20 traps) with their two counts. The routes: test/supplier-question-cloud.test.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ASK_HOME_WORDS, ASK_WORDS } from "../cloud/src/consoleQuestion.js";
 import { BANK_CODES } from "../cloud/src/apWork.js";
 import { CHECKS } from "../src/ap/detail.js";
 import { FINDING_CODES } from "../src/ap/checkerCore.js";
@@ -172,4 +173,8 @@ describe("the answer", () => {
     const all = [inv(), copy(), ...Array.from({ length: 12 }, (_, n) => plain(n)), plain(20, { vendor: "Another B.V." }), plain(21, { status: "paid" }), plain(22, { findings: [{ code: "possible_fraud", level: "block", message: "x" }] }), plain(23, { received_at: "2026-12-01T00:00:00.000Z" })];
     expect(othersOf(inv(), AT, all).map((v) => v.id)).toEqual(Array.from({ length: 10 }, (_, n) => `AP-${1011 - n}`));
   });
+});
+
+it("the page's words are there in both languages, and no word calls Purser a bank or draws a long dash", () => {
+  for (const W of [ASK_WORDS, ASK_HOME_WORDS] as const) { expect(Object.keys(W.nl)).toEqual(Object.keys(W.en)); for (const w of [...Object.values(W.en), ...Object.values(W.nl)]) expect(w).not.toMatch(/[\u2013\u2014]|\bbank\b/i); }
 });

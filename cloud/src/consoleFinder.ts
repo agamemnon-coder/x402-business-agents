@@ -165,7 +165,7 @@ const fiKey=()=>'purser.finder.'+((S&&S.slug)||'');
 const fiSeen=()=>{try{return JSON.parse(localStorage.getItem(fiKey())||'[]')}catch(x){return[]}};
 const fiSaw=(D)=>{try{localStorage.setItem(fiKey(),JSON.stringify(D.items.map((f)=>f.id).slice(0,200)))}catch(x){}};
 ${/** Home's one line, and only when there is something this browser has not shown yet. The page is always in the search (Ctrl K). */ ""}
-function finderLine(box){const live=running();
+function finderLine(box){const live=running();askLine(box);
   engineStatus().then(async(on)=>{if(!on||!live())return;const D=await fiLoad(live);if(!D||!D.on||!live())return;
     const seen=fiSeen(),fresh=D.items.filter((f)=>!(Array.isArray(seen)&&seen.includes(f.id))),n=fresh.length+(fresh.length?D.more||0:0);if(!n)return;
     const top=fiTop(D),a=el('a','td-fold fi-line',[fresh.length===D.items.length?fiw('home',{s:top.charAt(0).toLowerCase()+top.slice(1)}):n===1?fiw('home1'):fiw('homen',{n:tdN(n)}),ic('chevron-right')]);

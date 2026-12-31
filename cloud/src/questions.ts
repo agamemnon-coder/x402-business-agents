@@ -5,20 +5,24 @@
 //   GET  /v1/invoices/{id}/question   one invoice's: whether there is a mail to send, what was asked, what may be the answer
 //   POST /v1/invoices/{id}/question   a signed-in person says "I asked it", or closes the question
 // Nothing here releases, rejects, corrects, proposes, approves or pays, and no check reads a row: the engine is only read.
-//
-// NOT BUILT YET: every route answers 501, after it refused whoever may not call it
-// and 404 for an invoice that is not this company's. The routes, their bodies and their words
-// in the API's description are fixed here, so what comes later changes this file alone.
+// The rules, the mail and the matching are ../../src/ap/supplierQuestion.ts; the page is ./consoleQuestion.ts. A question
+// ends by itself once its invoice is not held any more: said at once here, and written by the nightly run (closeEnded).
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
-import type { EngineApi } from "./engine/api.js";
-import type { TenantDb } from "./tenant.js";
+import type { EngineApi, InvoiceView } from "./engine/api.js";
+import { answersTo, askable, askAgainOn, draftOf, fits, gapCents, othersOf, overBecause, replacedBy, type AskView, type ClosedWhy, type Lang, type Mail } from "../../src/ap/supplierQuestion.js";
+import { realDate } from "../../src/ap/reading.js";
+import { businessDay } from "../../src/lib/businessDay.js";
+import { fromCents } from "../../src/lib/money.js";
+import { correctionViews } from "./a2aCorrections.js";
+import type { Sql } from "./store.js";
+import { TenantDb, WriteConflict } from "./tenant.js";
 
 const Question = z.object({ act: z.enum(["asked", "close"]), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict();
 export const QUESTION_BODIES: Record<string, z.ZodType> = { "POST /v1/invoices/{id}/question": Question };
 
 /** What a route here is handed. The engine is two reads and no more: another call does not compile. */
-export interface QuestionCtx { db: TenantDb | null; now: Date; params: string[]; caller: Caller | null; env: { engine?: (tenantId: string) => Pick<EngineApi, "invoice" | "invoices"> } }
+export interface QuestionCtx { db: TenantDb | null; now: Date; params: string[]; caller: Caller | null; env: { sql: Sql; engine?: (tenantId: string) => Pick<EngineApi, "invoice" | "invoices"> } }
 
 /** The signed-in person who asked; a key, an agent and a sign-in that only reads are refused. */
 function person(c: Caller): string {
@@ -32,17 +36,128 @@ async function known(c: QuestionCtx): Promise<boolean> {
   return !!(await c.db!.one("invoices", { id })) || !!(await c.env.engine?.(c.caller!.tenantId).invoice(id));
 }
 
+/** The most the list gives, and the most open rows one company is read for (two an invoice). */
+const LISTED = 100, OPEN_MAX = 5000, DAYS_MAX = 60;
+interface Row { invoice_id: string; n: 1 | 2; codes: string; lang: Lang; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: ClosedWhy | null; answer_invoice_id: string | null }
+const codesOf = (r: Row): string[] => { try { const p = z.array(z.string()).safeParse(JSON.parse(r.codes)); return p.success ? p.data : []; } catch { return []; } };
+const engineOf = (c: QuestionCtx) => c.env.engine?.(c.caller!.tenantId) ?? null;
+const rowsOf = (db: TenantDb, id: string) => db.select<Row>("supplier_questions", { invoice_id: id }, { order: ["n"] });
+const openRows = async (db: TenantDb) => (await db.upTo<Row>("supplier_questions", { closed_at: null }, { order: ["invoice_id", "n"], max: OPEN_MAX })).rows;
+/** Whose name stands beside a question; null for a person who is no longer here. */
+async function namesOf(db: TenantDb, ids: readonly string[]): Promise<(id: string) => string | null> {
+  const names = new Map<string, string | null>();
+  for (const id of new Set(ids)) { const p = await db.one<{ display_name: string; erased_at: string | null }>("users", { id }); names.set(id, p && !p.erased_at ? p.display_name : null); }
+  return (id) => names.get(id) ?? null;
+}
+
+/** The engine's view with the supplier's own open correction beside it (./a2aCorrections.ts), which is decided on its own card. The list is read only where there is one. */
+async function withCorrections(db: TenantDb, items: readonly InvoiceView[]): Promise<AskView[]> {
+  if (!(await db.count("a2a_corrections", { ended_at: null }))) return [...items];
+  const open = await correctionViews(db, items, { reason: false });
+  return items.map((v) => (open.has(v.id) ? { ...v, correction: true } : v));
+}
+interface Seen { v: AskView; rows: Row[]; all: AskView[] | null }
+/** One invoice, its questions, and the company's other invoices where a question of it is open; null where the engine does not have it. */
+async function see(c: QuestionCtx): Promise<Seen | null> {
+  const engine = engineOf(c), db = c.db!, id = c.params[0]!, one = await engine?.invoice(id);
+  if (!engine || !one) return null;
+  const rows = await rowsOf(db, id), all = rows.some((r) => !r.closed_at) || (await db.count("a2a_corrections", { ended_at: null })) ? await withCorrections(db, await engine.invoices()) : null;
+  return { v: all?.find((x) => x.id === id) ?? one, rows, all };
+}
+
+/** Why "I asked it" is refused now; null: it may be said. */
+function refusal(s: Seen, today: string): "not_askable" | "already_asked" | "after_second" | "not_open" | null {
+  const last = s.rows.at(-1);
+  if (last?.closed_at) return "not_open";
+  if (last?.n === 2) return "after_second";
+  if (last && today < last.ask_again_on) return "already_asked";
+  return askable(s.v).ok ? null : "not_askable";
+}
+
+const NONE = { on: false as const, draft: null, why_not: null, gap: null, asked: [], candidates: [], others: [] };
+async function answer(c: QuestionCtx, had?: Seen) {
+  const s = had ?? await see(c);
+  if (!s) return NONE;
+  const today = businessDay(c.now), { v, rows, all } = s, first = rows[0], ask = askable(v), why = refusal(s, today), ended = overBecause(v.status), name = await namesOf(c.db!, rows.map((r) => r.asked_by));
+  const company = why ? "" : (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.db!.tenantId]))?.name ?? "";
+  const mail = (l: Lang): Mail => draftOf(v, company, l, first ? businessDay(first.asked_at) : null)!;
+  const codes = [...new Set(rows.flatMap(codesOf))], live = !!first && !first.closed_at && !ended, gap = gapCents(v);
+  const side = (x: AskView) => ({ id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, points: codes.map((code) => ({ code, fits: fits(code, x) })) });
+  return {
+    on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, gap: gap === null ? null : fromCents(gap),
+    asked: rows.map((r) => ({ n: r.n, lang: r.lang, codes: codesOf(r), asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
+      closed_at: r.closed_at, closed_why: r.closed_why ?? ended, answer_invoice_id: r.answer_invoice_id ?? (ended && all ? replacedBy(v.id, all) : null) })),
+    candidates: live ? answersTo(v.id, first.asked_at, all ?? []).slice(0, 10).map(side) : [], others: live ? othersOf(v, first.asked_at, all ?? []).map(side) : [],
+  };
+}
+
+/** The open questions whose invoice is still held, those that are due first. */
+async function openOnes(c: QuestionCtx) {
+  const engine = engineOf(c), db = c.db!, rows = engine ? await openRows(db) : [];
+  if (!engine || !rows.length) return [];
+  const all = await withCorrections(db, await engine.invoices()), today = businessDay(c.now), by = new Map(all.map((v) => [v.id, v]));
+  const last = new Map(rows.map((r) => [r.invoice_id, r])), first = new Map([...rows].reverse().map((r) => [r.invoice_id, r]));
+  const items = [...last.values()].flatMap((r) => { const v = by.get(r.invoice_id); return v && !overBecause(v.status) ? [{ r, v }] : []; })
+    .sort((a, b) => a.r.ask_again_on.localeCompare(b.r.ask_again_on) || a.r.invoice_id.localeCompare(b.r.invoice_id)).slice(0, LISTED);
+  const name = await namesOf(db, items.map((i) => i.r.asked_by));
+  return items.map(({ r, v }) => ({ invoice_id: r.invoice_id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
+    answer: answersTo(v.id, first.get(v.id)!.asked_at, all).slice(0, 10).map((x) => x.id) }));
+}
+
+/**
+ * Closes the questions whose invoice is not held any more, by nobody: released, paid or not paid, with the invoice a person
+ * took in its place where the engine wrote that down. An invoice that is not in the list keeps its question. Called by the
+ * nightly run (./edge/autopilot.ts) with the invoices it read; it writes to supplier_questions alone.
+ */
+export async function closeEnded(sql: Sql, tenantId: string, invoices: readonly InvoiceView[], now: Date): Promise<number> {
+  const db = new TenantDb(sql, tenantId), by = new Map(invoices.map((v) => [v.id, v]));
+  let n = 0;
+  for (const id of new Set((await openRows(db)).map((r) => r.invoice_id))) {
+    const v = by.get(id), why = v ? overBecause(v.status) : null;
+    if (why) n += await db.change(db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: now.toISOString(), closed_why: why, answer_invoice_id: replacedBy(id, invoices) }));
+  }
+  return n;
+}
+
+const SAID = {
+  not_askable: "there is nothing on this invoice that only its supplier can put right; nothing was recorded", already_asked: "this supplier was asked already and the day to ask again has not come; nothing was recorded",
+  after_second: "this supplier was asked twice: call them; nothing was recorded", not_open: "no question about this invoice is open; nothing was recorded",
+} as const;
+
 interface Kit<C> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
 export interface QuestionRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "ap"; run: (c: C) => Promise<Response> }
 export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRoute<C>[] {
-  const later = () => kit.json(501, { error: "this is not built yet; nothing was changed", code: "not_built" });
+  const no = (code: keyof typeof SAID) => kit.json(409, { error: SAID[code], code });
   const unknown = () => kit.json(404, { error: "no such invoice in this company", code: "not_found" });
   return [
     { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come), answer (ids of invoices that may be the answer) }] }.",
-      run: async () => later() },
-    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, points: [{ code, fits }] }] (later invoices that may be the answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
-      run: async (c) => ((await known(c)) ? later() : unknown()) },
+      run: async (c) => kit.json(200, { items: await openOnes(c) }) },
+    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
+      run: async (c) => ((await known(c)) ? kit.json(200, await answer(c)) : unknown()) },
     { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, or closes the question (a key is refused, 403): { act: asked or close, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, after_second, not_open. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
-      run: async (c) => { person(c.caller!); await kit.body(c, Question, 500); return (await known(c)) ? later() : unknown(); } },
+      run: async (c) => {
+        const by = person(c.caller!), b = await kit.body(c, Question, 500), db = c.db!, at = c.now.toISOString(), id = c.params[0]!, today = businessDay(c.now);
+        if (!(await known(c))) return unknown();
+        const s = await see(c);
+        if (b.act === "close") {
+          if (!s || !s.rows.some((r) => !r.closed_at)) return no("not_open");
+          const ended = overBecause(s.v.status);
+          await db.apply([db.callerGuard(c.caller!, at), db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: at, closed_by: by, closed_why: ended ?? "by_person", answer_invoice_id: ended && s.all ? replacedBy(id, s.all) : null })]);
+          return kit.json(200, await answer(c));
+        }
+        const on = b.ask_again_on ?? null;
+        if (on && (!realDate(on) || on <= today || Date.parse(on) - Date.parse(today) > DAYS_MAX * 86_400_000)) return kit.json(400, { error: `ask_again_on is a day from 1 to ${DAYS_MAX} days ahead; nothing was recorded`, code: "bad_day" });
+        const why = s ? refusal(s, today) : "not_askable", ask = s ? askable(s.v) : null;
+        if (why || !s || !ask?.ok) return no(why ?? "not_askable");
+        const n = s.rows.length ? 2 : 1;
+        try {
+          await db.apply([db.callerGuard(c.caller!, at), db.insert("supplier_questions", { invoice_id: id, n, codes: JSON.stringify(ask.codes), lang: b.lang ?? "nl", asked_by: by, asked_at: at, ask_again_on: on ?? askAgainOn(today, s.v.due_date) })]);
+        } catch (e) {
+          // Pressed twice at once: the table's key lets one of the two in.
+          if (e instanceof WriteConflict && (await rowsOf(db, id)).some((r) => r.n === n)) return no(n === 1 ? "already_asked" : "after_second");
+          throw e;
+        }
+        return kit.json(200, await answer(c));
+      } },
   ];
 }
