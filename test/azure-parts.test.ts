@@ -17,8 +17,8 @@ interface Rule { is: string; like?: string; must?: boolean }
 interface Part { name: string; not_yet?: string; what: string; euro: [number, number]; and?: string; page: string; providers: string[]; needs: string[]; right?: string; secret?: string; values: Record<string, Rule> }
 const text = (f: string) => readFileSync(`infra/azure/${f}`, "utf8"), LIST = JSON.parse(text("parts.json")) as { read_on: string; server: { euro: [number, number]; providers: string[] }; parts: Part[] };
 const names = LIST.parts.map((p) => p.name), part = (n: string) => LIST.parts.find((p) => p.name === n)!;
-/** Two are a switch in the server and no service of Azure's, so they have no template. */
-const SWITCHES = ["copilot", "about"];
+/** Three are a switch in the server and no service of Azure's, so they have no template. */
+const SWITCHES = ["copilot", "about", "live"];
 /** The parts that can be on now, and each one's template in services/. */
 const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), template = (p: Part) => p.page.replace(/md$/, "bicep");
 /** A part's template and the ones it is made of. */
@@ -29,7 +29,7 @@ const price = (p: Part) => `${p.euro[0] === p.euro[1] ? p.euro[0] : p.euro.join(
 
 const GUID = "44444444-4444-4444-8444-444444444444", OTHER = "55555555-5555-4555-8555-555555555555";
 const VALUES = {
-  companies: ["bakery-test", "fraud-lab"],
+  companies: ["bakery-test", "fraud-lab", "live-stage"],
   monitor: { tell: "owner@made-up.example, second@made-up.example", budgetAMonth: 150, budgetFrom: "2027-01-01" },
   mail: { droppers: [OTHER], dropFrom: ["203.0.113.7"] },
   m365: { directory: GUID, clientId: OTHER, proof: "secret" },
@@ -37,6 +37,7 @@ const VALUES = {
   teams: { directory: GUID, clientId: OTHER, proof: "identity" },
   readers: { read: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 }, review: { model: "other", version: "2026-01-03", reasoning: true, input_usd_per_million: 2, output_usd_per_million: 8 }, usdPer1000Pages: 10 },
   fraudlab: { company: "fraud-lab" },
+  live: { company: "live-stage" },
   evidence: { administrator: OTHER },
 };
 const all = (over: Record<string, unknown> = {}, on = can.join(" ")) => ({ PARTS: on, PARTS_VALUES: JSON.stringify({ ...VALUES, ...over }) });
@@ -208,6 +209,10 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     ["half a model", all({ readers: { ...VALUES.readers, read: { model: "x" } } }), "readers.read in AZURE_PARTS_VALUES is not right"],
     ["Copilot behind a list of addresses that Microsoft's are not on", { ...all({}, "copilot"), ALLOWED_RANGES: "203.0.113.7/32" }, "copilot is on and AZURE_ALLOWED_RANGES lets only some addresses in"],
     ["the lab's company, not named as made up", all({ companies: ["bakery-test"] }, "fraudlab"), "the company of fraudlab is not in companies"],
+    ["the stage's company, not named as made up", all({ companies: ["bakery-test", "fraud-lab"] }, "about live"), "the company of live is not in companies"],
+    ["the stage in the lab's company", all({ live: { company: "fraud-lab" } }, "about live fraudlab"), "live and fraudlab have the same company"],
+    ["the stage without its page", all({}, "live"), "live is on and needs about, which is not"],
+    ["more a day than there can be", all({ live: { company: "live-stage", day: 201 } }, "about live"), "live.day in AZURE_PARTS_VALUES is not right"],
     ["the lab without its company", all({ fraudlab: {} }, "fraudlab"), "fraudlab is on and was not given company"],
     ["half a night", all({ fraudlab: { company: "fraud-lab", invoices: 19 } }, "fraudlab"), "fraudlab.invoices in AZURE_PARTS_VALUES is not right"],
     ["companies that are none", all({ companies: ["Bakery Test!"] }), "companies in AZURE_PARTS_VALUES is not a list of short names"],
@@ -512,8 +517,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

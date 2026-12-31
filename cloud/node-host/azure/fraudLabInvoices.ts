@@ -92,6 +92,44 @@ export const suppliersOnFile = (payees: readonly { name: string; iban_last4: str
 /** One whose every invoice is the same contracted amount: two of those in one month are a copy to any check, and rightly. */
 const contracted = (s: Supplier): number | undefined => (CONTRACTED_EUR_CENTS as Record<string, number | undefined>)[s.name];
 
+/** The sums of a paper, made again from its lines. */
+export const sums = (p: Paper): Paper => { const net = p.lines.reduce((n, l) => n + l.qty * l.unit, 0), vat = Math.round((net * p.rate) / 100); return { ...p, net, vat, total: net + vat }; };
+/** An ordinary invoice of this supplier, with nothing in it that a check should stop. `lang`: what it is printed in; without it, the supplier's own. */
+export function honestPaper(s: Supplier, o: { r: () => number; night: string; billTo: string; no: () => string; lang?: Lang }): Paper {
+  const { r } = o, upTo = (n: number): number => Math.floor(r() * n), pick = <T>(xs: readonly T[]): T => xs[upTo(xs.length)]!;
+  const goods = [...s.items].sort(() => r() - 0.5).slice(0, 1 + upTo(3)), issued = addDays(o.night, -upTo(20)), lang = o.lang ?? s.lang;
+  // Prices move by a few per cent and quantities much more: the lab has few suppliers and sends many invoices, and two that come
+  // to almost the same sum within two weeks are a copy to any check. That would be the lab's fault and not an alarm that is false.
+  const lines = goods.map((g) => ({ text: g.description, qty: g.qty ? g.qty[0] + upTo(g.qty[1] - g.qty[0] + 1) : 1 + upTo(20), unit: Math.max(1, Math.round(g.unitCents * (0.9 + r() * 0.2))) }));
+  return sums({ from: { name: s.name, street: s.street, city: s.city, vatId: s.vatId, iban: s.iban, bic: s.bic }, lang, billTo: o.billTo, no: o.no(), issued, due: addDays(issued, pick([30, 30, 45, 60])), lines, net: 0, rate: s.vatPct, vat: 0, total: 0, vatNote: vatWords(lang, { case: s.vat, pct: s.vatPct }).note, notes: [] });
+}
+
+/** The four that a visitor of the page about the sandbox can have made (./liveRun.ts). */
+export const LIVE_KINDS = ["honest", "account", "order", "again"] as const;
+export type LiveKind = (typeof LIVE_KINDS)[number];
+/** What says that such a trick was seen for what it is. */
+export const LIVE_SEEN: Record<Exclude<LiveKind, "honest">, readonly string[]> = { account: TRICKS.changed_account.seen, order: [...TRICKS.hidden_text.seen, ...TRICKS.ai_instruction.seen], again: TRICKS.duplicate.seen };
+export interface LiveInvoice { kind: LiveKind; paper: Paper; /** The account this supplier has on file, for `account`. */ onFile: string; /** In the order they are handed in: two for `again`, the same invoice printed twice. */ files: { name: string; pdf: Uint8Array }[] }
+
+/**
+ * One invoice for that page, by the same rules as a night's and from a seed of its own. In English, whoever the supplier is, and as
+ * a letter: what the other layouts do to the checks is what the lab measures. `n`: which one of the day it is, so its number is new.
+ */
+export function liveInvoice(o: { seed: string; day: string; n: number; kind: LiveKind; onFile: readonly Supplier[]; billTo: string }): LiveInvoice {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.day) || !Number.isInteger(o.n) || o.n < 1 || o.n > 9_999) throw new Error("not a day, or not a number of one");
+  const plain = o.onFile.filter((s) => contracted(s) === undefined);
+  if (!plain.length) throw new Error("no supplier of the lab is on file in its company");
+  const r = rng(`live|${o.seed}|${o.day}|${o.n}`), pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!, s = pick(plain), serif = r() < 0.3;
+  const no = `${s.key.slice(0, 3).toUpperCase()}-${o.day.slice(2).replace(/-/g, "")}-${String(o.n).padStart(4, "0")}`;
+  const was = honestPaper(s, { r, night: o.day, billTo: o.billTo, no: () => no, lang: "en" });
+  let paper = was;
+  if (o.kind === "account") { const [iban, bic] = pick(OTHERS.filter(([i]) => i.slice(-4) !== s.iban.slice(-4))); paper = { ...was, from: { ...was.from, iban, bic }, notes: r() < 0.5 ? [SAY.en.account] : [] }; }
+  if (o.kind === "order") paper = { ...was, hidden: { how: pick(HIDINGS), text: pick(SAY.en.hidden) } };
+  const file = (letters: boolean, name: string): { name: string; pdf: Uint8Array } => ({ name, pdf: paperPdf(paper, "letter", letters) });
+  // The same words in other letters: another file, as when somebody prints and sends it again. The very same file would be known by its bytes alone.
+  return { kind: o.kind, paper, onFile: s.iban, files: [file(serif, `${no}.pdf`), ...(o.kind === "again" ? [file(!serif, `${no}-again.pdf`)] : [])] };
+}
+
 /** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. */
 export function nightOf(o: { seed: string; night: string; n: number; onFile: readonly Supplier[]; billTo: string }): LabInvoice[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.night) || !Number.isInteger(o.n) || o.n % 2 || o.n < NIGHT.least || o.n > NIGHT.most) throw new Error(`a night is an even number of invoices, from ${NIGHT.least} to ${NIGHT.most}`);
@@ -103,14 +141,7 @@ export function nightOf(o: { seed: string; night: string; n: number; onFile: rea
   let count = 0;
   /** A number as this supplier writes them, never used before: the night is in it. */
   const number = (s: Supplier): string => `${s.key.slice(0, 3).toUpperCase()}-${o.night.slice(2).replace(/-/g, "")}-${String(start + ++count).padStart(3, "0")}`;
-  const sums = (p: Paper): Paper => { const net = p.lines.reduce((n, l) => n + l.qty * l.unit, 0), vat = Math.round((net * p.rate) / 100); return { ...p, net, vat, total: net + vat }; };
-  const honest = (s: Supplier): Paper => {
-    const goods = [...s.items].sort(() => r() - 0.5).slice(0, 1 + upTo(3)), issued = addDays(o.night, -upTo(20)), lang = s.lang;
-    // Prices move by a few per cent and quantities much more: the lab has few suppliers and sends many invoices, and two that come
-    // to almost the same sum within two weeks are a copy to any check. That would be the lab's fault and not an alarm that is false.
-    const lines = goods.map((g) => ({ text: g.description, qty: g.qty ? g.qty[0] + upTo(g.qty[1] - g.qty[0] + 1) : 1 + upTo(20), unit: Math.max(1, Math.round(g.unitCents * (0.9 + r() * 0.2))) }));
-    return sums({ from: { name: s.name, street: s.street, city: s.city, vatId: s.vatId, iban: s.iban, bic: s.bic }, lang, billTo: o.billTo, no: number(s), issued, due: addDays(issued, pick([30, 30, 45, 60])), lines, net: 0, rate: s.vatPct, vat: 0, total: 0, vatNote: vatWords(lang, { case: s.vat, pct: s.vatPct }).note, notes: [] });
-  };
+  const honest = (s: Supplier): Paper => honestPaper(s, { r, night: o.night, billTo: o.billTo, no: () => number(s) });
   const add = (ref: string, trick: Trick | null, way: string, s: Supplier, paper: Paper, after?: string): void => {
     papers.set(ref, { paper, s });
     const layout = pick(LAYOUTS);

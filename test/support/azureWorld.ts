@@ -142,7 +142,9 @@ export class AzureWorld {
     const wrapped: Record<string, string> = {};
     for (const s of Object.keys(SECRETS)) wrapped[s] = await sealer!.seal(s, SETTINGS[s]!);
     this.env = {
-      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on",
+      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: "live-stage",
+      // As Container Apps tells each container it starts.
+      CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--made-up",
       AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
       AZURE_MONITOR_ENDPOINT: MONITOR, AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: IDENTITY,
       AZURE_MAIL_CONTAINER: this.az.container, AZURE_MAIL_BUS: this.az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: IDENTITY,
@@ -153,7 +155,7 @@ export class AzureWorld {
       AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY, ...BACKUP,
       AZURE_AUDIT_COPY_HOST: COPY, AZURE_AUDIT_COPY_IDENTITY: IDENTITY, COPY_AT: String(this.pg.port), NODE_EXTRA_CA_CERTS: join(this.dir, "ca.pem"),
       AZURE_EVIDENCE_LEDGER: this.proofs.name, AZURE_EVIDENCE_IDENTITY: IDENTITY,
-      [MADE_UP]: `bakery-test,${LAB}`,
+      [MADE_UP]: `bakery-test,${LAB},live-stage`,
       // A new address for alerts waits a day before it hears anything; here it does not.
       ALERT_TARGET_DELAY_HOURS: "0",
     };

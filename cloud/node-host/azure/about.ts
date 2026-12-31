@@ -17,6 +17,7 @@ import { SHA } from "../../../src/ui/buildStamp.js";
 import { aboutHeaders, aboutPage, type Lang } from "./aboutPage.js";
 import { BACKUP_LATE_MS, DRILL_LATE_MS, keptBackup } from "./backup.js";
 import type { labNights } from "./fraudLab.js";
+import type { LiveOnPage } from "./live.js";
 import { count, dueNight, lastNight, mayRun } from "./fraudLabPage.js";
 import { lastShipped } from "./monitorLog.js";
 import type { PartsSettings } from "./parts.js";
@@ -63,6 +64,8 @@ export interface AboutState {
   /** The commit this program was built from; null: the server was not told. */
   commit: string | null;
   test_money_only: true; made_up_companies_only: true;
+  /** Whether the server itself runs in Azure Container Apps. Elsewhere, on a developer's machine for one, the page says "this server". */
+  on_azure: boolean;
   parts: PartState[];
 }
 
@@ -80,6 +83,8 @@ export interface AboutOptions {
   sql: Sql;
   nights: ReturnType<typeof labNights> | null;
   mailLooked: (() => number | null) | null;
+  /** Whether a visitor can send an invoice from the page, and what became of today's (./live.ts); null: that is not on. Its own counts, no company's. */
+  live?: (() => Promise<LiveOnPage>) | null;
   now?: () => Date;
 }
 
@@ -122,7 +127,7 @@ export async function aboutState(o: AboutOptions): Promise<AboutState> {
     if (started) try { life = (await signs[name]?.()) ?? null; } catch (e) { logEvent("warn", "azure_about_not_known", { part: name, error: e }, t); life = "not_known"; }
     return { name, on: on[name], started, life, ...(name === "auditCopy" && s.auditCopy ? { kept_in: "blobs" in s.auditCopy ? "files" as const : "database" as const } : {}) };
   }));
-  return { looked_at: t.toISOString(), running_since: iso(o.since), commit: o.commit && SHA.test(o.commit) ? o.commit : null, test_money_only: true, made_up_companies_only: true, parts };
+  return { looked_at: t.toISOString(), running_since: iso(o.since), commit: o.commit && SHA.test(o.commit) ? o.commit : null, test_money_only: true, made_up_companies_only: true, on_azure: s.onAzure, parts };
 }
 
 export function aboutRoutes(o: AboutOptions): Route[] {
@@ -135,9 +140,10 @@ export function aboutRoutes(o: AboutOptions): Route[] {
   return [
     { method: "GET", path: ABOUT_PATH, summary: "What runs in this sandbox on Microsoft Azure, when each part last gave a sign of life, and which commit it is. A page, for everybody, in English and Dutch (?lang=nl); it holds nothing of a company.", need: "public", run: async (c) => {
       const lang: Lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en", nonce = randomToken(16);
-      return new Response(aboutPage({ state: await state(), lang, nonce }), { status: 200, headers: aboutHeaders(nonce, lang) });
+      const live = await o.live?.() ?? null;
+      return new Response(aboutPage({ state: await state(), lang, nonce, live }), { status: 200, headers: aboutHeaders(nonce, lang, live !== null) });
     } },
-    { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, parts: [{ name, on, started, life, kept_in? }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
+    { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, on_azure, parts: [{ name, on, started, life, kept_in? }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
       new Response(JSON.stringify(await state()), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } }) },
   ];
 }
